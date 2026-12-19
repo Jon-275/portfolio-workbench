@@ -317,7 +317,8 @@ jobs:
 
   # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc took 79.4 of
   # its 90 minutes on the hosted runner without them, so they run here, beside it. The facts
-  # need no workbook build, so this job waits for the scope alone.
+  # need no workbook build, so this job waits for the scope alone. The quote and state policy
+  # parity (K-4) runs here too: see tests/README.md for its time and the hosted estimate.
   engine_facts_calc:
     needs: scope
     if: ${{ contains(fromJSON('["full", "integration"]'), needs.scope.outputs.route) }}
@@ -347,6 +348,16 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_facts_export.py' -k FactsInLibreOffice
           python -m unittest discover -s tests -p 'test_engine_payroll_facts.py' -k PayrollInLibreOffice
           python -m unittest discover -s tests -p 'test_engine_facts_mac.py' -k test_a_household_that_stops
+      - name: Compare the VBA quote and state policy with Python in Calc
+        # Every quote request of the standing fixture and every decimal of the decimal one,
+        # exact (I1 to I6); the Python quote outputs on the recorded population (I8); every
+        # federal and state policy value and schedule of the policy fixture (I7). The seeded
+        # mutants and the end-state run are opt-in and run by hand.
+        env:
+          ENGINE_PARITY_REQUIRE_CALC: '1'
+        run: |
+          python -m unittest discover -s tests -p 'test_engine_quote_parity.py'
+          python -m unittest discover -s tests -p 'test_engine_state_policy.py'
 
   input_validation:
     needs: [scope, fresh_workbooks]

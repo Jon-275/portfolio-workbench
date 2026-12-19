@@ -56,6 +56,11 @@ SELF_CHECK_FLAGS = 24
 # The decimal fixture: owner percent pairs (the populations' and SYNTHETIC_PAIRS) and shortest-decimal values.
 PERCENTS = 748
 DIGITS = 989
+# I8 (nothing moves): the Python quote's outputs on the recorded population (every year the households and the older
+# plans quote, each asked as the review fixture asks it), pinned by SHA-256 at the branch's base, 86e7e089; the
+# branch changes no Python under tools but the module list (tools/vba_modules.py).
+POPULATION = {'cases': 2195, 'requests': 81190, 'values': 1665334, 'refused': 6991, 'percents': 0, 'digits': 0}
+POPULATION_DIGEST = '6aced585acac0b51457e5a1933dcd0bf1ac61073835fa2f9ed6c5e2465ecdb38'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
@@ -143,6 +148,20 @@ class Reachability(unittest.TestCase):
             self.assertEqual({keyword.arg for keyword in call.keywords} & {'brokerage_ownership', 'missouri_at_par'}, set(),
                              path)
             self.assertLess(len(call.args), 16, path)
+
+
+class PythonUnchanged(unittest.TestCase):
+    """I8: the Python quote's outputs on the recorded population are the pinned ones; K-4 moves no Python output."""
+
+    def test_the_python_quote_outputs_on_the_population_are_pinned(self) -> None:
+        with TemporaryDirectory(prefix='engine-quote-i8-') as scratch:
+            folder = Path(scratch)
+            counts = fixture.write_fixture(folder, fixture.build(fixture.capture()))
+            digest = fixture.outputs_digest(folder)
+        self.assertEqual(counts, POPULATION)
+        self.assertEqual(digest, POPULATION_DIGEST)
+        print(f'\nI8: the Python quote on {counts["cases"]} recorded years, {counts["requests"]} requests and '
+              f'{counts["values"]} values ({counts["refused"]} refused) gives the pinned digest {digest[:16]}')
 
 
 class Checker(unittest.TestCase):
@@ -390,6 +409,99 @@ class Calc(unittest.TestCase):
                 self.settled(parity.Outcome(run.status, run.seconds, run.detail))
         self.assertEqual({label: mutants.outcome_of(run, label) for label, (run, _) in ended.items()},
                          {mutant.label: mutants.EXPECTED.get(mutant.label, ('caught', ''))[0] for mutant in mutants.SEEDED})
+
+
+END_STATE = 'ENGINE_QUOTE_END_STATE'
+# The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
+# and the constructed years, with the totals of its run.
+END_STATE_COUNTS = {'cases': 2222, 'requests': 82725, 'values': 1694633, 'refused': 7206, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1694633
+END_STATE_STATUSES = {'answered': 75519, 'DrawAboveCapacity': 4863, 'BadSide': 2220, 'TakeoverOrder': 16,
+                      'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
+                      'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
+END_STATE_VBA_ONLY: dict[int, int] = {}
+
+
+class EndState(unittest.TestCase):
+    """K-4d's end-state test: the whole population, the state policy and the pins, in one opt-in run.
+
+    It runs with ENGINE_QUOTE_END_STATE=1 (about 20 minutes in Calc). It passes only when the VBA quote
+    equals Python's by hex on every request of every recorded year and every constructed one (I1 to
+    I6), refusals equal both ways with none missing or extra, the VBA-only refusals are the pinned
+    ones, the state policy equals for_year on the policy fixture (I7), the Python outputs are the
+    pinned digest (I8), the fixtures were written from this tools tree (I9) and the mutant tables
+    name every design mutant. The mutants themselves run in their own opt-in tests
+    (ENGINE_QUOTE_MUTANTS=1, ENGINE_POLICY_MUTANTS=1), and the receipt says so.
+    """
+
+    def test_vba_quote_parity_end_state(self) -> None:
+        if os.environ.get(END_STATE) != '1':
+            self.skipTest(f'the end-state run takes about 20 minutes in Calc; it runs when {END_STATE}=1')
+        import platform
+
+        import engine_policy_fixture as policy
+        import test_engine_state_policy as policy_test
+
+        with TemporaryDirectory(prefix='engine-quote-end-') as scratch:
+            base = Path(scratch).resolve()
+            recorded = fixture.capture()
+            cases = fixture.build([*recorded, *fixture.constructed(recorded)])
+            counts = fixture.write_fixture(base / 'quote', cases)
+            fixture.write_fixture(base / 'population', fixture.build(fixture.capture()))
+            self.assertEqual(fixture.outputs_digest(base / 'population'), POPULATION_DIGEST)
+            policy_counts = policy.write_fixture(base / 'policy', policy.households())
+            created = parity.create_profile(base / 'profile')
+            verdict, reason = parity.settle(created, required=parity.calc_required())
+            if verdict == 'skip':
+                self.skipTest(reason)
+            if verdict == 'fail':
+                self.fail(reason)
+            parity.install_profile(base / 'profile', parity.loader_sources())
+            outcome, report = fixture.run_quote(base / 'profile', base / 'quote', limit=fixture.ALL_LIMIT)
+            self.assertEqual(outcome.status, 'done', outcome.detail)
+            assert report is not None
+            policy_outcome, policy_report = policy.run_policy(base / 'profile', base / 'policy')
+            self.assertEqual(policy_outcome.status, 'done', policy_outcome.detail)
+            assert policy_report is not None
+            tree = fixture.read_manifest(base / 'quote')['tools_tree']
+        self.assertEqual(counts, END_STATE_COUNTS)
+        self.assertEqual((report.compared, report.differing[:5], report.missing[:5], report.extra[:5],
+                          report.repeated[:5], report.again_differing, report.impure),
+                         (END_STATE_COMPARED, [], [], [], [], [], []))
+        self.assertEqual(report.statuses, END_STATE_STATUSES)
+        self.assertEqual({code: len(names) for code, names in report.vba_only.items()}, END_STATE_VBA_ONLY)
+        self.assertTrue(report.exact)
+        self.assertTrue(policy_report.exact)
+        self.assertEqual(policy_counts['values'], policy_test.VALUES)
+        designed = {*mutants.EXPECTED, *mutants.EXCLUDED, *mutants.SAME_AS, *(m.label for m in mutants.SEEDED)}
+        self.assertTrue({m.label for m in mutants.SEEDED} <= designed)
+        self.assertEqual(set(policy_test.POLICY_EXPECTED), {m.label for m in policy_test.POLICY_MUTANTS})
+        by_state: dict[str, list[int]] = {}
+        for case in cases:
+            tally = by_state.setdefault(STATE_NAMES[fixture.state_kind(case.facts)], [0, 0, 0])
+            tally[0] += 1
+            tally[1] += len(case.requests)
+            tally[2] += len({(convert, draw) for _, convert, _, draw in case.requests})
+        reached = fixture.coverage(cases)
+        names = [rule.name for rule in RULES]
+        print(f'\nend state on {platform.platform()}, tools tree {tree}: quote parity {report.compared} values of '
+              f'{counts["requests"]} requests on {counts["cases"]} years equal by hex in {outcome.seconds:.0f} s; '
+              + '; '.join(f'{state}: {years} years, {asked} quotes, {positions} positions'
+                          for state, (years, asked, positions) in sorted(by_state.items()))
+              + f'; refusals {counts["refused"]} equal both ways, statuses {report.statuses}; VBA-only '
+              + '; '.join(f'{fixture.STATUS_NAMES[code]} {len(found)}' for code, found in report.vba_only.items())
+              + f'; rules reached on side +1: {len(reached[1])} of {len(names)}, not reached '
+              + ', '.join(name for name in names if name not in reached[1])
+              + f'; on side -1: {len(reached[-1])}, not reached '
+              + ', '.join(name for name in names if name not in reached[-1])
+              + f'; self-check failing alike at {len(report.self_check_failed)}; policy parity (I7): '
+              + policy.summary(policy_report)
+              + f' in {policy_outcome.seconds:.0f} s; I8 digest {POPULATION_DIGEST[:16]} held; skipped here: the '
+              f'{len(mutants.SEEDED)} quote mutants and the {len(policy_test.POLICY_MUTANTS)} policy mutants, which '
+              'run in their own opt-in tests')
+
+
+STATE_NAMES = {0: 'no state income tax', 1: 'California', 2: 'Kansas', 3: 'Oregon', 4: 'Missouri', 5: 'Kansas candidate'}
 
 
 if __name__ == '__main__':

@@ -410,11 +410,15 @@ class WorkbookCiMigrationTests(TestCase):
                      "python -m unittest discover -s tests -p 'test_engine_facts_export.py' -k FactsInLibreOffice",
                      "python -m unittest discover -s tests -p 'test_engine_payroll_facts.py' -k PayrollInLibreOffice",
                      "python -m unittest discover -s tests -p 'test_engine_facts_mac.py' "
-                     "-k test_a_household_that_stops"):
+                     "-k test_a_household_that_stops",
+                     "- name: Compare the VBA quote and state policy with Python in Calc",
+                     "python -m unittest discover -s tests -p 'test_engine_quote_parity.py'",
+                     "python -m unittest discover -s tests -p 'test_engine_state_policy.py'"):
             with self.subTest(line=line):
                 self.assertIn(line, facts)
         published = job('published_workbook_calc')
-        for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac'):
+        for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac',
+                       'test_engine_quote_parity', 'test_engine_state_policy'):
             with self.subTest(module=module):
                 self.assertNotIn(module, published)
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]

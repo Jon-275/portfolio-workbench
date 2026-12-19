@@ -31,6 +31,7 @@ writes a fixture folder (the selected cases, or every captured case with ``--all
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import re
@@ -660,6 +661,17 @@ def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float,
                 'tools_tree': tools_tree(), **{f'count_{name}': str(value) for name, value in counts.items()}}
     (out / 'manifest.txt').write_text(''.join(f'{name} {value}\n' for name, value in manifest.items()), encoding='ascii')
     return counts
+
+
+def outputs_digest(folder: Path) -> str:
+    """The SHA-256 of a written fixture's Python outputs: every year's facts, the requests, the answers and the names.
+
+    The manifest is left out: it names the ``tools`` tree, which a change to the VBA alone moves.
+    """
+    digest = hashlib.sha256()
+    for name in ('names.txt', 'cases.txt', 'expected.txt'):
+        digest.update(name.encode('ascii') + b'\n' + (folder / name).read_bytes())
+    return digest.hexdigest()
 
 
 def read_manifest(folder: Path) -> dict[str, str]:
