@@ -158,6 +158,15 @@ CASES: tuple[tuple[str, Kind, str, str, int], ...] = (
             'Open folder For Input As #unit\nLine Input #unit, folder\nClose #unit\n'
             'Kill folder\nfolder = Dir(folder)'), 7),
     ('22', 'kernel', in_sub('Dim years As Long'), in_sub('Dim years As Long\nyears = FreeFile'), 1),
+    # Rule 24: a planted a <= b <= c is red; the same tests joined with And, an assignment of one comparison, a
+    # comparison in each argument and a bracketed comparison are not.
+    ('24', 'kernel', in_sub('Dim a As Double, b As Double, c As Double, ok As Boolean\n'
+                            'If a <= b And b <= c Then ok = True\nok = a = b\nok = Check(a < b, b <= c)\n'
+                            'ok = (a <= b) Or c > 1\nFor a = b To c <> 1\nDo While a <= b * 0.5\nLoop\n'
+                            'If ok Then ok = a = b Else ok = a < c'),
+     in_sub('Dim a As Double, b As Double, c As Double, ok As Boolean\nIf a <= b <= c Then ok = True\n'
+            'ok = a < b = c\nok = Check(a < b > c, 1)\nDo While a = b <> c\nLoop\nIf ok Then ok = a = b = c\n'
+            'Select Case a = b < c\nEnd Select'), 6),
 )
 
 
@@ -172,9 +181,9 @@ class RuleTests(unittest.TestCase):
     def test_every_token_and_text_rule_has_a_failing_snippet(self) -> None:
         covered = {rule for rule, _, _, bad, _ in CASES if bad}
         self.assertEqual(covered, {'1', '2', '3', '4', '5', '6', '7', '9', '10', '11', '15', '16', '18', '20', '21',
-                                   '22'})
+                                   '22', '24'})
         self.assertEqual(covered & set(REVIEW_RULES), {'2', '3', '5', '9', '10', '16'})
-        self.assertEqual(covered | set(REVIEW_RULES), {str(number) for number in range(1, 24)})
+        self.assertEqual(covered | set(REVIEW_RULES), {str(number) for number in range(1, 25)})
 
     def test_kernel_rules_follow_the_module_kind(self) -> None:
         sheet = in_sub('Dim block As Variant\nblock = Range("A1:B2").Value2\nDebug.Print CStr(block(1, 1))')

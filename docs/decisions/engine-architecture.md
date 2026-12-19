@@ -1159,6 +1159,7 @@ Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. 
 | 21 | Every procedure has a header comment directly before it: what it does, a `Rule:` line, a `Source:` line and, for a step, a `Python:` line. See [rule 21 headers](#rule-21-headers). | Raw-text scan for the comment line; review for the fields until plan unit D-2a adds their check |
 | 22 | The engine opens no file and reads no environment variable: no `Environ`. Only the CI harness writes files. Excel for Mac confines file access to its own container folder. | Token lint for `Environ` and file statements in engine modules |
 | 23 | Size arrays for one path, not for the whole batch, so the engine fits the address space of 32-bit Excel. Untested: no 32-bit run exists. | Review |
+| 24 | No chained comparison. VBA reads `a <= b <= c` as `(a <= b) <= c`: a `Boolean`, -1 or 0, compared with `c`, with no error in Excel or LibreOffice. Write a Python chain as two comparisons joined by `And` (unit K-5, design section 2.1a). | Token lint: two comparison operators in one expression with no `And`, `Or`, `Xor`, `To`, `Step`, comma or `:=` between them; a bracket is its own expression, and the first `=` of a clause that does not start with `If`, `ElseIf`, `Do`, `Loop`, `While`, `Case` or `Select` is read as an assignment |
 
 Rule 10 is wider than the spike notes. The S4 generator uses the literal `0.5`, which is exact, and it was bit-identical in both hosts.
 

@@ -129,6 +129,11 @@ REVIEW_RULES = {
 }
 # Review rules that apply to one kind of module only.
 REVIEW_RULE_KINDS: dict[str, Kind] = {'16': 'kernel', '17': 'harness'}
+# Rule 24: the comparison operators, the words that end one part of an expression, and the words that start a clause
+# whose first = is a comparison, not an assignment.
+COMPARISONS = frozenset({'<', '<=', '>', '>=', '=', '<>'})
+CHAIN_BREAKS = frozenset({'and', 'or', 'xor', 'to', 'step'})
+CONDITION_WORDS = frozenset({'if', 'elseif', 'do', 'loop', 'while', 'case', 'select'})
 INTEGER_LIMIT = 32767
 LONG_LIMIT = 2147483647
 
@@ -452,6 +457,62 @@ def _word_findings(module: VbaModule, statements: Sequence[Sequence[Token]]) -> 
                 yield Finding(module.name, line, '22', 'The engine opens no file and reads no environment: Line Input.')
 
 
+def _chained(tokens: Sequence[Token]) -> Iterator[Token]:
+    """Yield the second comparison operator of each part of ``tokens`` that holds two or more.
+
+    A part ends at a comma, at ``And``, ``Or``, ``Xor``, ``To``, ``Step`` or ``:=``; a bracket is an
+    expression of its own, read the same way, and counts as one operand of the part around it.
+    """
+    seen = 0
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if _is_op(token, '('):
+            inner, index = _group(tokens, index)
+            yield from _chained(inner)
+            continue
+        if (token.kind == 'op' and token.text in (',', ':=')) or (
+                token.kind == 'ident' and token.lower in CHAIN_BREAKS):
+            seen = 0
+        elif token.kind == 'op' and token.text in COMPARISONS:
+            seen += 1
+            if seen == 2:
+                yield token
+        index += 1
+
+
+def _comparison_findings(module: str, statements: Sequence[Sequence[Token]]) -> Iterator[Finding]:
+    """Rule 24: no expression holds two comparisons without ``And`` or ``Or`` between them.
+
+    VBA reads ``a <= b <= c`` as ``(a <= b) <= c``: a Boolean, -1 or 0, compared with ``c``, with no
+    error in Excel or LibreOffice. A clause that does not start with a condition word (``If``,
+    ``ElseIf``, ``Do``, ``Loop``, ``While``, ``Case``, ``Select``) may start with an assignment, so its
+    first ``=`` outside brackets is not read as a comparison.
+    """
+    for statement in statements:
+        for clause in _clauses(statement):
+            body = list(clause)
+            if body[0].kind != 'ident' or body[0].lower not in CONDITION_WORDS:
+                first = next((index for index, token in enumerate(body)
+                              if _is_op(token, '=') and _depth_at(body, index) == 0), None)
+                if first is not None:
+                    body = body[first + 1:]
+            for token in _chained(body):
+                yield Finding(module, token.line, '24', 'Two comparisons in one expression: VBA compares the first '
+                              'answer, a Boolean, with the next operand. Join the two comparisons with And.')
+
+
+def _depth_at(tokens: Sequence[Token], position: int) -> int:
+    """The bracket depth at ``tokens[position]``."""
+    depth = 0
+    for token in tokens[:position]:
+        if _is_op(token, '('):
+            depth += 1
+        elif _is_op(token, ')'):
+            depth -= 1
+    return depth
+
+
 def _lines(source: str) -> list[_Line]:
     """Split each physical line into code and comment. Strings are emptied, so a quote hides no rule."""
     lines: list[_Line] = []
@@ -543,6 +604,7 @@ def lint_module(module: VbaModule, source: str) -> list[Finding]:
     findings.extend(_syntax_findings(module.name, statements))
     findings.extend(_word_findings(module, statements))
     findings.extend(_declaration_findings(module, statements))
+    findings.extend(_comparison_findings(module.name, statements))
     return sorted(findings)
 
 
