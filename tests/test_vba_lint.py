@@ -158,15 +158,18 @@ CASES: tuple[tuple[str, Kind, str, str, int], ...] = (
             'Open folder For Input As #unit\nLine Input #unit, folder\nClose #unit\n'
             'Kill folder\nfolder = Dir(folder)'), 7),
     ('22', 'kernel', in_sub('Dim years As Long'), in_sub('Dim years As Long\nyears = FreeFile'), 1),
-    # Rule 24: a planted a <= b <= c is red; the same tests joined with And, an assignment of one comparison, a
-    # comparison in each argument and a bracketed comparison are not.
+    # Rule 24: a planted a <= b <= c is red, also through Is, Like and a bare call statement; the same tests joined
+    # with And, Eqv or Imp, an assignment of one comparison, a comparison in each argument, Case Is and a bracketed
+    # comparison (compared again on purpose, left to review) are not.
     ('24', 'kernel', in_sub('Dim a As Double, b As Double, c As Double, ok As Boolean\n'
                             'If a <= b And b <= c Then ok = True\nok = a = b\nok = Check(a < b, b <= c)\n'
                             'ok = (a <= b) Or c > 1\nFor a = b To c <> 1\nDo While a <= b * 0.5\nLoop\n'
-                            'If ok Then ok = a = b Else ok = a < c'),
+                            'If ok Then ok = a = b Else ok = a < c\nok = a < b Eqv c < b\nok = a < b Imp c < b\n'
+                            'Select Case a\nCase Is > 1, Is < 0\nEnd Select\nx(1).y = a < b\nok = F(a < b) = c\n'
+                            'ok = Not (a < b) Or c > 1\nok = (a < b) <> ok'),
      in_sub('Dim a As Double, b As Double, c As Double, ok As Boolean\nIf a <= b <= c Then ok = True\n'
             'ok = a < b = c\nok = Check(a < b > c, 1)\nDo While a = b <> c\nLoop\nIf ok Then ok = a = b = c\n'
-            'Select Case a = b < c\nEnd Select'), 6),
+            'Select Case a = b < c\nEnd Select\nok = a Is b = c\nok = a Like b = c\nCheck a = b = c'), 9),
 )
 
 
