@@ -42,7 +42,6 @@ import engine_parity as parity
 from engine_fixture import Manifest, bits, read_ledger, write_ledger, write_manifest
 import vba_lint
 import vba_modules
-from risk_engine import funding_direct
 from parity_fields import FIELDS, PROBE_FIELDS, WALK_FIELDS, fields_digest, mode_fields
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,7 +161,8 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
                        '    Selected below, lower, True\nEnd Sub', frozenset({'a second move down'})),
     'no move down': ('EngineWalk', '    mCounters(WALK_COUNTER_MOVES_DOWN) = mCounters(WALK_COUNTER_MOVES_DOWN) + 1\n',
                      '    ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_BELOW_PAYS\n    Exit Sub\n',
-                     frozenset({'move down once', 'a second move down'})),
+                     frozenset({'move down once', 'a second move down', 'a move down at the scale of required spending',
+                                'a move down at the scale of a negative cash income'})),
     'rising income assumed': ('EngineWalk', '    Rising = (s + (2 * q) * (r - pos) > 0)', '    Rising = True',
                               frozenset({'a window closed between dollars', 'out of core'})),
     'the rising test dropped (W1)': ('EngineWalk', '                If Not Rising(r, pos, s, q) Then',
@@ -189,7 +189,7 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineWalk', 'PyMin(pos + mHereDistance, mCapacity)', 'PyMin(mCapacity, pos + mHereDistance)', frozenset()),
     'a chained comparison in the walk (PredictAt)': (
         'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos + mNear < r < pieceEnd - mNear Then',
-        frozenset({'a candidate on the piece end'})),
+        frozenset({'a candidate on the piece end', 'a candidate within near of the piece start'})),
     'a non-short-circuit Or in ConfirmPaying (the request below priced before its test)': (
         'EngineWalk', '    below = EngineLegal_Below(r, belowFound)\n    If Not belowFound Then\n'
                       '        Selected r, mMandatory, True\n        Exit Sub\n    End If\n'
@@ -776,20 +776,15 @@ class ProbeSet(TestCase):
               f'{FUNDING_COMPARED} values')
 
     def test_found_is_never_asked_without_a_request_below(self) -> None:
-        # Holds the equivalent mutant of ConfirmPaying's nested test (Python's found) on every walk the table and funding runs give.
-        asked: list[bool] = []
-        found = funding_direct._Pass.found
-
-        def recording(self: object, r: float) -> object:
-            asked.append(funding_direct.legal_below(r, self.legal) is None)
-            return found(self, r)
-
-        with patch.object(funding_direct._Pass, 'found', recording):
-            export.synthetic_walks.__wrapped__()
-            export.constructed_walks.__wrapped__()
-            export.no_tax_walks.__wrapped__()
-        self.assertGreater(len(asked), 1000)
-        self.assertEqual(sum(asked), 0)
+        # Holds the equivalent mutant of ConfirmPaying's nested test (Python's found) on every walk the table and
+        # funding runs give. The export counts each pass's asks as it records the pass, so the count does not depend on
+        # which walks earlier tests left cached (a recorder around a second build saw fewer passes).
+        table, funding_walks = export.table_walks(), export.no_tax_walks()
+        asked = (sum(found.found_asked for found in table), sum(found.found_asked for found in funding_walks))
+        self.assertEqual(asked, (120, 350))
+        self.assertEqual(sum(found.found_without_below for found in (*table, *funding_walks)), 0)
+        print(f'\nfound asked {asked[0]} times on the table walks and {asked[1]} on the funding walks, never without a '
+              f'legal request below')
 
     def test_each_walk_mutant_is_named_with_the_walks_it_moves(self) -> None:
         sources = vba_modules.sources(vba_modules.ENGINE)

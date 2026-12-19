@@ -802,15 +802,22 @@ class Walk:
     vector: tuple[float, ...]
     rows: tuple[tuple[tuple[int, int], float], ...]
     out_of_core: str = ''
+    # How often Python's pass asked ``found`` (the paying request confirmed), and how often with no legal request
+    # below it; not exported, kept to hold an equivalent mutant of ConfirmPaying.
+    found_asked: int = 0
+    found_without_below: int = 0
 
 
 @dataclass
 class _Ran:
-    """What the recorder kept of one pass: the pass object, whether it reached best failed, and the selection."""
+    """What the recorder kept of one pass: the pass object, whether it reached best failed, the selection, and how
+    often ``found`` was asked (and how often with no legal request below)."""
 
     walked: Any = None
     best: bool = False
     selection: Any = None
+    found_asked: int = 0
+    found_without_below: int = 0
 
 
 def review_detail(message: str) -> int:
@@ -889,6 +896,7 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
     table: list[tuple[int, tuple[float, ...]]] = []
     plain, local = funding_direct.quote_cash, funding_direct.local_quote
     pass_init, best_failed = funding_direct._Pass.__init__, funding_direct._Pass.best_failed
+    found = funding_direct._Pass.found
 
     def refused(side: int, draw: Any, error: ValueError) -> None:
         table.append((2, (float(side), float(draw), float(_fault_code(error)))))
@@ -920,10 +928,16 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
         ran.best = True
         return best_failed(self)
 
+    def confirmed(self: Any, r: float) -> Any:
+        ran.found_asked += 1
+        ran.found_without_below += funding_direct.legal_below(r, self.legal) is None
+        return found(self, r)
+
     error: Exception | None = None
     with patch.object(funding_direct, 'quote_cash', priced), patch.object(funding_direct, 'local_quote', described), \
             patch.object(funding_direct._Pass, '__init__', kept), \
-            patch.object(funding_direct._Pass, 'best_failed', reached):
+            patch.object(funding_direct._Pass, 'best_failed', reached), \
+            patch.object(funding_direct._Pass, 'found', confirmed):
         try:
             ran.selection = walk(facts, convert, access, keep_trace=True)
         except ValueError as raised:
@@ -946,7 +960,8 @@ def walk_of(name: str, ran: _Ran, error: Exception | None, convert: bool, header
     if ran.walked is None and not isinstance(error, DrawAboveCentLimit):
         raise ValueError(f'{name}: the pass ran no walk of the pieces (owned brokerage), which VBA refuses.')
     why = out_of_core(ran)
-    return Walk(name, tuple(header), tuple(table), tuple(vector), outcome_rows(ran, error, convert, why), why)
+    return Walk(name, tuple(header), tuple(table), tuple(vector), outcome_rows(ran, error, convert, why), why,
+                ran.found_asked, ran.found_without_below)
 
 
 def table_header(facts: Any, convert: bool, access: tuple[float, ...]) -> tuple[float, ...]:
