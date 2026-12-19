@@ -718,8 +718,12 @@ def federal_policy(tables: TaxTables, year: YearFacts) -> list[float]:
     contribution bands. The state quote, and the rates and bases that follow from the
     floors, belong to the quote unit (K-4).
     """
-    quote_of = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
-                               year.spouse_age)
+    return federal_values(tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
+                                          year.spouse_age))
+
+
+def federal_values(quote_of: Any) -> list[float]:
+    """The federal policy values of one priced ``YearTax``, in registry order (``federal_policy`` reads them)."""
     found: dict[str, object] = {'federal_deduction': quote_of.federal_deduction, 'loss_limit': quote_of.loss_limit,
                                 'senior_deduction_count': quote_of.senior_deduction_count}
     for name in (spec[0] for spec in fact_fields.SPECS['policy'] if spec[0] not in found):
@@ -1398,6 +1402,12 @@ PLAN_BLOCK, SAMPLES_BLOCK = 1, 8     # the places of the two blocks a case may c
 WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
     (r'Inputs row \d+ needs a number\.', 'An Inputs row that must be a number is not one.'),
     (r'Tax_Tables![A-H]\d+ needs a number\.', 'A law cell that must be a number is not one.'),
+    (r'InputAboveCap: PlanInputs\.values\[\d+\] is \S+\. A money input must be a number from '
+     r'-1,000,000,000,000 to 1,000,000,000,000 dollars\.',
+     'InputAboveCap: an Inputs money row is above the cap or not a number.'),
+    (r"InputAboveCap: PlanInputs\.one_offs\[\d+\] is \S+\. A year's one-time expenses must be a number from "
+     r'-8,000,000,000,000 to 8,000,000,000,000 dollars\.',
+     "InputAboveCap: a year's one-time expenses are above the cap or not a number."),
 )
 
 
@@ -1451,6 +1461,12 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
                           ('owner-nan', math.nan), ('owner-2', 2.0)), samples=False),
     # The opening year (row 130): a price index compounded a negative number of times.
     *_on(PLAN_BLOCK, 130, (('opening-year-2025', 2025.0), ('opening-year-2026', 2026.0)), samples=False),
+    # A money row (Inputs row 12, and the survivor row 55 PlanInputs checks with them) above the cap in size, or
+    # NaN, is InputAboveCap (I5); one transportable step below the cap is admitted. The cap itself, 1e12, has low
+    # bits the transport cannot carry, so the nearest transportable doubles either side stand for it.
+    *_on(PLAN_BLOCK, 12, (('money-row-above-cap', 1000000192512.0), ('money-row-below-minus-cap', -1000000192512.0),
+                          ('money-row-nan', math.nan), ('money-row-under-cap', 999999668224.0)), samples=False),
+    *_on(PLAN_BLOCK, 55, (('survivor-row-above-cap', 1000000192512.0),), samples=False),
     # Files the exporter changes: the Samples block one rate short or long, and a cell that holds no number.
     RefusalCase('samples-one-short', True, 'short.txt'),
     RefusalCase('samples-one-long', True, 'long.txt'),
@@ -1496,13 +1512,14 @@ def refusal_answer(case: RefusalCase, files: Mapping[str, Mapping[str, Block]],
     from risk_engine.facts import plan_facts
 
     inputs, path = load_blocks(files[case.file], identity)
-    if case.block == PLAN_BLOCK:
-        inputs = replace(inputs, values=MappingProxyType({**inputs.values, case.row: case.value}))
-    elif case.block == SAMPLES_BLOCK:
-        path = (*path[:-1], case.value) if case.row == 0 else (*path[:case.row - 1], case.value, *path[case.row:])
-    elif case.block:
+    if case.block not in (0, PLAN_BLOCK, SAMPLES_BLOCK):
         raise ValueError(f'{case.label}: a case changes the Plan block or the Samples block.')
+    if case.block == SAMPLES_BLOCK:
+        path = (*path[:-1], case.value) if case.row == 0 else (*path[:case.row - 1], case.value, *path[case.row:])
     try:
+        # Building the changed inputs checks the money cap (money_cap.check_fields), as loading them does in VBA.
+        if case.block == PLAN_BLOCK:
+            inputs = replace(inputs, values=MappingProxyType({**inputs.values, case.row: case.value}))
         plan_facts(inputs, path if case.samples else None)
     except TransportError:
         raise

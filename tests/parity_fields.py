@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
-from risk_engine.fact_fields import FIELDS as FACT_FIELDS  # noqa: E402
+from risk_engine.fact_fields import FIELDS as FACT_FIELDS, VALUES as _FACT_VALUES  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'harness' / 'ParityHarness.bas'
 _DIGEST_LINE = re.compile(r'Private Const [A-Z_]*FIELDS_DIGEST As String = "[0-9a-f]{64}"\n')
@@ -58,6 +58,44 @@ STUB_FIELDS: tuple[str, ...] = ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp',
 STUB_MODES: tuple[str, ...] = ('codec', 'transform')
 FACT_MODES: tuple[str, ...] = ('facts',)
 
+# The fields of the quote mode (tests/engine_quote_fixture.py): the status, the plain quote's
+# outputs (op 1), the local quote's outputs (op 2), then the four parts of each nearest change.
+QUOTE_PLAIN_FIELDS: tuple[str, ...] = (
+    'margin', 'pre_tax_margin', 'cash_tax', 'cash_credit', 'cash_magi', 'cash_agi',
+    'taxable_draw', 'traditional_draw', 'roth_draw', 'conversion', 'realized_gain', 'interest', 'dividends',
+    'basis_sold', 'quote_margin', 'premium_credit',
+    'total_tax', 'agi', 'taxable_ss', 'federal_loss', 'ca_loss', 'aca_magi', 'ordinary_before_ss',
+    'provisional_income', 'ordinary_income', 'ordinary_taxable', 'federal_ordinary', 'federal_gains', 'niit', 'amt',
+    'california_taxable', 'california_tax', 'federal_capital_income', 'ca_capital_income', 'amt_taxable',
+    'amt_preferential', 'amt_tentative', 'california_agi', 'california_exemption_credit', 'state_income_tax',
+)
+QUOTE_LOCAL_FIELDS: tuple[str, ...] = ('value', 'piece_v', 'piece_s', 'piece_q', 'distance', 'quadratic',
+                                       'change_count', 'self_check')
+QUOTE_CHANGE_FIELDS: tuple[str, ...] = ('change_distance', 'change_rule', 'change_jump', 'change_owner')
+QUOTE_FIELDS: tuple[str, ...] = tuple(f'Quote!{name}' for name in ('status', *QUOTE_PLAIN_FIELDS, *QUOTE_LOCAL_FIELDS,
+                                                                   *QUOTE_CHANGE_FIELDS))
+QUOTE_MODES: tuple[str, ...] = ('quote',)
+
+# The fields of the policy mode (tests/engine_policy_fixture.py, unit K-4a): a year's status, its federal policy
+# values (the facts registry's), then the state policy values EngineStatePolicy builds, in its SPV_ order: the
+# rates and bases of the federal charts, the state kind, California's quote, the shared quote and the facts the
+# quote reads beside it, the Kansas candidate's year, and the count of the year's state schedules. The schedules'
+# own numbers go under schedule numbers 1 and up, by place.
+STATE_POLICY_FIELDS: tuple[str, ...] = (
+    *(f'ordinary_rate_{k}' for k in range(1, 8)), *(f'ordinary_base_{k}' for k in range(1, 8)),
+    *(f'gains_rate_{k}' for k in range(1, 4)), *(f'gains_base_{k}' for k in range(1, 4)),
+    'state_kind', 'ca_deduction', *(f'ca_floor_{k}' for k in range(1, 10)), *(f'ca_rate_{k}' for k in range(1, 10)),
+    *(f'ca_base_{k}' for k in range(1, 10)), 'ca_surtax_threshold', 'ca_surtax_rate', 'ca_credit', 'ca_credit_count',
+    'ca_credit_threshold', 'ca_credit_reduction', 'ca_credit_step', 'ca_has_sdi_rate', 'ca_sdi_rate', 'ca_policy_v1',
+    'ca_steps_review', 'state_year', 'state_first_year', 'state_joint', 'state_primary_age', 'state_spouse_age',
+    'state_tax_index', 'state_inflation', 'state_federal_deduction', 'state_wage_base', 'ks_deduction', 'ks_exemption',
+    'or_deduction', 'mo_pension_cap', 'mo_pension_limit', 'mo_deduction_cap', 'ks_tax_year', 'ks_source_year',
+    'ks_projected', 'schedule_count',
+)
+POLICY_FIELDS: tuple[str, ...] = ('Policy!status', *(f'Policy!{name}' for name in _FACT_VALUES['policy']),
+                                  *(f'Policy!{name}' for name in STATE_POLICY_FIELDS))
+POLICY_MODES: tuple[str, ...] = ('policy',)
+
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
     """SHA-256 of the ordered field names, one per line."""
@@ -68,14 +106,20 @@ def mode_fields(mode: str) -> tuple[str, ...]:
     """The field list a parity mode writes its 1-based indexes into."""
     if mode in FACT_MODES:
         return FACT_FIELDS
+    if mode in QUOTE_MODES:
+        return QUOTE_FIELDS
+    if mode in POLICY_MODES:
+        return POLICY_FIELDS
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
 
 
 def harness_constants() -> list[str]:
-    """The three lines of ``ParityHarness.bas`` that hold the digests of the three field lists."""
+    """The five lines of ``ParityHarness.bas`` that hold the digests of the five field lists."""
     return [f'Private Const FIELDS_DIGEST As String = "{fields_digest(FIELDS)}"',
             f'Private Const STUB_FIELDS_DIGEST As String = "{fields_digest(STUB_FIELDS)}"',
-            f'Private Const FACT_FIELDS_DIGEST As String = "{fields_digest(FACT_FIELDS)}"']
+            f'Private Const FACT_FIELDS_DIGEST As String = "{fields_digest(FACT_FIELDS)}"',
+            f'Private Const QUOTE_FIELDS_DIGEST As String = "{fields_digest(QUOTE_FIELDS)}"',
+            f'Private Const POLICY_FIELDS_DIGEST As String = "{fields_digest(POLICY_FIELDS)}"']
 
 
 def with_constants(source: str) -> str:

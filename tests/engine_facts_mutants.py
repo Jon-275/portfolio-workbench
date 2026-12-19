@@ -622,6 +622,15 @@ REFUSAL_MUTANTS: tuple[tuple[Mutant, tuple[str, ...]], ...] = (
     (Mutant('owner_truncated', 'refusal', F,
             '    owner = Entered(97)\n', '    owner = EnginePlan_Whole(Entered(97))\n'),
      ('owner-1.5',)),
+    # The money cap (K-4 invariant I5): dropped for the survivor row, and a NaN let through.
+    (Mutant('cap_dropped_for_the_survivor_row', 'refusal', P,
+            '        Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 55, 59,',
+            '        Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 59,'),
+     ('survivor-row-above-cap',)),
+    (Mutant('cap_admits_nan', 'refusal', P,
+            '    Admitted = False\n    If x <= limit Then\n        If x >= -limit Then Admitted = True\n    End If\n',
+            '    Admitted = True\n    If x > limit Then Admitted = False\n    If x < -limit Then Admitted = False\n'),
+     ('money-row-nan',)),
 )
 
 

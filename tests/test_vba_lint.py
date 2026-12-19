@@ -553,7 +553,7 @@ class RepositorySourceTests(unittest.TestCase):
                           if not vba_lint.old_runner_counted(finding)], [])
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
-        words = {4: 'four', 10: 'ten'}
+        words = {4: 'four', 5: 'five', 10: 'ten', 14: 'fourteen', 15: 'fifteen'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)

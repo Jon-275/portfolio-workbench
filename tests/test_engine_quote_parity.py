@@ -1,0 +1,618 @@
+"""The VBA quote (unit K-4) against the Python quote: constants, reachability, the checker, coverage and parity.
+
+The checks that need no LibreOffice hold the VBA constants to the Python lists they copy, prove
+that no workbook input reaches the quotes VBA refuses (``VBA_ONLY_STATUSES``), show that the
+checker names a one-ulp change, that the Python mirror of VBA's shortest decimal is ``repr``
+and reaches each of its branches, and print and pin which rules the standing fixture reaches on
+each side. The Calc tests write two fixtures: the quote fixture (the first recorded year of each
+state kind, with and without a premium credit and a conversion, every rule change walked on
+both sides, and the constructed boundary years) and the decimal fixture (every Missouri owner
+percent pair and the shortest-decimal values). They run ``ParityQuote_Run`` in LibreOffice and
+require every value equal by hex, VBA's self-check (I3) to agree with Python's, repeated answers
+equal and every year's facts and schedules unchanged (I6), with the pinned totals. The seeded
+mutants run when ``ENGINE_QUOTE_MUTANTS=1``; each must end as ``engine_quote_mutants.EXPECTED``
+says (``python tests/engine_quote_mutants.py OUT`` runs them alone).
+
+    PYTHONPATH=tools:tests python -m unittest test_engine_quote_parity
+"""
+
+from __future__ import annotations
+
+import ast
+import math
+import os
+import re
+import sys
+import unittest
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+import engine_chained_fixture as chained
+import engine_parity as parity
+import engine_quote_fixture as fixture
+import engine_quote_mutants as mutants
+from engine_fixture import encode
+from parity_fields import QUOTE_FIELDS, QUOTE_PLAIN_FIELDS, fields_digest, harness_constants
+from risk_engine import state_schedules
+from risk_engine.schedule_rules import RULES
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / 'tools' / 'vba' / 'engine'
+HARNESS = ROOT / 'tools' / 'vba' / 'harness'
+CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
+PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
+
+# The quote fixture: 13 recorded years and 31 constructed ones, their requests and values.
+CASES = 44
+REQUESTS = 18271
+VALUES = 324603
+REFUSED = 425
+STATUSES = {'answered': 17846, 'DrawAboveCapacity': 156, 'BadSide': 42, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
+            'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
+            'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
+# Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
+# threshold, in both engines alike (I3): each is a draw at or below zero or beside a change, none a legal request.
+SELF_CHECK_FLAGS = 24
+# The decimal fixture: owner percent pairs (the populations' and SYNTHETIC_PAIRS) and shortest-decimal values.
+PERCENTS = 748
+DIGITS = 989
+# I8 (nothing moves): the Python quote's outputs on the recorded population (every year the households and the older
+# plans quote, each asked as the review fixture asks it), pinned by SHA-256. The same digest comes from the Python of
+# integration/1.8.0 at 3f603bf9, the tree this branch last merged: the branch changes no Python under tools but the
+# module list (tools/vba_modules.py). Before that merge it was 6aced585..., at the branch's base 86e7e089; the
+# integration's Oregon units OR-1 (the 2026 Department of Revenue figures, with the 1e-9 index guard) and OR-2 (the
+# chart rounding) moved it.
+POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
+POPULATION_DIGEST = 'b2fb82b2b14539098b1ff117b951a8e1be3a6f92527b59fdf24b4d1764a228df'
+# Rules the quote fixture never reports as a change, by side, and why.
+NOT_REACHED = {
+    1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
+    -1: ['Conversion balance cap', 'FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
+}
+WHY_NOT_REACHED = {
+    'FederalPayroll': 'a constant rule: payroll tax does not depend on the draw, so no quote reports it as a change',
+    'StatePayroll': 'a constant rule: the SDI charge does not depend on the draw, so no quote reports it as a change',
+    'MissouriFederalDeductionCap': 'the cap ($5,000; $10,000 joint) is above the tier rate times the federal tax at '
+                                   'every AGI the 2026 tiers apply to (at most $1,933 single and $1,126 joint '
+                                   'over the recorded Missouri years), so it never binds',
+    'Conversion balance cap': 'Python reports it walking up only: from one unit above the knot, walking down, the '
+                              'nearest change is another rule (checked at all 5 recorded conversion years)',
+}
+
+
+def constants(path: Path, pattern: re.Pattern[str] = CONSTANT) -> dict[str, int]:
+    """Read the whole-number constants a module declares, by name."""
+    return {name: int(value) for name, value in pattern.findall(path.read_text(encoding='ascii'))}
+
+
+class Constants(unittest.TestCase):
+    """The VBA constants are the Python lists they copy, in the same order."""
+
+    def test_facts_places_follow_the_fixture_field_list(self) -> None:
+        held = constants(ENGINE / 'EngineQuote.bas')
+        places = {name[3:]: value for name, value in held.items() if name.startswith('QF_') and name != 'QF_TOTAL'}
+        self.assertEqual(places, {name: index for index, name in enumerate(fixture.QUOTE_FACT_FIELDS, 1)})
+        self.assertEqual(held['QF_TOTAL'], len(fixture.QUOTE_FACT_FIELDS))
+
+    def test_rule_codes_are_the_places_of_the_rule_register(self) -> None:
+        held = {name: value for name, value in constants(ENGINE / 'EngineQuote.bas').items() if name.startswith('RULE_')}
+        self.assertEqual(held, {fixture.vba_rule_name(rule.name): fixture.rule_code(rule.name) for rule in RULES})
+        self.assertEqual(len(held), 65)
+
+    def test_status_codes_are_the_fixture_statuses(self) -> None:
+        held = {name: value for name, value in constants(ENGINE / 'EngineSchedule.bas').items() if name.startswith('QS_')}
+        self.assertEqual(sorted(held.values()), list(range(19)))
+        self.assertEqual(set(fixture.STATUS.values()) | set(fixture.VBA_ONLY_STATUSES), set(range(1, 19)))
+        self.assertEqual(set(fixture.STATUS_NAMES), set(range(1, 19)))
+
+    def test_plain_outputs_follow_the_quote_field_list(self) -> None:
+        held = {name: value for name, value in constants(ENGINE / 'EngineQuote.bas').items()
+                if name.startswith('QO_') and name != 'QO_TOTAL'}
+        self.assertEqual(held, {f'QO_{name.upper()}': index for index, name in enumerate(QUOTE_PLAIN_FIELDS, 1)})
+
+    def test_harness_writes_the_fields_of_the_list(self) -> None:
+        held = constants(HARNESS / 'ParityQuote.bas', PRIVATE_CONSTANT)
+        self.assertEqual(held['FIELD_STATUS'], QUOTE_FIELDS.index('Quote!status') + 1)
+        self.assertEqual(held['FIELD_PLAIN'] + 1, QUOTE_FIELDS.index('Quote!margin') + 1)
+        self.assertEqual(held['FIELD_LOCAL'], QUOTE_FIELDS.index('Quote!value') + 1)
+        self.assertEqual(held['FIELD_CHANGE'], QUOTE_FIELDS.index('Quote!change_distance') + 1)
+        harness = (HARNESS / 'ParityHarness.bas').read_text(encoding='ascii')
+        self.assertIn(f'Private Const QUOTE_FIELDS_DIGEST As String = "{fields_digest(QUOTE_FIELDS)}"', harness)
+        self.assertIn(harness_constants()[-1], harness)
+
+
+class Reachability(unittest.TestCase):
+    """No module under tools builds, from a workbook, the facts of a quote VBA refuses as not ported."""
+
+    def calls(self, name: str) -> list[tuple[Path, ast.Call]]:
+        """Every call of a function or class of this name in the Python under tools."""
+        found = []
+        for path in sorted((ROOT / 'tools').rglob('*.py')):
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if isinstance(node, ast.Call):
+                    func = node.func
+                    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, 'id', '')
+                    if called == name:
+                        found.append((path, node))
+        return found
+
+    def test_no_workbook_input_reaches_the_quotes_vba_refuses(self) -> None:
+        # The Kansas candidate and the dated California credit enter only through for_year's keywords.
+        year_calls = self.calls('for_year')
+        self.assertEqual(len(year_calls), 3)
+        for path, call in year_calls:
+            self.assertEqual({keyword.arg for keyword in call.keywords} & {'kansas_filers', 'california_exemption'}, set(),
+                             path)
+            self.assertLessEqual(len(call.args), 6, path)
+        for name in ('KansasTaxInputs', 'CaliforniaExemptionPolicy', 'BrokerageOwnership', 'MissouriAtParFacts'):
+            self.assertEqual(self.calls(name), [], name)
+        # Owned brokerage and the Missouri at-par facts enter only through the scenario, which no reader sets.
+        for path, call in self.calls('Scenario'):
+            self.assertEqual({keyword.arg for keyword in call.keywords} & {'brokerage_ownership', 'missouri_at_par'}, set(),
+                             path)
+            self.assertLess(len(call.args), 16, path)
+
+
+class PythonUnchanged(unittest.TestCase):
+    """I8: the Python quote's outputs on the recorded population are the pinned ones; K-4 moves no Python output."""
+
+    def test_the_python_quote_outputs_on_the_population_are_pinned(self) -> None:
+        with TemporaryDirectory(prefix='engine-quote-i8-') as scratch:
+            folder = Path(scratch)
+            counts = fixture.write_fixture(folder, fixture.build(fixture.capture()))
+            digest = fixture.outputs_digest(folder)
+        self.assertEqual(counts, POPULATION)
+        self.assertEqual(digest, POPULATION_DIGEST)
+        print(f'\nI8: the Python quote on {counts["cases"]} recorded years, {counts["requests"]} requests and '
+              f'{counts["values"]} values ({counts["refused"]} refused) gives the pinned digest {digest[:16]}')
+
+
+# The chained leg (design section 4.2): the recorded years of the policy fixture's households, by household.
+CHAINED_HOUSEHOLDS = 55
+CHAINED_YEARS = 2195
+# Its Calc run on the standing recorded years (each asked as the review fixture asks a year).
+CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3856}
+CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
+                        r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
+
+
+class Chained(unittest.TestCase):
+    """The chained leg's table: every fixed place is built by VBA from its own facts and policy or named as Python's,
+    VBA's ChainVector writes the places the table names, and the same assembly in Python is ``flatten`` on every
+    recorded year, so each quote place derived from for_year or the facts is a policy or fact field."""
+
+    def test_every_place_is_chained_or_named(self) -> None:
+        self.assertEqual(set(chained.CHAINED) & set(chained.FROM_PYTHON), set())
+        self.assertEqual(set(chained.CHAINED) | set(chained.FROM_PYTHON), set(fixture.QUOTE_FACT_FIELDS))
+        print(f'\nchained leg: {len(chained.CHAINED)} of {len(fixture.QUOTE_FACT_FIELDS)} fixed places and the tables '
+              f'built by VBA; from Python ({len(chained.FROM_PYTHON)}): '
+              + '; '.join(f'{name} ({why})' for name, why in chained.FROM_PYTHON.items()))
+
+    def test_vba_chains_the_places_the_table_names(self) -> None:
+        sources = {'EnginePolicy_Value': 'policy', 'EngineStatePolicy_Value': 'state', 'EngineFacts_Year': 'fact'}
+        written = {place: (sources[source], held.lower())
+                   for place, source, _, held in CHAIN_LINE.findall((HARNESS / 'ParityQuote.bas').read_text(encoding='ascii'))}
+        table = {place: (('fact' if source == 'household' else source), held)
+                 for place, (source, held) in chained.CHAINED.items() if held}
+        self.assertEqual(written, table)
+
+    def test_the_chained_vector_is_flatten_on_every_recorded_year(self) -> None:
+        from risk_engine.facts import law_cells, plan_facts
+        from risk_engine.tax import TaxTables
+
+        import engine_fixture
+
+        households = engine_fixture.fixture_households()
+        chosen = chained.chained_cases(fixture.capture(), households)
+        differing = []
+        for name, cases in chosen.items():
+            inputs = households[name]
+            tables = TaxTables.from_cells(law_cells(inputs), state_policy=inputs.state_policy)
+            years = {year.year: year for year in plan_facts(inputs, None).years}
+            for case in cases:
+                year = years[chained.year_of(case)]
+                tax = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
+                                      year.spouse_age)
+                vector = [float(value) for value in fixture.flatten(case.facts)]
+                built = chained.chained_vector(vector, year, tax)
+                if [value.hex() for value in built] != [value.hex() for value in vector]:
+                    differing.append(case.name)
+        self.assertEqual(differing, [])
+        self.assertEqual((len(chosen), sum(len(cases) for cases in chosen.values())), (CHAINED_HOUSEHOLDS, CHAINED_YEARS))
+
+
+class Checker(unittest.TestCase):
+    """The comparison names a one-ulp change, a missing or extra value and excuses only VBA-only refusals."""
+
+    def write(self, folder: Path, expected: dict[fixture.Key, float], actual: dict[fixture.Key, float]) -> None:
+        """Write a minimal fixture folder with these answers."""
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'manifest.txt').write_text(f'mode {fixture.MODE}\n', encoding='ascii')
+        (folder / 'names.txt').write_text('fictional/plan 2030 #0\n', encoding='ascii')
+        (folder / 'purity.txt').write_text('1 1\n', encoding='ascii')
+        for name, rows in (('expected.txt', expected), ('actual.txt', actual)):
+            (folder / name).write_text(''.join(f'{k[0]} {k[1]} {k[2]} {k[3]} {encode(v)}\n' for k, v in rows.items()),
+                                       encoding='ascii')
+
+    def test_a_one_ulp_change_is_named(self) -> None:
+        status, margin = fixture.FIELD['status'], fixture.FIELD['margin']
+        expected = {(1, 0, 1, status): 0.0, (1, 0, 1, margin): 1234.5, (1, 0, 2, status): 0.0, (1, 0, 2, margin): -0.0}
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            self.write(folder, expected, dict(expected))
+            self.assertTrue(fixture.compare(folder).exact)
+            moved = dict(expected)
+            moved[(1, 0, 1, margin)] = 1234.5000000000002
+            self.write(folder, expected, moved)
+            report = fixture.compare(folder)
+            self.assertFalse(report.exact)
+            self.assertEqual(len(report.differing), 1)
+            self.assertIn('request 1 Quote!margin', report.differing[0])
+            signed = dict(expected)
+            signed[(1, 0, 2, margin)] = 0.0
+            self.write(folder, expected, signed)
+            self.assertEqual(len(fixture.compare(folder).differing), 1)
+
+    def test_missing_extra_and_vba_only_values(self) -> None:
+        status, margin = fixture.FIELD['status'], fixture.FIELD['margin']
+        expected = {(1, 0, 1, status): 0.0, (1, 0, 1, margin): 5.0}
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            self.write(folder, expected, {(1, 0, 1, status): 0.0, (1, 0, 2, margin): 5.0})
+            report = fixture.compare(folder)
+            self.assertEqual((len(report.missing), len(report.extra)), (1, 1))
+            self.write(folder, expected, {(1, 0, 1, status): 17.0})
+            report = fixture.compare(folder)
+            self.assertTrue(report.compared == 0 and not report.missing and not report.differing)
+            self.assertEqual({code: len(names) for code, names in report.vba_only.items()}, {17: 1})
+
+    def test_a_fixture_from_another_tools_tree_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'export it again'):
+            fixture.check_tree({'tools_tree': '0' * 40})
+
+    def test_the_owner_percent_pairs_hold_decimal_ties_the_binary_amounts_miss(self) -> None:
+        from fractions import Fraction
+        from math import floor
+
+        from risk_engine.missouri_tax import _primary_income_percent
+
+        missed = [pair for pair in fixture.SYNTHETIC_PAIRS if sum(pair) != 0 and _primary_income_percent(pair)
+                  != min(100, max(0, floor(100 * Fraction(pair[0]) / (Fraction(pair[0]) + Fraction(pair[1]))
+                                           + Fraction(1, 2))))]
+        self.assertEqual(len(missed), 7)
+        self.assertIn((0.3, 59.7), missed)
+        # The half-percent ties at 98.5 and 99.5 and the constructed Missouri tie year's owner amounts are among them.
+        self.assertIn((0.995, 0.005), missed)
+        self.assertIn((11174.142565, 25462.390435), missed)
+        self.assertIn((0.985, 0.015), fixture.SYNTHETIC_PAIRS)
+
+    def test_the_shortest_decimal_mirror_is_repr_and_reaches_every_branch(self) -> None:
+        values = fixture.digit_values()
+        self.assertEqual(len(values), DIGITS)
+        branches: dict[str, int] = {}
+        for x in values:
+            digits, power, taken = fixture.shortest_branches(x)
+            self.assertEqual((digits, power), fixture.python_digits(x), x.hex())
+            for name in taken:
+                branches[name] = branches.get(name, 0) + 1
+        print(f'\nshortest decimal branches over {len(values)} values: {dict(sorted(branches.items()))}')
+        self.assertEqual(set(branches), {'low-inclusive', 'high-inclusive', 'tie-even', 'tie-odd'})
+        smallest, largest = math.ldexp(1.0, -1074), sys.float_info.max
+        self.assertTrue({smallest, largest, sys.float_info.min, math.nextafter(1.0, 2.0)} <= set(values))
+
+    def test_the_checker_names_repeated_answers_purity_and_digits(self) -> None:
+        status, margin = fixture.FIELD['status'], fixture.FIELD['margin']
+        expected = {(1, 0, 1, status): 0.0, (1, 0, 1, margin): 5.0}
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            self.write(folder, expected, dict(expected))
+            (folder / 'again.txt').write_text(f'1 0 1 {margin} {encode(5.5)}\n', encoding='ascii')
+            (folder / 'purity.txt').write_text('1 0\n', encoding='ascii')
+            report = fixture.compare(folder)
+            self.assertEqual((report.asked_again, len(report.again_differing), report.pure, len(report.impure)),
+                             (1, 1, 0, 1))
+            self.assertFalse(report.exact)
+            (folder / 'again.txt').write_text(f'1 0 1 {margin} {encode(5.0)}\n', encoding='ascii')
+            (folder / 'purity.txt').write_text('1 1\n', encoding='ascii')
+            self.assertTrue(fixture.compare(folder).exact)
+            fixture.write_digits(folder, [0.1, 5e-324])
+            (folder / 'digits_actual.txt').write_text('1 1 -1\n2 5 -324\n', encoding='ascii')
+            self.assertEqual(fixture.compare_digits(folder), (2, []))
+            (folder / 'digits_actual.txt').write_text('1 1 -1\n2 5 -323\n', encoding='ascii')
+            self.assertEqual(len(fixture.compare_digits(folder)[1]), 1)
+
+
+class Coverage(unittest.TestCase):
+    """The quote fixture's requests reach every rule on each side but the named ones, and the constructed years meet
+    the boundaries they were built for."""
+
+    cases: list[fixture.Case]
+    built: list[fixture.Case]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.cases = fixture.capture()
+        cls.built = fixture.build([*fixture.standing(cls.cases), *fixture.constructed(cls.cases)], thorough=True)
+
+    def test_rules_reached_by_side_are_pinned_and_printed(self) -> None:
+        reached = fixture.coverage(self.built)
+        names = [rule.name for rule in RULES]
+        for side in (1, -1):
+            missing = [name for name in names if name not in reached[side]]
+            print(f'\nside {side:+d}: {len(reached[side])} of {len(names)} rules reached; not reached: '
+                  + '; '.join(f'{name} ({WHY_NOT_REACHED[name]})' for name in missing))
+            self.assertEqual(missing, NOT_REACHED[side])
+
+    def test_the_constructed_years_are_all_built(self) -> None:
+        labels = sorted(case.name.split(' ', 1)[0].split('/', 1)[1] for case in fixture.constructed(self.cases))
+        self.assertEqual(len(labels), 31)
+        for label in ('missouri-percent-tie', 'changes-5.0e-08-apart', 'changes-1.5e-07-apart', 'kansas-disability-charge',
+                      'poverty-line-edge', 'four-times-poverty-line', 'california-half-dollars-even-threshold',
+                      'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par',
+                      'missouri-joint-spouse-aged-62', 'oregon-social-security', 'kansas-social-security',
+                      'california-social-security'):
+            self.assertIn(label, labels)
+
+    def test_the_missouri_tie_year_prices_the_decimal_percent(self) -> None:
+        tie = next(case for case in self.built if case.name.startswith('constructed/missouri-percent-tie'))
+        owners = (fixture.MISSOURI_TIE[0], fixture.MISSOURI_TIE[1] - fixture.MISSOURI_TIE[0])
+        from risk_engine.missouri_tax import _primary_income_percent
+        self.assertEqual(_primary_income_percent(owners), 31)
+        self.assertEqual(math.floor(100 * owners[0] / (owners[0] + owners[1]) + 0.5), 30)
+        self.assertIn(fixture.MISSOURI_TIE[1], tie.extra)
+        # The binary percent changes the state tax of the year at the tie draw: the mutant has a value to move.
+        binary = (lambda pair: math.floor(100 * pair[0] / (pair[0] + pair[1]) + 0.5) if pair[0] + pair[1] else 0)
+        request = (fixture.OP_PLAIN, False, 1, fixture.MISSOURI_TIE[1])
+        decimal_answer = fixture.expected_answer(tie.facts, *request)
+        with mock.patch.object(state_schedules, '_primary_income_percent', binary):
+            self.assertNotEqual(fixture.expected_answer(tie.facts, *request)[1][0], decimal_answer[1][0])
+
+    def test_changes_within_near_are_reported_together(self) -> None:
+        apart = {}
+        for gap in fixture.NEAR_GAPS:
+            case = next(case for case in self.built if case.name.startswith(f'constructed/changes-{gap:.1e}-apart'))
+            counts = {len(fixture.expected_answer(case.facts, *request)[2]) for request in case.requests
+                      if request[0] == fixture.OP_LOCAL and request[2] == 1}
+            apart[gap] = max(counts)
+        self.assertGreater(apart[fixture.NEAR_GAPS[0]], apart[fixture.NEAR_GAPS[1]])
+
+    def test_the_self_check_flags_are_counted(self) -> None:
+        flagged = [f'{case.name} request {number}' for case in self.built
+                   for number, request in enumerate(case.requests, 1)
+                   if request[0] == fixture.OP_LOCAL and request[2] in (1, -1)
+                   and (answer := fixture.expected_answer(case.facts, *request))[0] == 0 and answer[1][-1]]
+        print(f'\n{len(flagged)} local quotes fail the self-check in Python (I3), each named in the Calc receipt')
+        self.assertEqual(len(flagged), SELF_CHECK_FLAGS)
+
+
+class Calc(unittest.TestCase):
+    """The VBA quote in LibreOffice equals the Python quote by hex on the quote and decimal fixtures."""
+
+    folder: Path
+    decimal: Path
+    profile: Path
+    created: parity.Outcome
+    scratch: TemporaryDirectory[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scratch = TemporaryDirectory(prefix='engine-quote-calc-')
+        base = Path(cls.scratch.name).resolve()
+        cls.folder, cls.decimal, cls.profile = base / 'fixture', base / 'decimal', base / 'profile'
+        pairs: list[tuple[float, float]] = []
+        cases = fixture.capture(pairs=pairs)
+        cls.counts = fixture.write_fixture(cls.folder, fixture.build([*fixture.standing(cases), *fixture.constructed(cases)],
+                                                                     thorough=True))
+        cls.decimal_counts = fixture.write_fixture(cls.decimal, [], pairs, fixture.digit_values())
+        import engine_fixture
+
+        households = engine_fixture.fixture_households()
+        cls.chained_folder = base / 'chained'
+        cls.chained_counts = chained.write_fixture(
+            cls.chained_folder, chained.chained_cases(fixture.build(fixture.standing(cases)), households), households)
+        cls.created = parity.create_profile(cls.profile)
+        if cls.created.status == 'done':
+            parity.install_profile(cls.profile, parity.loader_sources())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.scratch.cleanup()
+
+    def settled(self, outcome: parity.Outcome) -> None:
+        """Skip or fail as the environment says, for an outcome that is not done."""
+        verdict, reason = parity.settle(outcome, required=parity.calc_required())
+        if verdict == 'skip':
+            self.skipTest(reason)
+        if verdict == 'fail':
+            self.fail(reason)
+
+    def test_the_fixture_totals_are_pinned(self) -> None:
+        self.assertEqual(self.counts, {'cases': CASES, 'requests': REQUESTS, 'values': VALUES, 'refused': REFUSED,
+                                       'percents': 0, 'digits': 0})
+        self.assertEqual(self.decimal_counts, {'cases': 0, 'requests': 0, 'values': 0, 'refused': 0,
+                                               'percents': PERCENTS, 'digits': DIGITS})
+
+    def test_vba_quote_equals_python_by_hex(self) -> None:
+        self.settled(self.created)
+        outcome, report = fixture.run_quote(self.profile, self.folder)
+        self.settled(outcome)
+        assert report is not None
+        self.assertEqual((report.compared, report.differing[:5], report.missing[:5], report.extra[:5], report.repeated[:5]),
+                         (VALUES, [], [], [], []))
+        self.assertEqual(report.vba_only, {})
+        self.assertEqual(report.statuses, STATUSES)
+        self.assertEqual(len(report.self_check_failed), SELF_CHECK_FLAGS)
+        self.assertEqual((report.again_differing, report.impure, report.pure), ([], [], CASES))
+        self.assertGreater(report.asked_again, 0)
+        self.assertTrue(report.exact)
+        print(f'\nquote parity in LibreOffice: {report.compared} values of {REQUESTS} requests on {CASES} years equal by '
+              f'hex, in {outcome.seconds:.1f} s ({1e6 * outcome.seconds / REQUESTS:.0f} microseconds a request); '
+              f'self-check (I3) agrees, failing alike at {len(report.self_check_failed)}: '
+              + '; '.join(report.self_check_failed)
+              + f'; {report.asked_again} requests asked twice gave the same bits and all {report.pure} years kept '
+                'their facts and schedules (I6)')
+
+    def test_vba_chained_leg_equals_python_by_hex(self) -> None:
+        self.assertEqual(self.chained_counts, CHAINED_STANDING)
+        self.settled(self.created)
+        outcome, report = chained.run_chained(self.profile, self.chained_folder)
+        self.settled(outcome)
+        assert report is not None
+        self.assertEqual((report.quote.compared, report.quote.differing[:5], report.quote.missing[:5],
+                          report.quote.extra[:5], report.places, report.places_differing[:5]),
+                         (CHAINED_STANDING['values'], [], [], [], CHAINED_STANDING['places'], []))
+        self.assertEqual(report.quote.vba_only, {})
+        self.assertTrue(report.exact)
+        print(f'\nchained leg in LibreOffice (VBA facts and policy into the VBA quote), {CHAINED_STANDING["cases"]} '
+              f'recorded years of {CHAINED_STANDING["households"]} households in {outcome.seconds:.1f} s: '
+              + chained.summary(report))
+
+    def test_vba_decimals_equal_python(self) -> None:
+        self.settled(self.created)
+        outcome, report = fixture.run_quote(self.profile, self.decimal)
+        self.settled(outcome)
+        assert report is not None
+        self.assertEqual((report.percents, report.percents_differing), (PERCENTS, []))
+        self.assertEqual((report.digits, report.digits_differing[:5]), (DIGITS, []))
+        print(f'\ndecimals in LibreOffice: {report.percents} Missouri owner percents and {report.digits} shortest '
+              f'decimals equal Python, in {outcome.seconds:.1f} s')
+
+    def test_each_seeded_mutant_ends_as_expected(self) -> None:
+        if os.environ.get(mutants.ALL_MUTANTS) != '1':
+            self.skipTest(f'The {len(mutants.SEEDED)} seeded mutants run with {mutants.ALL_MUTANTS}=1.')
+        self.settled(self.created)
+        fixtures = mutants.write_fixtures(self.folder.parent / 'mutants')
+        ended = mutants.run_all(self.profile, fixtures)
+        for label, (run, folder) in ended.items():
+            print(mutants.describe(label, run, folder))
+            if run.status in ('timeout', 'missing'):
+                self.settled(parity.Outcome(run.status, run.seconds, run.detail))
+        self.assertEqual({label: mutants.outcome_of(run, label) for label, (run, _) in ended.items()},
+                         {mutant.label: mutants.EXPECTED.get(mutant.label, ('caught', ''))[0] for mutant in mutants.SEEDED})
+
+
+END_STATE = 'ENGINE_QUOTE_END_STATE'
+# The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
+# and the constructed years, with the totals of its run.
+END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698272, 'refused': 7221, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1698272
+END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2224, 'TakeoverOrder': 16,
+                      'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
+                      'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
+END_STATE_VBA_ONLY: dict[int, int] = {}
+# The chained leg on every recorded year of the end state, asked as the end state asks it.
+END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992,
+                     'places': 479299}
+
+
+class EndState(unittest.TestCase):
+    """K-4d's end-state test: the whole population, the state policy and the pins, in one opt-in run.
+
+    It runs with ENGINE_QUOTE_END_STATE=1 (about 30 minutes in Calc). It passes only when the VBA quote
+    equals Python's by hex on every request of every recorded year and every constructed one (I1 to
+    I6), refusals equal both ways with none missing or extra, the VBA-only refusals are the pinned
+    ones, the state policy equals for_year on the policy fixture (I7), the Python outputs are the
+    pinned digest (I8), the chained leg (VBA's own facts and policy into its quote, design section 4.2)
+    equals Python by hex on every recorded year, the fixtures were written from this tools tree (I9) and the mutant tables
+    name every design mutant, and every seeded quote mutant ended as ``EXPECTED`` says on this tools
+    tree, by the receipts of its runs (``python tests/engine_quote_mutants.py OUT`` writes one; name
+    them in ENGINE_QUOTE_MUTANT_RECEIPTS). The policy mutants run in their own opt-in test
+    (ENGINE_POLICY_MUTANTS=1), which asserts each outcome.
+    """
+
+    def test_vba_quote_parity_end_state(self) -> None:
+        if os.environ.get(END_STATE) != '1':
+            self.skipTest(f'the end-state run takes about 30 minutes in Calc; it runs when {END_STATE}=1')
+        import platform
+
+        import engine_policy_fixture as policy
+        import test_engine_state_policy as policy_test
+
+        named = os.environ.get(mutants.RECEIPTS, '')
+        if not named:
+            self.fail(f'the end state needs the receipts of the quote mutants run on this tools tree: run '
+                      f'"python tests/engine_quote_mutants.py OUT" and name OUT/receipt.json in {mutants.RECEIPTS}')
+        ran = mutants.read_receipts([Path(path) for path in named.split(os.pathsep)])
+        with TemporaryDirectory(prefix='engine-quote-end-') as scratch:
+            base = Path(scratch).resolve()
+            recorded = fixture.capture()
+            cases = fixture.build([*recorded, *fixture.constructed(recorded)])
+            counts = fixture.write_fixture(base / 'quote', cases)
+            fixture.write_fixture(base / 'population', fixture.build(fixture.capture()))
+            self.assertEqual(fixture.outputs_digest(base / 'population'), POPULATION_DIGEST)
+            policy_counts = policy.write_fixture(base / 'policy', policy.households())
+            import engine_fixture
+
+            households = engine_fixture.fixture_households()
+            chained_counts = chained.write_fixture(base / 'chained', chained.chained_cases(recorded, households),
+                                                   households)
+            created = parity.create_profile(base / 'profile')
+            verdict, reason = parity.settle(created, required=parity.calc_required())
+            if verdict == 'skip':
+                self.skipTest(reason)
+            if verdict == 'fail':
+                self.fail(reason)
+            parity.install_profile(base / 'profile', parity.loader_sources())
+            outcome, report = fixture.run_quote(base / 'profile', base / 'quote', limit=fixture.ALL_LIMIT)
+            self.assertEqual(outcome.status, 'done', outcome.detail)
+            assert report is not None
+            policy_outcome, policy_report = policy.run_policy(base / 'profile', base / 'policy')
+            self.assertEqual(policy_outcome.status, 'done', policy_outcome.detail)
+            assert policy_report is not None
+            chained_outcome, chained_report = chained.run_chained(base / 'profile', base / 'chained',
+                                                                  limit=fixture.ALL_LIMIT)
+            self.assertEqual(chained_outcome.status, 'done', chained_outcome.detail)
+            assert chained_report is not None
+            tree = fixture.read_manifest(base / 'quote')['tools_tree']
+        self.assertEqual(counts, END_STATE_COUNTS)
+        self.assertEqual((report.compared, report.differing[:5], report.missing[:5], report.extra[:5],
+                          report.repeated[:5], report.again_differing, report.impure),
+                         (END_STATE_COMPARED, [], [], [], [], [], []))
+        self.assertEqual(report.statuses, END_STATE_STATUSES)
+        self.assertEqual({code: len(names) for code, names in report.vba_only.items()}, END_STATE_VBA_ONLY)
+        self.assertTrue(report.exact)
+        self.assertTrue(policy_report.exact)
+        self.assertEqual(chained_counts, END_STATE_CHAINED)
+        self.assertEqual((chained_report.quote.compared, chained_report.places, chained_report.quote.vba_only),
+                         (END_STATE_CHAINED['values'], END_STATE_CHAINED['places'], {}))
+        self.assertTrue(chained_report.exact, chained_report.places_differing[:5] + chained_report.quote.differing[:5])
+        self.assertEqual(policy_counts['values'], policy_test.VALUES)
+        designed = {*mutants.EXPECTED, *mutants.EXCLUDED, *mutants.SAME_AS, *(m.label for m in mutants.SEEDED)}
+        self.assertTrue({m.label for m in mutants.SEEDED} <= designed)
+        # Every seeded quote mutant ended as EXPECTED says on this tools tree, by the receipts of its runs.
+        self.assertEqual(ran, {m.label: mutants.EXPECTED.get(m.label, ('caught', ''))[0] for m in mutants.SEEDED})
+        self.assertEqual(set(policy_test.POLICY_EXPECTED), {m.label for m in policy_test.POLICY_MUTANTS})
+        by_state: dict[str, list[int]] = {}
+        for case in cases:
+            tally = by_state.setdefault(STATE_NAMES[fixture.state_kind(case.facts)], [0, 0, 0])
+            tally[0] += 1
+            tally[1] += len(case.requests)
+            tally[2] += len({(convert, draw) for _, convert, _, draw in case.requests})
+        reached = fixture.coverage(cases)
+        names = [rule.name for rule in RULES]
+        print(f'\nend state on {platform.platform()}, tools tree {tree}: quote parity {report.compared} values of '
+              f'{counts["requests"]} requests on {counts["cases"]} years equal by hex in {outcome.seconds:.0f} s; '
+              + '; '.join(f'{state}: {years} years, {asked} quotes, {positions} positions'
+                          for state, (years, asked, positions) in sorted(by_state.items()))
+              + f'; refusals {counts["refused"]} equal both ways, statuses {report.statuses}; VBA-only '
+              + '; '.join(f'{fixture.STATUS_NAMES[code]} {len(found)}' for code, found in report.vba_only.items())
+              + f'; rules reached on side +1: {len(reached[1])} of {len(names)}, not reached '
+              + ', '.join(name for name in names if name not in reached[1])
+              + f'; on side -1: {len(reached[-1])}, not reached '
+              + ', '.join(name for name in names if name not in reached[-1])
+              + f'; self-check failing alike at {len(report.self_check_failed)}; policy parity (I7): '
+              + policy.summary(policy_report)
+              + f' in {policy_outcome.seconds:.0f} s; chained leg (VBA facts and policy into the VBA quote): '
+              + chained.summary(chained_report) + f' in {chained_outcome.seconds:.0f} s; I8 digest {POPULATION_DIGEST[:16]} held; skipped here: the '
+              f'{len(policy_test.POLICY_MUTANTS)} policy mutants, which run in their own opt-in test; the '
+              f'{len(ran)} quote mutants ended as expected by their receipts on this tree: '
+              + ', '.join(f'{outcome} {count}' for outcome, count in sorted(Counter(ran.values()).items())))
+
+
+STATE_NAMES = {0: 'no state income tax', 1: 'California', 2: 'Kansas', 3: 'Oregon', 4: 'Missouri', 5: 'Kansas candidate'}
+
+
+if __name__ == '__main__':
+    unittest.main()
