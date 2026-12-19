@@ -525,7 +525,7 @@ class Profile(TestCase):
         # The loader is installed beside the kernel modules, so the check is given their sources.
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
-                                         'EnginePolicy', 'EngineKernel', 'EngineSchedule', 'EngineState',
+                                         'EnginePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
                                          'EngineQuote', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
                                          'ParityQuote'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])

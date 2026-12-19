@@ -1,9 +1,7 @@
 """The quote fixture: Python's year quote facts, the requests, and what the Python quote answers.
 
-Unit K-4 ports the CP2 quote to VBA (``EngineSchedule``, ``EngineQuote``, ``EngineState``).
-K-4b ports the federal quote and the states with no income tax; a year of a state that
-charges income tax is refused in VBA until K-4c and K-4d, so ``ported`` keeps the years
-of the states with no income tax and only they are asked. This module is the isolated leg of its parity proof: the quote facts the
+Unit K-4 ports the CP2 quote to VBA (``EngineSchedule``, ``EngineQuote``, ``EngineState``,
+``EngineDecimal``). This module is the isolated leg of its parity proof: the quote facts the
 Python engine builds for a year travel to VBA as one vector of exact numbers, and both
 engines price the same requests.
 
@@ -178,12 +176,29 @@ class Case:
     requests: list[tuple[int, bool, int, float]] = field(default_factory=list)
 
 
-def capture(populations: Sequence[str] = ('households', 'older_plans')) -> list[Case]:
-    """Run each plan of the recorded populations and keep every year quote facts the engine built, in order."""
+# Owner amounts for the Missouri owner percent beyond the populations' own: decimal ties that the
+# binary amounts miss (0.3 of 60 is half a percent), signs, zero, the clamps, powers of two (whose
+# lower neighbour is nearer) and the extremes of the double.
+SYNTHETIC_PAIRS: tuple[tuple[float, float], ...] = (
+    (0.3, 59.7), (0.5, 99.5), (2.5, 497.5), (0.15, 29.85), (1.005, 98.995), (45.5, 54.5), (0.7, 139.3),
+    (0.0, 0.0), (0.0, 5.0), (5.0, 0.0), (-0.0, 0.0), (5.0, -5.0), (-3.0, 1.0), (3.0, -1.0), (-1.0, -3.0),
+    (1e-300, 1.0), (5e-324, 1e-323), (2.2250738585072014e-308, 1.0), (1024.0, 1023.0), (2.0 ** 60, 2.0 ** 61),
+    (1.7976931348623157e308, 1.0), (123456.78, 9876543.21), (0.1, 0.2), (1e15 + 0.5, 1e15 - 0.5),
+    (99.5, 0.5), (0.000001, 0.0001995), (12345.0049999999, 2456789.0),
+)
+
+
+def capture(populations: Sequence[str] = ('households', 'older_plans'),
+            pairs: list[tuple[float, float]] | None = None) -> list[Case]:
+    """Run each plan of the recorded populations and keep every year quote facts the engine built, in order.
+
+    With ``pairs``, every pair of owner amounts the plain Missouri state tax reads is kept there too.
+    """
     import precision_moves as moves
 
     found: list[Case] = []
     built = funding.quote_facts
+    percent = state_schedules._primary_income_percent
     plan = ['']
 
     def kept(tax: Any, income: Any, cash: Any) -> QuoteFacts:
@@ -192,12 +207,41 @@ def capture(populations: Sequence[str] = ('households', 'older_plans')) -> list[
         found.append(Case(f'{plan[0]} {tax.tax_year} #{len(found)}', facts))
         return facts
 
-    with mock.patch.object(funding, 'quote_facts', kept):
+    def read(agi: tuple[float, ...]) -> int:
+        """Round the owner percent as the engine does, and keep the amounts."""
+        if pairs is not None:
+            pairs.append((float(agi[0]), float(agi[1])))
+        return percent(agi)
+
+    with mock.patch.object(funding, 'quote_facts', kept), mock.patch.object(state_schedules, '_primary_income_percent', read):
         for population in populations:
             for name in moves.names(population):
                 plan[0] = f'{population}/{name}'
                 moves.computed(population, name)
     return found
+
+
+def write_percents(out: Path, pairs: Sequence[tuple[float, float]]) -> int:
+    """Write each distinct pair of owner amounts and Python's owner percent; return how many."""
+    distinct = list(dict.fromkeys((a.hex(), b.hex()) for a, b in (*SYNTHETIC_PAIRS, *pairs)))
+    with (out / 'percents.txt').open('w', encoding='ascii', newline='\n') as handle, \
+            (out / 'percents_expected.txt').open('w', encoding='ascii', newline='\n') as answers:
+        for number, (a, b) in enumerate(distinct, 1):
+            owner, spouse = float.fromhex(a), float.fromhex(b)
+            handle.write(f'{encode(owner)} {encode(spouse)}\n')
+            answers.write(f'{number} {missouri_tax._primary_income_percent((owner, spouse))}\n')
+    return len(distinct)
+
+
+def compare_percents(folder: Path) -> tuple[int, list[str]]:
+    """Compare VBA's owner percents with Python's; return how many were compared and each that differs."""
+    expected = (folder / 'percents_expected.txt').read_text(encoding='ascii').splitlines()
+    actual = (folder / 'percents_actual.txt').read_text(encoding='ascii').splitlines()
+    pairs = (folder / 'percents.txt').read_text(encoding='ascii').splitlines()
+    differing = [f'pair {pairs[k]}: Python {line.split()[1]}, VBA {actual[k].split()[1] if k < len(actual) else "missing"}'
+                 for k, line in enumerate(expected) if k >= len(actual) or actual[k] != line]
+    differing += [f'extra line {line}' for line in actual[len(expected):]]
+    return len(expected), differing
 
 
 def state_kind(facts: QuoteFacts) -> int:
@@ -403,12 +447,12 @@ def check_tree(manifest: Mapping[str, str]) -> None:
                          f'not this one ({here}): export it again.')
 
 
-def write_fixture(out: Path, cases: Sequence[Case]) -> dict[str, int]:
-    """Write the cases, their requests and Python's answers into ``out``; return the counts."""
+def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float, float]] = ()) -> dict[str, int]:
+    """Write the cases, their requests, Python's answers and the owner percents into ``out``; return the counts."""
 
     out.mkdir(parents=True, exist_ok=True)
     expected: dict[Key, float] = {}
-    counts = {'cases': len(cases), 'requests': 0, 'values': 0, 'refused': 0}
+    counts = {'cases': len(cases), 'requests': 0, 'values': 0, 'refused': 0, 'percents': 0}
     with (out / 'cases.txt').open('w', encoding='ascii', newline='\n') as handle:
         for number, case in enumerate(cases, 1):
             vector = flatten(case.facts)
@@ -422,6 +466,7 @@ def write_fixture(out: Path, cases: Sequence[Case]) -> dict[str, int]:
                 expected.update(answer_rows(number, index, op, answer))
             counts['requests'] += len(case.requests)
     counts['values'] = len(expected)
+    counts['percents'] = write_percents(out, pairs)
     with (out / 'expected.txt').open('w', encoding='ascii', newline='\n') as handle:
         handle.writelines(f'{key[0]} {key[1]} {key[2]} {key[3]} {encode(value)}\n' for key, value in sorted(expected.items()))
     (out / 'names.txt').write_text(''.join(f'{case.name}\n' for case in cases), encoding='ascii')
@@ -467,11 +512,14 @@ class QuoteReport:
     repeated: list[str] = field(default_factory=list)
     vba_only: dict[int, list[str]] = field(default_factory=dict)
     statuses: dict[str, int] = field(default_factory=dict)
+    percents: int = 0
+    percents_differing: list[str] = field(default_factory=list)
 
     @property
     def exact(self) -> bool:
         """True only when values were compared and none differs, is missing, extra or repeated."""
-        return self.compared > 0 and not (self.differing or self.missing or self.extra or self.repeated)
+        return self.compared > 0 and not (self.differing or self.missing or self.extra or self.repeated
+                                          or self.percents_differing)
 
 
 def key_name(key: Key, names: Sequence[str]) -> str:
@@ -515,12 +563,9 @@ def compare(folder: Path) -> QuoteReport:
         if actual[key].hex() != value.hex():
             report.differing.append(f'{key_name(key, names)}: Python {value.hex()}, VBA {actual[key].hex()}')
     report.extra = [key_name(key, names) for key in actual if key not in expected and (key[0], key[2]) not in excused]
+    if int(manifest.get('count_percents', '0')):
+        report.percents, report.percents_differing = compare_percents(folder)
     return report
-
-
-def ported(cases: Sequence[Case]) -> list[Case]:
-    """Keep the years K-4b ports: those of a state with no income tax."""
-    return [case for case in cases if state_kind(case.facts) == STATE_NONE]
 
 
 def select(cases: Sequence[Case], *, every: int = 10) -> list[Case]:
@@ -612,7 +657,7 @@ def run_quote(profile: Path, folder: Path, *, limit: float = QUOTE_LIMIT) -> tup
     import engine_parity
 
     check_tree(read_manifest(folder))
-    for stale in ('actual.txt', 'answered.txt'):
+    for stale in ('actual.txt', 'answered.txt', 'percents_actual.txt'):
         (folder / stale).unlink(missing_ok=True)
     outcome = engine_parity.run_macro(profile, QUOTE_ENTRY, {engine_parity.FOLDER_VARIABLE: str(folder)},
                                       done=folder / 'done.txt', limit=limit, started=folder / 'started.txt')
@@ -624,9 +669,10 @@ def run_quote(profile: Path, folder: Path, *, limit: float = QUOTE_LIMIT) -> tup
 def main(arguments: Sequence[str]) -> int:
     """Write a fixture folder from the recorded populations: the selected cases, or all with ``--all``."""
     out = Path(arguments[0])
-    cases = ported(capture())
+    pairs: list[tuple[float, float]] = []
+    cases = capture(pairs=pairs)
     chosen = build([*(cases if '--all' in arguments else select(cases)), *constructed(cases)])
-    counts = write_fixture(out, chosen)
+    counts = write_fixture(out, chosen, pairs)
     print(' '.join(f'{name} {value}' for name, value in counts.items()))
     return 0
 

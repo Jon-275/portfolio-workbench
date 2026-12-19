@@ -1,8 +1,8 @@
 Option Explicit
 
 ' The quote mode of the parity harness. Never packaged into the product workbook. Needs
-' ParityCodec, ParityHarness and the engine's kernel modules (EngineSchedule, EngineState,
-' EngineQuote), so it is installed only beside them.
+' ParityCodec, ParityHarness and the engine's kernel modules (EngineSchedule, EngineDecimal,
+' EngineState, EngineQuote), so it is installed only beside them.
 '
 ' ParityQuote_Run takes its folder from the ENGINE_PARITY_DIR environment variable (headless
 ' LibreOffice). ParityQuote_RunIn takes it as an argument (Excel on the Mac). Both follow the
@@ -17,6 +17,11 @@ Option Explicit
 '           ledger lines "case change request field value": the status under field 1, and
 '           for a priced request every output; a local quote's nearest changes go under
 '           change numbers 1 and up. Python wrote its answers to expected.txt the same way.
+'
+'   percents  when the manifest counts owner percents (count_percents above zero), each line
+'           of percents.txt holds two owner amounts in the exact transport; percents_actual.txt
+'           gets "k percent" a line from EngineDecimal_OwnerPercent, as Python wrote
+'           percents_expected.txt from missouri_tax._primary_income_percent.
 
 Private Const PARITY_QUOTE_REFUSED As Long = 20706
 Private Const FIELD_STATUS As Long = 1
@@ -125,6 +130,40 @@ Private Function RunCases(ByVal folderName As String) As Long
     RunCases = answered
 End Function
 
+' How many owner percents the manifest counts; none when it has no such line.
+Private Function PercentTotal(ByVal folderName As String) As Long
+    Dim lines() As String
+    Dim total As Long
+    Dim k As Long
+    PercentTotal = 0
+    total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
+    For k = 1 To total
+        If Left(lines(k), 15) = "count_percents " Then PercentTotal = ParityCodec_Whole(Mid(lines(k), 16))
+    Next k
+End Function
+
+' Answer every pair of owner amounts of percents.txt into percents_actual.txt.
+' Python: engine_quote_fixture.write_percents wrote the pairs and compare_percents reads the answers.
+Private Sub RunPercents(ByVal folderName As String, ByVal expected As Long)
+    Dim lines() As String
+    Dim tokens() As String
+    Dim total As Long
+    Dim k As Long
+    Dim f As Integer
+    total = ParityCodec_ReadLines(folderName & "/percents.txt", lines)
+    If total <> expected Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "percents.txt does not hold the count of the manifest."
+    f = FreeFile
+    Open folderName & "/percents_actual.txt" For Output As #f
+    For k = 1 To total
+        mRequest = k
+        tokens = Split(lines(k), " ")
+        If UBound(tokens) <> 7 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not a pair of amounts: " & lines(k)
+        Print #f, CStr(k) & " " & CStr(EngineDecimal_OwnerPercent(ParityCodec_FromTokens(tokens, 0), _
+                                                                   ParityCodec_FromTokens(tokens, 4)))
+    Next k
+    Close #f
+End Sub
+
 ' Run the quote mode in the given folder. Always leaves done.txt; error.txt names a failure.
 Public Sub ParityQuote_RunIn(ByVal folderName As String)
     Dim message As String
@@ -140,6 +179,8 @@ Public Sub ParityQuote_RunIn(ByVal folderName As String)
     End If
     ParityCodec_Begin folderName
     answered = RunCases(folderName)
+    mCase = 0
+    If PercentTotal(folderName) > 0 Then RunPercents folderName, PercentTotal(folderName)
     ParityCodec_End
     Parity_WriteText folderName & "/answered.txt", CStr(answered)
     Parity_WriteText folderName & "/done.txt", "done"

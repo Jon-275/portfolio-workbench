@@ -2,10 +2,9 @@
 
 The checks that need no LibreOffice hold the VBA constants to the Python lists they copy, prove
 that no workbook input reaches the quotes VBA refuses (``VBA_ONLY_STATUSES``), and show that the
-checker names a one-ulp change. K-4b ports the federal quote and the states with no income
-tax, so the Calc test writes the standing fixture from those years only (the first recorded
-year with and without a premium credit and a conversion, and the constructed year whose
-takeover draws do not ascend), runs ``ParityQuote_Run`` in LibreOffice
+checker names a one-ulp change. The Calc test writes the standing fixture (the first recorded
+year of each state kind, with and without a premium credit and a conversion, the constructed
+refusal years and every Missouri owner percent pair), runs ``ParityQuote_Run`` in LibreOffice
 and requires every value equal by hex, with the pinned totals. The seeded mutants run when
 ``ENGINE_QUOTE_MUTANTS=1``; each must be caught.
 
@@ -34,12 +33,14 @@ HARNESS = ROOT / 'tools' / 'vba' / 'harness'
 CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
 
-# The standing fixture: 4 recorded years of states with no income tax, 1 constructed one, their requests and values.
-CASES = 5
-REQUESTS = 416
-VALUES = 9481
-REFUSED = 36
-STATUSES = {'answered': 380, 'DrawAboveCapacity': 15, 'BadSide': 5, 'TakeoverOrder': 16}
+# The standing fixture: 13 recorded years, 5 constructed ones, their requests and values.
+CASES = 18
+REQUESTS = 1443
+VALUES = 30881
+REFUSED = 163
+PERCENTS = 741
+STATUSES = {'answered': 1280, 'DrawAboveCapacity': 60, 'BadSide': 18, 'TakeoverOrder': 16, 'SharedNoHousehold': 26,
+            'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19, 'NeedsReviewCaliforniaSteps': 12}
 
 
 def constants(path: Path, pattern: re.Pattern[str] = CONSTANT) -> dict[str, int]:
@@ -163,6 +164,18 @@ class Checker(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'export it again'):
             fixture.check_tree({'tools_tree': '0' * 40})
 
+    def test_the_owner_percent_pairs_hold_decimal_ties_the_binary_amounts_miss(self) -> None:
+        from fractions import Fraction
+        from math import floor
+
+        from risk_engine.missouri_tax import _primary_income_percent
+
+        missed = [pair for pair in fixture.SYNTHETIC_PAIRS if sum(pair) != 0 and _primary_income_percent(pair)
+                  != min(100, max(0, floor(100 * Fraction(pair[0]) / (Fraction(pair[0]) + Fraction(pair[1]))
+                                           + Fraction(1, 2))))]
+        self.assertEqual(len(missed), 3)
+        self.assertIn((0.3, 59.7), missed)
+
 
 class Calc(unittest.TestCase):
     """The VBA quote in LibreOffice equals the Python quote by hex on the standing fixture."""
@@ -170,6 +183,7 @@ class Calc(unittest.TestCase):
     folder: Path
     profile: Path
     cases: list[fixture.Case]
+    pairs: list[tuple[float, float]]
     created: parity.Outcome
     scratch: TemporaryDirectory[str]
 
@@ -178,9 +192,11 @@ class Calc(unittest.TestCase):
         cls.scratch = TemporaryDirectory(prefix='engine-quote-calc-')
         base = Path(cls.scratch.name).resolve()
         cls.folder, cls.profile = base / 'fixture', base / 'profile'
-        cases = fixture.ported(fixture.capture())
-        cls.cases = cases
-        cls.counts = fixture.write_fixture(cls.folder, fixture.build([*fixture.standing(cases), *fixture.constructed(cases)]))
+        pairs: list[tuple[float, float]] = []
+        cases = fixture.capture(pairs=pairs)
+        cls.cases, cls.pairs = cases, pairs
+        cls.counts = fixture.write_fixture(cls.folder, fixture.build([*fixture.standing(cases), *fixture.constructed(cases)]),
+                                           pairs)
         cls.created = parity.create_profile(cls.profile)
         if cls.created.status == 'done':
             parity.install_profile(cls.profile, parity.loader_sources())
@@ -198,7 +214,8 @@ class Calc(unittest.TestCase):
             self.fail(reason)
 
     def test_the_fixture_totals_are_pinned(self) -> None:
-        self.assertEqual(self.counts, {'cases': CASES, 'requests': REQUESTS, 'values': VALUES, 'refused': REFUSED})
+        self.assertEqual(self.counts, {'cases': CASES, 'requests': REQUESTS, 'values': VALUES, 'refused': REFUSED,
+                                       'percents': PERCENTS})
 
     def test_vba_quote_equals_python_by_hex(self) -> None:
         self.settled(self.created)
@@ -209,9 +226,10 @@ class Calc(unittest.TestCase):
                          (VALUES, [], [], [], []))
         self.assertEqual(report.vba_only, {})
         self.assertEqual(report.statuses, STATUSES)
+        self.assertEqual((report.percents, report.percents_differing), (PERCENTS, []))
         self.assertTrue(report.exact)
-        print(f'\nquote parity in LibreOffice: {report.compared} values of {REQUESTS} requests on {CASES} years '
-              f'equal by hex, in {outcome.seconds:.1f} s')
+        print(f'\nquote parity in LibreOffice: {report.compared} values of {REQUESTS} requests on {CASES} years and '
+              f'{report.percents} owner percents equal by hex, in {outcome.seconds:.1f} s')
 
     def test_each_seeded_mutant_is_caught(self) -> None:
         if os.environ.get(mutants.ALL_MUTANTS) != '1':
@@ -221,7 +239,8 @@ class Calc(unittest.TestCase):
         # Each mutant runs on the standing fixture first; one that survives there runs again on the review fixture,
         # the selected years of every plan (fixture.select) and the constructed ones.
         review = self.folder.parent / 'review'
-        fixture.write_fixture(review, fixture.build([*fixture.select(self.cases), *fixture.constructed(self.cases)]))
+        fixture.write_fixture(review, fixture.build([*fixture.select(self.cases), *fixture.constructed(self.cases)]),
+                              self.pairs)
         survived = []
         for mutant in mutants.SEEDED:
             for folder in (self.folder, review):

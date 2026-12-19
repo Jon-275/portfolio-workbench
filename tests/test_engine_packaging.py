@@ -261,7 +261,7 @@ class ModuleListTests(unittest.TestCase):
         self.assertEqual([(module.name, module.kind) for module in vba_modules.ENGINE], [
             ('EngineTypes', 'kernel'), ('EngineFactFields', 'kernel'), ('EngineInputs', 'kernel'),
             ('EnginePlan', 'kernel'), ('EngineFacts', 'kernel'), ('EnginePolicy', 'kernel'), ('EngineKernel', 'kernel'),
-            ('EngineSchedule', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
+            ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
             ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel'),
         ])
         self.assertEqual([(module.name, module.kind) for module in vba_modules.HARNESS],
