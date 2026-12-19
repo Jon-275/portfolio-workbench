@@ -118,8 +118,8 @@ REVIEW_RULES = {
     '10': 'No constant expression that LibreOffice would fold, such as a constant divided by a literal. '
           'Listed: each / with a literal on one side.',
     '12': 'Never produce infinity: no division by a value that can be zero.',
-    '13': 'Sums are plain left-to-right adds from zero, as facts._total does in Python; max and min return the first '
-          'argument on a tie.',
+    '13': 'A compensated sum where Python uses sum() of floats, and plain left-to-right adds from zero otherwise, as '
+          'facts._total does; max and min return the first argument on a tie.',
     '14': 'A 32-bit word is a whole Double; Xor only on 16-bit halves; no intermediate reaches 2^53.',
     '16': 'In the kernel no number becomes text and no text becomes a number: CDbl takes a number, & joins texts '
           'only, and no text takes part in arithmetic. Listed: each CDbl and each & in the kernel.',
@@ -129,10 +129,11 @@ REVIEW_RULES = {
 }
 # Review rules that apply to one kind of module only.
 REVIEW_RULE_KINDS: dict[str, Kind] = {'16': 'kernel', '17': 'harness'}
-# Rule 24: the comparison operators, the words that end one part of an expression, and the words that start a clause
-# whose first = is a comparison, not an assignment.
+# Rule 24: the comparison operators and words, the words that end one part of an expression, and the words that start
+# a clause whose first = is a comparison, not an assignment.
 COMPARISONS = frozenset({'<', '<=', '>', '>=', '=', '<>'})
-CHAIN_BREAKS = frozenset({'and', 'or', 'xor', 'to', 'step'})
+COMPARISON_WORDS = frozenset({'is', 'like'})
+CHAIN_BREAKS = frozenset({'and', 'or', 'xor', 'eqv', 'imp', 'to', 'step'})
 CONDITION_WORDS = frozenset({'if', 'elseif', 'do', 'loop', 'while', 'case', 'select'})
 INTEGER_LIMIT = 32767
 LONG_LIMIT = 2147483647
@@ -457,11 +458,17 @@ def _word_findings(module: VbaModule, statements: Sequence[Sequence[Token]]) -> 
                 yield Finding(module.name, line, '22', 'The engine opens no file and reads no environment: Line Input.')
 
 
-def _chained(tokens: Sequence[Token]) -> Iterator[Token]:
-    """Yield the second comparison operator of each part of ``tokens`` that holds two or more.
+def _compares(token: Token) -> bool:
+    """Say whether the token is a comparison: an operator, ``Is`` or ``Like``."""
+    return (token.kind == 'op' and token.text in COMPARISONS) or (token.kind == 'ident' and token.lower in COMPARISON_WORDS)
 
-    A part ends at a comma, at ``And``, ``Or``, ``Xor``, ``To``, ``Step`` or ``:=``; a bracket is an
-    expression of its own, read the same way, and counts as one operand of the part around it.
+
+def _chained(tokens: Sequence[Token]) -> Iterator[Token]:
+    """Yield the second comparison of each part of ``tokens`` that holds two or more.
+
+    A part ends at a comma, at ``And``, ``Or``, ``Xor``, ``Eqv``, ``Imp``, ``To``, ``Step`` or ``:=``. A bracket
+    is an expression of its own, read the same way, and counts as one operand of the part around it: a bracketed
+    comparison compared again, as in ``(owners = 2) <> joint``, is written on purpose and left to review.
     """
     seen = 0
     index = 0
@@ -474,11 +481,34 @@ def _chained(tokens: Sequence[Token]) -> Iterator[Token]:
         if (token.kind == 'op' and token.text in (',', ':=')) or (
                 token.kind == 'ident' and token.lower in CHAIN_BREAKS):
             seen = 0
-        elif token.kind == 'op' and token.text in COMPARISONS:
+        elif _compares(token):
             seen += 1
             if seen == 2:
                 yield token
         index += 1
+
+
+def _assignment(body: Sequence[Token]) -> int | None:
+    """The index of the ``=`` that assigns a clause's target, or None when the clause does not start with one.
+
+    A target is an optional ``Let``, ``Set`` or ``For``, then a name or a leading dot, followed only by
+    brackets and ``.member`` parts. A bare call statement such as ``Check a = b`` has no target, so its
+    ``=`` is a comparison.
+    """
+    index = 1 if body[0].kind == 'ident' and body[0].lower in ASSIGNING_WORDS else 0
+    if index < len(body) and _is_op(body[index], '.'):
+        index += 1
+    if index >= len(body) or body[index].kind != 'ident':
+        return None
+    index += 1
+    while index < len(body):
+        if _is_op(body[index], '('):
+            _, index = _group(body, index)
+        elif _is_op(body[index], '.') and index + 1 < len(body) and body[index + 1].kind == 'ident':
+            index += 2
+        else:
+            return index if _is_op(body[index], '=') else None
+    return None
 
 
 def _comparison_findings(module: str, statements: Sequence[Sequence[Token]]) -> Iterator[Finding]:
@@ -486,17 +516,20 @@ def _comparison_findings(module: str, statements: Sequence[Sequence[Token]]) -> 
 
     VBA reads ``a <= b <= c`` as ``(a <= b) <= c``: a Boolean, -1 or 0, compared with ``c``, with no
     error in Excel or LibreOffice. A clause that does not start with a condition word (``If``,
-    ``ElseIf``, ``Do``, ``Loop``, ``While``, ``Case``, ``Select``) may start with an assignment, so its
-    first ``=`` outside brackets is not read as a comparison.
+    ``ElseIf``, ``Do``, ``Loop``, ``While``, ``Case``, ``Select``) may assign a target, so the ``=`` that
+    assigns it is not read as a comparison; the ``Is`` of ``Case Is > 1`` is part of the case, not a comparison.
     """
     for statement in statements:
         for clause in _clauses(statement):
             body = list(clause)
             if body[0].kind != 'ident' or body[0].lower not in CONDITION_WORDS:
-                first = next((index for index, token in enumerate(body)
-                              if _is_op(token, '=') and _depth_at(body, index) == 0), None)
+                first = _assignment(body)
                 if first is not None:
                     body = body[first + 1:]
+            elif body[0].lower == 'case':
+                body = [token for place, token in enumerate(body) if not (
+                    token.kind == 'ident' and token.lower == 'is' and place
+                    and (body[place - 1].lower == 'case' or _is_op(body[place - 1], ',')))]
             for token in _chained(body):
                 yield Finding(module, token.line, '24', 'Two comparisons in one expression: VBA compares the first '
                               'answer, a Boolean, with the next operand. Join the two comparisons with And.')
