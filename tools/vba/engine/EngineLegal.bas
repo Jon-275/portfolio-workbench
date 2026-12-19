@@ -1,19 +1,21 @@
 Attribute VB_Name = "EngineLegal"
 Option Explicit
 
-' The exact cents of the walk (unit K-5a2, design sections 4.3 to 4.6): the cent a knot is on, the
-' two cents beside a jump and the capacity refused past 2^53 cents. The cents are found in Double
-' arithmetic that equals Python's Fraction arithmetic bit for bit: an exact product by 100 (Dekker's
-' TwoProduct) and an exact sign of a sum of four doubles (Shewchuk's expansion). No sheet, no file,
-' no text. The legal set and the exhaustion points follow in this module (K-5a2, its second part).
+' The legal requests of one walk pass and their exact cents (unit K-5a2, design sections 4 and 2.1a):
+' the forced distribution M, whole dollars of the total draw in (M, C], and the listed points
+' (exhaustion points and the cents beside each real jump). The cents are found in Double arithmetic
+' that equals Python's Fraction arithmetic bit for bit: an exact product by 100 (Dekker's TwoProduct)
+' and an exact sign of a sum of four doubles (Shewchuk's expansion). No sheet, no file, no text.
 '
 ' Domain: a knot at or above 0 (negative zero included) and 100 times it at most 2^53; a near of at
-' least 2^-20. Outside it a procedure ends with the named fault LegalDomain, never an answer. The walk
-' refuses a capacity past 2^53 cents (RefuseLarge) before it lists anything, so a walk never reaches
-' the fault.
+' least 2^-20; the forced distribution at or above 0, and it and capacity below 2^47; a lookup below
+' 2^47. Outside it a procedure ends with the named fault LegalDomain, never an answer. The walk refuses
+' a capacity past 2^53 cents (RefuseLarge) before it lists anything, so a walk never reaches the fault.
 
 ' A value outside a procedure's domain: an internal fault, never a refusal of a request.
 Private Const LEGAL_FAULT As Long = 20724
+' The allocation facts refused, as Python's exhaustion refuses them with a ValueError.
+Private Const LEGAL_REFUSED As Long = 20725
 ' Veltkamp's split factor, 2^27 + 1, for the exact product.
 Private Const SPLIT_FACTOR As Double = 134217729
 
@@ -25,6 +27,13 @@ Private mShortcut As Double
 Private mLarge As Double
 Private mCentLimit As Double
 Private mClose As Double
+Private mMandatory As Double
+Private mCapacity As Double
+' The listed points, 1 to mCount, and the size of mPoints, held in its own variable (in LibreOffice an array whose
+' own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
+Private mPoints() As Double
+Private mCount As Long
+Private mRoom As Long
 
 ' Stop with an internal fault that names the rule broken.
 ' Rule: a value outside a procedure's domain ends the run with a named fault, never a wrong answer.
@@ -308,4 +317,282 @@ Public Function EngineLegal_RefuseLarge(ByVal capacity As Double) As Boolean
     ElseIf p = mCentLimit Then
         If e > 0 Then EngineLegal_RefuseLarge = True
     End If
+End Function
+
+' Start a pass's legal set: the forced distribution M, capacity C and no listed point.
+' Rule: the legal requests are M, whole dollars in (M, C] and the listed points (design 2.1).
+' Source: record:legal-requests-and-the-selection-rule
+' Python: funding_direct.Legal.
+Public Sub EngineLegal_Reset(ByVal mandatory As Double, ByVal capacity As Double)
+    Built
+    If mandatory < 0 Then Fault "a forced distribution below 0."
+    If mandatory >= mLarge Then Fault "a forced distribution at or above 2^47."
+    If capacity >= mLarge Then Fault "a capacity at or above 2^47."
+    mMandatory = mandatory
+    mCapacity = capacity
+    mCount = 0
+    mRoom = 16
+    ReDim mPoints(1 To mRoom)
+End Sub
+
+' A lookup's draw must lie below 2^47, where whole dollars and their neighbours are exact.
+' Rule: the lookups equal Python's for draws below 2^52 (design 4.5).
+' Source: record:exact-cents-in-vba
+Private Sub Lookup(ByVal x As Double)
+    If Abs(x) >= mLarge Then Fault "a lookup at or above 2^47."
+End Sub
+
+' How many listed points lie below x: Python's bisect_left of the sorted points.
+' Rule: the listed points are searched as Python's bisect searches them.
+' Source: record:legal-requests-and-the-selection-rule
+Private Function CountBelow(ByVal x As Double) As Long
+    Dim low As Long
+    Dim high As Long
+    Dim middle As Long
+    low = 0
+    high = mCount
+    Do While low < high
+        middle = (low + high) \ 2
+        If mPoints(middle + 1) < x Then
+            low = middle + 1
+        Else
+            high = middle
+        End If
+    Loop
+    CountBelow = low
+End Function
+
+' How many listed points lie at or below x: Python's bisect_left of the points at nextafter(x, inf).
+' Rule: "strictly above x" is "at or above nextafter(x)", with no subnormal formed (design 4.5).
+' Source: record:exact-cents-in-vba
+Private Function CountAtOrBelow(ByVal x As Double) As Long
+    Dim low As Long
+    Dim high As Long
+    Dim middle As Long
+    low = 0
+    high = mCount
+    Do While low < high
+        middle = (low + high) \ 2
+        If x < mPoints(middle + 1) Then
+            high = middle
+        Else
+            low = middle + 1
+        End If
+    Loop
+    CountAtOrBelow = low
+End Function
+
+' List one exhaustion point or edge cent inside [M, C], in order; a point equal to one listed (-0.0 and 0.0 are
+' equal) keeps the first; a point outside [M, C] is not a request.
+' Rule: the listed points are sorted, each once, the first of equal points kept (design 2.1a).
+' Source: record:legal-requests-and-the-selection-rule
+' Python: funding_direct.Legal.add.
+Public Sub EngineLegal_Add(ByVal point As Double)
+    Dim index As Long
+    Dim k As Long
+    If mMandatory <= point And point <= mCapacity Then
+        index = CountBelow(point)
+        If index < mCount Then
+            If mPoints(index + 1) = point Then Exit Sub
+        End If
+        If mCount = mRoom Then
+            mRoom = 2 * mRoom
+            ReDim Preserve mPoints(1 To mRoom)
+        End If
+        For k = mCount To index + 1 Step -1
+            mPoints(k + 1) = mPoints(k)
+        Next k
+        mPoints(index + 1) = point
+        mCount = mCount + 1
+    End If
+End Sub
+
+' The number of listed points.
+' Rule: the legal set is read only through its procedures.
+' Source: record:legal-requests-and-the-selection-rule
+Public Function EngineLegal_PointCount() As Long
+    EngineLegal_PointCount = mCount
+End Function
+
+' Listed point k, 1 to EngineLegal_PointCount, ascending.
+' Rule: the legal set is read only through its procedures.
+' Source: record:legal-requests-and-the-selection-rule
+Public Function EngineLegal_Point(ByVal k As Long) As Double
+    EngineLegal_Point = mPoints(k)
+End Function
+
+' The first legal request at or above x; found is False above capacity.
+' Rule: M below it; else the least of capacity, the next whole dollar and the next listed point (port rule 13 on ties).
+' Source: record:legal-requests-and-the-selection-rule
+' Python: funding_direct.next_legal_request.
+Public Function EngineLegal_Next(ByVal x As Double, ByRef found As Boolean) As Double
+    Dim best As Double
+    Dim dollar As Double
+    Dim index As Long
+    Lookup x
+    found = True
+    If x <= mMandatory Then
+        EngineLegal_Next = mMandatory
+        Exit Function
+    End If
+    If x > mCapacity Then
+        found = False
+        EngineLegal_Next = 0
+        Exit Function
+    End If
+    best = mCapacity
+    dollar = -Int(-x)
+    If dollar <= mCapacity Then best = PyMin(best, dollar)
+    index = CountBelow(x)
+    If index < mCount Then best = PyMin(best, mPoints(index + 1))
+    EngineLegal_Next = best
+End Function
+
+' The largest legal request below r; found is False at or below M.
+' Rule: the largest of M, the whole dollar below r and the last listed point below r (port rule 13 on ties).
+' Source: record:legal-requests-and-the-selection-rule
+' Python: funding_direct.legal_below.
+Public Function EngineLegal_Below(ByVal r As Double, ByRef found As Boolean) As Double
+    Dim best As Double
+    Dim dollar As Double
+    Dim index As Long
+    Lookup r
+    found = True
+    If r <= mMandatory Then
+        found = False
+        EngineLegal_Below = 0
+        Exit Function
+    End If
+    best = mMandatory
+    dollar = -Int(-r) - 1
+    If dollar > mMandatory Then best = PyMax(best, dollar)
+    index = CountBelow(r)
+    If index >= 1 Then best = PyMax(best, mPoints(index))
+    EngineLegal_Below = best
+End Function
+
+' The first legal request strictly above x, Python's next_legal_request(nextafter(x, inf)) with no subnormal formed:
+' M when x < M; none when x >= C; else the least of C, the dollar Int(x) + 1 and the first listed point above x.
+' Rule: "strictly above" is an exact lookup, never x plus a small number (design 4.5).
+' Source: record:exact-cents-in-vba
+Public Function EngineLegal_NextAbove(ByVal x As Double, ByRef found As Boolean) As Double
+    Dim best As Double
+    Dim dollar As Double
+    Dim index As Long
+    Lookup x
+    found = True
+    If x < mMandatory Then
+        EngineLegal_NextAbove = mMandatory
+        Exit Function
+    End If
+    If x >= mCapacity Then
+        found = False
+        EngineLegal_NextAbove = 0
+        Exit Function
+    End If
+    best = mCapacity
+    dollar = Int(x) + 1
+    If dollar <= mCapacity Then best = PyMin(best, dollar)
+    index = CountAtOrBelow(x)
+    If index < mCount Then best = PyMin(best, mPoints(index + 1))
+    EngineLegal_NextAbove = best
+End Function
+
+' The largest legal request at or below z, Python's legal_below(nextafter(z, inf)) with no subnormal formed:
+' none when z < M; else the largest of M, the dollar Int(z) when above M and the last listed point at or below z.
+' Rule: "at or below" is an exact lookup, never z plus a small number (design 4.5).
+' Source: record:exact-cents-in-vba
+Public Function EngineLegal_AtOrBelow(ByVal z As Double, ByRef found As Boolean) As Double
+    Dim best As Double
+    Dim dollar As Double
+    Dim index As Long
+    Lookup z
+    found = True
+    If z < mMandatory Then
+        found = False
+        EngineLegal_AtOrBelow = 0
+        Exit Function
+    End If
+    best = mMandatory
+    dollar = Int(z)
+    If dollar > mMandatory Then best = PyMax(best, dollar)
+    index = CountAtOrBelow(z)
+    If index >= 1 Then best = PyMax(best, mPoints(index))
+    EngineLegal_AtOrBelow = best
+End Function
+
+' The number of listed points at or below x: Python's bisect_left(points, nextafter(x, inf)), the index of the first
+' listed point above x.
+' Rule: "strictly above" is an exact lookup (design 4.5).
+' Source: record:exact-cents-in-vba
+Public Function EngineLegal_FirstAbove(ByVal x As Double) As Long
+    Lookup x
+    EngineLegal_FirstAbove = CountAtOrBelow(x)
+End Function
+
+' The draws at which the brokerage, the traditional account, each Roth access layer, the Roth account and all
+' capacity are used up, ascending (equal draws keep that order), into points(1 To the count returned). Refused
+' (LEGAL_REFUSED) as Python refuses: takeover draws that do not ascend from M >= 0 to capacity, a negative layer,
+' or layers whose running sum is off the Roth access by more than max(1e-9, 8 ulp(C)). Each layer ends at
+' min(C, traditional_high + its running sum), held at capacity. The account names are not returned. Domain: a
+' capacity that is not infinite; an infinite one ends with UlpDomain (20723) from EngineMath_Ulp, where Python
+' answers (the walk cannot reach it: RefuseLarge refuses a capacity of 2^47 or more first).
+' Rule: every exhaustion point is a legal request at its exact amount (design 2.1).
+' Source: record:legal-requests-and-the-selection-rule, record:exact-cents-in-vba
+' Python: allocation.exhaustion.
+Public Function EngineLegal_Exhaustion(ByVal mandatory As Double, ByVal brokerLow As Double, _
+                                       ByVal brokerHigh As Double, ByVal traditional As Double, _
+                                       ByVal traditionalHigh As Double, ByVal capacity As Double, _
+                                       ByVal roth As Double, ByRef limits() As Double, ByVal layers As Long, _
+                                       ByRef points() As Double) As Long
+    Dim through() As Double
+    Dim closeness As Double
+    Dim point As Double
+    Dim total As Long
+    Dim k As Long
+    Dim j As Long
+    Built
+    If mClose = 0 Then Fault "the closeness constant is not set."
+    If Not (0 <= mandatory And mandatory <= brokerLow And brokerLow <= brokerHigh _
+            And brokerHigh <= traditionalHigh And traditionalHigh <= capacity) Then
+        Err.Raise LEGAL_REFUSED, "EngineLegal", "The takeover draws must ascend from M of 0 or more to capacity."
+    End If
+    If capacity < mCloseBranch Then
+        closeness = mClose
+    Else
+        closeness = PyMax(mClose, 8 * EngineMath_Ulp(capacity))
+    End If
+    If layers > 0 Then
+        EngineMath_Accumulate limits, 1, layers, through
+        For k = 1 To layers
+            If limits(k) < 0 Then Err.Raise LEGAL_REFUSED, "EngineLegal", "A Roth access layer is negative."
+        Next k
+        If Abs(through(layers) - roth) > closeness Then
+            Err.Raise LEGAL_REFUSED, "EngineLegal", "The Roth access layers do not add up to the Roth access."
+        End If
+    End If
+    total = layers + 4
+    ReDim points(1 To total)
+    points(1) = brokerHigh
+    If brokerLow >= traditional Then
+        points(2) = brokerLow
+    Else
+        points(2) = traditionalHigh
+    End If
+    For k = 1 To layers
+        points(2 + k) = PyMin(capacity, traditionalHigh + through(k))
+    Next k
+    points(total - 1) = capacity
+    points(total) = capacity
+    For k = 2 To total
+        point = points(k)
+        j = k - 1
+        Do While j >= 1
+            If Not (points(j) > point) Then Exit Do
+            points(j + 1) = points(j)
+            j = j - 1
+        Loop
+        points(j + 1) = point
+    Next k
+    EngineLegal_Exhaustion = total
 End Function
