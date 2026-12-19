@@ -388,9 +388,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_quote_parity.py'
           python -m unittest discover -s tests -p 'test_engine_state_policy.py'
       - name: Compare the VBA funding math with Python in Calc
-        # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact,
-        # and the 11 seeded mutants (about 100 s on a Mac); the K-5 end-state tests are expected failures,
-        # counted by the test runner, each until the unit its name gives builds its part.
+        # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact, and
+        # the 11 seeded mutants: about 130 s on a Mac, about 220 s hosted (x1.7) of the job's 60-minute
+        # limit. The K-5 end-state tests are expected failures until the unit each name gives.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'

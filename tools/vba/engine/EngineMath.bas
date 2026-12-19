@@ -63,9 +63,9 @@ Public Function EngineMath_Ulp(ByVal x As Double) As Double
 End Function
 
 ' The sum of values(first) to values(last) as CPython 3.12's sum() adds a list of floats: Neumaier's
-' compensated sum from 0.0, the compensation added at the end only when it is not zero. An empty range
-' sums to 0. The terms must be floats in Python: CPython adds a whole-number int term without the
-' compensation, so a call site whose Python list holds ints shows them whole or zero.
+' compensated sum from 0.0, the compensation added at the end when not zero; an empty range sums to 0.
+' Limits: the terms are floats (CPython adds a whole-number int term without compensation) and the sum
+' does not overflow (CPython keeps inf where this gives NaN); plan money inputs are capped at $1e12.
 ' Rule: Python's sum() of floats is a compensated sum; the port writes the same one (port rule 13).
 ' Source: record:vba-port-rules
 Public Function EngineMath_Sum(ByRef values() As Double, ByVal first As Long, ByVal last As Long) As Double

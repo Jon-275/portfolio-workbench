@@ -10,8 +10,6 @@ unit K-5a2, the exact-cent procedures. Every expected answer comes from Python o
 each operand in the exact transport. The harness writes ``actual.txt`` as ledger lines ``0 output probe field
 value``: field 1 is the status (0, or the error number the probe's fault raised), field 2 each value, under output
 1 and up; a probe with a status other than 0 writes no value. ``expected.txt`` is written the same way here.
-
-    python tests/engine_funding_export.py OUT    writes the K-5a1 probe set into OUT and prints its counts
 """
 
 from __future__ import annotations
@@ -19,18 +17,15 @@ from __future__ import annotations
 import math
 import random
 import sys
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import accumulate
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-
-from engine_fixture import Key, Manifest, encode, fixture_folder, write_ledger, write_manifest  # noqa: E402
-from parity_fields import PROBE_FIELDS, fields_digest  # noqa: E402
-from risk_engine.funding_direct import cent_of, edge_pair, refuse_large, DrawAboveCentLimit  # noqa: E402
+from engine_fixture import Key, Manifest, encode, fixture_folder, write_ledger, write_manifest
+from parity_fields import PROBE_FIELDS, fields_digest
+from risk_engine.funding_direct import cent_of, edge_pair, refuse_large, DrawAboveCentLimit
 
 # Operation codes, as ParityFunding.bas holds them (a test reads its constants).
 OPS: dict[str, int] = {
@@ -231,7 +226,6 @@ def expected_ledger(probes: Sequence[Probe]) -> dict[Key, float]:
 def write_probes(out: Path, probes: Sequence[Probe]) -> Manifest:
     """Write the manifest, ``probes.txt`` and ``expected.txt`` of a ``legal``-mode run into ``out``."""
     folder = fixture_folder(out)
-    counts = Counter(probe.check for probe in probes)
     manifest = Manifest('legal', fields_digest(PROBE_FIELDS), {'probes': len(probes)})
     write_manifest(folder, manifest)
     (folder / 'probes.txt').write_text(
@@ -239,23 +233,4 @@ def write_probes(out: Path, probes: Sequence[Probe]) -> Manifest:
             f'{OPS[probe.op]} {len(probe.operands)}' + ''.join(f' {encode(value)}' for value in probe.operands) + '\n'
             for probe in probes), encoding='ascii')
     write_ledger(folder / 'expected.txt', expected_ledger(probes))
-    (folder / 'checks.txt').write_text(''.join(f'{name}\t{count}\n' for name, count in sorted(counts.items())),
-                                       encoding='ascii')
     return manifest
-
-
-def main(arguments: Sequence[str]) -> int:
-    """Write the K-5a1 probe set into the folder named and print its counts by check."""
-    if len(arguments) != 1:
-        print('usage: engine_funding_export.py OUT', file=sys.stderr)
-        return 2
-    probes = k5a1_probes()
-    write_probes(Path(arguments[0]), probes)
-    for name, count in sorted(Counter(probe.check for probe in probes).items()):
-        print(f'{name}: {count}')
-    print(f'{len(probes)} probes')
-    return 0
-
-
-if __name__ == '__main__':
-    raise SystemExit(main(sys.argv[1:]))
