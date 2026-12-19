@@ -224,6 +224,10 @@ class Chained(unittest.TestCase):
                     differing.append(case.name)
         self.assertEqual(differing, [])
         self.assertEqual((len(chosen), sum(len(cases) for cases in chosen.values())), (CHAINED_HOUSEHOLDS, CHAINED_YEARS))
+        # The end state's chained places are these years' vectors (each moves with QUOTE_FACT_FIELDS), held here
+        # without Calc so a new fact cannot leave the opt-in end-state pin behind.
+        places = sum(len(fixture.flatten(case.facts)) for cases in chosen.values() for case in cases)
+        self.assertEqual(places, END_STATE_CHAINED['places'])
 
 
 class Checker(unittest.TestCase):

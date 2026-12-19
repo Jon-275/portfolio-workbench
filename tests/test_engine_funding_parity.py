@@ -79,18 +79,21 @@ SET_FAULTS = {export.LEGAL_FAULT: 2, export.LEGAL_REFUSED: 11}
 SET_MEASURED = 98.3
 SET_LIMIT = 260.0
 # K-5b1's probes (EngineWalk and two of K-4's additions for the walk, design section 0): the walk's constants, the year
-# scale, the reprice threshold, the public root of the schedules and the exception class of each quote status, on
-# constructed cases and on every root, scale and threshold the Python walk takes on the populations. 86 constructed
-# probes and 7,946 from the populations (4,423 roots, 1,809 scales, 1,722 thresholds, each once by its bits), 8,032 in
-# all, 24,962 values. Two constructed probes end in the fault Python's mirror expects: status codes the kernel does
-# not have (EngineSchedule's fault). An infinite scale is not probed: the exact transport carries finite doubles only
-# (VBA ends it with UlpDomain where Python answers infinity; the walk refuses such a capacity first). Three
-# constructed roots are VBA's SignedZero refusal (a zero slope, a curvature and two roots apart), named
-# and counted: Python answers there; no root the populations give is one.
-WALK_PROBES = 8032
-WALK_COMPARED = 24962
-WALK_FAULTS = {export.SCHEDULE_FAULT: 2}
-WALK_REFUSED_ROOTS = 3
+# scale, the reprice threshold, the public root of the schedules (with the quote's status after it) and the exception
+# class of each quote status, on constructed cases and on every root, scale and threshold the Python walk takes on the
+# populations. WALK_CONSTRUCTED constructed probes and the populations' (4,423 roots, 1,809 scales, 1,722 thresholds,
+# 7,954, each once by its bits); test_the_walk_probes_reach_every_population prints and pins every count. Four
+# constructed probes end in the fault Python's mirror expects: two status codes the kernel does not have
+# (EngineSchedule's fault) and two walk constants EngineWalk does not number (its WalkDomain fault). An infinite scale
+# is not probed: the exact transport carries finite doubles only (VBA ends it with UlpDomain where Python answers
+# infinity; the walk refuses such a capacity first). Five constructed roots are VBA's SignedZero refusal (a zero
+# slope, a curvature and two roots apart), named and counted: Python answers there; no root the populations give is
+# one.
+WALK_CONSTRUCTED = 94
+WALK_PROBES = 8048
+WALK_COMPARED = 29453
+WALK_FAULTS = {export.SCHEDULE_FAULT: 2, export.WALK_FAULT: 2}
+WALK_REFUSED_ROOTS = {'root: signed zero slope': 3, 'root: status kept': 2}
 # Subnormal values counted on both sides, one a side: the root 5e-324 of the constructed 'root: tiny', on purpose.
 WALK_SUBNORMAL = 2
 # Limit: 4.5 s of LibreOffice on the Mac (26.8.3, three runs 4.4 to 4.5 s), times 1.7 hosted, plus 50%, rounded up.
@@ -247,11 +250,11 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         '    If False Then\n        If Not found Or second < FirstRootAfter',
         frozenset({'root: two roots', 'root: cancellation', 'root: large scale'})),
     'the threshold branch at 2^30 taken with <=': (
-        'EngineWalk', '    If scale < THRESHOLD_BRANCH Then', '    If scale <= THRESHOLD_BRANCH Then',
-        frozenset({'reprice threshold'})),
+        'EngineWalk', '    If size < THRESHOLD_BRANCH Then', '    If size <= THRESHOLD_BRANCH Then',
+        frozenset({'reprice threshold', 'reprice threshold: negative scale'})),
     'the threshold fixed at REPRICE': (
-        'EngineWalk', 'PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(scale))', 'reprice',
-        frozenset({'reprice threshold'})),
+        'EngineWalk', 'PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(size))', 'reprice',
+        frozenset({'reprice threshold', 'reprice threshold: negative scale'})),
     'max for PyMax in the year scale (the first of equal sizes not kept)': (
         'EngineWalk', 'PyMax(PyMax(capacity, Abs(cashIncome)), Abs(requiredSpending))',
         'PyMax(Abs(requiredSpending), PyMax(Abs(cashIncome), capacity))', frozenset({'year scale'})),
@@ -261,9 +264,20 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineSchedule', 'status >= QS_SALE_RANGE And status <= QS_TAKEOVER_ORDER',
         'status >= QS_SALE_RANGE And status < QS_TAKEOVER_ORDER', frozenset({'status class'})),
     'a step budget of 601': ('EngineWalk', 'STEP_BUDGET As Long = 600', 'STEP_BUDGET As Long = 601',
-                             frozenset({'walk constants'})),
+                             frozenset({'walk constants', 'walk constant'})),
+    'the quote\'s status not restored after the walk\'s root': (
+        'EngineSchedule', '    signedZero = (mStatus = QS_SIGNED_ZERO)\n    mStatus = held\n',
+        '    signedZero = (mStatus = QS_SIGNED_ZERO)\n', frozenset({'root: signed zero slope', 'root: status kept'})),
+    'the quote\'s status not cleared before the walk\'s root': (
+        'EngineSchedule', '    held = mStatus\n    mStatus = QS_PRICED\n', '    held = mStatus\n',
+        frozenset({'root: status kept'})),
+    'the threshold of a negative scale taken from its value, not its size': (
+        'EngineWalk', '    size = Abs(scale)\n', '    size = scale\n', frozenset({'reprice threshold: negative scale'})),
+    'an unnumbered walk constant answered with the step budget': (
+        'EngineWalk', '        WalkFault "no such constant."\n', '        EngineWalk_Constant = CDbl(STEP_BUDGET)\n',
+        frozenset({'walk constant'})),
 }
-MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f'}
+MODE_UNITS = {'funding': 'K-5b2', 'table': 'K-5b2', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f'}
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
 
@@ -432,12 +446,17 @@ class ProbeSet(TestCase):
     def test_the_walk_probes_reach_every_population(self) -> None:
         every, population = export.walk_probes(), export.walk_population()
         self.pinned('walk', every, population, (WALK_PROBES, WALK_COMPARED, WALK_FAULTS))
+        self.assertEqual(len(export.walk_constructed()), WALK_CONSTRUCTED)
         self.assertEqual(Counter(probe.check for probe in population),
                          Counter({'population: root': 4423, 'population: year scale': 1809,
                                   'population: reprice threshold': 1722}))
         # VBA's SignedZero refusals of the root, counted and named: constructed only, none on a population.
-        refused = [probe.check for probe in every if probe.op == 'firstroot' and probe.expected[2]]
-        self.assertEqual(refused, ['root: signed zero slope'] * WALK_REFUSED_ROOTS)
+        refused = Counter(probe.check for probe in every if probe.op == 'firstroot' and probe.expected[2])
+        self.assertEqual(refused, Counter(WALK_REFUSED_ROOTS))
+        # The status kept probes ask with a status that is not priced, refused and not (design section 0, item 1).
+        kept = [probe for probe in every if probe.check == 'root: status kept']
+        self.assertEqual({(probe.operands[4] != 0, probe.expected[2]) for probe in kept},
+                         {(True, 0.0), (True, 1.0)})
         # The threshold probes reach both sides of the 2^30 branch, and scales where 8 ulp passes 1e-6.
         scales = [probe.operands[0] for probe in every if probe.op == 'threshold' and not probe.status]
         self.assertTrue(any(scale < export.THRESHOLD_BRANCH for scale in scales))
@@ -448,6 +467,14 @@ class ProbeSet(TestCase):
         self.assertEqual(sorted(classes), list(range(19)))
         # Priced; nine ValueErrors (1 to 9); seven NeedsReview (10 to 16); NotPorted and SignedZero, VBA's own.
         self.assertEqual([classes[code] for code in range(19)], [0, *[1] * 9, *[2] * 7, 3, 3])
+        # NeedsReviewOwned (15) is mixed: Python raises it as a NeedsReview and as a ValueError, by two messages.
+        import engine_quote_fixture
+
+        messages = {code: [text for text, number in engine_quote_fixture.STATUS.items() if number == code]
+                    for code in export.MIXED_STATUSES}
+        self.assertEqual(messages, {15: ['Owned brokerage is priced in exact decimals',
+                                         'An owned brokerage sale requires an exact decimal request.']})
+        self.assertEqual(classes[15], export.STATUS_CLASS[export.MIXED_STATUSES[15][0]])
 
     def test_each_walk_mutant_is_named_with_the_checks_it_moves(self) -> None:
         checks = {probe.check for probe in export.walk_constructed()}

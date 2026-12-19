@@ -47,7 +47,7 @@ OPS: dict[str, int] = {
     'add': 1, 'sub': 2, 'mul': 3, 'div': 4, 'int': 5, 'sqr': 6, 'less': 7, 'equal': 8, 'mulsub': 9, 'twoproduct': 10,
     'ulp': 20, 'sum': 21, 'accumulate': 22,
     'centof': 30, 'edgepair': 31, 'refuselarge': 32, 'sumsign': 33, 'legal': 40, 'exhaustion': 41, 'constants': 42,
-    'firstroot': 50, 'yearscale': 51, 'threshold': 52, 'statusclass': 53, 'walkconstants': 54,
+    'firstroot': 50, 'yearscale': 51, 'threshold': 52, 'statusclass': 53, 'walkconstants': 54, 'walkconstant': 55,
 }
 # The fault EngineMath raises outside Ulp's domain (UlpDomain).
 MATH_FAULT = 20723
@@ -644,12 +644,21 @@ WALK_CONSTANTS = (math.ldexp(1.0, 30), float(funding_direct.REPRICE_ULPS), float
 # NeedsReview, or a refusal only VBA makes. A status the kernel does not have is a fault of EngineSchedule.
 STATUS_CLASS = {'priced': 0, 'ValueError': 1, 'NeedsReview': 2, 'VBA only': 3}
 SCHEDULE_FAULT = 20720
+# EngineWalk's own fault (WalkDomain): a constant it does not number.
+WALK_FAULT = 20728
 THRESHOLD_BRANCH = math.ldexp(1.0, 30)
+# A quote status Python raises as two exception classes, named: NeedsReviewOwned is a NeedsReview where
+# quote_local refuses owned brokerage ('Owned brokerage is priced in exact decimals ...') and a plain ValueError
+# where quote refuses a draw that is not an exact decimal ('An owned brokerage sale requires an exact decimal
+# request.'). EngineSchedule_StatusClass classes it NeedsReview. The walk never meets it: owned brokerage is
+# refused as NotPorted before the walk (design 2.2).
+MIXED_STATUSES = {15: ('NeedsReview', 'ValueError')}
 
 
 def status_classes() -> dict[int, int]:
     """Each quote status of K-4 (``engine_quote_fixture.STATUS_NAMES``) by Python's class: the reviews are named
-    NeedsReview, the VBA-only ones are ``VBA_ONLY_STATUSES``, every other one is a ValueError."""
+    NeedsReview, the VBA-only ones are ``VBA_ONLY_STATUSES``, every other one is a ValueError. The class of a status
+    in ``MIXED_STATUSES`` is the first Python raises it as; it is raised as the others too, named there."""
     import engine_quote_fixture
     classes = {0: STATUS_CLASS['priced']}
     for code, name in engine_quote_fixture.STATUS_NAMES.items():
@@ -669,14 +678,17 @@ def vba_refuses_root(v: float, s: float, q: float) -> bool:
     return inside >= 0.0 and math.sqrt(inside) != 0.0
 
 
-def root_probe(check: str, v: float, s: float, q: float, after: float) -> Probe:
-    """``EngineSchedule_FirstRootAfter`` against ``first_root_after``: found, the root (0 for none), and 1 when VBA
-    refuses SignedZero (named, counted: Python answers there)."""
-    operands = (v, s, q, after)
+def root_probe(check: str, v: float, s: float, q: float, after: float, prior: int = 0) -> Probe:
+    """``EngineSchedule_FirstRootAfter`` against ``first_root_after``, asked with the quote's status at ``prior``:
+    found, the root (0 for none), 1 when VBA refuses SignedZero (named, counted: Python answers there), and the
+    quote's status after the call, which must still be ``prior`` (the walk's roots leave the quote's status as it
+    was)."""
+    operands = (v, s, q, after, float(prior))
     if vba_refuses_root(v, s, q):
-        return Probe(check, 'firstroot', operands, (0.0, 0.0, 1.0))
+        return Probe(check, 'firstroot', operands, (0.0, 0.0, 1.0, float(prior)))
     root = first_root_after(v, s, q, after)
-    return Probe(check, 'firstroot', operands, (_flag(root is not None), 0.0 if root is None else root, 0.0))
+    return Probe(check, 'firstroot', operands,
+                 (_flag(root is not None), 0.0 if root is None else root, 0.0, float(prior)))
 
 
 def scale_probe(check: str, capacity: float, cash_income: float, required_spending: float) -> Probe:
@@ -687,7 +699,8 @@ def scale_probe(check: str, capacity: float, cash_income: float, required_spendi
 
 
 def threshold_probe(check: str, scale: float) -> Probe:
-    """``EngineWalk_RepriceThreshold`` against ``reprice_threshold`` (the transport carries finite scales only)."""
+    """``EngineWalk_RepriceThreshold`` against ``reprice_threshold`` for every finite scale, negative ones included
+    (the transport carries finite scales only)."""
     return Probe(check, 'threshold', (scale, REPRICE), (reprice_threshold(scale),))
 
 
@@ -698,10 +711,18 @@ def walk_constructed() -> list[Probe]:
     probes += [Probe('status class', 'statusclass', (float(code),), (float(kind),)) for code, kind in classes.items()]
     probes += [Probe('status class', 'statusclass', (float(code),), (), SCHEDULE_FAULT)
                for code in (-1, max(classes) + 1)]
+    probes += [Probe('walk constant', 'walkconstant', (float(which),), (value,))
+               for which, value in enumerate(WALK_CONSTANTS, 1)]
+    probes += [Probe('walk constant', 'walkconstant', (float(which),), (), WALK_FAULT)
+               for which in (0, len(WALK_CONSTANTS) + 1)]
     for scale in (*(ulps_off(THRESHOLD_BRANCH, steps) for steps in (-2, -1, 0, 1, 2)),
                   *(ulps_off(CLOSE_BRANCH, steps) for steps in ULPS), 0.0, -0.0, SMALLEST, 1.0, 1e6, 1e10, 3.3e13,
                   8.6e9, LARGEST_ADMITTED, CENT_LIMIT, LARGEST, -5.0):
         probes.append(threshold_probe('reprice threshold', scale))
+    # Negative scales: year_scale never gives one below -0.0, but the threshold holds Python's answer for them too.
+    for scale in (*(-ulps_off(THRESHOLD_BRANCH, steps) for steps in (-1, 0, 1)), -math.ldexp(1.0, 40), -3.3e13,
+                  -1e300, -LARGEST):
+        probes.append(threshold_probe('reprice threshold: negative scale', scale))
     for triple in ((5.0, 5.0, 5.0), (5.0, -5.0, 5.0), (-0.0, 0.0, 0.0), (0.0, -0.0, -0.0), (-0.0, -0.0, -0.0),
                    (0.0, -3.0, 2.0), (1e6, -2e6, 1.5e6), (1e6, 2e6, -2e6), (2.0, -0.0, 1.0), (LARGEST, -LARGEST, 0.0)):
         probes.append(scale_probe('year scale', *triple))
@@ -720,6 +741,11 @@ def walk_constructed() -> list[Probe]:
         ('root: signed zero slope', 4.0, 0.0, -1.0, 0.0), ('root: signed zero slope', 1.0, 0.0, 1.0, 0.0),
     ]
     probes += [root_probe(check, v, s, q, after) for check, v, s, q, after in roots]
+    # The quote's status is left as it was: a root asked while the quote holds a review or VBA's own refusal, on a
+    # piece VBA prices and on one it refuses SignedZero (reported through signedZero even then).
+    kept = [(13, 6.0, -5.0, 1.0, 0.0), (18, -5.0, 2.0, 0.0, 0.0), (13, -1.0, 0.0, 1.0, 0.0),
+            (18, 4.0, -0.0, -1.0, 0.0)]
+    probes += [root_probe('root: status kept', v, s, q, after, prior) for prior, v, s, q, after in kept]
     return probes
 
 
