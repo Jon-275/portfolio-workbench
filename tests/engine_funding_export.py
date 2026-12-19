@@ -37,15 +37,17 @@ from risk_engine import funding, funding_direct
 from risk_engine.allocation import AllocationFacts, exhaustion
 from risk_engine.funding import solve_funding
 from risk_engine.funding_direct import (
-    DrawAboveCentLimit, Legal, cent_of, edge_pair, legal_below, next_legal_request, refuse_large, reprice_threshold,
+    REPRICE, DrawAboveCentLimit, Legal, cent_of, edge_pair, legal_below, next_legal_request, refuse_large,
+    reprice_threshold,
 )
-from risk_engine.schedule import NeedsReview
+from risk_engine.schedule import NeedsReview, first_root_after
 
 # Operation codes, as ParityFunding.bas holds them (a test reads its constants).
 OPS: dict[str, int] = {
     'add': 1, 'sub': 2, 'mul': 3, 'div': 4, 'int': 5, 'sqr': 6, 'less': 7, 'equal': 8, 'mulsub': 9, 'twoproduct': 10,
     'ulp': 20, 'sum': 21, 'accumulate': 22,
     'centof': 30, 'edgepair': 31, 'refuselarge': 32, 'sumsign': 33, 'legal': 40, 'exhaustion': 41, 'constants': 42,
+    'firstroot': 50, 'yearscale': 51, 'threshold': 52, 'statusclass': 53, 'walkconstants': 54,
 }
 # The fault EngineMath raises outside Ulp's domain (UlpDomain).
 MATH_FAULT = 20723
@@ -470,10 +472,19 @@ def _recording(store: dict[str, list[tuple[Any, ...]]], sets: dict[int, tuple[Le
     for module in (funding_direct, funding):
         stack.enter_context(patch.object(module, 'next_legal_request', asked(next_legal_request)))
     stack.enter_context(patch.object(funding_direct, 'legal_below', asked(legal_below)))
-    for name, function in (('cent_of', cent_of), ('edge_pair', edge_pair), ('refuse_large', refuse_large)):
+    for name, function in (('cent_of', cent_of), ('edge_pair', edge_pair), ('refuse_large', refuse_large),
+                           ('first_root_after', first_root_after), ('reprice_threshold', reprice_threshold)):
         stack.enter_context(patch.object(funding_direct, name, kept(name, function)))
     for module in (funding_direct, funding):
         stack.enter_context(patch.object(module, 'exhaustion', kept('exhaustion', exhaustion)))
+    year_scale = funding_direct.year_scale
+
+    def scaled(facts: Any) -> float:
+        store.setdefault('year_scale', []).append((float(facts.allocation.capacity), float(facts.cash.cash_income),
+                                                   float(facts.cash.required_spending)))
+        return year_scale(facts)
+
+    stack.enter_context(patch.object(funding_direct, 'year_scale', scaled))
     return stack
 
 
@@ -620,3 +631,113 @@ def write_probes(out: Path, probes: Sequence[Probe]) -> Manifest:
             for probe in probes), encoding='ascii')
     write_ledger(folder / 'expected.txt', expected_ledger(probes))
     return manifest
+
+
+
+# Unit K-5b1: the walk's year scale, reprice threshold and constants (EngineWalk), and two of K-4's five additions for
+# the walk (design section 0): the public root of the schedules (EngineSchedule_FirstRootAfter, which reports VBA's
+# SignedZero refusal to its caller) and the exception class of each quote status (EngineSchedule_StatusClass).
+# The walk's own constants, checked by hex at the start of every walk run: the threshold's branch point 2^30, the
+# ulps of the scale (REPRICE_ULPS) and the step budget.
+WALK_CONSTANTS = (math.ldexp(1.0, 30), float(funding_direct.REPRICE_ULPS), float(funding_direct.STEP_BUDGET))
+# Python's exception class of each quote status, as EngineSchedule_StatusClass numbers it: none, ValueError,
+# NeedsReview, or a refusal only VBA makes. A status the kernel does not have is a fault of EngineSchedule.
+STATUS_CLASS = {'priced': 0, 'ValueError': 1, 'NeedsReview': 2, 'VBA only': 3}
+SCHEDULE_FAULT = 20720
+THRESHOLD_BRANCH = math.ldexp(1.0, 30)
+
+
+def status_classes() -> dict[int, int]:
+    """Each quote status of K-4 (``engine_quote_fixture.STATUS_NAMES``) by Python's class: the reviews are named
+    NeedsReview, the VBA-only ones are ``VBA_ONLY_STATUSES``, every other one is a ValueError."""
+    import engine_quote_fixture
+    classes = {0: STATUS_CLASS['priced']}
+    for code, name in engine_quote_fixture.STATUS_NAMES.items():
+        if code in engine_quote_fixture.VBA_ONLY_STATUSES:
+            classes[code] = STATUS_CLASS['VBA only']
+        else:
+            classes[code] = STATUS_CLASS['NeedsReview' if name.startswith('NeedsReview') else 'ValueError']
+    return classes
+
+
+def vba_refuses_root(v: float, s: float, q: float) -> bool:
+    """Whether K-4's root refuses SignedZero: a zero slope (either sign) with a curvature that is not zero and two
+    real roots apart, whose order Python reads from the sign of that zero (copysign) and VBA cannot."""
+    if q == 0.0 or s != 0.0:
+        return False
+    inside = s * s - 4.0 * q * v
+    return inside >= 0.0 and math.sqrt(inside) != 0.0
+
+
+def root_probe(check: str, v: float, s: float, q: float, after: float) -> Probe:
+    """``EngineSchedule_FirstRootAfter`` against ``first_root_after``: found, the root (0 for none), and 1 when VBA
+    refuses SignedZero (named, counted: Python answers there)."""
+    operands = (v, s, q, after)
+    if vba_refuses_root(v, s, q):
+        return Probe(check, 'firstroot', operands, (0.0, 0.0, 1.0))
+    root = first_root_after(v, s, q, after)
+    return Probe(check, 'firstroot', operands, (_flag(root is not None), 0.0 if root is None else root, 0.0))
+
+
+def scale_probe(check: str, capacity: float, cash_income: float, required_spending: float) -> Probe:
+    """``EngineWalk_YearScale`` against ``funding_direct.year_scale``'s rule: the largest of capacity and the sizes of
+    cash income and required spending, the first kept on a tie."""
+    return Probe(check, 'yearscale', (capacity, cash_income, required_spending),
+                 (max(capacity, abs(cash_income), abs(required_spending)),))
+
+
+def threshold_probe(check: str, scale: float) -> Probe:
+    """``EngineWalk_RepriceThreshold`` against ``reprice_threshold``; an infinite scale ends with UlpDomain where
+    Python answers infinity (outside the walk's domain: every scale is finite)."""
+    if not math.isfinite(scale):
+        return Probe(check, 'threshold', (scale, REPRICE), (), MATH_FAULT)
+    return Probe(check, 'threshold', (scale, REPRICE), (reprice_threshold(scale),))
+
+
+def walk_constructed() -> list[Probe]:
+    """The constructed probes of the walk's scale, threshold and root, and of the status classes (design 4.7, 4.8)."""
+    probes = [Probe('walk constants', 'walkconstants', (), WALK_CONSTANTS)]
+    classes = status_classes()
+    probes += [Probe('status class', 'statusclass', (float(code),), (float(kind),)) for code, kind in classes.items()]
+    probes += [Probe('status class', 'statusclass', (float(code),), (), SCHEDULE_FAULT)
+               for code in (-1, max(classes) + 1)]
+    for scale in (*(ulps_off(THRESHOLD_BRANCH, steps) for steps in (-2, -1, 0, 1, 2)),
+                  *(ulps_off(CLOSE_BRANCH, steps) for steps in ULPS), 0.0, -0.0, SMALLEST, 1.0, 1e6, 1e10, 3.3e13,
+                  8.6e9, LARGEST_ADMITTED, CENT_LIMIT, LARGEST, -5.0):
+        probes.append(threshold_probe('reprice threshold', scale))
+    probes.append(threshold_probe('reprice threshold domain', math.inf))
+    for triple in ((5.0, 5.0, 5.0), (5.0, -5.0, 5.0), (-0.0, 0.0, 0.0), (0.0, -0.0, -0.0), (-0.0, -0.0, -0.0),
+                   (0.0, -3.0, 2.0), (1e6, -2e6, 1.5e6), (1e6, 2e6, -2e6), (2.0, -0.0, 1.0), (LARGEST, -LARGEST, 0.0)):
+        probes.append(scale_probe('year scale', *triple))
+    roots = [
+        ('root: linear', -5.0, 2.0, 0.0, 0.0), ('root: linear', 0.0, 1.0, 0.0, 0.0), ('root: linear', 5.0, 2.0, 0.0, 0.0),
+        ('root: linear', -5.0, 2.0, 0.0, 2.5), ('root: linear', -5.0, 2.0, 0.0, -3.0), ('root: flat', -1.0, 0.0, 0.0, 0.0),
+        ('root: flat', -1.0, -0.0, 0.0, 0.0), ('root: two roots', 6.0, -5.0, 1.0, 0.0),
+        ('root: two roots', 6.0, -5.0, 1.0, 2.0), ('root: two roots', 6.0, -5.0, 1.0, 2.5),
+        ('root: two roots', 6.0, -5.0, 1.0, 3.0), ('root: two roots', -6.0, 1.0, 1.0, 0.0),
+        ('root: two roots', 6.0, 5.0, -1.0, 0.0), ('root: two roots', -6.0, 5.0, -1.0, 0.0),
+        ('root: none real', 1.0, 0.5, 1.0, 0.0), ('root: double root', 1.0, -2.0, 1.0, 0.0),
+        ('root: half is zero', 0.0, 0.0, 1.0, 0.0), ('root: half is zero', 0.0, -0.0, -1.0, -1.0),
+        ('root: cancellation', 1e-20, -1e10, 1e-10, 0.0), ('root: cancellation', -1e-9, 1e-12, -3e-16, 0.0),
+        ('root: large scale', -3.3e13, 0.75, 1e-12, 0.0), ('root: tiny', -SMALLEST, 1.0, 0.0, 0.0),
+        ('root: signed zero slope', -1.0, 0.0, 1.0, 0.0), ('root: signed zero slope', -1.0, -0.0, 1.0, 0.0),
+        ('root: signed zero slope', 4.0, 0.0, -1.0, 0.0), ('root: signed zero slope', 1.0, 0.0, 1.0, 0.0),
+    ]
+    probes += [root_probe(check, v, s, q, after) for check, v, s, q, after in roots]
+    return probes
+
+
+def walk_population() -> list[Probe]:
+    """The probes the Python walk meets on the populations: each root it asked of a piece (with ``v - PAYING``), each
+    year scale and each scale it took a threshold of, once by their bits."""
+    store, _, _ = population_calls()
+    probes = [root_probe('population: root', *call) for call in distinct(store.get('first_root_after', []))]
+    probes += [scale_probe('population: year scale', *call) for call in distinct(store.get('year_scale', []))]
+    probes += [threshold_probe('population: reprice threshold', *call)
+               for call in distinct(store.get('reprice_threshold', []))]
+    return probes
+
+
+def walk_probes() -> list[Probe]:
+    """The probes of K-5b1: the constructed probes, then the populations'."""
+    return [*walk_constructed(), *walk_population()]

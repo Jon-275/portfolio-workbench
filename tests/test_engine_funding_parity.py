@@ -78,6 +78,20 @@ SET_COMPARED = 555683
 SET_FAULTS = {export.LEGAL_FAULT: 2, export.LEGAL_REFUSED: 11}
 SET_MEASURED = 98.3
 SET_LIMIT = 260.0
+# K-5b1's probes (EngineWalk and two of K-4's additions for the walk, design section 0): the walk's constants, the year
+# scale, the reprice threshold, the public root of the schedules and the exception class of each quote status, on
+# constructed cases and on every root, scale and threshold the Python walk takes on the populations. 87 constructed
+# probes and 7,946 from the populations (4,423 roots, 1,809 scales, 1,722 thresholds, each once by its bits), 8,033 in
+# all, 24,963 values. Three constructed probes end in a fault Python's mirror expects: two status codes the kernel does
+# not have (EngineSchedule's fault) and an infinite scale (UlpDomain; Python answers infinity, outside the walk's
+# domain). Three constructed roots are VBA's SignedZero refusal (a zero slope, a curvature and two roots apart), named
+# and counted: Python answers there; no root the populations give is one.
+WALK_PROBES = 8033
+WALK_COMPARED = 24963
+WALK_FAULTS = {export.SCHEDULE_FAULT: 2, export.MATH_FAULT: 1}
+WALK_REFUSED_ROOTS = 3
+WALK_MEASURED = 5.0
+WALK_LIMIT = 20.0
 # The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
 # kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
 WALKED = {'recorded': 2169, 'constructed': 6, 'kept seed': 8, 'regression seed': 33}
@@ -218,6 +232,32 @@ CENT_EXCLUDED = {
     "the knot's double priced in place of the cent": 'the walk prices the cents (Walk_Edges): unit K-5c',
     'Min in place of PyMin at end': 'the piece end is the walk\'s (Walk_Run): unit K-5b',
     'an edge as M + cents': 'the edges are the walk\'s (Walk_Edges, from EdgePair): unit K-5c',
+}
+# The seeded mutants of K-5b1, on the constructed walk probes, with the checks each must move.
+WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    'the SignedZero refusal not reported to the walk': (
+        'EngineSchedule', '    signedZero = (mStatus = QS_SIGNED_ZERO)\n', '    signedZero = False\n',
+        frozenset({'root: signed zero slope'})),
+    'one root of the piece (the second dropped)': (
+        'EngineSchedule', '    If second > after Then\n        If Not found Or second < FirstRootAfter',
+        '    If False Then\n        If Not found Or second < FirstRootAfter',
+        frozenset({'root: two roots', 'root: cancellation', 'root: large scale'})),
+    'the threshold branch at 2^30 taken with <=': (
+        'EngineWalk', '    If scale < THRESHOLD_BRANCH Then', '    If scale <= THRESHOLD_BRANCH Then',
+        frozenset({'reprice threshold'})),
+    'the threshold fixed at REPRICE': (
+        'EngineWalk', 'PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(scale))', 'reprice',
+        frozenset({'reprice threshold', 'reprice threshold domain'})),
+    'max for PyMax in the year scale (the first of equal sizes not kept)': (
+        'EngineWalk', 'PyMax(PyMax(capacity, Abs(cashIncome)), Abs(requiredSpending))',
+        'PyMax(Abs(requiredSpending), PyMax(Abs(cashIncome), capacity))', frozenset({'year scale'})),
+    'the size of cash income taken as its value': (
+        'EngineWalk', 'PyMax(capacity, Abs(cashIncome))', 'PyMax(capacity, cashIncome)', frozenset({'year scale'})),
+    'a status class off by one': (
+        'EngineSchedule', 'status >= QS_SALE_RANGE And status <= QS_TAKEOVER_ORDER',
+        'status >= QS_SALE_RANGE And status < QS_TAKEOVER_ORDER', frozenset({'status class'})),
+    'a step budget of 601': ('EngineWalk', 'STEP_BUDGET As Long = 600', 'STEP_BUDGET As Long = 601',
+                             frozenset({'walk constants'})),
 }
 MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f'}
 TIMES: dict[str, float] = {}
@@ -385,11 +425,36 @@ class ProbeSet(TestCase):
     def test_the_set_probes_reach_every_population(self) -> None:
         self.pinned('legal set', export.set_probes(), export.set_population(), (SET_PROBES, SET_COMPARED, SET_FAULTS))
 
+    def test_the_walk_probes_reach_every_population(self) -> None:
+        every, population = export.walk_probes(), export.walk_population()
+        self.pinned('walk', every, population, (WALK_PROBES, WALK_COMPARED, WALK_FAULTS))
+        self.assertEqual(Counter(probe.check for probe in population),
+                         Counter({'population: root': 4423, 'population: year scale': 1809,
+                                  'population: reprice threshold': 1722}))
+        # VBA's SignedZero refusals of the root, counted and named: constructed only, none on a population.
+        refused = [probe.check for probe in every if probe.op == 'firstroot' and probe.expected[2]]
+        self.assertEqual(refused, ['root: signed zero slope'] * WALK_REFUSED_ROOTS)
+        # The threshold probes reach both sides of the 2^30 branch, and scales where 8 ulp passes 1e-6.
+        scales = [probe.operands[0] for probe in every if probe.op == 'threshold' and not probe.status]
+        self.assertTrue(any(scale < export.THRESHOLD_BRANCH for scale in scales))
+        self.assertTrue(any(export.reprice_threshold(scale) > export.REPRICE for scale in scales))
+
+    def test_each_quote_status_has_the_class_of_the_exception_python_raises(self) -> None:
+        classes = export.status_classes()
+        self.assertEqual(sorted(classes), list(range(19)))
+        # Priced; nine ValueErrors (1 to 9); seven NeedsReview (10 to 16); NotPorted and SignedZero, VBA's own.
+        self.assertEqual([classes[code] for code in range(19)], [0, *[1] * 9, *[2] * 7, 3, 3])
+
+    def test_each_walk_mutant_is_named_with_the_checks_it_moves(self) -> None:
+        checks = {probe.check for probe in export.walk_constructed()}
+        for name, (_, _, _, moved) in WALK_MUTANTS.items():
+            self.assertTrue(moved and moved <= checks, name)
+
     def pinned(self, part: str, every: list[export.Probe], population: list[export.Probe],
                pins: tuple[int, int, dict[int, int]]) -> None:
-        """Hold a K-5a2 probe set to its pins: the years walked, the probes, the values and the faults expected."""
+        """Hold a K-5a2 or K-5b1 probe set to its pins: the years walked, the probes, the values and the faults expected."""
         walked = export.population_calls()[2]
-        print(f'\nK-5a2 {part} probes: {len(every)} ({len(every) - len(population)} constructed with the constants), '
+        print(f'\n{part} probes: {len(every)} ({len(every) - len(population)} constructed with the constants), '
               f'{len(export.expected_ledger(every))} values; years walked {dict(walked)}; checks '
               f'{dict(sorted(Counter(probe.check for probe in every).items()))}')
         self.assertEqual(dict(walked), WALKED)
@@ -429,7 +494,7 @@ class ProbeSet(TestCase):
     def test_each_time_limit_is_its_measurement_times_the_hosted_factor_plus_half(self) -> None:
         # Each limit is the measured LibreOffice time on the Mac, times 1.7 hosted, plus 50%, rounded up to 10 s.
         for measured, limit in ((PROBE_MEASURED, PROBE_LIMIT), (CENT_MEASURED, CENT_LIMIT),
-                                (SET_MEASURED, SET_LIMIT)):
+                                (SET_MEASURED, SET_LIMIT), (WALK_MEASURED, WALK_LIMIT)):
             self.assertEqual(limit, math.ceil(Fraction(str(measured)) * Fraction('2.55') / 10) * 10, measured)
 
     def test_each_equivalent_mutant_of_k5a2_names_the_test_that_holds_it(self) -> None:
@@ -634,9 +699,16 @@ class FundingInLibreOffice(RedCase):
         # Design section 5, test 5 in Calc, the legal set and the exhaustion points: constructed and the populations'.
         self.probes_equal('legal set', export.set_probes(), (SET_PROBES, SET_COMPARED, SET_FAULTS), SET_LIMIT)
 
+    def test_the_walk_probes_equal_python(self) -> None:
+        # K-5b1: the walk's constants, scale and threshold, and K-4's root and status classes for the walk, in Calc.
+        self.probes_equal('walk', export.walk_probes(), (WALK_PROBES, WALK_COMPARED, WALK_FAULTS), WALK_LIMIT)
+
+    def test_each_walk_probe_mutant_ends_as_the_table_says(self) -> None:
+        self.mutants(export.walk_constructed(), WALK_MUTANTS)
+
     def probes_equal(self, part: str, probes: list[export.Probe], pins: tuple[int, int, dict[int, int]],
                      limit: float) -> None:
-        """Run a K-5a2 probe set in Calc; every value equals Python's by hex, none of them subnormal."""
+        """Run a K-5a2 or K-5b1 probe set in Calc; every value equals Python's by hex, none of them subnormal."""
         export.write_probes(self.folder, probes)
         outcome = self.built('legal', limit=limit)
         self.assertEqual((self.folder / 'answered.txt').read_text(encoding='ascii').strip(), str(pins[0]))
@@ -646,7 +718,7 @@ class FundingInLibreOffice(RedCase):
         self.assertTrue(report.exact, report.summary() + ''.join(
             f'\n  {names[d.year]} (probe {d.year}, output {d.policy}): {d.expected} != {d.actual}' for d in report.first))
         self.assertEqual((report.compared, report.differing, report.subnormal), (pins[1], 0, 0))
-        print(f'\nK-5a2 {part} probes: {len(probes)} probes in {outcome.seconds:.1f} s of LibreOffice, '
+        print(f'\n{part} probes: {len(probes)} probes in {outcome.seconds:.1f} s of LibreOffice, '
               f'{report.compared} values equal by hex, {sum(pins[2].values())} of them faults Python\'s mirror of the '
               f'domain expects')
 
