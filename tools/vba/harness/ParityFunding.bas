@@ -1,7 +1,8 @@
 Option Explicit
 
 ' The funding modes of the parity harness (unit K-5). Never packaged into the product workbook. Needs
-' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath), so it is installed only beside them.
+' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal), so it is installed only
+' beside them.
 '
 ' ParityFunding_Run takes its folder from the ENGINE_PARITY_DIR environment variable (headless LibreOffice).
 ' ParityFunding_RunIn takes it as an argument (Excel on the Mac). Both follow the rules of Parity_RunIn:
@@ -13,7 +14,8 @@ Option Explicit
 '           code, the number of operands, then each operand in the exact transport. actual.txt gets
 '           ledger lines "0 output probe field value": field 1 the status (0, or the error number the
 '           probe's fault raised), field 2 each value under output 1 and up, only when the status is 0.
-'           An operation not built yet ends the run as failed, naming the unit that builds it.
+'           The operations: the host's own arithmetic, EngineMath (K-5a1) and EngineLegal (K-5a2). An
+'           operation not built yet ends the run as failed, naming the unit that builds it.
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
 '   funding, table   built by unit K-5b; base, audit, paths   built by unit K-5f. Each ends the run as
 '           failed with "Parity mode <name> is not built yet".
@@ -41,11 +43,20 @@ Private Const OP_ACCUMULATE As Long = 22
 Private Const OP_CENTOF As Long = 30
 Private Const OP_EDGEPAIR As Long = 31
 Private Const OP_REFUSELARGE As Long = 32
-' Veltkamp's split factor, 2^27 + 1, for the product error term of the host probe.
-Private Const SPLIT_FACTOR As Double = 134217729
+Private Const OP_SUMSIGN As Long = 33
+Private Const OP_LEGAL As Long = 40
+Private Const OP_EXHAUSTION As Long = 41
+Private Const OP_CONSTANTS As Long = 42
+' The constants EngineLegal_Constant numbers, 1 to this.
+Private Const LEGAL_CONSTANTS As Long = 7
 
 ' The probe being answered, for the failure message.
 Private mProbe As Long
+' The values of the probe being answered, 1 to mFilled, and the size of mOutputs, held in its own variable (in
+' LibreOffice an array whose own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
+Private mOutputs() As Double
+Private mFilled As Long
+Private mRoom As Long
 
 ' Stop with the harness's own error number and a plain reason.
 ' Rule: a probe file that is not the one Python writes ends the run as failed, named.
@@ -89,89 +100,108 @@ Private Function ProbeFlag(ByVal held As Boolean) As Double
     End If
 End Function
 
-' The exact error of the double product a * b (Ogita, Rump and Oishi 2005, Algorithm 3.3, with Veltkamp's split):
-' the host probe of design 4.7 for Lemma A, which a fused multiply-add or an extended register would change.
-' Rule: each host property the exact cents rest on is probed directly, before any cent probe.
+' One more output of the probe being answered.
+' Rule: a probe's values are written in the order Python writes its expected values.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function ProductError(ByVal a As Double, ByVal b As Double) As Double
-    Dim x As Double
-    Dim c As Double
-    Dim a1 As Double
-    Dim a2 As Double
-    Dim b1 As Double
-    Dim b2 As Double
-    x = a * b
-    c = SPLIT_FACTOR * a
-    a1 = c - (c - a)
-    a2 = a - a1
-    c = SPLIT_FACTOR * b
-    b1 = c - (c - b)
-    b2 = b - b1
-    ProductError = a2 * b2 - (((x - a1 * b1) - a2 * b1) - a1 * b2)
-End Function
+Private Sub Emit(ByVal amount As Double)
+    mFilled = mFilled + 1
+    If mFilled > mRoom Then
+        mRoom = 2 * mRoom
+        ReDim Preserve mOutputs(1 To mRoom)
+    End If
+    mOutputs(mFilled) = amount
+End Sub
 
-' EngineMath_Ulp of x, or the error number its fault raised in status (UlpDomain), so a domain probe is answered.
-' Rule: a fault is an answer of the probe, compared with Python's, never a pass.
-' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function TryUlp(ByVal x As Double, ByRef status As Long) As Double
-    On Error GoTo Trapped
-    status = 0
-    TryUlp = EngineMath_Ulp(x)
-    Exit Function
-Trapped:
-    status = Err.Number
-    TryUlp = 0
-    Resume TryDone
-TryDone:
-End Function
-
-' Answer one probe into the open file: its status, then each value.
+' Answer one probe into mOutputs; returns its status: 0, or the error number an engine procedure raised, which is
+' compared with Python's like any value. A refusal of the harness itself ends the run.
 ' Rule: every operation is the host's own or one engine procedure, with no arithmetic of the harness around it.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Sub AnswerProbe(ByVal f As Integer, ByVal op As Long, ByRef operands() As Double, ByVal count As Long)
-    Dim status As Long
-    Dim value As Double
-    Dim totals() As Double
+Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal count As Long) As Long
+    Dim code As Long
+    Dim reason As String
+    Dim found As Boolean
+    Dim p As Double
+    Dim e As Double
     Dim k As Long
-    status = 0
+    On Error GoTo Trapped
     If op = OP_ULP Then
-        value = TryUlp(operands(1), status)
+        Emit EngineMath_Ulp(operands(1))
     ElseIf op = OP_ADD Then
-        value = operands(1) + operands(2)
+        Emit operands(1) + operands(2)
     ElseIf op = OP_SUB Then
-        value = operands(1) - operands(2)
+        Emit operands(1) - operands(2)
     ElseIf op = OP_MUL Then
-        value = operands(1) * operands(2)
+        Emit operands(1) * operands(2)
     ElseIf op = OP_DIV Then
-        value = operands(1) / operands(2)
+        Emit operands(1) / operands(2)
     ElseIf op = OP_INT Then
-        value = Int(operands(1))
+        Emit Int(operands(1))
     ElseIf op = OP_SQR Then
-        value = Sqr(operands(1))
+        Emit Sqr(operands(1))
     ElseIf op = OP_LESS Then
-        value = ProbeFlag(operands(1) < operands(2))
+        Emit ProbeFlag(operands(1) < operands(2))
     ElseIf op = OP_EQUAL Then
-        value = ProbeFlag(operands(1) = operands(2))
+        Emit ProbeFlag(operands(1) = operands(2))
     ElseIf op = OP_MULSUB Then
-        value = operands(1) * operands(2) - operands(3)
+        Emit operands(1) * operands(2) - operands(3)
     ElseIf op = OP_TWOPRODUCT Then
-        value = ProductError(operands(1), operands(2))
+        EngineLegal_TwoProduct operands(1), operands(2), p, e
+        Emit e
     ElseIf op = OP_SUM Then
-        value = EngineMath_Sum(operands, 1, count)
+        Emit EngineMath_Sum(operands, 1, count)
     ElseIf op = OP_ACCUMULATE Then
-        EngineMath_Accumulate operands, 1, count, totals
-        Print #f, ParityCodec_LedgerLine(0, 0, mProbe, FIELD_STATUS, 0)
-        For k = 1 To count
-            Print #f, ParityCodec_LedgerLine(0, k, mProbe, FIELD_VALUE, totals(k))
-        Next k
-        Exit Sub
-    ElseIf op = OP_CENTOF Or op = OP_EDGEPAIR Or op = OP_REFUSELARGE Then
+        EngineMath_Accumulate operands, 1, count, mOutputs
+        mFilled = count
+        mRoom = count
+    ElseIf op = OP_CENTOF Then
+        p = EngineLegal_CentOf(operands(1), operands(2), operands(3), operands(4), found)
+        Emit ProbeFlag(found)
+        Emit p
+    ElseIf op = OP_EDGEPAIR Then
+        EngineLegal_EdgePair operands(1), operands(2) <> 0, operands(4), operands(3) <> 0, p, e
+        Emit p
+        Emit e
+    ElseIf op = OP_REFUSELARGE Then
+        Emit ProbeFlag(EngineLegal_RefuseLarge(operands(1)))
+    ElseIf op = OP_SUMSIGN Then
+        Emit CDbl(EngineLegal_SumSign(operands(1), operands(2), operands(3), operands(4)))
+    ElseIf op = OP_LEGAL Or op = OP_EXHAUSTION Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Legal probe op " & CStr(op) & " is not built yet (unit K-5a2)."
+    ElseIf op = OP_CONSTANTS Then
+        EngineLegal_SetConstants operands(1)
+        For k = 1 To LEGAL_CONSTANTS
+            Emit EngineLegal_Constant(k)
+        Next k
     Else
         Refuse "Not a probe operation: " & CStr(op)
     End If
+    AnswerOp = 0
+    Exit Function
+Trapped:
+    code = Err.Number
+    reason = Err.Description
+    Resume Caught
+Caught:
+    On Error GoTo 0
+    If code = PARITY_FUNDING_REFUSED Or code = PARITY_FUNDING_NOT_BUILT Then Err.Raise code, "ParityFunding", reason
+    AnswerOp = code
+End Function
+
+' Answer one probe into the open file: its status, then each value when the status is 0.
+' Rule: a fault is an answer of the probe, compared with Python's, never a pass.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub AnswerProbe(ByVal f As Integer, ByVal op As Long, ByRef operands() As Double, ByVal count As Long)
+    Dim status As Long
+    Dim k As Long
+    mRoom = 8
+    ReDim mOutputs(1 To mRoom)
+    mFilled = 0
+    status = AnswerOp(op, operands, count)
     Print #f, ParityCodec_LedgerLine(0, 0, mProbe, FIELD_STATUS, CDbl(status))
-    If status = 0 Then Print #f, ParityCodec_LedgerLine(0, 1, mProbe, FIELD_VALUE, value)
+    If status <> 0 Then Exit Sub
+    For k = 1 To mFilled
+        Print #f, ParityCodec_LedgerLine(0, k, mProbe, FIELD_VALUE, mOutputs(k))
+    Next k
 End Sub
 
 ' Mode legal: answer every probe of probes.txt into actual.txt; returns how many were answered.
