@@ -47,21 +47,24 @@ BRANCHES = {'M2': CELL_BRANCHES, 'M3': CELL_BRANCHES,
                     'R-a10-not-exact')}
 NAMED_AT_MOST = 50
 # The run's receipt, kept in the repository's ignored private/ folder (in the main checkout), and its SHA-256.
-RECEIPT = 'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json'
-RECEIPT_SHA256 = '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff'
+RECEIPT = 'private/v18-evidence/excel-digits-mac-20261219-061845/receipt.json'
+RECEIPT_SHA256 = '5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11'
 # None while the kept receipt verifies at this commit; otherwise the change after which it does not, and the
 # problem `--verify` prints for it.
-STALE: Mapping[str, str] | None = {
-    'since': 'the correction of the comment above `ParityCodec_ReadLines` (the K-3 follow-up, the commit after '
-             '`6ad0b0d1`); it verified at `db54ab19`, `0ced6e2b`, `f58d306c`, `f6beb9eb` and `6ad0b0d1`',
-    'problem': 'The workbook does not hold the module ParityCodec as this commit writes it.'}
-# What the first run did to the designed M6 gate, and why the gate is narrower now (lead ruling, 2026-12-17 23:30).
+STALE: Mapping[str, str] | None = None
+# What the first run did to the designed M6 gate, why the gate is narrower now (lead ruling, 2026-12-17 23:30),
+# and how the second run, whose figures the record gives, fared under the narrowed gate.
 GATE_HISTORY = (
-    'The run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not return '
-    'the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The gate '
-    'was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to `Print #`. '
-    'The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product module reads a '
-    'text file and Python never writes a line ended by CR alone. The receipt verifies only under the narrowed gate.')
+    'The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not '
+    'return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The '
+    'gate was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to '
+    '`Print #`. The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product '
+    'module reads a text file and Python never writes a line ended by CR alone. That run\'s receipt '
+    '(`excel-digits-mac-20261217-222445`) verified only under the narrowed gate, and stopped verifying after the '
+    'K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The figures above are those of the second '
+    'run, at `e983caa0` (2026-12-19), made under the narrowed gate: it passed it and ended with exit 0. `ReadLines` '
+    'again did not return the eight lines of the same two files. Every count came out as in the first run; only '
+    'the phase times, the commit and the digests of the files differ.')
 # The design (r3/design-digits.md) has two outcomes for a cell channel; the lead ruling of 2026-12-17 23:30 amends it.
 AMENDMENT = (
     'Design amendment. The design gives a cell channel two outcomes: R-cells-exact, or R-cells-move when any class or '
@@ -424,8 +427,11 @@ def render(evidence: Mapping[str, Any]) -> str:
                     f'The raw pieces differ for {", ".join(differing)} from the ones the design expected, which '
                     'took `Line Input` to end a piece at CR only (R-lines): the harness relies on `ReadLines` only, '
                     'so no figure changes. The comment in `ParityCodec.bas` and the decision record stated that '
-                    'expectation; both were corrected after the run (the K-3 follow-up), and that correction changed '
-                    'the module the run\'s workbook holds (see where the receipt is kept, above).'),
+                    'expectation; '
+                    + ('both were corrected after the first run (the K-3 follow-up), before this run, so the '
+                       'module this run\'s workbook holds has the corrected comment.' if STALE is None else
+                       'both were corrected after the run (the K-3 follow-up), and that correction changed the '
+                       'module the run\'s workbook holds (see where the receipt is kept, above).')),
                  '', '### Time', '', '| Phase | Seconds | Budget |', '| --- | ---: | ---: |',
                  *(f'| {phase["name"]} | {phase["seconds"]} | {phase["budget"]} |' for phase in evidence['phases']),
                  '', '### Moved and refused values', '', *listed(evidence), '', '## What it means', '',
