@@ -85,6 +85,14 @@ Private mPieceA(1 To 2048) As Double
 Private mPieceB(1 To 2048) As Double
 Private mAnchor(1 To 2048) As Double
 
+' A copy of the schedule store as the year's load left it (EngineSchedule_Seal), for the purity check (I6).
+Private mSealSchTotal As Long
+Private mSealKnotTotal As Long
+Private mSealPieceTotal As Long
+Private mSealSch(1 To 64, 1 To 5) As Double
+Private mSealKnot(1 To 2048, 1 To 2) As Double
+Private mSealPiece(1 To 2048, 1 To 3) As Double
+
 ' Stop with an internal fault: a bound of this module was passed. Never a refusal of a request.
 Private Sub Fault(ByVal reason As String)
     Err.Raise SCHEDULE_FAULT, "EngineSchedule", reason
@@ -546,6 +554,52 @@ End Sub
 ' The quadratic flag of the quote.
 Public Function EngineSchedule_Quadratic() As Boolean
     EngineSchedule_Quadratic = mQuadratic
+End Function
+
+' Keep a copy of the schedule store as the year's load left it (invariant I6: a quote reads the
+' schedules and never writes them). EngineSchedule_Unchanged compares the store with it.
+Public Sub EngineSchedule_Seal()
+    Dim k As Long
+    mSealSchTotal = mSchTotal
+    mSealKnotTotal = mKnotTotal
+    mSealPieceTotal = mPieceTotal
+    For k = 1 To mSchTotal
+        mSealSch(k, 1) = mSchRule(k)
+        mSealSch(k, 2) = mSchKnotFirst(k)
+        mSealSch(k, 3) = mSchKnotCount(k)
+        mSealSch(k, 4) = mSchPieceFirst(k)
+        If mSchAnchored(k) Then mSealSch(k, 5) = 1 Else mSealSch(k, 5) = 0
+    Next k
+    For k = 1 To mKnotTotal
+        mSealKnot(k, 1) = mKnot(k)
+        mSealKnot(k, 2) = mKnotOwner(k)
+    Next k
+    For k = 1 To mPieceTotal
+        mSealPiece(k, 1) = mPieceA(k)
+        mSealPiece(k, 2) = mPieceB(k)
+        mSealPiece(k, 3) = mAnchor(k)
+    Next k
+End Sub
+
+' Whether the schedule store still equals the copy EngineSchedule_Seal kept: every count, rule,
+' knot, owner, piece and anchor. Compared with =, so a zero whose sign changed is not seen.
+Public Function EngineSchedule_Unchanged() As Boolean
+    Dim k As Long
+    Dim anchored As Double
+    EngineSchedule_Unchanged = False
+    If mSealSchTotal <> mSchTotal Or mSealKnotTotal <> mKnotTotal Or mSealPieceTotal <> mPieceTotal Then Exit Function
+    For k = 1 To mSchTotal
+        If mSchAnchored(k) Then anchored = 1 Else anchored = 0
+        If mSealSch(k, 1) <> mSchRule(k) Or mSealSch(k, 2) <> mSchKnotFirst(k) Or mSealSch(k, 3) <> mSchKnotCount(k) _
+            Or mSealSch(k, 4) <> mSchPieceFirst(k) Or mSealSch(k, 5) <> anchored Then Exit Function
+    Next k
+    For k = 1 To mKnotTotal
+        If mSealKnot(k, 1) <> mKnot(k) Or mSealKnot(k, 2) <> mKnotOwner(k) Then Exit Function
+    Next k
+    For k = 1 To mPieceTotal
+        If mSealPiece(k, 1) <> mPieceA(k) Or mSealPiece(k, 2) <> mPieceB(k) Or mSealPiece(k, 3) <> mAnchor(k) Then Exit Function
+    Next k
+    EngineSchedule_Unchanged = True
 End Function
 
 ' The distance to the nearest change, BIG when there is none. Python: Trace.nearest (first part).

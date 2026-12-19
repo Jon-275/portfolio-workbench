@@ -2,15 +2,22 @@
 
 Each mutant replaces one exact text, found once, in one module; ``run_mutant`` installs the
 modules with that change into a LibreOffice profile, runs the quote mode on a fixture and
-says whether the comparison caught it and by which fields. A mutant the fixture does not
-catch is counted and named, never dropped (``SURVIVING`` holds those the design expects, with
-the reason).
+says how it ended: ``caught`` (by the fields it names), ``stopped`` (the run raised an error,
+whose text it keeps), ``survived``, or ``timeout``/``missing``. ``EXPECTED`` holds the
+outcome the design expects of every seeded mutant and why; ``EXCLUDED`` names each mutant of
+the design (section 5) not seeded here, with the reason.
+
+    PYTHONPATH=tools:tests python tests/engine_quote_mutants.py OUT [LABEL ...]
+
+runs the mutants (all, or those labelled) on the standing fixtures written into OUT and prints
+each outcome; ``test_engine_quote_parity`` runs the same with ENGINE_QUOTE_MUTANTS=1.
 """
 
 from __future__ import annotations
 
+import sys
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -74,23 +81,110 @@ SEEDED: tuple[Mutant, ...] = (
            '    If True Then\n        LocalQuote = LocalAt(pos, convert, side)'),
     Mutant('the sign of a zero slope guessed', 'EngineSchedule', '    If s = 0 And r <> 0 Then',
            '    If False Then'),
+    Mutant('Missouri percent rounded in binary, guarded', 'EngineState',
+           'percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))',
+           'If LV(owner1) + LV(owner2) = 0 Then\n            percent = LConst(0)\n        Else\n'
+           '            percent = LConst(PyMin(100, PyMax(0, Int((100 * LV(owner1)) / (LV(owner1) + LV(owner2)) + 0.5))))'
+           '\n        End If'),
+    Mutant('NEAR doubled', 'EngineSchedule', '    mNear = near', '    mNear = near * 2'),
+    Mutant('BIG halved', 'EngineSchedule', '    mBig = big', '    mBig = big / 2'),
+    Mutant('JUMP times 1000', 'EngineSchedule', '    mJump = jump', '    mJump = jump * 1000'),
+    Mutant('half dollar rounded to even', 'EngineState', 'excess = PyMax(0, Int(federalAgi + 0.5) - ',
+           'excess = PyMax(0, Round(federalAgi) - '),
+    Mutant('copysign written as s <= 0', 'EngineSchedule', '    If s < 0 Then r = -r', '    If s <= 0 Then r = -r'),
+    Mutant('SDI dropped for the shared states', 'EngineState',
+           '    ElseIf IsShared() Then\n        EngineState_PayrollCharge = EngineQuote_Fact(QF_SDI)',
+           '    ElseIf IsShared() Then\n        EngineState_PayrollCharge = 0'),
+    Mutant('Oregon credit floor dropped', 'EngineState',
+           '    PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, ZeroSlot(), LSub(charted, credit))',
+           '    PriceOregon = LSub(charted, credit)'),
+    Mutant('Missouri aged at 65', 'EngineState',
+           'If EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62 Then aged = 1 Else aged = 0',
+           'If EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 65 Then aged = 1 Else aged = 0'),
+    Mutant('Oregon subtraction read on AGI less benefits', 'EngineState', '    tier = Lookup(1, mSlotAgi)',
+           '    tier = Lookup(1, LSub(mSlotAgi, mSlotTaxableSs))'),
+    Mutant('California steps taken as floor plus one', 'EngineState',
+           'steps = -Int(-(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)))',
+           'steps = Int(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)) + 1'),
+    Mutant('premium credit not capped at the premium', 'EngineQuote',
+           'PremiumCredit = PyMin(actual, PyMax(0, benchmark - magi * rate))',
+           'PremiumCredit = PyMax(0, benchmark - magi * rate)'),
+    Mutant('floor at 100% of FPL exclusive', 'EngineQuote', 'If magi < fpl Or magi > 4 * fpl Then Exit Function',
+           'If magi <= fpl Or magi > 4 * fpl Then Exit Function'),
+    Mutant('NIIT from the threshold inclusive', 'EngineQuote', '    If agi > mF(QF_NIIT_THRESHOLD) Then',
+           '    If agi >= mF(QF_NIIT_THRESHOLD) Then'),
+    Mutant('chart band found by bisect left', 'EngineQuote', '        If bandFloors(band + 1) > amount Then Exit Do',
+           '        If bandFloors(band + 1) >= amount Then Exit Do'),
+    Mutant('the last refusal wins', 'EngineSchedule', '    If mStatus = QS_PRICED Then mStatus = code',
+           '    mStatus = code'),
+    Mutant('interest regrouped', 'EngineQuote', '    interest = unsoldInterest * share',
+           '    interest = unsoldInterest - unsoldInterest * (1 - share)'),
+    Mutant('an unguarded division', 'EngineQuote', '    If mF(QF_TAXABLE_AVAILABLE) > 0 Then\n        slope = -LS(taxable)',
+           '    If True Then\n        slope = -LS(taxable)'),
+    Mutant('owner percent estimate stops at 98', 'EngineDecimal',
+           '    Do While p < 99 And Not TimesAbove(p + 1, R_D, R_U)', '    Do While p < 98 And Not TimesAbove(p + 1, R_D, R_U)'),
+    Mutant('last digit tie always rounds up', 'EngineDecimal',
+           '            If c > 0 Or (c = 0 And Int(digit / 2) * 2 <> digit) Then digit = digit + 1',
+           '            If c >= 0 Then digit = digit + 1'),
+    Mutant('low bound never inclusive', 'EngineDecimal', '        low = (c < 0 Or (even And c = 0))',
+           '        low = (c < 0)'),
+    Mutant('shortest decimal one digit late', 'EngineDecimal', '        If low Or high Then Exit Do',
+           '        If (low Or high) And n > 1 Then Exit Do'),
+    Mutant('a local quote writes a fact', 'EngineQuote', '    mLocChanges = 0\n    If mF(QF_MISSOURI_AT_PAR)',
+           '    mLocChanges = 0\n    mF(QF_JUMP) = mF(QF_JUMP) * 2\n    If mF(QF_MISSOURI_AT_PAR)'),
 )
 BY_LABEL: Mapping[str, Mutant] = {mutant.label: mutant for mutant in SEEDED}
-# Mutants the standing fixture cannot catch, with the reason; each is still run and counted.
-SURVIVING: Mapping[str, str] = {
-    'the sign of a zero slope guessed': 'no request of any population reaches a root with a slope of zero and a '
-                                        'curvature that is not (0 of 136,274 calls); VBA refuses that case (status 18)',
-    'tie at standing zero takes the second': 'equivalent but for the sign of a zero: both are zero, and no year of the '
-                                             'review fixture has +0 and -0 meet there (a gap)',
-    'plain max takes the second on a tie': 'equivalent but for the sign of a zero: both are equal, and no year of the '
-                                           'review fixture has +0 and -0 meet there (a gap)',
-    'root at the offset counted': 'a gap: no request of the review fixture has a root exactly at the offset',
-    'Social Security plateau dropped': 'a gap: in no year of the review fixture is the plateau the least of the '
-                                       'three bounds on taxable benefits',
-    'interpolation reordered': 'a gap: the two orders round apart only in the last bit, and no premium credit of the '
-                               'review fixture falls where they do',
-    'curvature term regrouped': 'a gap: the two groupings round apart only in the last bit, and no standing of the '
-                                'review fixture falls where they do',
+# The outcome each seeded mutant has on the standing fixtures (``run_all``), and why when it is not ``caught``.
+# ``stopped`` is a run that raised an error; ``equivalent`` and ``survived`` both survive the comparison.
+# Measured with ``python tests/engine_quote_mutants.py OUT``: 32 caught, 2 stopped, 4 equivalent and 4 survived (gaps).
+EXPECTED: Mapping[str, tuple[str, str]] = {
+    'Missouri percent rounded in binary': ('stopped', "the division by the owners' total stops (error 11) on a "
+                                                      'year whose total is zero; its guarded form is caught'),
+    'an unguarded division': ('stopped', 'error 11 on a year with no taxable account: an internal fault stops the run '
+                                         '(I5), never an answer'),
+    'tie at standing zero takes the second': ('equivalent', 'both arguments are zero there, apart from the sign of '
+                                                            'a zero, and no year of the fixtures has +0 and -0 meet'),
+    'plain max takes the second on a tie': ('equivalent', 'equal arguments, apart from the sign of a zero, and no '
+                                                          'year of the fixtures has +0 and -0 meet'),
+    'copysign written as s <= 0': ('equivalent', 'a zero slope with a root is refused first (status 18), and a zero '
+                                                 'slope with no root negates zero'),
+    'NIIT from the threshold inclusive': ('equivalent', 'at AGI equal to the threshold the tax is the rate times '
+                                                        'min(nii, 0), +0 either way'),
+    'interpolation reordered': ('survived', 'a gap: the two orders round apart only in the last bit, and no premium '
+                                            'credit of the fixtures falls where they do'),
+    'curvature term regrouped': ('survived', 'a gap: the two groupings round apart only in the last bit, and no '
+                                             'standing of the fixtures falls where they do'),
+    'the sign of a zero slope guessed': ('survived', 'a gap: no request reaches a root with a zero slope and a '
+                                                     'curvature that is not; VBA refuses that case (status 18)'),
+    'the last refusal wins': ('survived', 'a gap: a second refusal comes only after a federal NeedsReview and then a '
+                                          'state refusal in one request, which no year reaches'),
+}
+# The mutants of the design (section 5) not seeded here, with the reason.
+EXCLUDED: Mapping[str, str] = {
+    'the tax_floor bounds swapped': 'tax_floor is not ported in K-4 (lead ruling 2); the mutant comes with its port',
+    'Long*Long': 'caught by the port-rule lint, not by parity: tools/vba_lint.py refuses a product of two Longs',
+    'an On Error trap added': 'caught by the port-rule lint, not by parity: tools/vba_lint.py refuses On Error in '
+                              'engine code',
+    'a plain (non-schedule) state formula used in the plain quote': 'VBA has one state form, the schedules '
+                                                                    '(design section 4.1); there is no plain form '
+                                                                    'to swap in',
+    'the cap check dropped at one site, or >= at the cap': 'the cap is checked where the plan is loaded, so its '
+                                                           'mutants are refusal mutants of the facts '
+                                                           '(engine_facts_mutants.REFUSAL_MUTANTS: the cap dropped for '
+                                                           'the survivor row, a NaN let through); >= at the cap needs '
+                                                           'the value 1e12, which the refusal transport cannot carry',
+    'the SDI year off by one': 'a state policy rule (K-4a); seeded in test_engine_state_policy',
+    'the Kansas factor not 1': 'a state policy rule (K-4a); seeded in test_engine_state_policy',
+    'a Kansas unpublished year using the published table': 'a state policy rule (K-4a); seeded in '
+                                                           'test_engine_state_policy',
+    'the Oregon 50 floor set to 5': 'a state policy rule (K-4a); seeded in test_engine_state_policy',
+}
+# Design mutants that one seeded mutant above stands for, by the seeded label.
+SAME_AS: Mapping[str, str] = {
+    'basis computed product first': 'gain computed as sale less basis',
+    'Int in place of Fix': 'ceiling written as Fix',
+    'the California .50 dropped': 'California half dollar dropped',
+    'the shared-state owner swapped': 'Missouri account owner swapped',
 }
 
 
@@ -106,7 +200,8 @@ def mutated_sources(mutant: Mutant) -> dict[str, str]:
 
 @dataclass
 class MutantRun:
-    """How one mutant ended: ``caught``, ``survived``, ``failed`` (the run stopped) or ``timeout``/``missing``."""
+    """How one mutant ended on one fixture: ``caught`` (with the fields that moved), ``stopped`` (with the error
+    text), ``survived``, or ``timeout``/``missing``."""
 
     status: str
     seconds: float
@@ -114,18 +209,122 @@ class MutantRun:
     fields: Counter[str] = field(default_factory=Counter)
 
 
-def run_mutant(profile: Path, folder: Path, mutant: Mutant) -> MutantRun:
-    """Install the mutated modules, run the quote mode on the fixture and say whether parity caught it."""
-    parity.install_profile(profile, mutated_sources(mutant))
-    outcome, report = quote_fixture.run_quote(profile, folder)
-    if outcome.status == 'failed':
-        # A run that stops is caught too: the comparison never passes.
-        return MutantRun('caught', outcome.seconds, f'the run stopped: {outcome.detail}')
-    if outcome.status != 'done' or report is None:
-        return MutantRun(outcome.status, outcome.seconds, outcome.detail)
+def moved_fields(report: quote_fixture.QuoteReport, vba_only: Mapping[int, int]) -> Counter[str]:
+    """The fields a report shows moved, counted: values, owner percents, shortest decimals, repeated answers,
+    purity, and VBA-only refusals whose count differs from the clean run's ``vba_only``."""
     moved: Counter[str] = Counter()
     for line in (*report.differing, *report.missing, *report.extra):
         moved[line.split(':', 1)[0].rsplit(' ', 1)[-1]] += 1
-    if report.percents_differing:
-        moved['owner percent'] += len(report.percents_differing)
-    return MutantRun('caught' if not report.exact else 'survived', outcome.seconds, '', moved)
+    for name, items in (('owner percent', report.percents_differing), ('shortest decimal', report.digits_differing),
+                        ('repeated answer', report.again_differing), ('purity', report.impure)):
+        if items:
+            moved[name] += len(items)
+    counts = {code: len(names) for code, names in report.vba_only.items()}
+    if counts != dict(vba_only):
+        moved['vba_only'] += 1
+    return moved
+
+
+def run_mutant(profile: Path, folder: Path, mutant: Mutant, vba_only: Mapping[int, int] | None = None) -> MutantRun:
+    """Install the mutated modules, run the quote mode on the fixture and say how the mutant ended.
+
+    ``vba_only`` is the clean run's count of VBA-only refusals by status; a mutant that changes
+    it is caught by that field. A run that raises an error is ``stopped``, kept apart from caught.
+    """
+    parity.install_profile(profile, mutated_sources(mutant))
+    outcome, report = quote_fixture.run_quote(profile, folder)
+    if outcome.status == 'failed':
+        return MutantRun('stopped', outcome.seconds, outcome.detail)
+    if outcome.status != 'done' or report is None:
+        return MutantRun(outcome.status, outcome.seconds, outcome.detail)
+    moved = moved_fields(report, vba_only or {})
+    return MutantRun('caught' if moved else 'survived', outcome.seconds, '', moved)
+
+
+@dataclass
+class Fixtures:
+    """The fixture folders the mutants run on, in order, with each clean run's VBA-only refusal counts."""
+
+    decimal: Path
+    stages: list[Path]
+    vba_only: dict[Path, dict[int, int]] = field(default_factory=dict)
+
+
+def write_fixtures(out: Path) -> Fixtures:
+    """Write the mutant fixtures into ``out``: the decimal one (owner percents and shortest decimals), then the
+    thin standing years, the thorough standing years and the review years (``select``), each with the
+    constructed years."""
+    pairs: list[tuple[float, float]] = []
+    cases = quote_fixture.capture(pairs=pairs)
+    made = quote_fixture.constructed
+    quote_fixture.write_fixture(out / 'decimal', [], pairs, quote_fixture.digit_values())
+    quote_fixture.write_fixture(out / 'thin', quote_fixture.build([*quote_fixture.standing(cases), *made(cases)]))
+    quote_fixture.write_fixture(out / 'standing', quote_fixture.build([*quote_fixture.standing(cases), *made(cases)],
+                                                                      thorough=True))
+    quote_fixture.write_fixture(out / 'review', quote_fixture.build([*quote_fixture.select(cases), *made(cases)]))
+    return Fixtures(out / 'decimal', [out / 'thin', out / 'standing', out / 'review'])
+
+
+def run_all(profile: Path, fixtures: Fixtures, labels: Sequence[str] = ()) -> dict[str, tuple[MutantRun, Path]]:
+    """Run each mutant (all, or those labelled) and return how it ended and on which fixture.
+
+    A mutant of EngineDecimal runs on the decimal fixture; every other runs on the stages in
+    order and stops at the first that does not let it survive. The clean modules run first on
+    each fixture for their VBA-only counts, and are installed again at the end.
+    """
+    for folder in (fixtures.decimal, *fixtures.stages):
+        parity.install_profile(profile, parity.loader_sources())
+        outcome, report = quote_fixture.run_quote(profile, folder)
+        if outcome.status != 'done' or report is None:
+            raise RuntimeError(f'The clean run on {folder.name} ended {outcome.status}: {outcome.detail}')
+        fixtures.vba_only[folder] = {code: len(names) for code, names in report.vba_only.items()}
+    ended: dict[str, tuple[MutantRun, Path]] = {}
+    try:
+        for mutant in SEEDED:
+            if labels and mutant.label not in labels:
+                continue
+            folders = [fixtures.decimal] if mutant.module == 'EngineDecimal' else fixtures.stages
+            for folder in folders:
+                run = run_mutant(profile, folder, mutant, fixtures.vba_only[folder])
+                ended[mutant.label] = (run, folder)
+                if run.status != 'survived':
+                    break
+    finally:
+        parity.install_profile(profile, parity.loader_sources())
+    return ended
+
+
+def outcome_of(run: MutantRun, label: str) -> str:
+    """The outcome to compare with ``EXPECTED``: a survivor the design calls equivalent is ``equivalent``."""
+    if run.status == 'survived' and EXPECTED.get(label, ('', ''))[0] == 'equivalent':
+        return 'equivalent'
+    return run.status
+
+
+def describe(label: str, run: MutantRun, folder: Path) -> str:
+    """One line for a mutant's outcome: label, outcome, fixture, seconds, and the fields or the error text."""
+    shown = ', '.join(f'{name} {count}' for name, count in run.fields.most_common(4)) or run.detail.strip()[:200]
+    return f'{label}: {outcome_of(run, label)} on {folder.name} in {run.seconds:.0f} s; {shown}'
+
+
+def main(arguments: Sequence[str]) -> int:
+    """Write the mutant fixtures into the folder given, run the mutants named (or all) and print each outcome."""
+    out = Path(arguments[0]).resolve()
+    fixtures = write_fixtures(out)
+    profile = out / 'profile'
+    created = parity.create_profile(profile)
+    if created.status != 'done':
+        print(f'No LibreOffice profile: {created.status} {created.detail}')
+        return 2
+    ended = run_all(profile, fixtures, arguments[1:])
+    for label, (run, folder) in ended.items():
+        print(describe(label, run, folder), flush=True)
+    unexpected = [label for label, (run, _) in ended.items()
+                  if outcome_of(run, label) != EXPECTED.get(label, ('caught', ''))[0]]
+    print(f'{len(ended)} mutants run; {len(unexpected)} not as expected: {unexpected}')
+    print(f'{len(EXCLUDED)} design mutants not seeded: ' + '; '.join(f'{name} ({why})' for name, why in EXCLUDED.items()))
+    return 1 if unexpected else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

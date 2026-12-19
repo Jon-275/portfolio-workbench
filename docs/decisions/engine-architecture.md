@@ -1067,7 +1067,7 @@ Each rule says how it is checked:
 - **Review**: a person reads the code.
 - **Review list**: `tools/vba_lint.py --review-sites` prints each place the lint cannot decide, by module, line and rule, and counts them. A person still reads each one.
 
-`tools/vba_lint.py` now holds the token lint and the raw-text scan. It leaves 13 rules to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. It runs on the fourteen engine modules and the five harness modules, 19 in all: 0 findings and 157 review sites (117 in the engine modules, 40 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 54 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 5).
+`tools/vba_lint.py` now holds the token lint and the raw-text scan. It leaves 13 rules to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. It runs on the fourteen engine modules and the five harness modules, 19 in all: 0 findings and 159 review sites (118 in the engine modules, 41 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 54 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 5).
 
 Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. They have not been seen on the CI image.
 
@@ -1231,6 +1231,7 @@ Plan unit K-3p ports confirmed payroll, `annual_payroll.AnnualPay`, to the VBA f
 | 9 wrong ports of a check | Each has one condition dropped or read from the other owner (the four conditions of the fixed-deposit posting, the spouse's committed additions, the primary's age, a row past the last working year, the spouse's wage limit, the one state of the block) and changes exactly the answers named: eight cases are no longer refused, and one is refused for another reason | `test_vba_refuses_each_receipt_python_refuses_with_the_same_reason` |
 | The port-rule lint on 14 modules, again | 0 findings; 125 review sites, 8 of them from the payroll port: 5 `ReDim` of module arrays with explicit bounds (3 in `EnginePlan`, 2 in `EngineFacts`), 2 divisions (cents by the literal 100, and the half-cent bound by the literal 200) and the `Int` of the wage rule | `python tools/vba_lint.py --review-sites` |
 | The port-rule lint on 19 modules | 0 findings; 157 review sites, 32 of them from the quote port (K-4): 29 in the four quote modules (`EngineDecimal` 14: the exact limb arithmetic's `Int`, divisions by the limb base and by 2, 10 and 4, one `CDbl` and one `CLng` of a whole percent; `EngineSchedule` 6; `EngineState` 5; `EngineQuote` 4) and 3 in `ParityQuote` (its two entry points under rule 17 and one `ReDim` of a case's facts) | `python tools/vba_lint.py --review-sites` |
+| The port-rule lint on 19 modules, after the council review | 0 findings; 159 review sites, 2 of them new: the `CDbl` of the side (a Long, 1 or -1) in `EngineQuote_SelfCheck` (rule 16) and the `Mod` of two Longs that picks every tenth request to ask again in `ParityQuote` (rule 8) | `python tools/vba_lint.py --review-sites` |
 
 Where the engines differ, by name:
 

@@ -129,7 +129,9 @@ Public Const QF_BIG As Long = 106
 Public Const QF_T0 As Long = 107
 Public Const QF_JUMP As Long = 108
 Public Const QF_NEAR As Long = 109
-Public Const QF_TOTAL As Long = 109
+Public Const QF_REPRICE As Long = 110
+Public Const QF_REPRICE_ULPS As Long = 111
+Public Const QF_TOTAL As Long = 111
 ' The rule codes: the 1-based place of each name in schedule_rules.RULES.
 Public Const RULE_BROKERAGE_DRAW As Long = 1
 Public Const RULE_TRADITIONAL_DRAW As Long = 2
@@ -251,7 +253,10 @@ Private Const QUOTE_FAULT As Long = 20721
 Private Const BRACKET_LIMIT As Long = 16
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
-Private mF(1 To 109) As Double
+Private mF(1 To 111) As Double
+' The facts and the account split as the load left them, for the purity check (I6).
+Private mFSeal(1 To 111) As Double
+Private mSplitSeal(1 To 12) As Double
 Private mLoaded As Boolean
 Private mOrdCount As Long
 Private mOrdFloor(1 To 16) As Double
@@ -545,8 +550,46 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     If mF(QF_HAS_HOUSEHOLD) <> 0 And mF(QF_HH_FPL) > 0 Then
         MarketplaceSchedules mF(QF_HH_FPL), mHomeFloor, mHomeCliff, mHomeBands
     End If
+    For k = 1 To QF_TOTAL
+        mFSeal(k) = mF(k)
+    Next k
+    SplitValues mSplitSeal
+    EngineSchedule_Seal
     mLoaded = True
 End Sub
+
+' The account split the load computed from the facts, as twelve numbers.
+Private Sub SplitValues(ByRef held() As Double)
+    held(1) = mTaxable
+    held(2) = mTraditional
+    held(3) = mRoth
+    held(4) = mMandatory
+    held(5) = mHeadroom
+    held(6) = mOpeningTraditional
+    held(7) = mRequested
+    held(8) = mOrder
+    held(9) = mBrokerLow
+    held(10) = mBrokerHigh
+    held(11) = mTraditionalHigh
+    held(12) = mCapacity
+End Sub
+
+' Invariant I6: whether the year's facts, its account split and its schedules are still what the
+' load left. A quote reads them and writes only its own results.
+Public Function EngineQuote_Pure() As Boolean
+    Dim k As Long
+    Dim current(1 To 12) As Double
+    EngineQuote_Pure = False
+    If Not mLoaded Then Exit Function
+    For k = 1 To QF_TOTAL
+        If mF(k) <> mFSeal(k) Then Exit Function
+    Next k
+    SplitValues current
+    For k = 1 To 12
+        If current(k) <> mSplitSeal(k) Then Exit Function
+    Next k
+    EngineQuote_Pure = EngineSchedule_Unchanged()
+End Function
 
 ' The account draws for a total draw. Python: allocation.plain_draws.
 Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef taxable As Double, _
@@ -868,6 +911,60 @@ Public Function EngineQuote_Plain(ByVal draw As Double, ByVal convert As Boolean
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineSchedule_Reset 1
     EngineQuote_Plain = PlainQuote(draw, convert)
+End Function
+
+' The year's check threshold: REPRICE, or REPRICE_ULPS units in the last place of the year's scale
+' (the largest of capacity, cash income and required spending) when that is larger.
+' Python: funding_direct.reprice_threshold(year_scale(facts)).
+Private Function CheckThreshold() As Double
+    Dim amount As Double
+    Dim unit As Double
+    Dim k As Long
+    amount = PyMax(PyMax(mCapacity, Abs(mF(QF_CASH_INCOME))), Abs(mF(QF_REQUIRED_SPENDING)))
+    ' The unit in the last place: the power of two at or below the amount, times 2^-52; the
+    ' smallest subnormal for zero. Every step doubles or halves, so each is exact.
+    unit = 1
+    If amount >= 1 Then
+        Do While unit * 2 <= amount
+            unit = unit * 2
+        Loop
+    ElseIf amount > 0 Then
+        Do While unit > amount
+            unit = unit * 0.5
+        Loop
+    Else
+        unit = 0
+    End If
+    If unit > 0 Then
+        For k = 1 To 52
+            unit = unit * 0.5
+        Next k
+    End If
+    If unit = 0 Or unit * 0.5 = 0 Then
+        ' Below the normal range every double is a whole number of the smallest subnormal.
+        unit = 1
+        For k = 1 To 1074
+            unit = unit * 0.5
+        Next k
+    End If
+    CheckThreshold = PyMax(mF(QF_REPRICE), mF(QF_REPRICE_ULPS) * unit)
+End Function
+
+' Invariant I3, VBA's own self-check: after a local quote at pos, halfway to the nearest change
+' (when that is more than twice the year's check threshold away, Python's near distance there, and
+' the plain quote prices there), the piece's prediction must be within the threshold of the plain margin. Returns 0 when it holds and 1 when
+' it does not. Python: funding_direct's predicted and check; engine_quote_fixture.self_check.
+Public Function EngineQuote_SelfCheck(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
+    Dim t As Double
+    Dim predicted As Double
+    Dim threshold As Double
+    EngineQuote_SelfCheck = 0
+    threshold = CheckThreshold()
+    If mLocDistance >= mF(QF_BIG) Or mLocDistance <= 2 * threshold Then Exit Function
+    t = CDbl(side) * (mLocDistance * 0.5)
+    predicted = (mLocV + mLocS * t) + (mLocQ * t) * t
+    If EngineQuote_Plain(pos + t, convert) <> QS_PRICED Then Exit Function
+    If Abs(mOut(QO_MARGIN) - predicted) > threshold Then EngineQuote_SelfCheck = 1
 End Function
 
 ' One output of the last plain quote, by its QO_ place.

@@ -70,7 +70,7 @@ QUOTE_PLAIN_FIELDS: tuple[str, ...] = (
     'amt_preferential', 'amt_tentative', 'california_agi', 'california_exemption_credit', 'state_income_tax',
 )
 QUOTE_LOCAL_FIELDS: tuple[str, ...] = ('value', 'piece_v', 'piece_s', 'piece_q', 'distance', 'quadratic',
-                                       'change_count')
+                                       'change_count', 'self_check')
 QUOTE_CHANGE_FIELDS: tuple[str, ...] = ('change_distance', 'change_rule', 'change_jump', 'change_owner')
 QUOTE_FIELDS: tuple[str, ...] = tuple(f'Quote!{name}' for name in ('status', *QUOTE_PLAIN_FIELDS, *QUOTE_LOCAL_FIELDS,
                                                                    *QUOTE_CHANGE_FIELDS))

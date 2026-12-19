@@ -352,6 +352,20 @@ Private Function Shortest(ByVal x As Double, ByVal target As Long) As Long
     Shortest = k - n
 End Function
 
+' The shortest decimal of x > 0, as Python's repr gives it: its digits as one whole number, held in
+' base 10^7 limbs that EngineDecimal_DigitLimb reads (their count goes to limbs), and the power of
+' ten of the last digit, returned. Python: repr(x).
+Public Function EngineDecimal_Shortest(ByVal x As Double, ByRef limbs As Long) As Long
+    EngineDecimal_Shortest = Shortest(x, R_DIGITS)
+    limbs = mLength(R_DIGITS)
+End Function
+
+' Limb k of the digits the last EngineDecimal_Shortest found, the lowest first (k from 0): a whole
+' number below 10^7.
+Public Function EngineDecimal_DigitLimb(ByVal k As Long) As Double
+    EngineDecimal_DigitLimb = mLimb(R_DIGITS, k)
+End Function
+
 ' Read an amount as the exact value of its shortest decimal: digits into register target, the
 ' power of ten returned, and the sign (-1, 0 or 1) in sign.
 Private Function ReadAmount(ByVal x As Double, ByVal target As Long, ByRef sign As Long) As Long

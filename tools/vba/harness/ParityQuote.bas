@@ -22,18 +22,25 @@ Option Explicit
 '           of percents.txt holds two owner amounts in the exact transport; percents_actual.txt
 '           gets "k percent" a line from EngineDecimal_OwnerPercent, as Python wrote
 '           percents_expected.txt from missouri_tax._primary_income_percent.
+'
+'   digits  when the manifest counts digit values (count_digits above zero), each line of
+'           digits.txt holds one double above zero in the exact transport; digits_actual.txt
+'           gets "k digits power" a line from EngineDecimal_Shortest, as Python wrote
+'           digits_expected.txt from repr.
 
 Private Const PARITY_QUOTE_REFUSED As Long = 20706
 Private Const FIELD_STATUS As Long = 1
 Private Const FIELD_PLAIN As Long = 1
 Private Const FIELD_LOCAL As Long = 42
-Private Const FIELD_CHANGE As Long = 49
+Private Const FIELD_CHANGE As Long = 50
+' Every this many requests is answered twice; the second answer goes to again.txt (invariant I6).
+Private Const AGAIN_EVERY As Long = 10
 
 Private mCase As Long
 Private mRequest As Long
 
-' Write the answer to one request to the open file.
-Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Long)
+' Write the answer to one request to the open file; check is the local quote's self-check (I3).
+Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Long, ByVal check As Long)
     Dim k As Long
     Dim changes As Long
     Print #f, ParityCodec_LedgerLine(mCase, 0, mRequest, FIELD_STATUS, CDbl(status))
@@ -56,6 +63,7 @@ Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Lo
         Print #f, ParityCodec_LedgerLine(mCase, 0, mRequest, FIELD_LOCAL + 5, 0)
     End If
     Print #f, ParityCodec_LedgerLine(mCase, 0, mRequest, FIELD_LOCAL + 6, CDbl(changes))
+    Print #f, ParityCodec_LedgerLine(mCase, 0, mRequest, FIELD_LOCAL + 7, CDbl(check))
     For k = 1 To changes
         Print #f, ParityCodec_LedgerLine(mCase, k, mRequest, FIELD_CHANGE, EngineQuote_ChangeDistance(k))
         Print #f, ParityCodec_LedgerLine(mCase, k, mRequest, FIELD_CHANGE + 1, CDbl(EngineQuote_ChangeRule(k)))
@@ -68,8 +76,24 @@ Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Lo
     Next k
 End Sub
 
+' Answer one request and write the answer to the open file f. Python: engine_quote_fixture.expected_answer.
+Private Sub Answer(ByVal f As Integer, ByVal op As Long, ByVal convert As Boolean, ByVal side As Long, ByVal draw As Double)
+    Dim status As Long
+    Dim check As Long
+    check = 0
+    If op = 1 Then
+        status = EngineQuote_Plain(draw, convert)
+    Else
+        status = EngineQuote_Local(draw, convert, side)
+        If status = 0 Then check = EngineQuote_SelfCheck(draw, convert, side)
+    End If
+    WriteAnswer f, op, status, check
+End Sub
+
 ' Answer every case of cases.txt into actual.txt. Returns the number of requests answered.
-' Python: engine_quote_fixture.write_fixture wrote the cases and expected.txt.
+' Every AGAIN_EVERY-th request is answered a second time into again.txt, and after each case's
+' requests purity.txt gets "case 1" when its facts and schedules are as the load left them, else
+' "case 0" (invariant I6). Python: engine_quote_fixture.write_fixture wrote the cases and expected.txt.
 Private Function RunCases(ByVal folderName As String) As Long
     Dim lines() As String
     Dim tokens() As String
@@ -80,12 +104,17 @@ Private Function RunCases(ByVal folderName As String) As Long
     Dim requests As Long
     Dim k As Long
     Dim op As Long
-    Dim status As Long
     Dim answered As Long
     Dim f As Integer
+    Dim fAgain As Integer
+    Dim fPure As Integer
     total = ParityCodec_ReadLines(folderName & "/cases.txt", lines)
     f = FreeFile
     Open folderName & "/actual.txt" For Output As #f
+    fAgain = FreeFile
+    Open folderName & "/again.txt" For Output As #fAgain
+    fPure = FreeFile
+    Open folderName & "/purity.txt" For Output As #fPure
     at = 1
     answered = 0
     Do While at <= total
@@ -115,30 +144,37 @@ Private Function RunCases(ByVal folderName As String) As Long
             tokens = Split(lines(at + k), " ")
             If UBound(tokens) <> 6 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not a request: " & lines(at + k)
             op = ParityCodec_Whole(tokens(0))
-            If op = 1 Then
-                status = EngineQuote_Plain(ParityCodec_FromTokens(tokens, 3), (ParityCodec_Whole(tokens(1)) = 1))
-            Else
-                status = EngineQuote_Local(ParityCodec_FromTokens(tokens, 3), (ParityCodec_Whole(tokens(1)) = 1), _
-                                           ParityCodec_Whole(tokens(2)))
+            Answer f, op, (ParityCodec_Whole(tokens(1)) = 1), ParityCodec_Whole(tokens(2)), ParityCodec_FromTokens(tokens, 3)
+            If k Mod AGAIN_EVERY = 0 Then
+                Answer fAgain, op, (ParityCodec_Whole(tokens(1)) = 1), ParityCodec_Whole(tokens(2)), _
+                       ParityCodec_FromTokens(tokens, 3)
             End If
-            WriteAnswer f, op, status
             answered = answered + 1
         Next k
+        If EngineQuote_Pure() Then
+            Print #fPure, CStr(mCase) & " 1"
+        Else
+            Print #fPure, CStr(mCase) & " 0"
+        End If
         at = at + requests + 1
     Loop
+    Close #fPure
+    Close #fAgain
     Close #f
     RunCases = answered
 End Function
 
-' How many owner percents the manifest counts; none when it has no such line.
-Private Function PercentTotal(ByVal folderName As String) As Long
+' How many items the manifest counts under one name (count_percents, count_digits); none when it has no such line.
+Private Function ManifestCount(ByVal folderName As String, ByVal countName As String) As Long
     Dim lines() As String
     Dim total As Long
     Dim k As Long
-    PercentTotal = 0
+    ManifestCount = 0
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
-        If Left(lines(k), 15) = "count_percents " Then PercentTotal = ParityCodec_Whole(Mid(lines(k), 16))
+        If Left(lines(k), Len(countName) + 1) = countName & " " Then
+            ManifestCount = ParityCodec_Whole(Mid(lines(k), Len(countName) + 2))
+        End If
     Next k
 End Function
 
@@ -164,11 +200,49 @@ Private Sub RunPercents(ByVal folderName As String, ByVal expected As Long)
     Close #f
 End Sub
 
+' The digits of one shortest decimal as text: the limbs from the highest, each but the first padded to 7 digits.
+Private Function DigitText(ByVal limbs As Long) As String
+    Dim k As Long
+    Dim text As String
+    Dim part As String
+    text = CStr(EngineDecimal_DigitLimb(limbs - 1))
+    For k = limbs - 2 To 0 Step -1
+        part = CStr(EngineDecimal_DigitLimb(k))
+        text = text & String(7 - Len(part), "0") & part
+    Next k
+    DigitText = text
+End Function
+
+' Answer every value of digits.txt with its shortest decimal into digits_actual.txt.
+' Python: engine_quote_fixture.write_digits wrote the values and compare_digits reads the answers.
+Private Sub RunDigits(ByVal folderName As String, ByVal expected As Long)
+    Dim lines() As String
+    Dim tokens() As String
+    Dim total As Long
+    Dim k As Long
+    Dim limbs As Long
+    Dim power As Long
+    Dim f As Integer
+    total = ParityCodec_ReadLines(folderName & "/digits.txt", lines)
+    If total <> expected Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "digits.txt does not hold the count of the manifest."
+    f = FreeFile
+    Open folderName & "/digits_actual.txt" For Output As #f
+    For k = 1 To total
+        mRequest = k
+        tokens = Split(lines(k), " ")
+        If UBound(tokens) <> 3 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not one value: " & lines(k)
+        power = EngineDecimal_Shortest(ParityCodec_FromTokens(tokens, 0), limbs)
+        Print #f, CStr(k) & " " & DigitText(limbs) & " " & CStr(power)
+    Next k
+    Close #f
+End Sub
+
 ' Run the quote mode in the given folder. Always leaves done.txt; error.txt names a failure.
 Public Sub ParityQuote_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
     Dim answered As Long
+    Dim counted As Long
     On Error GoTo Failed
     mCase = 0
     mRequest = 0
@@ -180,7 +254,10 @@ Public Sub ParityQuote_RunIn(ByVal folderName As String)
     ParityCodec_Begin folderName
     answered = RunCases(folderName)
     mCase = 0
-    If PercentTotal(folderName) > 0 Then RunPercents folderName, PercentTotal(folderName)
+    counted = ManifestCount(folderName, "count_percents")
+    If counted > 0 Then RunPercents folderName, counted
+    counted = ManifestCount(folderName, "count_digits")
+    If counted > 0 Then RunDigits folderName, counted
     ParityCodec_End
     Parity_WriteText folderName & "/answered.txt", CStr(answered)
     Parity_WriteText folderName & "/done.txt", "done"

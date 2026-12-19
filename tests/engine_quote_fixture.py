@@ -34,10 +34,12 @@ from __future__ import annotations
 import math
 import random
 import re
+import struct
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -48,6 +50,7 @@ from engine_fixture import decode, encode  # noqa: E402
 from parity_fields import QUOTE_CHANGE_FIELDS, QUOTE_FIELDS, QUOTE_LOCAL_FIELDS, QUOTE_PLAIN_FIELDS, fields_digest  # noqa: E402
 from risk_engine import funding, missouri_tax, schedule, state_schedules  # noqa: E402
 from risk_engine.allocation import allocation_facts  # noqa: E402
+from risk_engine.funding_direct import REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
 from risk_engine.quote import QuoteFacts, quote, quote_cash  # noqa: E402
 from risk_engine.quote_local import local_quote  # noqa: E402
 from risk_engine.schedule import BIG, JUMP, NEAR, T0, NeedsReview, Schedule  # noqa: E402
@@ -88,7 +91,7 @@ QUOTE_FACT_FIELDS: tuple[str, ...] = (
     'STATE_YEAR', 'STATE_FIRST_YEAR', 'STATE_JOINT', 'STATE_PRIMARY_AGE', 'STATE_SPOUSE_AGE', 'STATE_TAX_INDEX',
     'STATE_INFLATION', 'STATE_FEDERAL_DEDUCTION', 'KS_DEDUCTION', 'KS_EXEMPTION', 'OR_DEDUCTION',
     'MO_PENSION_CAP', 'MO_PENSION_LIMIT', 'MO_DEDUCTION_CAP',
-    'BIG', 'T0', 'JUMP', 'NEAR',
+    'BIG', 'T0', 'JUMP', 'NEAR', 'REPRICE', 'REPRICE_ULPS',
 )
 PLACE = {name: index for index, name in enumerate(QUOTE_FACT_FIELDS, 1)}
 
@@ -174,6 +177,11 @@ class Case:
     name: str
     facts: QuoteFacts
     requests: list[tuple[int, bool, int, float]] = field(default_factory=list)
+    # Draws asked besides the year's own landmarks: where a constructed year meets the rule it was built for.
+    extra: tuple[float, ...] = ()
+    # False for a constructed year built for its extra draws alone: even in the standing fixture it is asked as the
+    # review fixture asks a year (the first 3 changes up and 2 seeded draws), so it does not repeat a recorded walk.
+    walk: bool = True
 
 
 # Owner amounts for the Missouri owner percent beyond the populations' own: decimal ties that the
@@ -185,6 +193,18 @@ SYNTHETIC_PAIRS: tuple[tuple[float, float], ...] = (
     (1e-300, 1.0), (5e-324, 1e-323), (2.2250738585072014e-308, 1.0), (1024.0, 1023.0), (2.0 ** 60, 2.0 ** 61),
     (1.7976931348623157e308, 1.0), (123456.78, 9876543.21), (0.1, 0.2), (1e15 + 0.5, 1e15 - 0.5),
     (99.5, 0.5), (0.000001, 0.0001995), (12345.0049999999, 2456789.0),
+    # Half-percent ties at 98.5 and 99.5: the doubles' first guess is one short, so the exact steps climb (to 99,
+    # or to the clamp at 100); and the owner amounts of the constructed Missouri tie year (MISSOURI_TIE).
+    (0.985, 0.015), (0.995, 0.005), (0.0197, 0.0003), (0.00985, 0.00015), (0.00199, 1e-05), (0.000995, 5e-06),
+    (11174.142565, 25462.390435),
+)
+# Doubles for the shortest decimal of EngineDecimal (the text Python's repr gives) beyond powers of two and their
+# neighbours: each reaches a branch of the digit generation that those do not all reach (``shortest_branches``).
+DIGIT_BRANCHES: tuple[float, ...] = (
+    9470215075720612.0, 1.71426734184352e+19, 1.131035184627304e+18, 1.7534727665923228e+16,   # high end, inclusive
+    1.2464970969798013e+17, 1.270641371752624e+18, 1.403868096441214e+17, 8.107846114853613e+16,  # low end, inclusive
+    1125899906842624.2, 1888868958384401.2, 77426805301910.12, 14388387255134.562,  # last digit tie, even digit
+    2251799813685247.8, 1428707080303535.8, 1773269481930.3438, 10172661037431.188,  # last digit tie, odd digit
 )
 
 
@@ -231,6 +251,114 @@ def write_percents(out: Path, pairs: Sequence[tuple[float, float]]) -> int:
             handle.write(f'{encode(owner)} {encode(spouse)}\n')
             answers.write(f'{number} {missouri_tax._primary_income_percent((owner, spouse))}\n')
     return len(distinct)
+
+
+def _parts(x: float) -> tuple[int, int]:
+    """A double above zero as m x 2^e with m a whole number below 2^53, as EngineDecimal.Shortest scales it."""
+    fraction, exponent = math.frexp(x)
+    m, e = int(fraction * 2 ** 53), exponent - 53
+    if e < -1074:
+        m, e = m >> (-1074 - e), -1074
+    return m, e
+
+
+def shortest_branches(x: float) -> tuple[int, int, frozenset[str]]:
+    """Mirror EngineDecimal.Shortest in whole numbers: the digits, the power of ten of the last one, and the branches
+    the digit generation took (``low-inclusive``, ``high-inclusive``, ``tie-even``, ``tie-odd``).
+
+    The digits and power equal ``python_digits`` for every double the tests give it; the branches
+    show that ``digit_values`` reaches each one.
+    """
+    m, e = _parts(x)
+    even = m % 2 == 0
+    if e >= 0:
+        r, s_, mp, mm = (m * 2 ** (e + 1), 2, 2 ** e, 2 ** e) if m != 2 ** 52 else (m * 2 ** (e + 2), 4, 2 ** (e + 1), 2 ** e)
+    elif e == -1074 or m != 2 ** 52:
+        r, s_, mp, mm = m * 2, 2 ** (1 - e), 1, 1
+    else:
+        r, s_, mp, mm = m * 4, 2 ** (2 - e), 2, 1
+    k = 0
+    while r + mp > s_ or (even and r + mp == s_):
+        s_, k = s_ * 10, k + 1
+    while not ((r + mp) * 10 > s_ or (even and (r + mp) * 10 == s_)):
+        r, mp, mm, k = r * 10, mp * 10, mm * 10, k - 1
+    digits, n, taken = 0, 0, set()
+    while True:
+        r, mp, mm = r * 10, mp * 10, mm * 10
+        digit, r = divmod(r, s_)
+        n += 1
+        low = r < mm or (even and r == mm)
+        high = r + mp > s_ or (even and r + mp == s_)
+        taken |= {'low-inclusive'} if even and r == mm else set()
+        taken |= {'high-inclusive'} if even and r + mp == s_ else set()
+        if low and high:
+            if 2 * r == s_:
+                taken.add('tie-odd' if digit % 2 else 'tie-even')
+            if 2 * r > s_ or (2 * r == s_ and digit % 2):
+                digit += 1
+        elif high:
+            digit += 1
+        digits = digits * 10 + digit
+        if low or high:
+            return digits, k - n, frozenset(taken)
+
+
+def python_digits(x: float) -> tuple[int, int]:
+    """The digits and the power of ten of the last digit of ``repr(x)``, trailing zeros dropped."""
+    sign, places, exponent = Decimal(repr(x)).as_tuple()
+    digits = int(''.join(map(str, places)))
+    assert isinstance(exponent, int) and not sign
+    while digits and digits % 10 == 0:
+        digits, exponent = digits // 10, exponent + 1
+    return digits, exponent
+
+
+# The powers of two whose shortest decimals the digits check asks, with the doubles either side of each: the
+# subnormal and normal edges, every exponent from -64 to 64, every 50th beyond, and the top of the range. VBA's
+# whole-number arithmetic takes time in the length of the number, so the far exponents are sampled.
+DIGIT_POWERS: tuple[int, ...] = tuple(sorted({*range(-1074, -1069), -1023, -1022, -1021, *range(-1000, 1001, 50),
+                                              *range(-64, 65), *range(1020, 1024)}))
+
+
+def digit_values(seed: int = 2026) -> list[float]:
+    """The doubles whose shortest decimal VBA must give as Python's repr does, each once.
+
+    The powers of two in ``DIGIT_POWERS`` and the double either side of each (a mantissa
+    boundary), ``DIGIT_BRANCHES``, the largest double, 50 seeded subnormals, 100 seeded doubles over the whole
+    range and 100 from 1e-6 to 1e15, and the whole numbers and thousandths from 1 to 99.
+    """
+    picker = random.Random(seed)
+    powers = [math.ldexp(1.0, k) for k in DIGIT_POWERS]
+    values = [*powers, *(math.nextafter(x, math.inf) for x in powers), *(math.nextafter(x, 0.0) for x in powers),
+              *DIGIT_BRANCHES, sys.float_info.max, *(math.ldexp(float(picker.getrandbits(52) or 1), -1074) for _ in range(50)),
+              *(struct.unpack('<d', struct.pack('<Q', picker.getrandbits(63)))[0] for _ in range(100)),
+              *(10.0 ** picker.uniform(-6.0, 15.0) for _ in range(100)),
+              *(float(k) for k in range(1, 100)), *(k / 1000 for k in range(1, 100))]
+    found = [x for x in values if x > 0 and math.isfinite(x)]
+    return [float.fromhex(h) for h in dict.fromkeys(x.hex() for x in found)]
+
+
+def write_digits(out: Path, values: Sequence[float]) -> int:
+    """Write the doubles and Python's shortest decimal of each (digits and power); return how many."""
+    with (out / 'digits.txt').open('w', encoding='ascii', newline='\n') as handle, \
+            (out / 'digits_expected.txt').open('w', encoding='ascii', newline='\n') as answers:
+        for number, x in enumerate(values, 1):
+            digits, power = python_digits(x)
+            handle.write(f'{encode(x)}\n')
+            answers.write(f'{number} {digits} {power}\n')
+    return len(values)
+
+
+def compare_digits(folder: Path) -> tuple[int, list[str]]:
+    """Compare VBA's shortest decimals with Python's; return how many were compared and each that differs."""
+    expected = (folder / 'digits_expected.txt').read_text(encoding='ascii').splitlines()
+    path = folder / 'digits_actual.txt'
+    actual = path.read_text(encoding='ascii').splitlines() if path.exists() else []
+    values = (folder / 'digits.txt').read_text(encoding='ascii').splitlines()
+    differing = [f'value {decode(values[k].split()).hex()}: Python {line}, VBA {actual[k] if k < len(actual) else "missing"}'
+                 for k, line in enumerate(expected) if k >= len(actual) or actual[k] != line]
+    differing += [f'extra line {line}' for line in actual[len(expected):]]
+    return len(expected), differing
 
 
 def compare_percents(folder: Path) -> tuple[int, list[str]]:
@@ -346,7 +474,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
         if kind == STATE_OREGON:
             place['OR_DEDUCTION'] = state_schedules._oregon_deduction(state)
         schedules = state_schedules.year_schedules(tax)
-    place.update(BIG=BIG, T0=T0, JUMP=JUMP, NEAR=NEAR)
+    place.update(BIG=BIG, T0=T0, JUMP=JUMP, NEAR=NEAR, REPRICE=REPRICE, REPRICE_ULPS=float(REPRICE_ULPS))
     vector = [float(place[name]) for name in QUOTE_FACT_FIELDS]
     vector += _brackets(tax._ordinary) + _brackets(tax._gains)
     vector.append(float(len(schedules)))
@@ -355,42 +483,67 @@ def flatten(facts: QuoteFacts) -> list[float]:
     return vector
 
 
-def _walk_positions(facts: QuoteFacts, convert: bool, steps: int) -> list[float]:
-    """Return the first rule changes walking up from the mandatory amount: each at, and one unit either side."""
+def _walk(facts: QuoteFacts, convert: bool, side: int, steps: int) -> list[float]:
+    """Return the rule changes met walking from the mandatory amount up (side 1) or from capacity down (side -1).
+
+    Each step asks Python's local quote for the nearest change on that side and moves there; the
+    walk stops at the end of the draw range, after ``steps`` changes, or at a refused request.
+    """
     a = facts.allocation
     found: list[float] = []
-    position = a.mandatory
+    position = float(a.mandatory) if side == 1 else float(a.capacity)
     for _ in range(steps):
         try:
-            local = local_quote(facts, position, convert, 1)
+            local = local_quote(facts, position, convert, side)
         except ValueError:
             break
-        if local.distance >= BIG or position + local.distance > a.capacity:
+        moved = position + side * local.distance
+        if local.distance >= BIG or moved == position or not 0 <= moved <= a.capacity:
             break
-        position = position + local.distance
-        found += [position, math.nextafter(position, -math.inf), math.nextafter(position, math.inf),
-                  position - T0, position + T0]
+        position = moved
+        found.append(position)
     return found
 
 
-def requests(facts: QuoteFacts, seed: int, *, steps: int = 3, seeded: int = 2) -> list[tuple[int, bool, int, float]]:
-    """Return the requests asked of one year: landmarks, the first changes and seeded draws, each op and side."""
+def requests(facts: QuoteFacts, seed: int, *, thorough: bool = False,
+             extra: Sequence[float] = ()) -> list[tuple[int, bool, int, float]]:
+    """Return the requests asked of one year, for each conversion choice.
+
+    Each landmark draw asks the plain quote and the local quote on both sides: zero, the
+    mandatory amount, capacity and the account edges; ``extra``; seeded draws and the whole
+    dollar below the last; one dollar above capacity. The walked rule changes are asked the
+    same way, and the draws one unit in the last place and T0 either side of each ask the
+    local quote on the side that faces the change. A ``thorough`` year (the standing fixture)
+    walks every change Python reports on both sides (design section 5), asks the local quote
+    both ways at the midpoint between changes and takes 10 seeded draws; otherwise it walks
+    the first 3 changes up and takes 2 seeded draws.
+    """
     a = facts.allocation
     picker = random.Random(seed)
     ordered: list[tuple[int, bool, int, float]] = []
     for convert in (False, True) if facts.conversion else (False,):
-        points = [0.0, a.mandatory, a.capacity, a.broker_low, a.broker_high, a.traditional_high,
-                  *_walk_positions(facts, convert, steps)]
-        points += [a.mandatory + (a.capacity - a.mandatory) * picker.random() for _ in range(seeded)]
+        knots = sorted(set(_walk(facts, convert, 1, 400 if thorough else 3)
+                           + (_walk(facts, convert, -1, 400) if thorough else [])))
+        points = [0.0, a.mandatory, a.capacity, a.broker_low, a.broker_high, a.traditional_high, *extra, *knots]
+        points += [a.mandatory + (a.capacity - a.mandatory) * picker.random() for _ in range(10 if thorough else 2)]
         points += [float(math.floor(points[-1])), a.capacity + 1.0]
-        seen: set[str] = set()
+        facing = [(draw, 1) for knot in knots for draw in (math.nextafter(knot, -math.inf), knot - T0)]
+        facing += [(draw, -1) for knot in knots for draw in (math.nextafter(knot, math.inf), knot + T0)]
+        if thorough:
+            middles = [(low + high) / 2 for low, high in zip(knots, knots[1:])]
+            facing += [(draw, side) for draw in middles for side in (1, -1)]
+        seen: set[tuple[str, int]] = set()
         for point in map(float, points):
-            if point.hex() in seen or not math.isfinite(point):
+            if (point.hex(), 0) in seen or not math.isfinite(point):
                 continue
-            seen.add(point.hex())
-            ordered.append((OP_PLAIN, convert, 1, point))
-            ordered.append((OP_LOCAL, convert, 1, point))
-            ordered.append((OP_LOCAL, convert, -1, point))
+            seen.add((point.hex(), 0))
+            ordered += [(OP_PLAIN, convert, 1, point), (OP_LOCAL, convert, 1, point), (OP_LOCAL, convert, -1, point)]
+            seen |= {(point.hex(), 1), (point.hex(), -1)}
+        for point, side in facing:
+            if (point.hex(), side) in seen or not math.isfinite(point):
+                continue
+            seen.add((point.hex(), side))
+            ordered.append((OP_LOCAL, convert, side, point))
     # One request on a side that is neither 1 nor -1, which both engines refuse.
     ordered.append((OP_LOCAL, False, 0, float(a.mandatory)))
     return ordered
@@ -412,9 +565,32 @@ def expected_answer(facts: QuoteFacts, op: int, convert: bool, side: int, draw: 
         local = local_quote(facts, draw, convert, side)
         changes = [(change.distance, rule_code(change.rule), int(change.jump), OWNER_CODES[change.owner])
                    for change in local.changes]
-        return 0, [local.value, *local.piece, local.distance, float(local.quadratic), float(len(changes))], changes
+        return 0, [local.value, *local.piece, local.distance, float(local.quadratic), float(len(changes)),
+                   self_check(facts, draw, convert, side, local)], changes
     except ValueError as error:
         return status_of(error), [], []
+
+
+def self_check(facts: QuoteFacts, pos: float, convert: bool, side: int, local: Any) -> float:
+    """Python's verdict on a local quote, as VBA's own self-check (I3) reaches it: 0 when it holds, 1 when not.
+
+    As ``funding_direct`` checks a prediction (``predicted`` and ``check``): halfway to the
+    nearest change, when that is more than twice the year's check threshold
+    (``reprice_threshold(year_scale(facts))``, which ``funding_direct`` also takes as its near
+    distance) away and the plain quote prices there, the piece's prediction must be within the
+    threshold of the plain margin.
+    """
+    threshold = reprice_threshold(year_scale(facts))
+    if local.distance >= BIG or local.distance <= 2 * threshold:
+        return 0.0
+    v, s, q = local.piece
+    t = side * (local.distance * 0.5)
+    predicted = v + s * t + q * t * t
+    try:
+        margin = quote_cash(facts, pos + t, convert).margin
+    except ValueError:
+        return 0.0
+    return 1.0 if abs(margin - predicted) > threshold else 0.0
 
 
 def answer_rows(case: int, request: int, op: int, answer: tuple[int, list[float], list[tuple[float, int, int, int]]]) -> dict[Key, float]:
@@ -447,12 +623,14 @@ def check_tree(manifest: Mapping[str, str]) -> None:
                          f'not this one ({here}): export it again.')
 
 
-def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float, float]] = ()) -> dict[str, int]:
-    """Write the cases, their requests, Python's answers and the owner percents into ``out``; return the counts."""
+def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float, float]] = (),
+                  digits: Sequence[float] = ()) -> dict[str, int]:
+    """Write the cases, their requests, Python's answers, the owner percents and the shortest-decimal values into
+    ``out``; return the counts."""
 
     out.mkdir(parents=True, exist_ok=True)
     expected: dict[Key, float] = {}
-    counts = {'cases': len(cases), 'requests': 0, 'values': 0, 'refused': 0, 'percents': 0}
+    counts = {'cases': len(cases), 'requests': 0, 'values': 0, 'refused': 0, 'percents': 0, 'digits': 0}
     with (out / 'cases.txt').open('w', encoding='ascii', newline='\n') as handle:
         for number, case in enumerate(cases, 1):
             vector = flatten(case.facts)
@@ -466,7 +644,10 @@ def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float,
                 expected.update(answer_rows(number, index, op, answer))
             counts['requests'] += len(case.requests)
     counts['values'] = len(expected)
-    counts['percents'] = write_percents(out, pairs)
+    # The owner percents (the synthetic pairs and those given) and the shortest decimals go only into a fixture given
+    # pairs or values: the decimal fixture, kept apart so the quote cases run without them.
+    counts['percents'] = write_percents(out, pairs) if pairs else 0
+    counts['digits'] = write_digits(out, digits) if digits else 0
     with (out / 'expected.txt').open('w', encoding='ascii', newline='\n') as handle:
         handle.writelines(f'{key[0]} {key[1]} {key[2]} {key[3]} {encode(value)}\n' for key, value in sorted(expected.items()))
     (out / 'names.txt').write_text(''.join(f'{case.name}\n' for case in cases), encoding='ascii')
@@ -514,12 +695,21 @@ class QuoteReport:
     statuses: dict[str, int] = field(default_factory=dict)
     percents: int = 0
     percents_differing: list[str] = field(default_factory=list)
+    digits: int = 0
+    digits_differing: list[str] = field(default_factory=list)
+    self_check_failed: list[str] = field(default_factory=list)
+    asked_again: int = 0
+    again_differing: list[str] = field(default_factory=list)
+    pure: int = 0
+    impure: list[str] = field(default_factory=list)
 
     @property
     def exact(self) -> bool:
-        """True only when values were compared and none differs, is missing, extra or repeated."""
+        """True only when values were compared and none differs, is missing, extra or repeated, every repeated
+        request gave its first answer again and every case left its facts and schedules as loaded (I6)."""
         return self.compared > 0 and not (self.differing or self.missing or self.extra or self.repeated
-                                          or self.percents_differing)
+                                          or self.percents_differing or self.digits_differing
+                                          or self.again_differing or self.impure)
 
 
 def key_name(key: Key, names: Sequence[str]) -> str:
@@ -563,8 +753,22 @@ def compare(folder: Path) -> QuoteReport:
         if actual[key].hex() != value.hex():
             report.differing.append(f'{key_name(key, names)}: Python {value.hex()}, VBA {actual[key].hex()}')
     report.extra = [key_name(key, names) for key in actual if key not in expected and (key[0], key[2]) not in excused]
+    check_field = FIELD['self_check']
+    report.self_check_failed = [key_name(key, names) for key, value in expected.items()
+                                if key[3] == check_field and value != 0.0]
+    again, _ = read_rows(folder / 'again.txt') if (folder / 'again.txt').exists() else ({}, [])
+    report.asked_again = len({(key[0], key[2]) for key in again})
+    report.again_differing = [key_name(key, names) for key, value in again.items()
+                              if key not in actual or actual[key].hex() != value.hex()]
+    purity = (folder / 'purity.txt').read_text(encoding='ascii').split() if (folder / 'purity.txt').exists() else []
+    verdicts = dict(zip(purity[0::2], purity[1::2]))
+    report.pure = sum(value == '1' for value in verdicts.values())
+    report.impure = [names[int(case) - 1] for case, value in verdicts.items() if value != '1']
+    report.impure += [f'{name}: no purity line' for number, name in enumerate(names, 1) if str(number) not in verdicts]
     if int(manifest.get('count_percents', '0')):
         report.percents, report.percents_differing = compare_percents(folder)
+    if int(manifest.get('count_digits', '0')):
+        report.digits, report.digits_differing = compare_digits(folder)
     return report
 
 
@@ -596,32 +800,118 @@ def standing(cases: Sequence[Case]) -> list[Case]:
     return chosen
 
 
-def constructed(cases: Sequence[Case]) -> list[Case]:
-    """Return years built from recorded ones to reach the refusals no recorded year reaches.
+def _key(x: float) -> int:
+    """The order of a double that is not negative, as a whole number: the next double up is one more."""
+    return struct.unpack('<q', struct.pack('<d', x))[0]
 
-    Each copies the first recorded year of its kind and changes one fact: takeover draws that
-    do not ascend (any state), a Missouri or Oregon year without its household amounts, a
-    shared year before its schedule's first year, and a California v2 year whose credit
-    threshold is off whole dollars (no staircase: the local quote needs review, the point
-    price still prices by formula).
+
+def _double(key: int) -> float:
+    """The double of an order ``_key`` gave."""
+    return struct.unpack('<d', struct.pack('<q', key))[0]
+
+
+def crossing(measure: Callable[[float], float], target: float, low: float, high: float) -> list[float]:
+    """Return the draws where a measure that does not fall with the draw meets ``target``: the last draw below it
+    and the first at or above it, found by halving the doubles between ``low`` and ``high``; none if it is not met."""
+    if not 0 <= low < high or measure(low) >= target or measure(high) < target:
+        return []
+    below, above = _key(low), _key(high)
+    while above - below > 1:
+        middle = (below + above) // 2
+        if measure(_double(middle)) >= target:
+            above = middle
+        else:
+            below = middle
+    return [_double(below), _double(above)]
+
+
+def _measure(facts: QuoteFacts, name: str) -> Callable[[float], float]:
+    """A plain-quote measure of a year as a function of the draw: a field of ``quote_cash`` (no conversion)."""
+    return lambda draw: float(getattr(quote_cash(facts, draw, False), name))
+
+
+def _cases_of(cases: Sequence[Case], kind: int, name: str = '') -> Case | None:
+    """The first recorded year of a state kind whose name starts with ``name``."""
+    return next((case for case in cases if state_kind(case.facts) == kind and case.name.startswith(name)), None)
+
+
+def _year(case: Case, label: str, *, income: dict[str, Any] | None = None, household: dict[str, Any] | None = None,
+          cash: dict[str, Any] | None = None, tax: dict[str, Any] | None = None, state: dict[str, Any] | None = None,
+          marketplace: bool | None = None, conversion: bool | None = None) -> Case:
+    """A year built from a recorded one with the named facts changed; the account split follows the cash."""
+    facts = case.facts
+    held = facts.income.household
+    if household is not None and held is not None:
+        held = replace(held, **household)
+    new_income = replace(facts.income, **{**(income or {}), 'household': held if household is not None
+                                          else (income or {}).get('household', facts.income.household)})
+    new_cash = replace(facts.cash, **(cash or {}))
+    new_tax = facts.tax
+    if state:
+        new_tax = replace(new_tax, state=replace(new_tax.state, **state))
+    if tax:
+        new_tax = replace(new_tax, **tax)
+    made = replace(facts, income=new_income, cash=new_cash, tax=new_tax, allocation=allocation_facts(new_cash),
+                   marketplace=facts.marketplace if marketplace is None else marketplace,
+                   conversion=facts.conversion if conversion is None else conversion)
+    return Case(f'constructed/{label} {case.name}', made)
+
+
+def _marketplace(case: Case, label: str, actual: float, fpl: float) -> Case:
+    """A Marketplace year with another actual premium and poverty line, in the cash facts and the household's."""
+    cash = {'aca_actual': actual, 'aca_fpl': fpl}
+    held = case.facts.income.household
+    if held is None:
+        return _year(case, label, cash=cash)
+    return _year(case, label, cash=cash, household={'marketplace': (actual, held.marketplace[1], fpl)})
+
+
+# Missouri owner amounts at a decimal half-percent tie that the binary amounts miss: 100 x 11174.142565 / 36636.533
+# is 30.5 exactly, so the return's percent is 31; the doubles give 30.4999..., so binary rounding gives 30. At this
+# AGI the owners' taxable amounts fall in different brackets, so the one percent moved changes the state tax.
+MISSOURI_TIE = (11174.142565, 36636.533)
+# Two rule changes this far apart: within NEAR (reported together) and beyond it (reported alone).
+NEAR_GAPS = (0.5e-7, 1.5e-7)
+# A step in the Marketplace applicable percentage between JUMP and 1000 x JUMP.
+SMALL_STEP = 1e-5
+
+
+def constructed(cases: Sequence[Case]) -> list[Case]:
+    """Return years built from recorded ones to reach what no recorded year reaches.
+
+    Each copies the first recorded year of its kind and changes the named facts (design
+    section 5, constructed boundary households):
+
+    - the refusals: takeover draws that do not ascend, a Missouri or Oregon year without its
+      household amounts, a shared year before its schedule's first year, and a California v2
+      year whose credit threshold is off whole dollars (the local quote needs review);
+    - Missouri: owner amounts at a decimal half-percent tie the binary amounts miss
+      (``MISSOURI_TIE``), an owner whose wages pass the return's AGI (the owner floor and cap),
+      a joint and a single primary owner aged 63 (the Social Security subtraction starts at 62)
+      and an opening federal loss;
+    - a shared state with a state disability charge; a premium below the benchmark (the credit
+      cap at the actual premium); MAGI exactly at 100% and 400% of the poverty line; a step in
+      the applicable percentage between JUMP and 1000 x JUMP;
+    - California: the v1 continuous phase-out, opening California and federal losses (the loss
+      limits) and federal AGI half a dollar either side of a v2 credit step, with the recorded
+      (odd) threshold and one a dollar higher (``Int(x + 0.5)`` against banker's rounding);
+    - low incomes paid from the traditional account alone in California, Oregon, Missouri (the
+      floors at zero; the shared ones with a premium credit) and a no-tax state with a small
+      benefit (the Social Security thresholds and plateau);
+    - two rule changes 0.5e-7 and 1.5e-7 apart (``NEAR``).
     """
     made: list[Case] = []
-
-    def first(kind: int) -> Case | None:
-        """The first recorded year of a state kind."""
-        return next((case for case in cases if state_kind(case.facts) == kind), None)
-
-    base = first(STATE_NONE)
+    base = _cases_of(cases, STATE_NONE)
     if base is not None:
         cash = replace(base.facts.cash, mandatory=base.facts.cash.traditional_available + 1.0)
         made.append(Case(f'constructed/takeover-order {base.name}',
                          replace(base.facts, cash=cash, allocation=allocation_facts(cash))))
     for kind, label in ((STATE_MISSOURI, 'missouri'), (STATE_OREGON, 'oregon')):
-        case = first(kind)
+        case = _cases_of(cases, kind)
         if case is not None:
             income = replace(case.facts.income, household=None)
             made.append(Case(f'constructed/{label}-no-household {case.name}', replace(case.facts, income=income)))
-    case = first(STATE_KANSAS)
+    case = _cases_of(cases, STATE_KANSAS)
     if case is not None:
         state = case.facts.tax.state
         early = replace(state, year=_first_year(state) - 1)
@@ -634,18 +924,126 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
         off = replace(state, credit_threshold=state.credit_threshold + 0.25)
         made.append(Case(f'constructed/california-steps-off-dollars {case.name}',
                          replace(case.facts, tax=replace(case.facts.tax, state=off))))
+    joint = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint')
+    if joint is not None:
+        owner, total = MISSOURI_TIE
+        flat = {'ordinary_income': 0.0, 'qualified_dividends': 0.0, 'investment_interest': 0.0,
+                'tax_exempt_interest': 0.0, 'social_security': 0.0}
+        # Only the traditional account pays, so federal AGI is the draw.
+        accounts = {'taxable_available': 0.0, 'opening_brokerage_basis': None, 'traditional_available': 200000.0,
+                    'opening_traditional': 200000.0, 'roth_available': 0.0, 'requested_conversion': 0.0}
+        tie = _year(joint, 'missouri-percent-tie', income=flat,
+                    household={'wages': owner, 'primary_wages': owner, 'deferral': 0.0, 'hsa_contribution': 0.0,
+                               'other_income': 0.0, 'account_owner': 2}, cash=accounts, conversion=False)
+        made.append(replace(tie, extra=(total,)))
+        made.append(_year(joint, 'missouri-owner-above-agi', income=flat,
+                          household={'wages': 80000.0, 'primary_wages': 80000.0, 'deferral': 0.0,
+                                     'hsa_contribution': 0.0, 'other_income': 0.0, 'account_owner': 2},
+                          cash=accounts, conversion=False))
+    aged = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2058')
+    if aged is not None:
+        made.append(_year(aged, 'missouri-primary-aged-63', state={'primary_age': 63}))
+    # A single filer aged 63 with taxable Social Security: the age from which Missouri subtracts the benefits (62)
+    # is met on the single return's own branch, as the joint year above meets it on the joint one.
+    single = _cases_of(cases, STATE_MISSOURI, 'households/mo-single 2027')
+    if single is not None:
+        made.append(_year(single, 'missouri-single-aged-63', income={'social_security': 20000.0},
+                          state={'primary_age': 63}))
+    case = _cases_of(cases, STATE_KANSAS, 'households/ks-single')
+    if case is not None:
+        made.append(_year(case, 'kansas-disability-charge', income={'sdi': 1234.56}))
+    aca = _cases_of(cases, STATE_NONE, 'households/x-tx-single-aca')
+    if aca is not None:
+        cash = aca.facts.cash
+        made.append(_marketplace(aca, 'premium-below-benchmark', 0.3 * cash.aca_benchmark, cash.aca_fpl))
+        # MAGI at the poverty line exactly, and at four times a poverty line set to a quarter of one MAGI.
+        edges = crossing(_measure(aca.facts, 'marketplace_magi'), cash.aca_fpl, 0.0, aca.facts.allocation.capacity)
+        made.append(replace(_year(aca, 'poverty-line-edge'), extra=tuple(edges)))
+        top = 0.75 * aca.facts.allocation.capacity
+        quarter = quote_cash(aca.facts, top, False).marketplace_magi / 4
+        made.append(replace(_marketplace(aca, 'four-times-poverty-line', cash.aca_actual, quarter), extra=(top,)))
+        bands = list(aca.facts.tax._aca_bands)
+        bands[1] = (bands[1][0], bands[1][1], bands[0][3] + SMALL_STEP, bands[1][3])
+        made.append(_year(aca, 'small-percentage-step', tax={'_aca_bands': tuple(bands)}))
+    high = _cases_of(cases, STATE_CALIFORNIA, 'households/x-ca-single-high-conv')
+    if high is not None:
+        made.append(_year(high, 'california-v1-phase-out', state={'policy': CALIFORNIA_POLICY_V1}))
+        made.append(_year(high, 'opening-losses', income={'opening_ca_loss': 20000.0, 'opening_federal_loss': 5000.0}))
+        # Federal AGI half a dollar either side of the first two credit steps, with the threshold as recorded (odd)
+        # and one dollar higher (even): Int(x + 0.5) and banker's rounding part only beside an even dollar.
+        for label, lift in (('california-half-dollars', 0.0), ('california-half-dollars-even-threshold', 1.0)):
+            year = _year(high, label, state={'credit_threshold': high.facts.tax.state.credit_threshold + lift})
+            state, agi = year.facts.tax.state, _measure(year.facts, 'federal_agi')
+            halves = [draw for k in (1, 2) for offset in (-0.5, 0.5)
+                      for draw in crossing(agi, state.credit_threshold + k * state.credit_step + offset, 0.0,
+                                           year.facts.allocation.capacity)]
+            made.append(replace(year, extra=tuple(halves), walk=False))
+    # Low incomes paid from the traditional account alone, so the floors at zero and the Social Security
+    # thresholds are crossed as the draw rises; the shared states also take a premium credit, so the federal
+    # tax less the credit starts below zero.
+    aca_cash = aca.facts.cash if aca is not None else None
+    for kind, name, label in ((STATE_CALIFORNIA, 'households/ca-single 2027', 'california-low-income'),
+                              (STATE_OREGON, 'households/or-single 2027', 'oregon-low-income'),
+                              (STATE_MISSOURI, 'households/mo-single 2027', 'missouri-low-income'),
+                              (STATE_NONE, 'households/fl-single 2058', 'social-security-low-income')):
+        case = _cases_of(cases, kind, name)
+        if case is None:
+            continue
+        cash: dict[str, Any] = {'taxable_available': 0.0, 'opening_brokerage_basis': None,
+                                'traditional_available': 200000.0, 'opening_traditional': 200000.0,
+                                'roth_available': 0.0, 'requested_conversion': 0.0}
+        household = None
+        if kind in (STATE_OREGON, STATE_MISSOURI) and aca_cash is not None:
+            premium = (aca_cash.aca_actual, aca_cash.aca_benchmark, aca_cash.aca_fpl)
+            cash.update(aca_actual=premium[0], aca_benchmark=premium[1], aca_fpl=premium[2])
+            household = {'marketplace': premium}
+        made.append(_year(case, label, income={'ordinary_income': 0.0, 'qualified_dividends': 0.0,
+                                               'investment_interest': 0.0, 'tax_exempt_interest': 0.0,
+                                               'social_security': 6000.0 if kind == STATE_NONE else 0.0},
+                          cash=cash, household=household, conversion=False,
+                          marketplace=True if household is not None else None))
+    case = _cases_of(cases, STATE_MISSOURI, 'households/x-mo-joint-o2-conv-aca 2033')
+    if case is not None:
+        made.append(_year(case, 'missouri-opening-loss', income={'opening_federal_loss': 5000.0}))
+    case = _cases_of(cases, STATE_KANSAS, 'households/ks-single')
+    if case is not None:
+        flat = _year(case, 'flat', income={'qualified_dividends': 0.0, 'investment_interest': 0.0,
+                                           'social_security': 0.0},
+                     cash={'taxable_available': 0.0, 'opening_brokerage_basis': None})
+        start = quote_cash(flat.facts, float(flat.facts.allocation.mandatory), False).federal_agi
+        knots = [knot for sch in state_schedules.year_schedules(flat.facts.tax) for knot in sch.knots if knot > start + 1]
+        if knots:
+            for gap in NEAR_GAPS:
+                made.append(Case(f'constructed/changes-{gap:.1e}-apart {case.name}',
+                                 replace(flat.facts, tax=replace(flat.facts.tax, federal_deduction=min(knots) + gap))))
     return made
 
 
-def build(cases: Sequence[Case], *, seed: int = 2026) -> list[Case]:
-    """Give each case its requests, seeded by its place."""
+def build(cases: Sequence[Case], *, seed: int = 2026, thorough: bool = False) -> list[Case]:
+    """Give each case its requests, seeded by its place; ``thorough`` walks every change (the standing fixture)."""
     for number, case in enumerate(cases):
-        case.requests = requests(case.facts, seed + number)
+        case.requests = requests(case.facts, seed + number, thorough=thorough and case.walk, extra=case.extra)
     return list(cases)
+
+
+def coverage(cases: Sequence[Case]) -> dict[int, list[str]]:
+    """The rules of ``schedule_rules.RULES`` each side's local quotes report as a change in Python's answers to
+    these cases' requests, by side (+1 and -1), in the register's order."""
+    reached: dict[int, set[int]] = {1: set(), -1: set()}
+    for case in cases:
+        for op, convert, side, draw in case.requests:
+            if op != OP_LOCAL or side not in reached:
+                continue
+            status, _, changes = expected_answer(case.facts, op, convert, side, draw)
+            if status == 0:
+                reached[side].update(change[1] for change in changes)
+    return {side: [rule.name for number, rule in enumerate(RULES, 1) if number in codes] for side, codes in reached.items()}
 
 
 QUOTE_ENTRY = 'Standard.ParityQuote.ParityQuote_Run'
 QUOTE_LIMIT = 1800.0
+# The time limit of an opt-in run of every year the populations quote (``main`` with ``--all --run``).
+ALL_LIMIT = 7200.0
 
 
 def run_quote(profile: Path, folder: Path, *, limit: float = QUOTE_LIMIT) -> tuple[Any, QuoteReport | None]:
@@ -657,7 +1055,7 @@ def run_quote(profile: Path, folder: Path, *, limit: float = QUOTE_LIMIT) -> tup
     import engine_parity
 
     check_tree(read_manifest(folder))
-    for stale in ('actual.txt', 'answered.txt', 'percents_actual.txt'):
+    for stale in ('actual.txt', 'answered.txt', 'percents_actual.txt', 'digits_actual.txt', 'again.txt', 'purity.txt'):
         (folder / stale).unlink(missing_ok=True)
     outcome = engine_parity.run_macro(profile, QUOTE_ENTRY, {engine_parity.FOLDER_VARIABLE: str(folder)},
                                       done=folder / 'done.txt', limit=limit, started=folder / 'started.txt')
@@ -666,15 +1064,50 @@ def run_quote(profile: Path, folder: Path, *, limit: float = QUOTE_LIMIT) -> tup
     return outcome, compare(folder)
 
 
+def summary(report: QuoteReport) -> str:
+    """The figures of one comparison, as a run prints them."""
+    return (f'compared {report.compared}, differing {len(report.differing)}, missing {len(report.missing)}, '
+            f'extra {len(report.extra)}, repeated {len(report.repeated)}, VBA-only refusals '
+            f'{ {code: len(names) for code, names in report.vba_only.items()} }, statuses {report.statuses}, '
+            f'self-check failing alike {len(report.self_check_failed)}, asked again {report.asked_again} '
+            f'(differing {len(report.again_differing)}), pure years {report.pure} (impure {len(report.impure)}), '
+            f'owner percents {report.percents} (differing {len(report.percents_differing)}), shortest decimals '
+            f'{report.digits} (differing {len(report.digits_differing)}), exact {report.exact}')
+
+
 def main(arguments: Sequence[str]) -> int:
-    """Write a fixture folder from the recorded populations: the selected cases, or all with ``--all``."""
-    out = Path(arguments[0])
+    """Write a fixture folder from the recorded populations and, with ``--run``, run it in LibreOffice and compare.
+
+        PYTHONPATH=tools:tests python tests/engine_quote_fixture.py OUT [--all] [--run]
+
+    Without ``--all`` the folder holds the review fixture: the selected years (``select``) and
+    the constructed ones; with it, every year the populations quote. ``--run`` makes a
+    LibreOffice profile in OUT, runs the quote mode (with no time limit but ``ALL_LIMIT``) and
+    prints the comparison's figures; it starts LibreOffice, so run it as the lock requires.
+    """
+    out = Path(arguments[0]).resolve()
     pairs: list[tuple[float, float]] = []
     cases = capture(pairs=pairs)
     chosen = build([*(cases if '--all' in arguments else select(cases)), *constructed(cases)])
-    counts = write_fixture(out, chosen, pairs)
-    print(' '.join(f'{name} {value}' for name, value in counts.items()))
-    return 0
+    folder = out / 'fixture'
+    counts = write_fixture(folder, chosen)
+    print(' '.join(f'{name} {value}' for name, value in counts.items()), flush=True)
+    if '--run' not in arguments:
+        return 0
+    import engine_parity
+
+    profile = out / 'profile'
+    created = engine_parity.create_profile(profile)
+    if created.status != 'done':
+        print(f'No LibreOffice profile: {created.status} {created.detail}')
+        return 2
+    engine_parity.install_profile(profile, engine_parity.loader_sources())
+    outcome, report = run_quote(profile, folder, limit=ALL_LIMIT)
+    print(f'run {outcome.status} in {outcome.seconds:.1f} s {outcome.detail}')
+    if report is None:
+        return 1
+    print(summary(report))
+    return 0 if report.exact and not report.vba_only else 1
 
 
 if __name__ == '__main__':
