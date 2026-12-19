@@ -1015,7 +1015,8 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
         return wrap
 
     def local_at(pos: float, *, distance: float | None = None, value: float | None = None,
-                 message: str = '') -> Callable[[Any], Any]:
+                 message: str = '', shift: float = 0.0) -> Callable[[Any], Any]:
+        # A stand-in local quote at pos: its distance, its value or its piece's start value (moved by shift) replaced.
         def wrap(quote: Any) -> Any:
             def described(year: Any, at: float, convert: bool, side: int = 1) -> Any:
                 if at == pos and message:
@@ -1023,11 +1024,18 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
                 found = quote(year, at, convert, side)
                 if at == pos and distance is not None:
                     found = replace(found, distance=distance)
+                if at == pos and shift:
+                    v, s, q = found.piece
+                    found = replace(found, piece=(v + shift, s, q))
                 return replace(found, value=value) if at == pos and value is not None else found
             return described
         return wrap
 
     line = Margin(knots=(), pieces=((-10.5, 1.0, 0.0),), owners=(), jumps=(), cash=with_capacity(100.0))
+    # A line crossing PAYING just below $1,000 whose local quote predicts 3e-6 low: the candidate $1,001 reprices by
+    # 3e-6 and the request below pays by 2e-6, both inside the threshold only at the year's scale (8 ulp of 5e9 or of
+    # 3e9 is above 3e-6; REPRICE, 1e-6, is not): set by required spending, or by the size of a negative cash income.
+    large = Margin(knots=(), pieces=((-(1000.0 - 2e-6), 1.0, 0.0),), owners=(), jumps=(), cash=with_capacity(2000.0))
     steps = tuple(float(k) for k in range(1, 651))
     return [
         ('move down once', twisted((5e-7 - 10.0, 1.0, 0.0)), True, None, None),
@@ -1067,6 +1075,20 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
          False, None, local_at(10.0, distance=0.0)),
         ('a forced distribution of -0.0', replace(line, cash=with_capacity(100.0, mandatory=-0.0)), False, None, None),
         ('a capacity past 2^53 cents', replace(line, cash=with_capacity(1e14)), False, None, None),
+        ('a move down at the scale of required spending',
+         replace(large, cash=replace(large.cash, required_spending=5e9)), False, None, local_at(0.0, shift=-3e-6)),
+        ('a move down at the scale of a negative cash income',
+         replace(large, cash=replace(large.cash, cash_income=-3e9)), False, None, local_at(0.0, shift=-3e-6)),
+        # The window of the first piece is left open at its end ($10.60, no dollar inside); the next piece pays at its
+        # start, so the window is not counted between dollars.
+        ('a window open, the next piece pays at its start',
+         Margin(knots=(10.6,), pieces=((-10.3, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
+                cash=with_capacity(100.0)), False, None, None),
+        # A piece starting 4e-7 below $10, within near of it, whose local quote predicts 0.01 high: $10 is priced
+        # (it pays), never predicted, so no reprice check is made there.
+        ('a candidate within near of the piece start',
+         Margin(knots=(10.0 - 4e-7,), pieces=((-20.0, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
+                cash=with_capacity(100.0)), False, None, local_at(10.0 - 4e-7, shift=0.01)),
     ]
 
 

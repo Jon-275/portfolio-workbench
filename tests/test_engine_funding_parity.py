@@ -119,9 +119,9 @@ SYNTHETIC = 288
 # with a declared jump and 13 reaching best failed, both unit K-5c's, each expected to end with its fault 20726 by name)
 # and the constructed walks (each built for one state or end of the pass); the funding mode walks every distinct no-tax
 # pass of the population years through K-4's quote. The receipts and the counts of compared values are pinned.
-TABLE_RECEIPT = {'walks': 139, 'selected': 56, 'review': 9, 'refused': 1, 'fault': 1, 'not_built': 72,
+TABLE_RECEIPT = {'walks': 143, 'selected': 60, 'review': 9, 'refused': 1, 'fault': 1, 'not_built': 72,
                  'lookup_misses': 0, 'walk_signed_zero': 0}
-TABLE_COMPARED = 4486
+TABLE_COMPARED = 4646
 SYNTHETIC_WALKS = {'': 48, 'a declared jump': 59, 'best failed': 13}
 FUNDING_RECEIPT = {'walks': 1108, 'selected': 1070, 'review': 0, 'refused': 0, 'fault': 0, 'not_built': 38,
                    'lookup_misses': 0, 'walk_signed_zero': 0}
@@ -142,6 +142,10 @@ CONSTRUCTED = {
     'the schedules cannot describe the start': ('review', 'UnknownShape', 9), 'a quote fault': ('fault', 7, None),
     'a piece that does not advance': ('review', 'NoProgress', 5), 'a forced distribution of -0.0': ('selected', 11.0, 10.0),
     'a capacity past 2^53 cents': ('refused', 19, None),
+    'a move down at the scale of required spending': ('selected', 1000.0, 999.0),
+    'a move down at the scale of a negative cash income': ('selected', 1000.0, 999.0),
+    'a window open, the next piece pays at its start': ('selected', 11.0, 10.0),
+    'a candidate within near of the piece start': ('selected', 10.0, 9.0),
 }
 # Limits: the table run took 2.5 to 2.6 s of LibreOffice on the Mac (26.8.3, three runs), the funding run 19.4 to
 # 19.7 s; each times 1.7 hosted, plus 50%, rounded up to 10 s. The funding mutants run on the table's limit (56 walks).
@@ -149,7 +153,7 @@ TABLE_MEASURED = 2.6
 TABLE_LIMIT = 10.0
 FUNDING_MEASURED = 19.7
 FUNDING_LIMIT = 60.0
-# The seeded mutants of K-5b (design section 9's walk mutants of this part, and four beyond it), on the table walks:
+# The seeded mutants of K-5b (design section 9's walk mutants of this part, and eight beyond it), on the table walks:
 # module, text replaced (once), its replacement, and what each must move: constructed walks by name, 'synthetic' for
 # a synthetic walk the core reaches, 'out of core' for one it does not (each such walk must still end with 20726). An
 # empty set is an equivalent mutant, with the reason in EQUIVALENT.
@@ -198,6 +202,25 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'best failed answered with M (K-5c answered by the core)': (
         'EngineWalk', '    NotBuilt "Best failed"\n', '    Selected mMandatory, mMandatory, False\n',
         frozenset({'out of core'})),
+    # The walk's own use of the year's scale (K-5b1 probes the two functions; these hold the call): the threshold
+    # fixed at REPRICE (design: "fixed at 1e-6"), and the year scale without each of its two arguments besides C.
+    'the threshold fixed at 1e-6': (
+        'EngineWalk', 'EngineWalk_RepriceThreshold(EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9)), YearFact(11))',
+        'YearFact(11)', frozenset({'a move down at the scale of required spending',
+                                   'a move down at the scale of a negative cash income'})),
+    'the year scale without required spending': (
+        'EngineWalk', 'EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9))',
+        'EngineWalk_YearScale(mCapacity, YearFact(8), 0)', frozenset({'a move down at the scale of required spending'})),
+    'the year scale without cash income': (
+        'EngineWalk', 'EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9))',
+        'EngineWalk_YearScale(mCapacity, 0, YearFact(9))',
+        frozenset({'a move down at the scale of a negative cash income'})),
+    'a window counted on a piece that pays at its start': (
+        'EngineWalk', '            If mHereV < mPaying Then\n', '            If True Then\n',
+        frozenset({'a window open, the next piece pays at its start'})),
+    'the prediction window without near at its start': (
+        'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos < r And r < pieceEnd - mNear Then',
+        frozenset({'a candidate within near of the piece start'})),
     'a local quote traced only when it is priced': (
         'EngineWalk', '    Traced draw, 1, WALK_KIND_LOCAL\n    status = WalkLocal(draw)\n    If status <> QS_PRICED Then\n'
                       '        Unpriced status, WALK_DETAIL_LOCAL_CANNOT_DESCRIBE\n        Exit Sub\n    End If\n',
@@ -232,7 +255,6 @@ WALK_EXCLUDED = {
     'a tie to the larger request': 'best failed, unit K-5c',
     "a SignedZero refusal removed from the walk count": 'the planted vertex margin is unit K-5c\'s (design 5, test 3)',
     'one root only': 'seeded by K-5b1 on the root probes (WALK_MUTANTS)',
-    'the threshold fixed at 1e-6': 'seeded by K-5b1 on the threshold probes (WALK_MUTANTS)',
 }
 # Why each equivalent walk mutant cannot be told apart, and the test that holds it where one can.
 WALK_EQUIVALENT = {
@@ -779,8 +801,8 @@ class ProbeSet(TestCase):
                     self.assertLessEqual(moved, allowed)
                     self.assertEqual(not moved, name in WALK_EQUIVALENT)
         self.assertEqual(set(WALK_EQUIVALENT) - set(TABLE_MUTANTS) - set(FUNDING_MUTANTS), set())
-        # Section 9's walk mutants: those of K-5b seeded here, the rest named with their owner; four seeded beyond it.
-        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (16, 3, 9))
+        # Section 9's walk mutants: those of K-5b seeded here, the rest named with their owner; eight seeded beyond it.
+        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (21, 3, 8))
         self.assertEqual(set(TABLE_MUTANTS) & set(WALK_EXCLUDED), set())
 
     def test_the_plain_distance_probes_are_where_the_plain_test_is_wrong(self) -> None:
