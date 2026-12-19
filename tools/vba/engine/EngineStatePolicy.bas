@@ -113,37 +113,37 @@ Public Const SL_KS_CONFIRMED_LAST As Long = 15
 Public Const SL_KS_LAST_YEAR As Long = 16
 Public Const SL_KS_AGE As Long = 17
 Public Const SL_OR_FIRST_YEAR As Long = 18
-Public Const SL_OR_BRACKET_FACTOR As Long = 19
-Public Const SL_OR_SINGLE_DEDUCTION As Long = 20
-Public Const SL_OR_JOINT_DEDUCTION As Long = 21
-Public Const SL_OR_EXEMPTION_CREDIT As Long = 22
-Public Const SL_OR_CAP_FACTOR As Long = 23
-Public Const SL_OR_CAP_STEP_1 As Long = 24
-Public Const SL_OR_CAP_TIER_1 As Long = 30
-Public Const SL_OR_SINGLE_AGE_ADDITION As Long = 35
-Public Const SL_OR_JOINT_AGE_ADDITION As Long = 36
-Public Const SL_OR_EXEMPTION_LIMIT As Long = 37
-Public Const SL_OR_LOWER_RATE As Long = 38
-Public Const SL_OR_STEP_1 As Long = 39
-Public Const SL_OR_AGE As Long = 42
-Public Const SL_OR_SINGLE_LOWER As Long = 43
-Public Const SL_OR_SINGLE_MIDDLE As Long = 44
-Public Const SL_OR_SINGLE_TOP As Long = 45
-Public Const SL_OR_DEDUCTION_MULTIPLE As Long = 46
-Public Const SL_OR_BRACKET_MULTIPLE As Long = 47
-Public Const SL_MO_FIRST_YEAR As Long = 48
-Public Const SL_MO_TIER_BOUND_1 As Long = 49
-Public Const SL_MO_TIER_RATE_1 As Long = 53
-Public Const SL_MO_BOUND_1 As Long = 58
-Public Const SL_MO_BASE_1 As Long = 65
-Public Const SL_MO_RATE_1 As Long = 73
-Public Const SL_MO_PENSION_CAP As Long = 81
-Public Const SL_MO_PENSION_SINGLE_LIMIT As Long = 82
-Public Const SL_MO_PENSION_COMBINED_LIMIT As Long = 83
-Public Const SL_MO_DEDUCTION_CAP_SINGLE As Long = 84
-Public Const SL_MO_DEDUCTION_CAP_JOINT As Long = 85
-Public Const SL_ISCLOSE_RELATIVE As Long = 86
-Public Const SL_TOTAL As Long = 86
+Public Const SL_OR_SINGLE_DEDUCTION As Long = 19
+Public Const SL_OR_JOINT_DEDUCTION As Long = 20
+Public Const SL_OR_EXEMPTION_CREDIT As Long = 21
+Public Const SL_OR_CAP_STEP_1 As Long = 22
+Public Const SL_OR_CAP_TIER_1 As Long = 28
+Public Const SL_OR_SINGLE_AGE_ADDITION As Long = 33
+Public Const SL_OR_JOINT_AGE_ADDITION As Long = 34
+Public Const SL_OR_EXEMPTION_LIMIT As Long = 35
+Public Const SL_OR_LOWER_RATE As Long = 36
+Public Const SL_OR_STEP_1 As Long = 37
+Public Const SL_OR_AGE As Long = 40
+Public Const SL_OR_SINGLE_FLOOR_1 As Long = 41
+Public Const SL_OR_SINGLE_TOP As Long = 43
+Public Const SL_OR_DEDUCTION_MULTIPLE As Long = 44
+Public Const SL_OR_BRACKET_MULTIPLE As Long = 45
+Public Const SL_OR_INDEX_GUARD As Long = 46
+Public Const SL_OR_CHART_RATE_1 As Long = 47
+Public Const SL_OR_CHART_ROUNDED As Long = 51
+Public Const SL_MO_FIRST_YEAR As Long = 52
+Public Const SL_MO_TIER_BOUND_1 As Long = 53
+Public Const SL_MO_TIER_RATE_1 As Long = 57
+Public Const SL_MO_BOUND_1 As Long = 62
+Public Const SL_MO_BASE_1 As Long = 69
+Public Const SL_MO_RATE_1 As Long = 77
+Public Const SL_MO_PENSION_CAP As Long = 85
+Public Const SL_MO_PENSION_SINGLE_LIMIT As Long = 86
+Public Const SL_MO_PENSION_COMBINED_LIMIT As Long = 87
+Public Const SL_MO_DEDUCTION_CAP_SINGLE As Long = 88
+Public Const SL_MO_DEDUCTION_CAP_JOINT As Long = 89
+Public Const SL_ISCLOSE_RELATIVE As Long = 90
+Public Const SL_TOTAL As Long = 90
 
 ' Rule codes of the state schedules: their places in schedule_rules.RULES (EngineQuote holds every code).
 Private Const COLUMN_B As Long = 2
@@ -156,7 +156,7 @@ Private Const OWNER_RIGHT_CODE As Long = 2
 Private Const ROW_LIMIT As Long = 2048
 
 Private mCode As Long
-Private mLaw(1 To 86) As Double
+Private mLaw(1 To 90) As Double
 Private mLawSet As Boolean
 Private mYearTotal As Long
 Private mValue() As Double
@@ -197,9 +197,21 @@ Private Function WholeDollars(ByVal amount As Double) As Double
     WholeDollars = Int(amount + 0.5)
 End Function
 
-' Port of oregon_shared_quote._floor: floor(value / multiple) * multiple.
+' Port of oregon_shared_quote._floor: floor((value + INDEX_GUARD) / multiple) * multiple.
 Private Function FloorMultiple(ByVal value As Double, ByVal multiple As Double) As Double
-    FloorMultiple = Int(value / multiple) * multiple
+    FloorMultiple = Int((value + mLaw(SL_OR_INDEX_GUARD)) / multiple) * multiple
+End Function
+
+' Port of oregon_shared_quote._nearest: floor(value + INDEX_GUARD + 0.5), a half up.
+Private Function NearestDollar(ByVal value As Double) As Double
+    NearestDollar = Int(value + mLaw(SL_OR_INDEX_GUARD) + 0.5)
+End Function
+
+' One of Oregon's Single bracket floors for a year (oregon_shared_quote.amounts): the 2026 floor times the
+' index, never below the 2026 floor, rounded down to 50 and stopped at the unindexed top floor.
+Private Function OregonFloor(ByVal index As Double, ByVal which As Long) As Double
+    OregonFloor = MinOf(FloorMultiple(mLaw(SL_OR_SINGLE_FLOOR_1 + which - 1) * MaxOf(1, index), _
+        mLaw(SL_OR_BRACKET_MULTIPLE)), mLaw(SL_OR_SINGLE_TOP))
 End Function
 
 ' Port of math.isclose(a, b, rel_tol) with no absolute tolerance, in CPython's order.
@@ -259,7 +271,7 @@ End Sub
 ' Set the state law constants from the exact transport, in STATE_LAW order.
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
-    If total <> SL_TOTAL Then Fault "The state law vector does not hold its 86 numbers."
+    If total <> SL_TOTAL Then Fault "The state law vector does not hold its 90 numbers."
     For k = 1 To SL_TOTAL
         mLaw(k) = values(k)
     Next k
@@ -445,7 +457,8 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     End If
 End Sub
 
-' Port of the SharedStateQuote that for_year builds, with the facts the quote reads beside it.
+' Port of the SharedStateQuote that for_year builds, with the facts the quote reads beside it, and of
+' state_schedules._oregon_deduction.
 Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inflation As Double, ByVal taxIndex As Double, _
                    ByVal age As Double, ByVal spouseAge As Double, ByVal singleFiler As Boolean)
     Dim amounts As Long
@@ -598,10 +611,10 @@ Private Sub BeginRows(ByVal rule As Long, ByVal knots As Long)
 End Sub
 
 ' Port of state_schedules._chart, written as engine_quote_fixture._schedule_rows writes a schedule:
-' the floors above the first as knots, each band's base and rate, every knot owned by the band above,
-' and the floors as anchors.
+' the floors above the first as knots, each band's base and rate, every knot owned as ``owner`` says (the
+' band above unless a chart's rounded bases jump there), and the floors as anchors.
 Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValues() As Double, ByRef rates() As Double, _
-                  ByRef bases() As Double)
+                      ByRef bases() As Double, ByVal owner As Long)
     Dim j As Long
     BeginRows rule, length - 1
     For j = 2 To length
@@ -614,7 +627,7 @@ Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValue
         AddRow rates(j)
     Next j
     For j = 2 To length
-        AddRow OWNER_RIGHT_CODE
+        AddRow owner
     Next j
     AddRow 1
     For j = 1 To length
@@ -642,7 +655,7 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
             rates(j) = mValue(k, SPV_CA_RATE_1 + j - 1)
             bases(j) = mValue(k, SPV_CA_BASE_1 + j - 1)
         Next j
-        ChartRows RULE_CALIFORNIA_CHART, 9, floorValues, rates, bases
+        ChartRows RULE_CALIFORNIA_CHART, 9, floorValues, rates, bases, OWNER_RIGHT_CODE
         Exit Sub
     End If
     first = mValue(k, SPV_CA_CREDIT_THRESHOLD)
@@ -700,17 +713,20 @@ Private Sub KansasRows(ByVal k As Long)
     AddRow band
 End Sub
 
-' Oregon's subtraction cap by AGI tier, its chart and its exemption credit by AGI.
+' Oregon's subtraction cap by AGI tier, its chart and its exemption credit by AGI, from the year's indexed
+' amounts (oregon_shared_quote.amounts). With the chart rounded (CHART_ROUNDED) its bases are the whole
+' dollars the return prints (oregon_shared_quote.chart_bases) and the band below owns each floor.
 ' Python: state_schedules.oregon_schedules.
 Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
     Dim index As Double
     Dim filers As Double
-    Dim breakScale As Double
     Dim floorValues(1 To 4) As Double
+    Dim singleFloors(1 To 4) As Double
     Dim rates(1 To 4) As Double
     Dim bases(1 To 4) As Double
     Dim j As Long
     Dim credit As Double
+    Dim owner As Long
     index = mValue(k, SPV_STATE_TAX_INDEX)
     filers = 1
     If mValue(k, SPV_STATE_JOINT) <> 0 Then filers = 2
@@ -720,7 +736,7 @@ Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
             AddRow mLaw(SL_OR_CAP_TIER_1 + j) * filers
         Next j
         For j = 0 To 5
-            AddRow FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * mLaw(SL_OR_CAP_FACTOR) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
+            AddRow FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
         Next j
         For j = 0 To 5
             AddRow 0
@@ -730,22 +746,30 @@ Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
         Next j
         AddRow 0
     ElseIf s = 2 Then
-        breakScale = MaxOf(1, index * mLaw(SL_OR_BRACKET_FACTOR))
+        singleFloors(1) = 0
+        singleFloors(2) = OregonFloor(index, 1)
+        singleFloors(3) = OregonFloor(index, 2)
+        singleFloors(4) = mLaw(SL_OR_SINGLE_TOP)
         floorValues(1) = 0
-        floorValues(2) = MinOf(FloorMultiple(mLaw(SL_OR_SINGLE_LOWER) * breakScale, mLaw(SL_OR_BRACKET_MULTIPLE)), _
-            mLaw(SL_OR_SINGLE_TOP)) * filers
-        floorValues(3) = MinOf(FloorMultiple(mLaw(SL_OR_SINGLE_MIDDLE) * breakScale, mLaw(SL_OR_BRACKET_MULTIPLE)), _
-            mLaw(SL_OR_SINGLE_TOP)) * filers
-        floorValues(4) = mLaw(SL_OR_SINGLE_TOP) * filers
+        floorValues(2) = singleFloors(2) * filers
+        floorValues(3) = singleFloors(3) * filers
+        floorValues(4) = singleFloors(4) * filers
         rates(1) = mLaw(SL_OR_LOWER_RATE)
         bases(1) = 0
         For j = 2 To 4
             bases(j) = bases(j - 1) + (floorValues(j) - floorValues(j - 1)) * rates(j - 1)
             rates(j) = rates(j - 1) + mLaw(SL_OR_STEP_1 + j - 2)
         Next j
-        ChartRows RULE_OREGON_CHART, 4, floorValues, rates, bases
+        owner = OWNER_RIGHT_CODE
+        If mLaw(SL_OR_CHART_ROUNDED) <> 0 Then
+            owner = OWNER_LEFT_CODE
+            For j = 2 To 4
+                bases(j) = bases(j - 1) + NearestDollar(filers * mLaw(SL_OR_CHART_RATE_1 + j - 2) * (singleFloors(j) - singleFloors(j - 1)))
+            Next j
+        End If
+        ChartRows RULE_OREGON_CHART, 4, floorValues, rates, bases, owner
     Else
-        credit = Int(mLaw(SL_OR_EXEMPTION_CREDIT) * index + 0.5) * filers
+        credit = NearestDollar(mLaw(SL_OR_EXEMPTION_CREDIT) * index) * filers
         BeginRows RULE_OREGON_EXEMPTION_CUTOFF, 1
         AddRow mLaw(SL_OR_EXEMPTION_LIMIT) * filers
         AddRow credit

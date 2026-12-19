@@ -44,8 +44,8 @@ PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTI
 
 # The quote fixture: 13 recorded years and 27 constructed ones, their requests and values.
 CASES = 40
-REQUESTS = 18151
-VALUES = 321795
+REQUESTS = 18123
+VALUES = 321307
 REFUSED = 411
 STATUSES = {'answered': 17740, 'DrawAboveCapacity': 146, 'BadSide': 38, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
             'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
@@ -57,10 +57,12 @@ SELF_CHECK_FLAGS = 24
 PERCENTS = 748
 DIGITS = 989
 # I8 (nothing moves): the Python quote's outputs on the recorded population (every year the households and the older
-# plans quote, each asked as the review fixture asks it), pinned by SHA-256 at the branch's base, 86e7e089; the
-# branch changes no Python under tools but the module list (tools/vba_modules.py).
-POPULATION = {'cases': 2195, 'requests': 81190, 'values': 1665334, 'refused': 6991, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = '6aced585acac0b51457e5a1933dcd0bf1ac61073835fa2f9ed6c5e2465ecdb38'
+# plans quote, each asked as the review fixture asks it), pinned by SHA-256. The same digest comes from the Python of
+# integration/1.8.0 at 3f603bf9, the tree this branch last merged: the branch changes no Python under tools but the
+# module list (tools/vba_modules.py). Before that merge it was 6aced585..., at the branch's base 86e7e089; the
+# integration's Oregon chart rounding (OR-2) moved it.
+POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
+POPULATION_DIGEST = 'b2fb82b2b14539098b1ff117b951a8e1be3a6f92527b59fdf24b4d1764a228df'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
@@ -414,9 +416,9 @@ class Calc(unittest.TestCase):
 END_STATE = 'ENGINE_QUOTE_END_STATE'
 # The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
 # and the constructed years, with the totals of its run.
-END_STATE_COUNTS = {'cases': 2222, 'requests': 82725, 'values': 1694633, 'refused': 7206, 'percents': 0, 'digits': 0}
-END_STATE_COMPARED = 1694633
-END_STATE_STATUSES = {'answered': 75519, 'DrawAboveCapacity': 4863, 'BadSide': 2220, 'TakeoverOrder': 16,
+END_STATE_COUNTS = {'cases': 2222, 'requests': 82728, 'values': 1694776, 'refused': 7207, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1694776
+END_STATE_STATUSES = {'answered': 75521, 'DrawAboveCapacity': 4864, 'BadSide': 2220, 'TakeoverOrder': 16,
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}

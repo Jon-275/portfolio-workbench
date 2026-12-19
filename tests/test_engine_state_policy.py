@@ -67,8 +67,7 @@ POLICY_MUTANTS: tuple[Mutant, ...] = (
            'If calendarYear = BASE_YEAR Or calendarYear = FIRST_PUBLISHED_YEAR Then factor = 1',
            'If calendarYear >= BASE_YEAR Then factor = 1'),
     Mutant('the Oregon 50 floor set to 5', 'EngineStatePolicy',
-           'FloorMultiple(mLaw(SL_OR_SINGLE_LOWER) * breakScale, mLaw(SL_OR_BRACKET_MULTIPLE))',
-           'FloorMultiple(mLaw(SL_OR_SINGLE_LOWER) * breakScale, mLaw(SL_OR_DEDUCTION_MULTIPLE))'),
+           'MaxOf(1, index), _\n        mLaw(SL_OR_BRACKET_MULTIPLE))', 'MaxOf(1, index), _\n        mLaw(SL_OR_DEDUCTION_MULTIPLE))'),
 )
 POLICY_EXPECTED: dict[str, tuple[str, str]] = {
     'the SDI year off by one': ('caught', 'a California year 2027 with B251 takes the older rate'),

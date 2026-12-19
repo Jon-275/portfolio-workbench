@@ -50,7 +50,7 @@ from risk_engine.kansas_tax import (  # noqa: E402
 from risk_engine.missouri_bracket_forecast import MISSOURI_PLAN_CHART  # noqa: E402
 from risk_engine.missouri_editable_tax import MISSOURI_OWNER_PREVIEW  # noqa: E402
 from risk_engine.missouri_shared_quote import _BASES, _BOUNDS, _RATES  # noqa: E402
-from risk_engine.oregon_indexed_forecast import _SINGLE_LOWER, _SINGLE_MIDDLE, _SINGLE_TOP  # noqa: E402
+from risk_engine.oregon_indexed_forecast import _SINGLE_TOP  # noqa: E402
 from risk_engine.plan_inputs import PlanInputs  # noqa: E402
 from risk_engine.schedule import NeedsReview  # noqa: E402
 from risk_engine.shared_state_quote import SharedStateQuote  # noqa: E402
@@ -121,16 +121,20 @@ def state_law() -> list[tuple[str, float]]:
                 (f'ks_{label}_exemption', chosen.personal_exemption), (f'ks_{label}_band', chosen.lower_band_limit)]
     law += [('ks_lower_rate', KANSAS_LOWER_RATE), ('ks_upper_rate', KANSAS_UPPER_RATE),
             ('ks_first_year', kansas_shared_quote.FIRST_YEAR), ('ks_confirmed_last', 2027), ('ks_last_year', 9999),
-            ('ks_age', 65), ('or_first_year', oregon.FIRST_YEAR), ('or_bracket_factor', oregon.BRACKET_FACTOR),
+            ('ks_age', 65), ('or_first_year', oregon.FIRST_YEAR),
             ('or_single_deduction', oregon.SINGLE_DEDUCTION), ('or_joint_deduction', oregon.JOINT_DEDUCTION),
-            ('or_exemption_credit', oregon.EXEMPTION_CREDIT), ('or_cap_factor', oregon.CAP_FACTOR)]
+            ('or_exemption_credit', oregon.EXEMPTION_CREDIT)]
     law += [(f'or_cap_step_{k}', step) for k, step in enumerate(oregon.CAP_STEPS, 1)]
     law += [(f'or_cap_tier_{k}', tier) for k, tier in enumerate(oregon.CAP_TIERS, 1)]
     law += [('or_single_age_addition', oregon.SINGLE_AGE_ADDITION), ('or_joint_age_addition', oregon.JOINT_AGE_ADDITION),
             ('or_exemption_limit', oregon.EXEMPTION_LIMIT), ('or_lower_rate', oregon.LOWER_RATE)]
     law += [(f'or_step_{k}', step) for k, step in enumerate(oregon.STEPS, 1)]
-    law += [('or_age', oregon.AGE), ('or_single_lower', _SINGLE_LOWER), ('or_single_middle', _SINGLE_MIDDLE),
-            ('or_single_top', _SINGLE_TOP), ('or_deduction_multiple', 5), ('or_bracket_multiple', 50),
+    law += [('or_age', oregon.AGE)]
+    law += [(f'or_single_floor_{k}', floor_) for k, floor_ in enumerate(oregon.SINGLE_FLOORS, 1)]
+    law += [('or_single_top', _SINGLE_TOP), ('or_deduction_multiple', 5), ('or_bracket_multiple', 50),
+            ('or_index_guard', oregon.INDEX_GUARD)]
+    law += [(f'or_chart_rate_{k}', rate) for k, rate in enumerate(oregon.CHART_RATES, 1)]
+    law += [('or_chart_rounded', float(oregon.CHART_ROUNDED)),
             ('mo_first_year', MISSOURI_PLAN_CHART.year)]
     law += [(f'mo_tier_bound_{k}', bound) for k, bound in enumerate(missouri_tax._FEDERAL_DEDUCTION_BOUNDS, 1)]
     law += [(f'mo_tier_rate_{k}', rate) for k, rate in enumerate(missouri_tax._FEDERAL_DEDUCTION_RATES, 1)]
