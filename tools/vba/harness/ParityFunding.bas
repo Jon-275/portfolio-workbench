@@ -1,7 +1,7 @@
 Option Explicit
 
 ' The funding modes of the parity harness (unit K-5). Never packaged into the product workbook. Needs
-' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal, EngineSchedule,
+' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal, EngineSchedule, EngineQuote,
 ' EngineWalk), so it is installed only beside them.
 '
 ' ParityFunding_Run takes its folder from the ENGINE_PARITY_DIR environment variable (headless LibreOffice).
@@ -17,13 +17,54 @@ Option Explicit
 '           The operations: the host's own arithmetic, EngineMath (K-5a1), EngineLegal (K-5a2), and the
 '           walk's scale, threshold and constants with K-4's root and status classes for the walk (K-5b1).
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
-'   funding, table   built by unit K-5b2; base, audit, paths   built by unit K-5f. Each ends the run as
-'           failed with "Parity mode <name> is not built yet".
+'   table, funding   (built, unit K-5b) the manifest carries the digest of the walk field list, which this module
+'           holds, and count_walks. walks.txt holds "count n", a "constants" line (the closeness of the Roth layers'
+'           sum, EngineLegal_SetConstants), then each walk: a "walk" line, and in mode table its replay ("plain",
+'           "local" and "status" lines, EngineWalk's table seam), in mode funding its "quote" line (K-4's facts
+'           vector, EngineQuote_Load). Each line is its tag, its count of numbers, then each in the exact transport.
+'           The walk line holds, in mode table, the year facts EngineWalk_TableFact numbers (1 to 11), the convert
+'           flag and the Roth limits layers; in mode funding the convert flag and the layers. actual.txt gets ledger
+'           lines "1 item walk field value" of the walk field list (walk 0: the constants checked first), and
+'           receipt.txt one "name count" line each: walks, selected, review, refused, fault, not_built (the fault
+'           EngineWalk raises for a part unit K-5c builds), lookup_misses and walk_signed_zero.
+'           Python: tests/engine_funding_export.py writes the walks and the answers Python's walk gave.
+'           A walk manifest without count_walks (the runs of units K-5c and K-5d) ends the run as failed, naming the
+'           unit that builds it.
+'   base, audit, paths   built by unit K-5f. Each ends the run as failed with "Parity mode <name> is not built yet".
 
 Private Const PARITY_FUNDING_REFUSED As Long = 20707
 Private Const PARITY_FUNDING_NOT_BUILT As Long = 20708
 ' The digest of tests/parity_fields.PROBE_FIELDS; a test holds the two equal.
 Private Const PROBE_FIELDS_DIGEST As String = "f4cb3ea9df19e58a68d1f469106c269d617727558c062f726ded1d8c93d47550"
+' The digest of tests/parity_fields.WALK_FIELDS; a test holds the two equal.
+Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc7482849e66cea934d2dc45dbe64df9dc6"
+' The places of the walk field list: how the walk ended, its selection or review, its listed points, its trace, the
+' constants, then the 15 counters from WF_COUNTER.
+Private Const WF_END As Long = 1
+Private Const WF_CODE As Long = 2
+Private Const WF_PIECE As Long = 3
+Private Const WF_DETAIL As Long = 4
+Private Const WF_CONVERT As Long = 5
+Private Const WF_DRAW As Long = 6
+Private Const WF_LOWER As Long = 7
+Private Const WF_FUNDED As Long = 8
+Private Const WF_POINTS As Long = 9
+Private Const WF_POINT As Long = 10
+Private Const WF_TRACE As Long = 11
+Private Const WF_TRACE_DRAW As Long = 12
+Private Const WF_TRACE_SIDE As Long = 13
+Private Const WF_TRACE_KIND As Long = 14
+Private Const WF_CONSTANT As Long = 15
+Private Const WF_COUNTER As Long = 16
+Private Const WALK_COUNTER_TOTAL As Long = 15
+' How a walk ends (EngineWalk_Walk), and the fault EngineWalk raises for a part unit K-5c builds.
+Private Const END_SELECTED As Long = 0
+Private Const END_REVIEW As Long = 1
+Private Const END_REFUSED As Long = 2
+Private Const END_FAULT As Long = 3
+Private Const WALK_NOT_BUILT As Long = 20726
+' The year facts of a table walk (EngineWalk_TableFact 1 to 11), then its convert flag.
+Private Const TABLE_FACTS As Long = 11
 Private Const FIELD_STATUS As Long = 1
 Private Const FIELD_VALUE As Long = 2
 ' Operation codes, as tests/engine_funding_export.OPS holds them.
@@ -64,8 +105,12 @@ Private Const LEGAL_CONSTANTS As Long = 7
 ' The constants EngineWalk_Constant numbers, 1 to this.
 Private Const WALK_CONSTANTS As Long = 3
 
-' The probe being answered, for the failure message.
+' The probe or walk being answered, for the failure message, and which of the two it is.
 Private mProbe As Long
+Private mItem As String
+' The receipt of a walk run, in its order: walks, selected, review, refused, fault, not_built, lookup_misses,
+' walk_signed_zero.
+Private mReceipt(1 To 8) As Long
 ' The values of the probe being answered, 1 to mFilled, and the size of mOutputs, held in its own variable (in
 ' LibreOffice an array whose own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
 Private mOutputs() As Double
@@ -79,26 +124,32 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_FUNDING_REFUSED, "ParityFunding", reason
 End Sub
 
-' The mode the manifest names; mode legal must carry the probe list's digest, and a probe manifest must count its
-' probes (count_probes), which is returned in probes.
+' The mode the manifest names. Mode legal must carry the probe list's digest and count its probes (count_probes),
+' returned in probes; modes table and funding, when they count their walks (count_walks, returned in walks), the walk
+' list's digest. walks is -1 when the manifest does not count walks.
 ' Rule: a manifest written for another field list is refused, never read.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long) As String
+Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, ByRef walks As Long) As String
     Dim lines() As String
     Dim total As Long
     Dim k As Long
     Dim found As String
     Dim carried As String
     probes = -1
+    walks = -1
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
         If Left(lines(k), 5) = "mode " Then found = Mid(lines(k), 6)
         If Left(lines(k), 14) = "fields_digest " Then carried = Mid(lines(k), 15)
         If Left(lines(k), 13) = "count_probes " Then probes = ParityCodec_Whole(Mid(lines(k), 14))
+        If Left(lines(k), 12) = "count_walks " Then walks = ParityCodec_Whole(Mid(lines(k), 13))
     Next k
     If found = "legal" Then
         If carried <> PROBE_FIELDS_DIGEST Then Refuse "manifest.txt was written for another probe field list."
         If probes < 0 Then Refuse "manifest.txt does not count the probes."
+    End If
+    If (found = "table" Or found = "funding") And walks >= 0 Then
+        If carried <> WALK_FIELDS_DIGEST Then Refuse "manifest.txt was written for another walk field list."
     End If
     ReadManifest = found
 End Function
@@ -166,7 +217,7 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     Next k
 End Sub
 
-' Op exhaustion: operands M, broker_low, broker_high, traditional, traditional_high, C, roth, then the Roth access
+' Op exhaustion: operands M, broker_low, broker_high, traditional, traditional_high, C, roth, then the Roth limits
 ' layers; writes the count of exhaustion points, then each.
 ' Rule: the exhaustion points take the allocation facts as arguments, with no quote (design section 8, K-5a2).
 ' Source: record:exact-cents-in-vba
@@ -342,6 +393,227 @@ Private Function RunLegal(ByVal folderName As String, ByVal expected As Long) As
     RunLegal = expected
 End Function
 
+' The numbers of one line of walks.txt (tag, count, then each number in the exact transport) into values(1 To
+' count); returns the count. A line with another tag, or whose numbers are not its count, is refused.
+' Rule: the walks Python wrote are read as written, never guessed.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function WalkLine(ByVal text As String, ByVal tag As String, ByRef values() As Double) As Long
+    Dim tokens() As String
+    Dim count As Long
+    Dim k As Long
+    tokens = Split(text, " ")
+    If UBound(tokens) < 1 Then Refuse "Not a line of walks.txt: " & text
+    If tokens(0) <> tag Then Refuse "walks.txt holds " & tokens(0) & " where a " & tag & " line belongs."
+    count = ParityCodec_Whole(tokens(1))
+    If UBound(tokens) <> 1 + 4 * count Then Refuse "A line's numbers are not its count: " & text
+    If count > 0 Then
+        ReDim values(1 To count)
+    Else
+        ReDim values(1 To 1)
+    End If
+    For k = 1 To count
+        values(k) = ParityCodec_FromTokens(tokens, 2 + 4 * (k - 1))
+    Next k
+    WalkLine = count
+End Function
+
+' The tag of a line of walks.txt.
+' Rule: the walks Python wrote are read as written, never guessed.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function LineTag(ByVal text As String) As String
+    Dim at As Long
+    at = InStr(text, " ")
+    If at = 0 Then
+        LineTag = text
+    Else
+        LineTag = Left(text, at - 1)
+    End If
+End Function
+
+' Walk one pass and return how it ended (0 selected, 1 review, 2 refused, 3 fault); code gets EngineWalk_Code, or
+' the error number of a fault the walk raised (a part unit K-5c builds, a draw the replay does not hold, a quote's
+' or EngineLegal's fault), which is compared with Python's like any value.
+' Rule: a fault is an answer of the walk, compared with Python's, never a pass.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function WalkOne(ByVal convert As Boolean, ByRef limits() As Double, ByVal layers As Long, _
+                         ByRef code As Long) As Long
+    Dim reason As String
+    On Error GoTo Trapped
+    WalkOne = EngineWalk_Walk(convert, limits, layers)
+    code = EngineWalk_Code()
+    Exit Function
+Trapped:
+    code = Err.Number
+    reason = Err.Description
+    Resume Caught
+Caught:
+    On Error GoTo 0
+    If code = PARITY_FUNDING_REFUSED Or code = PARITY_FUNDING_NOT_BUILT Then Err.Raise code, "ParityFunding", reason
+    WalkOne = END_FAULT
+End Function
+
+' Write one walk's answer to the open file: how it ended and its code; for a refusal or a fault the convert flag
+' only; for a selection its draw, lower request and status, for a review its rule's piece and site; then the convert
+' flag, the listed points, the 15 counters and the trace.
+' Rule: a walk writes what Python's export writes for it, field by field (tests/engine_funding_export.outcome_rows).
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub WriteWalk(ByVal f As Integer, ByVal walk As Long, ByVal ended As Long, ByVal code As Long, _
+                      ByVal convert As Boolean)
+    Dim k As Long
+    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_END, CDbl(ended))
+    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_CODE, CDbl(code))
+    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_CONVERT, ProbeFlag(convert))
+    If ended = END_REFUSED Or ended = END_FAULT Then Exit Sub
+    If ended = END_SELECTED Then
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_DRAW, EngineWalk_Selection(1))
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_LOWER, EngineWalk_Selection(2))
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_FUNDED, ProbeFlag(EngineWalk_Funded()))
+    Else
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_PIECE, CDbl(EngineWalk_ReviewPiece()))
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_DETAIL, CDbl(EngineWalk_ReviewDetail()))
+    End If
+    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_POINTS, CDbl(EngineLegal_PointCount()))
+    For k = 1 To EngineLegal_PointCount()
+        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_POINT, EngineLegal_Point(k))
+    Next k
+    For k = 1 To WALK_COUNTER_TOTAL
+        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_COUNTER + k - 1, CDbl(EngineWalk_Counter(k)))
+    Next k
+    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_TRACE, CDbl(EngineWalk_TraceCount()))
+    For k = 1 To EngineWalk_TraceCount()
+        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_DRAW, EngineWalk_Trace(k, 1))
+        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_SIDE, EngineWalk_Trace(k, 2))
+        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_KIND, EngineWalk_Trace(k, 3))
+    Next k
+End Sub
+
+' Count one walk's end in the receipt.
+' Rule: every walk is counted by how it ended; a part not built is counted apart from the other faults.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub TallyWalk(ByVal ended As Long, ByVal code As Long)
+    mReceipt(1) = mReceipt(1) + 1
+    If ended = END_SELECTED Then
+        mReceipt(2) = mReceipt(2) + 1
+    ElseIf ended = END_REVIEW Then
+        mReceipt(3) = mReceipt(3) + 1
+    ElseIf ended = END_REFUSED Then
+        mReceipt(4) = mReceipt(4) + 1
+    ElseIf code = WALK_NOT_BUILT Then
+        mReceipt(6) = mReceipt(6) + 1
+    Else
+        mReceipt(5) = mReceipt(5) + 1
+    End If
+    mReceipt(7) = mReceipt(7) + EngineWalk_LookupMisses()
+    mReceipt(8) = mReceipt(8) + EngineWalk_SignedZeroCalls()
+End Sub
+
+' Modes table and funding: walk every pass of walks.txt into actual.txt and write receipt.txt; returns how many were
+' walked. First the constants every walk run checks by hex: EngineWalk's three, then EngineLegal's seven.
+' Rule: the walks Python wrote are walked in order, each with its own year, and their count is the manifest's.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, ByVal expected As Long) As Long
+    Dim lines() As String
+    Dim values() As Double
+    Dim header() As Double
+    Dim limits() As Double
+    Dim total As Long
+    Dim at As Long
+    Dim n As Long
+    Dim k As Long
+    Dim count As Long
+    Dim headerCount As Long
+    Dim layers As Long
+    Dim first As Long
+    Dim ended As Long
+    Dim code As Long
+    Dim convert As Boolean
+    Dim tag As String
+    Dim f As Integer
+    Dim fReceipt As Integer
+    total = ParityCodec_ReadLines(folderName & "/walks.txt", lines)
+    If total < 2 Then Refuse "walks.txt is too short."
+    If lines(1) <> "count " & CStr(expected) Then Refuse "walks.txt does not hold the walks the manifest counts."
+    count = WalkLine(lines(2), "constants", values)
+    If count <> 1 Then Refuse "The constants line holds one number."
+    EngineLegal_SetConstants values(1)
+    For k = 1 To 8
+        mReceipt(k) = 0
+    Next k
+    f = FreeFile
+    Open folderName & "/actual.txt" For Output As #f
+    For k = 1 To WALK_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(1, k, 0, WF_CONSTANT, EngineWalk_Constant(k))
+    Next k
+    For k = 1 To LEGAL_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(1, WALK_CONSTANTS + k, 0, WF_CONSTANT, EngineLegal_Constant(k))
+    Next k
+    at = 3
+    For n = 1 To expected
+        mProbe = n
+        If at > total Then Refuse "walks.txt ends before walk " & CStr(n) & "."
+        headerCount = WalkLine(lines(at), "walk", header)
+        at = at + 1
+        If modeName = "table" Then
+            first = TABLE_FACTS + 1
+        Else
+            first = 1
+        End If
+        If headerCount < first Then Refuse "A walk line is shorter than its facts."
+        convert = (header(first) <> 0)
+        layers = headerCount - first
+        ReDim limits(1 To layers + 1)
+        For k = 1 To layers
+            limits(k) = header(first + k)
+        Next k
+        If modeName = "table" Then
+            EngineWalk_UseTable True
+            For k = 1 To TABLE_FACTS
+                EngineWalk_TableFact k, header(k)
+            Next k
+            Do While at <= total
+                tag = LineTag(lines(at))
+                If tag = "plain" Then
+                    count = WalkLine(lines(at), tag, values)
+                    EngineWalk_TableEntry values(1), 0, 0, values, 2, count
+                ElseIf tag = "local" Then
+                    count = WalkLine(lines(at), tag, values)
+                    EngineWalk_TableEntry values(1), 1, 0, values, 2, count
+                ElseIf tag = "status" Then
+                    count = WalkLine(lines(at), tag, values)
+                    If count <> 3 Then Refuse "A status line holds a side, a draw and a status."
+                    EngineWalk_TableEntry values(2), CLng(values(1)), CLng(values(3)), values, 1, 0
+                Else
+                    Exit Do
+                End If
+                at = at + 1
+            Loop
+        Else
+            EngineWalk_UseTable False
+            If at > total Then Refuse "walks.txt ends before the quote line of walk " & CStr(n) & "."
+            count = WalkLine(lines(at), "quote", values)
+            at = at + 1
+            EngineQuote_Load values, count
+        End If
+        ended = WalkOne(convert, limits, layers, code)
+        WriteWalk f, n, ended, code, convert
+        TallyWalk ended, code
+    Next n
+    Close #f
+    If at <> total + 1 Then Refuse "walks.txt holds lines after its last walk."
+    fReceipt = FreeFile
+    Open folderName & "/receipt.txt" For Output As #fReceipt
+    Print #fReceipt, "walks " & CStr(mReceipt(1))
+    Print #fReceipt, "selected " & CStr(mReceipt(2))
+    Print #fReceipt, "review " & CStr(mReceipt(3))
+    Print #fReceipt, "refused " & CStr(mReceipt(4))
+    Print #fReceipt, "fault " & CStr(mReceipt(5))
+    Print #fReceipt, "not_built " & CStr(mReceipt(6))
+    Print #fReceipt, "lookup_misses " & CStr(mReceipt(7))
+    Print #fReceipt, "walk_signed_zero " & CStr(mReceipt(8))
+    Close #fReceipt
+    RunWalks = expected
+End Function
+
 ' Run the mode the manifest names in the given folder. Always leaves done.txt; error.txt names a failure.
 ' Rule: every harness entry point traps its errors, writes a result file and a done-file, and shows no dialog.
 ' Source: record:vba-port-rules
@@ -349,26 +621,37 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
     Dim probes As Long
+    Dim walks As Long
     Dim answered As Long
     On Error GoTo Failed
     mProbe = 0
+    mItem = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    modeName = ReadManifest(folderName, probes)
-    If modeName = "funding" Or modeName = "table" Then
-        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5b2)."
+    modeName = ReadManifest(folderName, probes, walks)
+    If modeName = "table" And walks < 0 Then
+        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", _
+                  "Parity mode table without walks is not built yet (unit K-5c)."
+    ElseIf modeName = "funding" And walks < 0 Then
+        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", _
+                  "Parity mode funding without walks is not built yet (unit K-5d)."
     ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
-    ElseIf modeName <> "legal" Then
+    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, base, audit and paths, not " & modeName & "."
     End If
     ParityCodec_Begin folderName
-    answered = RunLegal(folderName, probes)
+    If modeName = "legal" Then
+        answered = RunLegal(folderName, probes)
+    Else
+        mItem = "walk"
+        answered = RunWalks(folderName, modeName, walks)
+    End If
     ParityCodec_End
     Parity_WriteText folderName & "/answered.txt", CStr(answered)
     Parity_WriteText folderName & "/done.txt", "done"
     Exit Sub
 Failed:
-    message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (probe " & CStr(mProbe) & ")"
+    message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (" & mItem & " " & CStr(mProbe) & ")"
     Resume Cleanup
 Cleanup:
     On Error Resume Next
