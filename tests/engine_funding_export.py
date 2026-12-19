@@ -17,12 +17,13 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 import sys
 from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from fractions import Fraction
 from itertools import accumulate
@@ -31,7 +32,7 @@ from typing import Any
 from unittest.mock import patch
 
 from engine_fixture import Key, Manifest, bits, encode, fixture_folder, write_ledger, write_manifest
-from parity_fields import PROBE_FIELDS, fields_digest
+from parity_fields import PROBE_FIELDS, WALK_COUNTERS, WALK_FIELDS, fields_digest
 import schedule_cases
 from risk_engine import funding, funding_direct
 from risk_engine.allocation import AllocationFacts, exhaustion
@@ -763,3 +764,425 @@ def walk_population() -> list[Probe]:
 def walk_probes() -> list[Probe]:
     """The probes of K-5b1: the constructed probes, then the populations'."""
     return [*walk_constructed(), *walk_population()]
+
+
+# Unit K-5b, the walk core (EngineWalk's pass), design sections 2, 3.2 and 5. A walk is exported with what it read
+# and what it did: in mode ``table`` the replay of its two quotes keyed by (draw, side), in mode ``funding`` the year's
+# facts vector (K-4's transport) and its Roth access layers; with each, the pass Python ran.
+WALK_END = {'selected': 0, 'review': 1, 'refused': 2, 'fault': 3}
+WALK_RULES = {'MissedKnot': 1, 'StepBudget': 2, 'NoProgress': 3, 'UnknownShape': 4}
+# The site that raised a review, from its message (funding_direct._Pass), as EngineWalk's detail codes.
+WALK_DETAILS: tuple[tuple[str, int], ...] = (
+    (r' reprices to ', 1), (r'^the legal request \S+ below \S+ pays by ', 2), (r' pay as well: a second move down$', 3),
+    (r'^the listed request \S+ pays and the walk passed it$', 4), (r' does not advance$', 5),
+    (r'^the legal request after ', 6), (r'^more than \d+ local quotes$', 7), (r'^the plain quote cannot price ', 8),
+    (r'^the schedules cannot describe the margin at ', 9))
+WALK_KINDS = {'zero': 1, 'candidate': 2, 'below': 3, 'edge': 4, 'best': 5, 'listed': 6, 'local': 7}
+# The refusals only VBA makes, as EngineWalk's codes: K-4's NotPorted and SignedZero statuses, and DrawAboveCentLimit.
+WALK_REFUSALS = {'NotPorted': 17, 'SignedZero': 18, 'DrawAboveCentLimit': 19}
+# EngineWalk's faults: a part of the walk built by a later unit (K-5c), and a draw the replay table does not hold.
+WALK_NOT_BUILT = 20726
+TABLE_MISS = 20727
+# Why a pass Python ran is not one the walk core reaches (unit K-5c builds both): VBA ends it with WALK_NOT_BUILT.
+OUT_OF_CORE = ('a declared jump', 'best failed')
+# The receipt a walk run writes, in order.
+WALK_RECEIPT = ('walks', 'selected', 'review', 'refused', 'fault', 'not_built', 'lookup_misses', 'walk_signed_zero')
+
+
+@dataclass(frozen=True)
+class Walk:
+    """One pass as Python ran it: what the VBA walk reads (``header``: the year's facts in mode ``table``, its convert
+    flag and Roth access layers; ``table``: the replay of its quotes; ``vector``: K-4's facts vector in mode
+    ``funding``), and the end Python reached, as the ledger values EngineWalk must write. A pass the core does not
+    reach (``out_of_core`` names why) is expected to end with WALK_NOT_BUILT."""
+
+    name: str
+    header: tuple[float, ...]
+    table: tuple[tuple[int, tuple[float, ...]], ...]
+    vector: tuple[float, ...]
+    rows: tuple[tuple[tuple[int, int], float], ...]
+    out_of_core: str = ''
+
+
+@dataclass
+class _Ran:
+    """What the recorder kept of one pass: the pass object, whether it reached best failed, and the selection."""
+
+    walked: Any = None
+    best: bool = False
+    selection: Any = None
+
+
+def review_detail(message: str) -> int:
+    """The detail code of a review, by the site whose message it carries; a message no site writes is refused."""
+    codes = [code for pattern, code in WALK_DETAILS if re.search(pattern, message)]
+    if len(codes) != 1:
+        raise ValueError(f'No one walk site writes the review {message!r}.')
+    return codes[0]
+
+
+def _fault_code(error: Exception) -> int:
+    """A ValueError a quote raised, as K-4's status code (``engine_quote_fixture.status_of``)."""
+    import engine_quote_fixture
+    return engine_quote_fixture.status_of(error)
+
+
+def outcome_rows(ran: _Ran, error: Exception | None, convert: bool, why: str = '') -> tuple[tuple[tuple[int, int], float], ...]:
+    """The ledger values ((item, field number), value) of one pass: how it ended and, for a selection or a review, the
+    listed points, the 15 counters and the trace. A pass out of the core (``why``) ends with WALK_NOT_BUILT; a
+    refusal or a fault writes its code and the convert flag only."""
+    field_of = {name.split('!', 1)[1]: number for number, name in enumerate(WALK_FIELDS, 1)}
+    rows: list[tuple[tuple[int, int], float]] = []
+
+    def put(item: int, name: str, value: float) -> None:
+        rows.append(((item, field_of[name]), float(value)))
+
+    if why:
+        error = None
+        put(0, 'end', WALK_END['fault'])
+        put(0, 'code', WALK_NOT_BUILT)
+        put(0, 'convert', _flag(convert))
+        return tuple(rows)
+    if isinstance(error, funding_direct.WalkNeedsReview):
+        put(0, 'end', WALK_END['review'])
+        put(0, 'code', WALK_RULES[error.rule])
+        put(0, 'piece', error.piece)
+        put(0, 'detail', review_detail(error.detail))
+    elif error is not None:
+        if isinstance(error, DrawAboveCentLimit):
+            put(0, 'end', WALK_END['refused'])
+            put(0, 'code', WALK_REFUSALS['DrawAboveCentLimit'])
+        else:
+            put(0, 'end', WALK_END['fault'])
+            put(0, 'code', _fault_code(error))
+        put(0, 'convert', _flag(convert))
+        return tuple(rows)
+    else:
+        put(0, 'end', WALK_END['selected'])
+        put(0, 'code', 0)
+        put(0, 'draw', ran.selection.draw)
+        put(0, 'lower', ran.selection.lower)
+        put(0, 'funded', _flag(ran.selection.funded))
+    put(0, 'convert', _flag(convert))
+    walked = ran.walked
+    put(0, 'points', len(walked.legal.points))
+    for item, point in enumerate(walked.legal.points, 1):
+        put(item, 'point', point)
+    for name in WALK_COUNTERS:
+        put(0, name, getattr(walked.counters, name))
+    trace = walked.trace or []
+    put(0, 'trace', len(trace))
+    for item, (draw, side, kind) in enumerate(trace, 1):
+        put(item, 'trace_draw', draw)
+        put(item, 'trace_side', side)
+        put(item, 'trace_kind', WALK_KINDS[kind])
+    return tuple(rows)
+
+
+def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[float, ...]
+             ) -> tuple[_Ran, Exception | None, list[tuple[int, tuple[float, ...]]]]:
+    """Run one pass of Python's walk with its trace kept, recording each quote it asked through the quotes in place
+    now (the year's own, or a synthetic margin's): the plain margin as (0, (draw, margin)) and the local quote as
+    (1, (draw, value, v, s, q, distance, the jump flag of each change)); a quote that raised as (2, (side, draw, K-4's
+    status)). Returns the pass, the error that ended it (or None) and the replay."""
+    ran = _Ran()
+    table: list[tuple[int, tuple[float, ...]]] = []
+    plain, local = funding_direct.quote_cash, funding_direct.local_quote
+    pass_init, best_failed = funding_direct._Pass.__init__, funding_direct._Pass.best_failed
+
+    def refused(side: int, draw: Any, error: ValueError) -> None:
+        table.append((2, (float(side), float(draw), float(_fault_code(error)))))
+
+    def priced(year: Any, draw: Any, convert: bool) -> Any:
+        try:
+            found = plain(year, draw, convert)
+        except ValueError as error:
+            refused(0, draw, error)
+            raise
+        table.append((0, (float(draw), float(found.margin))))
+        return found
+
+    def described(year: Any, pos: float, convert: bool, side: int = 1) -> Any:
+        try:
+            found = local(year, pos, convert, side)
+        except ValueError as error:
+            refused(1, pos, error)
+            raise
+        table.append((1, (float(pos), float(found.value), *map(float, found.piece), float(found.distance),
+                          *(_flag(change.jump) for change in found.changes))))
+        return found
+
+    def kept(self: Any, *arguments: Any, **keywords: Any) -> None:
+        pass_init(self, *arguments, **keywords)
+        ran.walked = self
+
+    def reached(self: Any) -> tuple[float, float]:
+        ran.best = True
+        return best_failed(self)
+
+    error: Exception | None = None
+    with patch.object(funding_direct, 'quote_cash', priced), patch.object(funding_direct, 'local_quote', described), \
+            patch.object(funding_direct._Pass, '__init__', kept), \
+            patch.object(funding_direct._Pass, 'best_failed', reached):
+        try:
+            ran.selection = walk(facts, convert, access, keep_trace=True)
+        except ValueError as raised:
+            error = raised
+    return ran, error, table
+
+
+def out_of_core(ran: _Ran) -> str:
+    """Why a pass is not one the walk core reaches, or '' when it is (no declared jump and no best failed)."""
+    if ran.walked is not None and ran.walked.counters.declared_jumps:
+        return OUT_OF_CORE[0]
+    if ran.best:
+        return OUT_OF_CORE[1]
+    return ''
+
+
+def walk_of(name: str, ran: _Ran, error: Exception | None, convert: bool, header: Sequence[float],
+            table: Sequence[tuple[int, tuple[float, ...]]], vector: Sequence[float] = ()) -> Walk:
+    """One exported pass; an owned brokerage pass (no ``_Pass``) is refused, since the walk core does not walk it."""
+    if ran.walked is None and not isinstance(error, DrawAboveCentLimit):
+        raise ValueError(f'{name}: the pass ran no walk of the pieces (owned brokerage), which VBA refuses.')
+    why = out_of_core(ran)
+    return Walk(name, tuple(header), tuple(table), tuple(vector), outcome_rows(ran, error, convert, why), why)
+
+
+def table_header(facts: Any, convert: bool, access: tuple[float, ...]) -> tuple[float, ...]:
+    """The ``walk`` line of a table-mode walk: the allocation facts the walk reads (M, broker low and high,
+    traditional, traditional high, C, Roth), cash income, required spending, PAYING, REPRICE, convert, the layers."""
+    a, cash = facts.allocation, facts.cash
+    return (a.mandatory, a.broker_low, a.broker_high, a.traditional, a.traditional_high, a.capacity, a.roth,
+            float(cash.cash_income), float(cash.required_spending), funding_direct.PAYING, funding_direct.REPRICE,
+            _flag(convert), *access)
+
+
+@cache
+def synthetic_walks() -> tuple[Walk, ...]:
+    """Every walk of a synthetic margin the three classes of ``test_risk_funding_direct`` run (``SYNTHETIC`` counts
+    their margins), in the order they run them, once by what the walk reads and how it ended."""
+    import importlib
+    from unittest import TestResult, TestSuite, defaultTestLoader
+    import walk_synthetic
+    direct = importlib.import_module('test_risk_funding_direct')
+    walks: dict[Any, Walk] = {}
+    walk = funding_direct.walk
+
+    def recording(facts: Any, convert: bool, access: tuple[float, ...] = (), *, keep_trace: bool = False) -> Any:
+        if not isinstance(facts, walk_synthetic.Facts):
+            return walk(facts, convert, access, keep_trace=keep_trace)
+        ran, error, table = ran_walk(walk, facts, convert, access)
+        found = walk_of(f'synthetic {len(walks) + 1}', ran, error, convert, table_header(facts, convert, access), table)
+        walks.setdefault(_exact((found.header, found.table, found.rows)), found)
+        if error is not None:
+            raise error
+        return ran.selection if keep_trace else replace(ran.selection, trace=())
+
+    suite = TestSuite(defaultTestLoader.loadTestsFromTestCase(getattr(direct, name))
+                      for name in ('LegalSetTests', 'HandPricedTests', 'SmallDomainTests'))
+    result = TestResult()
+    with patch.object(funding_direct, 'walk', recording), patch.object(direct, 'SEEN', Counter()):
+        suite.run(result)
+    if not result.wasSuccessful():
+        raise AssertionError(f'test_risk_funding_direct failed under the recorder: {result.failures + result.errors}')
+    return tuple(replace(found, name=f'synthetic {number}') for number, found in enumerate(walks.values(), 1))
+
+
+def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | None, Callable[[Any], Any] | None]]:
+    """The constructed margins of the walk core, each built for one state or end of the pass the synthetic margins of
+    ``test_risk_funding_direct`` do not reach in the core (none declares a jump): its name, the margin, the convert
+    flag, and optional stand-ins for the plain quote and the local quote (each given the quote it wraps)."""
+    from walk_synthetic import Margin, with_capacity
+    from risk_engine.schedule import NeedsReview as Review
+
+    def twisted(knot_piece: tuple[float, float, float], last: tuple[float, float, float] = (-10.5, 1.0, 0.0)) -> Any:
+        # The local quote reports knots at $50 and $60, so the walk predicts with the first piece across $5 to $10.
+        return Margin(knots=(5.0, 10.0), pieces=((-10.5, 1.0, 0.0), knot_piece, last), owners=('right', 'left'),
+                      jumps=(False, False), cash=with_capacity(100.0), reported=(50.0, 60.0))
+
+    def near(middle: float, line: float) -> Any:
+        return Margin(knots=(10.9, 11.1), pieces=((line, 1.0, 0.0), (middle, 0.0, 0.0), (line, 1.0, 0.0)),
+                      owners=('left', 'left'), jumps=(False, False), cash=with_capacity(100.0), reported=(50.0, 60.0))
+
+    def plain_raises(draw: float, message: str) -> Callable[[Any], Any]:
+        def wrap(quote: Any) -> Any:
+            def raising(year: Any, at: Any, convert: bool) -> Any:
+                if float(at) == draw:
+                    raise (Review if message.startswith('MarketplaceBands') else ValueError)(message)
+                return quote(year, at, convert)
+            return raising
+        return wrap
+
+    def local_at(pos: float, *, distance: float | None = None, value: float | None = None,
+                 message: str = '') -> Callable[[Any], Any]:
+        def wrap(quote: Any) -> Any:
+            def described(year: Any, at: float, convert: bool, side: int = 1) -> Any:
+                if at == pos and message:
+                    raise Review(message)
+                found = quote(year, at, convert, side)
+                if at == pos and distance is not None:
+                    found = replace(found, distance=distance)
+                return replace(found, value=value) if at == pos and value is not None else found
+            return described
+        return wrap
+
+    line = Margin(knots=(), pieces=((-10.5, 1.0, 0.0),), owners=(), jumps=(), cash=with_capacity(100.0))
+    steps = tuple(float(k) for k in range(1, 651))
+    return [
+        ('move down once', twisted((5e-7 - 10.0, 1.0, 0.0)), True, None, None),
+        ('a second move down', twisted((5e-7, 0.0, 0.0)), False, None, None),
+        ('the request below pays by more', twisted((1.0, 0.0, 0.0)), False, None, None),
+        ('a candidate reprices off its piece', Margin(knots=(5.0,), pieces=((-10.5, 1.0, 0.0), (-10.4, 1.0, 0.0)),
+                                                       owners=('right',), jumps=(False,), cash=with_capacity(100.0),
+                                                       reported=(50.0,)), False, None, None),
+        ('a window closed between dollars', Margin(knots=(20.0,), pieces=((-110.21, 21.0, -1.0), (-25.0, 1.0, 0.0)),
+                                                    owners=('right',), jumps=(False,), cash=with_capacity(100.0)),
+         False, None, None),
+        ('a window open at the piece end', Margin(knots=(10.6,), pieces=((-10.3, 1.0, 0.0), (-30.0, 1.0, 0.0)),
+                                                   owners=('right',), jumps=(False,), cash=with_capacity(100.0)),
+         False, None, None),
+        ('a near tie on a paying prediction', near(-2e-9, -(11.0 - 5e-10)), False, None, None),
+        ('a margin inside the allowance', near(-5e-10, -11.0), False, None, None),
+        ('a margin on the paying line', near(-1e-9, -11.0), False, None, None),
+        ('a local value that is not the plain margin',
+         Margin(knots=(), pieces=((-0.5, 1.0, 0.0),), owners=(), jumps=(), cash=with_capacity(100.0)), False, None,
+         local_at(0.0, value=5e-7)),
+        ('a candidate on the piece end', Margin(knots=(11.0,), pieces=((-10.5, 1.0, 0.0), (-12.0, 1.0, 0.0)),
+                                                owners=('right',), jumps=(False,), cash=with_capacity(100.0)),
+         False, None, None),
+        ('a listed point the walk passed pays', Margin(knots=(99.5,), pieces=((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+                                                        owners=('right',), jumps=(False,), cash=with_capacity(100.0),
+                                                        reported=(500.0,)), False, None, None),
+        ('the step budget', Margin(knots=steps, pieces=((-1.0, 0.0, 0.0),) * (len(steps) + 1),
+                                   owners=('right',) * len(steps), jumps=(False,) * len(steps),
+                                   cash=with_capacity(1000.0)), False, None, None),
+        ('the plain quote cannot price a candidate', line, False,
+         plain_raises(11.0, 'MarketplaceBands: a ratio needs a positive denominator.'), None),
+        ('the schedules cannot describe the start', line, False, None,
+         local_at(0.0, message='MarketplaceBands: a sloped piece of a moving ratio')),
+        ('a quote fault', line, False, plain_raises(11.0, 'A draw above capacity has no account split.'), None),
+        ('a piece that does not advance', Margin(knots=(10.0,), pieces=((-50.0, 1.0, 0.0), (-50.0, 1.0, 0.0)),
+                                                  owners=('right',), jumps=(False,), cash=with_capacity(100.0)),
+         False, None, local_at(10.0, distance=0.0)),
+        ('a forced distribution of -0.0', replace(line, cash=with_capacity(100.0, mandatory=-0.0)), False, None, None),
+        ('a capacity past 2^53 cents', replace(line, cash=with_capacity(1e14)), False, None, None),
+    ]
+
+
+@cache
+def constructed_walks() -> tuple[Walk, ...]:
+    """The constructed walks of the core (``_constructed_margins``), each walked by Python on its synthetic margin
+    with its stand-in quotes, and exported as a replay like the synthetic margins."""
+    import walk_synthetic as synthetic
+    walks = []
+    for name, margin, convert, plain_wrap, local_wrap in _constructed_margins():
+        with synthetic.patched(), ExitStack() as stack:
+            if plain_wrap is not None:
+                stack.enter_context(patch.object(funding_direct, 'quote_cash', plain_wrap(funding_direct.quote_cash)))
+            if local_wrap is not None:
+                stack.enter_context(patch.object(funding_direct, 'local_quote', local_wrap(funding_direct.local_quote)))
+            facts = synthetic.facts(margin)
+            ran, error, table = ran_walk(funding_direct.walk, facts, convert, margin.access)
+        walks.append(walk_of(f'constructed: {name}', ran, error, convert, table_header(facts, convert, margin.access),
+                             table))
+    return tuple(walks)
+
+
+def table_walks() -> tuple[Walk, ...]:
+    """The walks of a ``table`` run: every distinct walk of the synthetic margins, then the constructed ones."""
+    return (*synthetic_walks(), *constructed_walks())
+
+
+@cache
+def no_tax_walks() -> tuple[Walk, ...]:
+    """Every pass Python's walk runs on a population year with no state income tax (the years of the population
+    probes, design 4.7), with the year's facts vector and its Roth access, once by what it reads."""
+    import engine_quote_fixture
+    walks: dict[Any, Walk] = {}
+    years = population_years()
+    walk = funding_direct.walk
+    name = ['']
+
+    def recording(facts: Any, convert: bool, access: tuple[float, ...] = (), *, keep_trace: bool = False) -> Any:
+        if engine_quote_fixture.state_kind(facts) != engine_quote_fixture.STATE_NONE:
+            return walk(facts, convert, access, keep_trace=keep_trace)
+        ran, error, table = ran_walk(walk, facts, convert, access)
+        vector = engine_quote_fixture.flatten(facts)
+        found = walk_of(name[0], ran, error, convert, (_flag(convert), *access), (), vector)
+        walks.setdefault(_exact((found.header, tuple(vector))), found)
+        if error is not None:
+            raise error
+        return ran.selection if keep_trace else replace(ran.selection, trace=())
+
+    with patch.object(funding, 'walk', recording):
+        for population, year in years:
+            name[0] = f'{population} {year.household} {year.year}'
+            try:
+                solve_funding(year.tax, year.income, year.cash, exact=year.exact)
+            except NeedsReview:
+                pass
+    return tuple(walks.values())
+
+
+def core(walks: Sequence[Walk]) -> list[Walk]:
+    """The walks the walk core reaches: no declared jump and no best failed."""
+    return [found for found in walks if not found.out_of_core]
+
+
+def walk_constants() -> tuple[float, ...]:
+    """The constants a walk run checks by hex first: EngineWalk's three, then EngineLegal's seven."""
+    return (*WALK_CONSTANTS, *CONSTANTS)
+
+
+def walk_ledger(walks: Sequence[Walk]) -> dict[Key, float]:
+    """Python's walks as ledger values ``1 item case field``; case 0 holds the constants checked first."""
+    constant = WALK_FIELDS.index('Walk!constant') + 1
+    rows: dict[Key, float] = {(1, item, 0, constant): value for item, value in enumerate(walk_constants(), 1)}
+    for case, found in enumerate(walks, 1):
+        for (item, number), value in found.rows:
+            rows[(1, item, case, number)] = value
+    return rows
+
+
+def _line(tag: str, values: Sequence[float]) -> str:
+    """One line of ``walks.txt``: its tag, its count of numbers, then each in the exact transport."""
+    return f'{tag} {len(values)}' + ''.join(f' {encode(value)}' for value in values) + '\n'
+
+
+def walk_receipt(walks: Sequence[Walk]) -> dict[str, int]:
+    """The counts a walk run's receipt gives: walks by how they ended (a pass out of the core as ``not_built``), the
+    replay misses and the walk's own SignedZero refusals (both 0 when VBA equals Python)."""
+    ends = Counter((dict(found.rows)[(0, 1)], dict(found.rows)[(0, 2)]) for found in walks)
+    fault = WALK_END['fault']
+    return {'walks': len(walks), 'selected': sum(n for (end, _), n in ends.items() if end == WALK_END['selected']),
+            'review': sum(n for (end, _), n in ends.items() if end == WALK_END['review']),
+            'refused': sum(n for (end, _), n in ends.items() if end == WALK_END['refused']),
+            'fault': sum(n for (end, code), n in ends.items() if end == fault and code != WALK_NOT_BUILT),
+            'not_built': ends[(fault, WALK_NOT_BUILT)], 'lookup_misses': 0, 'walk_signed_zero': 0}
+
+
+def write_walks(out: Path, mode: str, walks: Sequence[Walk]) -> Manifest:
+    """Write the manifest, ``walks.txt``, ``expected.txt`` and ``receipt_expected.txt`` of a ``table`` or ``funding``
+    run. ``walks.txt``: a ``count n`` line, a ``constants`` line (the closeness of the Roth layers' sum), then for each
+    walk a ``walk`` line (table: M, broker low and high, traditional, traditional high, C, Roth, cash income, required
+    spending, PAYING, REPRICE, convert, then the Roth access layers; funding: convert, then the layers), and then its
+    ``quote`` line (the facts vector) or its ``plain``, ``local`` and ``status`` lines (the replay, in the order Python
+    asked; ``status``: side, draw and K-4's status of a quote that raised)."""
+    if mode not in ('table', 'funding'):
+        raise ValueError(f'Walks are written for the table and funding modes, not {mode!r}.')
+    folder = fixture_folder(out)
+    manifest = Manifest(mode, fields_digest(WALK_FIELDS), {'walks': len(walks)})
+    write_manifest(folder, manifest)
+    lines = [f'count {len(walks)}\n', _line('constants', (CLOSENESS,))]
+    for found in walks:
+        lines.append(_line('walk', found.header))
+        if mode == 'funding':
+            lines.append(_line('quote', found.vector))
+        else:
+            lines += [_line(('plain', 'local', 'status')[side], values) for side, values in found.table]
+    (folder / 'walks.txt').write_text(''.join(lines), encoding='ascii')
+    write_ledger(folder / 'expected.txt', walk_ledger(walks))
+    (folder / 'receipt_expected.txt').write_text(''.join(f'{name} {value}\n' for name, value in
+                                                         walk_receipt(walks).items()), encoding='ascii')
+    return manifest

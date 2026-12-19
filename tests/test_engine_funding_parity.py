@@ -1,10 +1,13 @@
-"""The VBA funding walk (unit K-5) against Python: the host probes, EngineMath, EngineLegal, and the red end states.
+"""The VBA funding walk (unit K-5) against Python: the host probes, EngineMath, EngineLegal, the walk core, and the red
+end states.
 
 Design ``r3/design-k5.md``. Unit K-5a1 builds the ``legal`` mode of ``ParityFunding`` with the direct host probes of
 section 4.7 and ``EngineMath`` (``Ulp``, the compensated ``Sum`` and the plain ``Accumulate``); unit K-5a2 adds
 ``EngineLegal`` (the exact cents, ``RefuseLarge``, the legal set, its lookups and the exhaustion points) and its probes
-of section 4.7, on constructed cases and on every case the Python walk meets on the populations; all are compared with
-Python by hex in headless LibreOffice. Every other end-state test of design section 5 is here already, as an expected
+of section 4.7, on constructed cases and on every case the Python walk meets on the populations; unit K-5b adds the walk
+core (``EngineWalk``'s pass) with its ``table`` mode (a replay of the synthetic margins and constructed walks) and its
+``funding`` mode (K-4's quote on every no-tax pass of the populations); all are compared with Python by hex in headless
+LibreOffice. Every other end-state test of design section 5 is here already, as an expected
 failure: each holds the assertions it must pass, and fails today only because its part is not built. The unit named
 in each test's name removes its marker; a red test that starts to pass fails the run (an unexpected success).
 
@@ -39,11 +42,14 @@ import engine_parity as parity
 from engine_fixture import Manifest, bits, read_ledger, write_ledger, write_manifest
 import vba_lint
 import vba_modules
-from parity_fields import FIELDS, PROBE_FIELDS, fields_digest, mode_fields
+from risk_engine import funding_direct
+from parity_fields import FIELDS, PROBE_FIELDS, WALK_FIELDS, fields_digest, mode_fields
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / 'tools' / 'vba' / 'harness' / 'ParityFunding.bas'
 LEGAL = ROOT / 'tools' / 'vba' / 'engine' / 'EngineLegal.bas'
+WALK = ROOT / 'tools' / 'vba' / 'engine' / 'EngineWalk.bas'
+QUOTE = ROOT / 'tools' / 'vba' / 'engine' / 'EngineQuote.bas'
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
 CONTROLS = ROOT / 'tests' / 'reference' / 'k5_controls.json'
 SEEDS = ROOT / 'tests' / 'reference' / 'walk_seeds.json'
@@ -109,12 +115,140 @@ SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 7296, 'unfund
           'review': 0, 'allowance': 361}
 # The synthetic margins test_risk_funding_direct checks, counted by running its three classes (ProbeSet, about 7 s).
 SYNTHETIC = 288
+# K-5b, the walk core. The table mode walks every distinct walk of the synthetic margins (120: 48 the core reaches, 59
+# with a declared jump and 13 reaching best failed, both unit K-5c's, each expected to end with its fault 20726 by name)
+# and the constructed walks (each built for one state or end of the pass); the funding mode walks every distinct no-tax
+# pass of the population years through K-4's quote. The receipts and the counts of compared values are pinned.
+TABLE_RECEIPT = {'walks': 139, 'selected': 56, 'review': 9, 'refused': 1, 'fault': 1, 'not_built': 72,
+                 'lookup_misses': 0, 'walk_signed_zero': 0}
+TABLE_COMPARED = 4486
+SYNTHETIC_WALKS = {'': 48, 'a declared jump': 59, 'best failed': 13}
+FUNDING_RECEIPT = {'walks': 1108, 'selected': 1070, 'review': 0, 'refused': 0, 'fault': 0, 'not_built': 38,
+                   'lookup_misses': 0, 'walk_signed_zero': 0}
+FUNDING_COMPARED = 35573
+FUNDING_WALKS = {'': 1070, 'a declared jump': 27, 'best failed': 11}
+# How each constructed walk ends in Python: (end, code) and, for a selection, (draw, lower); for a review its detail.
+CONSTRUCTED = {
+    'move down once': ('selected', 10.0, 9.0), 'a second move down': ('review', 'MissedKnot', 3),
+    'the request below pays by more': ('review', 'MissedKnot', 2),
+    'a candidate reprices off its piece': ('review', 'MissedKnot', 1),
+    'a window closed between dollars': ('selected', 25.0, 24.0), 'a window open at the piece end': ('selected', 30.0, 29.0),
+    'a near tie on a paying prediction': ('selected', 12.0, 11.0), 'a margin inside the allowance': ('selected', 11.0, 10.0),
+    'a margin on the paying line': ('selected', 11.0, 10.0),
+    'a local value that is not the plain margin': ('selected', 1.0, 0.0),
+    'a candidate on the piece end': ('selected', 12.0, 11.0),
+    'a listed point the walk passed pays': ('review', 'MissedKnot', 4), 'the step budget': ('review', 'StepBudget', 7),
+    'the plain quote cannot price a candidate': ('review', 'UnknownShape', 8),
+    'the schedules cannot describe the start': ('review', 'UnknownShape', 9), 'a quote fault': ('fault', 7, None),
+    'a piece that does not advance': ('review', 'NoProgress', 5), 'a forced distribution of -0.0': ('selected', 11.0, 10.0),
+    'a capacity past 2^53 cents': ('refused', 19, None),
+}
+# Limits: the table run took 2.5 to 2.6 s of LibreOffice on the Mac (26.8.3, three runs), the funding run 19.4 to
+# 19.7 s; each times 1.7 hosted, plus 50%, rounded up to 10 s. The funding mutants run on the table's limit (56 walks).
+TABLE_MEASURED = 2.6
+TABLE_LIMIT = 10.0
+FUNDING_MEASURED = 19.7
+FUNDING_LIMIT = 60.0
+# The seeded mutants of K-5b (design section 9's walk mutants of this part, and four beyond it), on the table walks:
+# module, text replaced (once), its replacement, and what each must move: constructed walks by name, 'synthetic' for
+# a synthetic walk the core reaches, 'out of core' for one it does not (each such walk must still end with 20726). An
+# empty set is an equivalent mutant, with the reason in EQUIVALENT.
+TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    'two moves down': ('EngineWalk', '    ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_SECOND_MOVE\nEnd Sub',
+                       '    Selected below, lower, True\nEnd Sub', frozenset({'a second move down'})),
+    'no move down': ('EngineWalk', '    mCounters(WALK_COUNTER_MOVES_DOWN) = mCounters(WALK_COUNTER_MOVES_DOWN) + 1\n',
+                     '    ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_BELOW_PAYS\n    Exit Sub\n',
+                     frozenset({'move down once', 'a second move down'})),
+    'rising income assumed': ('EngineWalk', '    Rising = (s + (2 * q) * (r - pos) > 0)', '    Rising = True',
+                              frozenset({'a window closed between dollars', 'out of core'})),
+    'the rising test dropped (W1)': ('EngineWalk', '                If Not Rising(r, pos, s, q) Then',
+                                     '                If True Then', frozenset({'synthetic'})),
+    'paying at a margin of 0 or more': ('EngineWalk', '    Pays = (margin >= mPaying)', '    Pays = (margin >= 0)',
+                                        frozenset({'a margin inside the allowance', 'a margin on the paying line'})),
+    'paying above PAYING only': ('EngineWalk', '    Pays = (margin >= mPaying)', '    Pays = (margin > mPaying)',
+                                 frozenset({'a margin on the paying line'})),
+    'the local value overwriting a plain price (setdefault)': (
+        'EngineWalk', '    If k = 0 Then Keep draw, mHereValue\n',
+        '    If k = 0 Then\n        Keep draw, mHereValue\n    Else\n        mPricedMargin(k) = mHereValue\n    End If\n',
+        frozenset({'a local value that is not the plain margin'})),
+    'the budget counted after its check': (
+        'EngineWalk', '    mCounters(WALK_COUNTER_LOCAL_QUOTES) = mCounters(WALK_COUNTER_LOCAL_QUOTES) + 1\n'
+                      '    If mCounters(WALK_COUNTER_LOCAL_QUOTES) > STEP_BUDGET Then\n'
+                      '        ToReview WALK_RULE_STEP_BUDGET, WALK_DETAIL_BUDGET\n        Exit Sub\n    End If\n',
+        '    If mCounters(WALK_COUNTER_LOCAL_QUOTES) > STEP_BUDGET Then\n'
+        '        ToReview WALK_RULE_STEP_BUDGET, WALK_DETAIL_BUDGET\n        Exit Sub\n    End If\n'
+        '    mCounters(WALK_COUNTER_LOCAL_QUOTES) = mCounters(WALK_COUNTER_LOCAL_QUOTES) + 1\n',
+        frozenset({'the step budget'})),
+    'the NoProgress guard removed': ('EngineWalk', '        If Not (pieceEnd > pos) Then\n', '        If False Then\n',
+                                     frozenset({'a piece that does not advance'})),
+    'Min for PyMin at end (capacity kept on a tie)': (
+        'EngineWalk', 'PyMin(pos + mHereDistance, mCapacity)', 'PyMin(mCapacity, pos + mHereDistance)', frozenset()),
+    'a chained comparison in the walk (PredictAt)': (
+        'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos + mNear < r < pieceEnd - mNear Then',
+        frozenset({'a candidate on the piece end'})),
+    'a non-short-circuit Or in ConfirmPaying (the request below priced before its test)': (
+        'EngineWalk', '    below = EngineLegal_Below(r, belowFound)\n    If Not belowFound Then\n'
+                      '        Selected r, mMandatory, True\n        Exit Sub\n    End If\n'
+                      '    margin = MarginAt(below, WALK_KIND_BELOW)\n',
+        '    below = EngineLegal_Below(r, belowFound)\n    margin = MarginAt(below, WALK_KIND_BELOW)\n'
+        '    If Not belowFound Then\n        Selected r, mMandatory, True\n        Exit Sub\n    End If\n', frozenset()),
+    'a declared jump walked as a kink (K-5c answered by the core)': (
+        'EngineWalk', '            If mHereJump Then NotBuilt "The judgement of a declared jump"\n', '',
+        frozenset({'out of core'})),
+    'best failed answered with M (K-5c answered by the core)': (
+        'EngineWalk', '    NotBuilt "Best failed"\n', '    Selected mMandatory, mMandatory, False\n',
+        frozenset({'out of core'})),
+    'a local quote traced only when it is priced': (
+        'EngineWalk', '    Traced draw, 1, WALK_KIND_LOCAL\n    status = WalkLocal(draw)\n    If status <> QS_PRICED Then\n'
+                      '        Unpriced status, WALK_DETAIL_LOCAL_CANNOT_DESCRIBE\n        Exit Sub\n    End If\n',
+        '    status = WalkLocal(draw)\n    If status <> QS_PRICED Then\n'
+        '        Unpriced status, WALK_DETAIL_LOCAL_CANNOT_DESCRIBE\n        Exit Sub\n    End If\n'
+        '    Traced draw, 1, WALK_KIND_LOCAL\n', frozenset({'the schedules cannot describe the start'})),
+    'a draw priced twice (no priced map)': (
+        'EngineWalk', '    k = PricedAt(draw)\n    If k > 0 Then\n        MarginAt = mPricedMargin(k)\n'
+                      '        Exit Function\n    End If\n', '',
+        frozenset({'synthetic', 'a near tie on a paying prediction', 'a listed point the walk passed pays',
+                   'a candidate on the piece end', 'a local value that is not the plain margin'})),
+}
+# The mutants of the quote seam's K-4 side, on a sentinel subset of the funding walks (every 20th): the allocation
+# readers (design section 0, item 2) and the Roth access layers of the walk's transport (item 5).
+FUNDING_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    'the allocation facts read out of place': ('EngineWalk', '        YearFact = EngineQuote_Allocation(which)',
+                                               '        YearFact = EngineQuote_Allocation(QA_ROTH + 1 - which)',
+                                               frozenset({'funding'})),
+    'the Roth access layers dropped': ('EngineWalk', 'YearFact(QA_ROTH), limits, layers, points)',
+                                       'YearFact(QA_ROTH), limits, 0, points)', frozenset({'funding'})),
+    'broker low read as broker high': ('EngineQuote', '        EngineQuote_Allocation = mBrokerLow\n',
+                                       '        EngineQuote_Allocation = mBrokerHigh\n', frozenset({'funding'})),
+}
+FUNDING_SENTINEL_EVERY = 20
+# Design section 9's walk mutants not seeded by K-5b, each with its reason.
+WALK_EXCLUDED = {
+    'a flat jump given cents': 'the judgement of a declared jump is unit K-5c\'s',
+    'every declared jump judged eagerly': 'unit K-5c',
+    'the capacity rule as end < C': 'unit K-5c',
+    'jump_at_capacity off, and on without the jump condition': 'unit K-5c',
+    'best failed ranked by prediction': 'unit K-5c',
+    'a tie to the larger request': 'best failed, unit K-5c',
+    "a SignedZero refusal removed from the walk count": 'the planted vertex margin is unit K-5c\'s (design 5, test 3)',
+    'one root only': 'seeded by K-5b1 on the root probes (WALK_MUTANTS)',
+    'the threshold fixed at 1e-6': 'seeded by K-5b1 on the threshold probes (WALK_MUTANTS)',
+}
+# Why each equivalent walk mutant cannot be told apart, and the test that holds it where one can.
+WALK_EQUIVALENT = {
+    'Min for PyMin at end (capacity kept on a tie)': 'the end of a piece is formed only after WalkPass has found capacity '
+                                                     'above M >= -0.0, so a tie is between two equal positive doubles, '
+                                                     'whose bits are the same whichever is kept',
+    'a non-short-circuit Or in ConfirmPaying (the request below priced before its test)': (
+        'ConfirmPaying is never asked without a legal request below (test_found_is_never_asked_without_a_request_below): '
+        'M is in the legal set and a request at M never pays, since zero failed'),
+}
 # The regression cases of design 5, test 2, by name: the kept seeds of walk_seeds.json, the seeds of the first and
 # second batch that each walk fix was found on, and the five controls.
 REGRESSION_SEEDS = export.REGRESSION_SEEDS
-# Each red test, the mode it runs first and the unit that removes its marker. The unit that builds the mode is named
-# in the harness's refusal ("is not built yet (unit K-5b)"); test 3's table mode comes with K-5b, its full margin set
-# with K-5c.
+# Each red test, the mode it runs first and the unit that removes its marker, which the harness names in its refusal
+# ("is not built yet (unit K-5d)"): the table and funding modes run walks from K-5b; a run that counts no walks (the
+# seeds, the margins, the recorded years, the controls) is refused naming its unit.
 RED = {
     'test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases': ('funding', 'K-5d'),
     'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': ('funding', 'K-5d'),
@@ -277,7 +411,16 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineWalk', '        WalkFault "no such constant."\n', '        EngineWalk_Constant = CDbl(STEP_BUDGET)\n',
         frozenset({'walk constant'})),
 }
-MODE_UNITS = {'funding': 'K-5b2', 'table': 'K-5b2', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f'}
+# The counts each red test's manifest carries, for the refusal check.
+RED_COUNTS: dict[str, dict[str, int]] = {
+    'test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases': {'seeds': 10000, 'first': 0},
+    'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': {'regression': 46},
+    'test_red_until_k5c_the_vba_walk_on_the_synthetic_margins': {'margins': SYNTHETIC},
+    'test_red_until_k5d_the_vba_walk_on_every_recorded_year': {'recorded': 2169, 'constructed': 303},
+    'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': {'households': 130},
+    'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': {'plant_identity': 6},
+    'test_red_until_k5d_the_hand_priced_controls_equal_python': {'controls': 1},
+}
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
 
@@ -340,6 +483,39 @@ def shortcut_before_product(source: str) -> bool:
     body = source.split('Public Function EngineLegal_RefuseLarge(', 1)[1].split('End Function', 1)[0]
     shortcut = body.find('    If capacity < mShortcut Then Exit Function\n')
     return 0 <= shortcut < body.find('EngineLegal_TwoProduct')
+
+
+def table_setters(sources: dict[str, str]) -> list[str]:
+    """The packaged modules that call the table seam's entries, and the lines of EngineWalk that set its flag other
+    than EngineWalk_UseTable's one (design 6.1, ruling Q4: only the harness sets the table)."""
+    found = [name for name, text in sources.items()
+             if name != 'EngineWalk' and re.search(r'\bEngineWalk_(UseTable|TableFact|TableEntry)\b', text)]
+    return found + [f'EngineWalk: {line.strip()}' for line in sources['EngineWalk'].splitlines()
+                    if re.match(r'\s*mTable\s*=', line) and line.strip() != 'mTable = useTable']
+
+
+def walk_end(found: export.Walk) -> tuple[object, ...]:
+    """How a walk ended in Python, as CONSTRUCTED holds it: a selection's draw and lower request, a review's rule and
+    site, a refusal's or a fault's code."""
+    field = {name.split('!', 1)[1]: number for number, name in enumerate(WALK_FIELDS, 1)}
+    rows = dict(found.rows)
+    end = {code: name for name, code in export.WALK_END.items()}[int(rows[(0, field['end'])])]
+    code = int(rows[(0, field['code'])])
+    if end == 'selected':
+        return end, rows[(0, field['draw'])], rows[(0, field['lower'])]
+    if end == 'review':
+        return end, {number: name for name, number in export.WALK_RULES.items()}[code], int(rows[(0, field['detail'])])
+    return end, code, None
+
+
+def walk_label(mode: str, found: export.Walk) -> str:
+    """The name a walk mutant's expectation uses for a walk: the mode for a funding walk, 'out of core' or
+    'synthetic' for a synthetic margin, else the constructed walk's name."""
+    if mode == 'funding':
+        return mode
+    if found.name.startswith('synthetic'):
+        return 'out of core' if found.out_of_core else 'synthetic'
+    return found.name.removeprefix('constructed: ')
 
 
 def tearDownModule() -> None:
@@ -494,6 +670,119 @@ class ProbeSet(TestCase):
         # The walk never reaches EngineLegal's faults: no probe the populations give ends in one.
         self.assertEqual([probe.check for probe in population if probe.status], [])
 
+    def test_the_harness_and_the_walk_hold_the_export_codes(self) -> None:
+        self.assertEqual(held_constants('WALK_FIELDS_DIGEST'), {'WALK_FIELDS_DIGEST': f'"{fields_digest(WALK_FIELDS)}"'})
+        self.assertEqual((mode_fields('table'), mode_fields('funding')), (WALK_FIELDS, WALK_FIELDS))
+        names = [field.split('!', 1)[1] for field in WALK_FIELDS]
+        places = {f'WF_{name.upper()}': number for number, name in enumerate(names, 1) if name not in export.WALK_COUNTERS}
+        places['WF_COUNTER'] = names.index(export.WALK_COUNTERS[0]) + 1
+        self.assertEqual({name: int(value) for name, value in held_constants(r'WF_\w+').items()}, places)
+        self.assertEqual({name[4:].lower(): int(value) for name, value in held_constants(r'END_\w+').items()},
+                         export.WALK_END)
+        self.assertEqual({name: int(value) for name, value in held_constants(r'WALK_(?!FIELDS_DIGEST)\w+').items()},
+                         {'WALK_NOT_BUILT': export.WALK_NOT_BUILT, 'WALK_COUNTER_TOTAL': len(export.WALK_COUNTERS),
+                          'WALK_CONSTANTS': len(export.WALK_CONSTANTS)})
+        self.assertEqual(int(held_constants('TABLE_FACTS')['TABLE_FACTS']), len(export.WALK_CONSTANTS) + 8)
+        walk = {name: int(value) for name, value in held_constants(r'WALK_\w+|TABLE_MISS|YEAR_FACTS', WALK).items()}
+
+        def part(prefix: str) -> dict[str, int]:
+            return {name[len(prefix):]: value for name, value in walk.items() if name.startswith(prefix)}
+
+        def upper(name: str) -> str:
+            return re.sub(r'(?<!^)(?=[A-Z])', '_', name).upper()
+
+        self.assertEqual(part('WALK_END_'), {name.upper(): code for name, code in export.WALK_END.items()})
+        self.assertEqual(part('WALK_RULE_'), {upper(name): code for name, code in export.WALK_RULES.items()})
+        self.assertEqual(sorted(part('WALK_DETAIL_').values()), sorted(code for _, code in export.WALK_DETAILS))
+        self.assertEqual(sorted(part('WALK_REFUSED_').values()), sorted(export.WALK_REFUSALS.values()))
+        kinds = part('WALK_KIND_')
+        self.assertEqual(kinds, {name.upper(): export.WALK_KINDS[name.lower()] for name in kinds})
+        counters = part('WALK_COUNTER_')
+        self.assertEqual(counters, {name: export.WALK_COUNTERS.index(name.lower()) + 1 for name in counters})
+        self.assertEqual((walk['WALK_COUNTERS'], walk['WALK_NOT_BUILT'], walk['TABLE_MISS'], walk['YEAR_FACTS']),
+                         (len(export.WALK_COUNTERS), export.WALK_NOT_BUILT, export.TABLE_MISS, 11))
+        # The allocation facts EngineQuote_Allocation numbers, in the order of the table header and of Exhaustion.
+        allocation = re.findall(r'^Public Const QA_(\w+) As Long = (\d+)$', QUOTE.read_text(encoding='ascii'),
+                                re.MULTILINE)
+        self.assertEqual(allocation, [(name.upper(), str(number)) for number, name in enumerate(
+            ('mandatory', 'broker_low', 'broker_high', 'traditional', 'traditional_high', 'capacity', 'roth'), 1)])
+
+    def test_no_packaged_module_sets_the_table_flag(self) -> None:
+        sources = vba_modules.sources(vba_modules.ENGINE)
+        self.assertEqual(table_setters(sources), [])
+        self.assertRegex(HARNESS.read_text(encoding='ascii'), r'\bEngineWalk_UseTable True\b')
+        # The mutants: a packaged module that sets the table, and the walk setting its own flag.
+        planted = sources['EngineQuote'].replace('    mLoaded = False\n', '    mLoaded = False\n    EngineWalk_UseTable True\n', 1)
+        self.assertEqual(table_setters({**sources, 'EngineQuote': planted}), ['EngineQuote'])
+        walk = sources['EngineWalk'].replace('    mConvert = convert\n', '    mConvert = convert\n    mTable = True\n', 1)
+        self.assertEqual(table_setters({**sources, 'EngineWalk': walk}), ['EngineWalk: mTable = True'])
+
+    def test_the_table_walks_reach_every_state_of_the_pass(self) -> None:
+        walks = export.table_walks()
+        synthetic = [found for found in walks if found.name.startswith('synthetic')]
+        self.assertEqual(Counter(found.out_of_core for found in synthetic), Counter(SYNTHETIC_WALKS))
+        self.assertEqual(export.walk_receipt(walks), TABLE_RECEIPT)
+        self.assertEqual(len(export.walk_ledger(walks)), TABLE_COMPARED)
+        constructed = {found.name.removeprefix('constructed: '): walk_end(found) for found in walks
+                       if found.name.startswith('constructed: ')}
+        self.assertEqual(constructed, CONSTRUCTED)
+        # Every review site but one is reached; the legal request after r not above r (6) is unreachable from a sorted
+        # legal set, named here. Each counter the core moves is moved; the kinds of K-5c (edge, best) are not reached.
+        sites = {end[2] for end in map(walk_end, walks) if end[0] == 'review'}
+        self.assertEqual(set(range(1, 10)) - sites, {6})
+        field = {name.split('!', 1)[1]: number for number, name in enumerate(WALK_FIELDS, 1)}
+        moved = Counter()
+        kinds = Counter()
+        for found in export.core(walks):
+            rows = dict(found.rows)
+            moved.update({name: rows.get((0, field[name]), 0.0) for name in export.WALK_COUNTERS})
+            kinds.update(int(value) for (item, number), value in found.rows if number == field['trace_kind'])
+        self.assertEqual({name for name in export.WALK_COUNTERS if moved[name]},
+                         {'local_quotes', 'plain_quotes', 'pieces', 'near_ties', 'moves_down', 'between_dollars'})
+        self.assertEqual(set(kinds), {1, 2, 3, 6, 7})
+        print(f'\ntable walks: {len(walks)} ({len(synthetic)} synthetic, {len(constructed)} constructed), '
+              f'{TABLE_COMPARED} values; counters moved {dict(moved)}; trace kinds {dict(sorted(kinds.items()))}')
+
+    def test_the_funding_walks_are_every_no_tax_pass_of_the_populations(self) -> None:
+        walks = export.no_tax_walks()
+        self.assertEqual(Counter(found.out_of_core for found in walks), Counter(FUNDING_WALKS))
+        self.assertEqual(export.walk_receipt(walks), FUNDING_RECEIPT)
+        self.assertEqual(len(export.walk_ledger(walks)), FUNDING_COMPARED)
+        # Roth access reaches the walk on its transport line (design section 0, item 5): four layers on all but two.
+        self.assertEqual(Counter(len(found.header) - 1 for found in walks), Counter({4: 1106, 1: 1, 0: 1}))
+        print(f'\nfunding walks: {len(walks)} no-tax passes ({Counter(found.name.split(" ")[0] for found in walks)}), '
+              f'{FUNDING_COMPARED} values')
+
+    def test_found_is_never_asked_without_a_request_below(self) -> None:
+        # Holds the equivalent mutant of ConfirmPaying's nested test (Python's found) on every walk the table and funding runs give.
+        asked: list[bool] = []
+        found = funding_direct._Pass.found
+
+        def recording(self: object, r: float) -> object:
+            asked.append(funding_direct.legal_below(r, self.legal) is None)
+            return found(self, r)
+
+        with patch.object(funding_direct._Pass, 'found', recording):
+            export.synthetic_walks.__wrapped__()
+            export.constructed_walks.__wrapped__()
+            export.no_tax_walks.__wrapped__()
+        self.assertGreater(len(asked), 1000)
+        self.assertEqual(sum(asked), 0)
+
+    def test_each_walk_mutant_is_named_with_the_walks_it_moves(self) -> None:
+        sources = vba_modules.sources(vba_modules.ENGINE)
+        labels = {walk_label('table', found) for found in export.table_walks()}
+        for table, allowed in ((TABLE_MUTANTS, labels), (FUNDING_MUTANTS, {'funding'})):
+            for name, (module, old, _, moved) in table.items():
+                with self.subTest(mutant=name):
+                    self.assertEqual(sources[module].count(old), 1)
+                    self.assertLessEqual(moved, allowed)
+                    self.assertEqual(not moved, name in WALK_EQUIVALENT)
+        self.assertEqual(set(WALK_EQUIVALENT) - set(TABLE_MUTANTS) - set(FUNDING_MUTANTS), set())
+        # Section 9's walk mutants: those of K-5b seeded here, the rest named with their owner; four seeded beyond it.
+        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (16, 3, 9))
+        self.assertEqual(set(TABLE_MUTANTS) & set(WALK_EXCLUDED), set())
+
     def test_the_plain_distance_probes_are_where_the_plain_test_is_wrong(self) -> None:
         wrong = [probe for probe in export.cent_constructed() if probe.check == 'CentOf plain test wrong']
         self.assertEqual(len(wrong), 6)
@@ -525,7 +814,8 @@ class ProbeSet(TestCase):
     def test_each_time_limit_is_its_measurement_times_the_hosted_factor_plus_half(self) -> None:
         # Each limit is the measured LibreOffice time on the Mac, times 1.7 hosted, plus 50%, rounded up to 10 s.
         for measured, limit in ((PROBE_MEASURED, PROBE_LIMIT), (CENT_MEASURED, CENT_LIMIT),
-                                (SET_MEASURED, SET_LIMIT), (WALK_MEASURED, WALK_LIMIT)):
+                                (SET_MEASURED, SET_LIMIT), (WALK_MEASURED, WALK_LIMIT), (TABLE_MEASURED, TABLE_LIMIT),
+                                (FUNDING_MEASURED, FUNDING_LIMIT)):
             self.assertEqual(limit, math.ceil(Fraction(str(measured)) * Fraction('2.55') / 10) * 10, measured)
 
     def test_each_equivalent_mutant_of_k5a2_names_the_test_that_holds_it(self) -> None:
@@ -618,7 +908,8 @@ class FundingInLibreOffice(RedCase):
         if outcome.status in ('timeout', 'missing'):
             self.did_not_finish = outcome
             raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
-        if outcome.status == 'failed' and f'is not built yet (unit {MODE_UNITS.get(mode)})' in outcome.detail:
+        unit = RED.get(self._testMethodName, ('', None))[1]
+        if outcome.status == 'failed' and unit and f'is not built yet (unit {unit})' in outcome.detail:
             raise NotBuiltYet(outcome.detail)
         if (outcome.status, outcome.detail) != ('done', '') and not re.match(failing, outcome.detail):
             self.not_red = f'{mode} ended {outcome.status}: {outcome.detail}'
@@ -640,15 +931,19 @@ class FundingInLibreOffice(RedCase):
               f'({report.subnormal} subnormal, named: {", ".join(report.first_subnormal)}); by check: '
               + ', '.join(f'{name} {count}' for name, count in sorted(Counter(names.values()).items())))
 
-    def test_each_red_mode_fails_only_because_it_is_not_built(self) -> None:
-        for mode in ('funding', 'table', 'base', 'audit', 'paths'):
-            with self.subTest(mode=mode):
-                outcome = self.run_mode(mode)
+    def test_each_red_run_fails_only_because_it_is_not_built(self) -> None:
+        # Each red test's run is refused naming the unit that removes its marker; audit and paths name K-5f.
+        runs = [(mode, unit, RED_COUNTS[test]) for test, (mode, unit) in sorted(RED.items())]
+        runs += [('audit', 'K-5f', {}), ('paths', 'K-5f', {})]
+        for mode, unit, counts in runs:
+            with self.subTest(mode=mode, counts=counts):
+                outcome = self.run_mode(mode, counts)
                 if outcome.status in ('timeout', 'missing'):
                     self.settled(outcome)
+                what = f'{mode} without walks' if mode in ('table', 'funding') else mode
                 self.assertEqual((outcome.status, outcome.detail), (
-                    'failed', f'Error 20708: Parity mode {mode} is not built yet (unit {MODE_UNITS[mode]}). (probe 0)'))
-        self.assertEqual({mode for mode, _ in RED.values()} - set(MODE_UNITS), set())
+                    'failed', f'Error 20708: Parity mode {what} is not built yet (unit {unit}). (probe 0)'))
+        self.assertEqual(set(RED_COUNTS), set(RED))
 
     def test_each_seeded_mutant_ends_as_the_table_says(self) -> None:
         self.mutants(export.k5a1_probes(), MUTANTS)
@@ -737,6 +1032,62 @@ class FundingInLibreOffice(RedCase):
 
     def test_each_walk_probe_mutant_ends_as_the_table_says(self) -> None:
         self.mutants(export.walk_constructed(), WALK_MUTANTS)
+
+    def test_the_table_walks_equal_python(self) -> None:
+        # K-5b: the walk core on the replay of every synthetic margin and constructed walk (W1, W2, W4, W5).
+        self.walks_equal('table', export.table_walks(), TABLE_RECEIPT, TABLE_COMPARED, TABLE_LIMIT)
+
+    def test_the_funding_walks_equal_python(self) -> None:
+        # K-5b: the walk core through K-4's quote on every no-tax pass of the populations (W1, W2, W5).
+        self.walks_equal('funding', export.no_tax_walks(), FUNDING_RECEIPT, FUNDING_COMPARED, FUNDING_LIMIT)
+
+    def test_each_table_walk_mutant_ends_as_the_table_says(self) -> None:
+        self.walk_mutants('table', export.table_walks(), TABLE_MUTANTS, TABLE_LIMIT)
+
+    def test_each_funding_walk_mutant_ends_as_the_table_says(self) -> None:
+        self.walk_mutants('funding', export.no_tax_walks()[::FUNDING_SENTINEL_EVERY], FUNDING_MUTANTS, TABLE_LIMIT)
+
+    def walks_equal(self, mode: str, walks: tuple[export.Walk, ...], receipt: dict[str, int], compared: int,
+                    limit: float) -> None:
+        """Run walks in Calc; every value equals Python's by hex and the receipt is Python's."""
+        export.write_walks(self.folder, mode, walks)
+        outcome = self.built(mode, {'walks': len(walks)}, limit=limit)
+        self.assertEqual((self.folder / 'answered.txt').read_text(encoding='ascii').strip(), str(len(walks)))
+        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', WALK_FIELDS)
+        names = {0: 'constants', **{number: found.name for number, found in enumerate(walks, 1)}}
+        self.assertTrue(report.exact, report.summary() + ''.join(
+            f'\n  {names[d.year]} (walk {d.year}, item {d.policy}): {d.expected} != {d.actual}' for d in report.first))
+        self.assertEqual((report.compared, report.differing, report.subnormal), (compared, 0, 0))
+        got = counts_in(self.folder / 'receipt.txt')
+        self.assertEqual(got, counts_in(self.folder / 'receipt_expected.txt'))
+        self.assertEqual(got, receipt)
+        print(f'\n{mode} walks: {len(walks)} walks in {outcome.seconds:.1f} s of LibreOffice, {report.compared} values '
+              f'equal by hex; receipt {got}')
+
+    def walk_mutants(self, mode: str, walks: tuple[export.Walk, ...],
+                     table: dict[str, tuple[str, str, str, frozenset[str]]], limit: float) -> None:
+        """Run each walk mutant on the walks; each moves exactly the walks the table names (a run that fails names
+        itself)."""
+        labels = {0: 'constants', **{number: walk_label(mode, found) for number, found in enumerate(walks, 1)}}
+        export.write_walks(self.folder, mode, walks)
+        self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
+        for name, (module, old, new, expected) in table.items():
+            with self.subTest(mutant=name):
+                sources = parity.loader_sources()
+                self.assertEqual(sources[module].count(old), 1, old)
+                parity.install_profile(self.profile, {**sources, module: sources[module].replace(old, new)})
+                (self.folder / 'actual.txt').unlink(missing_ok=True)
+                outcome = self.built(mode, {'walks': len(walks)}, limit=limit, failing='')
+                if outcome.status != 'done':
+                    caught = {f'the run: {outcome.detail}'}
+                else:
+                    rows, _ = read_ledger(self.folder / 'expected.txt', WALK_FIELDS)
+                    got, _ = read_ledger(self.folder / 'actual.txt', WALK_FIELDS)
+                    caught = {labels[key[2]] for key in set(rows) | set(got) if key not in got or key not in rows
+                              or bits(rows[key]) != bits(got[key])}
+                self.assertEqual(caught, set(expected))
+                print(f'\nmutant {name!r}: ' + (f'caught by {", ".join(sorted(caught))}' if caught else
+                                                 f'equivalent: {WALK_EQUIVALENT[name]}') + f' in {outcome.seconds:.1f} s')
 
     def probes_equal(self, part: str, probes: list[export.Probe], pins: tuple[int, int, dict[int, int]],
                      limit: float, *, subnormal: int = 0) -> None:
@@ -846,10 +1197,11 @@ class RedTests(TestCase):
         for status, detail, tally in (('failed', 'Error 20708: Parity mode {mode} is not built yet (unit {unit}).', red),
                                       ('done', '', red), ('failed', 'Error 20708: Parity mode {mode} is not built yet.',
                                                           failed), ('failed', 'Error 13: Type mismatch (probe 4)', failed)):
-            def answer(folder: Path, mode: str, status: str = status, detail: str = detail) -> parity.Outcome:
-                return parity.Outcome(status, 1.0, detail.format(mode=mode, unit=MODE_UNITS[mode]))
+            for test, (_, unit) in RED.items():
+                def answer(folder: Path, mode: str, status: str = status, detail: str = detail,
+                           unit: str = unit) -> parity.Outcome:
+                    return parity.Outcome(status, 1.0, detail.format(mode=mode, unit=unit))
 
-            for test in RED:
                 with self.subTest(detail=detail, test=test):
                     self.assertEqual(self.tally(self.result_of(test, answer, required=True)), tally)
         for error, tally in ((None, red), (NameError('identites'), failed)):

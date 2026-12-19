@@ -99,6 +99,18 @@ POLICY_MODES: tuple[str, ...] = ('policy',)
 # and, when the status is 0, its values, one per output index. ParityFunding holds this list's digest itself.
 PROBE_FIELDS: tuple[str, ...] = ('Probe!status', 'Probe!value')
 PROBE_MODES: tuple[str, ...] = ('legal',)
+# The walks of the ``table`` and ``funding`` modes (unit K-5b): how each pass ended, what it selected or the review it
+# met, its listed points, its trace and its 15 counters (in the order of ``funding_direct.Counters``), the constants
+# the run checks by hex, and the run's receipt counts. ParityFunding holds this list's digest itself.
+WALK_COUNTERS: tuple[str, ...] = (
+    'local_quotes', 'plain_quotes', 'pieces', 'near_ties', 'moves_down', 'between_dollars', 'edges', 'edges_on_a_cent',
+    'declared_jumps', 'flat_jumps', 'constant_tax', 'paid_inside_the_allowance', 'staircase_runs', 'bisection_steps',
+    'cent_searches')
+WALK_FIELDS: tuple[str, ...] = (
+    'Walk!end', 'Walk!code', 'Walk!piece', 'Walk!detail', 'Walk!convert', 'Walk!draw', 'Walk!lower', 'Walk!funded',
+    'Walk!points', 'Walk!point', 'Walk!trace', 'Walk!trace_draw', 'Walk!trace_side', 'Walk!trace_kind',
+    'Walk!constant', *(f'Walk!{name}' for name in WALK_COUNTERS))
+WALK_MODES: tuple[str, ...] = ('funding', 'table')
 
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
@@ -116,6 +128,8 @@ def mode_fields(mode: str) -> tuple[str, ...]:
         return POLICY_FIELDS
     if mode in PROBE_MODES:
         return PROBE_FIELDS
+    if mode in WALK_MODES:
+        return WALK_FIELDS
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
 
 
