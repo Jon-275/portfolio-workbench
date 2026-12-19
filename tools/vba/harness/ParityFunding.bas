@@ -14,8 +14,7 @@ Option Explicit
 '           code, the number of operands, then each operand in the exact transport. actual.txt gets
 '           ledger lines "0 output probe field value": field 1 the status (0, or the error number the
 '           probe's fault raised), field 2 each value under output 1 and up, only when the status is 0.
-'           The operations: the host's own arithmetic, EngineMath (K-5a1) and EngineLegal (K-5a2). An
-'           operation not built yet ends the run as failed, naming the unit that builds it.
+'           The operations: the host's own arithmetic, EngineMath (K-5a1) and EngineLegal (K-5a2).
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
 '   funding, table   built by unit K-5b; base, audit, paths   built by unit K-5f. Each ends the run as
 '           failed with "Parity mode <name> is not built yet".
@@ -47,6 +46,12 @@ Private Const OP_SUMSIGN As Long = 33
 Private Const OP_LEGAL As Long = 40
 Private Const OP_EXHAUSTION As Long = 41
 Private Const OP_CONSTANTS As Long = 42
+' The queries of op legal, as tests/engine_funding_export.QUERIES holds them.
+Private Const QUERY_NEXT As Long = 1
+Private Const QUERY_BELOW As Long = 2
+Private Const QUERY_NEXT_ABOVE As Long = 3
+Private Const QUERY_AT_OR_BELOW As Long = 4
+Private Const QUERY_FIRST_ABOVE As Long = 5
 ' The constants EngineLegal_Constant numbers, 1 to this.
 Private Const LEGAL_CONSTANTS As Long = 7
 
@@ -112,6 +117,67 @@ Private Sub Emit(ByVal amount As Double)
     mOutputs(mFilled) = amount
 End Sub
 
+' Op legal: reset a legal set to operands 1 (M) and 2 (C), add the points that follow operand 3 (their count) in
+' order, write the listed points (count, then each), then answer each (kind, draw) pair that follows: found, value.
+' Rule: the legal set is built and asked as the walk builds and asks it, by the engine's own procedures.
+' Source: record:exact-cents-in-vba
+Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
+    Dim adds As Long
+    Dim k As Long
+    Dim kind As Long
+    Dim found As Boolean
+    Dim value As Double
+    EngineLegal_Reset operands(1), operands(2)
+    adds = CLng(operands(3))
+    For k = 4 To 3 + adds
+        EngineLegal_Add operands(k)
+    Next k
+    Emit CDbl(EngineLegal_PointCount())
+    For k = 1 To EngineLegal_PointCount()
+        Emit EngineLegal_Point(k)
+    Next k
+    For k = 4 + adds To count - 1 Step 2
+        kind = CLng(operands(k))
+        found = True
+        If kind = QUERY_NEXT Then
+            value = EngineLegal_Next(operands(k + 1), found)
+        ElseIf kind = QUERY_BELOW Then
+            value = EngineLegal_Below(operands(k + 1), found)
+        ElseIf kind = QUERY_NEXT_ABOVE Then
+            value = EngineLegal_NextAbove(operands(k + 1), found)
+        ElseIf kind = QUERY_AT_OR_BELOW Then
+            value = EngineLegal_AtOrBelow(operands(k + 1), found)
+        ElseIf kind = QUERY_FIRST_ABOVE Then
+            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
+        Else
+            Refuse "Not a legal-set query: " & CStr(kind)
+        End If
+        Emit ProbeFlag(found)
+        Emit value
+    Next k
+End Sub
+
+' Op exhaustion: operands M, broker_low, broker_high, traditional, traditional_high, C, roth, then the Roth access
+' layers; writes the count of exhaustion points, then each.
+' Rule: the exhaustion points take the allocation facts as arguments, with no quote (design section 8, K-5a2).
+' Source: record:exact-cents-in-vba
+Private Sub AnswerExhaustion(ByRef operands() As Double, ByVal count As Long)
+    Dim limits() As Double
+    Dim points() As Double
+    Dim total As Long
+    Dim k As Long
+    ReDim limits(1 To count)
+    For k = 8 To count
+        limits(k - 7) = operands(k)
+    Next k
+    total = EngineLegal_Exhaustion(operands(1), operands(2), operands(3), operands(4), operands(5), operands(6), _
+                                   operands(7), limits, count - 7, points)
+    Emit CDbl(total)
+    For k = 1 To total
+        Emit points(k)
+    Next k
+End Sub
+
 ' Answer one probe into mOutputs; returns its status: 0, or the error number an engine procedure raised, which is
 ' compared with Python's like any value. A refusal of the harness itself ends the run.
 ' Rule: every operation is the host's own or one engine procedure, with no arithmetic of the harness around it.
@@ -165,8 +231,10 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
         Emit ProbeFlag(EngineLegal_RefuseLarge(operands(1)))
     ElseIf op = OP_SUMSIGN Then
         Emit CDbl(EngineLegal_SumSign(operands(1), operands(2), operands(3), operands(4)))
-    ElseIf op = OP_LEGAL Or op = OP_EXHAUSTION Then
-        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Legal probe op " & CStr(op) & " is not built yet (unit K-5a2)."
+    ElseIf op = OP_LEGAL Then
+        AnswerLegal operands, count
+    ElseIf op = OP_EXHAUSTION Then
+        AnswerExhaustion operands, count
     ElseIf op = OP_CONSTANTS Then
         EngineLegal_SetConstants operands(1)
         For k = 1 To LEGAL_CONSTANTS

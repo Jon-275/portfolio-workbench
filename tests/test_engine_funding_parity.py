@@ -88,7 +88,6 @@ REGRESSION_SEEDS = export.REGRESSION_SEEDS
 # in the harness's refusal ("is not built yet (unit K-5b)"); test 3's table mode comes with K-5b, its full margin set
 # with K-5c.
 RED = {
-    'test_red_until_k5a2_the_legal_set_probes_equal_python': ('legal', 'K-5a2'),
     'test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases': ('funding', 'K-5d'),
     'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': ('funding', 'K-5d'),
     'test_red_until_k5c_the_vba_walk_on_the_synthetic_margins': ('table', 'K-5c'),
@@ -212,7 +211,7 @@ CENT_EXCLUDED = {
     'Min in place of PyMin at end': 'the piece end is the walk\'s (Walk_Run): unit K-5b',
     'an edge as M + cents': 'the edges are the walk\'s (Walk_Edges, from EdgePair): unit K-5c',
 }
-MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f', 'legal': 'K-5a2'}
+MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f'}
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
 
@@ -518,13 +517,6 @@ class FundingInLibreOffice(RedCase):
                     self.settled(outcome)
                 self.assertEqual((outcome.status, outcome.detail), (
                     'failed', f'Error 20708: Parity mode {mode} is not built yet (unit {MODE_UNITS[mode]}). (probe 0)'))
-        # The legal set's operations come with K-5a2's second part; the harness names them.
-        export.write_probes(self.folder, [export.constants_probe(), export.Probe('not built', 'legal', (0.0, 10.0, 0.0), ())])
-        outcome = self.run_mode('legal')
-        if outcome.status in ('timeout', 'missing'):
-            self.settled(outcome)
-        self.assertEqual((outcome.status, outcome.detail), (
-            'failed', 'Error 20708: Legal probe op 40 is not built yet (unit K-5a2). (probe 2)'))
         self.assertEqual({mode for mode, _ in RED.values()} - set(MODE_UNITS), set())
 
     def test_each_seeded_mutant_ends_as_the_table_says(self) -> None:
@@ -603,8 +595,7 @@ class FundingInLibreOffice(RedCase):
         # Design section 5, test 5 (W3) in Calc, the exact cents: every constructed probe and the populations'.
         self.probes_equal('exact cents', export.cent_probes(), (CENT_PROBES, CENT_COMPARED, CENT_FAULTS), CENT_LIMIT)
 
-    @red
-    def test_red_until_k5a2_the_legal_set_probes_equal_python(self) -> None:
+    def test_the_legal_set_probes_equal_python(self) -> None:
         # Design section 5, test 5 in Calc, the legal set and the exhaustion points: constructed and the populations'.
         self.probes_equal('legal set', export.set_probes(), (SET_PROBES, SET_COMPARED, SET_FAULTS), SET_LIMIT)
 
@@ -696,7 +687,7 @@ class RedTests(TestCase):
     def test_every_end_state_test_of_the_design_is_here_and_red(self) -> None:
         held = sorted(name for name in dir(FundingInLibreOffice) if name.startswith('test_red_until'))
         self.assertEqual(held, sorted(RED))
-        self.assertEqual(len(RED) + 1, 9)  # the eight host tests and Python's identities (PythonSideRed)
+        self.assertEqual(len(RED) + 1, 8)  # the seven host tests and Python's identities (PythonSideRed)
 
     def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
         for status in ('timeout', 'missing'):
