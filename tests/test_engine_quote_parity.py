@@ -509,9 +509,11 @@ END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}
-# The chained leg on every recorded year of the end state, asked as the end state asks it.
+# The chained leg on every recorded year of the end state, asked as the end state asks it. 2,195 places more from
+# K-5b1, one PAYING fact a case (479,299 before); Chained.test_the_chained_vector_is_flatten_on_every_recorded_year
+# holds the places without Calc.
 END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992,
-                     'places': 479299}
+                     'places': 481494}
 
 
 class EndState(unittest.TestCase):

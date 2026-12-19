@@ -244,11 +244,11 @@ CENT_EXCLUDED = {
 WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'the SignedZero refusal not reported to the walk': (
         'EngineSchedule', '    signedZero = (mStatus = QS_SIGNED_ZERO)\n', '    signedZero = False\n',
-        frozenset({'root: signed zero slope'})),
+        frozenset({'root: signed zero slope', 'root: status kept'})),
     'one root of the piece (the second dropped)': (
         'EngineSchedule', '    If second > after Then\n        If Not found Or second < FirstRootAfter',
         '    If False Then\n        If Not found Or second < FirstRootAfter',
-        frozenset({'root: two roots', 'root: cancellation', 'root: large scale'})),
+        frozenset({'root: two roots', 'root: cancellation', 'root: large scale', 'root: status kept'})),
     'the threshold branch at 2^30 taken with <=': (
         'EngineWalk', '    If size < THRESHOLD_BRANCH Then', '    If size <= THRESHOLD_BRANCH Then',
         frozenset({'reprice threshold', 'reprice threshold: negative scale'})),

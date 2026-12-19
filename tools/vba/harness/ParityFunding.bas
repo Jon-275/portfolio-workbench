@@ -17,7 +17,7 @@ Option Explicit
 '           The operations: the host's own arithmetic, EngineMath (K-5a1), EngineLegal (K-5a2), and the
 '           walk's scale, threshold and constants with K-4's root and status classes for the walk (K-5b1).
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
-'   funding, table   built by unit K-5b; base, audit, paths   built by unit K-5f. Each ends the run as
+'   funding, table   built by unit K-5b2; base, audit, paths   built by unit K-5f. Each ends the run as
 '           failed with "Parity mode <name> is not built yet".
 
 Private Const PARITY_FUNDING_REFUSED As Long = 20707
@@ -52,6 +52,7 @@ Private Const OP_YEARSCALE As Long = 51
 Private Const OP_THRESHOLD As Long = 52
 Private Const OP_STATUSCLASS As Long = 53
 Private Const OP_WALKCONSTANTS As Long = 54
+Private Const OP_WALKCONSTANT As Long = 55
 ' The queries of op legal, as tests/engine_funding_export.QUERIES holds them.
 Private Const QUERY_NEXT As Long = 1
 Private Const QUERY_BELOW As Long = 2
@@ -250,10 +251,14 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
             Emit EngineLegal_Constant(k)
         Next k
     ElseIf op = OP_FIRSTROOT Then
+        ' Operand 5 is the quote's status before the call; the status after it is the fourth value.
+        EngineSchedule_Reset 1
+        EngineSchedule_Refuse CLng(operands(5))
         p = EngineSchedule_FirstRootAfter(operands(1), operands(2), operands(3), operands(4), found, signedZero)
         Emit ProbeFlag(found)
         Emit p
         Emit ProbeFlag(signedZero)
+        Emit CDbl(EngineSchedule_Status())
     ElseIf op = OP_YEARSCALE Then
         Emit EngineWalk_YearScale(operands(1), operands(2), operands(3))
     ElseIf op = OP_THRESHOLD Then
@@ -264,6 +269,8 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
         For k = 1 To WALK_CONSTANTS
             Emit EngineWalk_Constant(k)
         Next k
+    ElseIf op = OP_WALKCONSTANT Then
+        Emit EngineWalk_Constant(CLng(operands(1)))
     Else
         Refuse "Not a probe operation: " & CStr(op)
     End If
@@ -348,7 +355,7 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Parity_WriteText folderName & "/started.txt", "started"
     modeName = ReadManifest(folderName, probes)
     If modeName = "funding" Or modeName = "table" Then
-        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5b)."
+        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5b2)."
     ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf modeName <> "legal" Then

@@ -321,7 +321,9 @@ Public Function EngineSchedule_FirstRootAfter(ByVal v As Double, ByVal s As Doub
 End Function
 
 ' The exception class Python raises for a quote status: QC_PRICED, QC_VALUE_ERROR (1 to 9), QC_NEEDS_REVIEW
-' (10 to 16) or QC_VBA_ONLY (17 NotPorted, 18 SignedZero).
+' (10 to 16) or QC_VBA_ONLY (17 NotPorted, 18 SignedZero). Status 15 (owned brokerage) is mixed: Python raises it
+' as a NeedsReview (quote_local) and as a ValueError (quote, a draw that is not an exact decimal); it is classed
+' NeedsReview, and the walk never meets it (owned brokerage is refused NotPorted before the walk).
 ' Rule: a quote the schedules cannot describe is review; a bad input is a fault; VBA's own refusals are named.
 ' Source: record:the-walk-in-vba
 Public Function EngineSchedule_StatusClass(ByVal status As Long) As Long

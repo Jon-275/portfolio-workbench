@@ -11,6 +11,13 @@ Private Const STEP_BUDGET As Long = 600
 Private Const REPRICE_ULPS As Double = 8
 ' The scale from which 8 ulp of it passes 1e-6: 2^30 (design 4.8), a whole literal.
 Private Const THRESHOLD_BRANCH As Double = 1073741824
+' The module's own fault (WalkDomain): a request outside what EngineWalk numbers.
+Private Const WALK_FAULT As Long = 20728
+
+' Stop with the module's fault, never an answer.
+Private Sub WalkFault(ByVal reason As String)
+    Err.Raise WALK_FAULT, "EngineWalk", "WalkDomain: " & reason
+End Sub
 
 ' The year's scale: the largest of capacity, cash income and required spending (the first kept on a tie).
 ' Rule: the reprice threshold scales with the year (design 4.8, port rule 13).
@@ -21,20 +28,23 @@ Public Function EngineWalk_YearScale(ByVal capacity As Double, ByVal cashIncome 
     EngineWalk_YearScale = PyMax(PyMax(capacity, Abs(cashIncome)), Abs(requiredSpending))
 End Function
 
-' The missed-knot threshold of a year: REPRICE below a scale of 2^30, else the larger of REPRICE and 8 ulp of it.
+' The missed-knot threshold of a year: REPRICE below a scale of size 2^30, else the larger of REPRICE and 8 ulp of
+' the scale's size (Python's ulp of a negative number is the ulp of its size), for every finite scale.
 ' Rule: below 2^30, 8 ulp of the scale is at most 2^-20 < 1e-6, so REPRICE governs (design 4.8).
 ' Source: record:search-tolerances
 ' Python: funding_direct.reprice_threshold.
 Public Function EngineWalk_RepriceThreshold(ByVal scale As Double, ByVal reprice As Double) As Double
-    If scale < THRESHOLD_BRANCH Then
+    Dim size As Double
+    size = Abs(scale)
+    If size < THRESHOLD_BRANCH Then
         EngineWalk_RepriceThreshold = reprice
     Else
-        EngineWalk_RepriceThreshold = PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(scale))
+        EngineWalk_RepriceThreshold = PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(size))
     End If
 End Function
 
 ' One constant of the walk, for the start-of-run check by hex: 1 the threshold branch 2^30, 2 REPRICE_ULPS, 3 the
-' step budget.
+' step budget; any other number is the module's fault.
 ' Rule: every constant of the walk is checked against Python's by hex before it is used.
 ' Source: record:the-walk-in-vba
 Public Function EngineWalk_Constant(ByVal which As Long) As Double
@@ -42,7 +52,9 @@ Public Function EngineWalk_Constant(ByVal which As Long) As Double
         EngineWalk_Constant = THRESHOLD_BRANCH
     ElseIf which = 2 Then
         EngineWalk_Constant = REPRICE_ULPS
-    Else
+    ElseIf which = 3 Then
         EngineWalk_Constant = CDbl(STEP_BUDGET)
+    Else
+        WalkFault "no such constant."
     End If
 End Function
