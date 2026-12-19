@@ -9,12 +9,15 @@ the design (section 5) not seeded here, with the reason.
 
     PYTHONPATH=tools:tests python tests/engine_quote_mutants.py OUT [LABEL ...]
 
-runs the mutants (all, or those labelled) on the standing fixtures written into OUT and prints
-each outcome; ``test_engine_quote_parity`` runs the same with ENGINE_QUOTE_MUTANTS=1.
+runs the mutants (all, or those labelled) on the standing fixtures written into OUT, prints
+each outcome and writes OUT/receipt.json (the ``tools`` tree and each outcome), which the
+end-state test reads (ENGINE_QUOTE_MUTANT_RECEIPTS); ``test_engine_quote_parity`` runs the
+same with ENGINE_QUOTE_MUTANTS=1.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -25,6 +28,8 @@ import engine_parity as parity
 import engine_quote_fixture as quote_fixture
 
 ALL_MUTANTS = 'ENGINE_QUOTE_MUTANTS'
+# The receipts of mutant runs the end-state test reads (paths joined by the path separator).
+RECEIPTS = 'ENGINE_QUOTE_MUTANT_RECEIPTS'
 
 
 @dataclass(frozen=True)
@@ -130,13 +135,19 @@ SEEDED: tuple[Mutant, ...] = (
            '        low = (c < 0)'),
     Mutant('shortest decimal one digit late', 'EngineDecimal', '        If low Or high Then Exit Do',
            '        If (low Or high) And n > 1 Then Exit Do'),
+    Mutant('Oregon AGI keeps the benefits', 'EngineState',
+           '    agi = LSub(mSlotAgi, mSlotTaxableSs)\n    NoteLine "state_agi", agi\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR',
+           '    agi = mSlotAgi\n    NoteLine "state_agi", agi\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR'),
+    Mutant('Missouri spouse aged from 63', 'EngineState',
+           'If EngineQuote_Fact(QF_STATE_SPOUSE_AGE) >= 62 Then aged = aged + 1',
+           'If EngineQuote_Fact(QF_STATE_SPOUSE_AGE) > 62 Then aged = aged + 1'),
     Mutant('a local quote writes a fact', 'EngineQuote', '    mLocChanges = 0\n    If mF(QF_MISSOURI_AT_PAR)',
            '    mLocChanges = 0\n    mF(QF_JUMP) = mF(QF_JUMP) * 2\n    If mF(QF_MISSOURI_AT_PAR)'),
 )
 BY_LABEL: Mapping[str, Mutant] = {mutant.label: mutant for mutant in SEEDED}
 # The outcome each seeded mutant has on the standing fixtures (``run_all``), and why when it is not ``caught``.
 # ``stopped`` is a run that raised an error; ``equivalent`` and ``survived`` both survive the comparison.
-# Measured with ``python tests/engine_quote_mutants.py OUT``: 32 caught, 2 stopped, 4 equivalent and 4 survived (gaps).
+# Measured with ``python tests/engine_quote_mutants.py OUT``: 34 caught, 2 stopped, 4 equivalent and 4 survived (gaps).
 EXPECTED: Mapping[str, tuple[str, str]] = {
     'Missouri percent rounded in binary': ('stopped', "the division by the owners' total stops (error 11) on a "
                                                       'year whose total is zero; its guarded form is caught'),
@@ -307,6 +318,30 @@ def describe(label: str, run: MutantRun, folder: Path) -> str:
     return f'{label}: {outcome_of(run, label)} on {folder.name} in {run.seconds:.0f} s; {shown}'
 
 
+def write_receipt(path: Path, ended: Mapping[str, tuple[MutantRun, Path]]) -> None:
+    """Write a run's receipt: the ``tools`` tree it ran on and each mutant's outcome, fixture and moved fields."""
+    path.write_text(json.dumps({'tools_tree': quote_fixture.tools_tree(), 'mutants': {
+        label: {'outcome': outcome_of(run, label), 'fixture': folder.name, 'seconds': round(run.seconds),
+                'fields': dict(run.fields), 'detail': run.detail.strip()[:200]}
+        for label, (run, folder) in ended.items()}}, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+
+
+def read_receipts(paths: Sequence[Path]) -> dict[str, str]:
+    """The outcome of each mutant the receipts name; a receipt from another ``tools`` tree is refused (I9)."""
+    outcomes: dict[str, str] = {}
+    here = quote_fixture.tools_tree()
+    for path in paths:
+        receipt = json.loads(path.read_text(encoding='utf-8'))
+        if receipt['tools_tree'] != here:
+            raise ValueError(f'The mutant receipt {path} is for tools tree {receipt["tools_tree"]}, not {here}: run '
+                             'the mutants again.')
+        for label, ran in receipt['mutants'].items():
+            if label in outcomes:
+                raise ValueError(f'Two receipts name the mutant {label}.')
+            outcomes[label] = ran['outcome']
+    return outcomes
+
+
 def main(arguments: Sequence[str]) -> int:
     """Write the mutant fixtures into the folder given, run the mutants named (or all) and print each outcome."""
     out = Path(arguments[0]).resolve()
@@ -319,6 +354,8 @@ def main(arguments: Sequence[str]) -> int:
     ended = run_all(profile, fixtures, arguments[1:])
     for label, (run, folder) in ended.items():
         print(describe(label, run, folder), flush=True)
+    write_receipt(out / 'receipt.json', ended)
+    print(f'receipt: {out / "receipt.json"}')
     unexpected = [label for label, (run, _) in ended.items()
                   if outcome_of(run, label) != EXPECTED.get(label, ('caught', ''))[0]]
     print(f'{len(ended)} mutants run; {len(unexpected)} not as expected: {unexpected}')

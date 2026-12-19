@@ -905,8 +905,9 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
       year whose credit threshold is off whole dollars (the local quote needs review);
     - Missouri: owner amounts at a decimal half-percent tie the binary amounts miss
       (``MISSOURI_TIE``), an owner whose wages pass the return's AGI (the owner floor and cap),
-      a joint and a single primary owner aged 63 (the Social Security subtraction starts at 62)
-      and an opening federal loss;
+      a joint and a single primary owner aged 63 (the Social Security subtraction starts at 62), a
+      joint spouse aged 62 exactly, and an opening federal loss;
+    - taxable Social Security in Oregon, Kansas and California (each state's AGI and the benefits);
     - a shared state with a state disability charge; a premium below the benchmark (the credit
       cap at the actual premium); MAGI exactly at 100% and 400% of the poverty line; a step in
       the applicable percentage between JUMP and 1000 x JUMP;
@@ -967,9 +968,23 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
     if single is not None:
         made.append(_year(single, 'missouri-single-aged-63', income={'social_security': 20000.0},
                           state={'primary_age': 63}))
+    # A joint year whose spouse is 62 exactly and whose primary owner is 60, with taxable benefits: Missouri subtracts
+    # half of them per owner aged 62 or more, so the spouse's own age test decides it at its edge.
+    young = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2027')
+    if young is not None:
+        made.append(replace(_year(young, 'missouri-joint-spouse-aged-62', income={'social_security': 40000.0},
+                                  state={'primary_age': 60, 'spouse_age': 62}), walk=False))
     case = _cases_of(cases, STATE_KANSAS, 'households/ks-single')
     if case is not None:
         made.append(_year(case, 'kansas-disability-charge', income={'sdi': 1234.56}))
+    # Taxable Social Security in each state that taxes income: Oregon and Kansas subtract the taxable benefits from
+    # federal AGI and California does not tax them, so a state AGI that keeps or drops them moves the state tax.
+    for kind, name, label in ((STATE_OREGON, 'households/or-single 2027', 'oregon-social-security'),
+                              (STATE_KANSAS, 'households/ks-single', 'kansas-social-security'),
+                              (STATE_CALIFORNIA, 'households/ca-single 2027', 'california-social-security')):
+        case = _cases_of(cases, kind, name)
+        if case is not None:
+            made.append(replace(_year(case, label, income={'social_security': 30000.0}), walk=False))
     aca = _cases_of(cases, STATE_NONE, 'households/x-tx-single-aca')
     if aca is not None:
         cash = aca.facts.cash
