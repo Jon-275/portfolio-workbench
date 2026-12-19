@@ -137,7 +137,7 @@ class KernelInLibreOffice(TestCase):
         self.assertEqual(list(parity.kernel_sources()), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan',
                                                          'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
                                                          'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
-                                                         'EngineMath'])
+                                                         'EngineMath', 'EngineLegal'])
 
     def test_every_block_passes_the_typed_store_unchanged(self) -> None:
         values = parity.sample_values(2001)

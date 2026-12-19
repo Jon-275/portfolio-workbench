@@ -14,33 +14,45 @@ value``: field 1 is the status (0, or the error number the probe's fault raised)
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import sys
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Callable, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import cache
 from fractions import Fraction
 from itertools import accumulate
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
-from engine_fixture import Key, Manifest, encode, fixture_folder, write_ledger, write_manifest
+from engine_fixture import Key, Manifest, bits, encode, fixture_folder, write_ledger, write_manifest
 from parity_fields import PROBE_FIELDS, fields_digest
-from risk_engine.funding_direct import cent_of, edge_pair, refuse_large, DrawAboveCentLimit
+import schedule_cases
+from risk_engine import funding_direct
+from risk_engine.funding import solve_funding
+from risk_engine.funding_direct import DrawAboveCentLimit, cent_of, edge_pair, refuse_large, reprice_threshold
+from risk_engine.schedule import NeedsReview
 
 # Operation codes, as ParityFunding.bas holds them (a test reads its constants).
 OPS: dict[str, int] = {
     'add': 1, 'sub': 2, 'mul': 3, 'div': 4, 'int': 5, 'sqr': 6, 'less': 7, 'equal': 8, 'mulsub': 9, 'twoproduct': 10,
     'ulp': 20, 'sum': 21, 'accumulate': 22,
-    'centof': 30, 'edgepair': 31, 'refuselarge': 32,
+    'centof': 30, 'edgepair': 31, 'refuselarge': 32, 'sumsign': 33, 'legal': 40, 'exhaustion': 41, 'constants': 42,
 }
-# The operations K-5a1 builds; the others end the run as "not built yet", naming the unit that builds them.
-BUILT_OPS = frozenset({'add', 'sub', 'mul', 'div', 'int', 'sqr', 'less', 'equal', 'mulsub', 'twoproduct', 'ulp', 'sum',
-                       'accumulate'})
 # The fault EngineMath raises outside Ulp's domain (UlpDomain).
 MATH_FAULT = 20723
 TWO_52 = 2.0 ** 52
 SMALLEST = 5e-324
 LARGEST = sys.float_info.max
+SEEDS = Path(__file__).resolve().parent / 'reference' / 'walk_seeds.json'
+# The seeds of generator v4 each walk fix was found on (design 5, test 2), walked for the population probes.
+REGRESSION_SEEDS = (3927, 64, 320, 501, 1671, 2031, 2210, 2661, 2840, 3110, 3470, 3561, 3921, 4731, 5180, 5450, 5451,
+                    5540, 5810, 5914, 7341, 8420, 8515, 8705, 8961, 9320, 9681, 9860, 9950, 6711, 7790, 7791, 14271,
+                    16705)
 
 
 @dataclass(frozen=True)
@@ -182,29 +194,251 @@ def accumulate_probes() -> list[Probe]:
     return [Probe('plain accumulate', 'accumulate', terms, tuple(accumulate(terms))) for terms in lists if terms]
 
 
-def w3_probes() -> list[Probe]:
-    """A first set of exact-cent probes (design 4.7, W3), from ``funding_direct``; unit K-5a2 builds their operations
-    and widens the set (legal-set lookups, exhaustion points, branch counts)."""
-    probes: list[Probe] = []
-    near = 1e-6
-    for at in (0.125, math.nextafter(0.125, 0.0), math.nextafter(0.125, 1.0), 27442.000000000007, 0.0390625,
-               117112730597.63, 1000.0):
-        cent = cent_of(at, near, 0.0, 1e12)
-        found = cent is not None
-        probes.append(Probe('CentOf', 'centof', (at, near, 0.0, 1e12),
-                            (_flag(found), float(cent) if found else 0.0)))
-        for left in (True, False):
-            probes.append(Probe('EdgePair', 'edgepair', (at, _flag(left), _flag(found), float(cent or 0)),
-                                edge_pair(at, left, cent)))
-    for capacity in (90071992547409.90625, math.nextafter(90071992547409.90625, math.inf), math.ldexp(1.0, 40),
-                     SMALLEST, -0.0, 0.0):
-        try:
-            refuse_large(capacity)
-            refused = False
-        except DrawAboveCentLimit:
-            refused = True
-        probes.append(Probe('RefuseLarge', 'refuselarge', (capacity,), (_flag(refused),)))
+# Unit K-5a2: the exact cents (EngineLegal), design sections 4.3 to 4.7.
+# EngineLegal's fault: a value outside its domain (LegalDomain).
+LEGAL_FAULT = 20724
+SMALL, NEAR_FLOOR, CLOSE_BRANCH = math.ldexp(1.0, -8), math.ldexp(1.0, -20), math.ldexp(1.0, 20)
+SHORTCUT, LARGE, CENT_LIMIT = math.ldexp(1.0, 40), math.ldexp(1.0, 47), math.ldexp(1.0, 53)
+# The closeness of the Roth layers' sum in allocation._layer_knots (a test reads it there), transported.
+CLOSENESS = 1e-9
+# EngineLegal_Constant 1 to 7, checked by hex at the start of every run that uses them.
+CONSTANTS = (SMALL, NEAR_FLOOR, CLOSE_BRANCH, SHORTCUT, LARGE, CENT_LIMIT, CLOSENESS)
+# The largest capacity refuse_large admits (design 4.4).
+LARGEST_ADMITTED = 90071992547409.90625
+ULPS = (-1, 0, 1)
+
+
+def ulps_off(x: float, steps: int) -> float:
+    """``x`` moved ``steps`` doubles up (or down when negative)."""
+    for _ in range(abs(steps)):
+        x = math.nextafter(x, math.inf if steps > 0 else -math.inf)
+    return x
+
+
+def outside_knot(at: float) -> bool:
+    """Whether a knot lies outside EngineLegal's domain: below 0, or 100 times it past 2^53 exactly (at or above 2^47
+    first, so no product overflows)."""
+    return at < 0 or (at >= SMALL and (at >= LARGE or Fraction(at) * 100 > CENT_LIMIT))
+
+
+def cent_probe(check: str, at: float, near: float, low: float, high: float) -> Probe:
+    """``EngineLegal_CentOf`` against ``cent_of``: found (1 or 0), then the cent; outside the domain, LegalDomain."""
+    operands = (at, near, low, high)
+    if outside_knot(at) or near < NEAR_FLOOR:
+        return Probe(check, 'centof', operands, (), LEGAL_FAULT)
+    cent = cent_of(at, near, low, high)
+    return Probe(check, 'centof', operands, (_flag(cent is not None), float(cent or 0)))
+
+
+def edge_probe(check: str, at: float, left: bool, cent: int | None) -> Probe:
+    """``EngineLegal_EdgePair`` against ``edge_pair``: the cent below and the cent above."""
+    operands = (at, _flag(left), _flag(cent is not None), float(cent or 0))
+    if (cent is None and outside_knot(at)) or (cent is not None and not 0 <= cent < CENT_LIMIT):
+        return Probe(check, 'edgepair', operands, (), LEGAL_FAULT)
+    return Probe(check, 'edgepair', operands, edge_pair(at, left, cent))
+
+
+def refuse_probe(check: str, capacity: float) -> Probe:
+    """``EngineLegal_RefuseLarge`` against ``refuse_large``."""
+    try:
+        refuse_large(capacity)
+        refused = False
+    except DrawAboveCentLimit:
+        refused = True
+    return Probe(check, 'refuselarge', (capacity,), (_flag(refused),))
+
+
+def sumsign_probe(check: str, terms: tuple[float, float, float, float]) -> Probe:
+    """``EngineLegal_SumSign`` against the sign of the exact sum."""
+    total = sum((Fraction(term) for term in terms), Fraction(0))
+    return Probe(check, 'sumsign', terms, (float((total > 0) - (total < 0)),))
+
+
+def _plain_test_wrong(wanted: int) -> list[tuple[float, float]]:
+    """Knots where the plain-Double distance test ``|at - cent / 100| <= near`` and ``cent_of`` disagree (design 4.6)."""
+    rng = random.Random(4_6)
+    found: list[tuple[float, float]] = []
+    while len(found) < wanted:
+        k = rng.randrange(10 ** 12, 9 * 10 ** 15)
+        near = rng.choice((1e-6, reprice_threshold(k / 100)))
+        edge = float(Fraction(k, 100) + rng.choice((1, -1)) * Fraction(near))
+        for steps in range(-3, 4):
+            at = ulps_off(edge, steps)
+            if (abs(at - round(Fraction(at) * 100) / 100) <= near) != (cent_of(at, near, 0.0, LARGEST_ADMITTED)
+                                                                     is not None):
+                found.append((at, near))
+                break
+    return found
+
+
+def cent_cases() -> list[tuple[str, float, float, float, float]]:
+    """The constructed knots of design 4.7: (check, at, near, low, high)."""
+    high = LARGEST_ADMITTED
+    cases: list[tuple[str, float, float, float, float]] = []
+    for whole in (0.0, 1.0, 1000.0, 27442.0, 1e10, math.ldexp(1.0, 46), 90071992547409.0):
+        for eighths in (1, 3, 5, 7):
+            for steps in ULPS:
+                # A near of 2^-7 puts both cents beside a tie within reach, so the even one is the answer.
+                for near in (1e-6, math.ldexp(1.0, -7)):
+                    cases.append(('CentOf rounding tie', ulps_off(whole + eighths / 8, steps), near, 0.0, high))
+    for quarters in (1, 4001, 109768, 4000003, 2 ** 34 + 2):
+        for near in (math.ldexp(1.0, -19), math.ldexp(1.0, -17)):
+            for sign in (1, -1):
+                for steps in ULPS:
+                    cases.append(('CentOf distance boundary', ulps_off(quarters / 4 + sign * near, steps), near, 0.0, high))
+    cases += [('CentOf plain test wrong', at, near, 0.0, high) for at, near in _plain_test_wrong(6)]
+    for k in (100000, 2744200, 10 ** 12, 100 * 2 ** 46, 9007199254740990):
+        cent = k / 100
+        near = reprice_threshold(cent)
+        for steps in (-8, -2, 0, 2, 8):
+            cases.append(('CentOf ulps off a cent', ulps_off(cent, steps), near, 0.0, high))
+        cases.append(('CentOf outside the range', cent, near, math.nextafter(cent, math.inf), high))
+        cases.append(('CentOf outside the range', cent, near, 0.0, math.nextafter(cent, 0.0)))
+    for at in (SMALL, math.nextafter(SMALL, 0.0), math.nextafter(SMALL, 1.0), 0.0, -0.0, SMALLEST, 0.0049, 0.005,
+               *(ulps_off(math.ldexp(1.0, power) / 100, steps) for power in (31, 52, 53) for steps in (-1, 0, 1)),
+               *(ulps_off(math.ldexp(1.0, 46), steps) for steps in ULPS), high, math.nextafter(high, math.inf)):
+        cases.append(('CentOf branch and bound', at, 1e-6, 0.0, high))
+    cases += [('CentOf domain', at, near, 0.0, high)
+              for at, near in ((-SMALLEST, 1e-6), (-1.0, 1e-6), (LARGE, 1e-6), (1.0, math.ldexp(1.0, -21)))]
+    return cases
+
+
+def constants_probe() -> Probe:
+    """EngineLegal's constants by hex, the closeness set first (the first probe of every K-5a2 run)."""
+    return Probe('constants', 'constants', (CLOSENESS,), CONSTANTS)
+
+
+def cent_constructed() -> list[Probe]:
+    """The constructed probes of the exact cents (design 4.7): CentOf, EdgePair, RefuseLarge and SumSign."""
+    probes = [cent_probe(check, at, near, low, high) for check, at, near, low, high in cent_cases()]
+    for check, at, near, low, high in cent_cases():
+        if not outside_knot(at) and near >= NEAR_FLOOR:
+            cent = cent_of(at, near, low, high)
+            probes += [edge_probe('EdgePair', at, left, cent) for left in (True, False)]
+            probes.append(edge_probe('EdgePair between cents', at, True, None))
+    probes += [edge_probe('EdgePair cent bound', 1.0, left, cent)
+               for cent in (2 ** 53 - 1, 2 ** 53, 0, 1) for left in (True, False)]
+    probes += [refuse_probe('RefuseLarge', capacity) for capacity in (
+        *(ulps_off(SHORTCUT, steps) for steps in ULPS), *(ulps_off(LARGE, steps) for steps in ULPS),
+        *(ulps_off(LARGEST_ADMITTED, steps) for steps in range(-3, 4)), SMALLEST, -0.0, 0.0, -1.0, 1e12, LARGEST,
+        -LARGEST)]
+    rng = random.Random(1997)
+    signs = [(1.0, -1.0, 0.0, 0.0), (1.0, math.ldexp(1.0, -60), -1.0, 0.0), (1e16, 1.0, -1e16, -1.0),
+             (0.1, 0.2, -0.3, 0.0), (0.0, -0.0, 0.0, -0.0), (-SMALLEST, 0.0, 0.0, 0.0)]
+    for _ in range(40):
+        a = rng.uniform(-1e6, 1e6)
+        b = -a * (1 + rng.choice((0.0, 2 ** -52, -(2 ** -52))))
+        signs.append((a, b, rng.uniform(-1, 1) * 2.0 ** rng.randint(-60, -20), rng.choice((0.0, 1e-30, -1e-30))))
+    probes += [sumsign_probe('SumSign', terms) for terms in signs]
     return probes
+
+
+def _recording(store: dict[str, list[tuple[Any, ...]]]) -> ExitStack:
+    """Patch the walk's cent procedures to record each call into ``store`` by name."""
+    stack = ExitStack()
+
+    def kept(name: str, function: Callable[..., Any]) -> Callable[..., Any]:
+        def call(*arguments: Any) -> Any:
+            store.setdefault(name, []).append(arguments)
+            return function(*arguments)
+        return call
+
+    for name, function in (('cent_of', cent_of), ('edge_pair', edge_pair), ('refuse_large', refuse_large)):
+        stack.enter_context(patch.object(funding_direct, name, kept(name, function)))
+    return stack
+
+
+def _exact(value: Any) -> Any:
+    """A key that tells every double apart by its bits (-0.0 from 0.0), through tuples."""
+    if isinstance(value, float):
+        return ('float', bits(value))
+    if isinstance(value, tuple):
+        return tuple(_exact(item) for item in value)
+    return value
+
+
+def distinct(calls: Sequence[tuple[Any, ...]], size: int | None = None) -> list[tuple[Any, ...]]:
+    """The calls in first-met order, each once by the bits of its first ``size`` arguments (all when None)."""
+    found: dict[Any, tuple[Any, ...]] = {}
+    for call in calls:
+        found.setdefault(_exact(tuple(call[:size])), call)
+    return list(found.values())
+
+
+def population_years() -> list[tuple[str, schedule_cases.Year]]:
+    """The years walked for the population probes: every recorded year, the constructed years of ``schedule_cases``,
+    the kept seeds of ``walk_seeds.json`` and the seeds of the 10,000 each walk fix was found on (design 5, test 2)."""
+    import seeded_cases as seeded
+    years = [('recorded', year) for year in schedule_cases.all_years()]
+    years += [('constructed', year) for year in schedule_cases.constructed()]
+    for entry in json.loads(SEEDS.read_text(encoding='utf-8'))['seeds']:
+        years.append(('kept seed', seeded.build(seeded.Recipe.from_json(entry['recipe'])).year))
+    for seed in REGRESSION_SEEDS:
+        case = seeded.generate(seed)
+        if case is not None:
+            years.append(('regression seed', case.year))
+    return years
+
+
+@cache
+def population_calls() -> tuple[dict[str, list[tuple[Any, ...]]], Counter[str]]:
+    """Walk every population year once, recording the calls of the walk's cent procedures by name, and the years
+    walked by population (and the reviews met)."""
+    store: dict[str, list[tuple[Any, ...]]] = {}
+    walked: Counter[str] = Counter()
+    # The years are built first: building a seeded case walks it too (and keeps what it built), so recording while
+    # building would add calls on the first run only.
+    years = population_years()
+    with _recording(store):
+        for population, year in years:
+            walked[population] += 1
+            try:
+                solve_funding(year.tax, year.income, year.cash, exact=year.exact)
+            except NeedsReview:
+                walked[f'{population} needing review'] += 1
+    return store, walked
+
+
+def cent_population() -> list[Probe]:
+    """The cent probes the Python walk meets on the populations (design 4.7): each knot it asked a cent of, with one
+    double either side, each edge pair and each capacity, once by their bits."""
+    store, _ = population_calls()
+    probes: list[Probe] = []
+    for at, near, low, high in distinct(store.get('cent_of', [])):
+        probes += [cent_probe('population: CentOf', ulps_off(at, steps), near, low, high) for steps in ULPS]
+    probes += [edge_probe('population: EdgePair', *call) for call in distinct(store.get('edge_pair', []))]
+    probes += [refuse_probe('population: RefuseLarge', *call) for call in distinct(store.get('refuse_large', []))]
+    return probes
+
+
+def cent_branches(probes: Sequence[Probe]) -> Counter[str]:
+    """How many CentOf probes in the domain reach each branch of design 4.4: the small branch, a rounding tie, a cent
+    outside the range, g = 0 (100 at rounds to the cent itself) and the distance boundary (equal to 100 near)."""
+    reached: Counter[str] = Counter()
+    for probe in probes:
+        if probe.op != 'centof' or probe.status:
+            continue
+        at, near, low, high = probe.operands
+        if at < SMALL:
+            reached['small'] += 1
+            continue
+        hundredths = Fraction(at) * 100
+        cent = round(hundredths)
+        if hundredths - math.floor(hundredths) == Fraction(1, 2):
+            reached['tie'] += 1
+        if not low <= cent / 100 <= high:
+            reached['outside'] += 1
+            continue
+        if float(hundredths) == cent:
+            reached['g = 0'] += 1
+        if abs(hundredths - cent) == 100 * Fraction(near):
+            reached['boundary'] += 1
+    return reached
+
+
+def cent_probes() -> list[Probe]:
+    """The exact-cent probes of K-5a2: the constants first, then the constructed probes, then the populations'."""
+    return [constants_probe(), *cent_constructed(), *cent_population()]
 
 
 def k5a1_probes() -> list[Probe]:
