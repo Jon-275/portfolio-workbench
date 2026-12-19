@@ -510,7 +510,7 @@ END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values
 class EndState(unittest.TestCase):
     """K-4d's end-state test: the whole population, the state policy and the pins, in one opt-in run.
 
-    It runs with ENGINE_QUOTE_END_STATE=1 (about 20 minutes in Calc). It passes only when the VBA quote
+    It runs with ENGINE_QUOTE_END_STATE=1 (about 30 minutes in Calc). It passes only when the VBA quote
     equals Python's by hex on every request of every recorded year and every constructed one (I1 to
     I6), refusals equal both ways with none missing or extra, the VBA-only refusals are the pinned
     ones, the state policy equals for_year on the policy fixture (I7), the Python outputs are the
@@ -524,7 +524,7 @@ class EndState(unittest.TestCase):
 
     def test_vba_quote_parity_end_state(self) -> None:
         if os.environ.get(END_STATE) != '1':
-            self.skipTest(f'the end-state run takes about 20 minutes in Calc; it runs when {END_STATE}=1')
+            self.skipTest(f'the end-state run takes about 30 minutes in Calc; it runs when {END_STATE}=1')
         import platform
 
         import engine_policy_fixture as policy
