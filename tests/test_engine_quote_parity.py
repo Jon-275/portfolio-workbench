@@ -47,7 +47,7 @@ CASES = 40
 REQUESTS = 18123
 VALUES = 321307
 REFUSED = 411
-STATUSES = {'answered': 17740, 'DrawAboveCapacity': 146, 'BadSide': 38, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
+STATUSES = {'answered': 17712, 'DrawAboveCapacity': 146, 'BadSide': 38, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
             'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
             'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 # Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
