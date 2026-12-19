@@ -133,7 +133,8 @@ Public Const QF_JUMP As Long = 108
 Public Const QF_NEAR As Long = 109
 Public Const QF_REPRICE As Long = 110
 Public Const QF_REPRICE_ULPS As Long = 111
-Public Const QF_TOTAL As Long = 111
+Public Const QF_PAYING As Long = 112
+Public Const QF_TOTAL As Long = 112
 ' The rule codes: the 1-based place of each name in schedule_rules.RULES.
 Public Const RULE_BROKERAGE_DRAW As Long = 1
 Public Const RULE_TRADITIONAL_DRAW As Long = 2
@@ -255,9 +256,9 @@ Private Const QUOTE_FAULT As Long = 20721
 Private Const BRACKET_LIMIT As Long = 16
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
-Private mF(1 To 111) As Double
+Private mF(1 To 112) As Double
 ' The facts and the account split as the load left them, for the purity check (I6).
-Private mFSeal(1 To 111) As Double
+Private mFSeal(1 To 112) As Double
 Private mSplitSeal(1 To 12) As Double
 Private mLoaded As Boolean
 Private mOrdCount As Long

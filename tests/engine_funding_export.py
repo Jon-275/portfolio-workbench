@@ -687,10 +687,7 @@ def scale_probe(check: str, capacity: float, cash_income: float, required_spendi
 
 
 def threshold_probe(check: str, scale: float) -> Probe:
-    """``EngineWalk_RepriceThreshold`` against ``reprice_threshold``; an infinite scale ends with UlpDomain where
-    Python answers infinity (outside the walk's domain: every scale is finite)."""
-    if not math.isfinite(scale):
-        return Probe(check, 'threshold', (scale, REPRICE), (), MATH_FAULT)
+    """``EngineWalk_RepriceThreshold`` against ``reprice_threshold`` (the transport carries finite scales only)."""
     return Probe(check, 'threshold', (scale, REPRICE), (reprice_threshold(scale),))
 
 
@@ -705,7 +702,6 @@ def walk_constructed() -> list[Probe]:
                   *(ulps_off(CLOSE_BRANCH, steps) for steps in ULPS), 0.0, -0.0, SMALLEST, 1.0, 1e6, 1e10, 3.3e13,
                   8.6e9, LARGEST_ADMITTED, CENT_LIMIT, LARGEST, -5.0):
         probes.append(threshold_probe('reprice threshold', scale))
-    probes.append(threshold_probe('reprice threshold domain', math.inf))
     for triple in ((5.0, 5.0, 5.0), (5.0, -5.0, 5.0), (-0.0, 0.0, 0.0), (0.0, -0.0, -0.0), (-0.0, -0.0, -0.0),
                    (0.0, -3.0, 2.0), (1e6, -2e6, 1.5e6), (1e6, 2e6, -2e6), (2.0, -0.0, 1.0), (LARGEST, -LARGEST, 0.0)):
         probes.append(scale_probe('year scale', *triple))

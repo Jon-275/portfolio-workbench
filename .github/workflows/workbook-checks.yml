@@ -194,9 +194,9 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its fourteen Calc tests by name: the
-        # host probes, the red-mode check, the three mutant runs, the exact-cent and legal-set probes
-        # and the seven red end-state tests, which count as expected failures only where Calc runs
+        # tells casings apart. test_engine_funding_parity skips its sixteen Calc tests by name: the
+        # host probes, the red-mode check, the four mutant runs, the exact-cent, legal-set and walk
+        # probes and the seven red end-state tests, which count as expected failures only where Calc runs
         # (engine_facts_calc).
         # test_engine_state_mac and test_engine_facts_mac check the Excel for Mac drivers' own
         # parts; Excel is not started, and test_engine_facts_mac skips its two Calc tests by name.
@@ -391,10 +391,12 @@ jobs:
       - name: Compare the VBA funding math with Python in Calc
         # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact, and
         # the 11 seeded mutants; K-5a2: EngineLegal's exact cents and legal set on constructed and
-        # population probes, and its 18 seeded mutants: about 250 s on a Mac, about 425 s hosted
-        # (x1.7). With the two steps above the job needs about 55 of its 60 minutes (estimated;
-        # tests/README.md); unit K-5d moves this step to its own engine_funding job. The K-5
-        # end-state tests are expected failures until the unit each name gives.
+        # population probes, and its 18 seeded mutants; K-5b1: EngineWalk's scale, threshold and
+        # constants with K-4's root and status classes, and their 8 seeded mutants: about 270 s on
+        # a Mac, about 460 s hosted (x1.7). With the two steps above the job needs about 56 of its
+        # 60 minutes (estimated; tests/README.md); unit K-5d moves this step to its own
+        # engine_funding job. The K-5 end-state tests are expected failures until the unit each
+        # name gives.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'

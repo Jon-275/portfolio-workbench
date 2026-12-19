@@ -80,17 +80,21 @@ SET_MEASURED = 98.3
 SET_LIMIT = 260.0
 # K-5b1's probes (EngineWalk and two of K-4's additions for the walk, design section 0): the walk's constants, the year
 # scale, the reprice threshold, the public root of the schedules and the exception class of each quote status, on
-# constructed cases and on every root, scale and threshold the Python walk takes on the populations. 87 constructed
-# probes and 7,946 from the populations (4,423 roots, 1,809 scales, 1,722 thresholds, each once by its bits), 8,033 in
-# all, 24,963 values. Three constructed probes end in a fault Python's mirror expects: two status codes the kernel does
-# not have (EngineSchedule's fault) and an infinite scale (UlpDomain; Python answers infinity, outside the walk's
-# domain). Three constructed roots are VBA's SignedZero refusal (a zero slope, a curvature and two roots apart), named
+# constructed cases and on every root, scale and threshold the Python walk takes on the populations. 86 constructed
+# probes and 7,946 from the populations (4,423 roots, 1,809 scales, 1,722 thresholds, each once by its bits), 8,032 in
+# all, 24,962 values. Two constructed probes end in the fault Python's mirror expects: status codes the kernel does
+# not have (EngineSchedule's fault). An infinite scale is not probed: the exact transport carries finite doubles only
+# (VBA ends it with UlpDomain where Python answers infinity; the walk refuses such a capacity first). Three
+# constructed roots are VBA's SignedZero refusal (a zero slope, a curvature and two roots apart), named
 # and counted: Python answers there; no root the populations give is one.
-WALK_PROBES = 8033
-WALK_COMPARED = 24963
-WALK_FAULTS = {export.SCHEDULE_FAULT: 2, export.MATH_FAULT: 1}
+WALK_PROBES = 8032
+WALK_COMPARED = 24962
+WALK_FAULTS = {export.SCHEDULE_FAULT: 2}
 WALK_REFUSED_ROOTS = 3
-WALK_MEASURED = 5.0
+# Subnormal values counted on both sides, one a side: the root 5e-324 of the constructed 'root: tiny', on purpose.
+WALK_SUBNORMAL = 2
+# Limit: 4.5 s of LibreOffice on the Mac (26.8.3, three runs 4.4 to 4.5 s), times 1.7 hosted, plus 50%, rounded up.
+WALK_MEASURED = 4.5
 WALK_LIMIT = 20.0
 # The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
 # kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
@@ -247,7 +251,7 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         frozenset({'reprice threshold'})),
     'the threshold fixed at REPRICE': (
         'EngineWalk', 'PyMax(reprice, REPRICE_ULPS * EngineMath_Ulp(scale))', 'reprice',
-        frozenset({'reprice threshold', 'reprice threshold domain'})),
+        frozenset({'reprice threshold'})),
     'max for PyMax in the year scale (the first of equal sizes not kept)': (
         'EngineWalk', 'PyMax(PyMax(capacity, Abs(cashIncome)), Abs(requiredSpending))',
         'PyMax(Abs(requiredSpending), PyMax(Abs(cashIncome), capacity))', frozenset({'year scale'})),
@@ -701,14 +705,16 @@ class FundingInLibreOffice(RedCase):
 
     def test_the_walk_probes_equal_python(self) -> None:
         # K-5b1: the walk's constants, scale and threshold, and K-4's root and status classes for the walk, in Calc.
-        self.probes_equal('walk', export.walk_probes(), (WALK_PROBES, WALK_COMPARED, WALK_FAULTS), WALK_LIMIT)
+        self.probes_equal('walk', export.walk_probes(), (WALK_PROBES, WALK_COMPARED, WALK_FAULTS), WALK_LIMIT,
+                          subnormal=WALK_SUBNORMAL)
 
     def test_each_walk_probe_mutant_ends_as_the_table_says(self) -> None:
         self.mutants(export.walk_constructed(), WALK_MUTANTS)
 
     def probes_equal(self, part: str, probes: list[export.Probe], pins: tuple[int, int, dict[int, int]],
-                     limit: float) -> None:
-        """Run a K-5a2 or K-5b1 probe set in Calc; every value equals Python's by hex, none of them subnormal."""
+                     limit: float, *, subnormal: int = 0) -> None:
+        """Run a K-5a2 or K-5b1 probe set in Calc; every value equals Python's by hex, with the subnormal values
+        counted on both sides as given."""
         export.write_probes(self.folder, probes)
         outcome = self.built('legal', limit=limit)
         self.assertEqual((self.folder / 'answered.txt').read_text(encoding='ascii').strip(), str(pins[0]))
@@ -717,7 +723,7 @@ class FundingInLibreOffice(RedCase):
         names = {number: probe.check for number, probe in enumerate(probes, 1)}
         self.assertTrue(report.exact, report.summary() + ''.join(
             f'\n  {names[d.year]} (probe {d.year}, output {d.policy}): {d.expected} != {d.actual}' for d in report.first))
-        self.assertEqual((report.compared, report.differing, report.subnormal), (pins[1], 0, 0))
+        self.assertEqual((report.compared, report.differing, report.subnormal), (pins[1], 0, subnormal))
         print(f'\n{part} probes: {len(probes)} probes in {outcome.seconds:.1f} s of LibreOffice, '
               f'{report.compared} values equal by hex, {sum(pins[2].values())} of them faults Python\'s mirror of the '
               f'domain expects')

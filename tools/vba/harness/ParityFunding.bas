@@ -1,8 +1,8 @@
 Option Explicit
 
 ' The funding modes of the parity harness (unit K-5). Never packaged into the product workbook. Needs
-' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal), so it is installed only
-' beside them.
+' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal, EngineSchedule,
+' EngineWalk), so it is installed only beside them.
 '
 ' ParityFunding_Run takes its folder from the ENGINE_PARITY_DIR environment variable (headless LibreOffice).
 ' ParityFunding_RunIn takes it as an argument (Excel on the Mac). Both follow the rules of Parity_RunIn:
@@ -14,7 +14,8 @@ Option Explicit
 '           code, the number of operands, then each operand in the exact transport. actual.txt gets
 '           ledger lines "0 output probe field value": field 1 the status (0, or the error number the
 '           probe's fault raised), field 2 each value under output 1 and up, only when the status is 0.
-'           The operations: the host's own arithmetic, EngineMath (K-5a1) and EngineLegal (K-5a2).
+'           The operations: the host's own arithmetic, EngineMath (K-5a1), EngineLegal (K-5a2), and the
+'           walk's scale, threshold and constants with K-4's root and status classes for the walk (K-5b1).
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
 '   funding, table   built by unit K-5b; base, audit, paths   built by unit K-5f. Each ends the run as
 '           failed with "Parity mode <name> is not built yet".
@@ -46,6 +47,11 @@ Private Const OP_SUMSIGN As Long = 33
 Private Const OP_LEGAL As Long = 40
 Private Const OP_EXHAUSTION As Long = 41
 Private Const OP_CONSTANTS As Long = 42
+Private Const OP_FIRSTROOT As Long = 50
+Private Const OP_YEARSCALE As Long = 51
+Private Const OP_THRESHOLD As Long = 52
+Private Const OP_STATUSCLASS As Long = 53
+Private Const OP_WALKCONSTANTS As Long = 54
 ' The queries of op legal, as tests/engine_funding_export.QUERIES holds them.
 Private Const QUERY_NEXT As Long = 1
 Private Const QUERY_BELOW As Long = 2
@@ -54,6 +60,8 @@ Private Const QUERY_AT_OR_BELOW As Long = 4
 Private Const QUERY_FIRST_ABOVE As Long = 5
 ' The constants EngineLegal_Constant numbers, 1 to this.
 Private Const LEGAL_CONSTANTS As Long = 7
+' The constants EngineWalk_Constant numbers, 1 to this.
+Private Const WALK_CONSTANTS As Long = 3
 
 ' The probe being answered, for the failure message.
 Private mProbe As Long
@@ -186,6 +194,7 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
     Dim code As Long
     Dim reason As String
     Dim found As Boolean
+    Dim signedZero As Boolean
     Dim p As Double
     Dim e As Double
     Dim k As Long
@@ -239,6 +248,21 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
         EngineLegal_SetConstants operands(1)
         For k = 1 To LEGAL_CONSTANTS
             Emit EngineLegal_Constant(k)
+        Next k
+    ElseIf op = OP_FIRSTROOT Then
+        p = EngineSchedule_FirstRootAfter(operands(1), operands(2), operands(3), operands(4), found, signedZero)
+        Emit ProbeFlag(found)
+        Emit p
+        Emit ProbeFlag(signedZero)
+    ElseIf op = OP_YEARSCALE Then
+        Emit EngineWalk_YearScale(operands(1), operands(2), operands(3))
+    ElseIf op = OP_THRESHOLD Then
+        Emit EngineWalk_RepriceThreshold(operands(1), operands(2))
+    ElseIf op = OP_STATUSCLASS Then
+        Emit CDbl(EngineSchedule_StatusClass(CLng(operands(1))))
+    ElseIf op = OP_WALKCONSTANTS Then
+        For k = 1 To WALK_CONSTANTS
+            Emit EngineWalk_Constant(k)
         Next k
     Else
         Refuse "Not a probe operation: " & CStr(op)
