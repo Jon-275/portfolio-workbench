@@ -375,7 +375,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_facts_mac.py' -k test_a_household_that_stops
       - name: Compare the VBA quote and state policy with Python in Calc
         # Every quote request of the standing fixture and every decimal of the decimal one,
-        # exact (I1 to I6); the Python quote outputs on the recorded population (I8); every
+        # exact (I1 to I6); the chained leg, VBA's own facts and policy into its quote, on the
+        # standing recorded years; the Python quote outputs on the recorded population (I8); every
         # federal and state policy value and schedule of the policy fixture (I7). The seeded
         # mutants and the end-state run are opt-in and run by hand.
         env:
