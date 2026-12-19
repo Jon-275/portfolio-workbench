@@ -50,7 +50,7 @@ ROW = re.compile(r'^\| (M\d+(?:-\w+)?) \| `(\w+)` \| (\d+) \| (\d+) \| (\d+) \| 
                  re.MULTILINE)
 FIELDS = ('n', 'exact', 'moved', 'refused', 'cent_flips', 'dollar_flips', 'max_ulp')
 # The SHA-256 of the committed evidence with `verified_at` left out (it names the commit that verified it).
-EVIDENCE_SHA256 = '6bdf554b71cddda24cab03a6940e0e1f3eafb65342cb2a49d2941370b06e610d'
+EVIDENCE_SHA256 = '2ed79206e8c60cee451af9c5a54a6d83e75644c243cbe7196416f642cf09bff1'
 PINNED = ('tests/ExcelDigits.bas', 'tests/excel_digits.py', 'tests/excel_digits_mac.applescript',
           'tests/excel_digits_mac.py')
 
@@ -229,7 +229,7 @@ class Record(TestCase):
             self.skipTest('the record says "not measured": the driver has not been run in Excel for Mac')
         channels = self.committed['channels']
         self.assertEqual((self.committed['host_build'], self.committed['commit'][:8], self.committed['tiny_values']),
-                         ('16.118.26121439', '51981fa4', 497))
+                         ('16.118.26121439', 'e983caa0', 497))
         for name in ('M1', 'M7', 'M10', 'M11'):
             self.assertEqual((record.total(channels[name], 'exact'), channels[name]['moved_total'],
                               channels[name]['refused_total']), (136_001, 0, 0), name)
@@ -289,7 +289,9 @@ class Record(TestCase):
         if not self.measured():
             self.skipTest('the record says "not measured": the driver has not been run in Excel for Mac')
         text = record.RECORD.read_text(encoding='utf-8')
-        self.assertIn('The run failed the designed M6 gate (all five files) at its own commit, `51981fa4`', text)
+        self.assertIn('The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`', text)
+        self.assertIn('The figures above are those of the second run, at `e983caa0` (2026-12-19), made under the '
+                      'narrowed gate: it passed it and ended with exit 0.', text)
         self.assertIn('narrowed afterwards, at `db54ab19`', text)
         self.assertIn('The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product '
                       'module reads a text file and Python never writes a line ended by CR alone.', text)
@@ -306,7 +308,8 @@ class Record(TestCase):
         self.assertIn('`tools/vba/harness/ParityCodec.bas` is compared, through the workbook', text)
         self.assertNotIn('shown, not compared: later work may change them', text)
         self.assertNotIn('are to be corrected', text)
-        self.assertIn('both were corrected after the run (the K-3 follow-up)', text)
+        self.assertIn('both were corrected after the first run (the K-3 follow-up), before this run', text)
+        self.assertNotIn('changed the module the run\'s workbook holds', text)
 
     def test_the_command_refuses_evidence_that_does_not_verify(self) -> None:
         with TemporaryDirectory() as scratch:
