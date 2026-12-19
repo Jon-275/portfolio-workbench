@@ -31,6 +31,7 @@ Private Const PARITY_OTHER_FIELDS As Long = 20703
 Private Const FIELDS_DIGEST As String = "53a355c675e94306a26b08668fd943f660b58cd3673ea5667e31f34dc2534444"
 Private Const STUB_FIELDS_DIGEST As String = "3008f8d9eae8e6e357571d3e629622282ed40b20f322d45d5a1d2c976d67b1aa"
 Private Const FACT_FIELDS_DIGEST As String = "118715c397ce989e61596b0f9d6fdf1d8b172e07d332044ce58e995b41e2213d"
+Private Const QUOTE_FIELDS_DIGEST As String = "aaa8d37c86cafe59bf898cf21d563ad3390f18579a6948e2a08c7563210fdc87"
 Private Const FIELD_ECHO As Long = 1
 Private Const FIELD_SQR As Long = 2
 Private Const FIELD_LOG As Long = 3
@@ -69,6 +70,7 @@ Public Function Parity_ReadMode(ByVal folderName As String) As String
     If found = "codec" Then held = STUB_FIELDS_DIGEST
     If found = "transform" Then held = STUB_FIELDS_DIGEST
     If found = "facts" Then held = FACT_FIELDS_DIGEST
+    If found = "quote" Then held = QUOTE_FIELDS_DIGEST
     If carried <> held Then
         Err.Raise PARITY_OTHER_FIELDS, "ParityHarness", "manifest.txt was written for another field list: " & _
             "its digest is not the one this harness holds for mode " & found & "."
@@ -136,6 +138,8 @@ Private Sub RunMode(ByVal folderName As String)
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode loader starts at ParityLoader_Run, not here."
     ElseIf modeName = "facts" Then
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode facts starts at ParityFacts_Run, not here."
+    ElseIf modeName = "quote" Then
+        Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode quote starts at ParityQuote_Run, not here."
     Else
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode " & modeName & " is not built yet."
     End If

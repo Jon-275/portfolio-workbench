@@ -58,6 +58,24 @@ STUB_FIELDS: tuple[str, ...] = ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp',
 STUB_MODES: tuple[str, ...] = ('codec', 'transform')
 FACT_MODES: tuple[str, ...] = ('facts',)
 
+# The fields of the quote mode (tests/engine_quote_fixture.py): the status, the plain quote's
+# outputs (op 1), the local quote's outputs (op 2), then the four parts of each nearest change.
+QUOTE_PLAIN_FIELDS: tuple[str, ...] = (
+    'margin', 'pre_tax_margin', 'cash_tax', 'cash_credit', 'cash_magi', 'cash_agi',
+    'taxable_draw', 'traditional_draw', 'roth_draw', 'conversion', 'realized_gain', 'interest', 'dividends',
+    'basis_sold', 'quote_margin', 'premium_credit',
+    'total_tax', 'agi', 'taxable_ss', 'federal_loss', 'ca_loss', 'aca_magi', 'ordinary_before_ss',
+    'provisional_income', 'ordinary_income', 'ordinary_taxable', 'federal_ordinary', 'federal_gains', 'niit', 'amt',
+    'california_taxable', 'california_tax', 'federal_capital_income', 'ca_capital_income', 'amt_taxable',
+    'amt_preferential', 'amt_tentative', 'california_agi', 'california_exemption_credit', 'state_income_tax',
+)
+QUOTE_LOCAL_FIELDS: tuple[str, ...] = ('value', 'piece_v', 'piece_s', 'piece_q', 'distance', 'quadratic',
+                                       'change_count')
+QUOTE_CHANGE_FIELDS: tuple[str, ...] = ('change_distance', 'change_rule', 'change_jump', 'change_owner')
+QUOTE_FIELDS: tuple[str, ...] = tuple(f'Quote!{name}' for name in ('status', *QUOTE_PLAIN_FIELDS, *QUOTE_LOCAL_FIELDS,
+                                                                   *QUOTE_CHANGE_FIELDS))
+QUOTE_MODES: tuple[str, ...] = ('quote',)
+
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
     """SHA-256 of the ordered field names, one per line."""
@@ -68,14 +86,17 @@ def mode_fields(mode: str) -> tuple[str, ...]:
     """The field list a parity mode writes its 1-based indexes into."""
     if mode in FACT_MODES:
         return FACT_FIELDS
+    if mode in QUOTE_MODES:
+        return QUOTE_FIELDS
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
 
 
 def harness_constants() -> list[str]:
-    """The three lines of ``ParityHarness.bas`` that hold the digests of the three field lists."""
+    """The four lines of ``ParityHarness.bas`` that hold the digests of the four field lists."""
     return [f'Private Const FIELDS_DIGEST As String = "{fields_digest(FIELDS)}"',
             f'Private Const STUB_FIELDS_DIGEST As String = "{fields_digest(STUB_FIELDS)}"',
-            f'Private Const FACT_FIELDS_DIGEST As String = "{fields_digest(FACT_FIELDS)}"']
+            f'Private Const FACT_FIELDS_DIGEST As String = "{fields_digest(FACT_FIELDS)}"',
+            f'Private Const QUOTE_FIELDS_DIGEST As String = "{fields_digest(QUOTE_FIELDS)}"']
 
 
 def with_constants(source: str) -> str:

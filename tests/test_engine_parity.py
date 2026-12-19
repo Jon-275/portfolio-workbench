@@ -525,8 +525,9 @@ class Profile(TestCase):
         # The loader is installed beside the kernel modules, so the check is given their sources.
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
-                                         'EnginePolicy', 'EngineKernel', 'ParityCodec', 'ParityHarness', 'ParityLoader',
-                                         'ParityFacts'])
+                                         'EnginePolicy', 'EngineKernel', 'EngineSchedule', 'EngineState',
+                                         'EngineQuote', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
+                                         'ParityQuote'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
             self.assertRegex(sources['ParityLoader'], rf'(?m)^Public Sub {entry}\(')
@@ -534,7 +535,7 @@ class Profile(TestCase):
         # Without the engine the loader could not compile: that is why it is a module of its own.
         alone = {name: source for name, source in sources.items() if not name.startswith('Engine')}
         missing = {finding.message.split()[0] for finding in undeclared_names(alone)}
-        self.assertEqual({finding.module for finding in undeclared_names(alone)}, {'ParityLoader', 'ParityFacts'})
+        self.assertEqual({finding.module for finding in undeclared_names(alone)}, {'ParityLoader', 'ParityFacts', 'ParityQuote'})
         self.assertLessEqual({'EngineInputs_Clear', 'EngineInputs_Kind', 'ENGINE_CELL_BLANK'}, missing)
         # A name that no installed module declares is still found with the engine's sources there.
         for old, new, name in (('ENGINE_CELL_BLANK', 'ENGINE_CELL_EMPTY', 'ENGINE_CELL_EMPTY'),
@@ -553,20 +554,24 @@ class Profile(TestCase):
         self.assertEqual(parity_fields.harness_constants(), [
             f'Private Const FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FIELDS)}"',
             f'Private Const STUB_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity.STUB_FIELDS)}"',
-            f'Private Const FACT_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FACT_FIELDS)}"'])
+            f'Private Const FACT_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FACT_FIELDS)}"',
+            f'Private Const QUOTE_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.QUOTE_FIELDS)}"'])
         self.assertEqual(parity.STUB_FIELDS, ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp', 'Stub!sum'))
         self.assertEqual([parity_fields.mode_fields(mode) is parity.STUB_FIELDS
                           for mode in ('codec', 'transform', 'loader', 'base', 'audit', 'paths', 'full')],
                          [True, True, False, False, False, False, False])
         self.assertIs(parity_fields.mode_fields('facts'), parity_fields.FACT_FIELDS)
+        self.assertIs(parity_fields.mode_fields('quote'), parity_fields.QUOTE_FIELDS)
         # A changed list changes the lines, so a harness that still holds the old ones fails this test.
         held = [row for row in rows if '_DIGEST As String' in row]
         with patch.object(parity_fields, 'FIELDS', (*parity_fields.FIELDS[1:], parity_fields.FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True, True])
         with patch.object(parity_fields, 'STUB_FIELDS', (*parity.STUB_FIELDS, 'Stub!new')):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True, True])
         with patch.object(parity_fields, 'FACT_FIELDS', (*parity_fields.FACT_FIELDS[1:], parity_fields.FACT_FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False, True])
+        with patch.object(parity_fields, 'QUOTE_FIELDS', (*parity_fields.QUOTE_FIELDS[1:], parity_fields.QUOTE_FIELDS[0])):
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, False])
 
 
 class Report(TestCase):

@@ -1,0 +1,1335 @@
+Attribute VB_Name = "EngineQuote"
+Option Explicit
+
+' The quote of one year for a total draw: the account split, federal tax, payroll, the premium
+' credit and the state tax, as one plain price (EngineQuote_Plain) or as the piece of the cash
+' margin near the draw (EngineQuote_Local).
+' Python: tools/risk_engine/quote.py (quote, quote_cash, pooled_sale), allocation.py
+' (allocation_facts, plain_draws, schedules, local_draws, split_knots, knot_ahead), tax.py
+' (YearTax._candidate, premium_credit, _Brackets.tax, _closing_loss) and quote_local.py
+' (local_quote, _federal, _premium_credit, _from_knot). The state tax is EngineState's.
+'
+' The year's facts arrive as one vector (EngineQuote_Load): the fixed places QF_ below, in the
+' order of tests/engine_quote_fixture.QUOTE_FACT_FIELDS, then the ordinary and gains charts,
+' then the state schedules. A quote reads only these facts and the request, and writes only
+' its own results, so two calls give the same bits (invariant I6).
+'
+' A quote returns a status and raises nothing for a request it refuses: QS_PRICED, or the
+' code of the first reason Python raises. QS_NOT_PORTED marks a quote no workbook input
+' reaches (owned brokerage and the Missouri at-par quote in the plain quote, the Kansas
+' candidate, the dated California credit): VBA refuses what Python prices there, counted.
+
+' The fixed places of the facts vector (tests/engine_quote_fixture.QUOTE_FACT_FIELDS).
+Public Const QF_STATE_KIND As Long = 1
+Public Const QF_OWNED As Long = 2
+Public Const QF_MISSOURI_AT_PAR As Long = 3
+Public Const QF_FEDERAL_DEDUCTION As Long = 4
+Public Const QF_LOSS_LIMIT As Long = 5
+Public Const QF_SS_LOW As Long = 6
+Public Const QF_SS_HIGH As Long = 7
+Public Const QF_SS_LOW_RATE As Long = 8
+Public Const QF_SS_HIGH_RATE As Long = 9
+Public Const QF_NIIT_RATE As Long = 10
+Public Const QF_NIIT_THRESHOLD As Long = 11
+Public Const QF_AMT_EXEMPTION As Long = 12
+Public Const QF_AMT_PHASEOUT As Long = 13
+Public Const QF_AMT_PHASEOUT_RATE As Long = 14
+Public Const QF_AMT_THRESHOLD As Long = 15
+Public Const QF_AMT_RATE As Long = 16
+Public Const QF_AMT_UPPER_RATE As Long = 17
+Public Const QF_ACA_1_START As Long = 18
+Public Const QF_ACA_1_END As Long = 19
+Public Const QF_ACA_1_LOW As Long = 20
+Public Const QF_ACA_1_HIGH As Long = 21
+Public Const QF_ACA_2_START As Long = 22
+Public Const QF_ACA_2_END As Long = 23
+Public Const QF_ACA_2_LOW As Long = 24
+Public Const QF_ACA_2_HIGH As Long = 25
+Public Const QF_ACA_3_START As Long = 26
+Public Const QF_ACA_3_END As Long = 27
+Public Const QF_ACA_3_LOW As Long = 28
+Public Const QF_ACA_3_HIGH As Long = 29
+Public Const QF_ACA_4_START As Long = 30
+Public Const QF_ACA_4_END As Long = 31
+Public Const QF_ACA_4_LOW As Long = 32
+Public Const QF_ACA_4_HIGH As Long = 33
+Public Const QF_ACA_5_START As Long = 34
+Public Const QF_ACA_5_END As Long = 35
+Public Const QF_ACA_5_LOW As Long = 36
+Public Const QF_ACA_5_HIGH As Long = 37
+Public Const QF_ACA_6_START As Long = 38
+Public Const QF_ACA_6_END As Long = 39
+Public Const QF_ACA_6_LOW As Long = 40
+Public Const QF_ACA_6_HIGH As Long = 41
+Public Const QF_ORDINARY_INCOME As Long = 42
+Public Const QF_QUALIFIED_DIVIDENDS As Long = 43
+Public Const QF_INVESTMENT_INTEREST As Long = 44
+Public Const QF_TAX_EXEMPT_INTEREST As Long = 45
+Public Const QF_SOCIAL_SECURITY As Long = 46
+Public Const QF_HSA_CONTRIBUTION As Long = 47
+Public Const QF_PAYROLL_TAX As Long = 48
+Public Const QF_SDI As Long = 49
+Public Const QF_OPENING_FEDERAL_LOSS As Long = 50
+Public Const QF_OPENING_CA_LOSS As Long = 51
+Public Const QF_HAS_HOUSEHOLD As Long = 52
+Public Const QF_HH_WAGES As Long = 53
+Public Const QF_HH_PRIMARY_WAGES As Long = 54
+Public Const QF_HH_DEFERRAL As Long = 55
+Public Const QF_HH_HSA As Long = 56
+Public Const QF_HH_OTHER_INCOME As Long = 57
+Public Const QF_HH_ACCOUNT_OWNER As Long = 58
+Public Const QF_HH_ACTUAL As Long = 59
+Public Const QF_HH_BENCHMARK As Long = 60
+Public Const QF_HH_FPL As Long = 61
+Public Const QF_CASH_INCOME As Long = 62
+Public Const QF_REQUIRED_SPENDING As Long = 63
+Public Const QF_HSA_PAID As Long = 64
+Public Const QF_OPENING_TAX_PAYABLE As Long = 65
+Public Const QF_TAXABLE_AVAILABLE As Long = 66
+Public Const QF_TRADITIONAL_AVAILABLE As Long = 67
+Public Const QF_ROTH_AVAILABLE As Long = 68
+Public Const QF_MANDATORY As Long = 69
+Public Const QF_HEADROOM As Long = 70
+Public Const QF_OPENING_TRADITIONAL As Long = 71
+Public Const QF_BASIS_RATIO As Long = 72
+Public Const QF_REQUESTED_CONVERSION As Long = 73
+Public Const QF_ORDER As Long = 74
+Public Const QF_CONVERSION_ALLOWED As Long = 75
+Public Const QF_ACA_ACTUAL As Long = 76
+Public Const QF_ACA_BENCHMARK As Long = 77
+Public Const QF_ACA_FPL As Long = 78
+Public Const QF_HAS_OPENING_BASIS As Long = 79
+Public Const QF_OPENING_BROKERAGE_BASIS As Long = 80
+Public Const QF_CA_DEDUCTION As Long = 81
+Public Const QF_CA_SURTAX_THRESHOLD As Long = 82
+Public Const QF_CA_SURTAX_RATE As Long = 83
+Public Const QF_CA_CREDIT As Long = 84
+Public Const QF_CA_CREDIT_COUNT As Long = 85
+Public Const QF_CA_CREDIT_THRESHOLD As Long = 86
+Public Const QF_CA_CREDIT_REDUCTION As Long = 87
+Public Const QF_CA_CREDIT_STEP As Long = 88
+Public Const QF_CA_HAS_SDI_RATE As Long = 89
+Public Const QF_CA_POLICY_V1 As Long = 90
+Public Const QF_CA_STEPS_REVIEW As Long = 91
+Public Const QF_STATE_YEAR As Long = 92
+Public Const QF_STATE_FIRST_YEAR As Long = 93
+Public Const QF_STATE_JOINT As Long = 94
+Public Const QF_STATE_PRIMARY_AGE As Long = 95
+Public Const QF_STATE_SPOUSE_AGE As Long = 96
+Public Const QF_STATE_TAX_INDEX As Long = 97
+Public Const QF_STATE_INFLATION As Long = 98
+Public Const QF_STATE_FEDERAL_DEDUCTION As Long = 99
+Public Const QF_KS_DEDUCTION As Long = 100
+Public Const QF_KS_EXEMPTION As Long = 101
+Public Const QF_OR_DEDUCTION As Long = 102
+Public Const QF_MO_PENSION_CAP As Long = 103
+Public Const QF_MO_PENSION_LIMIT As Long = 104
+Public Const QF_MO_DEDUCTION_CAP As Long = 105
+Public Const QF_BIG As Long = 106
+Public Const QF_T0 As Long = 107
+Public Const QF_JUMP As Long = 108
+Public Const QF_NEAR As Long = 109
+Public Const QF_TOTAL As Long = 109
+' The rule codes: the 1-based place of each name in schedule_rules.RULES.
+Public Const RULE_BROKERAGE_DRAW As Long = 1
+Public Const RULE_TRADITIONAL_DRAW As Long = 2
+Public Const RULE_ROTH_DRAW As Long = 3
+Public Const RULE_CONVERSION_BALANCE_CAP As Long = 4
+Public Const RULE_CONVERSION_REQUEST_CAP As Long = 5
+Public Const RULE_CONVERSION_HEADROOM_CAP As Long = 6
+Public Const RULE_FEDERAL_LOSS_LIMIT As Long = 7
+Public Const RULE_GAIN_SIGN As Long = 8
+Public Const RULE_SOCIAL_SECURITY_LOW As Long = 9
+Public Const RULE_SOCIAL_SECURITY_PLATEAU As Long = 10
+Public Const RULE_SOCIAL_SECURITY_HIGH As Long = 11
+Public Const RULE_SOCIAL_SECURITY_CAP As Long = 12
+Public Const RULE_FEDERAL_DEDUCTION As Long = 13
+Public Const RULE_ORDINARY_CHART As Long = 14
+Public Const RULE_TAXABLE_INCOME_FLOOR As Long = 15
+Public Const RULE_GAIN_TAXABLE_FLOOR As Long = 16
+Public Const RULE_GAINS_CHART As Long = 17
+Public Const RULE_GAINS_TAX_CAP As Long = 18
+Public Const RULE_GAINS_TAX_FLOOR As Long = 19
+Public Const RULE_NIIT_INCOME_FLOOR As Long = 20
+Public Const RULE_NIIT_THRESHOLD As Long = 21
+Public Const RULE_NIIT_SWITCH As Long = 22
+Public Const RULE_AMT_PHASE_OUT As Long = 23
+Public Const RULE_AMT_EXEMPTION_GONE As Long = 24
+Public Const RULE_AMT_INCOME_FLOOR As Long = 25
+Public Const RULE_AMT_PREFERENTIAL_CAP As Long = 26
+Public Const RULE_AMT_RATES As Long = 27
+Public Const RULE_AMT_PREFERENTIAL_SWITCH As Long = 28
+Public Const RULE_AMT_FLOOR As Long = 29
+Public Const RULE_FEDERAL_PAYROLL As Long = 30
+Public Const RULE_STATE_PAYROLL As Long = 31
+Public Const RULE_MARKETPLACE_FLOOR As Long = 32
+Public Const RULE_MARKETPLACE_CLIFF As Long = 33
+Public Const RULE_MARKETPLACE_BANDS As Long = 34
+Public Const RULE_MARKETPLACE_CREDIT_FLOOR As Long = 35
+Public Const RULE_MARKETPLACE_CAP As Long = 36
+Public Const RULE_CALIFORNIA_LOSS_LIMIT As Long = 37
+Public Const RULE_CALIFORNIA_DEDUCTION As Long = 38
+Public Const RULE_CALIFORNIA_CHART As Long = 39
+Public Const RULE_CALIFORNIA_SURCHARGE As Long = 40
+Public Const RULE_CALIFORNIA_CREDIT_FLOOR As Long = 41
+Public Const RULE_CALIFORNIA_EXEMPTION_STEPS As Long = 42
+Public Const RULE_CALIFORNIA_PHASE_OUT_START As Long = 43
+Public Const RULE_CALIFORNIA_PHASE_OUT_END As Long = 44
+Public Const RULE_KANSAS_CHART As Long = 45
+Public Const RULE_OREGON_CAP_TIER As Long = 46
+Public Const RULE_OREGON_ELIGIBLE_TAX_FLOOR As Long = 47
+Public Const RULE_OREGON_SUBTRACTION_CAP As Long = 48
+Public Const RULE_OREGON_TAXABLE_FLOOR As Long = 49
+Public Const RULE_OREGON_CHART As Long = 50
+Public Const RULE_OREGON_EXEMPTION_CUTOFF As Long = 51
+Public Const RULE_OREGON_CREDIT_FLOOR As Long = 52
+Public Const RULE_MISSOURI_OWNER_AGI_FLOOR As Long = 53
+Public Const RULE_MISSOURI_OWNER_AGI_CAP As Long = 54
+Public Const RULE_MISSOURI_GAIN_SUBTRACTION As Long = 55
+Public Const RULE_MISSOURI_PENSION_CAP As Long = 56
+Public Const RULE_MISSOURI_PENSION_PHASE_OUT As Long = 57
+Public Const RULE_MISSOURI_PENSION_FLOOR As Long = 58
+Public Const RULE_MISSOURI_ELIGIBLE_TAX_FLOOR As Long = 59
+Public Const RULE_MISSOURI_FEDERAL_DEDUCTION_TIER As Long = 60
+Public Const RULE_MISSOURI_FEDERAL_DEDUCTION_CAP As Long = 61
+Public Const RULE_MISSOURI_TAXABLE_FLOOR As Long = 62
+Public Const RULE_MISSOURI_OWNER_SHARE As Long = 63
+Public Const RULE_MISSOURI_CHART_PRIMARY As Long = 64
+Public Const RULE_MISSOURI_CHART_SPOUSE As Long = 65
+
+Public Const STATE_NONE As Long = 0
+Public Const STATE_CALIFORNIA As Long = 1
+Public Const STATE_KANSAS As Long = 2
+Public Const STATE_OREGON As Long = 3
+Public Const STATE_MISSOURI As Long = 4
+Public Const STATE_NOT_PORTED As Long = 5
+
+' The plain quote's outputs, in the order of engine_quote_fixture.PLAIN_FIELDS.
+Public Const QO_MARGIN As Long = 1
+Public Const QO_PRE_TAX_MARGIN As Long = 2
+Public Const QO_CASH_TAX As Long = 3
+Public Const QO_CASH_CREDIT As Long = 4
+Public Const QO_CASH_MAGI As Long = 5
+Public Const QO_CASH_AGI As Long = 6
+Public Const QO_TAXABLE_DRAW As Long = 7
+Public Const QO_TRADITIONAL_DRAW As Long = 8
+Public Const QO_ROTH_DRAW As Long = 9
+Public Const QO_CONVERSION As Long = 10
+Public Const QO_REALIZED_GAIN As Long = 11
+Public Const QO_INTEREST As Long = 12
+Public Const QO_DIVIDENDS As Long = 13
+Public Const QO_BASIS_SOLD As Long = 14
+Public Const QO_QUOTE_MARGIN As Long = 15
+Public Const QO_PREMIUM_CREDIT As Long = 16
+Public Const QO_TOTAL_TAX As Long = 17
+Public Const QO_AGI As Long = 18
+Public Const QO_TAXABLE_SS As Long = 19
+Public Const QO_FEDERAL_LOSS As Long = 20
+Public Const QO_CA_LOSS As Long = 21
+Public Const QO_ACA_MAGI As Long = 22
+Public Const QO_ORDINARY_BEFORE_SS As Long = 23
+Public Const QO_PROVISIONAL_INCOME As Long = 24
+Public Const QO_ORDINARY_INCOME As Long = 25
+Public Const QO_ORDINARY_TAXABLE As Long = 26
+Public Const QO_FEDERAL_ORDINARY As Long = 27
+Public Const QO_FEDERAL_GAINS As Long = 28
+Public Const QO_NIIT As Long = 29
+Public Const QO_AMT As Long = 30
+Public Const QO_CALIFORNIA_TAXABLE As Long = 31
+Public Const QO_CALIFORNIA_TAX As Long = 32
+Public Const QO_FEDERAL_CAPITAL_INCOME As Long = 33
+Public Const QO_CA_CAPITAL_INCOME As Long = 34
+Public Const QO_AMT_TAXABLE As Long = 35
+Public Const QO_AMT_PREFERENTIAL As Long = 36
+Public Const QO_AMT_TENTATIVE As Long = 37
+Public Const QO_CALIFORNIA_AGI As Long = 38
+Public Const QO_CALIFORNIA_EXEMPTION_CREDIT As Long = 39
+Public Const QO_STATE_INCOME_TAX As Long = 40
+Public Const QO_TOTAL As Long = 40
+
+Private Const QUOTE_FAULT As Long = 20721
+Private Const BRACKET_LIMIT As Long = 16
+Private Const LOCAL_CHANGE_LIMIT As Long = 1024
+
+Private mF(1 To 109) As Double
+Private mLoaded As Boolean
+Private mOrdCount As Long
+Private mOrdFloor(1 To 16) As Double
+Private mOrdRate(1 To 16) As Double
+Private mOrdBase(1 To 16) As Double
+Private mGainCount As Long
+Private mGainFloor(1 To 16) As Double
+Private mGainRate(1 To 16) As Double
+Private mGainBase(1 To 16) As Double
+
+' Allocation facts. Python: allocation.AllocationFacts.
+Private mTaxable As Double
+Private mTraditional As Double
+Private mRoth As Double
+Private mMandatory As Double
+Private mHeadroom As Double
+Private mOpeningTraditional As Double
+Private mRequested As Double
+Private mOrder As Long
+Private mBrokerLow As Double
+Private mBrokerHigh As Double
+Private mTraditionalHigh As Double
+Private mCapacity As Double
+Private mOrdered As Boolean
+Private mMarketplace As Boolean
+Private mConversion As Boolean
+Private mStateKind As Long
+
+' The year's schedules, built at load.
+Private mSchOrdinary As Long
+Private mSchGains As Long
+Private mSchAmt As Long
+Private mSchBrokerage As Long
+Private mSchTraditional As Long
+Private mSchRoth As Long
+Private mCashFloor As Long
+Private mCashCliff As Long
+Private mCashBands As Long
+Private mHomeFloor As Long
+Private mHomeCliff As Long
+Private mHomeBands As Long
+
+' Results.
+Private mOut(1 To 40) As Double
+Private mLocValue As Double
+Private mLocV As Double
+Private mLocS As Double
+Private mLocQ As Double
+Private mLocDistance As Double
+Private mLocQuadratic As Boolean
+Private mLocChanges As Long
+Private mLocChDistance(1 To 1024) As Double
+Private mLocChRule(1 To 1024) As Long
+Private mLocChJump(1 To 1024) As Boolean
+Private mLocChOwner(1 To 1024) As Long
+
+' Stop with an internal fault: the facts vector does not fit the layout. Never a refusal of a request.
+Private Sub Fault(ByVal reason As String)
+    Err.Raise QUOTE_FAULT, "EngineQuote", reason
+End Sub
+
+' Python's max(a, b): b only when it is larger, so a tie returns the first argument.
+Public Function PyMax(ByVal a As Double, ByVal b As Double) As Double
+    If b > a Then
+        PyMax = b
+    Else
+        PyMax = a
+    End If
+End Function
+
+' Python's min(a, b): b only when it is smaller, so a tie returns the first argument.
+Public Function PyMin(ByVal a As Double, ByVal b As Double) As Double
+    If b < a Then
+        PyMin = b
+    Else
+        PyMin = a
+    End If
+End Function
+
+' One fixed place of the year's facts.
+Public Function EngineQuote_Fact(ByVal place As Long) As Double
+    EngineQuote_Fact = mF(place)
+End Function
+
+' The state kind of the year: STATE_NONE, a ported state, or STATE_NOT_PORTED.
+Public Function EngineQuote_StateKind() As Long
+    EngineQuote_StateKind = mStateKind
+End Function
+
+' Read a whole number that the facts vector holds as a count or a code.
+Private Function WholeAt(ByRef values() As Double, ByVal place As Long, ByVal limit As Long) As Long
+    Dim x As Double
+    x = values(place)
+    If x <> Int(x) Or x < 0 Or x > limit Then Fault "The facts vector holds a count or code that is not a whole number in range."
+    WholeAt = CLng(x)
+End Function
+
+' Read one bracket chart from the vector at place; return the place after it.
+Private Function ReadChart(ByRef values() As Double, ByVal total As Long, ByVal place As Long, ByRef itemCount As Long, _
+                           ByRef bandFloors() As Double, ByRef rates() As Double, ByRef bases() As Double) As Long
+    Dim k As Long
+    If place > total Then Fault "The facts vector ends before a bracket chart."
+    itemCount = WholeAt(values, place, BRACKET_LIMIT)
+    If itemCount < 1 Or place + 3 * itemCount > total Then Fault "A bracket chart does not fit the facts vector."
+    For k = 1 To itemCount
+        bandFloors(k) = values(place + k)
+        rates(k) = values(place + itemCount + k)
+        bases(k) = values(place + 2 * itemCount + k)
+    Next k
+    ReadChart = place + 3 * itemCount + 1
+End Function
+
+' Read one schedule from the vector at place into EngineSchedule; return the place after it.
+Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByVal place As Long) As Long
+    Dim rule As Long
+    Dim itemCount As Long
+    Dim sch As Long
+    Dim k As Long
+    Dim at As Long
+    Dim anchored As Boolean
+    If place + 1 > total Then Fault "The facts vector ends before a schedule."
+    rule = WholeAt(values, place, RULE_MISSOURI_CHART_SPOUSE)
+    itemCount = WholeAt(values, place + 1, 1000)
+    at = place + 2
+    If at + itemCount + 2 * (itemCount + 1) + itemCount > total Then Fault "A schedule does not fit the facts vector."
+    anchored = (values(at + itemCount + 2 * (itemCount + 1) + itemCount) = 1)
+    sch = SchBegin(rule, itemCount, anchored)
+    For k = 1 To itemCount
+        SchKnot sch, k, values(at + k - 1), WholeAt(values, at + itemCount + 2 * (itemCount + 1) + k - 1, OWNER_RIGHT)
+    Next k
+    For k = 0 To itemCount
+        SchPiece sch, k, values(at + itemCount + k), values(at + itemCount + (itemCount + 1) + k)
+    Next k
+    at = at + itemCount + 2 * (itemCount + 1) + itemCount + 1
+    If anchored Then
+        If at + itemCount > total Then Fault "A schedule's anchors do not fit the facts vector."
+        For k = 0 To itemCount
+            SchAnchor sch, k, values(at + k)
+        Next k
+        at = at + itemCount + 1
+    End If
+    ReadSchedule = at
+End Function
+
+' A cumulative bracket chart as a schedule: the band above a floor owns it, pieces base - floor * rate
+' plus rate times the amount. Python: quote_local._chart.
+Private Function ChartSchedule(ByVal rule As Long, ByVal itemCount As Long, ByRef bandFloors() As Double, _
+                               ByRef rates() As Double, ByRef bases() As Double) As Long
+    Dim sch As Long
+    Dim k As Long
+    sch = SchBegin(rule, itemCount - 1, False)
+    For k = 1 To itemCount - 1
+        SchKnot sch, k, bandFloors(k + 1), OWNER_RIGHT
+    Next k
+    For k = 1 To itemCount
+        SchPiece sch, k - 1, bases(k) - bandFloors(k) * rates(k), rates(k)
+    Next k
+    ChartSchedule = sch
+End Function
+
+' The Marketplace floor, cliff and contribution rate schedules for one poverty line. Python: quote_local._marketplace.
+Private Sub MarketplaceSchedules(ByVal poverty As Double, ByRef floorSch As Long, ByRef cliffSch As Long, _
+                                 ByRef bandSch As Long)
+    Dim band As Long
+    Dim rise As Double
+    Dim start As Double
+    Dim finish As Double
+    Dim low As Double
+    Dim high As Double
+    floorSch = SchBegin(RULE_MARKETPLACE_FLOOR, 1, False)
+    SchKnot floorSch, 1, poverty, OWNER_RIGHT
+    SchPiece floorSch, 0, 0, 0
+    SchPiece floorSch, 1, 1, 0
+    cliffSch = SchBegin(RULE_MARKETPLACE_CLIFF, 1, False)
+    SchKnot cliffSch, 1, 4 * poverty, OWNER_LEFT
+    SchPiece cliffSch, 0, 1, 0
+    SchPiece cliffSch, 1, 0, 0
+    bandSch = SchBegin(RULE_MARKETPLACE_BANDS, 5, False)
+    SchKnot bandSch, 1, mF(QF_ACA_1_END), OWNER_RIGHT
+    SchPiece bandSch, 0, mF(QF_ACA_1_LOW), 0
+    For band = 2 To 5
+        start = mF(QF_ACA_1_START + 4 * (band - 1))
+        finish = mF(QF_ACA_1_END + 4 * (band - 1))
+        low = mF(QF_ACA_1_LOW + 4 * (band - 1))
+        high = mF(QF_ACA_1_HIGH + 4 * (band - 1))
+        rise = (high - low) / (finish - start)
+        SchPiece bandSch, band - 1, low - start * rise, rise
+        SchKnot bandSch, band, finish, OWNER_RIGHT
+    Next band
+    SchPiece bandSch, 5, mF(QF_ACA_6_LOW), 0
+End Sub
+
+' Derive the takeover draws from the year's account access. Python: allocation.allocation_facts.
+Private Sub AllocationFacts()
+    Dim room As Double
+    Dim preferred As Double
+    mTaxable = mF(QF_TAXABLE_AVAILABLE)
+    mTraditional = mF(QF_TRADITIONAL_AVAILABLE)
+    mRoth = mF(QF_ROTH_AVAILABLE)
+    mMandatory = mF(QF_MANDATORY)
+    mHeadroom = mF(QF_HEADROOM)
+    mOpeningTraditional = mF(QF_OPENING_TRADITIONAL)
+    mRequested = mF(QF_REQUESTED_CONVERSION)
+    mOrder = CLng(mF(QF_ORDER))
+    mCapacity = mTaxable + mTraditional + mRoth
+    room = PyMax(0, mTraditional - mMandatory)
+    If mOrder = 2 Then
+        preferred = PyMin(room, mHeadroom)
+    Else
+        preferred = 0
+    End If
+    If preferred >= room Then
+        mBrokerLow = mTraditional
+    Else
+        mBrokerLow = mMandatory + preferred
+    End If
+    mBrokerHigh = mBrokerLow + mTaxable
+    mTraditionalHigh = mTraditional + mTaxable
+    mOrdered = (0 <= mMandatory And mMandatory <= mBrokerLow And mBrokerLow <= mBrokerHigh _
+                And mBrokerHigh <= mTraditionalHigh And mTraditionalHigh <= mCapacity)
+End Sub
+
+' The three account schedules of the total draw. Python: allocation.schedules.
+Private Sub AccountSchedules()
+    Dim waits As Long
+    mSchBrokerage = SchBegin(RULE_BROKERAGE_DRAW, 2, False)
+    SchKnot mSchBrokerage, 1, mBrokerLow, OWNER_RIGHT
+    SchKnot mSchBrokerage, 2, mBrokerHigh, OWNER_RIGHT
+    SchPiece mSchBrokerage, 0, 0, 0
+    SchPiece mSchBrokerage, 1, -mBrokerLow, 1
+    SchPiece mSchBrokerage, 2, mTaxable, 0
+    If mBrokerHigh < mTraditionalHigh Then
+        waits = OWNER_LEFT
+    Else
+        waits = OWNER_RIGHT
+    End If
+    mSchTraditional = SchBegin(RULE_TRADITIONAL_DRAW, 4, False)
+    SchKnot mSchTraditional, 1, mMandatory, OWNER_RIGHT
+    SchKnot mSchTraditional, 2, mBrokerLow, OWNER_RIGHT
+    SchKnot mSchTraditional, 3, mBrokerHigh, waits
+    SchKnot mSchTraditional, 4, mTraditionalHigh, OWNER_RIGHT
+    SchPiece mSchTraditional, 0, mMandatory, 0
+    SchPiece mSchTraditional, 1, 0, 1
+    SchPiece mSchTraditional, 2, mBrokerLow, 0
+    SchPiece mSchTraditional, 3, -mTaxable, 1
+    SchPiece mSchTraditional, 4, mTraditional, 0
+    mSchRoth = SchBegin(RULE_ROTH_DRAW, 2, False)
+    SchKnot mSchRoth, 1, mTraditionalHigh, OWNER_RIGHT
+    SchKnot mSchRoth, 2, mCapacity, OWNER_RIGHT
+    SchPiece mSchRoth, 0, 0, 0
+    SchPiece mSchRoth, 1, -mTraditionalHigh, 1
+    SchPiece mSchRoth, 2, mRoth, 0
+End Sub
+
+' Load one year's facts from the vector values(1 To total) and build its schedules.
+' Python: quote.quote_facts, then the schedules quote_local and allocation build from the facts.
+Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
+    Dim k As Long
+    Dim place As Long
+    Dim itemCount As Long
+    mLoaded = False
+    If total < QF_TOTAL Then Fault "The facts vector is shorter than its fixed places."
+    For k = 1 To QF_TOTAL
+        mF(k) = values(k)
+    Next k
+    mStateKind = WholeAt(values, QF_STATE_KIND, STATE_NOT_PORTED)
+    EngineSchedule_SetConstants mF(QF_BIG), mF(QF_T0), mF(QF_JUMP), mF(QF_NEAR)
+    EngineSchedule_ClearSchedules
+    place = ReadChart(values, total, QF_TOTAL + 1, mOrdCount, mOrdFloor, mOrdRate, mOrdBase)
+    place = ReadChart(values, total, place, mGainCount, mGainFloor, mGainRate, mGainBase)
+    If place > total Then Fault "The facts vector ends before its state schedules."
+    itemCount = WholeAt(values, place, 16)
+    place = place + 1
+    For k = 1 To itemCount
+        place = ReadSchedule(values, total, place)
+    Next k
+    If place <> total + 1 Then Fault "The facts vector holds numbers after its last schedule."
+    EngineState_Bind itemCount
+    AllocationFacts
+    mMarketplace = (mF(QF_ACA_ACTUAL) > 0 And mF(QF_ACA_BENCHMARK) > 0 And mF(QF_ACA_FPL) > 0)
+    mConversion = (mF(QF_CONVERSION_ALLOWED) <> 0 And mRequested > 0 And mOpeningTraditional > 0)
+    mSchOrdinary = ChartSchedule(RULE_ORDINARY_CHART, mOrdCount, mOrdFloor, mOrdRate, mOrdBase)
+    mSchGains = ChartSchedule(RULE_GAINS_CHART, mGainCount, mGainFloor, mGainRate, mGainBase)
+    mSchAmt = SchBegin(RULE_AMT_RATES, 1, False)
+    SchKnot mSchAmt, 1, mF(QF_AMT_THRESHOLD), OWNER_LEFT
+    SchPiece mSchAmt, 0, 0, mF(QF_AMT_RATE)
+    SchPiece mSchAmt, 1, mF(QF_AMT_RATE) * mF(QF_AMT_THRESHOLD) - mF(QF_AMT_UPPER_RATE) * mF(QF_AMT_THRESHOLD), _
+        mF(QF_AMT_UPPER_RATE)
+    AccountSchedules
+    If mF(QF_ACA_FPL) > 0 Then MarketplaceSchedules mF(QF_ACA_FPL), mCashFloor, mCashCliff, mCashBands
+    If mF(QF_HAS_HOUSEHOLD) <> 0 And mF(QF_HH_FPL) > 0 Then
+        MarketplaceSchedules mF(QF_HH_FPL), mHomeFloor, mHomeCliff, mHomeBands
+    End If
+    mLoaded = True
+End Sub
+
+' The account draws for a total draw. Python: allocation.plain_draws.
+Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef taxable As Double, _
+                       ByRef traditional As Double, ByRef roth As Double, ByRef conversion As Double)
+    If draw >= mBrokerHigh Then
+        taxable = mTaxable
+    Else
+        taxable = PyMin(mTaxable, PyMax(0, draw - mBrokerLow))
+    End If
+    If draw >= mTraditionalHigh Then
+        traditional = mTraditional
+    ElseIf draw <= mBrokerHigh Then
+        traditional = PyMin(PyMax(draw, mMandatory), mBrokerLow)
+    Else
+        traditional = PyMin(mTraditional, PyMax(mBrokerLow, draw - mTaxable))
+    End If
+    If draw >= mCapacity Then
+        roth = mRoth
+    Else
+        roth = PyMin(mRoth, PyMax(0, draw - mTraditionalHigh))
+    End If
+    conversion = 0
+    If convert Then
+        conversion = PyMin(PyMax(0, mOpeningTraditional - traditional), mRequested)
+        If mOrder = 2 Then conversion = PyMin(conversion, PyMax(0, mHeadroom - PyMax(0, traditional - mMandatory)))
+    End If
+End Sub
+
+' One sale from the pooled account: the share kept, the basis sold, the gain and the income kept.
+' Python: quote.pooled_sale. A sale outside zero to the value is refused.
+Private Sub PooledSale(ByVal value As Double, ByVal basis As Double, ByVal basisRatio As Double, ByVal sale As Double, _
+                       ByVal unsoldInterest As Double, ByVal unsoldDividends As Double, ByRef share As Double, _
+                       ByRef basisSold As Double, ByRef gain As Double, ByRef interest As Double, ByRef dividends As Double)
+    Dim retained As Double
+    If sale < 0 Or sale > value Or (sale > 0 And value <= 0) Then
+        EngineSchedule_Refuse QS_SALE_RANGE
+        Exit Sub
+    End If
+    retained = PyMax(0, value - sale)
+    If value > 0 Then
+        share = retained / value
+    Else
+        share = 1
+    End If
+    If retained <> 0 Then
+        basisSold = PyMin(basis, sale * basisRatio)
+    Else
+        basisSold = basis
+    End If
+    gain = sale * (1 - basisRatio)
+    interest = unsoldInterest * share
+    dividends = unsoldDividends * share
+End Sub
+
+' Tax on a non-negative amount from a cumulative chart. Python: _Brackets.tax (bisect_right, and
+' index -1 is the last band).
+Private Function ChartTax(ByVal itemCount As Long, ByRef bandFloors() As Double, ByRef rates() As Double, _
+                          ByRef bases() As Double, ByVal amount As Double) As Double
+    Dim band As Long
+    band = 0
+    Do While band < itemCount
+        If bandFloors(band + 1) > amount Then Exit Do
+        band = band + 1
+    Loop
+    If band = 0 Then band = itemCount
+    ChartTax = bases(band) + (amount - bandFloors(band)) * rates(band)
+End Function
+
+' Federal ordinary chart tax. Python: YearTax._ordinary.tax.
+Private Function OrdinaryChartTax(ByVal amount As Double) As Double
+    OrdinaryChartTax = ChartTax(mOrdCount, mOrdFloor, mOrdRate, mOrdBase, amount)
+End Function
+
+' Federal gains chart tax. Python: YearTax._gains.tax.
+Private Function GainsChartTax(ByVal amount As Double) As Double
+    GainsChartTax = ChartTax(mGainCount, mGainFloor, mGainRate, mGainBase, amount)
+End Function
+
+' The two AMT rates. Python: YearTax._amt_rates.
+Private Function AmtRates(ByVal amount As Double) As Double
+    AmtRates = mF(QF_AMT_RATE) * PyMin(amount, mF(QF_AMT_THRESHOLD)) + _
+        mF(QF_AMT_UPPER_RATE) * PyMax(0, amount - mF(QF_AMT_THRESHOLD))
+End Function
+
+' The ACA premium credit, inclusive at 100% and 400% of the poverty line. Python: YearTax.premium_credit.
+Private Function PremiumCredit(ByVal magi As Double, ByVal actual As Double, ByVal benchmark As Double, _
+                               ByVal fpl As Double) As Double
+    Dim ratio As Double
+    Dim rate As Double
+    Dim band As Long
+    Dim start As Double
+    Dim finish As Double
+    If actual <= 0 Or benchmark <= 0 Or fpl <= 0 Then Exit Function
+    If magi < fpl Or magi > 4 * fpl Then Exit Function
+    ratio = magi / fpl
+    If ratio < mF(QF_ACA_1_END) Then
+        rate = mF(QF_ACA_1_LOW)
+    Else
+        rate = mF(QF_ACA_6_LOW)
+        For band = 2 To 5
+            start = mF(QF_ACA_1_START + 4 * (band - 1))
+            finish = mF(QF_ACA_1_END + 4 * (band - 1))
+            If ratio < finish Then
+                rate = mF(QF_ACA_1_LOW + 4 * (band - 1)) + ((ratio - start) * _
+                    (mF(QF_ACA_1_HIGH + 4 * (band - 1)) - mF(QF_ACA_1_LOW + 4 * (band - 1)))) / (finish - start)
+                Exit For
+            End If
+        Next band
+    End If
+    PremiumCredit = PyMin(actual, PyMax(0, benchmark - magi * rate))
+End Function
+
+' Carry forward the unused capital loss. Python: tax_charts._closing_loss.
+Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, ByVal capitalIncome As Double, _
+                            ByVal agi As Double, ByVal deduction As Double) As Double
+    Dim claimed As Double
+    Dim used As Double
+    claimed = PyMax(0, -capitalIncome)
+    used = PyMin(claimed, PyMax(0, (agi - deduction) + claimed))
+    ClosingLoss = PyMax(0, (opening - realized) - used)
+End Function
+
+' Price one candidate year's taxes on scalars, writing the tax result into mOut.
+' Python: YearTax._candidate with detail.
+Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Double, ByVal realizedGain As Double, _
+                      ByVal interest As Double, ByVal dividends As Double, ByVal share As Double)
+    Dim social As Double
+    Dim exempt As Double
+    Dim beforeSs As Double
+    Dim fedCap As Double
+    Dim provisional As Double
+    Dim taxableSs As Double
+    Dim positiveGains As Double
+    Dim ordinary As Double
+    Dim agi As Double
+    Dim deduction As Double
+    Dim ordinaryTaxable As Double
+    Dim federalOrdinary As Double
+    Dim taxable As Double
+    Dim gainTaxable As Double
+    Dim federalGains As Double
+    Dim stacked As Double
+    Dim niit As Double
+    Dim amtTaxable As Double
+    Dim amtPreferential As Double
+    Dim tentative As Double
+    Dim amt As Double
+    Dim magi As Double
+    Dim credit As Double
+    Dim stateTax As Double
+    Dim statePayroll As Double
+    social = mF(QF_SOCIAL_SECURITY)
+    exempt = mF(QF_TAX_EXEMPT_INTEREST)
+    beforeSs = ((mF(QF_ORDINARY_INCOME) + traditionalDraw) + conversion) + interest
+    fedCap = PyMax(-mF(QF_LOSS_LIMIT), realizedGain - mF(QF_OPENING_FEDERAL_LOSS))
+    provisional = (((beforeSs + fedCap) + dividends) + exempt) + 0.5 * social
+    If social <> 0 Then
+        taxableSs = PyMin(mF(QF_SS_HIGH_RATE) * social, _
+            PyMin(mF(QF_SS_LOW_RATE) * PyMin(PyMax(0, provisional - mF(QF_SS_LOW)), mF(QF_SS_HIGH) - mF(QF_SS_LOW)), _
+                  mF(QF_SS_LOW_RATE) * social) + mF(QF_SS_HIGH_RATE) * PyMax(0, provisional - mF(QF_SS_HIGH)))
+    Else
+        taxableSs = 0
+    End If
+    positiveGains = PyMax(0, fedCap)
+    ordinary = (beforeSs + taxableSs) + PyMin(0, fedCap)
+    agi = (ordinary + positiveGains) + dividends
+    deduction = mF(QF_FEDERAL_DEDUCTION)
+    ordinaryTaxable = PyMax(0, ordinary - deduction)
+    If ordinaryTaxable <> 0 Then
+        federalOrdinary = OrdinaryChartTax(ordinaryTaxable)
+    Else
+        federalOrdinary = 0
+    End If
+    taxable = PyMax(0, agi - deduction)
+    gainTaxable = PyMax(0, (agi - deduction) - ordinaryTaxable)
+    federalGains = 0
+    If gainTaxable <> 0 Then
+        stacked = GainsChartTax(ordinaryTaxable + gainTaxable) - GainsChartTax(ordinaryTaxable)
+        federalGains = PyMax(0, PyMin(stacked, OrdinaryChartTax(taxable) - federalOrdinary))
+    End If
+    If agi > mF(QF_NIIT_THRESHOLD) Then
+        niit = mF(QF_NIIT_RATE) * PyMin(PyMax(0, (interest + dividends) + fedCap), PyMax(0, agi - mF(QF_NIIT_THRESHOLD)))
+    Else
+        niit = 0
+    End If
+    amtTaxable = PyMax(0, agi - PyMax(0, mF(QF_AMT_EXEMPTION) - mF(QF_AMT_PHASEOUT_RATE) * _
+        PyMax(0, agi - mF(QF_AMT_PHASEOUT))))
+    amtPreferential = PyMin(amtTaxable, positiveGains + dividends)
+    tentative = 0
+    If amtTaxable <> 0 Then
+        tentative = AmtRates(amtTaxable)
+        If amtPreferential <> 0 Then
+            stacked = GainsChartTax(ordinaryTaxable + amtPreferential) - GainsChartTax(ordinaryTaxable)
+            tentative = PyMin(tentative, AmtRates(amtTaxable - amtPreferential) + stacked)
+        End If
+    End If
+    amt = PyMax(0, (tentative - federalOrdinary) - federalGains)
+    magi = ((agi + social) - taxableSs) + exempt
+    If mF(QF_HAS_HOUSEHOLD) <> 0 Then
+        credit = PremiumCredit(magi, mF(QF_HH_ACTUAL), mF(QF_HH_BENCHMARK), mF(QF_HH_FPL))
+    Else
+        credit = 0
+    End If
+    EngineState_PricePoint agi, taxableSs, traditionalDraw, conversion, realizedGain, fedCap, _
+        ((federalOrdinary + federalGains) + amt) - credit, share
+    stateTax = EngineState_IncomeTax()
+    statePayroll = EngineState_Payroll()
+    mOut(QO_TOTAL_TAX) = (((((federalOrdinary + federalGains) + niit) + amt) + mF(QF_PAYROLL_TAX)) + stateTax) + _
+        statePayroll
+    mOut(QO_AGI) = agi
+    mOut(QO_TAXABLE_SS) = taxableSs
+    mOut(QO_FEDERAL_LOSS) = ClosingLoss(realizedGain, mF(QF_OPENING_FEDERAL_LOSS), fedCap, agi, deduction)
+    mOut(QO_CA_LOSS) = EngineState_ClosingLoss(realizedGain)
+    mOut(QO_ACA_MAGI) = magi
+    mOut(QO_ORDINARY_BEFORE_SS) = beforeSs
+    mOut(QO_PROVISIONAL_INCOME) = provisional
+    mOut(QO_ORDINARY_INCOME) = ordinary
+    mOut(QO_ORDINARY_TAXABLE) = ordinaryTaxable
+    mOut(QO_FEDERAL_ORDINARY) = federalOrdinary
+    mOut(QO_FEDERAL_GAINS) = federalGains
+    mOut(QO_NIIT) = niit
+    mOut(QO_AMT) = amt
+    mOut(QO_CALIFORNIA_TAXABLE) = EngineState_Taxable()
+    If mStateKind = STATE_CALIFORNIA Then
+        mOut(QO_CALIFORNIA_TAX) = stateTax
+    Else
+        mOut(QO_CALIFORNIA_TAX) = 0
+    End If
+    mOut(QO_FEDERAL_CAPITAL_INCOME) = fedCap
+    mOut(QO_CA_CAPITAL_INCOME) = EngineState_Capital()
+    mOut(QO_AMT_TAXABLE) = amtTaxable
+    mOut(QO_AMT_PREFERENTIAL) = amtPreferential
+    mOut(QO_AMT_TENTATIVE) = tentative
+    mOut(QO_CALIFORNIA_AGI) = EngineState_Agi()
+    mOut(QO_CALIFORNIA_EXEMPTION_CREDIT) = EngineState_Credit()
+    mOut(QO_STATE_INCOME_TAX) = stateTax
+End Sub
+
+' Price one draw in full: the split, the taxes, the credit and the cash. Returns the status.
+' Python: quote.quote_cash and quote.quote, which price one draw by the same arithmetic.
+Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As Long
+    Dim taxable As Double
+    Dim traditional As Double
+    Dim roth As Double
+    Dim conversion As Double
+    Dim basis As Double
+    Dim share As Double
+    Dim basisSold As Double
+    Dim gain As Double
+    Dim soldInterest As Double
+    Dim soldDividends As Double
+    Dim interest As Double
+    Dim dividends As Double
+    Dim credit As Double
+    Dim preTax As Double
+    Dim k As Long
+    For k = 1 To QO_TOTAL
+        mOut(k) = 0
+    Next k
+    If mStateKind = STATE_NOT_PORTED Or mF(QF_OWNED) <> 0 Or mF(QF_MISSOURI_AT_PAR) <> 0 Then
+        EngineSchedule_Refuse QS_NOT_PORTED
+        PlainQuote = EngineSchedule_Status()
+        Exit Function
+    End If
+    PlainDraws draw, convert, taxable, traditional, roth, conversion
+    If mF(QF_HAS_OPENING_BASIS) <> 0 Then
+        basis = mF(QF_OPENING_BROKERAGE_BASIS)
+    Else
+        basis = mF(QF_TAXABLE_AVAILABLE) * mF(QF_BASIS_RATIO)
+    End If
+    PooledSale mF(QF_TAXABLE_AVAILABLE), basis, mF(QF_BASIS_RATIO), taxable, mF(QF_INVESTMENT_INTEREST), _
+        mF(QF_QUALIFIED_DIVIDENDS), share, basisSold, gain, soldInterest, soldDividends
+    If EngineSchedule_Status() <> QS_PRICED Then
+        PlainQuote = EngineSchedule_Status()
+        Exit Function
+    End If
+    If soldInterest = mF(QF_INVESTMENT_INTEREST) And soldDividends = mF(QF_QUALIFIED_DIVIDENDS) Then
+        interest = mF(QF_INVESTMENT_INTEREST)
+        dividends = mF(QF_QUALIFIED_DIVIDENDS)
+        share = 1
+    Else
+        interest = soldInterest
+        dividends = soldDividends
+    End If
+    Candidate traditional, conversion, gain, interest, dividends, share
+    If EngineSchedule_Status() <> QS_PRICED Then
+        PlainQuote = EngineSchedule_Status()
+        Exit Function
+    End If
+    If mMarketplace Then
+        credit = PremiumCredit(mOut(QO_ACA_MAGI), mF(QF_ACA_ACTUAL), mF(QF_ACA_BENCHMARK), mF(QF_ACA_FPL))
+    Else
+        credit = 0
+    End If
+    preTax = ((((mF(QF_CASH_INCOME) + ((taxable + traditional) + roth)) - mF(QF_REQUIRED_SPENDING)) + _
+        mF(QF_HSA_PAID)) - mF(QF_OPENING_TAX_PAYABLE)) - 0
+    preTax = preTax + 0
+    mOut(QO_PRE_TAX_MARGIN) = preTax
+    mOut(QO_CASH_TAX) = mOut(QO_TOTAL_TAX)
+    mOut(QO_CASH_CREDIT) = credit
+    mOut(QO_CASH_MAGI) = mOut(QO_ACA_MAGI)
+    mOut(QO_CASH_AGI) = mOut(QO_AGI)
+    mOut(QO_MARGIN) = (preTax - mOut(QO_TOTAL_TAX)) + credit
+    mOut(QO_QUOTE_MARGIN) = mOut(QO_MARGIN)
+    mOut(QO_PREMIUM_CREDIT) = credit
+    mOut(QO_TAXABLE_DRAW) = taxable
+    mOut(QO_TRADITIONAL_DRAW) = traditional
+    mOut(QO_ROTH_DRAW) = roth
+    mOut(QO_CONVERSION) = conversion
+    mOut(QO_REALIZED_GAIN) = gain
+    mOut(QO_INTEREST) = interest
+    mOut(QO_DIVIDENDS) = dividends
+    mOut(QO_BASIS_SOLD) = basisSold
+    PlainQuote = QS_PRICED
+End Function
+
+' Price one draw with the plain quote. Returns the status; EngineQuote_Out reads the fields.
+Public Function EngineQuote_Plain(ByVal draw As Double, ByVal convert As Boolean) As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
+    EngineSchedule_Reset 1
+    EngineQuote_Plain = PlainQuote(draw, convert)
+End Function
+
+' One output of the last plain quote, by its QO_ place.
+Public Function EngineQuote_Out(ByVal place As Long) As Double
+    EngineQuote_Out = mOut(place)
+End Function
+
+' The local value with the value of plain replaced. Python: allocation._valued.
+Private Function Valued(ByVal value As Double, ByVal a As Long) As Long
+    Valued = LNew(value, LS(a), LQ(a))
+End Function
+
+' The three draws and the conversion as local values; their values are the plain split's.
+' Python: allocation.local_draws (the capacity check is made by the caller).
+Private Sub LocalDraws(ByVal d As Long, ByVal convert As Boolean, ByRef taxable As Long, ByRef traditional As Long, _
+                       ByRef roth As Long, ByRef conversion As Long)
+    Dim pt As Double
+    Dim ptr As Double
+    Dim pr As Double
+    Dim pc As Double
+    Dim zero As Long
+    Dim leftOver As Long
+    Dim used As Long
+    Dim unused As Long
+    PlainDraws LV(d), convert, pt, ptr, pr, pc
+    taxable = Valued(pt, Lookup(mSchBrokerage, d))
+    traditional = Valued(ptr, Lookup(mSchTraditional, d))
+    roth = Valued(pr, Lookup(mSchRoth, d))
+    zero = LNew(0, 0, 0)
+    If Not convert Then
+        conversion = zero
+        Exit Sub
+    End If
+    leftOver = Max2(RULE_CONVERSION_BALANCE_CAP, zero, LSub(LConst(mOpeningTraditional), traditional))
+    conversion = Min2(RULE_CONVERSION_REQUEST_CAP, leftOver, LConst(mRequested))
+    If mOrder = 2 Then
+        used = LSub(traditional, LConst(mMandatory))
+        unused = Max2(RULE_CONVERSION_HEADROOM_CAP, zero, LSub(LConst(mHeadroom), used))
+        conversion = Min2(RULE_CONVERSION_HEADROOM_CAP, conversion, unused)
+    End If
+    conversion = Valued(pc, conversion)
+End Sub
+
+' The premium credit near the position for one set of Marketplace amounts. Python: quote_local._premium_credit.
+Private Function LocalCredit(ByVal magi As Long, ByVal actual As Double, ByVal benchmark As Double, _
+                             ByVal poverty As Double, ByVal floorSch As Long, ByVal cliffSch As Long, _
+                             ByVal bandSch As Long) As Long
+    Dim zero As Long
+    Dim atFloor As Long
+    Dim atCliff As Long
+    Dim eligible As Long
+    Dim rate As Long
+    Dim contribution As Long
+    Dim floored As Long
+    Dim credit As Long
+    zero = LNew(0, 0, 0)
+    If actual <= 0 Or benchmark <= 0 Or poverty <= 0 Then
+        LocalCredit = zero
+        Exit Function
+    End If
+    atFloor = Lookup(floorSch, magi)
+    atCliff = Lookup(cliffSch, magi)
+    eligible = LMul(atFloor, atCliff)
+    rate = RatioLookup(bandSch, magi, LConst(poverty))
+    contribution = LMul(magi, rate)
+    floored = Max2(RULE_MARKETPLACE_CREDIT_FLOOR, zero, LSub(LConst(benchmark), contribution))
+    credit = Min2(RULE_MARKETPLACE_CAP, LConst(actual), floored)
+    LocalCredit = LMul(eligible, credit)
+End Function
+
+' Walk the federal return on local values. Python: quote_local._federal. Returns the federal tax
+' without the NIIT; niit and credit are set, and the measures EngineState reads are handed over.
+Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, ByVal conversion As Long, _
+                              ByVal realized As Long, ByRef niit As Long, ByRef credit As Long) As Long
+    Dim zero As Long
+    Dim social As Double
+    Dim exempt As Double
+    Dim interest As Long
+    Dim dividends As Long
+    Dim beforeSs As Long
+    Dim capital As Long
+    Dim provisional As Long
+    Dim taxableSs As Long
+    Dim overLow As Long
+    Dim band As Long
+    Dim lower As Long
+    Dim overHigh As Long
+    Dim gains As Long
+    Dim ordinary As Long
+    Dim agi As Long
+    Dim deduction As Long
+    Dim ordinaryTaxable As Long
+    Dim ordinaryTax As Long
+    Dim taxable As Long
+    Dim gainTaxable As Long
+    Dim under As Long
+    Dim stacked As Long
+    Dim gainsTax As Long
+    Dim capped As Long
+    Dim investment As Long
+    Dim over As Long
+    Dim phased As Long
+    Dim exemption As Long
+    Dim amtIncome As Long
+    Dim preferential As Long
+    Dim splitRates As Long
+    Dim splitGains As Long
+    Dim splitTotal As Long
+    Dim fullRates As Long
+    Dim tentative As Long
+    Dim amt As Long
+    Dim magi As Long
+    Dim stateCredit As Long
+    Dim federal As Long
+    Dim sameAmounts As Boolean
+    zero = LNew(0, 0, 0)
+    social = mF(QF_SOCIAL_SECURITY)
+    exempt = mF(QF_TAX_EXEMPT_INTEREST)
+    interest = LScale(mF(QF_INVESTMENT_INTEREST), share)
+    dividends = LScale(mF(QF_QUALIFIED_DIVIDENDS), share)
+    ' Income
+    beforeSs = LAdd(LAdd(LAdd(LConst(mF(QF_ORDINARY_INCOME)), traditional), conversion), interest)
+    capital = Max2(RULE_FEDERAL_LOSS_LIMIT, LConst(-mF(QF_LOSS_LIMIT)), LSub(realized, LConst(mF(QF_OPENING_FEDERAL_LOSS))))
+    provisional = LAdd(LAdd(LAdd(LAdd(beforeSs, capital), dividends), LConst(exempt)), LConst(0.5 * social))
+    ' SocialSecurity
+    taxableSs = zero
+    If social <> 0 Then
+        overLow = Max2(RULE_SOCIAL_SECURITY_LOW, zero, LSub(provisional, LConst(mF(QF_SS_LOW))))
+        band = Min2(RULE_SOCIAL_SECURITY_HIGH, overLow, LConst(mF(QF_SS_HIGH) - mF(QF_SS_LOW)))
+        lower = Min2(RULE_SOCIAL_SECURITY_PLATEAU, LScale(mF(QF_SS_LOW_RATE), band), _
+                     LConst(mF(QF_SS_LOW_RATE) * social))
+        overHigh = Max2(RULE_SOCIAL_SECURITY_HIGH, zero, LSub(provisional, LConst(mF(QF_SS_HIGH))))
+        taxableSs = Min2(RULE_SOCIAL_SECURITY_CAP, LConst(mF(QF_SS_HIGH_RATE) * social), _
+                         LAdd(lower, LScale(mF(QF_SS_HIGH_RATE), overHigh)))
+    End If
+    ' OrdinaryChartTax
+    gains = Max2(RULE_GAIN_SIGN, zero, capital)
+    ordinary = LAdd(LAdd(beforeSs, taxableSs), Min2(RULE_GAIN_SIGN, zero, capital))
+    agi = LAdd(LAdd(ordinary, gains), dividends)
+    deduction = LConst(mF(QF_FEDERAL_DEDUCTION))
+    ordinaryTaxable = Max2(RULE_FEDERAL_DEDUCTION, zero, LSub(ordinary, deduction))
+    ordinaryTax = Lookup(mSchOrdinary, ordinaryTaxable)
+    ' GainsChartTax
+    taxable = Max2(RULE_TAXABLE_INCOME_FLOOR, zero, LSub(agi, deduction))
+    gainTaxable = Max2(RULE_GAIN_TAXABLE_FLOOR, zero, LSub(LSub(agi, deduction), ordinaryTaxable))
+    under = Lookup(mSchGains, ordinaryTaxable)
+    stacked = LSub(Lookup(mSchGains, LAdd(ordinaryTaxable, gainTaxable)), under)
+    capped = Min2(RULE_GAINS_TAX_CAP, stacked, LSub(Lookup(mSchOrdinary, taxable), ordinaryTax))
+    gainsTax = Max2(RULE_GAINS_TAX_FLOOR, zero, capped)
+    ' Niit
+    investment = Max2(RULE_NIIT_INCOME_FLOOR, zero, LAdd(LAdd(interest, dividends), capital))
+    over = Max2(RULE_NIIT_THRESHOLD, zero, LSub(agi, LConst(mF(QF_NIIT_THRESHOLD))))
+    niit = LScale(mF(QF_NIIT_RATE), Min2(RULE_NIIT_SWITCH, investment, over))
+    ' Amt
+    phased = LScale(mF(QF_AMT_PHASEOUT_RATE), Max2(RULE_AMT_PHASE_OUT, zero, LSub(agi, LConst(mF(QF_AMT_PHASEOUT)))))
+    exemption = Max2(RULE_AMT_EXEMPTION_GONE, zero, LSub(LConst(mF(QF_AMT_EXEMPTION)), phased))
+    amtIncome = Max2(RULE_AMT_INCOME_FLOOR, zero, LSub(agi, exemption))
+    preferential = Min2(RULE_AMT_PREFERENTIAL_CAP, amtIncome, LAdd(gains, dividends))
+    splitRates = Lookup(mSchAmt, LSub(amtIncome, preferential))
+    splitGains = LSub(Lookup(mSchGains, LAdd(ordinaryTaxable, preferential)), under)
+    splitTotal = LAdd(splitRates, splitGains)
+    fullRates = Lookup(mSchAmt, amtIncome)
+    tentative = Min2(RULE_AMT_PREFERENTIAL_SWITCH, fullRates, splitTotal)
+    amt = Max2(RULE_AMT_FLOOR, zero, LSub(LSub(tentative, ordinaryTax), gainsTax))
+    ' Magi
+    magi = LAdd(LSub(LAdd(agi, LConst(social)), taxableSs), LConst(exempt))
+    ' PremiumCredit
+    If mMarketplace Then
+        credit = LocalCredit(magi, mF(QF_ACA_ACTUAL), mF(QF_ACA_BENCHMARK), mF(QF_ACA_FPL), mCashFloor, _
+                             mCashCliff, mCashBands)
+    Else
+        credit = zero
+    End If
+    stateCredit = zero
+    If mF(QF_HAS_HOUSEHOLD) <> 0 Then
+        sameAmounts = (mF(QF_HH_ACTUAL) = mF(QF_ACA_ACTUAL) And mF(QF_HH_BENCHMARK) = mF(QF_ACA_BENCHMARK) _
+                       And mF(QF_HH_FPL) = mF(QF_ACA_FPL))
+        If sameAmounts Then
+            stateCredit = credit
+        Else
+            stateCredit = LocalCredit(magi, mF(QF_HH_ACTUAL), mF(QF_HH_BENCHMARK), mF(QF_HH_FPL), mHomeFloor, _
+                                      mHomeCliff, mHomeBands)
+        End If
+    End If
+    federal = LAdd(LAdd(ordinaryTax, gainsTax), amt)
+    EngineState_Measures agi, taxableSs, traditional, conversion, realized, capital, LSub(federal, stateCredit), share
+    LocalFederal = federal
+End Function
+
+' The split knots in ascending order, each once: the account schedules' knots and, with a
+' conversion, the draws at which a conversion cap is reached. Python: allocation.split_knots.
+Private Function SplitKnots(ByVal convert As Boolean, ByRef knots() As Double) As Long
+    Dim found(1 To 12) As Double
+    Dim total As Long
+    Dim targets(1 To 4) As Double
+    Dim targetCount As Long
+    Dim k As Long
+    Dim j As Long
+    Dim x As Double
+    Dim kept As Long
+    found(1) = mBrokerLow
+    found(2) = mBrokerHigh
+    found(3) = mMandatory
+    found(4) = mTraditionalHigh
+    found(5) = mCapacity
+    total = 5
+    If convert Then
+        targets(1) = mOpeningTraditional
+        targets(2) = mOpeningTraditional - mRequested
+        targetCount = 2
+        If mOrder = 2 Then
+            targets(3) = mMandatory + mHeadroom
+            targets(4) = (mMandatory + mHeadroom) - mRequested
+            targetCount = 4
+        End If
+        For k = 1 To targetCount
+            If mMandatory < targets(k) And targets(k) < mBrokerLow Then
+                total = total + 1
+                found(total) = targets(k)
+            ElseIf mBrokerLow < targets(k) And targets(k) < mTraditional Then
+                total = total + 1
+                found(total) = targets(k) + mTaxable
+            End If
+        Next k
+    End If
+    For k = 2 To total
+        x = found(k)
+        j = k - 1
+        Do While j >= 1
+            If found(j) <= x Then Exit Do
+            found(j + 1) = found(j)
+            j = j - 1
+        Loop
+        found(j + 1) = x
+    Next k
+    kept = 0
+    For k = 1 To total
+        If mMandatory <= found(k) And found(k) <= mCapacity Then
+            If kept = 0 Then
+                kept = kept + 1
+                knots(kept) = found(k)
+            ElseIf knots(kept) <> found(k) Then
+                kept = kept + 1
+                knots(kept) = found(k)
+            End If
+        End If
+    Next k
+    SplitKnots = kept
+End Function
+
+' The nearest split knot strictly between the position and T0 past it. Python: allocation.knot_ahead.
+Private Function KnotAhead(ByVal pos As Double, ByVal side As Long, ByVal convert As Boolean, _
+                           ByRef found As Boolean) As Double
+    Dim knots(1 To 12) As Double
+    Dim itemCount As Long
+    Dim k As Long
+    Dim gap As Double
+    Dim best As Double
+    found = False
+    itemCount = SplitKnots(convert, knots)
+    For k = 1 To itemCount
+        gap = CDbl(side) * (knots(k) - pos)
+        If 0 < gap And gap < EngineSchedule_T0() Then
+            If Not found Or gap < best Then
+                best = gap
+                KnotAhead = knots(k)
+                found = True
+            End If
+        End If
+    Next k
+End Function
+
+' The local quote at pos on the trace of the side. Python: quote_local.local_quote after its knot check.
+Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
+    Dim draw As Long
+    Dim taxable As Long
+    Dim traditional As Long
+    Dim roth As Long
+    Dim conversion As Long
+    Dim realized As Long
+    Dim share As Long
+    Dim kept As Double
+    Dim slope As Double
+    Dim basisSold As Double
+    Dim gain As Double
+    Dim soldInterest As Double
+    Dim soldDividends As Double
+    Dim federal As Long
+    Dim niit As Long
+    Dim credit As Long
+    Dim stateTax As Long
+    Dim total As Long
+    Dim beforeTax As Long
+    Dim piece As Long
+    Dim nearest As Double
+    Dim k As Long
+    EngineSchedule_Reset side
+    If pos > mCapacity Then
+        EngineSchedule_Refuse QS_DRAW_ABOVE_CAPACITY
+        LocalAt = EngineSchedule_Status()
+        Exit Function
+    End If
+    ' Allocation
+    draw = LNew(pos, 1, 0)
+    LocalDraws draw, convert, taxable, traditional, roth, conversion
+    realized = LScale(1 - mF(QF_BASIS_RATIO), taxable)
+    PooledSale mF(QF_TAXABLE_AVAILABLE), 0, mF(QF_BASIS_RATIO), LV(taxable), 0, 0, kept, basisSold, gain, _
+        soldInterest, soldDividends
+    If mF(QF_TAXABLE_AVAILABLE) > 0 Then
+        slope = -LS(taxable) / mF(QF_TAXABLE_AVAILABLE)
+    Else
+        slope = 0
+    End If
+    share = LNew(kept, slope, 0)
+    ' Income to PremiumCredit
+    federal = LocalFederal(share, traditional, conversion, realized, niit, credit)
+    ' StateTax
+    If mStateKind <> STATE_NONE Then
+        stateTax = EngineState_Local()
+    Else
+        stateTax = LNew(0, 0, 0)
+    End If
+    ' Total
+    total = LAdd(LAdd(LAdd(LAdd(federal, niit), LConst(mF(QF_PAYROLL_TAX))), stateTax), _
+                 LConst(EngineState_PayrollCharge()))
+    ' Margin
+    beforeTax = LSub(LAdd(LSub(LAdd(LConst(mF(QF_CASH_INCOME)), LAdd(LAdd(taxable, traditional), roth)), _
+                               LConst(mF(QF_REQUIRED_SPENDING))), LConst(mF(QF_HSA_PAID))), _
+                     LConst(mF(QF_OPENING_TAX_PAYABLE)))
+    piece = LAdd(LSub(beforeTax, total), credit)
+    EngineSchedule_SetQuadratic (LQ(piece) <> 0)
+    mLocV = LV(piece)
+    mLocS = LS(piece)
+    mLocQ = LQ(piece)
+    mLocQuadratic = EngineSchedule_Quadratic()
+    nearest = EngineSchedule_Nearest()
+    mLocDistance = nearest
+    mLocChanges = 0
+    For k = 1 To EngineSchedule_ChangeTotal()
+        If EngineSchedule_IsNear(k, nearest) Then
+            mLocChanges = mLocChanges + 1
+            mLocChDistance(mLocChanges) = EngineSchedule_ChangeDistance(k)
+            mLocChRule(mLocChanges) = EngineSchedule_ChangeRule(k)
+            mLocChJump(mLocChanges) = EngineSchedule_ChangeJump(k)
+            mLocChOwner(mLocChanges) = EngineSchedule_ChangeOwner(k)
+        End If
+    Next k
+    If EngineSchedule_Status() = QS_PRICED Then
+        k = PlainQuote(pos, convert)
+        mLocValue = mOut(QO_MARGIN)
+    End If
+    LocalAt = EngineSchedule_Status()
+End Function
+
+' The local quote at pos, from the piece beyond a split knot when one lies less than T0 ahead.
+' Python: quote_local.local_quote after its first checks, and _from_knot, which calls local_quote
+' again at the knot (so a knot within T0 of that knot is followed in turn).
+Private Function LocalQuote(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
+    Dim knot As Double
+    Dim ahead As Boolean
+    Dim gap As Double
+    Dim shift As Double
+    Dim v As Double
+    Dim s As Double
+    Dim q As Double
+    Dim k As Long
+    knot = KnotAhead(pos, side, convert, ahead)
+    If Not ahead Then
+        LocalQuote = LocalAt(pos, convert, side)
+        Exit Function
+    End If
+    If LocalQuote(knot, convert, side) <> QS_PRICED Then
+        LocalQuote = EngineSchedule_Status()
+        Exit Function
+    End If
+    gap = knot - pos
+    shift = Abs(gap)
+    v = mLocV
+    s = mLocS
+    q = mLocQ
+    mLocV = (v - s * gap) + (q * gap) * gap
+    mLocS = s - ((2 * q) * gap)
+    mLocDistance = mLocDistance + shift
+    For k = 1 To mLocChanges
+        mLocChDistance(k) = mLocChDistance(k) + shift
+    Next k
+    k = PlainQuote(pos, convert)
+    mLocValue = mOut(QO_MARGIN)
+    LocalQuote = EngineSchedule_Status()
+End Function
+
+' Describe the cash margin near one draw. Returns the status; the EngineQuote_Local* readers give
+' the result. Python: quote_local.local_quote.
+Public Function EngineQuote_Local(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
+    EngineSchedule_Reset 1
+    mLocChanges = 0
+    If mF(QF_MISSOURI_AT_PAR) <> 0 Then
+        EngineSchedule_Refuse QS_REVIEW_MISSOURI_AT_PAR
+    ElseIf mF(QF_OWNED) <> 0 Then
+        EngineSchedule_Refuse QS_REVIEW_OWNED
+    ElseIf side <> 1 And side <> -1 Then
+        EngineSchedule_Refuse QS_BAD_SIDE
+    ElseIf mStateKind = STATE_NOT_PORTED Then
+        EngineSchedule_Refuse QS_NOT_PORTED
+    ElseIf Not mOrdered Then
+        EngineSchedule_Refuse QS_TAKEOVER_ORDER
+    End If
+    If EngineSchedule_Status() <> QS_PRICED Then
+        EngineQuote_Local = EngineSchedule_Status()
+        Exit Function
+    End If
+    EngineQuote_Local = LocalQuote(pos, convert, side)
+End Function
+
+' The plain margin at the position of the last local quote. Python: LocalQuote.value.
+Public Function EngineQuote_LocalValue() As Double
+    EngineQuote_LocalValue = mLocValue
+End Function
+
+' One part of the piece of the last local quote: 1 value, 2 slope, 3 curvature. Python: LocalQuote.piece.
+Public Function EngineQuote_LocalPiece(ByVal part As Long) As Double
+    If part = 1 Then
+        EngineQuote_LocalPiece = mLocV
+    ElseIf part = 2 Then
+        EngineQuote_LocalPiece = mLocS
+    Else
+        EngineQuote_LocalPiece = mLocQ
+    End If
+End Function
+
+' The distance to the nearest change of the last local quote. Python: LocalQuote.distance.
+Public Function EngineQuote_LocalDistance() As Double
+    EngineQuote_LocalDistance = mLocDistance
+End Function
+
+' Whether the last local quote's piece is quadratic. Python: LocalQuote.quadratic.
+Public Function EngineQuote_LocalQuadratic() As Boolean
+    EngineQuote_LocalQuadratic = mLocQuadratic
+End Function
+
+' The number of nearest changes of the last local quote. Python: len(LocalQuote.changes).
+Public Function EngineQuote_LocalChanges() As Long
+    EngineQuote_LocalChanges = mLocChanges
+End Function
+
+' The distance of nearest change k of the last local quote.
+Public Function EngineQuote_ChangeDistance(ByVal k As Long) As Double
+    EngineQuote_ChangeDistance = mLocChDistance(k)
+End Function
+
+' The rule code of nearest change k of the last local quote.
+Public Function EngineQuote_ChangeRule(ByVal k As Long) As Long
+    EngineQuote_ChangeRule = mLocChRule(k)
+End Function
+
+' Whether nearest change k of the last local quote is a jump.
+Public Function EngineQuote_ChangeJump(ByVal k As Long) As Boolean
+    EngineQuote_ChangeJump = mLocChJump(k)
+End Function
+
+' The owner code of nearest change k of the last local quote.
+Public Function EngineQuote_ChangeOwner(ByVal k As Long) As Long
+    EngineQuote_ChangeOwner = mLocChOwner(k)
+End Function
