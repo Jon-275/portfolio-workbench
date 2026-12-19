@@ -28,6 +28,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+import engine_chained_fixture as chained
 import engine_parity as parity
 import engine_quote_fixture as fixture
 import engine_quote_mutants as mutants
@@ -164,6 +165,60 @@ class PythonUnchanged(unittest.TestCase):
         self.assertEqual(digest, POPULATION_DIGEST)
         print(f'\nI8: the Python quote on {counts["cases"]} recorded years, {counts["requests"]} requests and '
               f'{counts["values"]} values ({counts["refused"]} refused) gives the pinned digest {digest[:16]}')
+
+
+# The chained leg (design section 4.2): the recorded years of the policy fixture's households, by household.
+CHAINED_HOUSEHOLDS = 55
+CHAINED_YEARS = 2195
+# Its Calc run on the standing recorded years (each asked as the review fixture asks a year).
+CHAINED_STANDING = {'households': 10, 'cases': 13, 'requests': 566, 'values': 10093, 'refused': 25, 'places': 3043}
+CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
+                        r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
+
+
+class Chained(unittest.TestCase):
+    """The chained leg's table: every fixed place is built by VBA from its own facts and policy or named as Python's,
+    VBA's ChainVector writes the places the table names, and the same assembly in Python is ``flatten`` on every
+    recorded year, so each quote place derived from for_year or the facts is a policy or fact field."""
+
+    def test_every_place_is_chained_or_named(self) -> None:
+        self.assertEqual(set(chained.CHAINED) & set(chained.FROM_PYTHON), set())
+        self.assertEqual(set(chained.CHAINED) | set(chained.FROM_PYTHON), set(fixture.QUOTE_FACT_FIELDS))
+        print(f'\nchained leg: {len(chained.CHAINED)} of {len(fixture.QUOTE_FACT_FIELDS)} fixed places and the tables '
+              f'built by VBA; from Python ({len(chained.FROM_PYTHON)}): '
+              + '; '.join(f'{name} ({why})' for name, why in chained.FROM_PYTHON.items()))
+
+    def test_vba_chains_the_places_the_table_names(self) -> None:
+        sources = {'EnginePolicy_Value': 'policy', 'EngineStatePolicy_Value': 'state', 'EngineFacts_Year': 'fact'}
+        written = {place: (sources[source], held.lower())
+                   for place, source, _, held in CHAIN_LINE.findall((HARNESS / 'ParityQuote.bas').read_text(encoding='ascii'))}
+        table = {place: (('fact' if source == 'household' else source), held)
+                 for place, (source, held) in chained.CHAINED.items() if held}
+        self.assertEqual(written, table)
+
+    def test_the_chained_vector_is_flatten_on_every_recorded_year(self) -> None:
+        from risk_engine.facts import law_cells, plan_facts
+        from risk_engine.tax import TaxTables
+
+        import engine_fixture
+
+        households = engine_fixture.fixture_households()
+        chosen = chained.chained_cases(fixture.capture(), households)
+        differing = []
+        for name, cases in chosen.items():
+            inputs = households[name]
+            tables = TaxTables.from_cells(law_cells(inputs), state_policy=inputs.state_policy)
+            years = {year.year: year for year in plan_facts(inputs, None).years}
+            for case in cases:
+                year = years[chained.year_of(case)]
+                tax = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
+                                      year.spouse_age)
+                vector = [float(value) for value in fixture.flatten(case.facts)]
+                built = chained.chained_vector(vector, year, tax)
+                if [value.hex() for value in built] != [value.hex() for value in vector]:
+                    differing.append(case.name)
+        self.assertEqual(differing, [])
+        self.assertEqual((len(chosen), sum(len(cases) for cases in chosen.values())), (CHAINED_HOUSEHOLDS, CHAINED_YEARS))
 
 
 class Checker(unittest.TestCase):
@@ -347,6 +402,12 @@ class Calc(unittest.TestCase):
         cls.counts = fixture.write_fixture(cls.folder, fixture.build([*fixture.standing(cases), *fixture.constructed(cases)],
                                                                      thorough=True))
         cls.decimal_counts = fixture.write_fixture(cls.decimal, [], pairs, fixture.digit_values())
+        import engine_fixture
+
+        households = engine_fixture.fixture_households()
+        cls.chained_folder = base / 'chained'
+        cls.chained_counts = chained.write_fixture(
+            cls.chained_folder, chained.chained_cases(fixture.build(fixture.standing(cases)), households), households)
         cls.created = parity.create_profile(cls.profile)
         if cls.created.status == 'done':
             parity.install_profile(cls.profile, parity.loader_sources())
@@ -388,6 +449,21 @@ class Calc(unittest.TestCase):
               + '; '.join(report.self_check_failed)
               + f'; {report.asked_again} requests asked twice gave the same bits and all {report.pure} years kept '
                 'their facts and schedules (I6)')
+
+    def test_vba_chained_leg_equals_python_by_hex(self) -> None:
+        self.assertEqual(self.chained_counts, CHAINED_STANDING)
+        self.settled(self.created)
+        outcome, report = chained.run_chained(self.profile, self.chained_folder)
+        self.settled(outcome)
+        assert report is not None
+        self.assertEqual((report.quote.compared, report.quote.differing[:5], report.quote.missing[:5],
+                          report.quote.extra[:5], report.places, report.places_differing[:5]),
+                         (CHAINED_STANDING['values'], [], [], [], CHAINED_STANDING['places'], []))
+        self.assertEqual(report.quote.vba_only, {})
+        self.assertTrue(report.exact)
+        print(f'\nchained leg in LibreOffice (VBA facts and policy into the VBA quote), {CHAINED_STANDING["cases"]} '
+              f'recorded years of {CHAINED_STANDING["households"]} households in {outcome.seconds:.1f} s: '
+              + chained.summary(report))
 
     def test_vba_decimals_equal_python(self) -> None:
         self.settled(self.created)

@@ -630,9 +630,10 @@ def check_tree(manifest: Mapping[str, str]) -> None:
 
 
 def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float, float]] = (),
-                  digits: Sequence[float] = ()) -> dict[str, int]:
+                  digits: Sequence[float] = (), *, years: Sequence[int] = ()) -> dict[str, int]:
     """Write the cases, their requests, Python's answers, the owner percents and the shortest-decimal values into
-    ``out``; return the counts."""
+    ``out``; return the counts. With ``years`` (the chained leg) each case line also names the case's calendar year,
+    whose facts and policy VBA builds itself."""
 
     out.mkdir(parents=True, exist_ok=True)
     expected: dict[Key, float] = {}
@@ -640,7 +641,7 @@ def write_fixture(out: Path, cases: Sequence[Case], pairs: Sequence[tuple[float,
     with (out / 'cases.txt').open('w', encoding='ascii', newline='\n') as handle:
         for number, case in enumerate(cases, 1):
             vector = flatten(case.facts)
-            handle.write(f'case {number} {len(vector)}\n')
+            handle.write(f'case {number} {len(vector)}' + (f' {years[number - 1]}' if years else '') + '\n')
             handle.writelines(f'{encode(value)}\n' for value in vector)
             handle.write(f'requests {len(case.requests)}\n')
             for index, (op, convert, side, draw) in enumerate(case.requests, 1):
