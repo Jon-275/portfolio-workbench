@@ -194,10 +194,10 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its sixteen Calc tests by name: the
-        # host probes, the red-mode check, the four mutant runs, the exact-cent, legal-set and walk
-        # probes and the seven red end-state tests, which count as expected failures only where Calc runs
-        # (engine_facts_calc).
+        # tells casings apart. test_engine_funding_parity skips its twenty Calc tests by name: the
+        # host probes, the red-mode check, the six mutant runs, the exact-cent, legal-set and walk
+        # probes, the table and funding walks and the seven red end-state tests, which count as
+        # expected failures only where Calc runs (engine_facts_calc).
         # test_engine_state_mac and test_engine_facts_mac check the Excel for Mac drivers' own
         # parts; Excel is not started, and test_engine_facts_mac skips its two Calc tests by name.
         run: |
