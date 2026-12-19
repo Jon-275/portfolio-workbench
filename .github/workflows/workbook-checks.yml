@@ -194,9 +194,10 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its eleven Calc tests by name: the
-        # host probes, the red-mode check, the seeded mutants and the eight red end-state tests,
-        # which count as expected failures only where Calc runs (engine_facts_calc).
+        # tells casings apart. test_engine_funding_parity skips its twelve Calc tests by name: the
+        # host probes, the red-mode check, the two mutant runs, the exact-cent probes and the seven
+        # red end-state tests, which count as expected failures only where Calc runs
+        # (engine_facts_calc).
         # test_engine_state_mac and test_engine_facts_mac check the Excel for Mac drivers' own
         # parts; Excel is not started, and test_engine_facts_mac skips its two Calc tests by name.
         run: |
@@ -389,8 +390,10 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_state_policy.py'
       - name: Compare the VBA funding math with Python in Calc
         # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact, and
-        # the 11 seeded mutants: about 130 s on a Mac, about 220 s hosted (x1.7) of the job's 60-minute
-        # limit. The K-5 end-state tests are expected failures until the unit each name gives.
+        # the 11 seeded mutants; K-5a2: EngineLegal's exact cents on constructed and population
+        # probes, and its 9 seeded mutants: about 125 s on a Mac, about 215 s hosted (x1.7) of the
+        # job's 60-minute limit. The K-5 end-state tests are expected failures until the unit each
+        # name gives.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'

@@ -1,8 +1,10 @@
-"""The VBA funding walk (unit K-5) against Python: the host probes and EngineMath, and the end-state tests held red.
+"""The VBA funding walk (unit K-5) against Python: the host probes, EngineMath, EngineLegal, and the red end states.
 
 Design ``r3/design-k5.md``. Unit K-5a1 builds the ``legal`` mode of ``ParityFunding`` with the direct host probes of
-section 4.7 and ``EngineMath`` (``Ulp``, the compensated ``Sum`` and the plain ``Accumulate``), all compared with
-Python by hex in headless LibreOffice. Every end-state test of design section 5 is here already, as an expected
+section 4.7 and ``EngineMath`` (``Ulp``, the compensated ``Sum`` and the plain ``Accumulate``); unit K-5a2 adds
+``EngineLegal``, first its exact cents (``CentOf``, ``EdgePair``, ``RefuseLarge``) and their probes of section 4.7, on
+constructed cases and on every case the Python walk meets on the populations; all are compared with Python by hex in
+headless LibreOffice. Every other end-state test of design section 5 is here already, as an expected
 failure: each holds the assertions it must pass, and fails today only because its part is not built. The unit named
 in each test's name removes its marker; a red test that starts to pass fails the run (an unexpected success).
 
@@ -39,6 +41,7 @@ from parity_fields import FIELDS, PROBE_FIELDS, fields_digest, mode_fields
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / 'tools' / 'vba' / 'harness' / 'ParityFunding.bas'
+LEGAL = ROOT / 'tools' / 'vba' / 'engine' / 'EngineLegal.bas'
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
 CONTROLS = ROOT / 'tests' / 'reference' / 'k5_controls.json'
 SEEDS = ROOT / 'tests' / 'reference' / 'walk_seeds.json'
@@ -51,6 +54,17 @@ SUBNORMAL = 14
 # Wall-clock limit of the probe run: 7.8 s of LibreOffice on the Mac (26.8.3, three runs 7.7 to 7.8 s), times the
 # 1.7 hosted-runner factor K-4 measured, plus 50%, rounded up.
 PROBE_LIMIT = 20.0
+# The K-5a2 probe set (EngineLegal), led by the constants probe; pinned by ProbeSet, timed by the Calc test.
+# Exact cents: 1,227 constructed probes and 5,271 the populations give, 6,499 in all, 18,019 values; 11 constructed
+# probes end in the LegalDomain fault Python's mirror of the domain expects. Limit: 2.9 s of LibreOffice on the Mac
+# (26.8.3), times 1.7 hosted, plus 50%, rounded up.
+CENT_PROBES = 6499
+CENT_COMPARED = 18019
+CENT_FAULTS = {export.LEGAL_FAULT: 11}
+CENT_LIMIT = 10.0
+# The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
+# kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
+WALKED = {'recorded': 2169, 'constructed': 6, 'kept seed': 8, 'regression seed': 33}
 # The 10,000 seeds of generator v4 (design 5, test 1), checked by test_risk_seeded_cases with RISK_SEEDED_CASES=10000
 # (about 650 s, run by no CI job). The design's figures (fb903739) moved with OR-1 and OR-2's Oregon basis: 1,206 Oregon
 # seeds differ, every other seed is identical by hex; the allowance's move from 357 is not traced seed by seed.
@@ -60,9 +74,7 @@ SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 7296, 'unfund
 SYNTHETIC = 288
 # The regression cases of design 5, test 2, by name: the kept seeds of walk_seeds.json, the seeds of the first and
 # second batch that each walk fix was found on, and the five controls.
-REGRESSION_SEEDS = (3927, 64, 320, 501, 1671, 2031, 2210, 2661, 2840, 3110, 3470, 3561, 3921, 4731, 5180, 5450, 5451,
-                    5540, 5810, 5914, 7341, 8420, 8515, 8705, 8961, 9320, 9681, 9860, 9950, 6711, 7790, 7791, 14271,
-                    16705)
+REGRESSION_SEEDS = export.REGRESSION_SEEDS
 # Each red test, the mode it runs first and the unit that removes its marker. The unit that builds the mode is named
 # in the harness's refusal ("is not built yet (unit K-5b)"); test 3's table mode comes with K-5b, its full margin set
 # with K-5c.
@@ -71,7 +83,6 @@ RED = {
     'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': ('funding', 'K-5d'),
     'test_red_until_k5c_the_vba_walk_on_the_synthetic_margins': ('table', 'K-5c'),
     'test_red_until_k5d_the_vba_walk_on_every_recorded_year': ('funding', 'K-5d'),
-    'test_red_until_k5a2_the_legal_probes_equal_python': ('legal', 'K-5a2'),
     'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': ('base', 'K-5f'),
     'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': ('base', 'K-5f'),
     'test_red_until_k5d_the_hand_priced_controls_equal_python': ('funding', 'K-5d'),
@@ -99,10 +110,10 @@ MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
                                  'totals(k) = EngineMath_Sum(values, first, k)', frozenset({'plain accumulate'})),
     'the first running sum from 0.0': ('EngineMath', 'totals(first) = values(first)', 'totals(first) = 0 + values(first)',
                                        frozenset({'plain accumulate'})),
-    'Fix for Int in the host probe': ('ParityFunding', 'value = Int(operands(1))', 'value = Fix(operands(1))',
+    'Fix for Int in the host probe': ('ParityFunding', 'Emit Int(operands(1))', 'Emit Fix(operands(1))',
                                       frozenset({'Int is floor near 2^52'})),
-    'the product error left to the host': ('ParityFunding', 'ProductError = a2 * b2 - (((x - a1 * b1) - a2 * b1) - a1 * b2)',
-                                           'ProductError = a * b - x', frozenset({'product error term'})),
+    'the product error left to the host': ('EngineLegal', 'e = x2 * y2 - (((p - x1 * y1) - x2 * y1) - x1 * y2)',
+                                           'e = x * y - p', frozenset({'product error term'})),
 }
 # Why each equivalent mutant cannot be told apart, so it is not a gap.
 EQUIVALENT = {
@@ -110,6 +121,56 @@ EQUIVALENT = {
                                            'when both are -0), and t + 0 = t, t + -0 = t for every other t',
     'Abs(total) > Abs(x) for >=': 'when |total| = |x| the sum is exact and both branches add (+0)',
 }
+# The seeded mutants of K-5a2 (design section 9: exact cents, host and domain; about 1.6 s of Calc each), run on the
+# constructed probes of their part, with the probe checks each must move; an empty set
+# is an equivalent mutant, with the reason. Two are beyond the design's list, named in BEYOND_DESIGN.
+CENT = 'EngineLegal'
+CENT_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    'the plain distance test (design 4.6)': (
+        CENT, '    If sign <= 0 Then\n        found = True', '    If Abs(at - c) <= near Then\n        found = True',
+        frozenset({'CentOf branch and bound', 'CentOf plain test wrong', 'CentOf rounding tie'})),
+    'round half up for half even': (CENT, 'ElseIf n - 2 * Int(n / 2) = 0 Then', 'ElseIf False Then',
+                                    frozenset({'CentOf rounding tie', 'CentOf ulps off a cent'})),
+    'Int(at * 100) without the two-product': (
+        CENT, '    EngineLegal_TwoProduct at, 100, p, e\n    If p > mCentLimit Then Fault',
+        '    p = at * 100\n    e = 0\n    If p > mCentLimit Then Fault',
+        frozenset({'CentOf branch and bound', 'CentOf plain test wrong', 'CentOf rounding tie', 'EdgePair',
+                   'EdgePair between cents'})),
+    'a cent outside [M, C] priced': (CENT, '    If Not (low <= c And c <= high) Then Exit Function\n', '',
+                                     frozenset({'CentOf outside the range'})),
+    "on a cent only when exact (W3's old rule)": (
+        CENT, '    If sign <= 0 Then\n        found = True', '    If g + e = 0 Then\n        found = True',
+        frozenset({'CentOf branch and bound', 'CentOf distance boundary', 'CentOf rounding tie',
+                   'CentOf ulps off a cent'})),
+    'a floor without the exact error': (CENT, '    If n = p Then\n        If e < 0 Then n = n - 1\n    End If\n', '',
+                                        frozenset({'EdgePair', 'EdgePair between cents'})),
+    'RefuseLarge with >=': (CENT, '    If p > mCentLimit Then\n        EngineLegal_RefuseLarge = True',
+                            '    If p >= mCentLimit Then\n        EngineLegal_RefuseLarge = True', frozenset()),
+    'RefuseLarge without the 2^40 shortcut': (CENT, '    If capacity < mShortcut Then Exit Function\n',
+                                              '    If capacity < 0 Then Exit Function\n', frozenset()),
+    'RefuseLarge without the 2^47 shortcut': (
+        CENT, '    If capacity >= mLarge Then\n        EngineLegal_RefuseLarge = True\n        Exit Function\n    End If\n',
+        '', frozenset({'RefuseLarge'})),
+}
+EQUIVALENT.update({
+    'RefuseLarge with >=': 'no double C has 100 C in [2^53 - 1/2, 2^53], where p = 2^53 and the error is not positive '
+                           '(test_refuse_large_with_at_least_is_equivalent_on_every_double_near_the_limit)',
+    'RefuseLarge without the 2^40 shortcut': 'below 2^40, 100 C stays below 2^53 either way, so the answer cannot move; '
+                                              'what the shortcut prevents, a subnormal error term for a subnormal C, '
+                                              'is seen only by the subnormal count of constructed-signed-zero (K-5d)',
+})
+BEYOND_DESIGN = frozenset({'a floor without the exact error', 'RefuseLarge without the 2^47 shortcut'})
+# Design section 9's mutants of this part not seeded here, each with its reason.
+CENT_EXCLUDED = {
+    'the cent index in a Long': 'Mac only: LibreOffice returns a Double past 2^31 (port rule 5); for the Mac driver',
+    "the knot's double priced in place of the cent": 'the walk prices the cents (Walk_Edges): unit K-5c',
+    'Min in place of PyMin at end': 'the piece end is the walk\'s (Walk_Run): unit K-5b',
+    'an edge as M + cents': 'the edges are the walk\'s (Walk_Edges, from EdgePair): unit K-5c',
+}
+# Design section 9's mutants of the legal set, seeded with it (K-5a2, its second part).
+SET_PENDING = frozenset({'a Roth layer dropped', 'an exhaustion point rounded to the dollar', 'a dollar as M + n',
+                         'NextAbove written as Next(x + 1e-9)', 'duplicate points kept',
+                         'a chained comparison in EngineLegal_Add'})
 MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f', 'legal': 'K-5a2'}
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
@@ -161,9 +222,9 @@ def counts_in(path: Path) -> dict[str, int]:
     return {name: int(count) for name, count in rows}
 
 
-def held_constants(pattern: str) -> dict[str, str]:
-    """The private constants of ParityFunding.bas whose names match ``pattern``, by name."""
-    text = HARNESS.read_text(encoding='ascii')
+def held_constants(pattern: str, path: Path = HARNESS) -> dict[str, str]:
+    """The private constants of a module (ParityFunding.bas unless named) whose names match ``pattern``, by name."""
+    text = path.read_text(encoding='ascii')
     return dict(re.findall(rf'^Private Const ({pattern}) As \w+ = (\S+)$', text, re.MULTILINE))
 
 
@@ -182,7 +243,13 @@ class ProbeSet(TestCase):
         self.assertEqual(ops, export.OPS)
         self.assertEqual(held_constants('PROBE_FIELDS_DIGEST'), {'PROBE_FIELDS_DIGEST': f'"{fields_digest(PROBE_FIELDS)}"'})
         self.assertEqual(mode_fields('legal'), PROBE_FIELDS)
-        self.assertEqual(int(held_constants('SPLIT_FACTOR')['SPLIT_FACTOR']), 2 ** 27 + 1)
+        self.assertEqual(int(held_constants('LEGAL_CONSTANTS')['LEGAL_CONSTANTS']), len(export.CONSTANTS))
+        self.assertEqual(held_constants(r'LEGAL_\w+', LEGAL), {'LEGAL_FAULT': str(export.LEGAL_FAULT)})
+        self.assertEqual(int(held_constants('SPLIT_FACTOR', LEGAL)['SPLIT_FACTOR']), 2 ** 27 + 1)
+        # The transported closeness is the literal of allocation._layer_knots.
+        literal = re.findall(r'close = max\(([^,]+), 8 \* ulp\(a\.capacity\)\)',
+                             (ROOT / 'tools' / 'risk_engine' / 'allocation.py').read_text(encoding='utf-8'))
+        self.assertEqual([float(text) for text in literal], [export.CLOSENESS])
 
     def test_every_host_property_has_its_probes(self) -> None:
         checks = Counter(probe.check for probe in export.k5a1_probes())
@@ -246,6 +313,58 @@ class ProbeSet(TestCase):
         with patch.object(direct, 'SEEN', Counter()):
             self.assertTrue(suite.run(TestResult()).wasSuccessful())
             self.assertEqual(direct.SEEN['synthetic'], SYNTHETIC)
+
+    def test_the_cent_probes_reach_every_branch_and_population(self) -> None:
+        every, population = export.cent_probes(), export.cent_population()
+        branches = export.cent_branches(every)
+        self.pinned('exact cents', every, population, (CENT_PROBES, CENT_COMPARED, CENT_FAULTS))
+        print(f'CentOf branches {dict(sorted(branches.items()))}')
+        # Design 4.7: a run where a branch of Lemmas B to E is reached 0 times is refused.
+        self.assertEqual({name for name, count in branches.items() if count}, {'small', 'tie', 'outside', 'g = 0',
+                                                                              'boundary'})
+
+    def pinned(self, part: str, every: list[export.Probe], population: list[export.Probe],
+               pins: tuple[int, int, dict[int, int]]) -> None:
+        """Hold a K-5a2 probe set to its pins: the years walked, the probes, the values and the faults expected."""
+        walked = export.population_calls()[1]
+        print(f'\nK-5a2 {part} probes: {len(every)} ({len(every) - len(population)} constructed with the constants), '
+              f'{len(export.expected_ledger(every))} values; years walked {dict(walked)}; checks '
+              f'{dict(sorted(Counter(probe.check for probe in every).items()))}')
+        self.assertEqual(dict(walked), WALKED)
+        self.assertEqual((len(every), len(export.expected_ledger(every))), pins[:2])
+        self.assertEqual(Counter(probe.status for probe in every if probe.status), Counter(pins[2]))
+        # The walk never reaches EngineLegal's faults: no probe the populations give ends in one.
+        self.assertEqual([probe.check for probe in population if probe.status], [])
+
+    def test_the_plain_distance_probes_are_where_the_plain_test_is_wrong(self) -> None:
+        wrong = [probe for probe in export.cent_constructed() if probe.check == 'CentOf plain test wrong']
+        self.assertEqual(len(wrong), 6)
+        for probe in wrong:
+            at, near, low, high = probe.operands
+            cent = export.cent_of(at, near, low, high)
+            plain = abs(at - round(Fraction(at) * 100) / 100) <= near
+            self.assertNotEqual(plain, cent is not None, probe.operands)
+
+    def test_refuse_large_with_at_least_is_equivalent_on_every_double_near_the_limit(self) -> None:
+        # p = fl(100 C) = 2^53 with a nonpositive error needs 100 C in [2^53 - 1/2, 2^53]: no double C is there.
+        at = export.ulps_off(export.LARGEST_ADMITTED, -4096)
+        reached = 0
+        for _ in range(8193):
+            if at * 100 == export.CENT_LIMIT:
+                reached += 1
+                self.assertGreater(Fraction(at) * 100, export.CENT_LIMIT)
+            at = math.nextafter(at, math.inf)
+        self.assertGreater(reached, 0)
+
+    def test_every_mutant_of_the_design_is_seeded_or_excluded_by_name(self) -> None:
+        seeded = CENT_MUTANTS
+        self.assertEqual((len(CENT_MUTANTS), len(CENT_EXCLUDED), len(SET_PENDING), len(BEYOND_DESIGN)), (9, 4, 6, 2))
+        self.assertEqual(len(set(seeded) | set(CENT_EXCLUDED) | SET_PENDING), 19)
+        # Section 9 names 17 mutants for K-5a2's part: 7 seeded here, 4 excluded by name and 6 seeded with the legal
+        # set; 2 more are seeded beyond it.
+        self.assertEqual(len(set(seeded) - BEYOND_DESIGN), 7)
+        self.assertLessEqual(BEYOND_DESIGN, set(seeded))
+        self.assertEqual({name for name, (*_, moved) in seeded.items() if not moved}, set(EQUIVALENT) - set(MUTANTS))
 
     def test_the_checker_names_a_one_ulp_change(self) -> None:
         with TemporaryDirectory() as directory:
@@ -316,7 +435,7 @@ class FundingInLibreOffice(RedCase):
         if outcome.status in ('timeout', 'missing'):
             self.did_not_finish = outcome
             raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
-        if outcome.status == 'failed' and f'is not built yet (unit {MODE_UNITS[mode]})' in outcome.detail:
+        if outcome.status == 'failed' and f'is not built yet (unit {MODE_UNITS.get(mode)})' in outcome.detail:
             raise NotBuiltYet(outcome.detail)
         if (outcome.status, outcome.detail) != ('done', '') and not re.match(failing, outcome.detail):
             self.not_red = f'{mode} ended {outcome.status}: {outcome.detail}'
@@ -346,20 +465,28 @@ class FundingInLibreOffice(RedCase):
                     self.settled(outcome)
                 self.assertEqual((outcome.status, outcome.detail), (
                     'failed', f'Error 20708: Parity mode {mode} is not built yet (unit {MODE_UNITS[mode]}). (probe 0)'))
-        export.write_probes(self.folder, export.w3_probes())
+        # The legal set's operations come with K-5a2's second part; the harness names them.
+        export.write_probes(self.folder, [export.constants_probe(), export.Probe('not built', 'legal', (0.0, 10.0, 0.0), ())])
         outcome = self.run_mode('legal')
         if outcome.status in ('timeout', 'missing'):
             self.settled(outcome)
         self.assertEqual((outcome.status, outcome.detail), (
-            'failed', 'Error 20708: Legal probe op 30 is not built yet (unit K-5a2). (probe 1)'))
+            'failed', 'Error 20708: Legal probe op 40 is not built yet (unit K-5a2). (probe 2)'))
         self.assertEqual({mode for mode, _ in RED.values()} - set(MODE_UNITS), set())
 
     def test_each_seeded_mutant_ends_as_the_table_says(self) -> None:
-        probes = export.k5a1_probes()
+        self.mutants(export.k5a1_probes(), MUTANTS)
+
+    def test_each_exact_cent_mutant_ends_as_the_table_says(self) -> None:
+        self.mutants([export.constants_probe(), *export.cent_constructed()], CENT_MUTANTS)
+
+
+    def mutants(self, probes: list[export.Probe], table: dict[str, tuple[str, str, str, frozenset[str]]]) -> None:
+        """Run each mutant of the table on the probes; each moves exactly the checks the table names."""
         names = {number: probe.check for number, probe in enumerate(probes, 1)}
         export.write_probes(self.folder, probes)
         self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
-        for name, (module, old, new, expected) in MUTANTS.items():
+        for name, (module, old, new, expected) in table.items():
             with self.subTest(mutant=name):
                 sources = parity.loader_sources()
                 self.assertEqual(sources[module].count(old), 1, old)
@@ -417,14 +544,25 @@ class FundingInLibreOffice(RedCase):
         self.assertTrue(all(name.startswith('constructed-signed-zero') for name in report.first_subnormal),
                         report.first_subnormal)
 
-    @red
-    def test_red_until_k5a2_the_legal_probes_equal_python(self) -> None:
-        probes = export.w3_probes()
+    def test_the_cent_probes_equal_python(self) -> None:
+        # Design section 5, test 5 (W3) in Calc, the exact cents: every constructed probe and the populations'.
+        self.probes_equal('exact cents', export.cent_probes(), (CENT_PROBES, CENT_COMPARED, CENT_FAULTS), CENT_LIMIT)
+
+    def probes_equal(self, part: str, probes: list[export.Probe], pins: tuple[int, int, dict[int, int]],
+                     limit: float) -> None:
+        """Run a K-5a2 probe set in Calc; every value equals Python's by hex, none of them subnormal."""
         export.write_probes(self.folder, probes)
-        self.built('legal')
-        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', PROBE_FIELDS)
-        self.assertTrue(report.exact, report.summary())
-        self.assertEqual({probe.op for probe in probes} - export.BUILT_OPS, {'centof', 'edgepair', 'refuselarge'})
+        outcome = self.built('legal', limit=limit)
+        self.assertEqual((self.folder / 'answered.txt').read_text(encoding='ascii').strip(), str(pins[0]))
+        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', PROBE_FIELDS,
+                                subnormal_allowed=True)
+        names = {number: probe.check for number, probe in enumerate(probes, 1)}
+        self.assertTrue(report.exact, report.summary() + ''.join(
+            f'\n  {names[d.year]} (probe {d.year}, output {d.policy}): {d.expected} != {d.actual}' for d in report.first))
+        self.assertEqual((report.compared, report.differing, report.subnormal), (pins[1], 0, 0))
+        print(f'\nK-5a2 {part} probes: {len(probes)} probes in {outcome.seconds:.1f} s of LibreOffice, '
+              f'{report.compared} values equal by hex, {sum(pins[2].values())} of them faults Python\'s mirror of the '
+              f'domain expects')
 
     @red
     def test_red_until_k5f_the_chained_leg_equals_python_on_every_population(self) -> None:
@@ -498,7 +636,7 @@ class RedTests(TestCase):
     def test_every_end_state_test_of_the_design_is_here_and_red(self) -> None:
         held = sorted(name for name in dir(FundingInLibreOffice) if name.startswith('test_red_until'))
         self.assertEqual(held, sorted(RED))
-        self.assertEqual(len(RED) + 1, 9)  # the eight host tests and Python's identities (PythonSideRed)
+        self.assertEqual(len(RED) + 1, 8)  # the seven host tests and Python's identities (PythonSideRed)
 
     def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
         for status in ('timeout', 'missing'):
