@@ -54,22 +54,29 @@ PROBES = 3220
 COMPARED = 6564
 SUBNORMAL = 14
 # Wall-clock limit of the probe run: 7.8 s of LibreOffice on the Mac (26.8.3, three runs 7.7 to 7.8 s), times the
-# 1.7 hosted-runner factor K-4 measured, plus 50%, rounded up.
+# 1.7 hosted-runner factor K-4 measured, plus 50%, rounded up to 10 s. Every limit here is made the same way from
+# its measurement (test_each_time_limit_is_its_measurement_times_the_hosted_factor_plus_half), measured with no
+# other LibreOffice job running.
+PROBE_MEASURED = 7.8
 PROBE_LIMIT = 20.0
 # The K-5a2 probe sets (EngineLegal), each led by the constants probe; pinned by ProbeSet, timed by the Calc tests.
 # Exact cents: 1,227 constructed probes and 5,271 the populations give, 6,499 in all, 18,019 values; 11 constructed
-# probes end in the LegalDomain fault Python's mirror of the domain expects. Limit: 2.9 s of LibreOffice on the Mac
-# (26.8.3), times 1.7 hosted, plus 50%, rounded up.
+# probes end in the LegalDomain fault Python's mirror of the domain expects. Limit: 3.2 s of LibreOffice on the Mac
+# (26.8.3, the run of the K-5a2 description), times 1.7 hosted, plus 50%, rounded up.
 CENT_PROBES = 6499
 CENT_COMPARED = 18019
 CENT_FAULTS = {export.LEGAL_FAULT: 11}
+CENT_MEASURED = 3.2
 CENT_LIMIT = 10.0
 # The legal set and the exhaustion points: 32 constructed probes and 4,423 the populations give, 4,456 in all, 555,683
-# values; 13 constructed probes end in a fault (2 LegalDomain, 11 refused allocation facts). Limit: 92 s on the Mac,
-# times 1.7 hosted, plus 50%, rounded up; the time is the writing of the 555,683 values (half a million ledger lines).
+# values; 13 constructed probes end in a fault (2 LegalDomain, 11 refused allocation facts). Limit: 98.3 s of
+# LibreOffice on the Mac (26.8.3, the run of the K-5a2 description), times 1.7 hosted, plus 50%, rounded up; the time
+# is the writing of the 555,683 values (half a million ledger lines). With three other LibreOffice runs going on the
+# Mac it took 177.9 s, inside the limit.
 SET_PROBES = 4456
 SET_COMPARED = 555683
 SET_FAULTS = {export.LEGAL_FAULT: 2, export.LEGAL_REFUSED: 11}
+SET_MEASURED = 98.3
 SET_LIMIT = 240.0
 # The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
 # kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
@@ -268,6 +275,14 @@ def held_constants(pattern: str, path: Path = HARNESS) -> dict[str, str]:
     return dict(re.findall(rf'^Private Const ({pattern}) As \w+ = (\S+)$', text, re.MULTILINE))
 
 
+def shortcut_before_product(source: str) -> bool:
+    """Whether ``EngineLegal_RefuseLarge`` returns below 2^40 before it forms the product by 100 (no subnormal error
+    term for a subnormal capacity)."""
+    body = source.split('Public Function EngineLegal_RefuseLarge(', 1)[1].split('End Function', 1)[0]
+    shortcut = body.find('    If capacity < mShortcut Then Exit Function\n')
+    return 0 <= shortcut < body.find('EngineLegal_TwoProduct')
+
+
 def tearDownModule() -> None:
     """Print each Calc test's wall-clock time and the skips, so a figure in a description comes from a run."""
     for name, seconds in sorted(TIMES.items()):
@@ -401,6 +416,25 @@ class ProbeSet(TestCase):
                 self.assertGreater(Fraction(at) * 100, export.CENT_LIMIT)
             at = math.nextafter(at, math.inf)
         self.assertGreater(reached, 0)
+
+    def test_refuse_large_forms_no_product_below_the_shortcut(self) -> None:
+        # The 2^40 shortcut changes no compared output (EQUIVALENT), so its place is held here: the test comes
+        # before the two-product, and the mutant that drops it fails this check.
+        _, old, new, _ = CENT_MUTANTS['RefuseLarge without the 2^40 shortcut']
+        source = LEGAL.read_text(encoding='ascii')
+        self.assertTrue(shortcut_before_product(source))
+        self.assertFalse(shortcut_before_product(source.replace(old, new)))
+
+    def test_each_time_limit_is_its_measurement_times_the_hosted_factor_plus_half(self) -> None:
+        # Each limit is the measured LibreOffice time on the Mac, times 1.7 hosted, plus 50%, rounded up to 10 s.
+        for measured, limit in ((PROBE_MEASURED, PROBE_LIMIT), (CENT_MEASURED, CENT_LIMIT),
+                                (SET_MEASURED, SET_LIMIT)):
+            self.assertEqual(limit, math.ceil(Fraction(str(measured)) * Fraction('2.55') / 10) * 10, measured)
+
+    def test_each_equivalent_mutant_of_k5a2_names_the_test_that_holds_it(self) -> None:
+        tests = {name for name in dir(ProbeSet) if name.startswith('test_')}
+        for name in set(EQUIVALENT) - set(MUTANTS):
+            self.assertTrue(set(re.findall(r'test_\w+', EQUIVALENT[name])) & tests, name)
 
     def test_the_chained_comparison_mutant_is_a_lint_finding(self) -> None:
         listed = next(module for module in vba_modules.ENGINE if module.name == CENT)
