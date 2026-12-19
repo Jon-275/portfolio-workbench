@@ -527,7 +527,7 @@ class Profile(TestCase):
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
                                          'EngineQuote', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
-                                         'ParityQuote'])
+                                         'ParityQuote', 'ParityFunding'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
             self.assertRegex(sources['ParityLoader'], rf'(?m)^Public Sub {entry}\(')

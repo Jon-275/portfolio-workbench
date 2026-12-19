@@ -58,6 +58,7 @@ HARNESS: tuple[VbaModule, ...] = (
     VbaModule('ParityLoader', VBA / 'harness' / 'ParityLoader.bas', 'harness', needs_engine=True),
     VbaModule('ParityFacts', VBA / 'harness' / 'ParityFacts.bas', 'harness', needs_engine=True),
     VbaModule('ParityQuote', VBA / 'harness' / 'ParityQuote.bas', 'harness', needs_engine=True),
+    VbaModule('ParityFunding', VBA / 'harness' / 'ParityFunding.bas', 'harness', needs_engine=True),
 )
 
 

@@ -267,15 +267,15 @@ class ModuleListTests(unittest.TestCase):
         ])
         self.assertEqual([(module.name, module.kind) for module in vba_modules.HARNESS],
                          [('ParityCodec', 'harness'), ('ParityHarness', 'harness'), ('ParityLoader', 'harness'),
-                          ('ParityFacts', 'harness'), ('ParityQuote', 'harness')])
+                          ('ParityFacts', 'harness'), ('ParityQuote', 'harness'), ('ParityFunding', 'harness')])
         # Every listed module has its source: none is marked as not written yet.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.pending], [])
         for module in (*vba_modules.ENGINE, *vba_modules.HARNESS):
             self.assertTrue(module.path.is_file(), module.name)
-        # Only the loader, the facts mode and the quote mode name the engine, so only they are kept out of a profile
+        # Only the loader, the facts, quote and funding modes name the engine, so only they are kept out of a profile
         # that has no engine module.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.needs_engine],
-                         ['ParityLoader', 'ParityFacts', 'ParityQuote'])
+                         ['ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding'])
         self.assertFalse(VbaModule('Sample', ROOT / 'Sample.bas', 'kernel').pending)
         names = [module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS)]
         self.assertEqual(len(names), len(set(names)))
