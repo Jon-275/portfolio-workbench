@@ -1199,7 +1199,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks, so no header can cite one yet.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 14 linted modules hold 192 procedures: 0 have a `Rule:` line, 0 a `Source:` line and 44 a `Python:` line, and those 44 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 20 linted modules hold 390 procedures: 0 have a `Rule:` line, 0 a `Source:` line and 65 a `Python:` line, and those 65 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, is not one of the 14 modules and is not held to this form: the lint finds 40 procedures there with no header comment, counts them and does not refuse them.
 
