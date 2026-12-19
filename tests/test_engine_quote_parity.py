@@ -496,14 +496,15 @@ class Calc(unittest.TestCase):
 END_STATE = 'ENGINE_QUOTE_END_STATE'
 # The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
 # and the constructed years, with the totals of its run.
-END_STATE_COUNTS = {'cases': 2222, 'requests': 82728, 'values': 1694776, 'refused': 7207, 'percents': 0, 'digits': 0}
-END_STATE_COMPARED = 1694776
-END_STATE_STATUSES = {'answered': 75521, 'DrawAboveCapacity': 4864, 'BadSide': 2220, 'TakeoverOrder': 16,
+END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698272, 'refused': 7221, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1698272
+END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2224, 'TakeoverOrder': 16,
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}
 # The chained leg on every recorded year of the end state, asked as the end state asks it.
-END_STATE_CHAINED = {'households': 0, 'cases': 0, 'requests': 0, 'values': 0, 'refused': 0, 'places': 0}
+END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992,
+                     'places': 479299}
 
 
 class EndState(unittest.TestCase):

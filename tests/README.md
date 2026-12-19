@@ -657,10 +657,11 @@ It took about 70 seconds on a Mac. The fifth line prints the timings and the com
 sample. Run one LibreOffice process at a time. The quote parity (K-4) and the state policy parity (K-4a) run in
 `engine_facts_calc` as a step of their own after the facts: `test_engine_quote_parity` and
 `test_engine_state_policy` with `ENGINE_PARITY_REQUIRE_CALC=1`, their mutants and the end-state run left out
-(opt-in). Each test prints the time of each Calc run. On a Mac the step took 729 seconds
-(the quote module 565 and the state policy module 164); at 1.7 times that on the hosted runner it takes about
-21 minutes, and with the facts step (22 minutes 40 seconds on the hosted runner, 1,297 seconds on the same
-Mac) the job needs about 44 of its 60 minutes. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
+(opt-in). Each test prints the time of each Calc run. On a Mac with three other LibreOffice runs going the
+step took 885 seconds (the quote module 670, the chained leg among them, and the state policy module 215; 729
+seconds on a quiet Mac before the chained leg); at 1.7 times that on the hosted runner it takes about 25
+minutes, and with the facts step (22 minutes 40 seconds on the hosted runner, 1,297 seconds on a quiet Mac and
+1,907 on the loaded one) the job needs about 48 of its 60 minutes. Only a hosted run measures the margin. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
 years of every plan and the constructed ones; `--all` for every year the populations quote), runs it in
 LibreOffice and prints the comparison's figures. `engine_quote_mutants.py OUT` writes the mutant fixtures, runs
 every seeded mutant (or those named after OUT) and prints how each ended; it is the run of the opt-in test.
