@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -43,12 +44,12 @@ HARNESS = ROOT / 'tools' / 'vba' / 'harness'
 CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
 
-# The quote fixture: 13 recorded years and 27 constructed ones, their requests and values.
-CASES = 40
-REQUESTS = 18123
-VALUES = 321307
-REFUSED = 411
-STATUSES = {'answered': 17712, 'DrawAboveCapacity': 146, 'BadSide': 38, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
+# The quote fixture: 13 recorded years and 31 constructed ones, their requests and values.
+CASES = 44
+REQUESTS = 18271
+VALUES = 324603
+REFUSED = 425
+STATUSES = {'answered': 17846, 'DrawAboveCapacity': 156, 'BadSide': 42, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
             'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
             'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 # Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
@@ -61,7 +62,8 @@ DIGITS = 989
 # plans quote, each asked as the review fixture asks it), pinned by SHA-256. The same digest comes from the Python of
 # integration/1.8.0 at 3f603bf9, the tree this branch last merged: the branch changes no Python under tools but the
 # module list (tools/vba_modules.py). Before that merge it was 6aced585..., at the branch's base 86e7e089; the
-# integration's Oregon chart rounding (OR-2) moved it.
+# integration's Oregon units OR-1 (the 2026 Department of Revenue figures, with the 1e-9 index guard) and OR-2 (the
+# chart rounding) moved it.
 POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
 POPULATION_DIGEST = 'b2fb82b2b14539098b1ff117b951a8e1be3a6f92527b59fdf24b4d1764a228df'
 # Rules the quote fixture never reports as a change, by side, and why.
@@ -171,7 +173,7 @@ class PythonUnchanged(unittest.TestCase):
 CHAINED_HOUSEHOLDS = 55
 CHAINED_YEARS = 2195
 # Its Calc run on the standing recorded years (each asked as the review fixture asks a year).
-CHAINED_STANDING = {'households': 10, 'cases': 13, 'requests': 566, 'values': 10093, 'refused': 25, 'places': 3043}
+CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3856}
 CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
                         r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
 
@@ -345,10 +347,12 @@ class Coverage(unittest.TestCase):
 
     def test_the_constructed_years_are_all_built(self) -> None:
         labels = sorted(case.name.split(' ', 1)[0].split('/', 1)[1] for case in fixture.constructed(self.cases))
-        self.assertEqual(len(labels), 27)
+        self.assertEqual(len(labels), 31)
         for label in ('missouri-percent-tie', 'changes-5.0e-08-apart', 'changes-1.5e-07-apart', 'kansas-disability-charge',
                       'poverty-line-edge', 'four-times-poverty-line', 'california-half-dollars-even-threshold',
-                      'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par'):
+                      'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par',
+                      'missouri-joint-spouse-aged-62', 'oregon-social-security', 'kansas-social-security',
+                      'california-social-security'):
             self.assertIn(label, labels)
 
     def test_the_missouri_tie_year_prices_the_decimal_percent(self) -> None:
@@ -498,6 +502,8 @@ END_STATE_STATUSES = {'answered': 75521, 'DrawAboveCapacity': 4864, 'BadSide': 2
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}
+# The chained leg on every recorded year of the end state, asked as the end state asks it.
+END_STATE_CHAINED = {'households': 0, 'cases': 0, 'requests': 0, 'values': 0, 'refused': 0, 'places': 0}
 
 
 class EndState(unittest.TestCase):
@@ -507,9 +513,12 @@ class EndState(unittest.TestCase):
     equals Python's by hex on every request of every recorded year and every constructed one (I1 to
     I6), refusals equal both ways with none missing or extra, the VBA-only refusals are the pinned
     ones, the state policy equals for_year on the policy fixture (I7), the Python outputs are the
-    pinned digest (I8), the fixtures were written from this tools tree (I9) and the mutant tables
-    name every design mutant. The mutants themselves run in their own opt-in tests
-    (ENGINE_QUOTE_MUTANTS=1, ENGINE_POLICY_MUTANTS=1), and the receipt says so.
+    pinned digest (I8), the chained leg (VBA's own facts and policy into its quote, design section 4.2)
+    equals Python by hex on every recorded year, the fixtures were written from this tools tree (I9) and the mutant tables
+    name every design mutant, and every seeded quote mutant ended as ``EXPECTED`` says on this tools
+    tree, by the receipts of its runs (``python tests/engine_quote_mutants.py OUT`` writes one; name
+    them in ENGINE_QUOTE_MUTANT_RECEIPTS). The policy mutants run in their own opt-in test
+    (ENGINE_POLICY_MUTANTS=1), which asserts each outcome.
     """
 
     def test_vba_quote_parity_end_state(self) -> None:
@@ -520,6 +529,11 @@ class EndState(unittest.TestCase):
         import engine_policy_fixture as policy
         import test_engine_state_policy as policy_test
 
+        named = os.environ.get(mutants.RECEIPTS, '')
+        if not named:
+            self.fail(f'the end state needs the receipts of the quote mutants run on this tools tree: run '
+                      f'"python tests/engine_quote_mutants.py OUT" and name OUT/receipt.json in {mutants.RECEIPTS}')
+        ran = mutants.read_receipts([Path(path) for path in named.split(os.pathsep)])
         with TemporaryDirectory(prefix='engine-quote-end-') as scratch:
             base = Path(scratch).resolve()
             recorded = fixture.capture()
@@ -528,6 +542,11 @@ class EndState(unittest.TestCase):
             fixture.write_fixture(base / 'population', fixture.build(fixture.capture()))
             self.assertEqual(fixture.outputs_digest(base / 'population'), POPULATION_DIGEST)
             policy_counts = policy.write_fixture(base / 'policy', policy.households())
+            import engine_fixture
+
+            households = engine_fixture.fixture_households()
+            chained_counts = chained.write_fixture(base / 'chained', chained.chained_cases(recorded, households),
+                                                   households)
             created = parity.create_profile(base / 'profile')
             verdict, reason = parity.settle(created, required=parity.calc_required())
             if verdict == 'skip':
@@ -541,6 +560,10 @@ class EndState(unittest.TestCase):
             policy_outcome, policy_report = policy.run_policy(base / 'profile', base / 'policy')
             self.assertEqual(policy_outcome.status, 'done', policy_outcome.detail)
             assert policy_report is not None
+            chained_outcome, chained_report = chained.run_chained(base / 'profile', base / 'chained',
+                                                                  limit=fixture.ALL_LIMIT)
+            self.assertEqual(chained_outcome.status, 'done', chained_outcome.detail)
+            assert chained_report is not None
             tree = fixture.read_manifest(base / 'quote')['tools_tree']
         self.assertEqual(counts, END_STATE_COUNTS)
         self.assertEqual((report.compared, report.differing[:5], report.missing[:5], report.extra[:5],
@@ -550,9 +573,15 @@ class EndState(unittest.TestCase):
         self.assertEqual({code: len(names) for code, names in report.vba_only.items()}, END_STATE_VBA_ONLY)
         self.assertTrue(report.exact)
         self.assertTrue(policy_report.exact)
+        self.assertEqual(chained_counts, END_STATE_CHAINED)
+        self.assertEqual((chained_report.quote.compared, chained_report.places, chained_report.quote.vba_only),
+                         (END_STATE_CHAINED['values'], END_STATE_CHAINED['places'], {}))
+        self.assertTrue(chained_report.exact, chained_report.places_differing[:5] + chained_report.quote.differing[:5])
         self.assertEqual(policy_counts['values'], policy_test.VALUES)
         designed = {*mutants.EXPECTED, *mutants.EXCLUDED, *mutants.SAME_AS, *(m.label for m in mutants.SEEDED)}
         self.assertTrue({m.label for m in mutants.SEEDED} <= designed)
+        # Every seeded quote mutant ended as EXPECTED says on this tools tree, by the receipts of its runs.
+        self.assertEqual(ran, {m.label: mutants.EXPECTED.get(m.label, ('caught', ''))[0] for m in mutants.SEEDED})
         self.assertEqual(set(policy_test.POLICY_EXPECTED), {m.label for m in policy_test.POLICY_MUTANTS})
         by_state: dict[str, list[int]] = {}
         for case in cases:
@@ -574,9 +603,11 @@ class EndState(unittest.TestCase):
               + ', '.join(name for name in names if name not in reached[-1])
               + f'; self-check failing alike at {len(report.self_check_failed)}; policy parity (I7): '
               + policy.summary(policy_report)
-              + f' in {policy_outcome.seconds:.0f} s; I8 digest {POPULATION_DIGEST[:16]} held; skipped here: the '
-              f'{len(mutants.SEEDED)} quote mutants and the {len(policy_test.POLICY_MUTANTS)} policy mutants, which '
-              'run in their own opt-in tests')
+              + f' in {policy_outcome.seconds:.0f} s; chained leg (VBA facts and policy into the VBA quote): '
+              + chained.summary(chained_report) + f' in {chained_outcome.seconds:.0f} s; I8 digest {POPULATION_DIGEST[:16]} held; skipped here: the '
+              f'{len(policy_test.POLICY_MUTANTS)} policy mutants, which run in their own opt-in test; the '
+              f'{len(ran)} quote mutants ended as expected by their receipts on this tree: '
+              + ', '.join(f'{outcome} {count}' for outcome, count in sorted(Counter(ran.values()).items())))
 
 
 STATE_NAMES = {0: 'no state income tax', 1: 'California', 2: 'Kansas', 3: 'Oregon', 4: 'Missouri', 5: 'Kansas candidate'}
