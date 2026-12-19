@@ -260,7 +260,8 @@ class ModuleListTests(unittest.TestCase):
     def test_engine_and_harness_lists(self) -> None:
         self.assertEqual([(module.name, module.kind) for module in vba_modules.ENGINE], [
             ('EngineTypes', 'kernel'), ('EngineFactFields', 'kernel'), ('EngineInputs', 'kernel'),
-            ('EnginePlan', 'kernel'), ('EngineFacts', 'kernel'), ('EnginePolicy', 'kernel'), ('EngineKernel', 'kernel'),
+            ('EnginePlan', 'kernel'), ('EngineFacts', 'kernel'), ('EnginePolicy', 'kernel'),
+            ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'),
             ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
             ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel'),
         ])

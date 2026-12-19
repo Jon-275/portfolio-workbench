@@ -15,9 +15,11 @@ Option Explicit
 ' its own results, so two calls give the same bits (invariant I6).
 '
 ' A quote returns a status and raises nothing for a request it refuses: QS_PRICED, or the
-' code of the first reason Python raises. QS_NOT_PORTED marks a quote no workbook input
-' reaches (owned brokerage and the Missouri at-par quote in the plain quote, the Kansas
-' candidate, the dated California credit): VBA refuses what Python prices there, counted.
+' code of the first reason Python raises. Owned brokerage and the Missouri at-par quote need
+' review (design 9.1): the plain quote refuses owned brokerage (QS_REVIEW_OWNED) as Python does
+' a draw that is not an exact decimal, and the local quote refuses both as Python does.
+' QS_NOT_PORTED marks a quote no workbook input reaches (the Kansas candidate, the dated
+' California credit): VBA refuses what Python prices there, and each is counted and named.
 
 ' The fixed places of the facts vector (tests/engine_quote_fixture.QUOTE_FACT_FIELDS).
 Public Const QF_STATE_KIND As Long = 1
@@ -849,8 +851,14 @@ Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As L
     For k = 1 To QO_TOTAL
         mOut(k) = 0
     Next k
-    If mStateKind = STATE_NOT_PORTED Or mF(QF_OWNED) <> 0 Or mF(QF_MISSOURI_AT_PAR) <> 0 Then
+    If mF(QF_OWNED) <> 0 Then
+        EngineSchedule_Refuse QS_REVIEW_OWNED
+    ElseIf mF(QF_MISSOURI_AT_PAR) <> 0 Then
+        EngineSchedule_Refuse QS_REVIEW_MISSOURI_AT_PAR
+    ElseIf mStateKind = STATE_NOT_PORTED Then
         EngineSchedule_Refuse QS_NOT_PORTED
+    End If
+    If EngineSchedule_Status() <> QS_PRICED Then
         PlainQuote = EngineSchedule_Status()
         Exit Function
     End If

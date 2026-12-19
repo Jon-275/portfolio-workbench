@@ -718,8 +718,12 @@ def federal_policy(tables: TaxTables, year: YearFacts) -> list[float]:
     contribution bands. The state quote, and the rates and bases that follow from the
     floors, belong to the quote unit (K-4).
     """
-    quote_of = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
-                               year.spouse_age)
+    return federal_values(tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status, year.age,
+                                          year.spouse_age))
+
+
+def federal_values(quote_of: Any) -> list[float]:
+    """The federal policy values of one priced ``YearTax``, in registry order (``federal_policy`` reads them)."""
     found: dict[str, object] = {'federal_deduction': quote_of.federal_deduction, 'loss_limit': quote_of.loss_limit,
                                 'senior_deduction_count': quote_of.senior_deduction_count}
     for name in (spec[0] for spec in fact_fields.SPECS['policy'] if spec[0] not in found):

@@ -42,13 +42,14 @@ HARNESS = ROOT / 'tools' / 'vba' / 'harness'
 CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
 
-# The quote fixture: 13 recorded years and 25 constructed ones, their requests and values.
-CASES = 38
-REQUESTS = 18113
-VALUES = 321757
-REFUSED = 373
+# The quote fixture: 13 recorded years and 27 constructed ones, their requests and values.
+CASES = 40
+REQUESTS = 18151
+VALUES = 321795
+REFUSED = 411
 STATUSES = {'answered': 17740, 'DrawAboveCapacity': 146, 'BadSide': 38, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
-            'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28}
+            'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
+            'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 # Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
 # threshold, in both engines alike (I3): each is a draw at or below zero or beside a change, none a legal request.
 SELF_CHECK_FLAGS = 24
@@ -268,10 +269,10 @@ class Coverage(unittest.TestCase):
 
     def test_the_constructed_years_are_all_built(self) -> None:
         labels = sorted(case.name.split(' ', 1)[0].split('/', 1)[1] for case in fixture.constructed(self.cases))
-        self.assertEqual(len(labels), 25)
+        self.assertEqual(len(labels), 27)
         for label in ('missouri-percent-tie', 'changes-5.0e-08-apart', 'changes-1.5e-07-apart', 'kansas-disability-charge',
                       'poverty-line-edge', 'four-times-poverty-line', 'california-half-dollars-even-threshold',
-                      'missouri-single-aged-63'):
+                      'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par'):
             self.assertIn(label, labels)
 
     def test_the_missouri_tie_year_prices_the_decimal_percent(self) -> None:

@@ -42,6 +42,7 @@ ENGINE: tuple[VbaModule, ...] = (
     VbaModule('EnginePlan', VBA / 'engine' / 'EnginePlan.bas', 'kernel'),
     VbaModule('EngineFacts', VBA / 'engine' / 'EngineFacts.bas', 'kernel'),
     VbaModule('EnginePolicy', VBA / 'engine' / 'EnginePolicy.bas', 'kernel'),
+    VbaModule('EngineStatePolicy', VBA / 'engine' / 'EngineStatePolicy.bas', 'kernel'),
     VbaModule('EngineKernel', VBA / 'engine' / 'EngineKernel.bas', 'kernel'),
     VbaModule('EngineSchedule', VBA / 'engine' / 'EngineSchedule.bas', 'kernel'),
     VbaModule('EngineDecimal', VBA / 'engine' / 'EngineDecimal.bas', 'kernel'),

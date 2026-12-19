@@ -27,6 +27,20 @@ Option Explicit
 '           digits.txt holds one double above zero in the exact transport; digits_actual.txt
 '           gets "k digits power" a line from EngineDecimal_Shortest, as Python wrote
 '           digits_expected.txt from repr.
+'
+'   policy  (unit K-4a, invariant I7) the manifest names the mode policy and carries the
+'           digest ParityHarness holds for the policy field list. state_law.txt holds the
+'           state law constants (EngineStatePolicy_SetLaw). For each household folder
+'           households.txt lists: state.txt names the jurisdiction and the policy version on
+'           two lines, resolved by EngineStatePolicy_Resolve; inputs.txt is read into the
+'           typed store and the plan loaded, as the facts mode does; on the entered rate
+'           (path 0) and the Samples path (path 1) the facts, the federal policy and the state
+'           policy are built, and actual.txt gets ledger lines "path schedule year field
+'           value": the year's status under field 1 and, for a priced year, its federal
+'           policy values and its state policy values (schedule 0), then each state schedule's
+'           numbers under schedule 1 and up. admitted.txt gets "household 1" when a workbook
+'           can name the policy, else "household 0". Python wrote expected.txt and
+'           admitted_expected.txt the same way (tests/engine_policy_fixture.py).
 
 Private Const PARITY_QUOTE_REFUSED As Long = 20706
 Private Const FIELD_STATUS As Long = 1
@@ -38,6 +52,8 @@ Private Const AGAIN_EVERY As Long = 10
 
 Private mCase As Long
 Private mRequest As Long
+Private mHousehold As String
+Private mFile As Integer
 
 ' Write the answer to one request to the open file; check is the local quote's self-check (I3).
 Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Long, ByVal check As Long)
@@ -237,7 +253,92 @@ Private Sub RunDigits(ByVal folderName As String, ByVal expected As Long)
     Close #f
 End Sub
 
-' Run the quote mode in the given folder. Always leaves done.txt; error.txt names a failure.
+' Write one path of the plan now loaded: each year's status, federal and state policy values and schedules.
+' Python: engine_policy_fixture.expected_path.
+Private Sub WritePolicyPath(ByVal f As Integer, ByVal pathIndex As Long)
+    Dim k As Long
+    Dim place As Long
+    Dim s As Long
+    Dim n As Long
+    Dim j As Long
+    Dim calendarYear As Long
+    Dim status As Long
+    Dim schedules As Long
+    EngineFacts_Build (pathIndex = 1)
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    For k = 1 To EngineFacts_YearTotal()
+        calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
+        status = EngineStatePolicy_Status(k)
+        Print #f, ParityCodec_LedgerLine(pathIndex, 0, calendarYear, 1, CDbl(status))
+        If status = PS_PRICED Then
+            For place = 1 To POLICY_TOTAL
+                Print #f, ParityCodec_LedgerLine(pathIndex, 0, calendarYear, 1 + place, EnginePolicy_Value(k, place))
+            Next place
+            For place = 1 To SPV_TOTAL
+                Print #f, ParityCodec_LedgerLine(pathIndex, 0, calendarYear, 1 + POLICY_TOTAL + place, _
+                    EngineStatePolicy_Value(k, place))
+            Next place
+            schedules = CLng(EngineStatePolicy_Value(k, SPV_SCHEDULE_COUNT))
+            For s = 1 To schedules
+                n = EngineStatePolicy_Schedule(k, s)
+                For j = 1 To n
+                    Print #f, ParityCodec_LedgerLine(pathIndex, s, calendarYear, j, EngineStatePolicy_Row(j))
+                Next j
+            Next s
+        End If
+    Next k
+End Sub
+
+' Price the policy of one household folder into its actual.txt and say in admitted.txt whether a workbook can
+' name its state policy. Python: engine_policy_fixture.export_household.
+Private Sub RunPolicyHousehold(ByVal folderName As String, ByVal householdName As String, ByVal fAdmitted As Integer)
+    Dim lines() As String
+    Dim code As Long
+    mHousehold = householdName
+    If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
+        Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "state.txt must hold a jurisdiction and a version."
+    End If
+    code = EngineStatePolicy_Resolve(lines(1), lines(2))
+    ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
+    EnginePlan_Load
+    EngineStatePolicy_Select code
+    mFile = FreeFile
+    Open folderName & "/" & householdName & "/actual.txt" For Output As #mFile
+    WritePolicyPath mFile, 0
+    WritePolicyPath mFile, 1
+    Close #mFile
+    mFile = 0
+    If EngineStatePolicy_Admitted(code) Then
+        Print #fAdmitted, householdName & " 1"
+    Else
+        Print #fAdmitted, householdName & " 0"
+    End If
+End Sub
+
+' Mode policy: set the state law, then price every listed household in list order. Returns how many.
+Private Function RunPolicy(ByVal folderName As String) As Long
+    Dim law() As Double
+    Dim total As Long
+    Dim listed() As String
+    Dim k As Long
+    Dim fAdmitted As Integer
+    total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
+    EngineStatePolicy_SetLaw law, total
+    total = ParityCodec_ReadLines(folderName & "/households.txt", listed)
+    fAdmitted = FreeFile
+    Open folderName & "/admitted.txt" For Output As #fAdmitted
+    For k = 1 To total
+        If listed(k) = "" Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "The household list holds a blank line."
+        RunPolicyHousehold folderName, listed(k), fAdmitted
+    Next k
+    Close #fAdmitted
+    mHousehold = ""
+    EngineStatePolicy_Select SP_NONE
+    RunPolicy = total
+End Function
+
+' Run the quote or the policy mode in the given folder. Always leaves done.txt; error.txt names a failure.
 Public Sub ParityQuote_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
@@ -246,12 +347,20 @@ Public Sub ParityQuote_RunIn(ByVal folderName As String)
     On Error GoTo Failed
     mCase = 0
     mRequest = 0
+    mHousehold = ""
     Parity_WriteText folderName & "/started.txt", "started"
     modeName = Parity_ReadMode(folderName)
-    If modeName <> "quote" Then
-        Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "ParityQuote_Run runs the mode quote only, not " & modeName & "."
+    If modeName <> "quote" And modeName <> "policy" Then
+        Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "ParityQuote_Run runs the modes quote and policy, not " & modeName & "."
     End If
     ParityCodec_Begin folderName
+    If modeName = "policy" Then
+        answered = RunPolicy(folderName)
+        ParityCodec_End
+        Parity_WriteText folderName & "/answered.txt", CStr(answered)
+        Parity_WriteText folderName & "/done.txt", "done"
+        Exit Sub
+    End If
     answered = RunCases(folderName)
     mCase = 0
     counted = ManifestCount(folderName, "count_percents")
@@ -265,6 +374,7 @@ Public Sub ParityQuote_RunIn(ByVal folderName As String)
 Failed:
     message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (case " & CStr(mCase) & _
         ", request " & CStr(mRequest) & ")"
+    If mHousehold <> "" Then message = message & " (household " & mHousehold & ")"
     Resume Cleanup
 Cleanup:
     On Error Resume Next

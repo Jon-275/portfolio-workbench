@@ -50,14 +50,17 @@ from engine_fixture import decode, encode  # noqa: E402
 from parity_fields import QUOTE_CHANGE_FIELDS, QUOTE_FIELDS, QUOTE_LOCAL_FIELDS, QUOTE_PLAIN_FIELDS, fields_digest  # noqa: E402
 from risk_engine import funding, missouri_tax, schedule, state_schedules  # noqa: E402
 from risk_engine.allocation import allocation_facts  # noqa: E402
+from risk_engine.funding import FundingInputs  # noqa: E402
+from risk_engine.missouri_editable_tax import MissouriAtParQuote  # noqa: E402
+from risk_engine.owned_brokerage import BrokerageAmounts, BrokerageOwnership  # noqa: E402
 from risk_engine.funding_direct import REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
-from risk_engine.quote import QuoteFacts, quote, quote_cash  # noqa: E402
+from risk_engine.quote import QuoteFacts, quote, quote_cash, quote_facts  # noqa: E402
 from risk_engine.quote_local import local_quote  # noqa: E402
 from risk_engine.schedule import BIG, JUMP, NEAR, T0, NeedsReview, Schedule  # noqa: E402
 from risk_engine.schedule_rules import RULES  # noqa: E402
 from risk_engine.shared_state_quote import SharedStateQuote  # noqa: E402
 from risk_engine.state_quote import CaliforniaQuote, KansasQuote, NoStateIncomeTax  # noqa: E402
-from risk_engine.tax import KansasTaxInputs  # noqa: E402
+from risk_engine.tax import KansasTaxInputs, TaxInputs  # noqa: E402
 from risk_engine.kansas_tax import KANSAS_JOINT_AMOUNTS, KANSAS_SINGLE_AMOUNTS  # noqa: E402
 from state_policy import CALIFORNIA_POLICY_V1, KANSAS_SHARED_POLICY, MISSOURI_POLICY, OREGON_SHARED_POLICY  # noqa: E402
 
@@ -123,13 +126,15 @@ STATUS: dict[str, int] = {
     'CaliforniaExemptionSteps: the credit steps need': 13,
     'The Missouri schedules need the household amounts.': 14,
     'Owned brokerage is priced in exact decimals': 15,
+    # The plain quote of owned brokerage takes only an exact decimal draw; a binary request is refused (design 9.1).
+    'An owned brokerage sale requires an exact decimal request.': 15,
     'The Missouri at-par quote is fixed over the whole range': 16,
 }
 # What only VBA refuses, by code, and why. Python prices these; each such request is counted and named.
 VBA_ONLY_STATUSES: dict[int, str] = {
-    17: 'a quote no workbook input reaches: owned brokerage and the Missouri at-par quote in the plain quote, '
-        'the Kansas candidate (KansasTaxInputs) and the dated California exemption credit; no module under '
-        'tools builds their facts from a workbook (test_no_workbook_input_reaches_the_quotes_vba_refuses)',
+    17: 'a quote no workbook input reaches: the Kansas candidate (KansasTaxInputs) and the dated California '
+        'exemption credit; no module under tools builds their facts from a workbook '
+        '(test_no_workbook_input_reaches_the_quotes_vba_refuses)',
     18: 'a local root with a slope of zero and a curvature that is not: Python takes the root from the sign of '
         'that zero (copysign), and VBA arithmetic cannot read the sign of a zero without a division by it',
 }
@@ -1016,7 +1021,35 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
             for gap in NEAR_GAPS:
                 made.append(Case(f'constructed/changes-{gap:.1e}-apart {case.name}',
                                  replace(flat.facts, tax=replace(flat.facts.tax, federal_deduction=min(knots) + gap))))
+    made += _needs_review(cases)
     return made
+
+
+def _needs_review(cases: Sequence[Case]) -> list[Case]:
+    """Owned brokerage and the Missouri at-par quote, as test_risk_schedule_sweep builds them (design 9.1).
+
+    Both engines refuse them as needing review: the local quote of each (NeedsReviewOwned,
+    NeedsReviewMissouriAtPar), and the plain quote of a binary draw, which Python prices only
+    for an exact decimal request (NeedsReviewOwned). Each copies the first recorded year with no
+    state income tax, with a brokerage account of one owner or two.
+    """
+    base = _cases_of(cases, STATE_NONE)
+    if base is None:
+        return []
+    tax = base.facts.tax
+    filers = 1 if tax.filing_status == 'Single' else 2
+    accounts = (BrokerageAmounts(Decimal('10.005'), Decimal('12.006')),
+                BrokerageAmounts(Decimal('9.995'), Decimal('3.998')))[:filers]
+    owned = BrokerageOwnership(accounts, 1, filers)
+    pool = owned.pool
+    cash = FundingInputs(0, 10.005, 0, 0, float(pool.value), 0, 0, 0, 0, 0, float(pool.basis / pool.value), 0, 1,
+                         False, opening_brokerage_basis=float(pool.basis), brokerage_ownership=owned)
+    facts = quote_facts(tax, TaxInputs(0), cash)
+    at_cost = BrokerageOwnership(tuple(BrokerageAmounts(Decimal(10), Decimal(10)) for _ in range(filers)), 1, filers)
+    fixed = MissouriAtParQuote(tax.evaluate(TaxInputs(0), 0.0, 0.0, 0.0), Decimal('1.00'), Decimal(5), Decimal('0.50'))
+    return [Case(f'constructed/owned-brokerage {base.name}', facts, walk=False),
+            Case(f'constructed/missouri-at-par {base.name}', replace(facts, ownership=at_cost, missouri_quote=fixed),
+                 walk=False)]
 
 
 def build(cases: Sequence[Case], *, seed: int = 2026, thorough: bool = False) -> list[Case]:

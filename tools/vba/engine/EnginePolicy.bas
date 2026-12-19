@@ -10,9 +10,10 @@ Option Explicit
 ' of risk_engine.tax.TaxTables.for_year as tests/engine_fixture.federal_policy reads it:
 ' the indexed and literal scalars, the count of senior deductions, the floors of the
 ' ordinary and capital gains brackets and the six premium contribution bands. The state
-' quote, and the bracket rates and bases that follow from the floors, belong to the quote
-' unit (K-4). So does the Kansas candidate's own federal factor: no fact or federal value
-' of a plan on the Kansas planning policy depends on it, and the blocks carry no state policy.
+' part, and the bracket rates and bases that follow from the floors, are EngineStatePolicy's
+' (K-4a). The Kansas candidate's own federal factor is applied here once EngineStatePolicy
+' selects that policy (EnginePolicy_SelectKansas): its confirmed years take a factor of 1.
+' The facts mode selects no state policy, as the blocks carry none.
 '
 ' Values are kept for one path: the facts of the path EngineFacts_Build last computed.
 
@@ -25,6 +26,7 @@ Private Const BASE_YEAR As Long = 2026
 Private Const FIRST_PUBLISHED_YEAR As Long = 2027
 
 Private mLawCell(1 To 44) As Double
+Private mKansas As Long
 Private mYearTotal As Long
 Private mPolicy() As Double
 
@@ -151,6 +153,9 @@ Private Sub YearPolicy(ByVal k As Long)
     Else
         factor = taxIndex
     End If
+    If mKansas <> 0 Then
+        If calendarYear = BASE_YEAR Or calendarYear = FIRST_PUBLISHED_YEAR Then factor = 1
+    End If
     seniors = 0
     If age >= 65 Then seniors = 1
     If Not singleFiler Then
@@ -199,6 +204,13 @@ Private Sub YearPolicy(ByVal k As Long)
         mPolicy(k, r + 3) = EnginePlan_Law(first + band, COLUMN_D)
         r = r + 4
     Next band
+End Sub
+
+' Select the Kansas candidate (1) or its nominal planning policy (2), or neither (0): a confirmed
+' Kansas year (2026 or 2027) then prices the federal amounts at a factor of 1.
+' Python: "fed_factor = 1.0" of TaxTables.for_year when the Kansas year is not projected.
+Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
+    mKansas = kansas
 End Sub
 
 ' Price every plan year of the facts EngineFacts_Build last computed.
