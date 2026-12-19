@@ -43,7 +43,7 @@ from published_tax import CALIFORNIA_CREDIT_THRESHOLD_GROWTH_2026  # noqa: E402
 from engine_fixture import encode, fixture_folder, plan_blocks, price_path, write_blocks  # noqa: E402
 from engine_quote_fixture import _schedule_rows, check_tree, tools_tree  # noqa: E402
 from parity_fields import POLICY_FIELDS, STATE_POLICY_FIELDS, fields_digest  # noqa: E402
-from risk_engine import kansas_shared_quote, missouri_tax, oregon_shared_quote as oregon, state_schedules  # noqa: E402
+from risk_engine import kansas_shared_quote, kansas_tax, missouri_tax, oregon_shared_quote as oregon, state_schedules  # noqa: E402
 from risk_engine.kansas_tax import (  # noqa: E402
     KANSAS_JOINT_AMOUNTS, KANSAS_LOWER_RATE, KANSAS_SINGLE_AMOUNTS, KANSAS_UPPER_RATE,
 )
@@ -120,7 +120,7 @@ def state_law() -> list[tuple[str, float]]:
         law += [(f'ks_{label}_deduction', chosen.standard_deduction), (f'ks_{label}_age_addition', chosen.age_addition),
                 (f'ks_{label}_exemption', chosen.personal_exemption), (f'ks_{label}_band', chosen.lower_band_limit)]
     law += [('ks_lower_rate', KANSAS_LOWER_RATE), ('ks_upper_rate', KANSAS_UPPER_RATE),
-            ('ks_first_year', kansas_shared_quote.FIRST_YEAR), ('ks_confirmed_last', 2027), ('ks_last_year', 9999),
+            ('ks_first_year', kansas_shared_quote.FIRST_YEAR), ('ks_confirmed_last', kansas_tax._CONFIRMED_YEARS[-1]), ('ks_last_year', 9999),
             ('ks_age', 65), ('or_first_year', oregon.FIRST_YEAR),
             ('or_single_deduction', oregon.SINGLE_DEDUCTION), ('or_joint_deduction', oregon.JOINT_DEDUCTION),
             ('or_exemption_credit', oregon.EXEMPTION_CREDIT)]
@@ -280,6 +280,25 @@ def export_household(folder: Path, inputs: PlanInputs) -> dict[str, int]:
             'values': len(rows)}
 
 
+def half_dollar_credit(inputs: PlanInputs, parity: int) -> float:
+    """A published California credit (B244) whose amount in the first year at the entered rate is a whole dollar
+    of the given parity (0 even, 1 odd) and a half, exactly: ``Int(x + 0.5)`` and banker's rounding part there
+    beside an even dollar."""
+    import math
+
+    from risk_engine.facts import plan_facts
+
+    index = plan_facts(inputs, None).years[0].tax_index
+    whole = math.floor(float(inputs.law['B244']) * index)
+    target = whole + (whole + parity) % 2 + 0.5
+    credit = target / index
+    for _ in range(1000):
+        if credit * index == target:
+            return credit
+        credit = math.nextafter(credit, math.inf if credit * index < target else -math.inf)
+    raise ValueError(f'No credit lands on {target} at the index {index!r}.')
+
+
 def constructed(found: Mapping[str, PlanInputs]) -> dict[str, PlanInputs]:
     """The constructed policy households: rules no recorded household reaches, each from a recorded one.
 
@@ -287,8 +306,16 @@ def constructed(found: Mapping[str, PlanInputs]) -> dict[str, PlanInputs]:
     published disability rate (B251 absent), with a credit interval off whole dollars (the
     staircase needs review), with a missing surcharge threshold (B45) and with floors that do not
     ascend; the Kansas candidate (single, joint, and on the unpublished tables) and its nominal
-    planning policy (single and joint).
+    planning policy (single and joint). Then California with an indexed credit at an even and an odd
+    dollar and a half (the whole-dollar rounding, ``half_dollar_credit``), with two equal floors (a
+    zero-width band, which for_year allows) and with a credit reduction of 0 (no review); and a
+    deflation price path (an entered rate of -2%, so the tax index falls below 1) in Oregon (single
+    and joint: the floors held at their 2026 values), Missouri and California.
     """
+    def deflation(inputs: PlanInputs) -> PlanInputs:
+        """The inputs with an entered inflation rate of -2% a year."""
+        return replace(inputs, values=MappingProxyType({**inputs.values, 14: -0.02}))
+
     def law(inputs: PlanInputs, **cells: float | None) -> PlanInputs:
         """The inputs with some law cells set, or removed when None."""
         changed = dict(inputs.law)
@@ -314,6 +341,14 @@ def constructed(found: Mapping[str, PlanInputs]) -> dict[str, PlanInputs]:
         'policy-kansas-candidate-unpublished': replace(law(ks_joint, B219=0.0), state_policy=KANSAS_CANDIDATE_POLICY),
         'policy-kansas-planning-single': replace(ks_single, state_policy=KANSAS_PLANNING_POLICY),
         'policy-kansas-planning-joint': replace(ks_joint, state_policy=KANSAS_PLANNING_POLICY),
+        'policy-ca-half-dollar-even': law(ca_single, B244=half_dollar_credit(ca_single, 0)),
+        'policy-ca-half-dollar-odd': law(ca_single, B244=half_dollar_credit(ca_single, 1)),
+        'policy-ca-floors-equal': law(ca_joint, E31=ca_floor),
+        'policy-ca-no-credit-reduction': law(ca_single, B195=0.0),
+        'policy-oregon-deflation-single': deflation(found['or-single']),
+        'policy-oregon-deflation-joint': deflation(found['or-joint']),
+        'policy-missouri-deflation': deflation(found['mo-joint']),
+        'policy-ca-deflation': deflation(ca_single),
     }
     return built
 

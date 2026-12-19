@@ -39,12 +39,12 @@ CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 RESOLVE = re.compile(r'If jurisdiction = "(\w+)" And version = "([\w.-]+)" Then code = (SP_\w+)')
 ALL_MUTANTS = 'ENGINE_POLICY_MUTANTS'
 
-# The policy fixture: 71 households of the facts fixture and 12 constructed ones, on both price paths.
-HOUSEHOLDS = 83
-YEARS = 7020
+# The policy fixture: 71 households of the facts fixture and 20 constructed ones, on both price paths.
+HOUSEHOLDS = 91
+YEARS = 7884
 REFUSED = 260
-VALUES = 1481682
-STATUSES = {'priced': 6760, 'LawMissing': 120, 'FloorsNotAscending': 120, 'KansasOnly2027': 18, 'KansasUnpublished': 2}
+VALUES = 1795938
+STATUSES = {'priced': 7624, 'LawMissing': 120, 'FloorsNotAscending': 120, 'KansasOnly2027': 18, 'KansasUnpublished': 2}
 NOT_ADMITTED = ['policy-kansas-candidate-single', 'policy-kansas-candidate-joint', 'policy-kansas-candidate-unpublished',
                 'policy-kansas-planning-single', 'policy-kansas-planning-joint']
 # The modules under tools that name a Kansas 2027 policy, and why none builds it from a workbook input.
@@ -68,6 +68,15 @@ POLICY_MUTANTS: tuple[Mutant, ...] = (
            'If calendarYear >= BASE_YEAR Then factor = 1'),
     Mutant('the Oregon 50 floor set to 5', 'EngineStatePolicy',
            'MaxOf(1, index), _\n        mLaw(SL_OR_BRACKET_MULTIPLE))', 'MaxOf(1, index), _\n        mLaw(SL_OR_DEDUCTION_MULTIPLE))'),
+    Mutant('whole dollars rounded to even', 'EngineStatePolicy', '    WholeDollars = Int(amount + 0.5)',
+           '    WholeDollars = Round(amount)'),
+    Mutant('the Oregon floor not held at its 2026 value', 'EngineStatePolicy',
+           'mLaw(SL_OR_SINGLE_FLOOR_1 + which - 1) * MaxOf(1, index)', 'mLaw(SL_OR_SINGLE_FLOOR_1 + which - 1) * index'),
+    Mutant('equal floors refused', 'EngineStatePolicy',
+           '        If floorValues(j - 1) > floorValues(j) Then Refuse k, PS_FLOORS',
+           '        If floorValues(j - 1) >= floorValues(j) Then Refuse k, PS_FLOORS'),
+    Mutant('California steps reviewed at a zero reduction', 'EngineStatePolicy',
+           'mValue(k, SPV_CA_CREDIT_REDUCTION) < 0 Then', 'mValue(k, SPV_CA_CREDIT_REDUCTION) <= 0 Then'),
 )
 POLICY_EXPECTED: dict[str, tuple[str, str]] = {
     'the SDI year off by one': ('caught', 'a California year 2027 with B251 takes the older rate'),
@@ -80,6 +89,14 @@ POLICY_EXPECTED: dict[str, tuple[str, str]] = {
     'a Kansas unpublished year using the published table': ('caught', 'a projected Kansas planning year (2028 on) '
                                                                       'prices federal amounts at a factor of 1'),
     'the Oregon 50 floor set to 5': ('caught', "an Oregon year's lower bracket break floors to $5, not $50"),
+    'whole dollars rounded to even': ('caught', 'policy-ca-half-dollar-even: an indexed credit of $162.50 is $163, '
+                                                "not banker's $162"),
+    'the Oregon floor not held at its 2026 value': ('caught', 'policy-oregon-deflation-single and -joint: a tax index '
+                                                              'below 1 would lower the Single floors'),
+    'equal floors refused': ('caught', 'policy-ca-floors-equal: for_year allows equal floors (a zero-width band) and '
+                                       'refuses only floors that descend'),
+    'California steps reviewed at a zero reduction': ('caught', 'policy-ca-no-credit-reduction: a credit reduction of '
+                                                                '0 needs no review; only a negative one does'),
 }
 
 
@@ -164,12 +181,22 @@ class Reachability(unittest.TestCase):
         names = {'KANSAS_CANDIDATE_POLICY', 'KANSAS_PLANNING_POLICY'}
         versions = {KANSAS_CANDIDATE_POLICY.version, KANSAS_PLANNING_POLICY.version}
         found = set()
+        texts = set()
         for path in sorted((ROOT / 'tools').rglob('*.py')):
-            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
-                if (isinstance(node, ast.Name) and node.id in names) or (
-                        isinstance(node, ast.Constant) and node.value in versions):
+            text = path.read_text(encoding='utf-8')
+            if any(word in text for word in (*names, *versions)):
+                texts.add(path.relative_to(ROOT).as_posix())
+            for node in ast.walk(ast.parse(text)):
+                # A bare name, an attribute (state_policy.KANSAS_CANDIDATE_POLICY), an imported name (also under
+                # another name) or the version text.
+                if ((isinstance(node, ast.Name) and node.id in names)
+                        or (isinstance(node, ast.Attribute) and node.attr in names)
+                        or (isinstance(node, ast.alias) and node.name in names)
+                        or (isinstance(node, ast.Constant) and node.value in versions)):
                     found.add(path.relative_to(ROOT).as_posix())
         self.assertEqual(found, set(KANSAS_2027_NAMED))
+        # The plain text search finds the same modules, so no reference in another form escapes the walk.
+        self.assertEqual(texts, set(KANSAS_2027_NAMED))
         print('\nthe Kansas 2027 policies are named in ' + '; '.join(f'{path} ({why})'
                                                                      for path, why in KANSAS_2027_NAMED.items())
               + f'; not admitted from a workbook: {len(fixture.NOT_ADMITTED)} policies, '
