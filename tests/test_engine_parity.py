@@ -555,23 +555,27 @@ class Profile(TestCase):
             f'Private Const FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FIELDS)}"',
             f'Private Const STUB_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity.STUB_FIELDS)}"',
             f'Private Const FACT_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FACT_FIELDS)}"',
-            f'Private Const QUOTE_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.QUOTE_FIELDS)}"'])
+            f'Private Const QUOTE_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.QUOTE_FIELDS)}"',
+            f'Private Const POLICY_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.POLICY_FIELDS)}"'])
         self.assertEqual(parity.STUB_FIELDS, ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp', 'Stub!sum'))
         self.assertEqual([parity_fields.mode_fields(mode) is parity.STUB_FIELDS
                           for mode in ('codec', 'transform', 'loader', 'base', 'audit', 'paths', 'full')],
                          [True, True, False, False, False, False, False])
         self.assertIs(parity_fields.mode_fields('facts'), parity_fields.FACT_FIELDS)
         self.assertIs(parity_fields.mode_fields('quote'), parity_fields.QUOTE_FIELDS)
+        self.assertIs(parity_fields.mode_fields('policy'), parity_fields.POLICY_FIELDS)
         # A changed list changes the lines, so a harness that still holds the old ones fails this test.
         held = [row for row in rows if '_DIGEST As String' in row]
         with patch.object(parity_fields, 'FIELDS', (*parity_fields.FIELDS[1:], parity_fields.FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True, True, True])
         with patch.object(parity_fields, 'STUB_FIELDS', (*parity.STUB_FIELDS, 'Stub!new')):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True, True, True])
         with patch.object(parity_fields, 'FACT_FIELDS', (*parity_fields.FACT_FIELDS[1:], parity_fields.FACT_FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False, True, True])
         with patch.object(parity_fields, 'QUOTE_FIELDS', (*parity_fields.QUOTE_FIELDS[1:], parity_fields.QUOTE_FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, False])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, False, True])
+        with patch.object(parity_fields, 'POLICY_FIELDS', (*parity_fields.POLICY_FIELDS[1:], parity_fields.POLICY_FIELDS[0])):
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, True, False])
 
 
 class Report(TestCase):
