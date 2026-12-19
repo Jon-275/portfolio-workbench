@@ -11,6 +11,7 @@ from math import floor, isfinite
 from types import MappingProxyType
 from typing import Any
 
+from cell_numbers import refuse_subnormal
 from filing_profile import PROFILE_ROW
 from payroll_policy import PayrollReturnQuote
 from state_policy import FLORIDA_POLICY
@@ -198,18 +199,21 @@ class _CashSettlement:
 
 
 class YearNeedsReview(WalkNeedsReview):
-    """A year the funding walk sent to review: the years before it are written, the later ones withheld.
+    """A year the funding walk sent to review: the run stops there, holding the years before it.
 
-    ``written`` holds the rows of the years before it (owner decision of 2026-12-17, item 4).
-    The run stops here; no later year is computed, so none can be shown.
+    ``written`` holds the computed rows of the years before it, so an output can show them as
+    the owner decided on 2026-12-17 (item 4: earlier years shown, later ones withheld with a
+    message). No production output shows them yet: ``run_risk`` stops and saves nothing, which
+    keeps any prior report. The workbook's base-plan runner (unit K-6, not yet built) will show
+    them. No later year is computed.
     """
 
     def __init__(self, cause: WalkNeedsReview, year: int, written: tuple[YearResult, ...]) -> None:
         """Keep the walk's review, its year and the years before it."""
         super().__init__(cause.rule, cause.piece, cause.convert, cause.detail)
         self.year, self.written = year, written
-        self.args = (f'{year} needs review: {cause}; the {len(written)} years before it are written and the '
-                     f'later years withheld.',)
+        self.args = (f'{year} needs review: {cause}. The run stops at that year, after computing the '
+                     f'{len(written)} years before it. No year of this run is shown or saved.',)
 
 
 class RequestRuleEnded(ValueError):
@@ -888,6 +892,9 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
         ):
             for column, calculated in result.audit[sheet].items():
                 saved = expected[column]
+                cell = f'{sheet}!{column}{source.row}'
+                refuse_subnormal(f"The workbook's saved {cell}", saved)
+                refuse_subnormal(f'The results shown {cell}', calculated)
                 gap = abs(calculated - saved)
                 apart += gap > tolerance
                 apart_delta = max(apart_delta, gap)
@@ -895,13 +902,14 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
                     unmeasured += 1
                     continue
                 value = cents[sheet][column]
+                refuse_subnormal(f"The run under the workbook's own requests {cell}", value)
                 walk_values += 1
                 step = abs(calculated - value)
                 if step > tolerance:
                     walk_differing += 1
                     moved = True
                 if step > walk_delta:
-                    walk_delta, walk_cell = step, f'{sheet}!{column}{source.row}'
+                    walk_delta, walk_cell = step, cell
                 delta = abs(value - saved)
                 if position >= prefix:
                     later += 1
@@ -911,7 +919,7 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
                 comparisons += 1
                 max_delta = max(max_delta, delta)
                 if delta > tolerance:
-                    discrepancies.append(f'{sheet}!{column}{source.row}')
+                    discrepancies.append(cell)
         walk_years += moved
         if moved and walk_first is None:
             walk_first = source.year

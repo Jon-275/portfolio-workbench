@@ -24,7 +24,7 @@ Roth access by layer (``year_access``). All data in the tests is fictional.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -40,7 +40,9 @@ import python_baseline_model
 import schedule_cases
 from reference import cent_oracle
 from reference.legal_requests import exhaustion_points, first_legal_request
+from reference.legal_requests import jump_threshold as legal_jump_threshold
 from risk_engine import annual, quote_local, schedule
+from risk_engine.allocation import split_knots
 from risk_engine import oregon_shared_quote as oregon
 from funding_s3 import _FundingSearch, tax_floor
 from risk_engine.funding import FundingInputs
@@ -72,6 +74,9 @@ LAW: dict[str, str] = {
                      'law.json or.federal_tax_subtraction.cap.first_tier and first_step_per_filer',
     'OregonExemptionCutoff': 'ORS 316.085(3): no personal exemption credit above the federal AGI limit; law.json '
                              'or.exemption_credit.federal_agi_limit_per_filer',
+    'OregonChart': 'ORS 316.037 and the Department of Revenue rate charts (OR-ESTIMATE p.3, OR-40 instructions), '
+                   'whose bases are whole dollars, each band\'s tax rounded to the dollar; law.json '
+                   'or.chart.base_tax.mfj; oregon_shared_quote.chart_bases',
     'MissouriFederalDeductionTier': 'RSMo 143.171.2: the share of federal tax deductible falls by tier of Missouri '
                                     'AGI; missouri_tax.py',
     'MissouriOwnerShare': 'RSMo 143.031 and Form MO-1040 (income percentage of a combined return, rounded to a '
@@ -159,14 +164,24 @@ def _california(state: CaliforniaQuote) -> list[InventoryJump]:
 
 
 def _oregon(state: SharedStateQuote) -> list[InventoryJump]:
-    """Return the federal tax subtraction cap tiers and the exemption credit cutoff on federal AGI."""
-    filers = 2 if state.joint else 1
-    caps = tuple(float(oregon._floor(step * oregon.CAP_FACTOR * state.tax_index, 50)) for step in oregon.CAP_STEPS)
-    credit = float(int(oregon.EXEMPTION_CREDIT * state.tax_index + 0.5) * filers)
-    return [*_jumps('OregonCapTier', 'federal_agi', tuple(float(limit * filers) for limit in oregon.CAP_TIERS), 'right',
-                    caps),
-            *_jumps('OregonExemptionCutoff', 'federal_agi', (float(oregon.EXEMPTION_LIMIT * filers),), 'left',
-                    (credit, 0.0))]
+    """Return the cap tiers and the credit cutoff on federal AGI, and the chart's floors on taxable income.
+
+    The chart's floors are jumps once its bases are whole dollars (``CHART_ROUNDED``, unit OR-2):
+    the tax steps at a floor by the rounding of the band below it, and the band below owns the floor.
+    """
+    filers, year = 2 if state.joint else 1, oregon.amounts(state.tax_index)
+    caps = tuple(float(cap) for cap in year.caps)
+    credit = float(year.exemption_credit * filers)
+    found = [*_jumps('OregonCapTier', 'federal_agi', tuple(float(limit * filers) for limit in oregon.CAP_TIERS),
+                     'right', caps),
+             *_jumps('OregonExemptionCutoff', 'federal_agi', (float(oregon.EXEMPTION_LIMIT * filers),), 'left',
+                     (credit, 0.0))]
+    if oregon.CHART_ROUNDED:
+        floors = (*(float(floor_ * filers) for floor_ in year.single_floors), float(oregon._SINGLE_TOP * filers))
+        found += [InventoryJump('OregonChart', 'state_taxable', knot, 'left', _on_cent(knot),
+                                abs(step) > schedule.JUMP, LAW['OregonChart'])
+                  for knot, step in zip(floors, oregon.band_roundings(year, filers), strict=True)]
+    return found
 
 
 def _missouri(state: SharedStateQuote) -> list[InventoryJump]:
@@ -220,7 +235,8 @@ def jump_inventory(facts: QuoteFacts) -> tuple[InventoryJump, ...]:
 def knot_inventory(facts: QuoteFacts) -> tuple[tuple[str, float], ...]:
     """Return the continuous knots of the year's state schedules: (rule, knot)."""
     jump_rules = {'CaliforniaExemptionSteps', 'OregonCapTier', 'OregonExemptionCutoff', 'MissouriFederalDeductionTier',
-                  'MissouriOwnerShare', 'MissouriChartPrimary', 'MissouriChartSpouse'}
+                  'MissouriOwnerShare', 'MissouriChartPrimary', 'MissouriChartSpouse',
+                  *(('OregonChart',) if oregon.CHART_ROUNDED else ())}
     return tuple((sch.rule, knot) for sch in year_schedules(facts.tax) if sch.rule not in jump_rules
                  for knot in sch.knots)
 
@@ -264,6 +280,31 @@ class Measures:
         return local, {rule: tuple(values) for rule, values in self.seen.items()}
 
 
+# State measures read on the piece before a draw because the piece after it needs review (``_reader``): each
+# rule once per such draw, so a rule that only rode along on the quote is counted too.
+SIDE_BEFORE: Counter[str] = Counter()
+
+
+def side_before_line(start: Counter[str]) -> str:
+    """Name the state measures read on the piece before a split knot since ``start`` (E3), by rule: never hidden."""
+    found = SIDE_BEFORE - start
+    return (f'measures read on the piece before a split knot (E3): {sum(found.values())} (draw, rule) reads'
+            + (', ' + ', '.join(f'{rule} {count}' for rule, count in sorted(found.items())) if found else ''))
+
+
+# How far ahead of a draw a split knot may lie for a refused ratio to be read on the piece before (E3): two
+# probe offsets. The ratio's denominator is checked ``T0`` past the draw and reaches zero at the knot; at
+# v4-10405 the knot lies 1.0012e-6 ahead, just past one offset, so one offset is not enough.
+SIDE_BEFORE_REACH = 2 * schedule.T0
+DENOMINATOR = 'a ratio needs a positive denominator'
+
+
+def _falls_back(facts: QuoteFacts, draw: float, convert: bool, refused: schedule.NeedsReview) -> bool:
+    """Say whether a refused local quote is read on the piece before: a ratio's denominator just before a split knot."""
+    return (DENOMINATOR in str(refused)
+            and any(draw < knot <= draw + SIDE_BEFORE_REACH for knot in split_knots(facts.allocation, convert)))
+
+
 @dataclass(frozen=True)
 class _Priced:
     """A priced draw for the oracle: the cash quote, and the draw so a state cutoff can read its measure."""
@@ -293,7 +334,7 @@ class _Cutoff:
 
 
 def _reader(facts: QuoteFacts, convert: bool, rule: str, measure: str, measures: Measures,
-            memo: dict[float, dict[str, tuple[float, ...]]]) -> Callable[[_Priced], float]:
+            memo: dict[float, tuple[dict[str, tuple[float, ...]], set[str] | None]]) -> Callable[[_Priced], float]:
     """Return how a cutoff reads its measure: from the cash quote for federal AGI and MAGI, else from the local quote."""
     if measure == 'federal_agi':
         return lambda priced: priced.federal_agi
@@ -304,18 +345,37 @@ def _reader(facts: QuoteFacts, convert: bool, rule: str, measure: str, measures:
         return lambda priced: priced.marketplace_magi / poverty
 
     def state(priced: _Priced) -> float:
-        """Read a state measure at the draw from the recorded local quote."""
+        """Read a state measure at the draw from the recorded local quote.
+
+        The piece after the draw is read first. The piece before is read only when the piece
+        after is refused for a ratio's denominator and a split knot lies after the draw within
+        ``SIDE_BEFORE_REACH`` (E3, seed v4-10405: the enumerator's halving reached
+        $2,599,999.999998999, 1.0012e-6 short of the brokerage exhaustion point; the Missouri
+        owner share's denominator, $4.75e-8 there, falls to zero at the full sale, so ``T0``
+        past the draw it is not positive). Any other refusal is raised. Every rule read from
+        such a quote is counted in ``SIDE_BEFORE``, once per draw.
+        """
         if priced.draw not in memo:
             with measures.active():
-                memo[priced.draw] = measures.at(facts, priced.draw, convert)[1]
-        return memo[priced.draw].get(rule, (0.0,))[0]
+                try:
+                    memo[priced.draw] = (measures.at(facts, priced.draw, convert)[1], None)
+                except schedule.NeedsReview as refused:
+                    if not _falls_back(facts, priced.draw, convert, refused):
+                        raise
+                    memo[priced.draw] = (measures.at(facts, priced.draw, convert, -1)[1], set())
+        found, counted = memo[priced.draw]
+        if counted is not None and rule not in counted:
+            counted.add(rule)
+            SIDE_BEFORE[rule] += 1
+        return found.get(rule, (0.0,))[0]
     return state
 
 
 def oracle_cutoffs(facts: QuoteFacts, convert: bool) -> tuple[_Cutoff, ...]:
     """Return every inventory jump of the year as a cutoff; the Marketplace ones as the engine states them."""
     tax, income = facts.tax, facts.income
-    measures, memo = Measures(), {}
+    measures = Measures()
+    memo: dict[float, tuple[dict[str, tuple[float, ...]], set[str] | None]] = {}
     found = []
     for jump in jump_inventory(facts):
         if jump.rule.startswith('Marketplace') and jump.measure == 'marketplace_ratio' and not facts.marketplace:
@@ -372,13 +432,24 @@ def oracle_answer(year_tax: YearTax, income: TaxInputs, cash: FundingInputs, *, 
                               exhaustion_endpoints=endpoints(cash, access), tax_floor_for=floor_for, cutoffs_for=fenced)
 
 
+def jump_threshold(facts: QuoteFacts) -> float:
+    """Return the enumerator's real-jump threshold: I11's, a millionth or 8 last places of the year's scale.
+
+    The scale is the largest of capacity, cash income and required spending, as the walk reads it.
+    """
+    cash = facts.cash
+    scale = max(facts.allocation.capacity, abs(float(cash.cash_income)), abs(float(cash.required_spending)))
+    return legal_jump_threshold(scale)
+
+
 def legal_answer(year_tax: YearTax, income: TaxInputs, cash: FundingInputs, *, exact: bool = False,
                  access: tuple[float, ...] = ()) -> cent_oracle.Answer:
     """Answer one year's funding question with the whole-dollar enumerator of stage S4b.
 
     The legal set is the round-3 rulings': the forced distribution, whole dollars of the total
-    draw, both adjacent cents of each crossing of an inventory jump whose rule value steps,
-    and the exhaustion points of ``endpoints(cash, access)``. The regions, the tax floor and
+    draw, both adjacent cents of each crossing of an inventory jump whose rule value steps and
+    where the margin itself jumps (by more than ``jump_threshold``), and the exhaustion points
+    of ``endpoints(cash, access)``. The regions, the tax floor and
     the pass rule are the cent oracle's (``oracle_answer``); only the grid differs. An answer
     at the forced distribution is given as the draw 0, the form the engine posts it in.
     """
@@ -401,7 +472,7 @@ def legal_answer(year_tax: YearTax, income: TaxInputs, cash: FundingInputs, *, e
             return mandatory, mandatory, True
         return first_legal_request(lambda draw: _Priced(draw, quote_cash(facts, draw, convert)), mandatory,
                                    search.capacity, structural, cutoffs, exhaustion=endpoints(cash, access),
-                                   stepping=stepping, tax_floor=floor)
+                                   stepping=stepping, tax_floor=floor, threshold=jump_threshold(facts))
 
     convert = facts.conversion
     draw, lower, funded = solve(convert)
@@ -430,7 +501,12 @@ class Piece:
 
 
 def walk(facts: QuoteFacts, convert: bool, measures: Measures, tol: float) -> tuple[Piece, ...]:
-    """Walk one pass from the forced distribution to capacity, piece by piece, as ``test_risk_schedule_probe`` does."""
+    """Walk one pass from the forced distribution to capacity, piece by piece, as ``test_risk_schedule_probe`` does.
+
+    A jump the schedules declare at capacity itself is declared on the last piece, as the walk
+    lists its cents (PR 476); it steps when the plain margin at capacity is off the piece's
+    prediction there.
+    """
     capacity = facts.allocation.capacity
     pos = facts.allocation.mandatory
     pieces: list[Piece] = []
@@ -439,10 +515,19 @@ def walk(facts: QuoteFacts, convert: bool, measures: Measures, tol: float) -> tu
         while pos < capacity:
             end = min(pos + local.distance, capacity)
             behind, last = measures.at(facts, end, convert, -1)
-            declared = tuple(sorted({change.rule for change in local.changes if change.jump})) if end < capacity else ()
+            # A declared jump at capacity counts too, as in the walk (``funding_direct``): its rule changes inside the range.
+            reached = pos + local.distance <= capacity
+            declared = tuple(sorted({change.rule for change in local.changes if change.jump})) if reached else ()
             stepped, step = False, 0.0
             if end >= capacity:
-                pieces.append(Piece(pos, end, here, last, (), False, 0.0))
+                if declared:
+                    # Nothing lies past capacity: the plain margin there is the value after the knot when the
+                    # right side owns it, and a left-owned knot at capacity takes no step inside the range.
+                    value, slope, curve = local.piece
+                    t = end - pos
+                    step = float(quote_cash(facts, end, convert).margin) - (value + slope * t + curve * t * t)
+                    stepped = abs(step) > schedule.JUMP + tol
+                pieces.append(Piece(pos, end, here, last, declared, stepped, step))
                 break
             following, after = measures.at(facts, end, convert)
             if end + schedule.T0 <= capacity:
