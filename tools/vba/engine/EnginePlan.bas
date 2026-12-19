@@ -60,6 +60,11 @@ Private mPayrollKind() As Long
 Private mPayrollNumber() As Double
 Private mPayrollText() As String
 
+' The money cap and the most a year's eight one-time expense cells can add to. Python: money_cap.MONEY_CAP
+' and money_cap.EXPENSE_TOTAL_CAP.
+Private Const MONEY_CAP As Double = 1000000000000#
+Private Const EXPENSE_TOTAL_CAP As Double = 8000000000000#
+
 ' Stop with the engine's error number and a plain reason.
 ' Python: the ValueError engine_fixture.load_blocks and facts._number raise.
 Private Sub Refuse(ByVal reason As String)
@@ -237,6 +242,46 @@ Private Sub LoadPayroll()
     Next r
 End Sub
 
+' Whether an Inputs row holds a money amount the cap applies to: money_cap.MONEY_ROWS and the
+' survivor row 55, which PlanInputs.values checks with them (money_cap.FIELDS).
+Private Function IsMoneyRow(ByVal r As Long) As Boolean
+    Select Case r
+        Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 55, 59, 62, 106 To 115, 118, 119, 120, _
+             122, 123, 127, 128
+            IsMoneyRow = True
+        Case Else
+            IsMoneyRow = False
+    End Select
+End Function
+
+' Whether a number is admitted under a cap: abs(x) <= limit. A NaN fails the comparison and is refused.
+' Python: money_cap.check_money.
+Private Function Admitted(ByVal x As Double, ByVal limit As Double) As Boolean
+    Admitted = False
+    If x <= limit Then
+        If x >= -limit Then Admitted = True
+    End If
+End Function
+
+' Refuse a money input above the cap in size, or one that is not a number (invariant I5): every
+' money row of the Plan block and each year's one-time expense, whose cap is the eight expense
+' cells together. Python: money_cap.check_fields, run when PlanInputs is built.
+Private Sub RefuseAboveCap()
+    Dim r As Long
+    For r = 1 To PLAN_ROW_TOTAL
+        If mPlanKind(r) = ENGINE_CELL_NUMBER And IsMoneyRow(r) Then
+            If Not Admitted(mPlanNumber(r), MONEY_CAP) Then
+                Refuse "InputAboveCap: an Inputs money row is above the cap or not a number."
+            End If
+        End If
+    Next r
+    For r = 1 To mOneOffTotal
+        If Not Admitted(mOneOffAmount(r), EXPENSE_TOTAL_CAP) Then
+            Refuse "InputAboveCap: a year's one-time expenses are above the cap or not a number."
+        End If
+    Next r
+End Sub
+
 ' Load the input blocks of the typed store into the plan's arrays (engine_fixture.load_blocks).
 Public Sub EnginePlan_Load()
     Dim b As Long
@@ -245,6 +290,7 @@ Public Sub EnginePlan_Load()
     LoadLaw
     LoadMix
     LoadOneOffs
+    RefuseAboveCap
     LoadRules
     b = BlockAt(BLOCK_MARKET, "Market")
     If EngineInputs_RowTotal(b) < MARKET_FIXED_ROWS Then Refuse "The Market block must hold its 13 settings."

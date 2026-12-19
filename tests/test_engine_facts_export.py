@@ -95,7 +95,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 656_842
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 29, 24, 3
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 34, 28, 7
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -1010,14 +1010,21 @@ class Refusals(TestCase):
             'A price index cannot be compounded a negative number of times.': 1,
             'The inflation path must give one rate for each plan year.': 2,
             'Inputs row 44 needs a number.': 1, 'Inputs row 53 needs a number.': 1, 'Tax_Tables!B6 needs a number.': 1,
-            'none': 5})
+            **{f'InputAboveCap: PlanInputs.values[{row}] is {shown}. A money input must be a number from '
+               '-1,000,000,000,000 to 1,000,000,000,000 dollars.': 1
+               for row, shown in ((12, '1,000,000,192,512.0'), (12, '-1,000,000,192,512.0'), (12, 'nan'),
+                                  (55, '1,000,000,192,512.0'))},
+            'none': 6})
         self.assertEqual((len(cases), len(cases) - reasons['none']), (REFUSALS, REFUSED))
-        # The VBA engine names no row and no cell (port rule 16), so three reasons are worded differently.
+        # The VBA engine names no row, no cell and no value (port rule 16), so seven reasons are worded differently.
         worded = {label: expected[label] for label in python if python[label] != expected[label]}
+        cap = f'Error {fixture.ENGINE_ERROR}: InputAboveCap: an Inputs money row is above the cap or not a number.'
         self.assertEqual(worded, {
             'blank-inputs-row': f'Error {fixture.ENGINE_ERROR}: An Inputs row that must be a number is not one.',
             'text-in-inputs-row': f'Error {fixture.ENGINE_ERROR}: An Inputs row that must be a number is not one.',
-            'blank-law-cell': f'Error {fixture.ENGINE_ERROR}: A law cell that must be a number is not one.'})
+            'blank-law-cell': f'Error {fixture.ENGINE_ERROR}: A law cell that must be a number is not one.',
+            'money-row-above-cap': cap, 'money-row-below-minus-cap': cap, 'money-row-nan': cap,
+            'survivor-row-above-cap': cap})
         self.assertEqual(len(worded), WORDED_DIFFERENTLY)
         plan = (ROOT / 'tools' / 'vba' / 'engine' / 'EnginePlan.bas').read_text(encoding='ascii')
         for _, reason in fixture.WORDED_DIFFERENTLY:
@@ -1027,7 +1034,7 @@ class Refusals(TestCase):
         # Every other reason is in the VBA facts word for word.
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineFacts.bas').read_text(encoding='ascii')
         for reason in reasons:
-            if reason != 'none' and ' needs a number.' not in reason:
+            if reason != 'none' and ' needs a number.' not in reason and not reason.startswith('InputAboveCap: '):
                 self.assertIn(f'Refuse "{reason}"', source)
 
     def test_a_case_that_stops_python_some_other_way_is_not_a_refusal(self) -> None:
