@@ -48,8 +48,9 @@ SEEDS = ROOT / 'tests' / 'reference' / 'walk_seeds.json'
 PROBES = 3220
 COMPARED = 6564
 SUBNORMAL = 14
-# Wall-clock limit of the probe run: measured 1.9 s on the Mac (LibreOffice 26.8.3) plus 50%, rounded up.
-PROBE_LIMIT = 30.0
+# Wall-clock limit of the probe run: 7.8 s of LibreOffice on the Mac (26.8.3, three runs 7.7 to 7.8 s), times the
+# 1.7 hosted-runner factor K-4 measured, plus 50%, rounded up.
+PROBE_LIMIT = 20.0
 # The 10,000 seeds of generator v4 (design 5, test 1), as test_risk_seeded_cases with RISK_SEEDED_CASES=10000 prints
 # them at integration/1.8.0 e983caa0 (631 s): 9,662 built, 338 unbuilt (no aim point), 7,296 funded, 2,366 unfunded,
 # none between dollars or for review, 361 paid inside the allowance. The design's figures (9,656, 344, 7,291, 2,365,
@@ -76,6 +77,41 @@ RED = {
     'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': ('base', 'K-5f'),
     'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': ('base', 'K-5f'),
     'test_red_until_k5d_the_hand_priced_controls_equal_python': ('funding', 'K-5d'),
+}
+# The seeded mutants of K-5a1 (about 85 s of Calc on the Mac, so they run every time): module, text replaced (once), its replacement, and the probe
+# checks whose answers must differ. An empty set is an equivalent mutant, with the reason. Of design section 9's list,
+# three apply to this unit (Ulp capped at 2^60, a plain sum for the compensated one, a compensated accumulate); every
+# other is owned by K-5a2 to K-5f, and the chained-comparison mutant of the lint is the planted snippet of test_vba_lint.
+MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    'Ulp capped at 2^60': ('EngineMath', 'Do While p <= x * 0.5', 'Do While p <= x * 0.5 And p < 1E+18',
+                           frozenset({'Ulp'})),
+    'Ulp doubles before its test (overflow)': ('EngineMath', 'Do While p <= x * 0.5', 'Do While p * 2 <= x',
+                                               frozenset({'Ulp'})),
+    'Ulp without its domain check': ('EngineMath', 'If Not (x >= 1) Then Fault', "If False Then Fault",
+                                     frozenset({'Ulp domain'})),
+    'a plain sum for the compensated one': ('EngineMath', 'If carried <> 0 Then total = total + carried', "",
+                                            frozenset({'compensated sum'})),
+    'the sum starts from its first term': ('EngineMath', '    total = 0\n    carried = 0\n    For k = first To last',
+                                           '    total = values(first)\n    carried = 0\n    For k = first + 1 To last',
+                                           frozenset({'compensated sum'})),
+    'the correction added even when zero': ('EngineMath', 'If carried <> 0 Then total = total + carried',
+                                            'total = total + carried', frozenset()),
+    'Abs(total) > Abs(x) for >=': ('EngineMath', 'If Abs(total) >= Abs(x) Then', 'If Abs(total) > Abs(x) Then',
+                                   frozenset()),
+    'a compensated accumulate': ('EngineMath', 'totals(k) = totals(k - 1) + values(k)',
+                                 'totals(k) = EngineMath_Sum(values, first, k)', frozenset({'plain accumulate'})),
+    'the first running sum from 0.0': ('EngineMath', 'totals(first) = values(first)', 'totals(first) = 0 + values(first)',
+                                       frozenset({'plain accumulate'})),
+    'Fix for Int in the host probe': ('ParityFunding', 'value = Int(operands(1))', 'value = Fix(operands(1))',
+                                      frozenset({'Int is floor near 2^52'})),
+    'the product error left to the host': ('ParityFunding', 'ProductError = a2 * b2 - (((x - a1 * b1) - a2 * b1) - a1 * b2)',
+                                           'ProductError = a * b - x', frozenset({'product error term'})),
+}
+# Why each equivalent mutant cannot be told apart, so it is not a gap.
+EQUIVALENT = {
+    'the correction added even when zero': 'the total is never -0.0 (it starts at +0 and a sum of doubles is -0 only '
+                                           'when both are -0), and t + 0 = t, t + -0 = t for every other t',
+    'Abs(total) > Abs(x) for >=': 'when |total| = |x| the sum is exact and both branches add (+0)',
 }
 MODE_UNITS = {'funding': 'K-5b', 'table': 'K-5b', 'base': 'K-5f', 'audit': 'K-5f', 'paths': 'K-5f', 'legal': 'K-5a2'}
 TIMES: dict[str, float] = {}
@@ -232,18 +268,19 @@ class FundingInLibreOffice(TestCase):
         return parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
                                 done=self.folder / 'done.txt', limit=limit, started=self.folder / 'started.txt')
 
-    def built(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> None:
+    def built(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> parity.Outcome:
         """Run one mode and require it to finish as built; a run that did not finish is handed to ``tearDown``."""
         outcome = self.run_mode(mode, counts, limit=limit)
         if outcome.status in ('timeout', 'missing'):
             self.did_not_finish = outcome
             raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
         self.assertEqual((outcome.status, outcome.detail), ('done', ''))
+        return outcome
 
     def test_host_probes_ulp_sum_and_accumulate_equal_python(self) -> None:
         probes = export.k5a1_probes()
         export.write_probes(self.folder, probes)
-        self.built('legal', limit=PROBE_LIMIT)
+        outcome = self.built('legal', limit=PROBE_LIMIT)
         self.assertEqual((self.folder / 'answered.txt').read_text(encoding='ascii').strip(), str(PROBES))
         report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', PROBE_FIELDS,
                                 subnormal_allowed=True)
@@ -251,7 +288,7 @@ class FundingInLibreOffice(TestCase):
         self.assertTrue(report.exact, report.summary() + ''.join(
             f'\n  {names[d.year]} (probe {d.year}, output {d.policy}): {d.expected} != {d.actual}' for d in report.first))
         self.assertEqual((report.compared, report.differing, report.subnormal), (COMPARED, 0, SUBNORMAL))
-        print(f'\nlegal probes: {PROBES} probes, {report.compared} values equal by hex '
+        print(f'\nlegal probes: {PROBES} probes in {outcome.seconds:.1f} s of LibreOffice, {report.compared} values equal by hex '
               f'({report.subnormal} subnormal, named: {", ".join(report.first_subnormal)}); by check: '
               + ', '.join(f'{name} {count}' for name, count in sorted(Counter(names.values()).items())))
 
@@ -270,6 +307,29 @@ class FundingInLibreOffice(TestCase):
         self.assertEqual((outcome.status, outcome.detail), (
             'failed', 'Error 20708: Legal probe op 30 is not built yet (unit K-5a2). (probe 1)'))
         self.assertEqual({mode for mode, _ in RED.values()} - set(MODE_UNITS), set())
+
+    def test_each_seeded_mutant_ends_as_the_table_says(self) -> None:
+        probes = export.k5a1_probes()
+        names = {number: probe.check for number, probe in enumerate(probes, 1)}
+        export.write_probes(self.folder, probes)
+        self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
+        for name, (module, old, new, expected) in MUTANTS.items():
+            with self.subTest(mutant=name):
+                sources = parity.loader_sources()
+                self.assertEqual(sources[module].count(old), 1, old)
+                parity.install_profile(self.profile, {**sources, module: sources[module].replace(old, new)})
+                outcome = self.built('legal', limit=PROBE_LIMIT)
+                report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', PROBE_FIELDS,
+                                        subnormal_allowed=True)
+                rows, _ = read_ledger(self.folder / 'expected.txt', PROBE_FIELDS)
+                got, _ = read_ledger(self.folder / 'actual.txt', PROBE_FIELDS)
+                caught = {names[key[2]] for key in set(rows) | set(got) if key not in got or key not in rows
+                          or bits(rows[key]) != bits(got[key])}
+                self.assertEqual(caught, set(expected), report.summary())
+                self.assertEqual(bool(expected), name not in EQUIVALENT)
+                print(f'\nmutant {name!r}: ' + (f'caught by {", ".join(sorted(caught))} ({report.differing} differ, '
+                                                 f'{report.missing} missing, {report.extra} extra)' if caught else
+                                                 f'equivalent: {EQUIVALENT[name]}') + f' in {outcome.seconds:.1f} s')
 
     @expectedFailure
     def test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases(self) -> None:

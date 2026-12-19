@@ -136,7 +136,8 @@ class KernelInLibreOffice(TestCase):
     def test_the_kernel_modules_are_the_ones_that_touch_no_sheet(self) -> None:
         self.assertEqual(list(parity.kernel_sources()), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan',
                                                          'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
-                                                         'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote'])
+                                                         'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
+                                                         'EngineMath'])
 
     def test_every_block_passes_the_typed_store_unchanged(self) -> None:
         values = parity.sample_values(2001)

@@ -526,7 +526,7 @@ class Profile(TestCase):
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
-                                         'EngineQuote', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
+                                         'EngineQuote', 'EngineMath', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
                                          'ParityQuote', 'ParityFunding'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
@@ -535,7 +535,8 @@ class Profile(TestCase):
         # Without the engine the loader could not compile: that is why it is a module of its own.
         alone = {name: source for name, source in sources.items() if not name.startswith('Engine')}
         missing = {finding.message.split()[0] for finding in undeclared_names(alone)}
-        self.assertEqual({finding.module for finding in undeclared_names(alone)}, {'ParityLoader', 'ParityFacts', 'ParityQuote'})
+        self.assertEqual({finding.module for finding in undeclared_names(alone)},
+                         {'ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding'})
         self.assertLessEqual({'EngineInputs_Clear', 'EngineInputs_Kind', 'ENGINE_CELL_BLANK'}, missing)
         # A name that no installed module declares is still found with the engine's sources there.
         for old, new, name in (('ENGINE_CELL_BLANK', 'ENGINE_CELL_EMPTY', 'ENGINE_CELL_EMPTY'),
