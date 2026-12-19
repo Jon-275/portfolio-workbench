@@ -456,6 +456,11 @@ class SeededCaseTests(TestCase):
         REPORT.append(f'red: {len(problems)}')
         REPORT.extend(problems)
         self.assertEqual(problems, [])
+        if (FIRST, COUNT) == (0, 10_000):  # The figures K-5's red end-state test 1 pins (test_engine_funding_parity).
+            from test_engine_funding_parity import SEEDED
+            self.assertEqual({'seeds': COUNT, 'built': sum(cells.values()), 'unbuilt': sum(map(len, unbuilt.values())),
+                              'funded': total['funded'], 'unfunded': total['unfunded'], 'review': total['review'],
+                              'between_dollars': total['between dollars'], 'allowance': len(allowance)}, SEEDED)
         self.assertEqual(coverage(cells, MINIMUM), [])
         self.assertEqual(sum(cells.values()) + sum(map(len, unbuilt.values())), COUNT)
         self.assertEqual(set(unbuilt) - set(seeded.UNBUILT), set())

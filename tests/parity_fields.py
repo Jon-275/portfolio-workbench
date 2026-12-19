@@ -95,6 +95,10 @@ STATE_POLICY_FIELDS: tuple[str, ...] = (
 POLICY_FIELDS: tuple[str, ...] = ('Policy!status', *(f'Policy!{name}' for name in _FACT_VALUES['policy']),
                                   *(f'Policy!{name}' for name in STATE_POLICY_FIELDS))
 POLICY_MODES: tuple[str, ...] = ('policy',)
+# The probes of the ``legal`` mode (unit K-5): each probe writes its status (0, or the error number its fault raised)
+# and, when the status is 0, its values, one per output index. ParityFunding holds this list's digest itself.
+PROBE_FIELDS: tuple[str, ...] = ('Probe!status', 'Probe!value')
+PROBE_MODES: tuple[str, ...] = ('legal',)
 
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
@@ -110,6 +114,8 @@ def mode_fields(mode: str) -> tuple[str, ...]:
         return QUOTE_FIELDS
     if mode in POLICY_MODES:
         return POLICY_FIELDS
+    if mode in PROBE_MODES:
+        return PROBE_FIELDS
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
 
 
