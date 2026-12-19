@@ -18,6 +18,7 @@ import json
 import math
 import random
 import sys
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
@@ -32,9 +33,12 @@ from unittest.mock import patch
 from engine_fixture import Key, Manifest, bits, encode, fixture_folder, write_ledger, write_manifest
 from parity_fields import PROBE_FIELDS, fields_digest
 import schedule_cases
-from risk_engine import funding_direct
+from risk_engine import funding, funding_direct
+from risk_engine.allocation import AllocationFacts, exhaustion
 from risk_engine.funding import solve_funding
-from risk_engine.funding_direct import DrawAboveCentLimit, cent_of, edge_pair, refuse_large, reprice_threshold
+from risk_engine.funding_direct import (
+    DrawAboveCentLimit, Legal, cent_of, edge_pair, legal_below, next_legal_request, refuse_large, reprice_threshold,
+)
 from risk_engine.schedule import NeedsReview
 
 # Operation codes, as ParityFunding.bas holds them (a test reads its constants).
@@ -194,9 +198,11 @@ def accumulate_probes() -> list[Probe]:
     return [Probe('plain accumulate', 'accumulate', terms, tuple(accumulate(terms))) for terms in lists if terms]
 
 
-# Unit K-5a2: the exact cents (EngineLegal), design sections 4.3 to 4.7.
-# EngineLegal's fault: a value outside its domain (LegalDomain).
+# Unit K-5a2: the exact cents and the legal set (EngineLegal), design sections 4.3 to 4.8 and 2.1a.
+QUERIES: dict[str, int] = {'next': 1, 'below': 2, 'next_above': 3, 'at_or_below': 4, 'first_above': 5}
+# EngineLegal's faults: a value outside its domain (LegalDomain) and allocation facts Python's exhaustion refuses.
 LEGAL_FAULT = 20724
+LEGAL_REFUSED = 20725
 SMALL, NEAR_FLOOR, CLOSE_BRANCH = math.ldexp(1.0, -8), math.ldexp(1.0, -20), math.ldexp(1.0, 20)
 SHORTCUT, LARGE, CENT_LIMIT = math.ldexp(1.0, 40), math.ldexp(1.0, 47), math.ldexp(1.0, 53)
 # The closeness of the Roth layers' sum in allocation._layer_knots (a test reads it there), transported.
@@ -252,6 +258,58 @@ def sumsign_probe(check: str, terms: tuple[float, float, float, float]) -> Probe
     """``EngineLegal_SumSign`` against the sign of the exact sum."""
     total = sum((Fraction(term) for term in terms), Fraction(0))
     return Probe(check, 'sumsign', terms, (float((total > 0) - (total < 0)),))
+
+
+def answer(kind: str, x: float, legal: Legal) -> tuple[float, float]:
+    """Python's answer to one legal-set query: found (1 or 0) and the request (0 for none), or the index."""
+    if kind == 'first_above':
+        return 1.0, float(bisect_left(legal.points, math.nextafter(x, math.inf)))
+    above = math.nextafter(x, math.inf)
+    found = {'next': lambda: next_legal_request(x, legal), 'below': lambda: legal_below(x, legal),
+             'next_above': lambda: next_legal_request(above, legal),
+             'at_or_below': lambda: legal_below(above, legal)}[kind]()
+    return _flag(found is not None), 0.0 if found is None else found
+
+
+def legal_probe(check: str, mandatory: float, capacity: float, adds: Sequence[float],
+                queries: Sequence[tuple[str, float]]) -> Probe:
+    """The legal set built by ``Legal.add`` in the order given, then asked: the points, then each answer."""
+    operands = (mandatory, capacity, float(len(adds)), *adds, *(value for kind, x in queries for value in (QUERIES[kind], x)))
+    if (mandatory < 0 or mandatory >= LARGE or capacity >= LARGE) or any(abs(x) >= LARGE for _, x in queries):
+        return Probe(check, 'legal', operands, (), LEGAL_FAULT)
+    legal = Legal(mandatory, capacity)
+    for point in adds:
+        legal.add(point)
+    return Probe(check, 'legal', operands, (float(len(legal.points)), *legal.points,
+                                            *(value for kind, x in queries for value in answer(kind, x, legal))))
+
+
+def every_query(values: Sequence[float]) -> list[tuple[str, float]]:
+    """Every kind of query at each value and one double either side, in order, each pair once."""
+    seen: dict[tuple[str, int], tuple[str, float]] = {}
+    for value in values:
+        for steps in ULPS:
+            x = ulps_off(value, steps)
+            for kind in QUERIES:
+                seen.setdefault((kind, bits(x)), (kind, x))
+    return list(seen.values())
+
+
+def allocation(mandatory: float, broker_low: float, broker_high: float, traditional: float, traditional_high: float,
+               capacity: float, roth: float) -> AllocationFacts:
+    """Allocation facts with the fields exhaustion reads; the others are fixed and unread."""
+    return AllocationFacts(broker_high - broker_low, traditional, roth, mandatory, 0.0, traditional, 0.0, 1, broker_low,
+                           broker_high, traditional_high, capacity)
+
+
+def exhaustion_probe(check: str, a: AllocationFacts, access: tuple[float, ...]) -> Probe:
+    """``EngineLegal_Exhaustion`` against ``allocation.exhaustion``: the count, then each draw in order."""
+    operands = (a.mandatory, a.broker_low, a.broker_high, a.traditional, a.traditional_high, a.capacity, a.roth, *access)
+    try:
+        points = exhaustion(a, access)
+    except ValueError:
+        return Probe(check, 'exhaustion', operands, (), LEGAL_REFUSED)
+    return Probe(check, 'exhaustion', operands, (float(len(points)), *(point.draw for point in points)))
 
 
 def _plain_test_wrong(wanted: int) -> list[tuple[float, float]]:
@@ -333,9 +391,74 @@ def cent_constructed() -> list[Probe]:
     return probes
 
 
-def _recording(store: dict[str, list[tuple[Any, ...]]]) -> ExitStack:
-    """Patch the walk's cent procedures to record each call into ``store`` by name."""
+def set_constructed() -> list[Probe]:
+    """The constructed probes of the legal set and the exhaustion points (design 4.5, 4.7, 4.8 and 2.1a)."""
+    return legal_set_probes() + exhaustion_cases()
+
+
+def legal_set_probes() -> list[Probe]:
+    """Legal sets built out of order, with repeats, points outside [M, C], signed zeros and growth past 16 points."""
+    rng = random.Random(2_1)
+    many = [round(rng.uniform(100.0, 5000.0), 2) for _ in range(40)]
+    sets = [
+        ('legal set: signed zero, C = -0.0', -0.0, -0.0, (0.0, -0.0)),
+        ('legal set: signed zero, C > 0', -0.0, 10.5, (0.0, -0.0, 3.25, 10.5, 11.0)),
+        ('legal set: signed zero, -0.0 listed first', 0.0, 10.5, (-0.0, 0.0, 0.5)),
+        ('legal set: out of order', 100.0, 5000.0, (4999.99, 100.0, 250.5, 99.99, 5000.01, 250.5, 1000.0, 5000.0)),
+        ('legal set: past 16 points', 100.0, 5000.0, tuple(many)),
+        ('legal set: C below M', 50.0, 20.0, (30.0, 50.0)),
+        ('legal set: a forced distribution off the dollar', 100.25, 5000.5, (250.75, 4999.99, 100.25)),
+        ('legal set: a large scale', 1e13, LARGEST_ADMITTED, (LARGEST_ADMITTED, 1e13 + 0.25, 2e13 + 0.01)),
+    ]
+    probes: list[Probe] = []
+    for check, mandatory, capacity, adds in sets:
+        values = [mandatory, capacity, *adds, *(math.floor(point) + 0.5 for point in adds)]
+        probes.append(legal_probe(check, mandatory, capacity, adds, every_query(values)))
+    probes.append(legal_probe('legal set: domain', 0.0, 10.0, (), (('next', LARGE),)))
+    probes.append(legal_probe('legal set: domain', -1.0, 10.0, (), ()))
+    return probes
+
+
+def exhaustion_cases() -> list[Probe]:
+    """Exhaustion points on constructed facts: the order, each Roth layer, the capacity hold, the closeness (1e-9 below
+    2^20 of capacity, 8 ulp above) and each refusal."""
+    base = allocation(500.0, 500.0, 40500.0, 90000.0, 130000.0, 150000.0, 20000.0)
+    probes = [exhaustion_probe('exhaustion', base, ()),
+              exhaustion_probe('exhaustion: layers', base, (5000.0, 10000.0, 5000.0)),
+              exhaustion_probe('exhaustion: brokerage first', allocation(0.0, 90000.0, 130000.0, 90000.0, 130000.0,
+                                                                         150000.0, 20000.0), (20000.0,)),
+              exhaustion_probe('exhaustion: amounts off the dollar', allocation(500.25, 500.25, 40500.75, 90000.5,
+                                                                                130001.0, 150000.25, 19999.25),
+                               (5000.125, 14999.125)),
+              exhaustion_probe('exhaustion: signed zero', allocation(-0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0), ()),
+              exhaustion_probe('exhaustion: a negative layer', base, (25000.0, -5000.0)),
+              exhaustion_probe('exhaustion: not ascending', allocation(600.0, 500.0, 40500.0, 90000.0, 130000.0,
+                                                                       150000.0, 20000.0), ())]
+    for capacity in (ulps_off(CLOSE_BRANCH, steps) for steps in (-1, 0, 1)):
+        roth = 2000.0
+        a = allocation(0.0, 0.0, 0.0, 0.0, capacity - roth, capacity, roth)
+        for off in (1e-9, 2e-9, -2e-9, 8 * math.ulp(capacity), 9 * math.ulp(capacity)):
+            access = (500.0, 1500.0 + off)
+            probes.append(exhaustion_probe('exhaustion: closeness and capacity hold', a, access))
+    return probes
+
+
+def _recording(store: dict[str, list[tuple[Any, ...]]], sets: dict[int, tuple[Legal, list[float], list[float]]]
+               ) -> ExitStack:
+    """Patch the walk's cent procedures to record each call into ``store`` by name, and each legal set's points added
+    and draws asked into ``sets`` by the set's identity (each set is kept alive there, so no identity is reused)."""
     stack = ExitStack()
+    added = Legal.add
+
+    def add(self: Legal, point: float) -> None:
+        sets.setdefault(id(self), (self, [], []))[1].append(point)
+        added(self, point)
+
+    def asked(function: Callable[[float, Legal], float | None]) -> Callable[[float, Legal], float | None]:
+        def lookup(x: float, legal: Legal) -> float | None:
+            sets.setdefault(id(legal), (legal, [], []))[2].append(x)
+            return function(x, legal)
+        return lookup
 
     def kept(name: str, function: Callable[..., Any]) -> Callable[..., Any]:
         def call(*arguments: Any) -> Any:
@@ -343,17 +466,25 @@ def _recording(store: dict[str, list[tuple[Any, ...]]]) -> ExitStack:
             return function(*arguments)
         return call
 
+    stack.enter_context(patch.object(Legal, 'add', add))
+    for module in (funding_direct, funding):
+        stack.enter_context(patch.object(module, 'next_legal_request', asked(next_legal_request)))
+    stack.enter_context(patch.object(funding_direct, 'legal_below', asked(legal_below)))
     for name, function in (('cent_of', cent_of), ('edge_pair', edge_pair), ('refuse_large', refuse_large)):
         stack.enter_context(patch.object(funding_direct, name, kept(name, function)))
+    for module in (funding_direct, funding):
+        stack.enter_context(patch.object(module, 'exhaustion', kept('exhaustion', exhaustion)))
     return stack
 
 
 def _exact(value: Any) -> Any:
-    """A key that tells every double apart by its bits (-0.0 from 0.0), through tuples."""
+    """A key that tells every double apart by its bits (-0.0 from 0.0), through tuples and dataclasses."""
     if isinstance(value, float):
         return ('float', bits(value))
     if isinstance(value, tuple):
         return tuple(_exact(item) for item in value)
+    if isinstance(value, AllocationFacts):
+        return tuple(_exact(getattr(value, name)) for name in AllocationFacts.__slots__)
     return value
 
 
@@ -381,33 +512,49 @@ def population_years() -> list[tuple[str, schedule_cases.Year]]:
 
 
 @cache
-def population_calls() -> tuple[dict[str, list[tuple[Any, ...]]], Counter[str]]:
-    """Walk every population year once, recording the calls of the walk's cent procedures by name, and the years
-    walked by population (and the reviews met)."""
+def population_calls() -> tuple[dict[str, list[tuple[Any, ...]]], list[tuple[Legal, list[float], list[float]]],
+                                Counter[str]]:
+    """Walk every population year once, recording the calls of the walk's cent procedures by name, each pass's legal
+    set with the points added and the draws asked, and the years walked by population (and the reviews met)."""
     store: dict[str, list[tuple[Any, ...]]] = {}
+    sets: dict[int, tuple[Legal, list[float], list[float]]] = {}
     walked: Counter[str] = Counter()
     # The years are built first: building a seeded case walks it too (and keeps what it built), so recording while
     # building would add calls on the first run only.
     years = population_years()
-    with _recording(store):
+    with _recording(store, sets):
         for population, year in years:
             walked[population] += 1
             try:
                 solve_funding(year.tax, year.income, year.cash, exact=year.exact)
             except NeedsReview:
                 walked[f'{population} needing review'] += 1
-    return store, walked
+    return store, list(sets.values()), walked
 
 
 def cent_population() -> list[Probe]:
     """The cent probes the Python walk meets on the populations (design 4.7): each knot it asked a cent of, with one
     double either side, each edge pair and each capacity, once by their bits."""
-    store, _ = population_calls()
+    store, _, _ = population_calls()
     probes: list[Probe] = []
     for at, near, low, high in distinct(store.get('cent_of', [])):
         probes += [cent_probe('population: CentOf', ulps_off(at, steps), near, low, high) for steps in ULPS]
     probes += [edge_probe('population: EdgePair', *call) for call in distinct(store.get('edge_pair', []))]
     probes += [refuse_probe('population: RefuseLarge', *call) for call in distinct(store.get('refuse_large', []))]
+    return probes
+
+
+def set_population() -> list[Probe]:
+    """The legal-set probes the Python walk meets on the populations (design 4.7): each year's exhaustion points, and
+    each pass's legal set with every draw it asked and every listed point, M and C, each with one double either side
+    and every query, once by M, C and the points added."""
+    store, sets, _ = population_calls()
+    probes = [exhaustion_probe('population: exhaustion', a, tuple(access))
+              for a, access in distinct(store.get('exhaustion', []))]
+    passes = [(legal.mandatory, legal.capacity, tuple(adds), legal, asked) for legal, adds, asked in sets]
+    for _, _, adds, legal, asked in distinct(passes, size=3):
+        values = [*asked, legal.mandatory, legal.capacity, *legal.points]
+        probes.append(legal_probe('population: legal set', legal.mandatory, legal.capacity, adds, every_query(values)))
     return probes
 
 
@@ -439,6 +586,11 @@ def cent_branches(probes: Sequence[Probe]) -> Counter[str]:
 def cent_probes() -> list[Probe]:
     """The exact-cent probes of K-5a2: the constants first, then the constructed probes, then the populations'."""
     return [constants_probe(), *cent_constructed(), *cent_population()]
+
+
+def set_probes() -> list[Probe]:
+    """The legal-set probes of K-5a2: the constants first, then the constructed probes, then the populations'."""
+    return [constants_probe(), *set_constructed(), *set_population()]
 
 
 def k5a1_probes() -> list[Probe]:
