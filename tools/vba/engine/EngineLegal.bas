@@ -534,7 +534,9 @@ End Function
 ' capacity are used up, ascending (equal draws keep that order), into points(1 To the count returned). Refused
 ' (LEGAL_REFUSED) as Python refuses: takeover draws that do not ascend from M >= 0 to capacity, a negative layer,
 ' or layers whose running sum is off the Roth access by more than max(1e-9, 8 ulp(C)). Each layer ends at
-' min(C, traditional_high + its running sum), held at capacity. The account names are not returned.
+' min(C, traditional_high + its running sum), held at capacity. The account names are not returned. Domain: a
+' capacity that is not infinite; an infinite one ends with UlpDomain (20723) from EngineMath_Ulp, where Python
+' answers (the walk cannot reach it: RefuseLarge refuses a capacity of 2^47 or more first).
 ' Rule: every exhaustion point is a legal request at its exact amount (design 2.1).
 ' Source: record:legal-requests-and-the-selection-rule, record:exact-cents-in-vba
 ' Python: allocation.exhaustion.

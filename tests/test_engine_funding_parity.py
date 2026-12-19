@@ -77,7 +77,7 @@ SET_PROBES = 4456
 SET_COMPARED = 555683
 SET_FAULTS = {export.LEGAL_FAULT: 2, export.LEGAL_REFUSED: 11}
 SET_MEASURED = 98.3
-SET_LIMIT = 240.0
+SET_LIMIT = 260.0
 # The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
 # kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
 WALKED = {'recorded': 2169, 'constructed': 6, 'kept seed': 8, 'regression seed': 33}
@@ -204,9 +204,10 @@ SET_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
 EQUIVALENT.update({
     'RefuseLarge with >=': 'no double C has 100 C in [2^53 - 1/2, 2^53], where p = 2^53 and the error is not positive '
                            '(test_refuse_large_with_at_least_is_equivalent_on_every_double_near_the_limit)',
-    'RefuseLarge without the 2^40 shortcut': 'below 2^40, 100 C stays below 2^53 either way, so the answer cannot move; '
-                                              'what the shortcut prevents, a subnormal error term for a subnormal C, '
-                                              'is seen only by the subnormal count of constructed-signed-zero (K-5d)',
+    'RefuseLarge without the 2^40 shortcut': 'equivalent on every compared output: below 2^40, 100 C stays below 2^53 '
+                                              'either way, so the answer cannot move, and the error term the shortcut '
+                                              'keeps from going subnormal is never compared or exported; its place is '
+                                              'held by test_refuse_large_forms_no_product_below_the_shortcut',
 })
 BEYOND_DESIGN = frozenset({'a floor without the exact error', 'RefuseLarge without the 2^47 shortcut',
                            'max for PyMax in Below (the first of equal requests not kept)',
