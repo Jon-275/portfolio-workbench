@@ -41,6 +41,16 @@ Option Explicit
 '           numbers under schedule 1 and up. admitted.txt gets "household 1" when a workbook
 '           can name the policy, else "household 0". Python wrote expected.txt and
 '           admitted_expected.txt the same way (tests/engine_policy_fixture.py).
+'
+'   chained (design section 4.2, the chained leg) a quote-mode manifest that counts chained
+'           households (chained_households above zero). state_law.txt holds the state law; for
+'           each household folder of households.txt, inputs.txt and state.txt are loaded as the
+'           policy mode loads them and the facts, federal policy and state policy are built on the
+'           entered rate (path 0). The household's cases.txt is read as in mode quote, each case
+'           line also naming its calendar year: every place of the vector VBA builds itself is
+'           written from its own facts and policy (ChainVector), the vector goes to vector.txt as
+'           ledger lines "case 0 place 0 value", and the requests are answered into the household's
+'           actual.txt, again.txt and purity.txt. Python: tests/engine_chained_fixture.py.
 
 Private Const PARITY_QUOTE_REFUSED As Long = 20706
 Private Const FIELD_STATUS As Long = 1
@@ -54,6 +64,8 @@ Private mCase As Long
 Private mRequest As Long
 Private mHousehold As String
 Private mFile As Integer
+' True in the chained leg: each case line names its year, and VBA builds the vector's own places.
+Private mChained As Boolean
 
 ' Write the answer to one request to the open file; check is the local quote's self-check (I3).
 Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Long, ByVal check As Long)
@@ -124,6 +136,10 @@ Private Function RunCases(ByVal folderName As String) As Long
     Dim f As Integer
     Dim fAgain As Integer
     Dim fPure As Integer
+    Dim fVector As Integer
+    Dim calendarYear As Long
+    Dim chained() As Double
+    Dim chainedCount As Long
     total = ParityCodec_ReadLines(folderName & "/cases.txt", lines)
     f = FreeFile
     Open folderName & "/actual.txt" For Output As #f
@@ -131,13 +147,18 @@ Private Function RunCases(ByVal folderName As String) As Long
     Open folderName & "/again.txt" For Output As #fAgain
     fPure = FreeFile
     Open folderName & "/purity.txt" For Output As #fPure
+    If mChained Then
+        fVector = FreeFile
+        Open folderName & "/vector.txt" For Output As #fVector
+    End If
     at = 1
     answered = 0
     Do While at <= total
         tokens = Split(lines(at), " ")
-        If UBound(tokens) <> 2 Or tokens(0) <> "case" Then
+        If (mChained And UBound(tokens) <> 3) Or (Not mChained And UBound(tokens) <> 2) Or tokens(0) <> "case" Then
             Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not a case line: " & lines(at)
         End If
+        If mChained Then calendarYear = ParityCodec_Whole(tokens(3))
         mCase = ParityCodec_Whole(tokens(1))
         mRequest = 0
         count = ParityCodec_Whole(tokens(2))
@@ -148,7 +169,15 @@ Private Function RunCases(ByVal folderName As String) As Long
             values(k) = ParityCodec_FromTokens(tokens, 0)
         Next k
         at = at + count + 1
-        EngineQuote_Load values, count
+        If mChained Then
+            chainedCount = ChainVector(values, calendarYear, chained)
+            For k = 1 To chainedCount
+                Print #fVector, ParityCodec_LedgerLine(mCase, 0, k, 0, chained(k))
+            Next k
+            EngineQuote_Load chained, chainedCount
+        Else
+            EngineQuote_Load values, count
+        End If
         tokens = Split(lines(at), " ")
         If UBound(tokens) <> 1 Or tokens(0) <> "requests" Then
             Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not a requests line: " & lines(at)
@@ -174,10 +203,200 @@ Private Function RunCases(ByVal folderName As String) As Long
         End If
         at = at + requests + 1
     Loop
+    If mChained Then Close #fVector
     Close #fPure
     Close #fAgain
     Close #f
     RunCases = answered
+End Function
+
+' The chained leg's vector of one recorded year: Python's vector (py) with every place VBA builds itself written
+' from its own year facts (EngineFacts), federal policy (EnginePolicy) and state policy (EngineStatePolicy), then the
+' bracket charts and the state schedules from the policy. The other places (the walk's balances and cash, which
+' K-5's funding pass builds, and the transport's constants) stay as Python wrote them. Returns the vector's length.
+' Python: engine_chained_fixture.chained_vector (which is engine_quote_fixture.flatten on every recorded year).
+Private Function ChainVector(ByRef py() As Double, ByVal calendarYear As Long, ByRef v() As Double) As Long
+    Dim k As Long
+    Dim y As Long
+    Dim j As Long
+    Dim s As Long
+    Dim n As Long
+    Dim schedules As Long
+    Dim total As Long
+    Dim at As Long
+    Dim kind As Double
+    k = 0
+    For y = 1 To EngineFacts_YearTotal()
+        If CLng(EngineFacts_Year(y, FACT_YEAR)) = calendarYear Then k = y
+    Next y
+    If k = 0 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "The plan has no year " & CStr(calendarYear) & "."
+    If EngineStatePolicy_Status(k) <> PS_PRICED Then
+        Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "The state policy refuses year " & CStr(calendarYear) & "."
+    End If
+    schedules = CLng(EngineStatePolicy_Value(k, SPV_SCHEDULE_COUNT))
+    ' The fixed places, the ordinary chart (count and 7 floors, rates and bases: 22), the gains chart (10) and the
+    ' schedule count, then the schedules.
+    total = QF_TOTAL + 22 + 10 + 1
+    For s = 1 To schedules
+        total = total + EngineStatePolicy_Schedule(k, s)
+    Next s
+    ReDim v(1 To total)
+    For j = 1 To QF_TOTAL
+        v(j) = py(j)
+    Next j
+    v(QF_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)
+    v(QF_LOSS_LIMIT) = EnginePolicy_Value(k, POLICY_LOSS_LIMIT)
+    v(QF_SS_LOW) = EnginePolicy_Value(k, POLICY_SS_LOW)
+    v(QF_SS_HIGH) = EnginePolicy_Value(k, POLICY_SS_HIGH)
+    v(QF_SS_LOW_RATE) = EnginePolicy_Value(k, POLICY_SS_LOW_RATE)
+    v(QF_SS_HIGH_RATE) = EnginePolicy_Value(k, POLICY_SS_HIGH_RATE)
+    v(QF_NIIT_RATE) = EnginePolicy_Value(k, POLICY_NIIT_RATE)
+    v(QF_NIIT_THRESHOLD) = EnginePolicy_Value(k, POLICY_NIIT_THRESHOLD)
+    v(QF_AMT_EXEMPTION) = EnginePolicy_Value(k, POLICY_AMT_EXEMPTION)
+    v(QF_AMT_PHASEOUT) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT)
+    v(QF_AMT_PHASEOUT_RATE) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT_RATE)
+    v(QF_AMT_THRESHOLD) = EnginePolicy_Value(k, POLICY_AMT_THRESHOLD)
+    v(QF_AMT_RATE) = EnginePolicy_Value(k, POLICY_AMT_RATE)
+    v(QF_AMT_UPPER_RATE) = EnginePolicy_Value(k, POLICY_AMT_UPPER_RATE)
+    v(QF_ACA_1_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START)
+    v(QF_ACA_1_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_END)
+    v(QF_ACA_1_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_LOW)
+    v(QF_ACA_1_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_HIGH)
+    v(QF_ACA_2_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_START)
+    v(QF_ACA_2_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_END)
+    v(QF_ACA_2_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_LOW)
+    v(QF_ACA_2_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_HIGH)
+    v(QF_ACA_3_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_START)
+    v(QF_ACA_3_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_END)
+    v(QF_ACA_3_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_LOW)
+    v(QF_ACA_3_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_HIGH)
+    v(QF_ACA_4_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_START)
+    v(QF_ACA_4_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_END)
+    v(QF_ACA_4_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_LOW)
+    v(QF_ACA_4_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_HIGH)
+    v(QF_ACA_5_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_START)
+    v(QF_ACA_5_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_END)
+    v(QF_ACA_5_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_LOW)
+    v(QF_ACA_5_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_HIGH)
+    v(QF_ACA_6_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_START)
+    v(QF_ACA_6_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_END)
+    v(QF_ACA_6_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_LOW)
+    v(QF_ACA_6_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_HIGH)
+    v(QF_STATE_KIND) = EngineStatePolicy_Value(k, SPV_STATE_KIND)
+    v(QF_CA_DEDUCTION) = EngineStatePolicy_Value(k, SPV_CA_DEDUCTION)
+    v(QF_CA_SURTAX_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_THRESHOLD)
+    v(QF_CA_SURTAX_RATE) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_RATE)
+    v(QF_CA_CREDIT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT)
+    v(QF_CA_CREDIT_COUNT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_COUNT)
+    v(QF_CA_CREDIT_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_THRESHOLD)
+    v(QF_CA_CREDIT_REDUCTION) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_REDUCTION)
+    v(QF_CA_CREDIT_STEP) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_STEP)
+    v(QF_CA_HAS_SDI_RATE) = EngineStatePolicy_Value(k, SPV_CA_HAS_SDI_RATE)
+    v(QF_CA_POLICY_V1) = EngineStatePolicy_Value(k, SPV_CA_POLICY_V1)
+    v(QF_CA_STEPS_REVIEW) = EngineStatePolicy_Value(k, SPV_CA_STEPS_REVIEW)
+    v(QF_STATE_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_YEAR)
+    v(QF_STATE_FIRST_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_FIRST_YEAR)
+    v(QF_STATE_JOINT) = EngineStatePolicy_Value(k, SPV_STATE_JOINT)
+    v(QF_STATE_PRIMARY_AGE) = EngineStatePolicy_Value(k, SPV_STATE_PRIMARY_AGE)
+    v(QF_STATE_SPOUSE_AGE) = EngineStatePolicy_Value(k, SPV_STATE_SPOUSE_AGE)
+    v(QF_STATE_TAX_INDEX) = EngineStatePolicy_Value(k, SPV_STATE_TAX_INDEX)
+    v(QF_STATE_INFLATION) = EngineStatePolicy_Value(k, SPV_STATE_INFLATION)
+    v(QF_STATE_FEDERAL_DEDUCTION) = EngineStatePolicy_Value(k, SPV_STATE_FEDERAL_DEDUCTION)
+    v(QF_KS_DEDUCTION) = EngineStatePolicy_Value(k, SPV_KS_DEDUCTION)
+    v(QF_KS_EXEMPTION) = EngineStatePolicy_Value(k, SPV_KS_EXEMPTION)
+    v(QF_OR_DEDUCTION) = EngineStatePolicy_Value(k, SPV_OR_DEDUCTION)
+    v(QF_MO_PENSION_CAP) = EngineStatePolicy_Value(k, SPV_MO_PENSION_CAP)
+    v(QF_MO_PENSION_LIMIT) = EngineStatePolicy_Value(k, SPV_MO_PENSION_LIMIT)
+    v(QF_MO_DEDUCTION_CAP) = EngineStatePolicy_Value(k, SPV_MO_DEDUCTION_CAP)
+    v(QF_SOCIAL_SECURITY) = EngineFacts_Year(k, FACT_SOCIAL_SECURITY)
+    v(QF_TAX_EXEMPT_INTEREST) = EngineFacts_Year(k, FACT_EXEMPT)
+    v(QF_HSA_CONTRIBUTION) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+    v(QF_CASH_INCOME) = EngineFacts_Year(k, FACT_CASH_INCOME)
+    v(QF_ACA_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
+    v(QF_ACA_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
+    v(QF_ACA_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
+    kind = EngineStatePolicy_Value(k, SPV_STATE_KIND)
+    If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
+        v(QF_HAS_HOUSEHOLD) = 1
+        v(QF_HH_WAGES) = EngineFacts_Year(k, FACT_WAGES)
+        v(QF_HH_PRIMARY_WAGES) = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
+        v(QF_HH_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL)
+        v(QF_HH_HSA) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+        v(QF_HH_OTHER_INCOME) = EngineFacts_Year(k, FACT_OTHER_INCOME)
+        v(QF_HH_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
+        v(QF_HH_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
+        v(QF_HH_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
+    Else
+        v(QF_HAS_HOUSEHOLD) = 0
+        For j = QF_HH_WAGES To QF_HH_FPL
+            If j <> QF_HH_ACCOUNT_OWNER Then v(j) = 0
+        Next j
+    End If
+    at = QF_TOTAL + 1
+    v(at) = 7
+    For j = 0 To 6
+        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_ORDINARY_FLOOR_1 + j)
+        v(at + 8 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_RATE_1 + j)
+        v(at + 15 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_BASE_1 + j)
+    Next j
+    at = at + 22
+    v(at) = 3
+    For j = 0 To 2
+        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_GAINS_FLOOR_1 + j)
+        v(at + 4 + j) = EngineStatePolicy_Value(k, SPV_GAINS_RATE_1 + j)
+        v(at + 7 + j) = EngineStatePolicy_Value(k, SPV_GAINS_BASE_1 + j)
+    Next j
+    at = at + 10
+    v(at) = schedules
+    For s = 1 To schedules
+        n = EngineStatePolicy_Schedule(k, s)
+        For j = 1 To n
+            v(at + j) = EngineStatePolicy_Row(j)
+        Next j
+        at = at + n
+    Next s
+    ChainVector = total
+End Function
+
+' Build one household's facts and policy on the entered rate and answer its cases (the chained leg).
+' Python: engine_chained_fixture.write_fixture wrote the folder.
+Private Function RunChainedHousehold(ByVal folderName As String, ByVal householdName As String) As Long
+    Dim lines() As String
+    Dim code As Long
+    mHousehold = householdName
+    If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
+        Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "state.txt must hold a jurisdiction and a version."
+    End If
+    code = EngineStatePolicy_Resolve(lines(1), lines(2))
+    ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
+    EnginePlan_Load
+    EngineStatePolicy_Select code
+    EngineFacts_Build False
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    RunChainedHousehold = RunCases(folderName & "/" & householdName)
+End Function
+
+' The chained leg: set the state law, then answer every listed household's cases in list order. Returns the requests.
+Private Function RunChained(ByVal folderName As String) As Long
+    Dim law() As Double
+    Dim total As Long
+    Dim listed() As String
+    Dim k As Long
+    Dim answered As Long
+    total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
+    EngineStatePolicy_SetLaw law, total
+    total = ParityCodec_ReadLines(folderName & "/households.txt", listed)
+    answered = 0
+    mChained = True
+    For k = 1 To total
+        If listed(k) = "" Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "The household list holds a blank line."
+        answered = answered + RunChainedHousehold(folderName, listed(k))
+    Next k
+    mChained = False
+    mHousehold = ""
+    EngineStatePolicy_Select SP_NONE
+    RunChained = answered
 End Function
 
 ' How many items the manifest counts under one name (count_percents, count_digits); none when it has no such line.
@@ -354,6 +573,14 @@ Public Sub ParityQuote_RunIn(ByVal folderName As String)
         Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "ParityQuote_Run runs the modes quote and policy, not " & modeName & "."
     End If
     ParityCodec_Begin folderName
+    mChained = False
+    If modeName = "quote" And ManifestCount(folderName, "chained_households") > 0 Then
+        answered = RunChained(folderName)
+        ParityCodec_End
+        Parity_WriteText folderName & "/answered.txt", CStr(answered)
+        Parity_WriteText folderName & "/done.txt", "done"
+        Exit Sub
+    End If
     If modeName = "policy" Then
         answered = RunPolicy(folderName)
         ParityCodec_End
@@ -378,6 +605,7 @@ Failed:
     Resume Cleanup
 Cleanup:
     On Error Resume Next
+    mChained = False
     Reset
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
