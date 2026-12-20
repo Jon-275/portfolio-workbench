@@ -274,7 +274,7 @@ End Sub
 ' run back, so the next request can be claimed.
 Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     Dim ledgers(1 To 11) As Variant
-    Dim context As String
+    Dim context As Variant
     Dim note As String
     Dim review As Long
     Dim unrestored As Long
@@ -318,7 +318,7 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     ' compared: an input edited while the run yielded to Excel is seen here, before any
     ' cell is written.
     Application.Calculate
-    If EngineSheetRead_LiveContext() <> context Then Refuse "The inputs changed during the run. Calculate again."
+    If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The inputs changed during the run. Calculate again."
     note = EngineWriter_Commit(mRequest, ledgers, context, faultStage, faultCount)
     mOutcome = ENGINE_OUTCOME_DONE
     mMessage = note

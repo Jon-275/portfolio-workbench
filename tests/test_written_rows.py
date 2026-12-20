@@ -346,6 +346,63 @@ End Sub
 """
         self.exercise_reader('CheckConstants', ratio + setup, probe)
 
+    def test_context_vectors(self) -> None:
+        """Reject missing, shifted, truncated and stale text without joining or case folding chunks."""
+        from vba_modules import ENGINE
+        source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+        reader = source[source.index('Public Sub EngineSheetRead_RequireChunks'):source.index("' The status the workbook")]
+        probe = """
+Private Sub RejectChunks(ByVal held As Variant)
+    Dim reason As String
+    On Error Resume Next
+    EngineSheetRead_RequireChunks held
+    reason = Err.Description
+    Err.Clear
+    On Error GoTo 0
+    If Len(reason) = 0 Then Refuse "Accepted invalid chunks."
+End Sub
+
+Private Sub ExerciseContext()
+    Dim first As Variant
+    Dim other As Variant
+    Dim i As Long
+    ReDim first(1 To 1, 1 To 6)
+    ReDim other(1 To 1, 1 To 6)
+    If Not EngineSheetRead_Matches(first, other) Then Refuse "Lost prior blanks."
+    first(1, 1) = "engine-context-v2|vt4:Test|"
+    For i = 2 To 6
+        first(1, i) = "vt1:" & CStr(i) & "|"
+    Next i
+    EngineSheetRead_RequireChunks first
+    RejectChunks other
+    other = first
+    If Not EngineSheetRead_Matches(first, other) Then Refuse "Changed valid chunks."
+    For i = 1 To 6
+        other(1, i) = UCase$(first(1, i))
+        If EngineSheetRead_Matches(first, other) Then Refuse "Missed a change in case."
+        other(1, i) = ""
+        RejectChunks other
+        other(1, i) = 1#
+        RejectChunks other
+        other(1, i) = first(1, i)
+    Next i
+    other(1, 3) = "vt1:"
+    RejectChunks other
+    other(1, 3) = "v" & String$(7999, "a") & "|"
+    RejectChunks other
+    other(1, 3) = "v" & String$(7998, "a") & "|"
+    EngineSheetRead_RequireChunks other
+    ReDim other(1 To 1, 1 To 5)
+    If EngineSheetRead_Matches(first, other) Then Refuse "Missed a width change."
+    ReDim other(1 To 6, 1 To 1)
+    RejectChunks other
+    If EngineSheetRead_Matches(first, "scalar") Then Refuse "Missed a type change."
+    If EngineSheetRead_Matches("Old", "old") Then Refuse "Scalar mismatch."
+    If Not EngineSheetRead_Matches("Old", "Old") Then Refuse "Lost fixture context."
+End Sub
+"""
+        self.exercise_reader('ExerciseContext', reader, probe)
+
     def test_raw_expenses(self) -> None:
         """Exercise the actual array loader, including order, exact caps and failed appends."""
         from math import fsum

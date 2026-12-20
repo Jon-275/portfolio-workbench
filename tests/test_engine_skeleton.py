@@ -205,7 +205,7 @@ class Sources(TestCase):
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
         # word "context" as a piece, except the names the sheet reader reads.
-        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady'}
+        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount', 'engine-context-v2|'}
         for name, source in self.engine.items():
             pieces = {text for text in literals(source)
                       if text.lower().startswith('engine_') or (' ' not in text and 'context' in text.lower())}
@@ -241,6 +241,20 @@ class Sources(TestCase):
         self.assertEqual(sheet_changes('Option Explicit\nSub A()\n    held = Range("A1").Value2\nEnd Sub\n'), [])
         self.assertEqual(sheet_changes('Option Explicit\nSub A()\n    LedgerArea(k) = block\n    grid(k) = 1\n'
                                        '    Let Range("A1") = 2\nEnd Sub\n'), [3, 5])
+
+    def test_context_verifies_every_chunk(self) -> None:
+        """Check both commit and rollback, preserving the scalar fixture's existing call boundary."""
+        reader, writer, runner = (self.engine[name] for name in ('EngineSheetRead', 'EngineWriter', 'EngineRunner'))
+        self.assertIn('EngineSheetRead_ValidateContext area, 13', reader)
+        self.assertIn('EngineSheetRead_ValidateContext ContextArea(), 14', writer)
+        self.assertIn('EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context)', runner)
+        self.assertIn('EngineSheetRead_Matches(ContextArea().Value2, mPriorContext)', writer)
+        self.assertIn('EngineSheetRead_Matches(ContextArea().Value2, context)', writer)
+        self.assertIn('EngineSheetRead_RequireChunks context', writer)
+        self.assertLess(writer.index('EngineSheetRead_RequireChunks context'), writer.index('\n    PrepareSheets\n'))
+        self.assertNotIn('A stored context must be one cell', writer)
+        self.assertIn('ByVal context As Variant', writer)
+        self.assertIn('Dim context As Variant', runner)
 
     def test_each_change_to_a_sheet_sits_in_a_named_procedure_of_the_writer(self) -> None:
         # A helper that writes, clears or unprotects is a new entry here, so it cannot slip in before the clear.
@@ -375,7 +389,7 @@ class Sources(TestCase):
         self.assertEqual(int(declared['ENGINE_BLOCK_TOTAL']), len(BLOCKS))
         named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader)) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
-                         (set(STATE_CELLS) - {'Engine_Banner'}) | {'Engine_State', 'Engine_InputsReady'})
+                         (set(STATE_CELLS) - {'Engine_Banner'}) | {'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount'})
 
     def test_each_kind_of_cell_the_reader_loads_has_its_own_branch_of_the_context_formula(self) -> None:
         kinds = {name for name in constants(self.engine['EngineTypes']) if name.startswith('ENGINE_CELL_')}
