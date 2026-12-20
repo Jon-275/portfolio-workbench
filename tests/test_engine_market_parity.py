@@ -556,14 +556,16 @@ MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EnginePaths', """drawn = (mInflation + mPersistence * (last - mInflation)) + _
                     ((mDeviation * Sqr(1 - mPersistence * mPersistence)) * normals(5))""",
         """drawn = mInflation + (mPersistence * (last - mInflation) + _
-                    ((mDeviation * Sqr(1 - mPersistence * mPersistence)) * normals(5)))""", SENTINELS),
+                    ((mDeviation * Sqr(1 - mPersistence * mPersistence)) * normals(5)))""",
+        SENTINELS - {ZERO_BOUNDS}),
     'stress last age not max': (
-        'EnginePaths', 'If LONGER_LIFE > mLast Then lastAge = LONGER_LIFE', 'lastAge = LONGER_LIFE', frozenset({LONG})),
+        'EnginePaths', 'If LONGER_LIFE > mLast Then lastAge = LONGER_LIFE', 'lastAge = LONGER_LIFE',
+        frozenset({LONG, YEARS})),
     '2205 floor at -1 dropped': (
         'EnginePaths', 'If shifted > -1 Then gross(asset) = 1 + shifted', 'gross(asset) = 1 + shifted', frozenset({FLOOR})),
     "2205's _apply given True": (
         'EnginePaths', 'Apply year, (age >= mRetirement), age, gross\n        Else\n            For account',
-        'Apply year, True, age, gross\n        Else\n            For account', frozenset({ONE, LONG, FLOOR, WIDE})),
+        'Apply year, True, age, gross\n        Else\n            For account', SENTINELS - {RETIRED}),
     'sequence stress ignoring first_retired_age': (
         'EnginePaths', 'If mRetirement > firstRetired Then firstRetired = mRetirement',
         'firstRetired = mRetirement', frozenset({RETIRED})),
