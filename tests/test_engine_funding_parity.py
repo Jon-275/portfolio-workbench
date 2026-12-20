@@ -551,7 +551,7 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineSchedule', '    held = mStatus\n    mStatus = QS_PRICED\n', '    held = mStatus\n',
         frozenset({'root: status kept'})),
     'the threshold of a negative scale taken from its value, not its size': (
-        'EngineWalk', '    size = Abs(scale)\n', '    size = scale\n', frozenset({'reprice threshold: negative scale'})),
+        'EngineWalk', '    size = Abs(yearSize)\n', '    size = yearSize\n', frozenset({'reprice threshold: negative scale'})),
     'an unnumbered walk constant answered with the step budget': (
         'EngineWalk', '        WalkFault "no such constant."\n', '        EngineWalk_Constant = CDbl(STEP_BUDGET)\n',
         frozenset({'walk constant'})),
