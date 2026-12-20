@@ -199,6 +199,21 @@ class ReportContract(unittest.TestCase):
                 body = source.split(f'Public Function EngineFacts_{getter}(', 1)[1].split('End Function', 1)[0]
                 self.assertIn('If Not mPrepared', body)
 
+    def test_product_code_tables(self) -> None:
+        """Every text column has exactly its Python labels, base and position in the report."""
+        from vba_modules import ENGINE
+        from report_tables import render
+
+        writer = next(item.path for item in ENGINE if item.name == 'EngineWriter').read_text(encoding='ascii')
+        self.assertIn(render(), writer)
+        self.assertEqual(writer.count('Private Function ReportText('), 1)
+        self.assertIn('EngineLedger_Base grid(), kinds()', writer)
+        self.assertIn('If exponentBits = 2047 Then Refuse', writer)
+        self.assertIn('If exponentBits = 0 Then', writer)
+        self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
+        self.assertIn('If words.highPart < 0 Then', writer)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 17)
+
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
         name = 'tx-single'
