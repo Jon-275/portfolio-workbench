@@ -133,7 +133,17 @@ Public Const QF_JUMP As Long = 108
 Public Const QF_NEAR As Long = 109
 Public Const QF_REPRICE As Long = 110
 Public Const QF_REPRICE_ULPS As Long = 111
-Public Const QF_TOTAL As Long = 111
+Public Const QF_PAYING As Long = 112
+Public Const QF_TOTAL As Long = 112
+' The allocation facts the funding walk reads (EngineQuote_Allocation, unit K-5b, design section 0 item 2), in the
+' order EngineLegal_Exhaustion takes them: M, broker low, broker high, traditional, traditional high, capacity, Roth.
+Public Const QA_MANDATORY As Long = 1
+Public Const QA_BROKER_LOW As Long = 2
+Public Const QA_BROKER_HIGH As Long = 3
+Public Const QA_TRADITIONAL As Long = 4
+Public Const QA_TRADITIONAL_HIGH As Long = 5
+Public Const QA_CAPACITY As Long = 6
+Public Const QA_ROTH As Long = 7
 ' The rule codes: the 1-based place of each name in schedule_rules.RULES.
 Public Const RULE_BROKERAGE_DRAW As Long = 1
 Public Const RULE_TRADITIONAL_DRAW As Long = 2
@@ -255,9 +265,9 @@ Private Const QUOTE_FAULT As Long = 20721
 Private Const BRACKET_LIMIT As Long = 16
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
-Private mF(1 To 111) As Double
+Private mF(1 To 112) As Double
 ' The facts and the account split as the load left them, for the purity check (I6).
-Private mFSeal(1 To 111) As Double
+Private mFSeal(1 To 112) As Double
 Private mSplitSeal(1 To 12) As Double
 Private mLoaded As Boolean
 Private mOrdCount As Long
@@ -341,6 +351,30 @@ End Function
 ' One fixed place of the year's facts.
 Public Function EngineQuote_Fact(ByVal place As Long) As Double
     EngineQuote_Fact = mF(place)
+End Function
+
+' One allocation fact of the loaded year, by its QA_ place: the takeover draws the load derived (AllocationFacts).
+' Rule: the walk reads the year's account split, never computes its own (I7).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.allocation:allocation_facts
+Public Function EngineQuote_Allocation(ByVal which As Long) As Double
+    If which = QA_MANDATORY Then
+        EngineQuote_Allocation = mMandatory
+    ElseIf which = QA_BROKER_LOW Then
+        EngineQuote_Allocation = mBrokerLow
+    ElseIf which = QA_BROKER_HIGH Then
+        EngineQuote_Allocation = mBrokerHigh
+    ElseIf which = QA_TRADITIONAL Then
+        EngineQuote_Allocation = mTraditional
+    ElseIf which = QA_TRADITIONAL_HIGH Then
+        EngineQuote_Allocation = mTraditionalHigh
+    ElseIf which = QA_CAPACITY Then
+        EngineQuote_Allocation = mCapacity
+    ElseIf which = QA_ROTH Then
+        EngineQuote_Allocation = mRoth
+    Else
+        Fault "No such allocation fact."
+    End If
 End Function
 
 ' The state kind of the year: STATE_NONE, a ported state, or STATE_NOT_PORTED.
