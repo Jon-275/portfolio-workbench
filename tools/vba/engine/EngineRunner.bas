@@ -5,8 +5,8 @@ Option Explicit
 '
 ' A run reads the inputs once, computes in memory, and hands the finished ledgers to the
 ' Writer. Until the Writer starts, a run changes no cell: a run that fails, is cancelled
-' or ends with a path that needs review leaves every ledger, status and stored context
-' as it was. No "running" status is written to a cell; progress goes to the status bar.
+' or refuses a market batch leaves every ledger, status and stored context
+' as it was. A base review commits the posted prefix. No "running" status is written to a cell; progress goes to the status bar.
 ' Cancel is seen only between market paths, and never once the write has begun.
 '
 ' Buttons call CalculatePlan, CalculateMarket, CancelCalculate and ViewPath. Each request
@@ -183,7 +183,7 @@ Private Function AsBlock(ByRef grid() As Double, ByVal rowTotal As Long, ByVal c
 End Function
 
 ' Compute every base ledger in memory.
-Private Sub ComputeBase(ByRef ledgers() As Variant, ByVal faultStage As Long)
+Private Sub ComputeFixture(ByRef ledgers() As Variant, ByVal faultStage As Long)
     Dim k As Long
     Dim grid() As Double
     If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
@@ -191,7 +191,7 @@ Private Sub ComputeBase(ByRef ledgers() As Variant, ByVal faultStage As Long)
     DoEvents
     CheckCancelled
     If faultStage = ENGINE_FAULT_COMPUTE Then Refuse "Injected fault: the base plan stopped."
-    For k = ENGINE_BASE_FIRST To ENGINE_BASE_LAST
+    For k = ENGINE_BASE_FIRST To ENGINE_FIXTURE_LAST
         EngineKernel_FillLedger k, 0, EngineWriter_RowTotal(k), EngineWriter_ColumnTotal(k), grid
         ledgers(k) = AsBlock(grid, EngineWriter_RowTotal(k), EngineWriter_ColumnTotal(k))
     Next k
@@ -279,6 +279,11 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     Dim review As Long
     Dim unrestored As Long
     Dim saved As Boolean
+    Dim product As Boolean
+    Dim years As Long
+    Dim ended As Long
+    Dim rates() As Double
+    Dim reportNote As String
     mCancelRequested = False
     mOutcome = ENGINE_OUTCOME_FAILED
     mMessage = ""
@@ -295,13 +300,34 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     Application.Calculation = xlCalculationManual
     Application.StatusBar = "Calculating. Use Cancel to stop."
     Application.Calculate
-    context = EngineSheetRead_Load()
+    product = Not EngineSheetRead_IsFixture()
+    If product Then
+        If mRequest <> ENGINE_RUN_BASE Then Refuse "Market calculations are not available in this build."
+        If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
+        If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
+        DoEvents
+        CheckCancelled
+        Application.Calculate
+        years = EngineSheetRead_PrepareBase()
+        context = EngineSheetRead_LiveContext()
+        If Not IsArray(context) Then Refuse "Expected the complete plan context."
+    Else
+        context = EngineSheetRead_Load()
+    End If
     If faultStage = ENGINE_FAULT_READ Then Refuse "Injected fault: the run stopped after reading the inputs."
     RequireReady
-    EngineWriter_Open mRequest
+    EngineWriter_Open mRequest, product
     Select Case mRequest
         Case ENGINE_RUN_BASE
-            ComputeBase ledgers, faultStage
+            If product Then
+                If faultStage = ENGINE_FAULT_COMPUTE Then Refuse "Injected fault: the base plan stopped."
+                ended = EngineKernel_Project(years, False, rates)
+                If ended <> 0 And ended <> 1 Then Refuse "The base projection could not be completed."
+                If (ended = 1) <> (EngineKernel_Posted() < years) Then Refuse "Invalid projection length."
+                reportNote = EngineWriter_BaseBlocks(ledgers)
+            Else
+                ComputeFixture ledgers, faultStage
+            End If
         Case ENGINE_RUN_MARKET
             review = ComputeMarket(ledgers, faultStage, faultCount)
         Case Else
@@ -322,6 +348,11 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     note = EngineWriter_Commit(mRequest, ledgers, context, faultStage, faultCount)
     mOutcome = ENGINE_OUTCOME_DONE
     mMessage = note
+    If Len(reportNote) > 0 Then mMessage = Trim$(reportNote & " " & mMessage)
+    If ended = 1 Then
+        mOutcome = ENGINE_OUTCOME_REVIEW
+        mMessage = Trim$("The plan needs review. See Funding Detail for the first affected year. " & mMessage)
+    End If
     GoTo CleanExit
 RunFailed:
     If Err.Number = ENGINE_CANCELLED Then

@@ -746,3 +746,18 @@ Discard:
     EngineInputs_Clear
     Refuse reason
 End Function
+
+' The small runner fixture has its own entry sheet and a scalar live context at B2.
+' Never switch a damaged product to the fixture run on a missing name or a scalar alone.
+Public Function EngineSheetRead_IsFixture() As Boolean
+    Dim area As Range
+    Set area = EngineSheetRead_Area("Engine_LiveContext")
+    If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_State")) Then Refuse "Invalid engine state."
+    If area.Address = "$B$2" Then
+        Set area = EngineSheetRead_Area("Engine_In_" & BlockTitle(ENGINE_BLOCK_PLAN))
+        If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_Inputs")) Then Refuse "Invalid fixture plan."
+        EngineSheetRead_IsFixture = True
+    Else
+        EngineSheetRead_ValidateContext area, 13
+    End If
+End Function

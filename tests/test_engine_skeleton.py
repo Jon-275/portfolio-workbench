@@ -205,7 +205,7 @@ class Sources(TestCase):
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
         # word "context" as a piece, except the names the sheet reader reads.
-        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount', 'engine-context-v2|'}
+        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount', 'Engine_Inputs', 'engine-context-v2|'}
         for name, source in self.engine.items():
             pieces = {text for text in literals(source)
                       if text.lower().startswith('engine_') or (' ' not in text and 'context' in text.lower())}
@@ -263,8 +263,8 @@ class Sources(TestCase):
             'ClearContext': ['clearcontents'],
             'ApplyProtection': ['protect', 'protect'],
             'PrepareSheet': ['unprotect'],
-            'RestorePrior': ['clearcontents', 'value2', 'value2'],
-            'EngineWriter_Commit': ['value2', 'value2'],
+            'RestorePrior': ['clearcontents', 'value2', 'clearcontents', 'value2', 'value2'],
+            'EngineWriter_Commit': ['clearcontents', 'value2', 'clearcontents', 'value2', 'value2'],
         })
         self.assertEqual(changers(writer), {'ClearContext', 'ApplyProtection', 'PrepareSheet', 'PrepareSheets',
                                             'RestoreSheets', 'RestorePrior', 'EngineWriter_Commit'})
@@ -278,7 +278,10 @@ class Sources(TestCase):
         self.assertEqual(effects(writer, 'EngineWriter_Commit'), [
             ('PrepareSheets', 0),
             ('ClearContext', 0),
+            ('If mProduct Then LedgerArea ( k ) . ClearContents', 1),
             ('LedgerArea ( k ) . Value2 = ledgers ( k )', 1),
+            ('StateArea ( ) . ClearContents', 1),
+            ('StateArea ( ) . Value2 = metadata', 1),
             ('If HasContext ( ) Then ContextArea ( ) . Value2 = context', 0),
             ('EngineWriter_Commit = RestoreSheets ( )', 0),
             ('If began And faultStage <> ENGINE_FAULT_ABANDON Then ended = RestorePrior ( faultStage )', 0),
@@ -287,6 +290,8 @@ class Sources(TestCase):
         self.assertEqual(effects(writer, 'RestorePrior'), [
             ('LedgerArea ( k ) . ClearContents', 1),
             ('LedgerArea ( k ) . Value2 = mPrior ( k )', 1),
+            ('StateArea ( ) . ClearContents', 1),
+            ('StateArea ( ) . Value2 = mPriorState', 1),
             ('ClearContext', 1),
             ('If Not IsEmpty ( mPriorContext ) Then ContextArea ( ) . Value2 = mPriorContext', 1),
             ('ClearContext', 0),
@@ -300,8 +305,10 @@ class Sources(TestCase):
         late = writer.replace('    began = True\n    ClearContext\n', '    began = True\n', 1).replace(
             '    If HasContext() Then ContextArea().Value2 = context\n',
             '    ClearContext\n    If HasContext() Then ContextArea().Value2 = context\n', 1)
-        self.assertEqual([text for text, _ in effects(late, 'EngineWriter_Commit')][:3],
-                         ['PrepareSheets', 'LedgerArea ( k ) . Value2 = ledgers ( k )', 'ClearContext'])
+        self.assertEqual([text for text, _ in effects(late, 'EngineWriter_Commit')][:6],
+                         ['PrepareSheets', 'If mProduct Then LedgerArea ( k ) . ClearContents',
+                          'LedgerArea ( k ) . Value2 = ledgers ( k )', 'StateArea ( ) . ClearContents',
+                          'StateArea ( ) . Value2 = metadata', 'ClearContext'])
         helper = writer.replace('    PrepareSheets\n    began = True\n',
                                 '    PrepareSheets\n    Sneak\n    began = True\n', 1) + (
             "\n' Write through a helper.\nPrivate Sub Sneak()\n    ContextArea().Value2 = \"x\"\nEnd Sub\n")
@@ -353,8 +360,8 @@ class Sources(TestCase):
         found = lint_project({**self.engine, 'EngineWriter': caller})
         self.assertEqual({(finding.module, finding.rule) for finding in found}, {('EngineWriter', 'fault-seam')})
 
-    def test_real_projection_is_separate_from_the_draft_runner(self) -> None:
-        """The new projection API is exercised independently until the product writer is ready."""
+    def test_product_uses_projection_and_fixture_keeps_the_draft_calls(self) -> None:
+        """Only the projection and posted count are used directly by the product runner."""
         kernel = self.engine['EngineKernel']
         draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
@@ -362,7 +369,7 @@ class Sources(TestCase):
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
         self.assertCountEqual(exported, draft | projection)
         callers = re.findall(r'(?i)\bEngineKernel_\w+', self.engine['EngineRunner'])
-        self.assertEqual(set(callers), draft - {'EngineKernel_Seed'})
+        self.assertEqual(set(callers), (draft - {'EngineKernel_Seed'}) | {'EngineKernel_Project', 'EngineKernel_Posted'})
 
     def test_the_python_side_uses_the_names_and_numbers_the_sources_declare(self) -> None:
         declared = constants(self.engine['EngineTypes'])
@@ -381,7 +388,8 @@ class Sources(TestCase):
         self.assertEqual(int(declared['ENGINE_FAULT_RUN_STEP']), cases.MARKET)
         self.assertEqual(cases.VIEW, 2 * cases.MARKET)
         self.assertEqual(int(declared['ENGINE_LEDGER_TOTAL']), len(LEDGERS))
-        self.assertEqual((int(declared['ENGINE_BASE_LAST']), cases.BASE_SHEETS, cases.MARKET_SHEETS), (8, 8, 2))
+        self.assertEqual((int(declared['ENGINE_BASE_LAST']), int(declared['ENGINE_FIXTURE_LAST']),
+                          cases.BASE_SHEETS, cases.MARKET_SHEETS), (7, 8, 8, 2))
         writer = self.engine['EngineWriter']
         self.assertEqual(re.findall(r'LedgerLabel = "(\w+)"', writer), [ledger.name for ledger in LEDGERS])
         reader = self.engine['EngineSheetRead']
@@ -389,7 +397,10 @@ class Sources(TestCase):
         self.assertEqual(int(declared['ENGINE_BLOCK_TOTAL']), len(BLOCKS))
         named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader)) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
-                         (set(STATE_CELLS) - {'Engine_Banner'}) | {'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount'})
+                         (set(STATE_CELLS) - {'Engine_Banner'}) | {
+                             'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_ChunkCount',
+                             'Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge',
+                             'Engine_LastAge'})
 
     def test_each_kind_of_cell_the_reader_loads_has_its_own_branch_of_the_context_formula(self) -> None:
         kinds = {name for name in constants(self.engine['EngineTypes']) if name.startswith('ENGINE_CELL_')}
