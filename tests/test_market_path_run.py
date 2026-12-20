@@ -38,6 +38,8 @@ Private Sub MustFail(ByVal item As Long, ByRef numbers() As Double)
     On Error GoTo Refused
     Select Case item
 {cases}
+        Case 11
+            EnginePaths_Setup numbers, UBound(numbers)
     End Select
     On Error GoTo 0
     Err.Raise 20910, "Probe", "Stale access " & CStr(item)
@@ -51,6 +53,23 @@ End Sub
 Private Sub CheckPaths(ByRef numbers() As Double, ByVal count As Long)
     Dim stage As Long
     Dim item As Long
+    Dim partial() As Double
+    Dim i As Long
+    For item = PS_STRESS_COUNT To PS_STRESS_COUNT + PATH_RETURN_STRESSES
+        ReDim partial(1 To item)
+        For i = 1 To item
+            partial(i) = numbers(i)
+        Next i
+        MustFail 11, partial
+    Next item
+    ReDim partial(1 To count)
+    For i = 1 To count
+        partial(i) = numbers(i)
+    Next i
+    i = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
+    partial(i) = partial(i) - 0.25
+    MustFail 11, partial
+    EnginePaths_Setup numbers, count
     For stage = 0 To 1
         EnginePaths_Spec 1
         MustFail stage, numbers
@@ -95,14 +114,14 @@ class MarketContract(unittest.TestCase):
         self.assertIn('EngineKernel_Extra(k, 24)', source['EngineLedger'])
 
 
-def trial_inputs():
+def trial_inputs(retirement=61):
     """Exercise a shock, retirement, survivor period, and the two reserve amounts in one small household."""
     import engine_fixture as fixture
     import engine_year_opening as opening
 
     name = 'tx-joint'
     raw = opening.opening_households()[name]
-    plan = fixture.changed_plan(raw, name, {8: 60, 9: 59, 10: 61, 26: 800000, 53: 72, 54: 66, 97: 2})
+    plan = fixture.changed_plan(raw, name, {8: 60, 9: 59, 10: retirement, 26: 800000, 53: 72, 54: 66, 97: 2})
     base = opening.run_household(name, plan)
     n = len(base.opened)
     shock = ((-.75,) * 4,) + ((.01, .03, .07, .025),) * (n - 1)
@@ -144,6 +163,71 @@ def trial_audit(plan, base, tapes):
     return reference
 
 
+# Instrument the disposable harness only. A failed attempt must retire the previous
+# completed transaction before checking the new settings or the next opening.
+REFUSAL_CHECKS = """
+Private Sub AssertRejected(ByVal which As Long, ByRef values() As Double, ByRef supplied() As Double, ByVal years As Long)
+    Dim rc As Long
+    Dim statusCode As Long
+    Dim old As Double
+    Dim j As Long
+    Dim change As Long
+    Dim expectedYear As Long
+    expectedYear = years
+    If EngineSettle_Checks() < 1 Then Refuse "Missing precondition settlement."
+    On Error GoTo Rejected
+    Select Case which
+        Case 1
+            rc = EngineKernel_Scenario(2206, values, 1, 0.25, 0.5)
+        Case 2
+            j = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 2
+            old = supplied(j)
+            supplied(j) = old + 0.0001
+            rc = EngineKernel_Scenario(2206, supplied, 1, 0.25, 0.5)
+        Case 3
+            rc = EngineKernel_Market(years, supplied, True, values, 2, 0.25, 0.5, 0)
+        Case 4, 5
+            change = 2
+            If which = 5 Then change = years
+            expectedYear = change - 1
+            old = values(change)
+            values(change) = -1
+            rc = EngineKernel_Market(years, supplied, True, values, 1, 0.25, 0.5, 0)
+    End Select
+    On Error GoTo 0
+    Refuse "Invalid scenario accepted " & CStr(which)
+Rejected:
+    statusCode = Err.Number
+    On Error GoTo 0
+    If statusCode <> ENGINE_ERROR Then Refuse "Wrong scenario error " & CStr(statusCode)
+    If which = 2 Then supplied(j) = old
+    If change > 0 Then values(change) = old
+    If EngineSettle_Checks() <> 0 Then Refuse "Past settlement survived refusal " & CStr(which)
+    StaleRead expectedYear, False
+    StaleRead expectedYear, True
+End Sub
+
+Private Sub StaleRead(ByVal k As Long, ByVal settlement As Boolean)
+    Dim readValue As Double
+    Dim ok As Boolean
+    Dim statusCode As Long
+    On Error GoTo Refused
+    If settlement Then
+        ok = EngineSettle_Read(k, 1, readValue)
+    Else
+        readValue = EngineKernel_Posted()
+    End If
+    On Error GoTo 0
+    Refuse "Past result survived refusal."
+Refused:
+    statusCode = Err.Number
+    On Error GoTo 0
+    If settlement And statusCode <> 20734 Then Refuse "Wrong settlement fault."
+    If Not settlement And statusCode <> ENGINE_ERROR Then Refuse "Wrong kernel fault."
+End Sub
+"""
+
+
 class SpendingInCalc(market.MarketInLibreOffice):
     def test_baseline_guardrail_reserves_and_replay(self):
         """The ordinary path after both reserve stresses must have no leftover floor."""
@@ -152,7 +236,9 @@ class SpendingInCalc(market.MarketInLibreOffice):
         from parity_fields import fields_digest
         from test_written_rows import AUDIT
 
-        plan, base, tapes = trial_inputs()
+        plan, base, tapes = trial_inputs(retirement=63)
+        from risk_engine.facts import plan_facts
+        self.assertTrue(plan_facts(plan).years[1].working)
         n = len(base.opened)
         expected = trial_audit(plan, base, tapes)
         self.assertTrue(any(expected[3, 0, k, 8] != expected[4, 0, k, 8] for k in range(1, n + 1)))
@@ -179,11 +265,15 @@ class SpendingInCalc(market.MarketInLibreOffice):
                 planned(k) = value
             Next k
         Else
+            If h = 2 Then AssertRejected 3, planned, rates, years
+            If h = 3 Then AssertRejected 4, planned, rates, years
+            If h = 4 Then AssertRejected 5, planned, rates, years
             floorAmount = 0
             If h = 3 Then floorAmount = 18000
             If h = 4 Then floorAmount = 25000
             ended = EngineKernel_Market(years, rates, h = 2 Or h = 6, planned, 1, 0.25, 0.5, floorAmount)
         End If""")
+        sources['ParityFunding'] += REFUSAL_CHECKS
         sources['EngineKernel'] += """
 Public Function TestOpening() As Double
     TestOpening = InvestedOpening()
@@ -255,7 +345,7 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         from test_written_rows import AUDIT
 
         plan, base, _ = trial_inputs()
-        codes = (1, 1001, 2203, 2204, 2205, 2206, 2207, 1)
+        codes = (1, 1001, 2001, 2101, 2203, 2204, 2205, 2206, 2207, 1)
         lengths, expected = scenario_audit(plan, codes)
         n = len(base.opened)
         self.assertEqual((lengths[0], max(lengths), lengths[-1]), (n, 45, n))
@@ -263,9 +353,13 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         fixture.write_manifest(self.folder, fixture.Manifest(
             'path-audit', fields_digest(AUDIT), {'households': 1, 'years': n}))
         (self.folder / 'sample.txt').write_text('1\n', encoding='ascii')
+        other = fixture.changed_plan(plan, base.name, {131: .017})
+        self.assertEqual(export.setting_vector(plan, 1)[:-8], export.setting_vector(other, 1)[:-8])
+        self.assertNotEqual(export.setting_vector(plan, 1)[-8:], export.setting_vector(other, 1)[-8:])
         (self.folder / 'scenarios.txt').write_text(
             opening._line('settings', export.setting_vector(plan, 1)) +
-            opening._line('guard', plan.risk.guardrail) + opening._line('ids', codes), encoding='ascii')
+            opening._line('guard', plan.risk.guardrail) + opening._line('ids', codes) +
+            opening._line('other', export.setting_vector(other, 1)), encoding='ascii')
         sources = parity.loader_sources()
         replacements = {
             '        ended = EngineKernel_Project(years, supplied, rates)': """
@@ -273,14 +367,19 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         Dim vec() As Double
         Dim guard() As Double
         Dim ids() As Double
-        If ParityCodec_ReadLines(folderName & "/scenarios.txt", marketLines) <> 3 Then Refuse "Missing scenarios."
+        Dim otherPlan() As Double
+        If ParityCodec_ReadLines(folderName & "/scenarios.txt", marketLines) <> 4 Then Refuse "Missing scenarios."
         If WalkLine(marketLines(1), "settings", vec) < 1 Then Refuse "Missing settings."
         If WalkLine(marketLines(2), "guard", guard) <> 3 Then Refuse "Missing guard."
         If WalkLine(marketLines(3), "ids", ids) < h Then Refuse "Missing scenario identity."
+        If WalkLine(marketLines(4), "other", otherPlan) <> UBound(vec) Then Refuse "Wrong plan size."
+        If h = 2 Then AssertRejected 1, otherPlan, vec, years
+        If h = 3 Then AssertRejected 2, otherPlan, vec, years
         ended = EngineKernel_Scenario(CLng(ids(h)), vec, guard(1), guard(2), guard(3))""",
             'If EngineKernel_Posted() <> years': 'If EngineKernel_Posted() <> EnginePaths_Years()',
             'If auditPath Then ExportAudit fAudit, h, years': 'If auditPath Then ExportAudit fAudit, h, EnginePaths_Years()',
         }
+        sources['ParityFunding'] += REFUSAL_CHECKS
         for anchor, replacement in replacements.items():
             self.assertEqual(sources['ParityFunding'].count(anchor), 1)
             sources['ParityFunding'] = sources['ParityFunding'].replace(anchor, replacement)

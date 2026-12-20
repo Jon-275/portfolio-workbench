@@ -103,6 +103,36 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     EngineKernel_Project = ProjectRows(years, supplied, rates, False, unused, 0, 0, 0, 0)
 End Function
 
+' Rule: an exported setting must use the loaded household's asset model and fee-adjusted account returns.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:assumptions
+Private Sub RequireMatchingPortfolio(ByRef settings() As Double)
+    Dim place As Long
+    Dim mixIndex As Long
+    Dim asset As Long
+    Dim n As Long
+    Dim j As Long
+    n = EnginePlan_AssetTotal()
+    place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
+    If settings(place) <> n Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market asset count."
+    For mixIndex = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
+        If mixIndex <> MIX_ROW_ORDINARY_YIELDS And mixIndex <> MIX_ROW_QUALIFIED_YIELDS Then
+            For asset = 1 To n
+                place = place + 1
+                If settings(place) <> EnginePlan_Mix(mixIndex, asset) Then
+                    Err.Raise ENGINE_ERROR, "EngineKernel", "The market mix does not match the loaded plan."
+                End If
+            Next asset
+        End If
+    Next mixIndex
+    For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
+        place = place + 1
+        If settings(place) <> EngineFacts_Assume(j) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "The market returns do not match the loaded plan."
+        End If
+    Next j
+End Sub
+
 ' Rule: one scenario from the loaded household, with no reuse of prices or a fixed result.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.market:run_path
@@ -126,6 +156,8 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
             Or settings(PS_RETIREMENT) <> EnginePlan_Number(10) Or settings(PS_INFLATION) <> EnginePlan_Number(14) Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "The market calendar does not match the loaded plan."
     End If
+    EngineFacts_Build False
+    RequireMatchingPortfolio settings
     EnginePaths_Spec code
     years = EnginePaths_Years()
     If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
@@ -134,7 +166,6 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
     ReDim prices(1 To years)
     ReDim rates(0 To years, 1 To 4)
     If flexible Then
-        EngineFacts_Build False
         EnginePolicy_Build
         EngineStatePolicy_Build
         EngineYear_Start
@@ -261,7 +292,10 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
     ReDim mDeposits(0 To 2 * years)
     For k = 1 To years
         If supplied Then
-            If flexible Then reduction = MarketReduction(k, planned(k), trigger, cutRate, flexibleShare)
+            If flexible Then
+                EngineYear_Cancel
+                reduction = MarketReduction(k, planned(k), trigger, cutRate, flexibleShare)
+            End If
             EngineYear_OpenRates k, rates(k, 1), rates(k, 2), rates(k, 3), rates(k, 4), flexible, reduction, medicalFloor
         Else
             EngineYear_Open k
@@ -408,6 +442,7 @@ End Function
 ' Rule: replacing the inputs, pricing or initial state retires the preceding projection.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineKernel_Invalidate()
+    EngineYear_Cancel
     mAvailable = False
     mPosted = 0
     mReview = False

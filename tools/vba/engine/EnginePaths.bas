@@ -433,12 +433,14 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     End If
     mPairs = setting(PS_PAIRS)
     If setting(PS_STRESS_COUNT) <> PATH_RETURN_STRESSES Then Refuse "A run needs 13 stress returns."
+    If length < PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1 Then Fault "PathDomain: missing stress returns or asset count."
     place = PS_STRESS_COUNT
     For k = 1 To PATH_RETURN_STRESSES
         mStresses(k) = setting(place + k)
     Next k
     place = place + PATH_RETURN_STRESSES + 1
     If Not (setting(place) >= 1 And setting(place) <= ASSET_LIMIT) Then Fault "PathDomain: the asset count is outside the model."
+    If setting(place) <> Fix(setting(place)) Then Fault "PathDomain: the asset count must be whole."
     mSize = setting(place)
     If length <> place + mSize * (2 + mSize + 2 * ACCOUNTS) + 2 * ACCOUNTS Then
         Fault "PathDomain: the setting's length is not its asset count's."

@@ -804,6 +804,12 @@ Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Doubl
     EngineYear_Rate = mRates(account)
 End Function
 
+' Rule: discard the pending year and last checked settlement before validating a replacement transaction.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineYear_Cancel()
+    InvalidateOpening
+End Sub
+
 ' Rule: a rejected opening must revoke the previous selection and its checked results.
 ' Source: record:the-year-opening-in-vba
 Private Sub InvalidateOpening()
