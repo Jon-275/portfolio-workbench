@@ -108,8 +108,7 @@ End Function
 Public Sub EngineYear_Start()
     Dim k As Long
     Dim first As Double
-    mRateYear = 0
-    EngineSettle_Reset
+    InvalidateOpening
     For k = 1 To YS_TOTAL
         mState(k) = 0
     Next k
@@ -149,9 +148,6 @@ Public Sub EngineYear_Start()
     ' Slot zero is unused and keeps opening-only plans valid.
     ReDim mHistory(0 To EngineFacts_YearTotal(), 1 To 2)
     mHistoryCount = 0
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
 End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
@@ -162,11 +158,7 @@ End Sub
 Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
-    mRateYear = 0
-    EngineSettle_Reset
+    InvalidateOpening
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
@@ -517,6 +509,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Sub EngineYear_Open(ByVal k As Long)
+    InvalidateOpening
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     EngineYear_OpenRates k, EngineFacts_Year(k, FACT_BASELINE_TAXABLE), EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL), _
                          EngineFacts_Year(k, FACT_BASELINE_ROTH), EngineFacts_Year(k, FACT_BASELINE_HSA)
@@ -560,13 +553,9 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Dim seppStart As Double
     Dim kind As Double
     Dim rate As Double
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
+    InvalidateOpening
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     If k <> mHistoryCount + 1 Then Fault "The next year must follow the last close."
-    EngineSettle_Reset
-    mRateYear = 0
     mRates(1) = taxableRate
     mRates(2) = traditionalRate
     mRates(3) = rothRate
@@ -575,7 +564,6 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
         rate = mRates(j)
         If rate < -1 Or Not EngineMath_Finite(rate) Then Fault "Invalid market return."
     Next j
-    mRateYear = k
     seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
     mOpened(YO_SEPP_BALANCE) = mState(YS_SEPP_BALANCE)
@@ -684,6 +672,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_HAS_OPENING_BASIS) = 1
     v(QF_OPENING_BROKERAGE_BASIS) = mState(YS_BASIS)
     mVector = v
+    mRateYear = k
     mYear = k
 End Sub
 
@@ -794,3 +783,13 @@ Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Doubl
     If k < 1 Or k <> mRateYear Or account < 1 Or account > 4 Then Fault "No matching rate row."
     EngineYear_Rate = mRates(account)
 End Function
+
+' Rule: a rejected opening must revoke the previous selection and its checked results.
+' Source: record:the-year-opening-in-vba
+Private Sub InvalidateOpening()
+    mYear = 0
+    mSelected = 0
+    mPosting = 0
+    mRateYear = 0
+    EngineSettle_Reset
+End Sub

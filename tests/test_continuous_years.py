@@ -115,6 +115,16 @@ class ContinuousContract(unittest.TestCase):
                 self.assertIn(f'"{identity}"', source)
         self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
 
+    def test_invalidate_before_any_failing_open(self) -> None:
+        """Do not leave a selection, rate row or annual result available after a bad request."""
+        source = parity.loader_sources()['EngineYear']
+        for name in ('Open', 'OpenRates'):
+            body = source.split(f'Public Sub EngineYear_{name}(', 1)[1].split('End Sub', 1)[0]
+            self.assertLess(body.index('    InvalidateOpening'), body.index('    If k < 1'))
+        reset = source.split('Private Sub InvalidateOpening()', 1)[1].split('End Sub', 1)[0]
+        for action in ('mYear = 0', 'mSelected = 0', 'mPosting = 0', 'mRateYear = 0', 'EngineSettle_Reset'):
+            self.assertIn(action, reset)
+
     def test_return_tape_contract(self) -> None:
         """All four accounts use the supplied row, even when a rate is zero."""
         sources = parity.loader_sources()
@@ -209,7 +219,8 @@ class ChainedInCalc(unittest.TestCase):
                 zero = ((0.,) * 4,) * n
                 shock = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *zero)[:n]
                 loss = (((-1.,) * 4,) + zero)[:n]
-                tapes = (None, zero, shock, loss, None)
+                late = (*shock[:3], *shock[1:2], *zero)[:n]
+                tapes = (None, zero, shock, loss, late, None)
                 runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape)
                              for tape in tapes)
                 if name == 'payroll-fl-joint-fixed':
@@ -297,6 +308,43 @@ class ChainedInCalc(unittest.TestCase):
         for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
+
+    def test_invalid_open_revokes_the_previous_year(self) -> None:
+        """A caller can catch a bad year. It must not be able to post or read the preceding selection."""
+        first = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        opening.write_opening(self.folder, [first], continuous=True)
+        clean = parity.loader_sources()
+        harness = clean['ParityFunding']
+        helper = """
+Private Sub InvalidOpen(ByVal useRates As Boolean)
+    On Error GoTo Caught
+    If useRates Then
+        EngineYear_OpenRates 1, 0, 0, 0, 0
+    Else
+        EngineYear_Open 0
+    End If
+    Exit Sub
+Caught:
+    If Err.Number = 20733 Then Exit Sub
+    Err.Raise 20700, "Test", "Unexpected opening fault."
+End Sub
+"""
+        for anchor, action, reason in (
+                ('            EngineSettle_Post planYear', 'InvalidOpen False', 'No matching year to post'),
+                ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True', 'Missing balance checks'),
+                ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True\n            code = EngineYear_Rate(1, 1)',
+                 'No matching rate row')):
+            with self.subTest(reason=reason):
+                self.assertEqual(harness.count(anchor), 1)
+                changed = harness.replace(anchor, '            ' + action + '\n' + anchor) + helper
+                parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                try:
+                    result = self.run_host()
+                    self.assertEqual(result.status, 'failed', result)
+                    self.assertIn(reason, result.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
 
     def test_failed_post_discards_partial_output(self) -> None:
         """A one-dollar imbalance in year two must fail S6 and leave the host ready for a clean replay."""
