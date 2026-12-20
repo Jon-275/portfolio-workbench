@@ -1,6 +1,7 @@
 """Check the host bridge against struct, including the sign and exponent boundaries."""
 
 from pathlib import Path
+import re
 import struct
 import sys
 from tempfile import TemporaryDirectory
@@ -26,6 +27,11 @@ class WordOrder(unittest.TestCase):
         """Drive the exact conversion body, including both 32-bit sign positions."""
         lines = ['    ProbeOne ParityCodec_Decode(' + ', '.join(engine_fixture.encode(x).split()) + ')'
                  for x in VALUES]
+        writer = (Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineWriter.bas').read_text('ascii')
+        methods = re.findall(r'^Private Function (?:ReportNumber|ZeroNotice)\(.*?^End Function$', writer, re.M | re.S)
+        self.assertEqual(len(methods), 2)
+        negative = ', '.join(engine_fixture.encode(-0.).split())
+        tiny = ', '.join(engine_fixture.encode(2. ** -1074).split())
         module = '''Option Explicit
 Private Type ReportWords
     lowPart As Long
@@ -42,11 +48,35 @@ Private Sub ProbeOne(ByVal value As Double)
     ReportBits value, words
     Print #1, CStr(words.highPart) & " " & CStr(words.lowPart)
 End Sub
+''' + '\n'.join(methods) + f'''
+Private Sub Exercise()
+    Dim zeros As Long
+    Dim places As String
+    Dim result As Double
+    Dim words As ReportWords
+    result = ReportNumber(ParityCodec_Decode({negative}), "Projection!C5", zeros, places)
+    ReportBits result, words
+    Print #1, CStr(words.highPart) & " " & CStr(words.lowPart)
+    result = ReportNumber(0#, "Projection!D5", zeros, places)
+    result = ReportNumber(ParityCodec_Decode({negative}), "Cash_Flow!W6", zeros, places)
+    ReportBits result, words
+    Print #1, CStr(words.highPart) & " " & CStr(words.lowPart)
+    Print #1, ZeroNotice(zeros, places)
+    On Error GoTo Refused
+    result = ReportNumber(ParityCodec_Decode({tiny}), "Funding_Detail!Q18", zeros, places)
+    Print #1, "Unexpected success."
+    Exit Sub
+Refused:
+    Print #1, Err.Description
+End Sub
 Public Sub Probe()
     Dim root As String
     root = Environ("WORD_CONTROLS")
     Open root & "/words.txt" For Output As #1
 ''' + '\n'.join(lines) + '''
+    Close #1
+    Open root & "/classification.txt" For Output As #1
+    Exercise
     Close #1
     Open root & "/done.txt" For Output As #1
     Print #1, "done"
@@ -62,3 +92,9 @@ End Sub'''
             words = (root / 'words.txt').read_text(encoding='ascii').splitlines()
             self.assertEqual([tuple(map(int, line.split())) for line in words],
                              [struct.unpack('>ii', struct.pack('>d', x)) for x in VALUES])
+
+            classified = (root / 'classification.txt').read_text(encoding='ascii').splitlines()
+            self.assertEqual(classified[:3], ['0 0', '0 0',
+                                              '2 negative zeros written as zero at Projection!C5, Cash_Flow!W6.'])
+            self.assertEqual(len(classified), 4)
+            self.assertIn('Subnormal result at Funding_Detail!Q18', classified[3])
