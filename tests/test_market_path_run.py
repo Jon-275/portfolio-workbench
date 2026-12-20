@@ -387,16 +387,21 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         self.assertGreater(facts.years[0].long_term_care, 0)
         actual = self.compare_paths(plan, base, (2206, 2207, 2206), 6)
         for h, floor in enumerate((18000, 25000, 18000), 1):
+            model.hold_medical_reserve(floor, {
+                y.age: (y.medical_index, y.long_term_care) for y in facts.years if not y.working})
+            stress = model.run(model.baseline_returns, audit=True)
             for k in (1, 3):
                 year = facts.years[k - 1]
-                ordinary = regular.years[k - 1].audit
+                stressed = stress.years[k - 1].audit
+                surcharge = stressed['Healthcare']['L']
+                if k == 1:
+                    self.assertGreater(surcharge, 0)
                 scaled = floor * year.medical_index * (1 if k == 1 else plan.values[57])
-                paid = ordinary['Healthcare']['P']
-                extra = scaled - (paid - year.long_term_care)
+                extra = scaled - (year.medical + surcharge - year.long_term_care)
                 self.assertGreater(extra, 0)
-                self.assertEqual(actual[h, 0, k, 8], paid + extra)
-                self.assertEqual(actual[h, 0, k, 11], ordinary['Healthcare']['Q'])
-                self.assertEqual(actual[h, 0, k, 12], ordinary['Cash_Flow']['E'])
+                self.assertEqual(actual[h, 0, k, 8], (year.medical + extra) + surcharge)
+                self.assertEqual(actual[h, 0, k, 11], min(year.medical + surcharge, year.qualified_medical + surcharge))
+                self.assertEqual(actual[h, 0, k, 12], stressed['Cash_Flow']['E'])
 
     def compare_paths(self, plan, base, codes, longest, require_gap=False):
         import math
@@ -467,7 +472,11 @@ Private Sub ExportTrial(ByVal folderName As String, ByVal h As Long)
     If LBound(fields) <> 1 Or UBound(fields) <> 285 Then Refuse "Wrong record width."
     If LBound(present) <> 1 Or UBound(present) <> 285 Then Refuse "Wrong presence width."
     f = FreeFile
-    Open folderName & "/trial.txt" For Append As #f
+    If h = 1 Then
+        Open folderName & "/trial.txt" For Output As #f
+    Else
+        Open folderName & "/trial.txt" For Append As #f
+    End If
     For j = 1 To 285
         If present(j) Then Print #f, ParityCodec_LedgerLine(h, 0, 0, j, fields(j))
     Next j
