@@ -39,8 +39,8 @@ import engine_funding_export as export  # noqa: E402
 import engine_funding_years as years  # noqa: E402
 import engine_quote_fixture as quote  # noqa: E402
 from engine_fixture import Key, Manifest, encode, fixture_folder, plan_blocks, price_path, write_blocks  # noqa: E402
-from engine_fixture import write_ledger, write_manifest  # noqa: E402
-from parity_fields import OPENING_FIELDS, STATE_PLACES, fields_digest  # noqa: E402
+from engine_fixture import ledger_by_name, write_ledger, write_manifest  # noqa: E402
+from parity_fields import ANNUAL_FIELDS, FIELDS, OPENING_FIELDS, STATE_PLACES, fields_digest  # noqa: E402
 from risk_engine import annual  # noqa: E402
 
 MODE = 'opening'
@@ -83,6 +83,8 @@ class OpenedYear:
     surcharge: float
     seasoned: tuple[float, float]
     year: years.Year
+    close: tuple[float, ...]
+    audit: tuple[tuple[int, float], ...]
 
 
 @dataclass(frozen=True)
@@ -140,7 +142,31 @@ def opening_households() -> dict[str, Any]:
     return engine_fixture.fixture_households()
 
 
-def run_household(name: str, inputs: Any) -> Household:
+def cohorts(names: Sequence[str]) -> dict[str, frozenset[str]]:
+    """Resolve the overlapping K-5 cohorts against their recorded owners before checking the union."""
+    import audit_cases
+    import engine_fixture
+    import older_layout_baseline as older
+    import python_baseline as baseline
+    import saved_ledger
+
+    records = baseline.households()
+    recorded = {h.name for h in records}
+    required = recorded.union(older.PLANS, engine_fixture.CONSTRUCTED, engine_fixture.PAYROLL)
+    if len(names) != len(required) or set(names) != required:
+        raise ValueError('The opening run omits, repeats or adds a household.')
+    taxed = {n for n in recorded if saved_ledger.plan_inputs(baseline.read(n)).state_policy.jurisdiction
+             in ('CA', 'KS', 'OR', 'MO')}
+    matrix = {h.name for h in records if h.kind in ('state', 'example')}
+    audits = {'audit-' + case['id'].replace('/', '-') for case in audit_cases.load()['cases'] if case['recalculate']}
+    if not audits <= recorded:
+        raise ValueError('A recalculated case lacks a recorded plan.')
+    return dict(facts=frozenset(names), taxed=frozenset(taxed), matrix=frozenset(matrix),
+                older=frozenset(older.PLANS), audit=frozenset(audits))
+
+
+def run_household(name: str, inputs: Any, *,
+                  returns: Sequence[Sequence[float]] | None = None) -> Household:
     """Run one household's base path in Python with its loop and funding watched; return its opening state and each
     plan year as opened and solved.
 
@@ -176,13 +202,19 @@ def run_household(name: str, inputs: Any) -> Household:
         return solve(year_tax, income, cash, **options)
 
     with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding', watched_solve):
-        model.run(model.baseline_returns, audit=True)
-    if len(held) != len(asked):
+        result = model.run(model.baseline_returns if returns is None else returns, audit=True)
+    if not (len(held) == len(asked) == len(result.years) == len(model.baseline_returns)):
         raise ValueError(f'{name}: {len(held)} years opened and {len(asked)} funding questions.')
     opened = []
     for position, ((calendar_year, sepp, surcharge, seasoned), question) in enumerate(zip(held, asked), 1):
         found = years.solved(f'{name} {calendar_year}', MODE, *question)
-        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned, found))
+        row = result.years[position - 1]
+        if row.year != calendar_year:
+            raise ValueError(f'{name}: audit year disagrees with opening.')
+        audit = ledger_by_name(row, fields=ANNUAL_FIELDS)
+        entries = tuple((i, audit[f]) for i, f in enumerate(ANNUAL_FIELDS, 1) if f in audit)
+        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned,
+                                 found, tops[position], entries))
     return Household(name, inputs, start, tuple(opened))
 
 
@@ -250,15 +282,41 @@ def _line(tag: str, values: Iterable[float]) -> str:
     return f'{tag} {len(held)}' + ''.join(f' {encode(value)}' for value in held) + '\n'
 
 
-def write_opening(out: Path, households: Sequence[Household]) -> Manifest:
+def annual_ledger(households: Sequence[Household]) -> dict[Key, float]:
+    """Read complete audited rows including the applicable payroll and shared-state fields."""
+    rows: dict[Key, float] = {}
+    for number, plan in enumerate(households, 1):
+        for opened in plan.opened:
+            indices = [index for index, _ in opened.audit]
+            required = list(range(1, len(FIELDS) + 1))
+            if opened.calendar_year in payroll_years(plan):
+                required.extend((99, 100, 101))
+            if opened.year.vector[0] in (2, 3, 4):
+                required.extend((102, 103, 104, 105))
+            if indices != required:
+                raise ValueError(f'{plan.name} {opened.calendar_year}: incomplete annual ledger')
+            for index, value in opened.audit:
+                key = number, 0, opened.calendar_year, index
+                if key in rows:
+                    raise ValueError(f'{plan.name}: repeated calendar year')
+                rows[key] = value
+    return rows
+
+
+def write_opening(out: Path, households: Sequence[Household], *, continuous: bool = False) -> Manifest:
     """Write the opening run's folder: the manifest, the state law and constants, each household's files, the
     expected ledger, the expected receipt and the names of the years by number."""
     from engine_policy_fixture import state_law
 
+    if len({h.name.casefold() for h in households}) != len(households):
+        raise ValueError('duplicate household fixture folder')
     folder = fixture_folder(out)
     total = sum(len(household.opened) for household in households)
-    manifest = Manifest(MODE, fields_digest(OPENING_FIELDS), {'households': len(households), 'years': total})
+    fields = (*OPENING_FIELDS, *(f'Close!{p}' for p in STATE_PLACES), 'Close!conversion') if continuous else OPENING_FIELDS
+    manifest = Manifest('continuous' if continuous else MODE, fields_digest(fields), {'households': len(households), 'years': total})
     write_manifest(folder, manifest)
+    if continuous:
+        (folder / 'annual_schema.txt').write_text(fields_digest(ANNUAL_FIELDS) + '\n', encoding='ascii')
     law = [value for _, value in state_law()]
     (folder / 'state_law.txt').write_text(f'count {len(law)}\n' + ''.join(f'{encode(value)}\n' for value in law),
                                           encoding='ascii')
@@ -278,10 +336,18 @@ def write_opening(out: Path, households: Sequence[Household]) -> Manifest:
         for opened in household.opened:
             number += 1
             lines.append(_line('year', (float(opened.calendar_year), float(number), float(opened.position))))
-            lines.append(_line('state', opened.top))
+            if not continuous:
+                lines.append(_line('state', opened.top))
             names.append(opened.year.name)
         (place / 'years.txt').write_text(''.join(lines), encoding='ascii')
-    write_ledger(folder / 'expected.txt', expected_ledger(households))
+    rows = expected_ledger(households)
+    if continuous:
+        for ordinal, closed in enumerate((y.close for h in households for y in h.opened), 1):
+            for place, value in enumerate(closed[:len(STATE_PLACES)], 1):
+                rows[0, 0, ordinal, len(OPENING_FIELDS) + place] = value
+            for item, value in enumerate(closed[len(STATE_PLACES):], 1):
+                rows[0, item, ordinal, len(fields)] = value
+    write_ledger(folder / 'expected.txt', rows)
     (folder / 'receipt_expected.txt').write_text(''.join(f'{name} {value}\n' for name, value in
                                                          receipt(households).items()), encoding='ascii')
     (folder / 'names.txt').write_text(''.join(f'{name}\n' for name in names), encoding='utf-8')
@@ -298,8 +364,9 @@ def transported() -> tuple[float, ...]:
 def _blocks(household: Household) -> dict[str, Any]:
     """A household's input blocks, with its Payroll block when it has confirmed payroll (as the facts fixture)."""
     import engine_fixture
-    # A single-year retry has no second rate to vary. Path zero always uses entered inflation.
-    path = ((float(household.inputs.values[14]),) if len(household.opened) == 1
+    # Path zero always uses entered inflation. For zero or one year the unused
+    # Samples block still needs one numeric cell to satisfy the typed loader.
+    path = ((float(household.inputs.values[14]),) if len(household.opened) <= 1
             else price_path(household.name, household.inputs))
     blocks = plan_blocks(household.inputs, path)
     payroll = engine_fixture.confirmed_payroll(household.name, household.inputs)
@@ -317,3 +384,24 @@ def subnormal_values(rows: Mapping[Key, float], names: Sequence[str]) -> Counter
             owner = names[key[2] - 1].rsplit(' ', 1)[0] if key[2] else 'opening state'
             found[(owner, OPENING_FIELDS[key[3] - 1])] += 1
     return found
+
+
+PATH_FIELDS = (*ANNUAL_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
+
+
+def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Sequence[float]] | None]) -> None:
+    """One plan with multiple numbered return paths. The kernel must reinitialize on each one."""
+    write_opening(folder, (base,), continuous=True)
+    for result in ('expected.txt', 'receipt_expected.txt'):
+        (folder / result).unlink(missing_ok=True)
+    (folder / base.name / 'years.txt').unlink()
+    n = len(base.opened)
+    write_manifest(folder, Manifest('supplied', fields_digest(PATH_FIELDS), {'households': 1, 'years': n}))
+    lines = [f'count {len(tapes)}\n']
+    for i, tape in enumerate(tapes, 1):
+        lines.append(_line('path', (float(i), float(n), float(tape is not None))))
+        if tape is not None:
+            for opened, rates in zip(base.opened, tape, strict=True):
+                lines.append(_line('year', (float(opened.calendar_year), float(opened.position))))
+                lines.append(_line('rates', rates))
+    (folder / 'returns.txt').write_text(''.join(lines), encoding='ascii')

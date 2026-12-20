@@ -90,7 +90,7 @@ LOW_LIMIT = 1 << 26
 NORMAL = 1 << 52
 MIN_EXPONENT = -1074
 MAX_EXPONENT = 971
-MODES = ('codec', 'transform', 'loader', 'facts', 'legal', 'funding', 'table', 'opening', 'base', 'audit', 'paths', 'full',
+MODES = ('codec', 'transform', 'loader', 'facts', 'legal', 'funding', 'table', 'opening', 'continuous', 'supplied', 'base', 'audit', 'paths', 'full',
          'hostmath', 'exact', 'draws', 'words', 'record')
 
 Key = tuple[int, int, int, int]            # trial, policy, year, 1-based field index
@@ -339,7 +339,7 @@ def workbook_block(workbook: Path, sheet: str, first: str, last: str) -> list[li
     return block
 
 
-def ledger_by_name(year: object) -> dict[str, float]:
+def ledger_by_name(year: object, *, fields: Sequence[str] = FIELDS) -> dict[str, float]:
     """One year's audited ledger and result fields by field name: the only adapter to the Python engine.
 
     ``year`` is a ``risk_engine.annual.YearResult`` run with ``audit=True``. A field the
@@ -349,7 +349,7 @@ def ledger_by_name(year: object) -> dict[str, float]:
     values = {f'{sheet}!{column}': float(value) for sheet in SHEETS for column, value in audit[sheet].items()}
     for name in RESULT_FIELDS:
         values[name] = float(getattr(year, name.split('!')[1]))
-    unknown = sorted(set(values) - set(FIELDS)) + sorted(set(audit) - set(SHEETS))
+    unknown = sorted(set(values) - set(fields)) + sorted(set(audit) - set(SHEETS))
     if unknown:
         raise ValueError(f'{len(unknown)} ledger fields are not in the parity field list: {", ".join(unknown)}.')
     return values

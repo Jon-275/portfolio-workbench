@@ -451,6 +451,7 @@ class WorkbookCiMigrationTests(TestCase):
                      "ENGINE_PARITY_REQUIRE_CALC: '1'", 'run: bash .github/scripts/install-calc.sh',
                      "python -m unittest discover -s tests -p 'test_engine_funding_parity.py'",
                      "PYTHONPATH=tools:tests python -m unittest test_engine_opening",
+                     "PYTHONPATH=tools:tests python -m unittest test_continuous_years",
                      '-k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
                      '-k test_the_vba_years_on_every_price_path',
                      'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):

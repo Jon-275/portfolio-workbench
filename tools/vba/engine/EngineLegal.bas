@@ -338,7 +338,7 @@ End Sub
 ' A lookup's draw must lie below 2^47, where whole dollars and their neighbours are exact.
 ' Rule: the lookups equal Python's for draws below 2^52 (design 4.5).
 ' Source: record:exact-cents-in-vba
-Private Sub Lookup(ByVal x As Double)
+Private Sub RequireDrawLimit(ByVal x As Double)
     If Abs(x) >= mLarge Then Fault "a lookup at or above 2^47."
 End Sub
 
@@ -429,7 +429,7 @@ Public Function EngineLegal_Next(ByVal x As Double, ByRef found As Boolean) As D
     Dim best As Double
     Dim dollar As Double
     Dim index As Long
-    Lookup x
+    RequireDrawLimit x
     found = True
     If x <= mMandatory Then
         EngineLegal_Next = mMandatory
@@ -456,7 +456,7 @@ Public Function EngineLegal_Below(ByVal r As Double, ByRef found As Boolean) As 
     Dim best As Double
     Dim dollar As Double
     Dim index As Long
-    Lookup r
+    RequireDrawLimit r
     found = True
     If r <= mMandatory Then
         found = False
@@ -479,7 +479,7 @@ Public Function EngineLegal_NextAbove(ByVal x As Double, ByRef found As Boolean)
     Dim best As Double
     Dim dollar As Double
     Dim index As Long
-    Lookup x
+    RequireDrawLimit x
     found = True
     If x < mMandatory Then
         EngineLegal_NextAbove = mMandatory
@@ -506,7 +506,7 @@ Public Function EngineLegal_AtOrBelow(ByVal z As Double, ByRef found As Boolean)
     Dim best As Double
     Dim dollar As Double
     Dim index As Long
-    Lookup z
+    RequireDrawLimit z
     found = True
     If z < mMandatory Then
         found = False
@@ -526,7 +526,7 @@ End Function
 ' Rule: "strictly above" is an exact lookup (design 4.5).
 ' Source: record:exact-cents-in-vba
 Public Function EngineLegal_FirstAbove(ByVal x As Double) As Long
-    Lookup x
+    RequireDrawLimit x
     EngineLegal_FirstAbove = CountAtOrBelow(x)
 End Function
 

@@ -3,12 +3,9 @@
 The loader mode is green: every input block sent in the exact transport is read into
 the typed store of ``EngineInputs`` and written back unchanged.
 
-The modes ``base``, ``audit``, ``paths`` and ``full`` compare the real kernel with Python.
-The kernel in this pull request is a stub, so they are expected failures, named and
-counted by the test runner, until the kernel unit (K-5) builds them. Each red test
-already holds the assertions it must pass, so a harness that only answers ``done`` stays
-red. What the harness must write for each mode (provisional until K-5 and the path
-export of CP2 fix the files):
+The real base and audit modes run in the loader profile through ParityFunding.
+The path review and full market modes retain explicit expected failures until
+their corresponding kernel work is complete.
 
 - ``base``   ``actual_base.txt``, the base plan's ledger in the ledger transport. It must
              equal ``expected_base.txt`` bit for bit, and the values compared must be the
@@ -51,7 +48,7 @@ from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_led
 from parity_fields import FIELDS, fields_digest
 
 WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
-RED_MODES = ('base', 'audit', 'paths', 'full')
+RED_MODES = ('paths', 'full')
 FULL_PAIRS = 1000
 PATHS, CANNOT_POST = 5, 3
 BLOCKS = {
@@ -59,6 +56,10 @@ BLOCKS = {
               [0.1, '', 'a b%c/"\'~&<>', -0.0, 5e-324]],
     'One': [[1.5]],
 }
+
+
+class ModeNotBuilt(AssertionError):
+    """The loader refused exactly the unfinished mode named by this test."""
 
 
 class HostDidNotFinish(Exception):
@@ -111,7 +112,21 @@ class KernelInLibreOffice(TestCase):
     def run_mode(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> parity.Outcome:
         """Write the manifest for one parity mode and run it on the fixture folder."""
         write_manifest(self.folder, Manifest(mode, fields_digest(FIELDS), counts or {}))
-        return parity.run_macro(self.profile, parity.ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+        entry = parity.ENTRY
+        if mode in ('base', 'audit'):
+            from engine_year_opening import run_household, write_opening
+            from risk_engine.plan_inputs import load_plan_inputs
+            from tempfile import TemporaryDirectory
+            from shutil import copytree
+            plan = run_household('texas-example', load_plan_inputs(WORKBOOK))
+            with TemporaryDirectory() as scratch:
+                inputs = Path(scratch)
+                write_opening(inputs, (plan,), continuous=True)
+                for file in ('state_law.txt', 'constants.txt', 'households.txt', 'annual_schema.txt'):
+                    copyfile(inputs / file, self.folder / file)
+                copytree(inputs / plan.name, self.folder / plan.name, dirs_exist_ok=True)
+            entry = 'Standard.ParityFunding.ParityFunding_Run'
+        return parity.run_macro(self.profile, entry, {parity.FOLDER_VARIABLE: str(self.folder)},
                                 done=self.folder / 'done.txt', limit=limit, started=self.folder / 'started.txt')
 
     def built(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> None:
@@ -119,16 +134,25 @@ class KernelInLibreOffice(TestCase):
 
         A run that did not finish is handed to ``tearDown``; it is not this test's expected failure.
         """
+        if mode in ('base', 'audit'):
+            for name in ('actual_base.txt', 'audit.txt'):
+                (self.folder / name).unlink(missing_ok=True)
+            limit = 300.0
         outcome = self.run_mode(mode, counts, limit=limit)
         if outcome.status in ('timeout', 'missing'):
             self.did_not_finish = outcome
             raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
+        if mode in RED_MODES and outcome.status == 'failed' and outcome.detail == (
+                f'Error 20702: Parity mode {mode} is not built yet.'):
+            raise ModeNotBuilt(outcome.detail)
         self.assertEqual((outcome.status, outcome.detail), ('done', ''))
 
     def base_fixture(self) -> dict[str, int]:
         """Export the base-plan fixture of the published workbook and return its counts."""
         manifest = export_fixture(WORKBOOK, self.folder, trials=())
         counts = dict(manifest.counts)
+        counts['households'] = 1
+        self.assertEqual((counts['years'], counts['expected_base']), (60, 5880))
         self.assertEqual(counts['expected_base'], counts['years'] * len(FIELDS))
         self.assertGreater(counts['years'], 0)
         return counts
@@ -138,7 +162,7 @@ class KernelInLibreOffice(TestCase):
                                                          'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
                                                          'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
                                                          'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding',
-                                                         'EngineYear', 'EngineRandom', 'EnginePaths'])
+                                                         'EngineYear', 'EngineSettle', 'EngineRandom', 'EnginePaths'])
 
     def test_every_block_passes_the_typed_store_unchanged(self) -> None:
         values = parity.sample_values(2001)
@@ -197,20 +221,23 @@ class KernelInLibreOffice(TestCase):
                 if outcome.status in ('timeout', 'missing'):
                     self.settled(outcome)
                 self.assertEqual(outcome.status, 'failed')
-                self.assertIn(f'Parity mode {mode} is not built yet', outcome.detail)
+                self.assertEqual(outcome.detail, f'Error 20702: Parity mode {mode} is not built yet.')
 
-    @expectedFailure
-    def test_red_until_the_kernel_base_plan_equals_python(self) -> None:
+    def checked_base(self, mode: str) -> dict[str, int]:
+        """Each invocation must supply its own complete ledger, even when counters agree."""
         counts = self.base_fixture()
-        self.built('base', counts)
+        self.built(mode, counts)
+        self.assertTrue((self.folder / 'actual_base.txt').is_file(), 'No ledger from this run.')
         report = parity.compare(self.folder / 'expected_base.txt', self.folder / 'actual_base.txt', FIELDS)
-        self.assertTrue(report.exact, report.summary())
+        self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual((report.compared, report.differing), (counts['years'] * len(FIELDS), 0))
+        return counts
 
-    @expectedFailure
-    def test_red_until_the_kernel_every_year_posts_one_transaction_and_balances_close(self) -> None:
-        counts = self.base_fixture()
-        self.built('audit', counts)
+    def test_the_kernel_base_plan_equals_python(self) -> None:
+        self.checked_base('base')
+
+    def test_the_kernel_every_year_posts_one_transaction_and_balances_close(self) -> None:
+        counts = self.checked_base('audit')
         found = counts_in(self.folder / 'audit.txt')
         self.assertEqual(set(found), {'years', 'transactions', 'balances_checked', 'balances_open'})
         self.assertEqual((found['years'], found['transactions'], found['balances_open']),
@@ -230,12 +257,12 @@ class KernelInLibreOffice(TestCase):
         self.built('full', {**counts, 'pairs': FULL_PAIRS}, limit=parity.RUN_LIMIT)
         self.assertEqual(counts_in(self.folder / 'batch.txt'), {'pairs': FULL_PAIRS})
         report = parity.compare(self.folder / 'expected_full.txt', self.folder / 'actual_full.txt', FIELDS)
-        self.assertTrue(report.exact, report.summary())
+        self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual((report.compared, report.differing), (FULL_PAIRS * counts['years'] * len(FIELDS), 0))
 
 
 class RedTests(TestCase):
-    """The four red tests against a stand-in for the host: what counts as their expected failure, and what passes."""
+    """The kernel tests against a stand-in for the host: what counts as their expected failure, and what passes."""
 
     exported: Path
     manifest: Manifest
@@ -312,7 +339,7 @@ class RedTests(TestCase):
                     self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
 
     def test_the_base_assertions_pass_only_for_the_exact_ledger(self) -> None:
-        test = 'test_red_until_the_kernel_base_plan_equals_python'
+        test = 'test_the_kernel_base_plan_equals_python'
 
         def exact(folder: Path, mode: str) -> parity.Outcome:
             copyfile(folder / 'expected_base.txt', folder / 'actual_base.txt')
@@ -330,28 +357,32 @@ class RedTests(TestCase):
             write_ledger(folder / 'actual_base.txt', {key: value for key, value in rows.items() if key[2] != last})
             return parity.Outcome('done', 1.0)
 
-        self.assertEqual(self.tally(self.result_of(test, exact, required=True)), (0, 0, 0, 0, 1))
+        self.assertEqual(self.tally(self.result_of(test, exact, required=True)), (0, 0, 0, 0, 0))
         for answer in (one_bit, one_year_short):
             with self.subTest(answer.__name__):
-                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
+                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))
 
     def test_the_audit_assertions_pass_only_for_one_transaction_a_year_and_closed_balances(self) -> None:
-        test = 'test_red_until_the_kernel_every_year_posts_one_transaction_and_balances_close'
+        test = 'test_the_kernel_every_year_posts_one_transaction_and_balances_close'
 
-        def audit(transactions: int, checked: int, left_open: int) -> Callable[[Path, str], parity.Outcome]:
+        def audit(transactions: int, checked: int, left_open: int, *, emit: bool = True
+                  ) -> Callable[[Path, str], parity.Outcome]:
             def answer(folder: Path, mode: str) -> parity.Outcome:
                 years = len({key[2] for key in read_ledger(folder / 'expected_base.txt', FIELDS)[0]})
+                if emit:
+                    copyfile(folder / 'expected_base.txt', folder / 'actual_base.txt')
                 (folder / 'audit.txt').write_text(
                     f'years {years}\ntransactions {years + transactions}\nbalances_checked {years * checked}\n'
                     f'balances_open {left_open}\n', encoding='ascii')
                 return parity.Outcome('done', 1.0)
             return answer
 
-        self.assertEqual(self.tally(self.result_of(test, audit(0, 4, 0), required=True)), (0, 0, 0, 0, 1))
-        for label, answer in (('a year posts twice', audit(1, 4, 0)), ('a year posts nothing', audit(-1, 4, 0)),
+        self.assertEqual(self.tally(self.result_of(test, audit(0, 4, 0), required=True)), (0, 0, 0, 0, 0))
+        for label, answer in (('counts only', audit(0, 4, 0, emit=False)),
+                              ('a year posts twice', audit(1, 4, 0)), ('a year posts nothing', audit(-1, 4, 0)),
                               ('no balance checked', audit(0, 0, 0)), ('a balance left open', audit(0, 4, 1))):
             with self.subTest(label):
-                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
+                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))
 
     def test_the_path_assertions_pass_only_when_the_one_path_needs_review(self) -> None:
         test = 'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review'

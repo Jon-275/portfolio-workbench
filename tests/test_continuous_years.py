@@ -1,0 +1,389 @@
+"""Run the opening and settlement loop without injecting Python balances into the host."""
+
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import engine_parity as parity
+import engine_year_opening as opening
+from engine_fixture import changed_plan, read_ledger
+from parity_fields import ANNUAL_FIELDS, OPENING_FIELDS, STATE_PLACES
+
+ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
+FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
+
+
+class ContinuousContract(unittest.TestCase):
+    """The host must calculate all subsequent state itself."""
+
+    def test_membership_cannot_drop_or_repeat_a_plan(self) -> None:
+        """The named cohorts overlap. Membership is checked before comparing any values."""
+        plans = tuple(opening.opening_households())
+        groups = opening.cohorts(plans)
+        self.assertEqual({name: len(group) for name, group in groups.items()},
+                         {'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22})
+        self.assertEqual(set().union(*groups.values()), set(plans))
+        for name in ('ca-joint', 'texas-example', 'audit-edge-oregon', 'older-single-profile', 'constructed-signed-zero'):
+            omitted = tuple(n for n in plans if n != name)
+            for invalid in (omitted, (*omitted, omitted[0]), (*omitted, 'unlisted')):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    opening.cohorts(invalid)
+
+    def test_input_contains_no_python_state(self) -> None:
+        """Only the year identity is needed for a baseline run."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch) / 'fixture'
+            opening.write_opening(folder, [plan], continuous=True)
+            lines = (folder / name / 'years.txt').read_text('ascii').splitlines()
+            self.assertEqual(len(lines), len(plan.opened) + 1)
+            self.assertTrue(all(row.startswith('year ') for row in lines[1:]))
+            self.assertEqual(plan.opened[0].top, plan.start)
+            for prior, current in zip(plan.opened, plan.opened[1:]):
+                self.assertEqual(prior.close, current.top)
+            self.assertEqual(len(plan.opened[-1].close), 30 + 2 * len(plan.opened))
+
+    def test_duplicate_folder_names_refused(self) -> None:
+        """The second occurrence must never overwrite the first plan's year rows."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        with TemporaryDirectory() as scratch:
+            with self.assertRaisesRegex(ValueError, 'duplicate household'):
+                opening.write_opening(Path(scratch), [plan, plan], continuous=True)
+
+    def test_only_the_opening(self) -> None:
+        """An end age equal to the opening age has no year to fund."""
+        seed = opening.opening_households()['ks-single']
+        plan = opening.run_household('only-start', changed_plan(seed, 'only-start', {53: seed.values[8]}))
+        self.assertEqual(plan.opened, ())
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            opening.write_opening(folder, [plan], continuous=True)
+            self.assertEqual((folder / plan.name / 'years.txt').read_text(), 'count 0\n')
+
+    def test_annual_keys_and_values(self) -> None:
+        """Unconditional fields are mandatory. An omitted optional value is different from a present zero."""
+        from parity_fields import FIELDS, fields_digest
+        self.assertEqual(ANNUAL_FIELDS[:98], FIELDS)
+        self.assertEqual(len(ANNUAL_FIELDS), 105)
+        self.assertIn(fields_digest(ANNUAL_FIELDS), parity.loader_sources()['ParityFunding'])
+        plan = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        rows = opening.annual_ledger((plan,))
+        self.assertEqual(len(rows), 4 * 102)
+        self.assertFalse(any(k[3] in (99, 100, 101) for k in rows))
+        key = next(k for k, v in rows.items() if k[3] > 98 and v == 0)
+        changed = dict(rows)
+        del changed[key]
+        report = parity.compare_values(rows, changed, ANNUAL_FIELDS)
+        self.assertFalse(report.exact)
+        self.assertEqual(report.missing, 1)
+        first = plan.opened[0]
+        with self.assertRaisesRegex(ValueError, 'incomplete annual'):
+            opening.annual_ledger((replace(plan, opened=(replace(first, audit=first.audit[1:]),)),))
+
+    def test_controls_before_commit(self) -> None:
+        """Validate rates, HSA and the cash operand and require the harness purity gate."""
+        src = parity.loader_sources()
+        year = src['EngineYear']
+        settle = src['EngineSettle']
+        harness = src['ParityFunding']
+        with self.subTest('returns'):
+            self.assertIn('If rate < -1 Or Not EngineMath_Finite(rate)', year)
+        with self.subTest('cash'):
+            self.assertIn('Abs(EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT))', settle)
+        with self.subTest('HSA'):
+            start = settle.index('retained = closing(YS_HSA)')
+            self.assertIn('"S8"', settle[start:settle.index('closing(YS_HSA) = PyMax', start)])
+        with self.subTest('purity'):
+            self.assertIn('EngineQuote_Pure()', harness)
+            self.assertIn('EngineQuote_Plain(EngineFunding_Posted(1)', harness)
+
+    def test_packaged_settlement(self) -> None:
+        """A callable module must survive packaging and be used on the chained route."""
+        sources = parity.loader_sources()
+        self.assertIn('EngineSettle', sources)
+        self.assertIn('EngineSettle_Post', sources['ParityFunding'])
+
+    def test_posting_checks_are_reached(self) -> None:
+        """The settlement must include every numerical check before committing the close."""
+        source = parity.loader_sources()['EngineSettle']
+        for identity in ('S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S11'):
+            with self.subTest(identity=identity):
+                self.assertIn(f'"{identity}"', source)
+        self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
+
+    def test_invalidate_before_any_failing_open(self) -> None:
+        """Do not leave a selection, rate row or annual result available after a bad request."""
+        source = parity.loader_sources()['EngineYear']
+        for name in ('Open', 'OpenRates'):
+            body = source.split(f'Public Sub EngineYear_{name}(', 1)[1].split('End Sub', 1)[0]
+            self.assertLess(body.index('    InvalidateOpening'), body.index('    If k < 1'))
+        reset = source.split('Private Sub InvalidateOpening()', 1)[1].split('End Sub', 1)[0]
+        for action in ('mYear = 0', 'mSelected = 0', 'mPosting = 0', 'mRateYear = 0', 'EngineSettle_Reset'):
+            self.assertIn(action, reset)
+
+    def test_return_tape_contract(self) -> None:
+        """All four accounts use the supplied row, even when a rate is zero."""
+        sources = parity.loader_sources()
+        self.assertIn('EngineKernel_Project(', sources['EngineKernel'])
+        self.assertNotIn('FACT_BASELINE_', sources['EngineSettle'])
+        self.assertEqual(sources['EngineSettle'].count('EngineYear_Rate(k,'), 4)
+        self.assertIn('EngineKernel_Project(', sources['ParityFunding'])
+
+    def test_rates_change_the_close_before_the_next_quote(self) -> None:
+        """A first-year shock changes taxable growth and the next question, never the opening question."""
+        name = 'payroll-ks-joint'
+        inputs = opening.opening_households()[name]
+        zero = ((0.,) * 4,) * 43
+        normal = opening.run_household(name, inputs, returns=zero)
+        changed = opening.run_household(name, inputs, returns=((.125, -.25, .5, -.5), *zero[1:]))
+        self.assertEqual(normal.opened[0].year.vector, changed.opened[0].year.vector)
+        self.assertEqual(normal.opened[0].close[0], 392722.2855)
+        self.assertEqual(changed.opened[0].close[0], 441812.5711875)
+        self.assertNotEqual(normal.opened[1].year.vector, changed.opened[1].year.vector)
+        with self.assertRaisesRegex(ValueError, 'Market path'):
+            opening.run_household(name, inputs, returns=zero[:-1])
+
+
+class ChainedInCalc(unittest.TestCase):
+    """The same actual VBA route carries the final state and the full two-owner history."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Use a private profile and load the candidate once."""
+        scratch = TemporaryDirectory(prefix='continuous-years-')
+        cls.addClassCleanup(scratch.cleanup)
+        cls.profile = Path(scratch.name).resolve() / 'profile'
+        cls.folder = Path(scratch.name).resolve() / 'fixture'
+        result = parity.create_profile(cls.profile)
+        verdict, reason = parity.settle(result, required=parity.calc_required())
+        if verdict == 'skip':
+            raise unittest.SkipTest(reason)
+        if verdict != 'run':
+            raise AssertionError(reason)
+        parity.install_profile(cls.profile, parity.loader_sources())
+
+    def run_host(self) -> parity.Outcome:
+        """Never reuse an earlier answer."""
+        return parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=2700)
+
+    def compare(self, population: tuple[opening.Household, ...]) -> None:
+        """Hold every close, opening, vector and funding answer to Python, by bits."""
+        opening.write_opening(self.folder, population, continuous=True)
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'done', outcome)
+        years = sum(len(plan.opened) for plan in population)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(years))
+        self.assertEqual((self.folder / 'receipt.txt').read_text(), (self.folder / 'receipt_expected.txt').read_text())
+        expected, actual = self.folder / 'expected.txt', self.folder / 'actual.txt'
+        report = parity.compare(expected, actual, FIELDS, subnormal_allowed=True)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        self.assertEqual(report.compared, sum(1 for _ in expected.read_text().splitlines()))
+        rows, repeated = read_ledger(actual, FIELDS)
+        self.assertFalse(repeated)
+        for (step, item, ordinal, field), value in rows.items():
+            if value != 0 and abs(value) < 2 ** -1022:
+                names = [plan.name for plan in population for _ in plan.opened]
+                name = names[ordinal - 1] if ordinal else population[item - 1].name
+                self.assertEqual(name, 'constructed-signed-zero', (name, FIELDS[field - 1]))
+        accruals = opening.annual_ledger(population)
+        annual, repeated = read_ledger(self.folder / 'actual_annual.txt', ANNUAL_FIELDS)
+        self.assertFalse(repeated)
+        self.assertEqual(accruals.keys(), annual.keys())
+        for key, value in annual.items():
+            if value != 0 and abs(value) < 2 ** -1022:
+                self.assertEqual(population[key[0] - 1].name, opening.SIGNED_ZERO)
+        if years:
+            ledger = parity.compare_values(accruals, annual, ANNUAL_FIELDS, subnormal_allowed=True)
+            self.assertTrue(ledger.exact, ledger.summary() + str(ledger.first))
+        print(f'{len(annual)} audited annual values matched.')
+        print(f'Continuous: {len(population)} plans, {years} years, {report.compared} equal values')
+
+
+    def test_supplied_returns_and_restart(self) -> None:
+        """Use a single VBA invocation per household. Each scenario starts from its own opening."""
+        inputs = opening.opening_households()
+        for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca', 'ks-single'):
+            with self.subTest(name=name):
+                plan = inputs[name]
+                if name == 'x-tx-single-aca':
+                    plan = changed_plan(plan, name, {8: 50, 10: 50, 53: 57})
+                if name == 'ks-single':
+                    plan = changed_plan(plan, 'empty', {53: plan.values[8]})
+                base = opening.run_household(name, plan)
+                n = len(base.opened)
+                zero = ((0.,) * 4,) * n
+                shock = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *zero)[:n]
+                loss = (((-1.,) * 4,) + zero)[:n]
+                late = (*shock[:3], *shock[1:2], *zero)[:n]
+                tapes = (None, zero, shock, loss, late, None)
+                runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape)
+                             for tape in tapes)
+                if name == 'payroll-fl-joint-fixed':
+                    self.assertEqual(runs[3].opened[0].close[:4], (0., 0., 12720.50, 0.))
+                if name == 'x-tx-single-aca':
+                    self.assertEqual([row.seasoned[0] for row in runs[2].opened],
+                                     [0., 0., 0., 0., 0., 10250., 10506.25])
+                opening.write_supplied(self.folder, base, tapes)
+                result = self.run_host()
+                self.assertEqual(result.status, 'done', result)
+                self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(n * len(tapes)))
+                expected = opening.annual_ledger(runs)
+                for path, run in enumerate(runs, 1):
+                    for row in run.opened:
+                        for place, value in enumerate(row.close, 1):
+                            if place <= len(STATE_PLACES):
+                                key = path, 0, row.calendar_year, len(ANNUAL_FIELDS) + place
+                            else:
+                                key = path, place - len(STATE_PLACES), row.calendar_year, len(opening.PATH_FIELDS)
+                            expected[key] = value
+                actual, repeats = read_ledger(self.folder / 'actual_annual.txt', opening.PATH_FIELDS)
+                self.assertFalse(repeats)
+                self.assertEqual(len(actual), len(expected))
+                if n:
+                    report = parity.compare_values(expected, actual, opening.PATH_FIELDS)
+                    self.assertTrue(report.exact, report.summary() + str(report.first))
+                    print(f'{name}: {report.compared} path values matched.')
+
+    def test_reject_invalid_tape(self) -> None:
+        """Fail closed even after a successful first path and recover on the next run."""
+        name = 'ks-single'
+        base = opening.run_household(name, opening.opening_households()[name])
+        tape = ((0.,) * 4,) * len(base.opened)
+        opening.write_supplied(self.folder, base, (None, tape))
+        path = self.folder / 'returns.txt'
+        original = path.read_text()
+        row = opening._line('rates', tape[0])
+        year = opening._line('year', (float(base.opened[0].calendar_year), 1.))
+        wrong = opening._line('year', (float(base.opened[0].calendar_year), 2.))
+        below = opening._line('rates', (-1.0000000000000002, 0., 0., 0.))
+        for change, detail in ((original.replace(year, wrong, 1), 'Wrong rate year'),
+                               (original.replace(row, below, 1), 'Invalid market return'),
+                               (original.replace(row, opening._line('rates', (0.,) * 3), 1), 'four rates'),
+                               (original.replace(row, '', 1), 'rates'),
+                               (original + row, 'trailing')):
+            with self.subTest(detail=detail):
+                self.assertNotEqual(change, original)
+                path.write_text(change)
+                outcome = self.run_host()
+                self.assertEqual(outcome.status, 'failed', outcome)
+                self.assertIn(detail, outcome.detail)
+                self.assert_no_result()
+        path.write_text(original)
+        self.assertEqual(self.run_host().status, 'done')
+
+    def test_restart_and_injected_state(self) -> None:
+        """Reject a top supplied by Python, then run A/B/A on the same host profile."""
+        names = ('ks-single', 'x-tx-single-retry')
+        inputs = opening.opening_households()
+        first, second = (opening.run_household(n, inputs[n]) for n in names)
+        opening.write_opening(self.folder, [first], continuous=True)
+        with (self.folder / first.name / 'years.txt').open('a') as file:
+            file.write('state 0\n')
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'failed', outcome)
+        self.assertIn('does not hold the years', outcome.detail)
+        self.assertFalse((self.folder / 'receipt.txt').exists())
+        self.assertFalse((self.folder / 'answered.txt').exists())
+        self.compare((first, second, replace(first, name="repeat-ks-single")))
+
+    def test_opening_only_then_bad_manifest(self) -> None:
+        """Do not leave evidence from an earlier run when the next manifest fails to load."""
+        seed = opening.opening_households()['ks-single']
+        plan = opening.run_household('only-start', changed_plan(seed, 'only-start', {53: seed.values[8]}))
+        self.compare((plan,))
+        manifest = self.folder / 'manifest.txt'
+        manifest.write_text(manifest.read_text().replace('fields_digest ', 'fields_digest wrong'))
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'failed', outcome)
+        self.assertIn('Wrong continuous field list', outcome.detail)
+        self.assert_no_result()
+
+    def assert_no_result(self) -> None:
+        """Even a fault in a later year invalidates the whole run."""
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'audit.txt'):
+            self.assertFalse((self.folder / name).exists(), name)
+        self.assertFalse(parity.holders(self.profile))
+
+    def test_invalid_open_revokes_the_previous_year(self) -> None:
+        """A caller can catch a bad year. It must not be able to post or read the preceding selection."""
+        first = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        opening.write_opening(self.folder, [first], continuous=True)
+        clean = parity.loader_sources()
+        harness = clean['ParityFunding']
+        helper = """
+Private Sub InvalidOpen(ByVal useRates As Boolean)
+    On Error GoTo Caught
+    If useRates Then
+        EngineYear_OpenRates 1, 0, 0, 0, 0
+    Else
+        EngineYear_Open 0
+    End If
+    Exit Sub
+Caught:
+    If Err.Number = 20733 Then Exit Sub
+    Err.Raise 20700, "Test", "Unexpected opening fault."
+End Sub
+"""
+        for anchor, action, reason in (
+                ('            EngineSettle_Post planYear', 'InvalidOpen False', 'No matching year to post'),
+                ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True', 'Missing balance checks'),
+                ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True\n            code = EngineYear_Rate(1, 1)',
+                 'No matching rate row')):
+            with self.subTest(reason=reason):
+                self.assertEqual(harness.count(anchor), 1)
+                changed = harness.replace(anchor, '            ' + action + '\n' + anchor) + helper
+                parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                try:
+                    result = self.run_host()
+                    self.assertEqual(result.status, 'failed', result)
+                    self.assertIn(reason, result.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
+
+    def test_failed_post_discards_partial_output(self) -> None:
+        """A one-dollar imbalance in year two must fail S6 and leave the host ready for a clean replay."""
+        first = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        opening.write_opening(self.folder, [first], continuous=True)
+        clean = parity.loader_sources()
+        for module, anchor, injected, reason in (
+            ('EngineSettle', '    CheckBalance k,', 'deposit = deposit + 1', 'S6'),
+            ('EngineSettle', '    If retained < 0 Then CheckGap k, "S8", retained\n    closing(YS_HSA)',
+             'retained = -1', 'S8'),
+            ('EngineYear', '    EngineYear_Vector = mVector(place)', '', 'S10'),
+            ('EngineYear', '        If rate < -1 Or Not EngineMath_Finite(rate)', 'rate = -2', 'Invalid market return'),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(clean[module].count(anchor), 1)
+                if reason == 'S10':
+                    change = anchor + '\n    If mSelected = 2 And place = QF_CASH_INCOME Then EngineYear_Vector = EngineYear_Vector + 1'
+                else:
+                    change = f'    If k = 2 Then {injected}\n' + anchor
+                mutant = clean[module].replace(anchor, change)
+                parity.install_profile(self.profile, {**clean, module: mutant})
+                try:
+                    outcome = self.run_host()
+                    self.assertEqual(outcome.status, 'failed', outcome)
+                    self.assertIn(reason, outcome.detail)
+                    if reason in ('S6', 'S8'):
+                        self.assertIn(f'year {first.opened[1].calendar_year} by -1 ', outcome.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
+        self.compare((first,))
+
+    def test_all_continuous_years(self) -> None:
+        """Account for all 71 households and every one of their 3,070 years."""
+        plans = opening.population()
+        self.assertEqual((len(plans), len({p.name for p in plans}), sum(len(p.opened) for p in plans)), (71, 71, 3070))
+        groups = opening.cohorts(tuple(p.name for p in plans))
+        self.assertEqual(sum(map(len, groups.values())), 130)
+        self.assertEqual(Counter(len(y.audit) for p in plans for y in p.opened),
+                         {98: 2342, 101: 28, 102: 695, 105: 5})
+        self.assertEqual(len(opening.annual_ledger(plans)), 303759)
+        self.compare(plans)

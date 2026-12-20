@@ -199,10 +199,9 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its sixteen Calc tests by name: the
-        # host probes, the red-mode check, the six mutant runs, the exact-cent, legal-set and walk
-        # probes, the table, funding and convert walks and the two red end-state tests of K-5f, which
-        # count as expected failures only where Calc runs (engine_funding). test_engine_funding_years
+        # tells casings apart. test_engine_funding_parity runs without host tests in this job.
+        # The funding job requires all fourteen Calc checks. test_engine_kernel_parity runs
+        # base and audit in the loader profile on the Calc job. test_engine_funding_years
         # runs its Python checks (the controls, the regression pins, the population receipts,
         # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
         # shard and by stratum) and skips its seven Calc tests by name. The walks job checks
@@ -229,6 +228,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
           python -m unittest discover -s tests -p 'test_engine_funding_years.py'
           python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
+          python -m unittest discover -s tests -p 'test_excel_equals.py'
           python -m unittest discover -s tests -p 'test_engine_market_parity.py'
           python -m unittest discover -s tests -p 'test_engine_market_mac.py'
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
@@ -353,9 +353,8 @@ jobs:
           AUDIT_CASE_WORKERS: '2'
         run: python -m unittest discover -s tests -p 'test_audit_cases.py'
       - name: Run the parity harness and the engine skeleton in Calc
-        # A missing soffice or a timeout fails here; it is never a skip. The four
-        # test_red_until_the_kernel_* tests of test_engine_kernel_parity are expected
-        # failures until the kernel is built, and the test runner counts them.
+        # A missing soffice or a timeout fails here; it is never a skip. Only the path-review
+        # and full-market fixtures retain explicit expected failures.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
@@ -438,10 +437,9 @@ jobs:
         run: bash .github/scripts/install-calc.sh
       - name: Compare the VBA funding walk and year with Python in Calc
         # walks: the funding math of K-5a1 to K-5c (test_engine_funding_parity: the host probes,
-        # EngineMath, EngineLegal, the walk on its table, funding and convert walks, their mutants
-        # and the two red end-state tests of K-5f), then the year's controls, regression cases,
+        # EngineMath, EngineLegal, the walk on its table, funding and convert walks, their mutants), then the year's controls, regression cases,
         # mutants and manifest check (K-5d). years: the recorded, constructed and stress-code
-        # years, then the checked openings and selections (K-5e). paths: the 312 price paths' years. seeds-k: shard k of 4 of the 10,000 seeds.
+        # years, then isolated openings and continuous settlements. paths: the 312 price paths' years. seeds-k: shard k of 4 of the 10,000 seeds.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
           PART: ${{ matrix.part }}
@@ -456,7 +454,8 @@ jobs:
             years)
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code
-              PYTHONPATH=tools:tests python -m unittest test_engine_opening ;;
+              PYTHONPATH=tools:tests python -m unittest test_engine_opening
+              PYTHONPATH=tools:tests python -m unittest test_continuous_years ;;
             paths)
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_price_path ;;
