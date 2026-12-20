@@ -172,12 +172,13 @@ class Sources(TestCase):
     def setUpClass(cls) -> None:
         cls.engine = sources(ENGINE)
 
-    def test_the_eighteen_modules_start_with_their_own_name(self) -> None:
+    def test_the_nineteen_modules_start_with_their_own_name(self) -> None:
         self.assertEqual([(module.name, module.kind) for module in ENGINE],
                          [('EngineTypes', 'kernel'), ('EngineFactFields', 'kernel'), ('EngineInputs', 'kernel'),
                           ('EnginePlan', 'kernel'), ('EngineFacts', 'kernel'), ('EnginePolicy', 'kernel'),
                           ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'), ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'),
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
+                          ('EngineFunding', 'kernel'),
                           ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])

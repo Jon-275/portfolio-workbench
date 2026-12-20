@@ -406,6 +406,55 @@ def kernel_red(shard: int, of: int, limit: float) -> Measured:
     return found
 
 
+# The nightly batch of generator v4 seeds (design K-5 section 5, test 1): the second 10,000, beside the first 10,000
+# that every local run and the engine_funding job take.
+SEEDED_FIRST = 10_000
+SEEDED_COUNT = 10_000
+
+
+def seeded_vba(shard: int, of: int, limit: float, *, first: int = SEEDED_FIRST, count: int = SEEDED_COUNT) -> Measured:
+    """Solve every year of one shard of the nightly seed batch in VBA (EngineFunding, unit K-5d) and compare every
+    value with Python's funding.solve_funding, made in the same shard.
+
+    A seed builds no case when the generator finds no aim point: counted, never compared. The receipt counts the
+    years by how they ended, the second passes and the posted requests that pay inside the allowance.
+    """
+    import engine_funding_years as years
+    import engine_parity as parity
+    from parity_fields import YEAR_FIELDS
+
+    found_years: list[Any] = []
+    unbuilt = 0
+    for seed in block(range(first, first + count), shard, of):
+        built, missed = years.seeded(seed, 1)
+        found_years += built
+        unbuilt += sum(missed.values())
+    with TemporaryDirectory(prefix='nightly-seeded-vba-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        years.write_years(folder, found_years)
+        outcome = parity.run_macro(profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        with every_difference(parity):
+            report = parity.compare(folder / 'expected.txt', folder / 'actual.txt', YEAR_FIELDS)
+        found = from_reports({'seeded': report})
+        receipt = dict(row.split(' ') for row in (folder / 'receipt.txt').read_text(encoding='ascii').splitlines())
+        expected = dict(row.split(' ') for row in
+                        (folder / 'receipt_expected.txt').read_text(encoding='ascii').splitlines())
+        if receipt != expected:
+            found.failures.append(f'receipt {receipt} is not Python\'s {expected}')
+        found.counts.update(seeds=len(block(range(first, first + count), shard, of)), built=len(found_years),
+                            unbuilt=unbuilt, **{name: int(receipt[name]) for name in (
+                                'funded', 'unfunded', 'review', 'refused', 'fault', 'second_passes', 'allowance')})
+        return found
+
+
 _RED = 'Parity mode {} is not built yet'
 REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
@@ -426,8 +475,10 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('seeded-python', 'cp2-h3-2', '10,000 seeded cases: the walk against the enumerator and the cent oracle',
           'python', shards=4, needs_calc=False),
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
-    Suite('seeded-vba', 'cp3-k5', 'the 10,000 seeded cases: the VBA walk against the Python walk', 'transport',
-          shards=4),
+    Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
+          'transport', run=seeded_vba, shards=4, limit_s=3600.0, pins={
+              'compared': 1_616_150, 'seeds': 10_000, 'built': 9_649, 'unbuilt': 351, 'funded': 5_857,
+              'unfunded': 1_876, 'review': 0, 'refused': 1_916, 'fault': 0, 'second_passes': 254, 'allowance': 107}),
     Suite('words', 'cp3-k7', 'the generator 32-bit words against the committed reference', 'transport'),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
     Suite('conversion', 'cp3-k8', 'the custom conversion request and the grid of up to 51', 'transport'),

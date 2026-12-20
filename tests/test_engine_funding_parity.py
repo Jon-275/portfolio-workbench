@@ -9,9 +9,11 @@ core (``EngineWalk``'s pass) with its ``table`` mode (a replay of the synthetic 
 ``funding`` mode (K-4's quote on every no-tax pass of the populations); unit K-5c adds the rest of the pass (a declared
 jump judged lazily, its edge cents, the capacity rules and best failed), so every table and funding walk is compared
 whole, the planted vertex margin among them (design 5, test 3); all are compared with Python by hex in headless
-LibreOffice. Every other end-state test of design section 5 is here already, as an expected
-failure: each holds the assertions it must pass, and fails today only because its part is not built. The unit named
-in each test's name removes its marker; a red test that starts to pass fails the run (an unexpected success).
+LibreOffice. Unit K-5d's end-state tests (the seeded cases, the regression cases, the recorded years, the
+hand-priced controls and Python's identities) are in ``test_engine_funding_years``. The two of unit K-5f are here, as
+expected failures: each holds the assertions it must pass, and fails today only because its part is not built. The
+unit named in each test's name removes its marker; a red test that starts to pass fails the run (an unexpected
+success).
 
 Only a part not built yet (named by its unit) or an end state not met is a red test's expected failure (``red``):
 a host run that does not finish is failed by ``tearDown`` with ``ENGINE_PARITY_REQUIRE_CALC=1`` (skipped otherwise),
@@ -52,8 +54,6 @@ LEGAL = ROOT / 'tools' / 'vba' / 'engine' / 'EngineLegal.bas'
 WALK = ROOT / 'tools' / 'vba' / 'engine' / 'EngineWalk.bas'
 QUOTE = ROOT / 'tools' / 'vba' / 'engine' / 'EngineQuote.bas'
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
-CONTROLS = ROOT / 'tests' / 'reference' / 'k5_controls.json'
-SEEDS = ROOT / 'tests' / 'reference' / 'walk_seeds.json'
 # The K-5a1 probe set: its size, the values it compares (each probe's status and values) and the subnormal values
 # counted on both sides (7 a side: three "subnormals kept" answers, the sum and the three running sums of the list of
 # smallest doubles; format edges on purpose, like the transport's stub).
@@ -109,11 +109,6 @@ WALK_LIMIT = 20.0
 # The years the population probes walk, by population (design 4.7): every recorded year, the constructed years, the
 # kept seeds and the regression seeds that build (33 of 34: seed 5914 builds no case, with no aim point).
 WALKED = {'recorded': 2169, 'constructed': 6, 'kept seed': 8, 'regression seed': 33}
-# The 10,000 seeds of generator v4 (design 5, test 1), checked by test_risk_seeded_cases with RISK_SEEDED_CASES=10000
-# (about 650 s, run by no CI job). The design's figures (fb903739) moved with OR-1 and OR-2's Oregon basis: 1,206 Oregon
-# seeds differ, every other seed is identical by hex; the allowance's move from 357 is not traced seed by seed.
-SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 7296, 'unfunded': 2366, 'between_dollars': 0,
-          'review': 0, 'allowance': 361}
 # The synthetic margins test_risk_funding_direct checks, counted by running its three classes (ProbeSet, about 7 s).
 SYNTHETIC = 288
 # K-5b and K-5c, the walk. The table mode walks every distinct walk of the synthetic margins (120: 48 that reach no part
@@ -415,19 +410,13 @@ WALK_EQUIVALENT = {
         'last request of the piece it lies on, a candidate already, so the set of candidates is the same; vba_lint rule '
         '24 finds the form (test_each_chained_comparison_mutant_is_a_lint_finding)'),
 }
-# The regression cases of design 5, test 2, by name: the kept seeds of walk_seeds.json, the seeds of the first and
-# second batch that each walk fix was found on, and the five controls.
-REGRESSION_SEEDS = export.REGRESSION_SEEDS
 # Each red test, the mode it runs first and the unit that removes its marker, which the harness names in its refusal
-# ("is not built yet (unit K-5d)"): the table and funding modes run walks from K-5b; a run that counts no walks (the
-# seeds, the margins, the recorded years, the controls) is refused naming its unit.
+# ("is not built yet (unit K-5f)"). Unit K-5d built the funding mode's years: its end-state tests (the seeded cases,
+# the regression cases, the recorded years, the hand-priced controls and Python's identities) are green in
+# test_engine_funding_years.
 RED = {
-    'test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases': ('funding', 'K-5d'),
-    'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': ('funding', 'K-5d'),
-    'test_red_until_k5d_the_vba_walk_on_every_recorded_year': ('funding', 'K-5d'),
     'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': ('base', 'K-5f'),
     'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': ('base', 'K-5f'),
-    'test_red_until_k5d_the_hand_priced_controls_equal_python': ('funding', 'K-5d'),
 }
 # The seeded mutants of K-5a1 (85 to 103 s of Calc on the Mac, so they run every time): module, text replaced (once),
 # its replacement, and the probe checks whose answers must differ; an empty set is an equivalent mutant, with the
@@ -586,12 +575,8 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
 }
 # The counts each red test's manifest carries, for the refusal check.
 RED_COUNTS: dict[str, dict[str, int]] = {
-    'test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases': {'seeds': 10000, 'first': 0},
-    'test_red_until_k5d_every_walk_regression_case_equals_python_by_hex': {'regression': 46},
-    'test_red_until_k5d_the_vba_walk_on_every_recorded_year': {'recorded': 2169, 'constructed': 303},
     'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': {'households': 130},
     'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': {'plant_identity': 6},
-    'test_red_until_k5d_the_hand_priced_controls_equal_python': {'controls': 1},
 }
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
@@ -607,17 +592,15 @@ class NotBuiltYet(Exception):
 
 def red(test: Callable[[RedCase], None]) -> Callable[[RedCase], None]:
     """Hold an end-state test red. Its expected failure is a part not built yet (named by its unit), an end-state
-    assertion not met yet, or a file a later unit writes (a run's output, the hand-priced controls, the Python
-    identities module); any other error is kept for ``tearDown``, which fails it."""
+    assertion not met yet, or a run's output a later unit writes; any other error is kept for ``tearDown``, which
+    fails it."""
     @wraps(test)
     def marked(self: RedCase) -> None:
         try:
             test(self)
         except Exception as error:
             if not (isinstance(error, (AssertionError, NotBuiltYet, HostDidNotFinish))
-                    or (isinstance(error, ModuleNotFoundError) and error.name == 'engine_identities')
-                    or (isinstance(error, FileNotFoundError)
-                        and ((path := Path(str(error.filename))).parent == self.folder or path == CONTROLS))):
+                    or (isinstance(error, FileNotFoundError) and Path(str(error.filename)).parent == self.folder)):
                 self.not_red = f'{type(error).__name__}: {error}'
             raise
     return expectedFailure(marked)
@@ -1188,25 +1171,7 @@ class FundingInLibreOffice(RedCase):
                                                  f'{report.missing} missing, {report.extra} extra)' if caught else
                                                  f'equivalent: {EQUIVALENT[name]}') + f' in {outcome.seconds:.1f} s')
 
-    @red
-    def test_red_until_k5d_the_vba_walk_equals_python_on_the_seeded_cases(self) -> None:
-        self.built('funding', {'seeds': SEEDED['seeds'], 'first': 0}, limit=3600.0)
-        receipt = counts_in(self.folder / 'receipt.txt')
-        self.assertEqual({name: receipt[name] for name in SEEDED}, SEEDED)
-        self.assertEqual(receipt, counts_in(self.folder / 'receipt_expected.txt'))
-        self.assertEqual((receipt['skips'], receipt['not_ported'], receipt['signed_zero']), (0, 0, 0))
-        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', mode_fields('funding'))
-        self.assertTrue(report.exact, report.summary())
 
-    @red
-    def test_red_until_k5d_every_walk_regression_case_equals_python_by_hex(self) -> None:
-        kept = json.loads(SEEDS.read_text(encoding='utf-8'))
-        names = [*(seed['name'] for seed in kept['seeds']), *(f'v4-{seed}' for seed in REGRESSION_SEEDS),
-                 *kept['controls']]
-        self.built('funding', {'regression': len(names)})
-        self.assertEqual((self.folder / 'cases.txt').read_text(encoding='ascii').split(), names)
-        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', mode_fields('funding'))
-        self.assertTrue(report.exact, report.summary())
 
     def test_the_vba_walk_on_the_synthetic_margins(self) -> None:
         # Design section 5, test 3 (unit K-5c): every distinct walk of the synthetic margins test_risk_funding_direct
@@ -1218,16 +1183,6 @@ class FundingInLibreOffice(RedCase):
         self.assertEqual((receipt['not_built'], receipt['lookup_misses'], receipt['walk_signed_zero']), (0, 0, 1))
         print(f'\nsynthetic margins: {SYNTHETIC} checked, {len(export.synthetic_walks())} distinct walks')
 
-    @red
-    def test_red_until_k5d_the_vba_walk_on_every_recorded_year(self) -> None:
-        self.built('funding', {'recorded': 2169, 'constructed': 303}, limit=3600.0)
-        receipt = counts_in(self.folder / 'receipt.txt')
-        self.assertEqual(receipt, counts_in(self.folder / 'receipt_expected.txt'))
-        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', mode_fields('funding'),
-                                subnormal_allowed=True)
-        self.assertTrue(report.exact, report.summary())
-        self.assertTrue(all(name.startswith('constructed-signed-zero') for name in report.first_subnormal),
-                        report.first_subnormal)
 
     def test_the_cent_probes_equal_python(self) -> None:
         # Design section 5, test 5 (W3) in Calc, the exact cents: every constructed probe and the populations'.
@@ -1340,23 +1295,7 @@ class FundingInLibreOffice(RedCase):
         self.assertFalse((self.folder / 'actual_base.txt').exists())
         self.assertEqual(parity.holders(self.profile), [])
 
-    @red
-    def test_red_until_k5d_the_hand_priced_controls_equal_python(self) -> None:
-        self.built('funding', {'controls': 1})
-        controls = json.loads(CONTROLS.read_text(encoding='utf-8'))
-        self.assertEqual(counts_in(self.folder / 'receipt.txt')['controls'], len(controls['controls']))
-        report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', mode_fields('funding'))
-        self.assertTrue(report.exact, report.summary())
 
-
-class PythonSideRed(RedCase):
-    """The one end-state test with no host run: Python's own identities (design 5, test 8; owner K-5d)."""
-
-    @red
-    def test_red_until_k5d_python_identities_hold_on_every_population(self) -> None:
-        identities = importlib.import_module('engine_identities')
-        report = identities.check_all()
-        self.assertEqual(report.failures, 0, report.summary())
 
 
 class RedTests(TestCase):
@@ -1397,8 +1336,8 @@ class RedTests(TestCase):
     def test_every_end_state_test_of_the_design_is_here_and_red(self) -> None:
         held = sorted(name for name in dir(FundingInLibreOffice) if name.startswith('test_red_until'))
         self.assertEqual(held, sorted(RED))
-        # The six host tests left (K-5c's turned green) and Python's identities (PythonSideRed).
-        self.assertEqual(len(RED) + 1, 7)
+        # The two host tests of K-5f left (K-5c's and K-5d's turned green).
+        self.assertEqual(len(RED), 2)
 
     def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
         for status in ('timeout', 'missing'):
@@ -1424,11 +1363,7 @@ class RedTests(TestCase):
 
                 with self.subTest(detail=detail, test=test):
                     self.assertEqual(self.tally(self.result_of(test, answer, required=True)), tally)
-        for error, tally in ((None, red), (NameError('identites'), failed)):
-            result = TestResult()
-            with patch.object(importlib, 'import_module', side_effect=error or importlib.import_module):
-                PythonSideRed('test_red_until_k5d_python_identities_hold_on_every_population').run(result)
-            self.assertEqual(self.tally(result), tally)
+
 
 if __name__ == '__main__':
     main()

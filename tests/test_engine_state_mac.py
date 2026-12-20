@@ -64,6 +64,7 @@ MODULE_FILES = {
     'EngineDecimal': 'tools/vba/engine/EngineDecimal.bas', 'EngineState': 'tools/vba/engine/EngineState.bas',
     'EngineQuote': 'tools/vba/engine/EngineQuote.bas', 'EngineMath': 'tools/vba/engine/EngineMath.bas',
     'EngineLegal': 'tools/vba/engine/EngineLegal.bas', 'EngineWalk': 'tools/vba/engine/EngineWalk.bas',
+    'EngineFunding': 'tools/vba/engine/EngineFunding.bas',
     'EngineSheetRead': 'tools/vba/engine/EngineSheetRead.bas', 'EngineRunner': 'tools/vba/engine/EngineRunner.bas',
     'EngineWriter': 'tools/vba/engine/EngineWriter.bas', 'ParityCodec': 'tools/vba/harness/ParityCodec.bas',
     'ParityHarness': 'tools/vba/harness/ParityHarness.bas', 'ParityLoader': 'tools/vba/harness/ParityLoader.bas',
@@ -432,8 +433,8 @@ class Receipt(TestCase):
             ('an engine module changed by the save', {'modules_differing_after_excel_save': ['EngineRunner']},
              ["Excel's save changed 1 modules other than the old runner: EngineRunner."]),
             ('every module changed by the save', {'modules_differing_after_excel_save': sorted(MODULE_FILES)},
-             ["Excel's save changed 24 modules other than the old runner: EngineDecimal, EngineFactFields, EngineFacts, "
-              'EngineInputs, EngineKernel, EngineLegal, EngineMath, EnginePlan, EnginePolicy, EngineQuote, EngineRunner, EngineSchedule, '
+             ["Excel's save changed 25 modules other than the old runner: EngineDecimal, EngineFactFields, EngineFacts, "
+              'EngineFunding, EngineInputs, EngineKernel, EngineLegal, EngineMath, EnginePlan, EnginePolicy, EngineQuote, EngineRunner, EngineSchedule, '
               'EngineSheetRead, EngineState, EngineStatePolicy, EngineTypes, EngineWalk, EngineWriter, ParityCodec, ParityFacts, '
               'ParityFunding, ParityHarness, ParityLoader, ParityQuote.']),
             ('no list of changed modules', {'modules_differing_after_excel_save': None},

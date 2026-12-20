@@ -111,6 +111,13 @@ WALK_FIELDS: tuple[str, ...] = (
     'Walk!points', 'Walk!point', 'Walk!trace', 'Walk!trace_draw', 'Walk!trace_side', 'Walk!trace_kind',
     'Walk!constant', *(f'Walk!{name}' for name in WALK_COUNTERS))
 WALK_MODES: tuple[str, ...] = ('funding', 'table')
+# The years of the ``funding`` mode with ``count_years`` (unit K-5d): each pass's walk under its pass number, with the
+# walk field list's numbers, then the year's own answer: how it ended and its code, the passes run, and when posted its
+# status (1 Funded), request, lower request, convert flag and the posted quote's fields (``QUOTE_PLAIN_FIELDS``).
+# ParityFunding holds this list's digest itself.
+YEAR_FIELDS: tuple[str, ...] = (
+    *WALK_FIELDS, 'Solve!end', 'Solve!code', 'Solve!passes', 'Solve!status', 'Solve!requested', 'Solve!lower',
+    'Solve!convert', *(f'Solve!{name}' for name in QUOTE_PLAIN_FIELDS))
 
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:

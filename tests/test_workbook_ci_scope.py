@@ -323,18 +323,18 @@ class WorkbookCiMigrationTests(TestCase):
         self.assertIsNotNone(match)
         program = match[1]
         for route_name, focus, job_status, event, count, passed in (
-            ('docs', '', 'skipped', 'pull_request', 8, True),
-            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 8, True),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 8, True),
-            ('matrix-tools', '', 'skipped', 'pull_request', 8, False),
-            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 8, False),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 7, False),
-            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 8, False),
-            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 8, False),
-            ('full', '', 'success', 'workflow_dispatch', 8, True),
-            ('full', '', 'success', 'pull_request', 8, True),
-            ('full', '', 'failure', 'pull_request', 8, False),
-            ('full', '', 'skipped', 'workflow_dispatch', 8, False),
+            ('docs', '', 'skipped', 'pull_request', 9, True),
+            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 9, True),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 9, True),
+            ('matrix-tools', '', 'skipped', 'pull_request', 9, False),
+            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 9, False),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 8, False),
+            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 9, False),
+            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 9, False),
+            ('full', '', 'success', 'workflow_dispatch', 9, True),
+            ('full', '', 'success', 'pull_request', 9, True),
+            ('full', '', 'failure', 'pull_request', 9, False),
+            ('full', '', 'skipped', 'workflow_dispatch', 9, False),
         ):
             with self.subTest(route=route_name, focus=focus, result=job_status, event=event, count=count):
                 needs = {str(index): {'result': job_status} for index in range(count)}
@@ -357,8 +357,9 @@ class WorkbookCiMigrationTests(TestCase):
         jobs = [name for name in re.findall(r'^      - (\w+)$', aggregate, re.M) if name != 'scope']
         core = {'fresh_workbooks', 'structure_and_reports', 'risk_tests', 'published_workbook_calc',
                 'engine_facts_calc', 'release_workbook'}
-        self.assertEqual(len(jobs), 8)
+        self.assertEqual(len(jobs), 9)
         self.assertLessEqual(core, set(jobs))
+        self.assertIn('engine_funding', set(jobs) - core)
 
         def passes(results: Mapping[str, str], *, event: str = 'pull_request', focus: str = '',
                    route_name: str = 'integration') -> bool:
@@ -413,11 +414,10 @@ class WorkbookCiMigrationTests(TestCase):
                      "-k test_a_household_that_stops",
                      "- name: Compare the VBA quote and state policy with Python in Calc",
                      "python -m unittest discover -s tests -p 'test_engine_quote_parity.py'",
-                     "python -m unittest discover -s tests -p 'test_engine_state_policy.py'",
-                     "- name: Compare the VBA funding math with Python in Calc",
-                     "run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'"):
+                     "python -m unittest discover -s tests -p 'test_engine_state_policy.py'"):
             with self.subTest(line=line):
                 self.assertIn(line, facts)
+        self.assertNotIn('test_engine_funding', facts)
         published = job('published_workbook_calc')
         for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac',
                        'test_engine_quote_parity', 'test_engine_state_policy', 'test_engine_funding_parity'):
@@ -425,6 +425,26 @@ class WorkbookCiMigrationTests(TestCase):
                 self.assertNotIn(module, published)
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         self.assertIn('      - engine_facts_calc\n', aggregate)
+
+    def test_the_funding_parity_runs_in_its_own_job_outside_the_core(self) -> None:
+        """The VBA funding walk and year run in ``engine_funding`` (unit K-5d), a matrix of seven parts, on the full
+        route only: not a core integration job (lead ruling 2026-12-19); the integration-to-main PR, the nightly run and
+        the local run before every merge run it."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        body = workflow.partition('\n  engine_funding:\n')[2]
+        self.assertTrue(body)
+        funding = re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
+        for line in ("    needs: scope\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'part: [walks, years, paths, seeds-1, seeds-2, seeds-3, seeds-4]', 'fail-fast: false',
+                     "ENGINE_PARITY_REQUIRE_CALC: '1'", 'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_funding_parity.py'",
+                     '-k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
+                     '-k test_the_vba_years_on_every_price_path',
+                     'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):
+            with self.subTest(line=line):
+                self.assertIn(line, funding)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_funding\n', aggregate)
 
     def test_the_market_risk_tests_run_once_in_their_own_job(self) -> None:
         """The risk tests run in ``risk_tests`` on the current builds, and nowhere else."""
