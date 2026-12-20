@@ -1,0 +1,537 @@
+"""The base context of the engine candidate: which cells drive a base result, and the cells that say so.
+
+A base result is current only for the inputs it was computed from. The reader loads five
+blocks (``BASE_BLOCKS``, the registry's order in ``contracts/engine_facts.json``); this
+module finds every cell those blocks depend on and writes, on the ``Engine_State`` sheet,
+one context segment for each cell a person can edit, the chunks the segments are joined
+into, the base status and the banner.
+
+States, invariants and the cells that hold them (design K-6, sections 2.1, 2.3 and 2.5):
+
+- **Entry and derived cells.** The precedent closure of the block cells is found by reading
+  every formula the blocks depend on. A closure cell a person can edit (an unlocked cell,
+  ``workbook_protection.entry_cells``) is an *entry cell* and has exactly one segment; its
+  precedents are not followed, since the segment already holds its value. Every other
+  closure cell is a *derived cell* (a formula, covered through its precedents) or a *locked
+  literal*: a literal or blank on a locked cell, such as an asset label, that only a build
+  changes. Locked literals are counted and named, never silently dropped.
+- **No closure cell on a result, report or state sheet**, except the ``Mix`` and ``Rules``
+  ranges of ``Engine_State``. Such a cell would make the context read a result, so no run
+  could ever be current; the closure refuses it (``ClosureError``).
+- **A segment** is the formula marker (``f`` or ``v``), then the kind branch of
+  ``SEGMENT_BRANCHES`` (the K-1 markers), then ``SEGMENT_END``. A number that needs more
+  than 15 significant digits makes its segment ``NA()``: the context is then an error and the
+  state ``invalid``. A logical value never shares a segment with its text or number, a blank
+  never shares one with an empty text, and a literal never shares one with a formula of equal
+  value.
+- **Chunks.** Segments are joined in the generated order into chunk cells. Each chunk formula
+  is at most ``MAX_FORMULA`` characters; its text at build values is checked against
+  ``MAX_CHUNK_TEXT`` by the tests. The stored context is a row of as many cells as there are
+  chunks.
+- **Status precedence.** ``invalid`` > ``none`` > ``stale`` > ``review`` > ``current``; the
+  first test that holds wins, and an error anywhere lands in ``invalid``.
+- **The input cap** has one check cell, itself a segment: ``NA()`` when a money entry, the
+  resolved survivor amount or an expense cell is above ``MONEY_CAP``, or a year's expenses
+  above ``EXPENSE_TOTAL_CAP``. The rows come from ``risk_engine.money_cap``.
+
+The ``Mix`` block is a range of references to entry cells: a plain reference, or a ``CHOOSE``
+that selects one of the allocation profiles by the plan's profile number. Both give the
+entry's own bits; a Mix cell that does arithmetic is refused by the tests. The ``Rules``
+block holds four build constants (``RULES``), pinned by test to what Python's reader gives on
+the candidate.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import re
+
+from lxml import etree
+
+import workbook_protection
+from irmaa_history import HISTORY
+from risk_engine.money_cap import EXPENSE_ROWS, EXPENSE_TOTAL_CAP, MONEY_CAP, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.scenario import (
+    ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS,
+    TAX_TABLE_LAST_ROW, asset_profile_start,
+)
+from filing_profile import PROFILE_ROW
+from workbook_formulas import Area, FormulaView, address_of, column_letter, quoted, references
+
+ROOT = Path(__file__).resolve().parents[1]
+FACTS = ROOT / 'contracts' / 'engine_facts.json'
+STATE_SHEET = 'Engine_State'
+CONTEXT_PREFIX = 'engine-context-v2|'
+MAX_FORMULA = 800
+MAX_CHUNK_TEXT = 8000
+NUMBER_FORMAT = '0.00000000000000E+00'
+STATES = ('invalid', 'none', 'stale', 'review', 'current')
+BANNERS = {
+    'invalid': 'An input cannot be read. Fix it, then Calculate.',
+    'none': 'Calculate the plan.',
+    'stale': 'Results are out of date. Calculate.',
+}
+# The context segment of one cell. The sheet reader tells four kinds of cell apart (``ENGINE_CELL_*``
+# in ``EngineTypes.bas``), so each kind has a branch and a marker: the worksheet test, the kind, the
+# marker and what follows it. The logical test comes before the number test because LibreOffice
+# holds a logical value as a number. A text carries its length, so no text can pass for the end of
+# one segment and the start of the next. A cell of no kind, an error, makes the segment an error.
+# ``tests/engine_fixture_workbook.py`` (K-1) reads these branches from here: one source.
+SEGMENT_BRANCHES: tuple[tuple[str, str, str, str], ...] = (
+    ('ISBLANK', 'ENGINE_CELL_BLANK', 'b', ''),
+    ('ISLOGICAL', 'ENGINE_CELL_FLAG', 'l', '&IF({cell},1,0)'),
+    ('ISNUMBER', 'ENGINE_CELL_NUMBER', 'n', '&TEXT({cell},"' + NUMBER_FORMAT + '")'),
+    ('ISTEXT', 'ENGINE_CELL_TEXT', 't', '&LEN({cell})&":"&{cell}'),
+)
+SEGMENT_ERROR, SEGMENT_END = 'NA()', '|'
+FORMULA_MARK, LITERAL_MARK = 'f', 'v'
+
+# The base blocks, by the registry's block order, and where each is read on the candidate.
+BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules')
+PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
+LAW_COLUMNS = 'ABCDEFGH'
+PLAN_ROW_TOTAL = 141
+ASSETS = len(ASSET_ROWS)
+ACCOUNT_COLUMNS = 'BCDE'
+PROFILES = 3
+WORKING_PROFILE_ROW, RETIREMENT_PROFILE_ROW = 15, 16
+# Python's reader takes these from a label and a header (``plan_inputs.Conventions``), and the dated
+# history flag from the layout, which always has the history rows; on the candidate they are build
+# constants. ``tests/test_engine_context.py`` pins them to ``read_plan_inputs(candidate)``.
+RULES: tuple[tuple[str, bool], ...] = (
+    ('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True), ('dated_history', True),
+)
+
+# Engine_State: column A holds labels and column B the cells, by name.
+CELLS: dict[str, str] = {
+    'Engine_Version': 'B1', 'Engine_BaseStatus': 'B2', 'Engine_Banner': 'B3', 'Engine_InputsReady': 'B4',
+    'Engine_ChunkCount': 'B5', 'Engine_ReviewYear': 'B6', 'Engine_ReviewRule': 'B7', 'Engine_YearCount': 'B8',
+    'Engine_FirstAge': 'B9', 'Engine_LastAge': 'B10', 'Engine_CapCheck': 'B11',
+}
+LABELS: dict[str, str] = {
+    'Engine_Version': 'Engine version', 'Engine_BaseStatus': 'Base status', 'Engine_Banner': 'Banner',
+    'Engine_InputsReady': 'Plan rows when the inputs are ready (0 when not)', 'Engine_ChunkCount': 'Context chunks',
+    'Engine_ReviewYear': 'Stored review year', 'Engine_ReviewRule': 'Stored review rule',
+    'Engine_YearCount': 'Stored plan rows', 'Engine_FirstAge': 'Stored first plan age',
+    'Engine_LastAge': 'Stored last plan age', 'Engine_CapCheck': 'Input cap check',
+}
+STORED = ('Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge', 'Engine_LastAge')
+LIVE_ROW, STORED_ROW = 13, 14
+RULES_FIRST_ROW = 17
+MIX_FIRST_ROW = 23
+CAP_FIRST_ROW = 43
+SEGMENT_COLUMN, SEGMENT_SOURCE_COLUMN = 'L', 'K'
+SEGMENT_FIRST_ROW = 2
+CAP_OK = 'within cap'
+INPUTS_READY = f'{PLAN_SHEET}!$B$70'
+
+
+class ClosureError(ValueError):
+    """The base blocks read a cell no run could keep current, or a formula whose precedents are not fixed."""
+
+
+def engine_version() -> str:
+    """The version constant declared in ``EngineTypes.bas``, which the Runner stores with a result."""
+    from vba_modules import ENGINE
+
+    source = ENGINE[0].path.read_text(encoding='ascii')
+    marker = 'Public Const ENGINE_VERSION As String = "'
+    return source.split(marker, maxsplit=1)[1].split('"', maxsplit=1)[0]
+
+
+def registry_blocks(path: Path = FACTS) -> tuple[str, ...]:
+    """The block names in the registry's load order."""
+    return tuple(block['name'] for block in json.loads(path.read_text(encoding='utf-8'))['blocks'])
+
+
+def plan_rows() -> tuple[int, ...]:
+    """The ``Inputs`` rows of the Plan block the reader loads: the rows ``plan_inputs._entered`` gives a value.
+
+    The selected scenario's rows (``SCENARIO_INPUT_ROWS`` less 122 and 123, which ``_entered``
+    takes from the dated history), the scenario choice in row 4, the household profile, the
+    opening year, the fee and the healthcare inflation (130 to 132), and the history rows
+    ``_history`` reads. Every other row of the block loads as blank.
+    """
+    history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
+    rows = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+    return tuple(sorted(rows))
+
+
+def absolute(address: str) -> str:
+    """``B12`` as ``$B$12``."""
+    found = re.fullmatch(r'\$?([A-Z]+)\$?([0-9]+)', address)
+    if found is None:
+        raise ValueError(f'Not a cell address: {address!r}.')
+    return f'${found[1]}${found[2]}'
+
+
+def column_index(letters: str) -> int:
+    """The 1-based number of a column, from its letters."""
+    return address_of(f'{letters}1')[0]
+
+
+def ref(sheet: str, address: str, *, local: str | None = None) -> str:
+    """An absolute reference to a cell, without the sheet name when it is on ``local``."""
+    return absolute(address) if sheet == local else f'{quoted(sheet)}!{absolute(address)}'
+
+
+def segment_formula(cell: str) -> str:
+    """The segment formula of one entry cell (without ``=``): formula marker, kind branch, end mark.
+
+    The number branch makes the segment an error when the value needs more than 15 significant
+    digits, so such an entry makes the whole context an error (state ``invalid``).
+    """
+    text = SEGMENT_ERROR
+    for test, _, marker, rest in reversed(SEGMENT_BRANCHES):
+        branch = f'"{marker}"{rest.format(cell=cell)}'
+        if test == 'ISNUMBER':
+            branch = f'IF(VALUE(TEXT({cell},"{NUMBER_FORMAT}"))={cell},{branch},{SEGMENT_ERROR})'
+        text = f'IF({test}({cell}),{branch},{text})'
+    return f'IF(_xlfn.ISFORMULA({cell}),"{FORMULA_MARK}","{LITERAL_MARK}")&{text}&"{SEGMENT_END}"'
+
+
+def segment(value: float | int | str | bool | None, *, formula: bool = False) -> str | None:
+    """What ``segment_formula`` shows for a cell, in Python; ``None`` where the workbook shows an error.
+
+    ``None`` as a value is a blank cell, ``''`` a cell holding an empty text. A number is shown
+    by its 15-digit text; one that text does not give back exactly is an error.
+    """
+    marker = {kind: mark for _, kind, mark, _ in SEGMENT_BRANCHES}
+    head = FORMULA_MARK if formula else LITERAL_MARK
+    if value is None:
+        body = marker['ENGINE_CELL_BLANK']
+    elif isinstance(value, bool):
+        body = f'{marker["ENGINE_CELL_FLAG"]}{int(value)}'
+    elif isinstance(value, str):
+        body = f'{marker["ENGINE_CELL_TEXT"]}{len(value)}:{value}'
+    else:
+        shown = f'{float(value):.14E}'
+        if float(shown) != value:
+            return None
+        body = f'{marker["ENGINE_CELL_NUMBER"]}{shown}'
+    return f'{head}{body}{SEGMENT_END}'
+
+
+def exact_at_fifteen_digits(value: object) -> bool:
+    """Whether a value is not a number, or a number that its 15-digit text gives back exactly."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return True
+    return float(f'{float(value):.14E}') == value
+
+
+def chunk_formulas(segments: Sequence[str], *, prefix: str = CONTEXT_PREFIX) -> list[str]:
+    """Join segment cell references in order into chunk formulas of at most ``MAX_FORMULA`` characters.
+
+    The first chunk starts with the context prefix. No segment is split across two chunks.
+    """
+    chunks: list[str] = []
+    current = f'"{prefix}"'
+    for reference in segments:
+        if len(current) + 1 + len(reference) > MAX_FORMULA:
+            chunks.append(current)
+            current = reference
+        else:
+            current = f'{current}&{reference}' if current else reference
+    chunks.append(current)
+    return chunks
+
+
+def status_formula(chunks: int) -> str:
+    """The base status, ``invalid`` > ``none`` > ``stale`` > ``review`` > ``current``, any error giving ``invalid``."""
+    live, stored = 'Engine_LiveContext', 'Engine_BaseContext'
+    return (f'IFERROR(IF(SUMPRODUCT(--ISERROR({live}))>0,"invalid",'
+            f'IF(NOT(AND(ISNUMBER(Engine_InputsReady),Engine_InputsReady>0)),"invalid",'
+            f'IF(SUMPRODUCT(--(LEN({stored})>0))=0,"none",'
+            f'IF(SUMPRODUCT(--EXACT({live},{stored}))<>{chunks},"stale",'
+            f'IF(LEN(Engine_ReviewYear)>0,"review","current"))))),"invalid")')
+
+
+def banner_formula() -> str:
+    """The banner for each state; ``current`` shows none."""
+    status = 'Engine_BaseStatus'
+    return (f'IF({status}="invalid","{BANNERS["invalid"]}",IF({status}="none","{BANNERS["none"]}",'
+            f'IF({status}="stale","{BANNERS["stale"]}",IF({status}="review","The plan needs review from "'
+            f'&Engine_ReviewYear&" ("&Engine_ReviewRule&"). Later years are not shown.",""))))')
+
+
+def cap_cells() -> list[tuple[str, str]]:
+    """Each input cap test, by label and formula (without ``=``): ``TRUE`` when that cell is above its cap.
+
+    The money rows and the resolved survivor amount are read from the selected column through
+    ``Inputs!B``; the expense cells from ``Inputs!C75:C82``. A year's total is tested once for
+    each expense row, summing the cells of that row's year.
+    """
+    tests: list[tuple[str, str]] = []
+    for row in sorted({*MONEY_ROWS, SURVIVOR_BENEFIT_ROW}):
+        cell = f'{PLAN_SHEET}!$B${row}'
+        tests.append((f'{PLAN_SHEET}!B{row}', f'IF(ISNUMBER({cell}),ABS({cell})>{MONEY_CAP:.0E},FALSE)'))
+    years, amounts = (f'{PLAN_SHEET}!${column}${EXPENSE_ROWS[0]}:${column}${EXPENSE_ROWS[-1]}' for column in 'BC')
+    for row in EXPENSE_ROWS:
+        cell = f'{PLAN_SHEET}!$C${row}'
+        tests.append((f'{PLAN_SHEET}!C{row}', f'IF(ISNUMBER({cell}),ABS({cell})>{MONEY_CAP:.0E},FALSE)'))
+    for row in EXPENSE_ROWS:
+        year = f'{PLAN_SHEET}!$B${row}'
+        tests.append((f'{PLAN_SHEET}!B{row} year total',
+                      f'IF(ISNUMBER({year}),SUMIF({years},{year},{amounts})>{EXPENSE_TOTAL_CAP:.0E},FALSE)'))
+    return tests
+
+
+def cap_check_formula() -> str:
+    """The one cap check cell: an error when any cap test holds, else ``CAP_OK``."""
+    first, last = CAP_FIRST_ROW, CAP_FIRST_ROW + len(cap_cells()) - 1
+    return f'IF(COUNTIF($B${first}:$B${last},TRUE)>0,NA(),"{CAP_OK}")'
+
+
+def mix_cells() -> dict[str, str]:
+    """The ``Mix`` block on ``Engine_State``, by address: formulas (without ``=``) in the registry's layout.
+
+    Rows: asset names, means, volatilities, ordinary yields, qualified yields, the correlation
+    rows, then the four account rows of the working profile and of the retirement profile; one
+    column an asset. A profile cell selects the plan's profile with ``CHOOSE``.
+    """
+    sheet = quoted(ALLOCATION_SHEET)
+    rows: list[list[str]] = [[f'{sheet}!$A${row}' for row in ASSET_ROWS]]
+    for column in 'BCDE':
+        rows.append([f'{sheet}!${column}${row}' for row in ASSET_ROWS])
+    for row in CORRELATION_ROWS:
+        rows.append([f'{sheet}!${column}${row}' for column in 'BCDEF'])
+    for selector in (WORKING_PROFILE_ROW, RETIREMENT_PROFILE_ROW):
+        for column in ACCOUNT_COLUMNS:
+            rows.append([
+                f'CHOOSE({PLAN_SHEET}!$B${selector},' + ','.join(
+                    f'{sheet}!${column}${asset_profile_start(profile) + asset}' for profile in range(1, PROFILES + 1)) + ')'
+                for asset in range(ASSETS)])
+    cells: dict[str, str] = {}
+    for offset, values in enumerate(rows):
+        for index, formula in enumerate(values):
+            cells[f'{column_letter(2 + index)}{MIX_FIRST_ROW + offset}'] = formula
+    return cells
+
+
+def mix_area() -> str:
+    """The ``Mix`` block's range on ``Engine_State``."""
+    last = MIX_FIRST_ROW + 1 + 4 + ASSETS + 2 * len(ACCOUNT_COLUMNS) - 1
+    return f'$B${MIX_FIRST_ROW}:${column_letter(1 + ASSETS)}${last}'
+
+
+def rules_area() -> str:
+    """The ``Rules`` block's range on ``Engine_State``."""
+    return f'$B${RULES_FIRST_ROW}:$B${RULES_FIRST_ROW + len(RULES) - 1}'
+
+
+def block_areas() -> dict[str, str]:
+    """Each base block's range on the candidate, by block name, in the registry's order."""
+    return {
+        'Plan': f'{PLAN_SHEET}!$B$1:$B${PLAN_ROW_TOTAL}',
+        'Law': f'{LAW_SHEET}!$A$1:$H${TAX_TABLE_LAST_ROW}',
+        'Mix': f'{STATE_SHEET}!{mix_area()}',
+        'OneOffs': f'{PLAN_SHEET}!$B${ONE_TIME_EXPENSE_ROWS.start}:$C${ONE_TIME_EXPENSE_ROWS.stop}',
+        'Rules': f'{STATE_SHEET}!{rules_area()}',
+    }
+
+
+def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dict[str, list[tuple[str, str]]]:
+    """The cells each base block's reader loads, in block order.
+
+    ``Plan``: ``Inputs!B`` at ``plan_rows``. ``Law``: the numeric literals of ``Tax_Tables!A1:H265``
+    (texts and formulas load as blank and so drive nothing). ``Mix`` and ``Rules``: their
+    ``Engine_State`` ranges. ``OneOffs``: ``Inputs!B75:C83``, the expense rows and the row the
+    reader refuses entries in.
+    """
+    law = [(LAW_SHEET, f'{column}{row}') for row in range(1, TAX_TABLE_LAST_ROW + 1) for column in LAW_COLUMNS
+           if f'{column}{row}' in entries.get(LAW_SHEET, frozenset())]
+    mix = [(STATE_SHEET, address) for address in mix_cells()]
+    rules = [(STATE_SHEET, f'B{RULES_FIRST_ROW + offset}') for offset in range(len(RULES))]
+    one_offs = [(PLAN_SHEET, f'{column}{row}') for row in range(ONE_TIME_EXPENSE_ROWS.start, ONE_TIME_EXPENSE_ROWS.stop + 1)
+                for column in 'BC']
+    del view
+    return {'Plan': [(PLAN_SHEET, f'B{row}') for row in plan_rows()], 'Law': law, 'Mix': mix,
+            'OneOffs': one_offs, 'Rules': rules}
+
+
+def entry_cells(view: FormulaView, sheets: Iterable[str]) -> dict[str, frozenset[str]]:
+    """The unlocked cells of each named sheet, by ``workbook_protection``'s rule for the product build."""
+    found: dict[str, frozenset[str]] = {}
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
+    for sheet in sheets:
+        root = etree.fromstring(view.archive.read(view.parts[sheet]), parser)
+        found[sheet] = frozenset(workbook_protection.entry_cells(sheet, root))
+    return found
+
+
+@dataclass(frozen=True)
+class Closure:
+    """The precedent closure of the base blocks.
+
+    ``entries`` holds each entry cell once, in the generated order (block order, then the
+    order the closure first reaches it); ``derived`` the formula cells followed; ``locked``
+    each literal or blank on a locked cell, with its kind; ``constants`` the ``Rules`` cells;
+    ``by_block`` the entry cells each block reaches; ``feeds`` each block cell's entry cells.
+    """
+
+    entries: tuple[tuple[str, str], ...]
+    derived: frozenset[tuple[str, str]]
+    locked: tuple[tuple[str, str, str], ...]
+    constants: tuple[tuple[str, str], ...]
+    by_block: Mapping[str, tuple[tuple[str, str], ...]]
+    feeds: Mapping[tuple[str, str], tuple[tuple[str, str], ...]] = field(repr=False)
+
+
+def result_sheets() -> frozenset[str]:
+    """Sheets no closure cell may lie on: results, reports, the state sheet and the retired families."""
+    import report_census
+
+    return frozenset(report_census.RESULT_SHEETS) | frozenset(report_census.REPORT_SHEETS) | {STATE_SHEET} | frozenset(
+        report_census.CALCULATION_SHEETS)
+
+
+def closure(view: FormulaView, *, forbidden: frozenset[str] | None = None) -> Closure:
+    """Follow every formula the base blocks read, back to entry cells, locked literals and build constants.
+
+    ``ClosureError`` when a closure cell lies on a forbidden sheet (outside the ``Mix`` and
+    ``Rules`` ranges of ``Engine_State``), or a formula's precedents are not fixed.
+    """
+    forbidden = result_sheets() if forbidden is None else forbidden
+    entries = entry_cells(view, [sheet for sheet in view.sheetnames if sheet not in forbidden])
+    allowed = {address for _, address in block_cells(view, entries)['Mix']}
+    constants = tuple(block_cells(view, entries)['Rules'])
+    order: dict[tuple[str, str], None] = {}
+    derived: set[tuple[str, str]] = set()
+    locked: dict[tuple[str, str], str] = {}
+    by_block: dict[str, tuple[tuple[str, str], ...]] = {}
+    feeds: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+    memo: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
+
+    def reach(start: tuple[str, str]) -> tuple[tuple[str, str], ...]:
+        """The entry cells one cell depends on, in first-reached order, recording what it passes."""
+        if start in memo:
+            return memo[start]
+        found: dict[tuple[str, str], None] = {}
+        stack, seen = [start], set()
+        while stack:
+            cell = stack.pop()
+            if cell in seen:
+                continue
+            seen.add(cell)
+            sheet, address = cell
+            if sheet in forbidden and not (sheet == STATE_SHEET and address in allowed):
+                raise ClosureError(f'The base blocks read {sheet}!{address}, a cell on a result, report or state sheet.')
+            if address in entries.get(sheet, ()):
+                found[cell] = None
+                order.setdefault(cell, None)
+                continue
+            if sheet == STATE_SHEET and STATE_SHEET not in view.sheetnames:
+                value, formula = None, mix_cells()[address]
+            else:
+                value = view.cell(sheet, address)
+                formula = value.formula
+            if formula is None:
+                locked[cell] = value.kind if value is not None else ''
+                continue
+            derived.add(cell)
+            for item in reversed(references(formula, sheet, view)):
+                stack.extend((item.sheet, address) for address in _cells(item))
+        memo[start] = tuple(found)
+        return memo[start]
+
+    for block, cells in block_cells(view, entries).items():
+        reached: dict[tuple[str, str], None] = {}
+        for cell in cells:
+            if block == 'Rules':
+                continue
+            feeds[cell] = reach(cell)
+            reached.update(dict.fromkeys(feeds[cell]))
+        by_block[block] = tuple(reached)
+    return Closure(tuple(order), frozenset(derived), tuple((s, a, k) for (s, a), k in sorted(locked.items())),
+                   constants, by_block, feeds)
+
+
+def _cells(item: Area) -> list[str]:
+    """The addresses of a referenced range; a whole row or column is refused, since it has no fixed size."""
+    if item.size > 20_000:
+        raise ClosureError(f'The base blocks read the whole range {item.sheet}!{item.min_col}:{item.max_col} '
+                           f'rows {item.min_row}-{item.max_row}; name a fixed range.')
+    return list(item.cells())
+
+
+def inexact_entries(view: FormulaView, cells: Iterable[tuple[str, str]]) -> list[tuple[str, str, float]]:
+    """Each entry cell whose literal needs more than 15 significant digits; expected none on a candidate."""
+    found: list[tuple[str, str, float]] = []
+    for sheet, address in cells:
+        value = view.cell(sheet, address).value
+        if isinstance(value, (int, float)) and not exact_at_fifteen_digits(value):
+            found.append((sheet, address, float(value)))
+    return found
+
+
+class _Layout(dict[str, object]):
+    """Cells by address that refuse a second value at one address, so two parts of the layout cannot overlap."""
+
+    def __setitem__(self, address: str, value: object) -> None:
+        """Place one cell; refuse an address already used."""
+        if address in self:
+            raise ValueError(f'{STATE_SHEET}!{address} is laid out twice.')
+        super().__setitem__(address, value)
+
+
+@dataclass(frozen=True)
+class StateLayout:
+    """Everything the candidate build writes on ``Engine_State``: cells by address and the names it defines."""
+
+    cells: Mapping[str, object]
+    names: Mapping[str, str]
+    closure: Closure
+    chunks: int
+    segments: int
+
+
+def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayout:
+    """Lay out ``Engine_State`` for the workbook ``view`` reads.
+
+    The first segment is the engine version; then one segment for each entry cell of the
+    closure, in the generated order; then the cap check cell. Segment cells sit in column
+    ``SEGMENT_COLUMN`` with the cell they show named in ``SEGMENT_SOURCE_COLUMN``.
+    """
+    found = closure(view)
+    cells = _Layout()
+    for name, address in CELLS.items():
+        cells[f'A{address[1:]}'] = LABELS[name]
+    cells[CELLS['Engine_Version']] = version or engine_version()
+    cells[CELLS['Engine_InputsReady']] = '=' + INPUTS_READY
+    cells[CELLS['Engine_CapCheck']] = '=' + cap_check_formula()
+    cells[f'A{LIVE_ROW}'], cells[f'A{STORED_ROW}'] = 'Live context', 'Stored base context'
+    cells[f'A{RULES_FIRST_ROW - 1}'] = 'Rules block'
+    for offset, (label, value) in enumerate(RULES):
+        cells[f'A{RULES_FIRST_ROW + offset}'], cells[f'B{RULES_FIRST_ROW + offset}'] = label, value
+    cells[f'A{MIX_FIRST_ROW - 1}'] = 'Mix block'
+    for address, formula in mix_cells().items():
+        cells[address] = '=' + formula
+    cells[f'A{CAP_FIRST_ROW - 1}'] = 'Input cap tests'
+    for offset, (label, formula) in enumerate(cap_cells()):
+        cells[f'A{CAP_FIRST_ROW + offset}'], cells[f'B{CAP_FIRST_ROW + offset}'] = label, '=' + formula
+    sources = [(STATE_SHEET, CELLS['Engine_Version']), *found.entries, (STATE_SHEET, CELLS['Engine_CapCheck'])]
+    cells[f'{SEGMENT_SOURCE_COLUMN}{SEGMENT_FIRST_ROW - 1}'] = 'Context cell'
+    cells[f'{SEGMENT_COLUMN}{SEGMENT_FIRST_ROW - 1}'] = 'Segment'
+    references_: list[str] = []
+    for offset, (sheet, address) in enumerate(sources):
+        row = SEGMENT_FIRST_ROW + offset
+        cells[f'{SEGMENT_SOURCE_COLUMN}{row}'] = f'{sheet}!{address}'
+        cells[f'{SEGMENT_COLUMN}{row}'] = '=' + segment_formula(ref(sheet, address, local=STATE_SHEET))
+        references_.append(f'{SEGMENT_COLUMN}{row}')
+    chunks = chunk_formulas(references_)
+    if 1 + len(chunks) >= column_index(SEGMENT_SOURCE_COLUMN):
+        raise ValueError(f'{len(chunks)} context chunks would reach the segment columns of {STATE_SHEET}.')
+    for index, formula in enumerate(chunks):
+        cells[f'{column_letter(2 + index)}{LIVE_ROW}'] = '=' + formula
+    cells[CELLS['Engine_ChunkCount']] = len(chunks)
+    cells[CELLS['Engine_BaseStatus']] = '=' + status_formula(len(chunks))
+    cells[CELLS['Engine_Banner']] = '=' + banner_formula()
+    last = column_letter(1 + len(chunks))
+    names = {name: f'{STATE_SHEET}!{absolute(address)}' for name, address in CELLS.items()}
+    names['Engine_LiveContext'] = f'{STATE_SHEET}!$B${LIVE_ROW}:${last}${LIVE_ROW}'
+    names['Engine_BaseContext'] = f'{STATE_SHEET}!$B${STORED_ROW}:${last}${STORED_ROW}'
+    names.update({f'Engine_In_{block}': area for block, area in block_areas().items()})
+    return StateLayout(cells, names, found, len(chunks), len(sources))

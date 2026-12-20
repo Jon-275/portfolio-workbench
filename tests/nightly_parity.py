@@ -544,6 +544,19 @@ REGISTRY: tuple[Suite, ...] = (
               'unfunded': 2_353, 'review': 0, 'refused': 0, 'fault': 0, 'second_passes': 318, 'allowance': 133}),
     Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport', run=words,
           pins={'compared': WORD_CHECKS, 'trials': WORD_TRIALS, 'words': WORD_TRIALS * 750}, limit_s=WORDS_LIMIT),
+    # K-6's suites (unit K-6c adds them with run absent; K-6b fills ledger's run, K-6d the rest). Shards and
+    # limits from K-6c's measure: one load and Calculate of the candidate took 23.3 s on a Mac, so each
+    # limit is the provisional estimate times 2.55 (1.7 hosted, plus half), rounded up; K-6b and K-6d
+    # re-derive them from their measured times.
+    Suite('ledger', 'cp3-k6', "mode ledger: VBA's written view against Python's on K-5's population", 'transport',
+          limit_s=1800.0),
+    Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet', limit_s=1800.0),
+    Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
+          shards=2, limit_s=3600.0),
+    Suite('report-equivalence', 'cp3-k6', 'every report cell of the candidate equal to the release in Calc', 'sheet',
+          limit_s=900.0),
+    Suite('shown-verdict', 'cp3-k6', "the shown verdict and shortfall age from the engine's Short flag", 'sheet',
+          limit_s=900.0),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
 )

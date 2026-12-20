@@ -1,60 +1,418 @@
-"""End-state 7: B14 (0 formulas read ``Funding_Calc``, 0 hold ``#REF!``, the retired families counted by
-family), B15 (candidate equals release except where listed), the 2.6 census and the one-runner and containment
-rules (2.4). Each reads the candidate or its packager rules (K-6c), so none is candidate-free in K-6a.
+"""End-state 7 of design K-6: retired-sheet readers (B14), candidate equals release (B15), the report census (2.6), one runner and containment (2.4).
 
-Landed red by unit K-6a (design r3/design-k6.md): each test fails only because its part is not built
-(``engine_red``), counted as an expected failure; ``RED`` pins the count.
+``CandidateRulesTest`` needs no workbook beyond the tracked one: the Python sheet-name
+census against ``retired_sheet_readers.json``, the build's containment rule, the audit's
+refusal of engine parts in a tracked or release workbook, and the gate and re-point rules.
+``CandidateWorkbookTest`` reads the built candidate and the release example built with it;
+it fails, never skips, when they are missing.
 """
 
 from __future__ import annotations
 
+import json
+from hashlib import sha256
+from collections import Counter
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZIP_DEFLATED, ZipFile
 
-from engine_red import fails_only_as_not_built, not_built
+import candidate_layout
+import check_workbook_commit
+import engine_candidate
+import engine_candidate_workbook
+import ledger_fields
+import package_macro
+import report_census
+import vba_modules
+import workbook_budget
+from workbook_formulas import FormulaView, address_of, column_letter, references
 
-RED = 6
-
-
-class RetiredSheetReaders(unittest.TestCase):
-    """The end-state's tests, red until their parts are built."""
-
-    @unittest.expectedFailure
-    def test_red_until_no_funding_calc_reader(self) -> None:
-        """B14 Funding_Calc readers and #REF!."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_retired_families_ratchet(self) -> None:
-        """B14 family census."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_python_sheet_names(self) -> None:
-        """B14 Python sheet-name literals."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_candidate_equals_release(self) -> None:
-        """B15."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_re_pointed_readers(self) -> None:
-        """The 2.6 census."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_one_runner_and_containment(self) -> None:
-        """2.4 packager rules."""
-        not_built('candidate')
+ROOT = Path(__file__).resolve().parents[1]
+RATCHET = json.loads((Path(__file__).with_name('retired_sheet_readers.json')).read_text(encoding='utf-8'))
+SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(encoding='utf-8'))
+TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
+BUDGET = ROOT / 'tests' / 'workbook_budget.json'
+RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
+_SHEET_DATA = re.compile(rb'<sheetData[ >].*?</sheetData>|<sheetData/>', re.S)
+_PROTECTION = re.compile(rb'<sheetProtection[^>]*/>')
 
 
-class RedCount(unittest.TestCase):
-    """The red tests are counted and fail only as not built."""
+class CandidateRulesTest(unittest.TestCase):
+    """The rules that need no candidate."""
 
-    def test_red_tests_fail_only_as_not_built(self) -> None:
-        """Each of the 6 red tests is marked and fails only as not built."""
-        fails_only_as_not_built(self, RetiredSheetReaders, RED)
+    def test_historical_and_final_layout(self) -> None:
+        """Check the exact historical and final layout and the reviewed schema-2 columns."""
+        historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
+        self.assertEqual(report_census.LEDGERS, historical)
+        self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
+        rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
+        self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
+                         '280ca408218942dfcd919642d4f60f24e47b099938a3bc595d5a2df075254ffc')
+
+    def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
+        """Reject malformed input before writing the first candidate part."""
+        with FormulaView(TRACKED) as source:
+            for scopes in ((None, None), ('1', '1')):
+                with self.assertRaises(ValueError):
+                    engine_candidate.check_draft(source.sheetnames, list(zip(scopes, ('Example', 'example'))))
+            engine_candidate.check_draft(source.sheetnames, [('1', 'Example'), ('2', 'example')])
+            with self.assertRaises(ValueError):
+                engine_candidate.check_draft(source.sheetnames, [], ['rId1', 'rId1'])
+            for original, changed in [('Checks', 'CHECKS'), ('Checks', 'Inputs'), ('Checks', 'Funding_Detail'),
+                                      ('Appendix', 'Engine_State'), ('Appendix', 'Year_Policy')]:
+                with self.subTest(changed=changed), self.assertRaises(ValueError):
+                    engine_candidate.check_draft([changed if s == original else s for s in source.sheetnames], [])
+
+    def test_short_readers_and_dollar_amount(self) -> None:
+        """The flag drives verdict and first year. Keep the maximum gap denominated in dollars."""
+        with FormulaView(TRACKED) as source:
+            for cell, (before, after) in SHORT['metrics'].items():
+                self.assertEqual(source.cell('Planning Metrics', cell).formula, before)
+                formula = engine_candidate.short_reader('Planning Metrics', cell, before)
+                self.assertEqual(engine_candidate.gate(engine_candidate.repoint(formula, 'Planning Metrics')[0]), after)
+            with self.assertRaises(ValueError):
+                engine_candidate.short_reader('Planning Metrics', 'B25', 'MAX(A1:B5)')
+            with self.assertRaises(ValueError):
+                engine_candidate.short_reader('Summary', 'B2', SHORT['metrics']['B25'][0])
+
+    def test_first_short_year_uses_the_flag_row(self) -> None:
+        """Projection has an opening row. Funding Detail starts immediately with plan year one."""
+        with FormulaView(TRACKED) as source:
+            original = source.cell('Planning Metrics', 'B26').formula
+            revised = engine_candidate.short_reader('Planning Metrics', 'B26', original)
+        chosen = [area for area in references(revised, 'Planning Metrics') if area.size > 1]
+        self.assertEqual(len(chosen), 2)
+        calendar, short = chosen
+        grid = {('Projection', 2, 5): 2026}
+        for index in range(125):
+            grid['Projection', 2, 6 + index] = 2027 + index
+            grid['Funding_Detail', 1, 5 + index] = 2027 + index
+        for first in (0, 62, 124):
+            flags = [int(i == first) for i in range(125)]
+            offset = flags.index(1)
+            self.assertEqual(grid[calendar.sheet, calendar.min_col, calendar.min_row + offset], 2027 + first)
+            self.assertEqual((short.sheet, short.min_col, short.min_row), ('Funding_Detail', 13, 5))
+            self.assertEqual((calendar.sheet, calendar.min_row, calendar.max_row),
+                             (short.sheet, short.min_row, short.max_row))
+
+    def test_python_sheet_names_are_counted(self) -> None:
+        """B14: every Python literal naming a retired sheet, by file, equals the pinned census."""
+        self.assertEqual(report_census.python_sheet_literals(RETIRED_SHEETS), RATCHET['python'])
+
+    def test_every_family_has_an_owner(self) -> None:
+        """B14: each retired family names the unit that takes its readers to 0; Funding_Calc is K-6's, at 0."""
+        self.assertEqual({family: owner for family, (_, owner) in report_census.RETIRED.items()},
+                         {family: item['owner'] for family, item in RATCHET['formulas'].items()})
+        self.assertEqual(RATCHET['formulas']['Funding_Calc']['count'], 0)
+
+    def test_build_refuses_a_candidate_inside_the_repository(self) -> None:
+        """2.4: the candidate is built outside the repository or under the ignored scratch/ cache."""
+        result = subprocess.run(
+            ['bash', str(ROOT / 'tools' / 'build_model.sh'), '--engine-candidate',
+             str(ROOT / 'workbook' / 'build-template.xlsx'), str(ROOT / 'workbook' / 'engine-candidate.xlsm')],
+            capture_output=True, text=True, check=False, env={'PATH': '/usr/bin:/bin', 'PYTHON_BIN': sys.executable})
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('outside the repository or under scratch/', result.stderr)
+        self.assertFalse((ROOT / 'workbook' / 'engine-candidate.xlsm').exists())
+        ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/retirement-model.xlsm'],
+                                 cwd=ROOT, check=False)
+        self.assertEqual(ignored.returncode, 0)
+
+    def test_audit_refuses_a_candidate_inside_the_repository(self) -> None:
+        """2.4: the candidate audit refuses a path in the repository outside scratch/."""
+        self.assertEqual(check_workbook_commit.audit_engine_candidate(ROOT / 'workbook' / 'candidate.xlsm'), 1)
+
+    def test_tracked_workbook_has_no_engine_parts(self) -> None:
+        """2.4: the tracked release carries no engine sheet or module, and one that did is refused."""
+        self.assertEqual(check_workbook_commit.engine_parts(TRACKED), [])
+        check_workbook_commit.refuse_engine_parts(TRACKED)
+        with TemporaryDirectory() as directory:
+            mutant = Path(directory) / 'mutant.xlsm'
+            with ZipFile(TRACKED) as source, ZipFile(mutant, 'w', ZIP_DEFLATED) as output:
+                for info in source.infolist():
+                    data = source.read(info.filename)
+                    if info.filename == 'xl/workbook.xml':
+                        data = data.replace(b'name="Checks"', b'name="Engine_State"', 1)
+                    output.writestr(info, data)
+            with self.assertRaisesRegex(ValueError, 'Engine_State'):
+                check_workbook_commit.refuse_engine_parts(mutant)
+
+    def test_packager_takes_only_a_calculation_workbook(self) -> None:
+        """One runner: the candidate packager refuses an .xlsm source and an existing destination."""
+        with self.assertRaises(ValueError):
+            package_macro.package_engine_candidate(TRACKED, Path('out.xlsm'))
+        with self.assertRaises(FileExistsError):
+            package_macro.package_engine_candidate(Path('in.xlsx'), TRACKED)
+
+    def test_release_is_not_an_engine_candidate(self) -> None:
+        """One runner: the release (old runner, no Engine_State) fails the candidate's project check."""
+        with self.assertRaisesRegex(ValueError, 'Engine_State'):
+            package_macro.verify_engine_candidate(TRACKED)
+
+    def test_gate_and_repoint(self) -> None:
+        """2.6: the gate is the identity under current; the shape cells read the stored copies."""
+        self.assertEqual(engine_candidate.gate('A1+1'), 'IF(Engine_BaseStatus="current",A1+1,"")')
+        self.assertEqual(engine_candidate.gate('A1', chart=True), 'IF(Engine_BaseStatus="current",A1,NA())')
+        self.assertEqual(engine_candidate.gate('A1', zero=True), 'IF(Engine_BaseStatus="current",A1,0)')
+        text, replaced = engine_candidate.repoint('IF(Inputs!$B$70=0,"x",Inputs!$B$8+Inputs!B8+Inputs!$B$53)',
+                                                  'Planning Metrics')
+        self.assertEqual(text, 'IF(Engine_YearCount=0,"x",Engine_FirstAge+Engine_FirstAge+Engine_LastAge)')
+        self.assertEqual(replaced, ['Inputs!$B$70', 'Inputs!$B$8', 'Inputs!$B$8', 'Inputs!$B$53'])
+        self.assertEqual(engine_candidate.repoint('Inputs!$B$71', 'Summary'), ('Inputs!$B$71', []))
+        self.assertEqual(engine_candidate.runs(['B5', 'B6', 'B7', 'B9', 'C5']), 'B5:B7 B9 C5')
+
+
+class CandidateWorkbookTest(unittest.TestCase):
+    """B14, B15 and the 2.6 census on the built candidate. A missing candidate fails these tests."""
+
+    candidate: FormulaView
+    release: FormulaView
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Open the candidate and the release example built with it."""
+        path = engine_candidate_workbook.candidate()
+        release = path.with_name('release-example.xlsx')
+        if not release.is_file():
+            raise engine_candidate_workbook.CandidateMissing(f'No release example beside {path}.')
+        cls.candidate, cls.release = FormulaView(path), FormulaView(release)
+        cls.census = report_census.census(cls.release)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Close both workbooks."""
+        cls.candidate.close()
+        cls.release.close()
+
+    def test_flag_dependents(self) -> None:
+        """Pin every downstream report address, including indirect year and age lookups."""
+        for address, (before, after) in SHORT['metrics'].items():
+            self.assertEqual(self.release.cell('Planning Metrics', address).formula, before)
+            self.assertEqual(self.candidate.cell('Planning Metrics', address).formula, after)
+        reports = report_census.REPORT_SHEETS + report_census.INPUT_SHEETS
+        for view in (self.release, self.candidate):
+            inputs = {}
+            direct: Counter[tuple[str, str, str, int, int]] = Counter()
+            for sheet in reports:
+                for address, cell in view.sheet(sheet).items():
+                    if cell.formula:
+                        areas = references(cell.formula, sheet, view)
+                        inputs[sheet, address] = [x for x in areas if x.sheet in reports]
+                        for area in areas:
+                            if area.sheet.casefold() != 'projection' or area.min_col != area.max_col:
+                                continue
+                            if area.min_col in (26, 70):
+                                direct[sheet, address, column_letter(area.min_col), area.min_row, area.max_row] += 1
+            # These are the two remaining single-column dollar readers. Catch
+            # a new verdict reader even if it avoids the pinned metrics entirely.
+            dollars = Counter({('Planning Metrics', 'B27', 'BR', 5, 130): 1,
+                               ('Income_Targeting', 'B28', 'Z', 5, 130): 1})
+            amount = candidate_layout.column_range('projection.essential_funding_shortfall')
+            target = f'IF($B$6=0,"",IF(OR($F$5="OK",$F$5="Legacy budget"),INDEX({amount},MAX(1,$B$6)),""))'
+            if view is self.release:
+                dollars['Planning Metrics', 'B25', 'BR', 5, 130] = 1
+                dollars['Planning Metrics', 'B26', 'BR', 5, 130] = 2
+            else:
+                target = f'IF(Engine_BaseStatus="current",{target},"")'
+            self.assertEqual(view.cell('Income_Targeting', 'B28').formula, target)
+            self.assertEqual(direct, dollars)
+            targets = {('Planning Metrics', 'B25'), ('Planning Metrics', 'B26')}
+            while True:
+                more = {k for k, areas in inputs.items() if k not in targets and
+                        any((x.sheet, a) in targets for x in areas for a in x.cells())}
+                if not more:
+                    break
+                targets.update(more)
+            self.assertEqual(Counter(s for s, a in targets), SHORT['counts'])
+            keys = sorted(f'{s}!{a}' for s, a in targets)
+            self.assertEqual(sha256('\n'.join(keys).encode()).hexdigest(), SHORT['digest'])
+
+    def test_seven_blank_output_ranges(self) -> None:
+        """Check real worksheet targets, locked cells, widths and headers with independent range endpoints."""
+        from xml.etree import ElementTree
+        ends = dict(Projection='CH', Cash_Flow='AW', Healthcare='AF', Roth_Access='AP',
+                    Checks='M', Year_Policy='EO', Funding_Detail='AU')
+        self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
+                         {'Engine_Out_' + s for s in ends})
+        with ZipFile(self.candidate.path) as archive:
+            for sheet, last in ends.items():
+                target = self.candidate.names['Engine_Out_' + sheet].replace("'", '')
+                self.assertEqual(target, f'{sheet}!$A$5:${last}$130')
+                root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
+                self.assertIn(root.find('{*}sheetProtection').get('sheet'), ('1', 'true'), sheet)
+                if sheet in ('Funding_Detail', 'Year_Policy'):
+                    widths = root.findall('{*}cols/{*}col')
+                    captions = [f.header for f in ledger_fields.load() if f.sheet == sheet]
+                    self.assertEqual(len(widths), len(captions))
+                    for index, (column, caption) in enumerate(zip(widths, captions, strict=True), 1):
+                        self.assertEqual((int(column.get('min')), int(column.get('max'))), (index, index))
+                        self.assertEqual(float(column.get('width')), min(48, max(16, len(caption) + 2)))
+                        self.assertIsNone(column.get('style'))
+                    self.assertFalse(any(c.get('s') for c in root.iter('{*}c')))
+                for field in ledger_fields.load():
+                    if field.sheet != sheet:
+                        continue
+                    self.assertEqual(self.candidate.cell(sheet, field.column + '4').value, field.header)
+                    for row in range(5, 131):
+                        cell = self.candidate.cell(sheet, field.column + str(row))
+                        self.assertIsNone(cell.formula)
+                        self.assertIn(cell.value, (None, ''))
+
+    def test_stale_ledger_protection(self) -> None:
+        """The raw ledger range must turn grey on invalid, absent and stale results, preserving review rows."""
+        from xml.etree import ElementTree
+        with ZipFile(self.candidate.path) as archive:
+            styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
+            for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
+                                    'Year_Policy', 'Funding_Detail'), ('CH', 'AW', 'AF', 'AP', 'M', 'EO', 'AU'),
+                                   strict=True):
+                root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
+                rules = [r for form in root.findall('{*}conditionalFormatting')
+                         if form.get('sqref') == f'A5:{last}130' for r in form.findall('{*}cfRule')
+                         if r.findtext('{*}formula') == 'AND(Engine_BaseStatus<>"current",Engine_BaseStatus<>"review")']
+                self.assertEqual(len(rules), 1, sheet)
+                cf, = rules
+                self.assertEqual((cf.get('priority'), cf.get('stopIfTrue')), ('1', '1'))
+                style = styles[int(cf.get('dxfId'))]
+                self.assertEqual(style.find('{*}font/{*}color').get('rgb'), 'FF7F7F7F')
+                self.assertEqual(style.find('{*}fill/{*}patternFill/{*}bgColor').get('rgb'), 'FFEDEDED')
+                self.assertEqual(sum(c.formula == 'Engine_Banner' for c in self.candidate.sheet(sheet).values()), 1)
+
+    def test_retired_readers(self) -> None:
+        """B14: no formula reads Funding_Calc or holds #REF!; the other families equal the ratchet."""
+        found = report_census.census(self.candidate)
+        print('retired readers: ' + ', '.join(f'{family} {count}' for family, count in found.retired.items()))
+        self.assertEqual(found.retired, {family: item['count'] for family, item in RATCHET['formulas'].items()})
+        self.assertEqual(found.unresolved, ())
+        self.assertEqual(report_census.text_mentions(self.candidate, ['Funding_Calc']), [])
+        with ZipFile(self.candidate.path) as archive:
+            broken = [part for part in archive.namelist()
+                      if part.startswith('xl/') and part.endswith('.xml') and b'#REF!' in archive.read(part)]
+        self.assertEqual(broken, [])
+
+    def test_one_runner_and_the_calculate_button(self) -> None:
+        """2.4: the candidate carries the engine modules only, no market runner, and one Calculate button."""
+        package_macro.verify_engine_candidate(self.candidate.path)
+        self.assertEqual(check_workbook_commit.summary_actions(self.candidate.path),
+                         [check_workbook_commit.CALCULATE_ACTION])
+        self.assertEqual(check_workbook_commit.audit_engine_candidate(self.candidate.path), 0)
+        modules = [item for item in check_workbook_commit.engine_parts(self.candidate.path)
+                   if item.startswith('module ')]
+        self.assertEqual(sorted(modules), sorted(f'module {module.name}' for module in vba_modules.ENGINE))
+
+    def test_candidate_is_within_its_budget(self) -> None:
+        """The engine_candidate profile of the workbook budget holds the candidate's size and formulas."""
+        measured = workbook_budget.measure(self.candidate.path)
+        print('engine candidate: ' + json.dumps(measured.totals))
+        self.assertEqual(workbook_budget.findings(measured, workbook_budget.load_budget(BUDGET, 'engine_candidate'),
+                                                  exempt=('file_bytes',)), [])
+
+    def test_census_is_pinned(self) -> None:
+        """2.6: the withheld cells, names and chart sources are generated and equal the pinned counts."""
+        self.assertEqual({sheet: len(cells) for sheet, cells in self.census.cells.items()}, RATCHET['census'])
+        self.assertEqual(list(self.census.names), RATCHET['census_names'])
+        self.assertEqual({sheet: len(cells) for sheet, cells in self.census.chart_sources.items()},
+                         RATCHET['chart_sources'])
+        self.assertEqual(len(self.census.shape), RATCHET['shape'])
+        print(f'census: {self.census.size} cells, {len(self.census.names)} names, '
+              f'{sum(map(len, self.census.chart_sources.values()))} chart sources, {len(self.census.shape)} shape cells')
+
+    def test_census_cells_are_withheld_and_read_the_stored_shape(self) -> None:
+        """B16 by structure: every census cell is gated, and no withheld cell reads the live plan shape."""
+        for sheet, cells in self.census.cells.items():
+            for address in cells:
+                formula = self.candidate.cell(sheet, address).formula or ''
+                self.assertTrue(formula.startswith(f'IF({engine_candidate.GATE},'), f'{sheet}!{address}')
+                for live in report_census.SHAPE:
+                    self.assertIsNone(re.search(re.escape(live) + '(?![0-9])', formula), f'{sheet}!{address}')
+
+    def test_candidate_equals_release_except_where_listed(self) -> None:
+        """B15: every sheet, cell, name and protection equals the release but for the listed changes."""
+        self.assertEqual(self.candidate.sheetnames,
+                         [s for s in self.release.sheetnames if s not in engine_candidate.DROPPED]
+                         + ['Year_Policy', 'Funding_Detail', 'Engine_State'])
+        columns = engine_candidate.ledger_columns()
+        listed: dict[str, int] = {}
+        other: list[str] = []
+        with ZipFile(self.candidate.path) as cand, ZipFile(self.release.path) as rel:
+            for sheet in self.release.sheetnames:
+                if sheet in engine_candidate.DROPPED:
+                    continue
+                left = rel.read(self.release.parts[sheet])
+                right = cand.read(self.candidate.parts[sheet])
+                if _PROTECTION.findall(left) != _PROTECTION.findall(right):
+                    other.append(f'{sheet} protection')
+                if _SHEET_DATA.findall(left) == _SHEET_DATA.findall(right):
+                    continue
+                census = set(self.census.cells.get(sheet, ()))
+                reference = self.release.sheet(sheet)
+                changed = self.candidate.sheet(sheet)
+                for address in sorted(set(reference) | set(changed), key=lambda a: address_of(a)[::-1]):
+                    before, after = reference.get(address), changed.get(address)
+                    kind = _listed(sheet, address, before, after, columns, census,
+                                   {a for k, a in (key.split('!', 1) for key in self.census.shape) if k == sheet},
+                                   set(self.census.chart_sources.get(sheet, ())))
+                    if kind is None:
+                        other.append(f'{sheet}!{address}')
+                    elif kind:
+                        listed[kind] = listed.get(kind, 0) + 1
+        added = set(self.candidate.names) - set(self.release.names)
+        required = {'Engine_' + name for name in (
+            'Version', 'BaseStatus', 'Banner', 'InputsReady', 'ChunkCount', 'ReviewYear', 'ReviewRule', 'YearCount',
+            'FirstAge', 'LastAge', 'CapCheck', 'LiveContext', 'BaseContext', 'In_Plan', 'In_Law', 'In_Mix',
+            'In_OneOffs', 'In_Rules', 'Out_Projection', 'Out_Cash_Flow', 'Out_Healthcare', 'Out_Roth_Access',
+            'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail')}
+        self.assertEqual(added, required)
+        self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
+        self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')
+        self.assertEqual(self.release.names, {k: v for k, v in self.candidate.names.items() if k not in added})
+        self.assertEqual({k: v for k, v in self.release.local_names.items() if k[0] != 'Funding_Calc'},
+                         self.candidate.local_names)
+        print('listed differences: ' + ', '.join(f'{kind} {count}' for kind, count in sorted(listed.items())))
+        self.assertEqual(other, [], f'{len(other)} unlisted differences')
+
+
+def _listed(sheet: str, address: str, before: object, after: object, columns: dict[str, list[str]],
+            census: set[str], shape: set[str], charts: set[str]) -> str | None:
+    """The listed kind of one changed cell, ``''`` for no change, or ``None`` for an unlisted change."""
+    from workbook_formulas import Cell
+
+    empty = Cell(None, None, '')
+    left = before if isinstance(before, Cell) else empty
+    right = after if isinstance(after, Cell) else empty
+    same = left.formula == right.formula and (left.formula is not None or left.value == right.value)
+    column, row = address_of(address)
+    if sheet in ledger_fields.SHEETS and column_letter(column) in columns.get(sheet, ()) \
+            and ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW:
+        return 'ledger cell cleared' if right.formula is None and right.value in (None, '') else None
+    if same:
+        return ''
+    if right.formula == 'Engine_Banner' and left.formula is None and left.value in (None, ''):
+        return 'banner'
+    if (sheet, address) == engine_candidate.NOTE_CELL and right.value == engine_candidate.CALCULATE_NOTE:
+        return 'Calculate note'
+    if sheet == 'Appendix' and address in ('B24', 'E24') and right.formula is None and right.value in (None, ''):
+        return 'guide entry of a dropped sheet'
+    if left.formula is not None and right.formula is not None:
+        if sheet == 'Planning Metrics' and address in SHORT['metrics']:
+            return 'base verdict and gap' if [left.formula, right.formula] == SHORT['metrics'][address] else None
+        moved = left.formula
+        if address in shape:
+            if (sheet, address) == ('Inputs', 'A3'):
+                moved = moved.replace('IF(B70=0,', 'IF(Engine_YearCount=0,')
+            for row, name in ((70, 'YearCount'), (8, 'FirstAge'), (53, 'LastAge')):
+                moved = re.sub(rf"(?<![A-Za-z_])'?Inputs'?!\$?B\$?{row}(?![0-9])", 'Engine_' + name, moved)
+        if address in census:
+            otherwise = '0' if (sheet, address) == ('Report_Data', 'Q2') else 'NA()' if address in charts else '""'
+            gated = f'IF(Engine_BaseStatus="current",{moved},{otherwise})'
+            return 'withheld' if right.formula == gated else None
+        if address in shape:
+            return 're-pointed' if right.formula == moved else None
+    return None
 
 
 if __name__ == '__main__':

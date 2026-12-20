@@ -1,60 +1,254 @@
-"""End-state 5: B4 (closure census), B5 (segment formulas), chunks, the generated order, the 15-digit entry count,
-the B7b census on the candidate and the block sources. Every part reads the built candidate or K-6c's generator, so
-none is candidate-free in K-6a; the reader refusal census's Python side is ``test_reader_refusal_parity``.
+"""End-state 5 of design K-6: the base context on the engine candidate.
 
-Landed red by unit K-6a (design r3/design-k6.md): each test fails only because its part is not built
-(``engine_red``), counted as an expected failure; ``RED`` pins the count.
+Two classes. ``ContextGeneratorTest`` needs no workbook: the segment branches and their
+Python copy, the chunks, the status precedence, the banner, the cap rows and the block
+sources. ``CandidateContextTest`` reads the built candidate (``engine_candidate_workbook``):
+the closure census (B4) and its mutant, the chunk count and the longest chunk at build
+values, the generated order, the 15-digit entry count and the ``Rules`` pin. It fails, never
+skips, when no candidate is built.
+
+Not built here, each named: the reader refusal census of B7b (K-6a builds its Python side,
+K-6d maps it to the reader); the 15-digit entry count on every end-state 1 plan (K-6d writes
+those plans); the reader's own load order (K-6d's ``EngineSheetRead``; here the generated
+order is pinned to the registry's block order, which the reader follows).
 """
 
 from __future__ import annotations
 
+import re
 import unittest
 
-from engine_red import fails_only_as_not_built, not_built
+import engine_candidate_workbook
+import engine_context as ec
+from engine_context import (
+    BANNERS, CAP_OK, MAX_CHUNK_TEXT, MAX_FORMULA, RULES, STATES, ClosureError, block_areas, cap_cells,
+    chunk_formulas, closure, mix_cells, plan_rows, segment, segment_formula, status_formula,
+)
+from filing_profile import PROFILE_ROW
+from irmaa_history import HISTORY
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.plan_inputs import load_plan_inputs
+from risk_engine.scenario import SCENARIO_INPUT_ROWS
+from vba_modules import ENGINE
+from workbook_formulas import Cell, FormulaView, column_letter
 
-RED = 6
-
-
-class EngineContext(unittest.TestCase):
-    """The end-state's tests, red until their parts are built."""
-
-    @unittest.expectedFailure
-    def test_red_until_closure_census(self) -> None:
-        """B4 with the Mix and Rules ranges allowed."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_segment_formulas(self) -> None:
-        """B5."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_chunks(self) -> None:
-        """Chunk count, longest chunk and longest formula."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_generated_order(self) -> None:
-        """The generated order equals the reader's."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_fifteen_digit_entries(self) -> None:
-        """Closure entry cells not exact at 15 digits, expected 0."""
-        not_built('candidate')
-
-    @unittest.expectedFailure
-    def test_red_until_block_sources(self) -> None:
-        """The Plan row mask, Mix references, Rules cells and the cap rows."""
-        not_built('candidate')
+# The K-1 value set (``engine_fixture_workbook``): values that read the same in some way.
+K1_VALUES: tuple[tuple[object, bool], ...] = (
+    (None, False), ('', False), (True, False), ('TRUE', False), (1, False), (0, False), (False, False),
+    ('1', False), ('0', False), (1, True), (0, True), ('', True), (True, True), (1e-300, False),
+    (-0.0, False), (123456789012345.0, False), (0.1, False), ('a|b', False), ('n1', False),
+)
+PLAIN = re.compile(r"(?:'[^']+'|[A-Za-z_]+)!\$[A-Z]+\$[0-9]+")
+CHOICE = re.compile(rf"CHOOSE\(Inputs!\$B\$[0-9]+,{PLAIN.pattern}(?:,{PLAIN.pattern})*\)")
 
 
-class RedCount(unittest.TestCase):
-    """The red tests are counted and fail only as not built."""
+class ContextGeneratorTest(unittest.TestCase):
+    """The generator's own rules, with no workbook."""
 
-    def test_red_tests_fail_only_as_not_built(self) -> None:
-        """Each of the 6 red tests is marked and fails only as not built."""
-        fails_only_as_not_built(self, EngineContext, RED)
+    def test_segments_tell_apart_every_k1_value(self) -> None:
+        """B5: distinct values, and a literal and a formula of equal value, never share a segment."""
+        shown = [segment(value, formula=formula) for value, formula in K1_VALUES]
+        self.assertNotIn(None, shown[:-1])
+        self.assertEqual(len(set(shown)), len(shown), shown)
+        self.assertEqual(segment(None), 'vb|')
+        self.assertEqual(segment(True, formula=True), 'fl1|')
+        self.assertEqual(segment('ab'), 'vt2:ab|')
+        self.assertEqual(segment(100000.0), 'vn1.00000000000000E+05|')
+
+    def test_a_number_past_fifteen_digits_is_an_error(self) -> None:
+        """2.3: an entry its 15-digit text does not give back makes the segment, so the context, an error."""
+        self.assertIsNone(segment(0.1 + 0.2))
+        self.assertIsNone(segment(2910.962001853568))
+        self.assertTrue(ec.exact_at_fifteen_digits(2910.96200185357))
+        self.assertTrue(ec.exact_at_fifteen_digits('2910.962001853568'))
+
+    def test_segment_formula_has_every_branch_and_the_guard(self) -> None:
+        """B5: the formula marker, each kind branch in order, the 15-digit guard and the end mark."""
+        formula = segment_formula("'Plan Inputs'!$C$9")
+        self.assertTrue(formula.startswith("IF(_xlfn.ISFORMULA('Plan Inputs'!$C$9),\"f\",\"v\")&"))
+        positions = [formula.index(f'{test}(') for test, *_ in ec.SEGMENT_BRANCHES]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('IF(VALUE(TEXT(\'Plan Inputs\'!$C$9,"0.00000000000000E+00"))=\'Plan Inputs\'!$C$9', formula)
+        self.assertTrue(formula.endswith('&"|"'))
+        self.assertLess(len(formula), MAX_FORMULA)
+
+    def test_chunks_keep_order_and_length(self) -> None:
+        """Chunks hold every segment once, in order, each formula at most ``MAX_FORMULA`` characters."""
+        references = [f'E{row}' for row in range(2, 1502)]
+        chunks = chunk_formulas(references)
+        self.assertTrue(chunks[0].startswith(f'"{ec.CONTEXT_PREFIX}"&'))
+        self.assertTrue(all(len(chunk) <= MAX_FORMULA for chunk in chunks))
+        joined = '&'.join(chunks).split('&')[1:]
+        self.assertEqual(joined, references)
+
+    def test_status_precedence(self) -> None:
+        """invalid > none > stale > review > current; an error anywhere lands in invalid."""
+        self.assertEqual(STATES, ('invalid', 'none', 'stale', 'review', 'current'))
+        formula = status_formula(6)
+        positions = [formula.index(f'"{state}"') for state in STATES]
+        self.assertEqual(positions, sorted(positions))
+        self.assertTrue(formula.startswith('IFERROR(') and formula.endswith(',"invalid")'))
+        self.assertIn('SUMPRODUCT(--EXACT(Engine_LiveContext,Engine_BaseContext))<>6', formula)
+
+    def test_banner_for_each_state(self) -> None:
+        """Each state but current has its banner text; current shows none."""
+        formula = ec.banner_formula()
+        for state in ('invalid', 'none', 'stale'):
+            self.assertIn(BANNERS[state], formula)
+        self.assertIn('Later years are not shown.', formula)
+        self.assertTrue(formula.endswith(',""))))'))
+
+    def test_cap_rows_equal_money_cap(self) -> None:
+        """B17: the cap cells cover the money rows, the survivor amount and the expense cells, and VBA's rows agree."""
+        formulas = '\n'.join(formula for _, formula in cap_cells())
+        for row in (*MONEY_ROWS, SURVIVOR_BENEFIT_ROW):
+            self.assertIn(f'Inputs!$B${row}', formulas)
+        for row in EXPENSE_ROWS:
+            self.assertIn(f'Inputs!$C${row}', formulas)
+        self.assertIn(CAP_OK, ec.cap_check_formula())
+        plan = next(module for module in ENGINE if module.name == 'EnginePlan').path.read_text(encoding='ascii')
+        body = plan.split('Function IsMoneyRow', 1)[1].split('IsMoneyRow = True', 1)[0]
+        rows: set[int] = set()
+        for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
+            rows.update(range(int(first), int(last or first) + 1))
+        self.assertEqual(rows, set(MONEY_ROWS) | {SURVIVOR_BENEFIT_ROW})
+
+    def test_plan_mask_is_what_the_python_reader_reads(self) -> None:
+        """Scope item 6: the Plan row mask is generated from what ``_entered`` reads, not typed."""
+        history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
+        expected = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+        self.assertEqual(set(plan_rows()), expected)
+        self.assertEqual(list(plan_rows()), sorted(expected))
+
+    def test_mix_cells_are_plain_references(self) -> None:
+        """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
+        cells = mix_cells()
+        self.assertEqual(len(cells), 5 * (1 + 4 + 5 + 8))
+        for address, formula in cells.items():
+            self.assertTrue(PLAIN.fullmatch(formula) or CHOICE.fullmatch(formula), f'{address}: {formula}')
+        mutant = {**cells, 'B24': "'Asset_Allocation'!$B$6*1"}
+        self.assertFalse(all(PLAIN.fullmatch(f) or CHOICE.fullmatch(f) for f in mutant.values()))
+
+    def test_blocks_follow_the_registry(self) -> None:
+        """The blocks are read in the registry's order, and Rules are the four build constants."""
+        self.assertEqual(tuple(block_areas()), ec.BASE_BLOCKS)
+        self.assertEqual(ec.registry_blocks()[:len(ec.BASE_BLOCKS)], ec.BASE_BLOCKS)
+        self.assertEqual(RULES, (('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True),
+                                 ('dated_history', True)))
+
+    def test_fixture_shares_the_branches(self) -> None:
+        """K-1's fixture and the candidate use one set of kind markers."""
+        import engine_fixture_workbook
+
+        self.assertIs(engine_fixture_workbook.SEGMENT_BRANCHES, ec.SEGMENT_BRANCHES)
+
+
+class CandidateContextTest(unittest.TestCase):
+    """The context on the built candidate. A missing candidate fails these tests."""
+
+    view: FormulaView
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Open the candidate for this tree."""
+        cls.view = FormulaView(engine_candidate_workbook.candidate())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        """Close the candidate."""
+        cls.view.close()
+
+    def test_closure_census(self) -> None:
+        """B4: the closure reaches entry cells only through allowed cells; locked literals are named."""
+        found = closure(self.view)
+        print(f'closure: {len(found.entries)} entry cells, {len(found.derived)} derived cells, '
+              f'{len(found.locked)} locked literals: {", ".join(f"{s}!{a}" for s, a, _ in found.locked)}')
+        self.assertEqual({sheet for sheet, _ in found.entries}, {'Plan Inputs', 'Tax_Tables', 'Asset_Allocation'})
+        self.assertEqual([f'{sheet}!{address}' for sheet, address, _ in found.locked],
+                         ['Asset_Allocation!A10', 'Asset_Allocation!A6', 'Asset_Allocation!A7', 'Asset_Allocation!A8',
+                          'Asset_Allocation!A9', 'Inputs!B83', 'Inputs!C83'])
+        self.assertEqual(found.by_block['Rules'], ())
+
+    def test_closure_refuses_a_state_cell_outside_the_blocks(self) -> None:
+        """B4 mutant: a Mix cell that reads a stored chunk is refused."""
+        view = FormulaView(self.view.path)
+        try:
+            state = dict(view.sheet(ec.STATE_SHEET))
+            state['B24'] = Cell(f'$B${ec.STORED_ROW}', None, 'f')
+            view._sheets[ec.STATE_SHEET] = state
+            with self.assertRaises(ClosureError):
+                closure(view)
+        finally:
+            view.close()
+
+    def test_state_sheet_matches_the_generator(self) -> None:
+        """The candidate's Engine_State holds what the generator lays out for its own release."""
+        layout = ec.state_layout(self.view)
+        state = self.view.sheet(ec.STATE_SHEET)
+        for address, expected in layout.cells.items():
+            cell = state.get(address)
+            self.assertIsNotNone(cell, address)
+            assert cell is not None
+            shown = f'={cell.formula}' if cell.formula is not None else cell.value
+            self.assertEqual(shown, expected, address)
+        for name, text in layout.names.items():
+            self.assertEqual(self.view.names.get(name), text, name)
+
+    def test_chunks_at_build_values(self) -> None:
+        """The chunk count, the longest chunk formula and the longest chunk text at build values."""
+        layout = ec.state_layout(self.view)
+        state = self.view.sheet(ec.STATE_SHEET)
+        shown: dict[str, str] = {}
+        for row in range(ec.SEGMENT_FIRST_ROW, ec.SEGMENT_FIRST_ROW + layout.segments):
+            source = state[f'{ec.SEGMENT_SOURCE_COLUMN}{row}'].value
+            assert isinstance(source, str)
+            sheet, address = source.rsplit('!', 1)
+            if source == f'{ec.STATE_SHEET}!{ec.CELLS["Engine_Version"]}':
+                text = segment(ec.engine_version())
+            elif source == f'{ec.STATE_SHEET}!{ec.CELLS["Engine_CapCheck"]}':
+                text = segment(CAP_OK, formula=True)
+            else:
+                cell = self.view.cell(sheet, address)
+                value = None if cell.kind == '' and cell.value in (None, '') else cell.value
+                text = segment(value, formula=cell.formula is not None)
+            self.assertIsNotNone(text, source)
+            shown[f'{ec.SEGMENT_COLUMN}{row}'] = text or ''
+        formulas = [str(layout.cells[f'{column_letter(2 + index)}{ec.LIVE_ROW}'])[1:] for index in range(layout.chunks)]
+        self.assertEqual(len(formulas), layout.chunks)
+        texts = []
+        for formula in formulas:
+            parts = formula.split('&')
+            prefix = parts[0].strip('"') if parts[0].startswith('"') else ''
+            texts.append(prefix + ''.join(shown[part] for part in parts if not part.startswith('"')))
+        print(f'context: {layout.segments} segments, {layout.chunks} chunks, longest chunk formula '
+              f'{max(map(len, formulas))} characters, longest chunk text {max(map(len, texts))} characters')
+        self.assertLessEqual(max(map(len, formulas)), MAX_FORMULA)
+        self.assertLessEqual(max(map(len, texts)), MAX_CHUNK_TEXT)
+
+    def test_generated_order_follows_the_blocks(self) -> None:
+        """Entry cells are ordered by block (the registry's order), then the order the closure reaches them."""
+        found = closure(self.view)
+        expected: list[tuple[str, str]] = []
+        for block in ec.BASE_BLOCKS:
+            expected.extend(cell for cell in found.by_block[block] if cell not in expected)
+        self.assertEqual(list(found.entries), expected)
+
+    def test_entry_cells_start_exact(self) -> None:
+        """2.3: no closure entry cell needs more than 15 digits on the candidate (the build would be invalid)."""
+        found = closure(self.view)
+        inexact = ec.inexact_entries(self.view, found.entries)
+        print(f'entry cells not exact at 15 digits: {len(inexact)}')
+        self.assertEqual(inexact, [])
+        outside = [('Tax_Tables', address) for address in ('F310', 'F311', 'F317', 'F360', 'F380')]
+        self.assertFalse(set(outside) & set(found.entries))
+
+    def test_rules_equal_the_python_reader(self) -> None:
+        """Scope item 6: the Rules constants equal what Python's reader gives on the candidate."""
+        conventions = load_plan_inputs(self.view.path).conventions
+        values = dict(RULES)
+        self.assertEqual(values['real_wage_growth'], conventions.real_wage_growth)
+        self.assertEqual(values['benefit_floor'], conventions.benefit_floor)
+        self.assertEqual(values['retained_basis'], conventions.retained_basis)
 
 
 if __name__ == '__main__':
