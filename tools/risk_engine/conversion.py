@@ -172,8 +172,9 @@ def largest_shown(bound: float, display_limit: float = DISPLAY_LIMIT) -> float:
     """Return ``Income_Targeting!B35``, the largest request shown: L = ROUNDDOWN(MIN(bound, limit), 2).
 
     The display limit (B36) is refused first if it is not a nonnegative finite amount, then if it
-    is above the money cap. ``min`` keeps Python's tie rule, so a limit of -0.0 (the transport
-    keeps -0) gives L = -0.0.
+    is above the money cap. ``min(bound, limit)`` keeps Python's tie rule, the first argument on a
+    tie, and the transport keeps -0: a limit of -0.0 gives L = -0.0 when the bound is above 0 or is
+    -0.0, and L = +0.0 when the bound is +0.0 (a SEPP year, or ``upper_bound``'s ``max(0.0, ...)``).
     """
     return excel_round(min(bound, _amount(display_limit, 'display limit', 'B36')), down=True)
 
@@ -187,7 +188,8 @@ def grid_requests(bound: float, *, display_limit: float = DISPLAY_LIMIT) -> tupl
     """Return the v1.7 grid: 0, then ``ROUND(k * L / 50, 2)`` for k = 1..50, L from ``largest_shown``.
 
     ``L = 0`` gives the $0 row alone and ``L < 0.50`` gives 0 and ``L``. Each step is ``k * L / 50``,
-    a multiply then a divide, not ``k * spacing(L)``.
+    a multiply then a divide as v1.7 writes it, not ``k * (L / 50)`` or ``k * spacing(L)``: at
+    L = 883,029,411,562.02 one of the 50 rows differs.
     """
     largest = largest_shown(bound, display_limit)
     if largest == 0:
