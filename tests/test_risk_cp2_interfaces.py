@@ -139,7 +139,9 @@ class InterfaceTests(TestCase):
         self.assertEqual(quote_local.MEASURES[-1], 'retained_share')
         self.assertEqual((schedule.BIG, schedule.T0, schedule.JUMP), (2.0 ** 900, 1e-6, 1e-6))
         self.assertEqual(allocation.EXHAUSTION_KINDS, ('brokerage', 'traditional', 'roth', 'roth_layer', 'capacity'))
-        self.assertEqual(ledger_fields.SHEETS, ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks'))
+        self.assertEqual(ledger_fields.RELEASE_SHEETS, ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks'))
+        # Schema 2 (unit K-6a) adds the two sheets only the engine writes.
+        self.assertEqual(ledger_fields.SHEETS, ledger_fields.RELEASE_SHEETS + ('Year_Policy', 'Funding_Detail'))
         self.assertEqual(schedule_rules.RULES, schedule_rules.FEDERAL_RULES + state_schedules.STATE_RULES)
         self.assertTrue(issubclass(schedule.NeedsReview, ValueError))
         self.assertIsInstance(ledger.BY_NAME, dict)

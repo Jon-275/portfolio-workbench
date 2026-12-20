@@ -400,6 +400,19 @@ class YearTax:
         )
 
 
+# The indexed amounts whose source year ``TaxTables.base_year`` names (design K-6, B10).
+FEDERAL_BASE_YEAR_FIELDS = ('federal_deduction', 'amt_exemption', 'amt_phaseout', 'amt_threshold', 'payroll_wage_cap',
+                            'ordinary_floors', 'gains_floors')
+CALIFORNIA_BASE_YEAR_FIELDS = ('ca_deduction', 'ca_floors', 'ca_credit', 'ca_credit_threshold')
+BASE_YEAR_FIELDS = FEDERAL_BASE_YEAR_FIELDS + CALIFORNIA_BASE_YEAR_FIELDS
+# Each source year and the Tax_Tables rows whose labels name it: the tables' section titles and column headers.
+BASE_YEAR_LABELS: dict[int, tuple[str, ...]] = {
+    2025: ('A28', 'A158', 'D178', 'D179', 'A192', 'A193'),
+    2026: ('A4', 'A15', 'A22', 'A142', 'A152', 'E29', 'E159', 'A241', 'A242', 'A243', 'A244'),
+    2027: ('E5', 'E16', 'E143', 'E153', 'A231', 'A232', 'A233', 'A234', 'A235', 'A236', 'A237', 'A238', 'A239', 'A240'),
+}
+
+
 @dataclass(frozen=True, slots=True)
 class TaxTables:
     """Read the same assumptions used by the saved Tax_Tables sheet."""
@@ -425,6 +438,28 @@ class TaxTables:
     ) -> "TaxTables":
         """Copy the worksheet values and associate the validated state policy."""
         return cls(dict(cells), state_policy)
+
+    def base_year(self, field: str, year: int) -> int | None:
+        """Return the ``Tax_Tables`` year an indexed amount of ``year`` is dated from, as ``for_year`` reads it.
+
+        ``field`` is one of ``BASE_YEAR_FIELDS``: the federal amounts ``for_year`` indexes with
+        ``fed`` and its bracket floors, and the California amounts it indexes with ``ca``. A
+        federal amount of a year from 2027 with the published tables (``Tax_Tables!B219`` = 1)
+        is read from the published 2027 rows; otherwise from the 2026 tables. A California
+        amount is read from the published 2026 rows from the policy's first published year,
+        otherwise from the 2025 tables; ``None`` when the plan's state is not California. The
+        years are the ones the rows' own labels name (``BASE_YEAR_LABELS``, pinned by test).
+        Read-only: the year's quote does not use it (unit K-6a, the ``Year_Policy`` sheet).
+        """
+        if field not in BASE_YEAR_FIELDS:
+            raise ValueError(f'{field!r} has no base year.')
+        published = self._cells.get('B219') == 1
+        if field in FEDERAL_BASE_YEAR_FIELDS:
+            return 2027 if published and year >= 2027 else 2026
+        if self.state_policy not in CALIFORNIA_POLICIES.values():
+            return None
+        first = self.state_policy.published_income_year
+        return 2026 if published and first is not None and year >= first else 2025
 
     def for_year(
         self, year: int, inflation: float, tax_index: float, filing_status: object, primary_age: int, spouse_age: int,

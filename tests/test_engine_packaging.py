@@ -264,7 +264,7 @@ class ModuleListTests(unittest.TestCase):
             ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'),
             ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
             ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'), ('EngineFunding', 'kernel'),
-            ('EngineRandom', 'kernel'), ('EnginePaths', 'kernel'), ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'),
+            ('EngineYear', 'kernel'), ('EngineRandom', 'kernel'), ('EnginePaths', 'kernel'), ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'),
             ('EngineWriter', 'excel'),
         ])
         self.assertEqual([(module.name, module.kind) for module in vba_modules.HARNESS],

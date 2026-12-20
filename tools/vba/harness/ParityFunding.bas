@@ -41,6 +41,20 @@ Option Explicit
 '           funded, unfunded, review, refused, fault, second_passes, allowance, not_ported, signed_zero, cent_limit.
 '           Python: tests/engine_funding_years.py writes the years and the answers Python's solve_funding gave.
 '           A funding manifest that counts neither its walks nor its years is refused.
+'   opening   (built, unit K-5e) the manifest names the mode opening, carries the digest of the opening field list,
+'           which this module holds, and counts its households and years. state_law.txt holds the state law;
+'           constants.txt a "constants" line: the Roth layers' closeness (EngineLegal_SetConstants), then the facts
+'           vector's seven transport constants (EngineYear_SetConstants). For each household folder of households.txt,
+'           inputs.txt and state.txt are loaded as the chained quote leg loads them, the facts and both policies are
+'           built on the entered rate (path 0) and the run starts (EngineYear_Start); years.txt holds "count m", then
+'           per plan year a "year" line (its calendar year, its number in the run, its plan year) and a "state" line
+'           (the state at the top of the year, EngineYear_SetState). Each year is opened (EngineYear_Open) and its
+'           request selected (EngineYear_Select). actual.txt gets ledger lines "pass item year field value" of the
+'           opening field list: the constants and each household's opening state (item h) under year 0; under the
+'           year's number its SEPP balance, surcharge, seasoned conversions, layers, access layers (item k), every place
+'           of its facts vector (item = place), its last pass's walk under that pass's number and its own answer under
+'           pass 0 as mode funding writes them. receipt.txt: households, the year receipt's twelve counts,
+'           payroll_years and places. Python: tests/engine_year_opening.py.
 '   base, audit, paths   built by unit K-5f. Each ends the run as failed with "Parity mode <name> is not built yet".
 
 Private Const PARITY_FUNDING_REFUSED As Long = 20707
@@ -51,6 +65,17 @@ Private Const PROBE_FIELDS_DIGEST As String = "f4cb3ea9df19e58a68d1f469106c269d6
 Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc7482849e66cea934d2dc45dbe64df9dc6"
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
+' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
+Private Const OPENING_FIELDS_DIGEST As String = "7c0a2c85294b51e1b93cc62caa8231317d2956b2dd2faaf8fea57a80d93173f1"
+' The places of the opening field list after the year field list's 77: the opening state (30 places), then the SEPP
+' balance, the surcharge, the seasoned conversions, the layer count, each access layer and each vector place.
+Private Const OF_START As Long = 78
+Private Const OF_SEPP_BALANCE As Long = 108
+Private Const OF_SURCHARGE As Long = 109
+Private Const OF_SEASONED_1 As Long = 110
+Private Const OF_LAYERS As Long = 112
+Private Const OF_ACCESS As Long = 113
+Private Const OF_VECTOR As Long = 114
 ' The places of the year's own answer in the year field list, after the walk field list's 30: how it ended, its code,
 ' the passes, the status, request, lower request and convert flag, then the posted quote's 40 fields from YF_QUOTE.
 Private Const YF_END As Long = 31
@@ -159,12 +184,13 @@ End Sub
 
 ' The mode the manifest names. Mode legal must carry the probe list's digest and count its probes (count_probes),
 ' returned in probes; modes table and funding, when they count their walks (count_walks, returned in walks), the walk
-' list's digest; mode funding, when it counts its years (count_years, returned in years), the year list's digest.
-' walks and years are -1 when the manifest does not count them.
+' list's digest; mode funding, when it counts its years (count_years, returned in years), the year list's digest;
+' mode opening the opening list's digest and its households (count_households) and years. walks, years and
+' households are -1 when the manifest does not count them.
 ' Rule: a manifest written for another field list is refused, never read.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, ByRef walks As Long, _
-                              ByRef years As Long) As String
+                              ByRef years As Long, ByRef households As Long) As String
     Dim lines() As String
     Dim total As Long
     Dim k As Long
@@ -173,6 +199,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     probes = -1
     walks = -1
     years = -1
+    households = -1
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
         If Left(lines(k), 5) = "mode " Then found = Mid(lines(k), 6)
@@ -180,6 +207,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If Left(lines(k), 13) = "count_probes " Then probes = ParityCodec_Whole(Mid(lines(k), 14))
         If Left(lines(k), 12) = "count_walks " Then walks = ParityCodec_Whole(Mid(lines(k), 13))
         If Left(lines(k), 12) = "count_years " Then years = ParityCodec_Whole(Mid(lines(k), 13))
+        If Left(lines(k), 17) = "count_households " Then households = ParityCodec_Whole(Mid(lines(k), 18))
     Next k
     If found = "legal" Then
         If carried <> PROBE_FIELDS_DIGEST Then Refuse "manifest.txt was written for another probe field list."
@@ -191,6 +219,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     If found = "funding" And years >= 0 Then
         If walks >= 0 Then Refuse "manifest.txt counts both walks and years."
         If carried <> YEAR_FIELDS_DIGEST Then Refuse "manifest.txt was written for another year field list."
+    End If
+    If found = "opening" Then
+        If carried <> OPENING_FIELDS_DIGEST Then Refuse "manifest.txt was written for another opening field list."
+        If households < 0 Or years < 0 Then Refuse "manifest.txt does not count the households and years."
     End If
     ReadManifest = found
 End Function
@@ -738,6 +770,54 @@ Private Sub WriteYear(ByVal f As Integer, ByVal year As Long, ByVal ended As Lon
     End If
 End Sub
 
+' Solve the loaded year n in steps and write it: code is the input check's (0 when the facts passed and were
+' loaded). Each pass's walk is written under its pass number: with first 1 every pass, with first 2 only the last
+' (a first pass that selects and is followed by a second is not written); a pass is written before the next one
+' walks, and the last after the settlement, which may move its allowance counter. Then the year's own answer. As in
+' EngineFunding_Solve, the passes stop only when EngineFunding_NextPass walks none, so a pass after a review or
+' refusal is the module's.
+' Rule: a year writes what Python's export writes for it, field by field (tests/engine_funding_years.solved).
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub StepYear(ByVal f As Integer, ByVal n As Long, ByVal code As Long, ByVal exact As Boolean, _
+                     ByRef limits() As Double, ByVal layers As Long, ByVal first As Long)
+    Dim ended As Long
+    Dim stepped As Long
+    Dim passes As Long
+    passes = 0
+    ended = END_SELECTED
+    If code <> 0 Then
+        ended = END_FAULT
+    Else
+        code = EngineFunding_Begin(exact, limits, layers)
+        If code <> 0 Then ended = END_FAULT
+    End If
+    If ended = END_SELECTED Then
+        Do
+            stepped = YearPass(code)
+            If stepped = 1 Then Exit Do
+            passes = passes + 1
+            If stepped = 2 Then
+                ended = END_FAULT
+                WriteWalk f, passes, n, END_FAULT, code, EngineFunding_Convert()
+                Exit Do
+            End If
+            ended = EngineFunding_End()
+            code = EngineFunding_Code()
+            If ended <> END_SELECTED Or EngineFunding_PassDue() Then
+                If passes >= first Or ended <> END_SELECTED Then
+                    WriteWalk f, passes, n, ended, code, EngineFunding_Convert()
+                End If
+            Else
+                code = YearSettle()
+                If code <> 0 Then ended = END_FAULT
+                WriteWalk f, passes, n, END_SELECTED, 0, EngineFunding_Convert()
+                Exit Do
+            End If
+        Loop
+    End If
+    WriteYear f, n, ended, code, passes
+End Sub
+
 ' Mode funding with count_years: check, load and solve every year of years.txt in steps, writing each pass's walk
 ' under its pass number and the year's own answer into actual.txt, then receipt.txt; returns how many were solved.
 ' First the constants every walk run checks by hex, under pass 0. A pass is written before the next one walks, and
@@ -757,10 +837,7 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     Dim count As Long
     Dim headerCount As Long
     Dim layers As Long
-    Dim ended As Long
     Dim code As Long
-    Dim stepped As Long
-    Dim passes As Long
     Dim f As Integer
     Dim fReceipt As Integer
     total = ParityCodec_ReadLines(folderName & "/years.txt", lines)
@@ -795,39 +872,9 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
         count = WalkLine(lines(at + 1), "quote", values)
         at = at + 2
         If count < QF_TOTAL Then Refuse "A quote line is shorter than the facts vector's fixed places."
-        passes = 0
-        ended = END_SELECTED
         code = EngineFunding_Check(values)
-        If code <> 0 Then
-            ended = END_FAULT
-        Else
-            EngineQuote_Load values, count
-            code = EngineFunding_Begin(header(1) <> 0, limits, layers)
-            If code <> 0 Then ended = END_FAULT
-        End If
-        If ended = END_SELECTED Then
-            Do
-                stepped = YearPass(code)
-                If stepped = 1 Then Exit Do
-                passes = passes + 1
-                If stepped = 2 Then
-                    ended = END_FAULT
-                    WriteWalk f, passes, n, END_FAULT, code, EngineFunding_Convert()
-                    Exit Do
-                End If
-                ended = EngineFunding_End()
-                code = EngineFunding_Code()
-                If ended <> END_SELECTED Or EngineFunding_PassDue() Then
-                    WriteWalk f, passes, n, ended, code, EngineFunding_Convert()
-                Else
-                    code = YearSettle()
-                    If code <> 0 Then ended = END_FAULT
-                    WriteWalk f, passes, n, END_SELECTED, 0, EngineFunding_Convert()
-                    Exit Do
-                End If
-            Loop
-        End If
-        WriteYear f, n, ended, code, passes
+        If code = 0 Then EngineQuote_Load values, count
+        StepYear f, n, code, header(1) <> 0, limits, layers, 1
     Next n
     Close #f
     If at <> total + 1 Then Refuse "years.txt holds lines after its last year."
@@ -849,6 +896,163 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     RunYears = expected
 End Function
 
+' Open and select every plan year of one household folder, writing its opening state under item h of year 0 and each
+' year under its number in the run; returns the household's years. A year line names its calendar year, its number
+' and its plan year, which must be the plan's own; the state line is the state at the top of the year.
+' Rule: the years Python wrote are opened in order, first from Start and later from Python's state.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String, ByVal householdName As String, _
+                                  ByVal h As Long, ByVal previous As Long, _
+                                  ByRef payrollYears As Long, ByRef places As Long) As Long
+    Dim lines() As String
+    Dim header() As Double
+    Dim values() As Double
+    Dim total As Long
+    Dim count As Long
+    Dim at As Long
+    Dim n As Long
+    Dim k As Long
+    Dim m As Long
+    Dim ordinal As Long
+    Dim planYear As Long
+    Dim code As Long
+    Dim ended As Long
+    Dim passes As Long
+    If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
+        Refuse "state.txt must hold a jurisdiction and a version."
+    End If
+    code = EngineStatePolicy_Resolve(lines(1), lines(2))
+    ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
+    EnginePlan_Load
+    EngineStatePolicy_Select code
+    EngineFacts_Build False
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    EngineYear_Start
+    For k = 1 To YS_TOTAL
+        Print #f, ParityCodec_LedgerLine(0, h, 0, OF_START + k - 1, EngineYear_State(k))
+    Next k
+    total = ParityCodec_ReadLines(folderName & "/" & householdName & "/years.txt", lines)
+    If total < 1 Then Refuse "years.txt is empty."
+    If Left(lines(1), 6) <> "count " Then Refuse "years.txt starts with its count."
+    m = ParityCodec_Whole(Mid(lines(1), 7))
+    If m <> EngineFacts_YearTotal() Then Refuse "The year count differs from the plan horizon."
+    If total <> 1 + 2 * m Then Refuse "years.txt does not hold the years it counts."
+    at = 2
+    For n = 1 To m
+        If WalkLine(lines(at), "year", header) <> 3 Then
+            Refuse "A year line holds its calendar year, number and plan year."
+        End If
+        count = WalkLine(lines(at + 1), "state", values)
+        at = at + 2
+        ordinal = previous + n
+        mProbe = ordinal
+        If header(2) <> ordinal Then Refuse "A year line is out of ordinal sequence."
+        If header(3) <> n Then Refuse "A year line has the wrong plan position."
+        planYear = n
+        If EngineFacts_Year(planYear, FACT_YEAR) <> header(1) Then Refuse "A year line names another plan year."
+        If n = 1 Then
+            If count <> YS_TOTAL Then Refuse "Wrong opening state length."
+            For k = 1 To YS_TOTAL
+                If values(k) <> EngineYear_State(k) Then Refuse "The opening state differs from the plan."
+            Next k
+        Else
+            EngineYear_SetState values, count
+        End If
+        EngineYear_Open planYear
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEPP_BALANCE, EngineYear_Opened(YO_SEPP_BALANCE))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SURCHARGE, EngineYear_Opened(YO_SURCHARGE))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEASONED_1, EngineYear_Opened(YO_SEASONED_1))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEASONED_1 + 1, EngineYear_Opened(YO_SEASONED_2))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_LAYERS, CDbl(EngineYear_Layers()))
+        For k = 1 To EngineYear_Layers()
+            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_ACCESS, EngineYear_Access(k))
+        Next k
+        For k = 1 To EngineYear_VectorTotal()
+            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR, EngineYear_Vector(k))
+        Next k
+        places = places + EngineYear_VectorTotal()
+        If EngineFacts_PayConfirmed(planYear) Then payrollYears = payrollYears + 1
+        ended = EngineYear_Select()
+        code = EngineFunding_Code()
+        passes = EngineFunding_Passes()
+        If passes > 0 Then WriteWalk f, passes, ordinal, ended, code, EngineFunding_Convert()
+        WriteYear f, ordinal, ended, code, passes
+    Next n
+    OpeningHousehold = m
+End Function
+
+' Mode opening: set the state law and the constants, then open and select every year of every listed household in
+' list order into actual.txt, and write receipt.txt; returns how many years were selected, which must be the
+' manifest's count, as the households must be. First the constants every walk run checks by hex, under year 0.
+' Rule: the households and years Python wrote are run in order, and their counts are the manifest's.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds As Long, _
+                            ByVal expectedYears As Long) As Long
+    Dim law() As Double
+    Dim listed() As String
+    Dim lines() As String
+    Dim values() As Double
+    Dim total As Long
+    Dim count As Long
+    Dim k As Long
+    Dim answered As Long
+    Dim payrollYears As Long
+    Dim places As Long
+    Dim f As Integer
+    Dim fReceipt As Integer
+    total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
+    EngineStatePolicy_SetLaw law, total
+    If ParityCodec_ReadLines(folderName & "/constants.txt", lines) <> 1 Then Refuse "constants.txt holds one line."
+    count = WalkLine(lines(1), "constants", values)
+    If count <> 8 Then Refuse "The constants line holds the closeness and the vector's seven constants."
+    EngineLegal_SetConstants values(1)
+    EngineYear_SetConstants values, 2
+    EngineWalk_UseTable False
+    For k = 1 To 12
+        mYears(k) = 0
+    Next k
+    f = FreeFile
+    Open folderName & "/actual.txt" For Output As #f
+    For k = 1 To WALK_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(0, k, 0, WF_CONSTANT, EngineWalk_Constant(k))
+    Next k
+    For k = 1 To LEGAL_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(0, WALK_CONSTANTS + k, 0, WF_CONSTANT, EngineLegal_Constant(k))
+    Next k
+    total = ParityCodec_ReadLines(folderName & "/households.txt", listed)
+    If total <> expectedHouseholds Then Refuse "households.txt does not list the households the manifest counts."
+    answered = 0
+    payrollYears = 0
+    places = 0
+    For k = 1 To total
+        If listed(k) = "" Then Refuse "The household list holds a blank line."
+        answered = answered + OpeningHousehold(f, folderName, listed(k), k, answered, payrollYears, places)
+    Next k
+    Close #f
+    EngineStatePolicy_Select SP_NONE
+    If answered <> expectedYears Then Refuse "The households hold another count of years than the manifest's."
+    fReceipt = FreeFile
+    Open folderName & "/receipt.txt" For Output As #fReceipt
+    Print #fReceipt, "households " & CStr(total)
+    Print #fReceipt, "years " & CStr(mYears(1))
+    Print #fReceipt, "posted " & CStr(mYears(2))
+    Print #fReceipt, "funded " & CStr(mYears(3))
+    Print #fReceipt, "unfunded " & CStr(mYears(4))
+    Print #fReceipt, "review " & CStr(mYears(5))
+    Print #fReceipt, "refused " & CStr(mYears(6))
+    Print #fReceipt, "fault " & CStr(mYears(7))
+    Print #fReceipt, "second_passes " & CStr(mYears(8))
+    Print #fReceipt, "allowance " & CStr(mYears(9))
+    Print #fReceipt, "not_ported " & CStr(mYears(10))
+    Print #fReceipt, "signed_zero " & CStr(mYears(11))
+    Print #fReceipt, "cent_limit " & CStr(mYears(12))
+    Print #fReceipt, "payroll_years " & CStr(payrollYears)
+    Print #fReceipt, "places " & CStr(places)
+    Close #fReceipt
+    RunOpening = answered
+End Function
+
 ' Run the mode the manifest names in the given folder. Always leaves done.txt; error.txt names a failure.
 ' Rule: every harness entry point traps its errors, writes a result file and a done-file, and shows no dialog.
 ' Source: record:vba-port-rules
@@ -858,24 +1062,29 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Dim probes As Long
     Dim walks As Long
     Dim years As Long
+    Dim households As Long
     Dim answered As Long
     On Error GoTo Failed
     mProbe = 0
     mItem = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    modeName = ReadManifest(folderName, probes, walks, years)
+    modeName = ReadManifest(folderName, probes, walks, years, households)
     If modeName = "table" And walks < 0 Then
         Refuse "A table manifest counts its walks (count_walks)."
     ElseIf modeName = "funding" And walks < 0 And years < 0 Then
         Refuse "A funding manifest counts its walks (count_walks) or its years (count_years)."
     ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
-    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" Then
-        Refuse "ParityFunding_Run runs the modes legal, funding, table, base, audit and paths, not " & modeName & "."
+    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" Then
+        Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
+               modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
+    ElseIf modeName = "opening" Then
+        mItem = "year"
+        answered = RunOpening(folderName, households, years)
     ElseIf years >= 0 Then
         mItem = "year"
         answered = RunYears(folderName, years)

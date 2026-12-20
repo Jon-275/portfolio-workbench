@@ -77,6 +77,7 @@ import shared_state_baseline as baseline
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine import annual, scenario as scenario_module
 from risk_engine.annual import PathResult
+import funding_seam
 from risk_engine.funding import FundingResult
 from risk_engine.native_annual import NativeAnnualModel
 try:  # The v1.7.0 engine this records with has its own ``price_path``; the engine after stage S1c has none.
@@ -407,22 +408,35 @@ def _observed(pairs: list[tuple[str, float, float]], same: list[int], seen: dict
         scenario_module._model_rows = model_rows
 
 
+def observed_solver(engine: Any, keep: Callable[[FundingResult], None]) -> tuple[str, Callable[..., Any]]:
+    """Return the name of the year loop's solver in ``engine`` and that solver with ``keep`` called on each result.
+
+    The engine after unit K-6a calls ``solve_funding_recorded`` (result and record); the v1.7.0
+    engine, which records new households, calls ``solve_funding`` (result only).
+    """
+    if hasattr(engine, 'solve_funding_recorded'):
+        return 'solve_funding_recorded', funding_seam.observed(engine.solve_funding_recorded, keep)
+    original: Callable[..., FundingResult] = engine.solve_funding
+
+    def solve(*arguments: Any, **options: Any) -> FundingResult:
+        """Call the v1.7.0 engine's funding solver and keep what it returned."""
+        result = original(*arguments, **options)
+        keep(result)
+        return result
+
+    return 'solve_funding', solve
+
+
 def run(model: NativeAnnualModel) -> tuple[PathResult, list[FundingResult]]:
     """Run the audited base plan and return it with each year's funding result, in year order."""
     results: list[FundingResult] = []
-    original: Callable[..., FundingResult] = annual.solve_funding
-
-    def solve(*arguments: Any, **options: Any) -> FundingResult:
-        """Call the engine's funding solver and keep what it returned."""
-        result = original(*arguments, **options)
-        results.append(result)
-        return result
-
-    annual.solve_funding = solve
+    name, solver = observed_solver(annual, results.append)
+    original = getattr(annual, name)
+    setattr(annual, name, solver)
     try:
         plan = model.run(model.baseline_returns, audit=True)
     finally:
-        annual.solve_funding = original
+        setattr(annual, name, original)
     if len(results) != len(plan.years):
         raise ValueError('Expected one funding result for each plan year.')
     return plan, results

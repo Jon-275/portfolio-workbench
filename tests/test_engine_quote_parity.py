@@ -271,11 +271,16 @@ class SeededStrata(unittest.TestCase):
         print(f'\nK-4c: none of {len(self.others)} years of the quote fixture and the funding populations is '
               'refused as not ported')
 
-    @unittest.expectedFailure
-    def test_red_until_redrawn_the_seeded_pool_holds_no_unreachable_year(self) -> None:
-        # Red until the lead's re-draw of the seeds from reachable inputs (K-4c's finding: the four base years of
-        # UNREACHABLE_BASE_YEARS leave the seeded pool). Passing then fails the run as an unexpected success.
-        self.assertEqual(self.unreachable(), [])
+    def test_every_vba_seed_stratum_uses_only_ported_base_years(self) -> None:
+        """The historical pool still exercises the named four unreachable bases."""
+        import seeded_cases
+        import vba_seed_cases
+        chosen = {seeded_cases.STRATA[i] for i in vba_seed_cases.POSITIONS}
+        self.assertEqual(chosen, set(seeded_cases.STRATA) - set(UNREACHABLE_STRATA))
+        for cell in chosen:
+            candidates = seeded_cases.candidates(*cell)
+            self.assertTrue(candidates, cell)
+            self.assertFalse(any(fixture.state_kind(y.facts) == fixture.STATE_NOT_PORTED for y in candidates), cell)
 
 
 class PythonUnchanged(unittest.TestCase):

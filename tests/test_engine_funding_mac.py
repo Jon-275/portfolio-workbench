@@ -27,6 +27,14 @@ class Driver(TestCase):
         self.assertIn('if actionName is "funding" then', script)
         self.assertIn('run VB macro ("\'" & expectedName & "\'!ParityFunding_RunIn") arg1 (item 4 of argv)', script)
 
+    def test_the_full_route_holds_all_controls_and_regressions(self) -> None:
+        """A receipt with the previous control count cannot certify the expanded route."""
+        route = driver.route_years()
+        self.assertEqual(len(route), 19 + 261)
+        self.assertEqual(driver.YEARS, len(route))
+        self.assertEqual([year.name for year in route[:19]], [year.name for year in years.controls()])
+        self.assertEqual([year.name for year in route[19:]], [year.name for year in years.regression()])
+
     def test_the_packaged_route_runs_the_year_controls_in_libreoffice(self) -> None:
         with TemporaryDirectory(prefix='engine-funding-mac-') as scratch:
             try:
@@ -37,14 +45,14 @@ class Driver(TestCase):
                 if verdict == 'skip':
                     self.skipTest(reason)
                 raise
-        self.assertEqual((found['outcome'], found['years']), ('done', 17))
+        self.assertEqual((found['outcome'], found['years']), ('done', 19))
         self.assertEqual(found['receipt'], found['receipt_expected'])
         self.assertEqual({name: found['values'][name] for name in ('differing', 'missing', 'extra', 'subnormal')},
                          dict.fromkeys(('differing', 'missing', 'extra', 'subnormal'), 0))
         self.assertGreater(found['values']['compared'], 0)
         # A LibreOffice receipt of the controls is not an Excel receipt of the route.
         self.assertEqual(driver.verify(found), [f"The receipt names 'LibreOffice', not {driver.EXCEL}.",
-                                                f'The receipt holds 17 years, not {driver.YEARS}.'])
+                                                f'The receipt holds 19 years, not {driver.YEARS}.'])
 
     def test_the_receipt_check_names_each_reason(self) -> None:
         good = {'host': driver.EXCEL, 'commit': driver.commit(), 'modules': driver.module_hashes(),

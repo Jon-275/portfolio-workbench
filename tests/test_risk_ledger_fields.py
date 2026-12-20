@@ -2,8 +2,15 @@
 
 Invariants, written before the code:
 
-1. The registry holds 222 fields: Projection 86, Cash_Flow 49, Healthcare 32, Roth_Access 42
-   and Checks 13. A sheet has one field a column and one column a field.
+1. The registry holds 222 fields of the five release sheets: Projection 86, Cash_Flow 49,
+   Healthcare 32, Roth_Access 42 and Checks 13; and, from schema 2 (unit K-6a), 192 fields of
+   the two sheets only the engine writes: Year_Policy 145 and Funding_Detail 47, with no
+   v1.7.0 column. A sheet has one field a column and one column a field.
+1b. Every text field of an engine sheet has a code table, and no release field has one; the
+   funding tables are the funding walk's own register (``engine_funding_export``) and the
+   state kinds are the kernel's (``EngineStatePolicy``'s ``SK_*``). Each table names its base,
+   the code of its first text (``code_bases``): 1, except ``year_policy.state_kind``, whose
+   codes are the kernel's own numbers from 0. A writer shows ``table[code - base]``.
 2. A field's v1.7.0 column and header are row 4 of each of the twelve frozen v1.7.0 records,
    and every header in those rows is registered. The records hold no Checks sheet, so its 13
    fields are compared with the tracked workbook only.
@@ -17,7 +24,9 @@ Invariants, written before the code:
    ratchet: ``tests/ledger_coordinate_census.json`` holds the most each file may have, a count
    may fall, and a rise or a new file fails unless the pin gives it a count and a reason. The
    counts the census began with never add up to more than ``CENSUS_START``.
-8. Nothing that builds the workbook reads the registry in this pull request.
+8. Nothing that builds the workbook reads the registry: under ``tools`` only the generated
+   constants and the engine's written view (``risk_engine.ledger_view``, unit K-6a), which builds
+   no workbook, import it.
 
 No test here starts LibreOffice or changes a workbook.
 """
@@ -25,6 +34,7 @@ No test here starts LibreOffice or changes a workbook.
 from __future__ import annotations
 
 import ast
+import inspect
 import io
 import json
 import re
@@ -48,7 +58,8 @@ from xlsx_read import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
-COUNTS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13}
+RELEASE_COUNTS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13}
+COUNTS = RELEASE_COUNTS | {'Year_Policy': 145, 'Funding_Detail': 47}
 # The hand-written coordinates counted when the census began (integration/1.8.0 at 464c026b); the pins never exceed it.
 CENSUS_START = 597
 # Name, sheet and v1.7.0 column of the 222 fields. A field added later has no v1.7.0 column and
@@ -98,7 +109,7 @@ def tracked_cells() -> dict[str, dict[str, object]]:
     with Workbook(WORKBOOK) as book:
         return {sheet: {cell.coordinate: cell.value for row in book[sheet].iter_rows() for cell in row
                         if cell.value is not None}
-                for sheet in ledger_fields.SHEETS}
+                for sheet in ledger_fields.RELEASE_SHEETS}
 
 
 def reads_registry(path: Path) -> bool:
@@ -133,18 +144,75 @@ class RegistryTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Load the registry, the twelve records and the tracked workbook once."""
-        cls.fields = ledger_fields.load()
+        cls.every = ledger_fields.load()
+        cls.fields = tuple(field for field in cls.every if field.sheet in ledger_fields.RELEASE_SHEETS)
         cls.records = {case.name: shared_state_baseline.read(case) for case in shared_state_baseline.CASES}
         cls.tracked = tracked_cells()
 
-    def test_the_registry_holds_every_field_of_the_five_sheets(self) -> None:
-        """Invariant 1: 222 fields, counted by sheet, in sheet and column order."""
-        self.assertEqual(dict(Counter(field.sheet for field in self.fields)), COUNTS)
+    def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
+        """Invariant 1: 222 release fields and 192 engine fields, counted by sheet, in sheet and column order."""
+        self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
+        self.assertEqual((len(self.fields), len(self.every)), (222, 414))
+        self.assertEqual(ledger_fields.problems(self.every), [])
+        self.assertEqual([field.v170_column for field in self.every if field.sheet in ledger_fields.ENGINE_SHEETS],
+                         [''] * 192)
+        order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.every]
+        self.assertEqual(order, sorted(order))
+        for sheet, count in COUNTS.items():
+            self.assertEqual([field.index for field in self.every if field.sheet == sheet], list(range(1, count + 1)))
+
+    def test_the_engine_sheets_keep_the_unit_rule_and_their_code_tables(self) -> None:
+        """Invariant 1b: the type follows the unit, and the code tables are the walk's and the policy's own."""
+        import engine_funding_export
+        from risk_engine.funding import LEGAL_KINDS
+        for field in self.every:
+            if field.sheet in ledger_fields.ENGINE_SHEETS:
+                with self.subTest(field=field.name):
+                    self.assertEqual(field.type == 'integer', field.unit in ('age', 'year', 'count', 'flag'))
+        tables = ledger_fields.codes()
+        self.assertEqual(sorted(tables), sorted(field.name for field in self.every
+                                                if field.sheet in ledger_fields.ENGINE_SHEETS and field.type == 'text'))
+        self.assertEqual(tables, ledger.CODES)
+        rules = tables['funding_detail.review_rule']
+        self.assertEqual({rule: rules.index(rule) + 1 for rule in rules}, engine_funding_export.WALK_RULES)
+        self.assertEqual(len(tables['funding_detail.review_detail']), len(engine_funding_export.WALK_DETAILS))
+        self.assertEqual(sorted(code for _, code in engine_funding_export.WALK_DETAILS),
+                         list(range(1, len(engine_funding_export.WALK_DETAILS) + 1)))
+        self.assertEqual(tables['funding_detail.legal_kind'], LEGAL_KINDS)
+        # The state kinds are EngineStatePolicy's SK_* constants, by name, from base 0; every other table is from 1.
+        bases = ledger_fields.code_bases()
+        self.assertEqual(bases, {**dict.fromkeys(tables, 1), 'year_policy.state_kind': 0})
+        self.assertEqual(ledger.CODE_BASES, bases)
+        policy = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineStatePolicy.bas').read_text(encoding='utf-8')
+        kernel = {name: int(value) for name, value in re.findall(r'^Public Const SK_(\w+) As Long = (\d+)', policy, re.M)}
+        named = {'NONE': 'none', 'CALIFORNIA': 'California', 'KANSAS': 'Kansas', 'OREGON': 'Oregon',
+                 'MISSOURI': 'Missouri', 'KANSAS_CANDIDATE': 'Kansas candidate'}
+        self.assertEqual(set(kernel), set(named))
+        for name, number in kernel.items():
+            self.assertEqual(tables['year_policy.state_kind'][number - bases['year_policy.state_kind']], named[name])
+        self.assertEqual(tables['year_policy.state_kind'], ('none', 'California', 'Kansas', 'Oregon', 'Missouri',
+                                                            'Kansas candidate'))
+        self.assertEqual(ledger_fields.base_problems(tables, {**bases, 'year_policy.state_kind': 2}),
+                         ['code_bases: year_policy.state_kind must be 0 or 1'])
+        self.assertEqual(ledger_fields.base_problems(tables, {name: 1 for name in tables if name != 'funding_detail.status'}),
+                         ['code_bases must name a base for each code table and nothing else'])
+        broken = [replace(field, name='funding_detail.extra', header='Extra', column='AV', index=48, unit='text', type='text')
+                  for field in self.every if field.name == 'funding_detail.status']
+        self.assertEqual(ledger_fields.code_problems([*self.every, *broken], dict(tables)),
+                         ['codes: funding_detail.extra is text on an engine sheet and has no code table'])
+        self.assertEqual(ledger_fields.code_problems(self.every, {**tables, 'projection.phase': ('Working',)}),
+                         ['codes: projection.phase is on a release sheet, which keeps its texts'])
+        self.assertEqual(ledger_fields.code_problems(self.every, {**tables, 'funding_detail.year': ('a', 'a')}),
+                         ["codes: 'funding_detail.year' is not a text field", 'codes: funding_detail.year must list unique ASCII texts'])
+
+    def test_the_release_fields_are_the_five_sheets(self) -> None:
+        """Invariant 1 for the release sheets: 222 fields in sheet and column order."""
+        self.assertEqual(dict(Counter(field.sheet for field in self.fields)), RELEASE_COUNTS)
         self.assertEqual(len(self.fields), 222)
         self.assertEqual(ledger_fields.problems(self.fields), [])
         order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.fields]
         self.assertEqual(order, sorted(order))
-        for sheet, count in COUNTS.items():
+        for sheet, count in RELEASE_COUNTS.items():
             self.assertEqual([field.index for field in self.fields if field.sheet == sheet], list(range(1, count + 1)))
 
     def test_v170_columns_and_headers_are_row_4_of_the_twelve_frozen_records(self) -> None:
@@ -154,7 +222,7 @@ class RegistryTests(TestCase):
         compared = 0
         for name, sheets in self.records.items():
             with self.subTest(record=name):
-                self.assertEqual(sorted(sheets), sorted(set(ledger_fields.SHEETS) - {'Checks'}))
+                self.assertEqual(sorted(sheets), sorted(set(ledger_fields.RELEASE_SHEETS) - {'Checks'}))
                 rows = {sheet: header_row(cells) for sheet, cells in sheets.items()}
                 self.assertEqual(ledger_fields.header_problems(recorded, rows, v170=True, source=name), [])
                 compared += sum(map(len, rows.values()))
@@ -177,7 +245,7 @@ class RegistryTests(TestCase):
 
     def test_each_name_is_its_header_under_the_naming_rule(self) -> None:
         """Invariant 5: a name is the sheet in lower case, a dot and the header spelled out."""
-        for field in self.fields:
+        for field in self.every:
             with self.subTest(field=field.name):
                 self.assertEqual(field.name, f'{field.sheet.lower()}.{named(field.header)}')
         used = {written for written, _ in SPELLED_OUT for field in self.fields if written in field.header}
@@ -261,6 +329,8 @@ class RegistryTests(TestCase):
             for message, change in (
                 ('header_row is 3, not 4', lambda r: r.update(header_row=3)),
                 ('field 1 must hold exactly the text keys', lambda r: r['fields'][0].pop('unit')),
+                ('codes must be an object of code tables', lambda r: r.pop('codes')),
+                ('schema is 1, not 2', lambda r: r.update(schema=1)),
                 ("column 'a' is not a column letter", lambda r: r['fields'][0].update(column='a')),
                 ('unknown writer', lambda r: r['fields'][0].update(written_by='quote')),
             ):
@@ -278,6 +348,7 @@ class GeneratedTests(TestCase):
     def setUpClass(cls) -> None:
         """Load the registry once."""
         cls.fields = ledger_fields.load()
+        cls.release = tuple(field for field in cls.fields if field.sheet in ledger_fields.RELEASE_SHEETS)
 
     def test_the_committed_constants_are_fresh(self) -> None:
         """Invariant 6: the committed file equals a fresh write and ``--check`` passes."""
@@ -325,12 +396,17 @@ class GeneratedTests(TestCase):
         self.assertTrue(source.isascii())
         self.assertTrue(source.startswith('Attribute VB_Name = "LedgerFields"\nOption Explicit\n'))
         constants = dict(re.findall(r'^Public Const ([A-Za-z0-9_]+) As Long = ([0-9]+)$', source, re.MULTILINE))
-        self.assertEqual(source.count('Public Const'), len(constants))
+        texts = dict(re.findall(r'^Public Const ([A-Za-z0-9_]+) As String = "([^"]*)"$', source, re.MULTILINE))
+        self.assertEqual(source.count('Public Const'), len(constants) + len(texts))
         expected = {ledger_fields.constant(field.name): str(field.index) for field in self.fields}
         expected |= {'LEDGER_HEADER_ROW': '4', 'LEDGER_FIRST_ROW': '5', 'LEDGER_LAST_ROW': '130'}
+        self.assertEqual(texts, {f'{ledger_fields.constant(name)}_CODES': '|'.join(table)
+                                 for name, table in ledger_fields.codes().items()})
+        expected |= {f'{ledger_fields.constant(name)}_CODE_BASE': str(base)
+                     for name, base in ledger_fields.code_bases().items()}
         self.assertEqual(constants, expected)
-        self.assertEqual(len({name.lower() for name in constants}), 225, 'VBA names ignore case')
-        for name in constants:
+        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6, 'VBA names ignore case')
+        for name in [*constants, *texts]:
             self.assertRegex(name, r'^[A-Z][A-Z0-9_]{0,254}$')
             self.assertNotIn(name.lower(), RESERVED)
         self.assertLessEqual(max(map(len, source.splitlines())), 1023)
@@ -349,8 +425,8 @@ class GeneratedTests(TestCase):
                 ledger_fields.ref('projection.gross_wages', row)
 
     def test_the_command_prints_and_rejects(self) -> None:
-        """``--names`` lists 222 fields, ``--vba`` the module, and an unknown option is refused."""
-        for option, lines in (('--names', 222), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
+        """``--names`` lists 414 fields, ``--vba`` the module, and an unknown option is refused."""
+        for option, lines in (('--names', 414), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(ledger_fields.main([option]), 0)
@@ -450,7 +526,7 @@ class CensusTests(TestCase):
     def test_nothing_that_builds_the_workbook_reads_the_registry(self) -> None:
         """Invariant 8: under ``tools`` only the generated constants import the registry, and nothing imports them."""
         readers = [str(path.relative_to(ROOT)) for path in sorted((ROOT / 'tools').rglob('*.py')) if reads_registry(path)]
-        self.assertEqual(readers, ['tools/risk_engine/ledger.py'])
+        self.assertEqual(readers, ['tools/risk_engine/ledger.py', 'tools/risk_engine/ledger_view.py'])
         with TemporaryDirectory() as temporary:
             for line in ('import ledger_fields', 'from ledger_fields import ref', 'import risk_engine.ledger',
                          'from risk_engine import annual, ledger', 'from . import (\n    annual,\n    ledger,\n)',

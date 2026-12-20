@@ -158,6 +158,69 @@ def _legal(facts: QuoteFacts, listed: tuple[float, ...]) -> Legal:
     return legal
 
 
+LEGAL_KINDS = ('mandatory', 'whole', 'exhaustion', 'edge_cent', 'not_checked')
+
+
+@dataclass(frozen=True, slots=True)
+class FundingRecord:
+    """What the year's settled pass chose, for the ``Funding_Detail`` sheet (unit K-6a); it moves no figure.
+
+    ``selected_draw`` and ``lower`` are the settled pass's own requests, before ``_posted``;
+    ``posted_request`` and ``posted_lower`` are what the year posts (``FundingResult``'s
+    ``requested_draw`` and ``lower_draw``). ``passes`` is how many passes the walk ran, the
+    settled one always the last. ``kind`` is the legal-set kind of the selected draw
+    (``legal_kind``); ``not_checked`` for a plan with owned accounts, whose legality the
+    settlement does not check.
+    """
+
+    selected_draw: Money
+    lower: Money
+    convert: bool
+    posted_request: Money
+    posted_lower: Money
+    passes: int
+    kind: str
+
+
+def legal_kind(draw: Money, facts: QuoteFacts, listed: tuple[float, ...]) -> str:
+    """Name the legal-set kind of a settled draw, by the first rule that holds, in this order.
+
+    ``mandatory`` when the year has a forced distribution (``M > 0``) and the draw is ``M``;
+    ``whole`` when it is a whole number of dollars (a year with no forced distribution and no
+    draw is ``whole``, never ``mandatory``);
+    ``exhaustion`` when it is an exhaustion point of the year; ``edge_cent`` when it is one of
+    the pass's listed points. So a non-whole draw is flagged only by the last two. A plan with
+    owned accounts is ``not_checked``. A draw that meets no rule is refused: after the
+    settlement's own legality check it cannot happen, so the refusal is a guard.
+    """
+    if facts.ownership is not None:
+        return 'not_checked'
+    value = float(draw)
+    if facts.allocation.mandatory > 0 and value == facts.allocation.mandatory:
+        return 'mandatory'
+    if value.is_integer():
+        return 'whole'
+    if any(value == point.draw for point in exhaustion(facts.allocation, facts.cash.roth_access)):
+        return 'exhaustion'
+    if value in listed:
+        return 'edge_cent'
+    raise ValueError(f'The settled request {value!r} is not in the legal set of its year.')
+
+
+def _solved(
+    year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, exact: bool
+) -> tuple[QuoteFacts, FundingResult, tuple[Selection, ...]]:
+    """Build the year's facts once, run its passes and settle the last: the one body of both solvers."""
+    facts = quote_facts(year_tax, tax_inputs, funding_inputs)
+    _check_inputs(facts)
+    access = funding_inputs.roth_access
+    convert = facts.conversion
+    passes = (walk(facts, convert, access),)
+    if not passes[0].funded and convert and not exact:
+        passes += (walk(facts, False, access),)
+    return facts, replace(_settle(facts, passes[-1]), walk=tuple(selected.counters for selected in passes)), passes
+
+
 def solve_funding_counted(
     year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, *, exact: bool = False
 ) -> tuple[FundingResult, tuple[Selection, ...]]:
@@ -167,14 +230,23 @@ def solve_funding_counted(
     runs only when that pays nothing, a conversion was asked, and the year is not a
     conversion comparison (``exact``). A pass that needs review ends the year: no retry.
     """
-    facts = quote_facts(year_tax, tax_inputs, funding_inputs)
-    _check_inputs(facts)
-    access = funding_inputs.roth_access
-    convert = facts.conversion
-    passes = (walk(facts, convert, access),)
-    if not passes[0].funded and convert and not exact:
-        passes += (walk(facts, False, access),)
-    return replace(_settle(facts, passes[-1]), walk=tuple(selected.counters for selected in passes)), passes
+    _, result, passes = _solved(year_tax, tax_inputs, funding_inputs, exact)
+    return result, passes
+
+
+def solve_funding_recorded(
+    year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, *, exact: bool = False
+) -> tuple[FundingResult, FundingRecord]:
+    """Choose a year's request as ``solve_funding`` does and return it with the settled pass's record.
+
+    The result is the very one ``solve_funding`` returns; the record adds only what the
+    ``Funding_Detail`` sheet shows (``FundingRecord``), with the kind computed from the same
+    facts the settlement checked the draw against.
+    """
+    facts, result, passes = _solved(year_tax, tax_inputs, funding_inputs, exact)
+    settled = passes[-1]
+    return result, FundingRecord(settled.draw, settled.lower, settled.convert, result.requested_draw,
+                                 result.lower_draw, len(passes), legal_kind(settled.draw, facts, settled.points))
 
 
 def solve_funding(
