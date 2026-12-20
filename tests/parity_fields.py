@@ -33,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from risk_engine.fact_fields import FIELDS as FACT_FIELDS, VALUES as _FACT_VALUES  # noqa: E402
+from risk_engine import ledger as _ledger  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'harness' / 'ParityHarness.bas'
 _DIGEST_LINE = re.compile(r'Private Const [A-Z_]*FIELDS_DIGEST As String = "[0-9a-f]{64}"\n')
@@ -125,6 +126,12 @@ WORDS_FIELDS: tuple[str, ...] = ('Words!word',)
 MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EXACT_FIELDS, 'draws': DRAWS_FIELDS,
                                             'words': WORDS_FIELDS}
 
+# The written view of mode ``ledger`` (unit K-6, ``ParityLedger``): every registered field of the seven result sheets,
+# ``<sheet>!<column>`` in the registry's order (``contracts/ledger_fields.json``, schema 2). ParityLedger holds this
+# list's digest itself (K-6b); the digest is pinned in ``tests/test_engine_written_view.py``.
+LEDGER_FIELDS: tuple[str, ...] = tuple(f'{item.sheet}!{item.column}' for sheet in _ledger.COLUMNS
+                                       for item in _ledger.COLUMNS[sheet])
+LEDGER_MODES: tuple[str, ...] = ('ledger',)
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
     """SHA-256 of the ordered field names, one per line."""

@@ -77,6 +77,7 @@ import shared_state_baseline as baseline
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine import annual, scenario as scenario_module
 from risk_engine.annual import PathResult
+import funding_seam
 from risk_engine.funding import FundingResult
 from risk_engine.native_annual import NativeAnnualModel
 try:  # The v1.7.0 engine this records with has its own ``price_path``; the engine after stage S1c has none.
@@ -410,19 +411,12 @@ def _observed(pairs: list[tuple[str, float, float]], same: list[int], seen: dict
 def run(model: NativeAnnualModel) -> tuple[PathResult, list[FundingResult]]:
     """Run the audited base plan and return it with each year's funding result, in year order."""
     results: list[FundingResult] = []
-    original: Callable[..., FundingResult] = annual.solve_funding
-
-    def solve(*arguments: Any, **options: Any) -> FundingResult:
-        """Call the engine's funding solver and keep what it returned."""
-        result = original(*arguments, **options)
-        results.append(result)
-        return result
-
-    annual.solve_funding = solve
+    original = annual.solve_funding_recorded
+    annual.solve_funding_recorded = funding_seam.observed(original, results.append)
     try:
         plan = model.run(model.baseline_returns, audit=True)
     finally:
-        annual.solve_funding = original
+        annual.solve_funding_recorded = original
     if len(results) != len(plan.years):
         raise ValueError('Expected one funding result for each plan year.')
     return plan, results

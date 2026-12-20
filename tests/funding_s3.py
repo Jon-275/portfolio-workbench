@@ -26,6 +26,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest import mock
 
+from funding_seam import unrecorded
 from risk_engine import annual, funding
 from risk_engine.workbook_cent_requests import (
     FundingCutoff, LegacyGrid, SearchBoundaries, _FundingSearch, _regions, _Selection, funding_requirements,
@@ -52,6 +53,6 @@ def released_age() -> Iterator[None]:
 @contextmanager
 def undone() -> Iterator[None]:
     """Run the engine with the stage S3 funding search choosing each year's draw: the engine before stage S4."""
-    with mock.patch.object(annual, 'solve_funding', solve_funding), \
+    with mock.patch.object(annual, 'solve_funding_recorded', unrecorded(solve_funding)), \
             mock.patch.object(funding, 'solve_funding', solve_funding), released_age():
         yield

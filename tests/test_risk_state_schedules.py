@@ -56,7 +56,7 @@ import state_plain
 from risk_engine import annual, quote_local, schedule
 from risk_engine.allocation import allocation_facts, plain_draws
 from risk_engine.california_exemption import CaliforniaExemptionPolicy
-from risk_engine.funding import FundingInputs, FundingResult, solve_funding
+from risk_engine.funding import FundingInputs, FundingRecord, FundingResult, solve_funding, solve_funding_recorded
 from risk_engine import state_schedules
 from risk_engine.kansas_tax import KansasTaxQuote, resolve_kansas_year
 from risk_engine.missouri_editable_tax import MissouriAtParQuote
@@ -115,12 +115,12 @@ def years() -> tuple[Year, ...]:
         model = python_baseline_model.model(python_baseline.read(household.name))
 
         def solve(year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, *,
-                  exact: bool = False) -> FundingResult:
+                  exact: bool = False) -> tuple[FundingResult, FundingRecord | None]:
             """Keep the arguments, then solve the year as the engine does."""
             found.append((household.name, year_tax, tax_inputs, funding_inputs))
-            return solve_funding(year_tax, tax_inputs, funding_inputs, exact=exact)
+            return solve_funding_recorded(year_tax, tax_inputs, funding_inputs, exact=exact)
 
-        with patch.object(annual, 'solve_funding', solve):
+        with patch.object(annual, 'solve_funding_recorded', solve):
             model.run(model.baseline_returns, audit=True)
     return tuple(found)
 
