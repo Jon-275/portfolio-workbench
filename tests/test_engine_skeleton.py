@@ -339,12 +339,16 @@ class Sources(TestCase):
         found = lint_project({**self.engine, 'EngineWriter': caller})
         self.assertEqual({(finding.module, finding.rule) for finding in found}, {('EngineWriter', 'fault-seam')})
 
-    def test_the_kernel_is_marked_as_a_stub_with_no_financial_rule(self) -> None:
+    def test_real_projection_is_separate_from_the_draft_runner(self) -> None:
+        """The new projection API is exercised independently until the product writer is ready."""
         kernel = self.engine['EngineKernel']
-        self.assertIn("' STUB kernel. It holds no financial rule.", kernel)
-        self.assertEqual(sorted(re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)),
-                         ['EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
-                          'EngineKernel_Seed', 'EngineKernel_ViewPath'])
+        draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
+                 'EngineKernel_Seed', 'EngineKernel_ViewPath'}
+        projection = {'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
+        exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
+        self.assertCountEqual(exported, draft | projection)
+        callers = re.findall(r'(?i)\bEngineKernel_\w+', self.engine['EngineRunner'])
+        self.assertEqual(set(callers), draft - {'EngineKernel_Seed'})
 
     def test_the_python_side_uses_the_names_and_numbers_the_sources_declare(self) -> None:
         declared = constants(self.engine['EngineTypes'])

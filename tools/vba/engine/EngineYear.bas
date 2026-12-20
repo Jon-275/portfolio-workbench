@@ -11,8 +11,8 @@ Option Explicit
 ' A run calls EngineYear_Start once, after EngineFacts_Build, EnginePolicy_Build and EngineStatePolicy_Build, and
 ' EngineYear_SetConstants with the facts vector's transport constants. For each plan year k in order: the state at
 ' the top of the year (EngineYear_Start's for k = 1; the posted state of year k - 1 once K-5f posts, or a state the
-' caller sets with EngineYear_SetState), then EngineYear_Open k, then EngineYear_Select. The year uses path 0: the
-' guardrail cut is Python's integer 0.
+' caller sets with EngineYear_SetState), then EngineYear_Open k, then EngineYear_Select. Each path uses
+' baseline or supplied returns and a guardrail cut of zero.
 
 ' The year's state cannot be opened: a state vector of the wrong length, owned brokerage, a state policy that does
 ' not price the year, or a plan year out of range.
@@ -59,6 +59,8 @@ Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
 Private Const ACCESS_LAYER_COUNT As Long = 4
 
+Private mRates(1 To 4) As Double
+Private mRateYear As Long
 Private mState(1 To YS_TOTAL) As Double
 Private mHistory() As Double
 Private mHistoryCount As Long
@@ -106,6 +108,7 @@ End Function
 Public Sub EngineYear_Start()
     Dim k As Long
     Dim first As Double
+    InvalidateOpening
     For k = 1 To YS_TOTAL
         mState(k) = 0
     Next k
@@ -145,9 +148,6 @@ Public Sub EngineYear_Start()
     ' Slot zero is unused and keeps opening-only plans valid.
     ReDim mHistory(0 To EngineFacts_YearTotal(), 1 To 2)
     mHistoryCount = 0
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
 End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
@@ -158,9 +158,7 @@ End Sub
 Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
+    InvalidateOpening
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
@@ -511,6 +509,17 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Sub EngineYear_Open(ByVal k As Long)
+    InvalidateOpening
+    If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
+    EngineYear_OpenRates k, EngineFacts_Year(k, FACT_BASELINE_TAXABLE), EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL), _
+                         EngineFacts_Year(k, FACT_BASELINE_ROTH), EngineFacts_Year(k, FACT_BASELINE_HSA)
+End Sub
+
+' Rule: use one validated four-account return row for the entire transaction.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel.run
+Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, ByVal traditionalRate As Double, _
+                                ByVal rothRate As Double, ByVal hsaRate As Double)
     Dim v() As Double
     Dim j As Long
     Dim offset As Long
@@ -544,13 +553,15 @@ Public Sub EngineYear_Open(ByVal k As Long)
     Dim seppStart As Double
     Dim kind As Double
     Dim rate As Double
-    mYear = 0
-    mSelected = 0
-    mPosting = 0
+    InvalidateOpening
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     If k <> mHistoryCount + 1 Then Fault "The next year must follow the last close."
-    For j = FACT_BASELINE_TAXABLE To FACT_BASELINE_HSA
-        rate = EngineFacts_Year(k, j)
+    mRates(1) = taxableRate
+    mRates(2) = traditionalRate
+    mRates(3) = rothRate
+    mRates(4) = hsaRate
+    For j = 1 To 4
+        rate = mRates(j)
         If rate < -1 Or Not EngineMath_Finite(rate) Then Fault "Invalid market return."
     Next j
     seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
@@ -661,6 +672,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
     v(QF_HAS_OPENING_BASIS) = 1
     v(QF_OPENING_BROKERAGE_BASIS) = mState(YS_BASIS)
     mVector = v
+    mRateYear = k
     mYear = k
 End Sub
 
@@ -763,3 +775,21 @@ Public Function EngineYear_History(ByVal place As Long) As Double
     If place < 1 Or place > 2 * mHistoryCount Then Fault "Invalid conversion history index."
     EngineYear_History = mHistory((place + 1) \ 2, 1 + (place - 1) Mod 2)
 End Function
+
+' Rule: growth uses the returns of this year in taxable, traditional, Roth and HSA order.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel._advance
+Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Double
+    If k < 1 Or k <> mRateYear Or account < 1 Or account > 4 Then Fault "No matching rate row."
+    EngineYear_Rate = mRates(account)
+End Function
+
+' Rule: a rejected opening must revoke the previous selection and its checked results.
+' Source: record:the-year-opening-in-vba
+Private Sub InvalidateOpening()
+    mYear = 0
+    mSelected = 0
+    mPosting = 0
+    mRateYear = 0
+    EngineSettle_Reset
+End Sub

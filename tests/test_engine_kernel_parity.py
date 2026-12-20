@@ -131,6 +131,8 @@ class KernelInLibreOffice(TestCase):
         A run that did not finish is handed to ``tearDown``; it is not this test's expected failure.
         """
         if mode in ('base', 'audit'):
+            for name in ('actual_base.txt', 'audit.txt'):
+                (self.folder / name).unlink(missing_ok=True)
             limit = 300.0
         outcome = self.run_mode(mode, counts, limit=limit)
         if outcome.status in ('timeout', 'missing'):
@@ -214,16 +216,21 @@ class KernelInLibreOffice(TestCase):
                 self.assertEqual(outcome.status, 'failed')
                 self.assertIn(f'Parity mode {mode} is not built yet', outcome.detail)
 
-    def test_the_kernel_base_plan_equals_python(self) -> None:
+    def checked_base(self, mode: str) -> dict[str, int]:
+        """Each invocation must supply its own complete ledger, even when counters agree."""
         counts = self.base_fixture()
-        self.built('base', counts)
+        self.built(mode, counts)
+        self.assertTrue((self.folder / 'actual_base.txt').is_file(), 'No ledger from this run.')
         report = parity.compare(self.folder / 'expected_base.txt', self.folder / 'actual_base.txt', FIELDS)
         self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual((report.compared, report.differing), (counts['years'] * len(FIELDS), 0))
+        return counts
+
+    def test_the_kernel_base_plan_equals_python(self) -> None:
+        self.checked_base('base')
 
     def test_the_kernel_every_year_posts_one_transaction_and_balances_close(self) -> None:
-        counts = self.base_fixture()
-        self.built('audit', counts)
+        counts = self.checked_base('audit')
         found = counts_in(self.folder / 'audit.txt')
         self.assertEqual(set(found), {'years', 'transactions', 'balances_checked', 'balances_open'})
         self.assertEqual((found['years'], found['transactions'], found['balances_open']),
@@ -351,9 +358,12 @@ class RedTests(TestCase):
     def test_the_audit_assertions_pass_only_for_one_transaction_a_year_and_closed_balances(self) -> None:
         test = 'test_the_kernel_every_year_posts_one_transaction_and_balances_close'
 
-        def audit(transactions: int, checked: int, left_open: int) -> Callable[[Path, str], parity.Outcome]:
+        def audit(transactions: int, checked: int, left_open: int, *, emit: bool = True
+                  ) -> Callable[[Path, str], parity.Outcome]:
             def answer(folder: Path, mode: str) -> parity.Outcome:
                 years = len({key[2] for key in read_ledger(folder / 'expected_base.txt', FIELDS)[0]})
+                if emit:
+                    copyfile(folder / 'expected_base.txt', folder / 'actual_base.txt')
                 (folder / 'audit.txt').write_text(
                     f'years {years}\ntransactions {years + transactions}\nbalances_checked {years * checked}\n'
                     f'balances_open {left_open}\n', encoding='ascii')
@@ -361,7 +371,8 @@ class RedTests(TestCase):
             return answer
 
         self.assertEqual(self.tally(self.result_of(test, audit(0, 4, 0), required=True)), (0, 0, 0, 0, 0))
-        for label, answer in (('a year posts twice', audit(1, 4, 0)), ('a year posts nothing', audit(-1, 4, 0)),
+        for label, answer in (('counts only', audit(0, 4, 0, emit=False)),
+                              ('a year posts twice', audit(1, 4, 0)), ('a year posts nothing', audit(-1, 4, 0)),
                               ('no balance checked', audit(0, 0, 0)), ('a balance left open', audit(0, 4, 1))):
             with self.subTest(label):
                 self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))

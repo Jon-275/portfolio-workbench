@@ -13,13 +13,14 @@ class EqualsProbe(TestCase):
     """A boolean and its operands must survive in the saved workbook."""
 
     def test_formulas_and_unmeasured_file(self) -> None:
-        """The fixture has the two exact formulas and no manufactured answer."""
+        """The fixture starts with an error and both exact formulas and no manufactured answer."""
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'probe.xlsx'
             excel_equals.fixture(path)
             with ZipFile(path) as archive:
                 sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
-            self.assertEqual([node.text for node in sheet.findall('./{*}sheetData/{*}row/{*}c/{*}f')], ['62-2^-46', 'A1=A2'])
+            self.assertEqual([node.text for node in sheet.findall('./{*}sheetData/{*}row/{*}c/{*}f')],
+                             ['NA()', '62-2^-46', 'A1=A2'])
             with self.assertRaises(ValueError):
                 excel_equals.readback(path)
 

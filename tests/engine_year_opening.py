@@ -165,7 +165,8 @@ def cohorts(names: Sequence[str]) -> dict[str, frozenset[str]]:
                 older=frozenset(older.PLANS), audit=frozenset(audits))
 
 
-def run_household(name: str, inputs: Any) -> Household:
+def run_household(name: str, inputs: Any, *,
+                  returns: Sequence[Sequence[float]] | None = None) -> Household:
     """Run one household's base path in Python with its loop and funding watched; return its opening state and each
     plan year as opened and solved.
 
@@ -201,7 +202,7 @@ def run_household(name: str, inputs: Any) -> Household:
         return solve(year_tax, income, cash, **options)
 
     with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding', watched_solve):
-        result = model.run(model.baseline_returns, audit=True)
+        result = model.run(model.baseline_returns if returns is None else returns, audit=True)
     if not (len(held) == len(asked) == len(result.years) == len(model.baseline_returns)):
         raise ValueError(f'{name}: {len(held)} years opened and {len(asked)} funding questions.')
     opened = []
@@ -383,3 +384,24 @@ def subnormal_values(rows: Mapping[Key, float], names: Sequence[str]) -> Counter
             owner = names[key[2] - 1].rsplit(' ', 1)[0] if key[2] else 'opening state'
             found[(owner, OPENING_FIELDS[key[3] - 1])] += 1
     return found
+
+
+PATH_FIELDS = (*ANNUAL_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
+
+
+def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Sequence[float]] | None]) -> None:
+    """One plan with multiple numbered return paths. The kernel must reinitialize on each one."""
+    write_opening(folder, (base,), continuous=True)
+    for result in ('expected.txt', 'receipt_expected.txt'):
+        (folder / result).unlink(missing_ok=True)
+    (folder / base.name / 'years.txt').unlink()
+    n = len(base.opened)
+    write_manifest(folder, Manifest('supplied', fields_digest(PATH_FIELDS), {'households': 1, 'years': n}))
+    lines = [f'count {len(tapes)}\n']
+    for i, tape in enumerate(tapes, 1):
+        lines.append(_line('path', (float(i), float(n), float(tape is not None))))
+        if tape is not None:
+            for opened, rates in zip(base.opened, tape, strict=True):
+                lines.append(_line('year', (float(opened.calendar_year), float(opened.position))))
+                lines.append(_line('rates', rates))
+    (folder / 'returns.txt').write_text(''.join(lines), encoding='ascii')

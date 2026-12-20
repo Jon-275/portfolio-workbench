@@ -1,7 +1,14 @@
 Attribute VB_Name = "EngineKernel"
 Option Explicit
 
-' STUB kernel. It holds no financial rule. It exists so the Runner, the Writer and the
+Private mPosted As Long
+Private mAvailable As Boolean
+Private mEntries() As Double
+Private mPresent() As Boolean
+Private mCloses() As Double
+Private mDeposits() As Double
+
+' The following synthetic helpers exist so the Runner, the Writer and the
 ' sheet reader can be proven before the real kernel arrives: every value it returns is a
 ' whole number built from the loaded inputs, so a test knows every cell in advance.
 ' tests/engine_fixture_workbook.py holds the same arithmetic in Python.
@@ -81,4 +88,87 @@ Public Function EngineKernel_RunPath(ByVal pathIndex As Long, ByVal pathTotal As
     summary(3) = ended
     summary(4) = pathTotal
     EngineKernel_RunPath = ended
+End Function
+
+' Rule: one continuous path under the prepared plan facts, without a spending cut. A review retains only
+' earlier posted years. Refusal, fault or an interrupted run cannot expose a partial answer.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel.run
+Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double) As Long
+    Dim k As Long
+    Dim j As Long
+    Dim ended As Long
+    Dim value As Double
+    mAvailable = False
+    mPosted = 0
+    EngineYear_Start
+    If years <> EngineFacts_YearTotal() Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong projection horizon."
+    If supplied Then
+        ' Index zero reserves an empty tape for an opening-only plan.
+        If LBound(rates, 1) <> 0 Or UBound(rates, 1) <> years Or LBound(rates, 2) <> 1 Or UBound(rates, 2) <> 4 Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "A path needs four rates per year."
+        End If
+    End If
+    ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
+    ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
+    ReDim mCloses(0 To years, 1 To YS_TOTAL)
+    ReDim mDeposits(0 To 2 * years)
+    For k = 1 To years
+        If supplied Then
+            EngineYear_OpenRates k, rates(k, 1), rates(k, 2), rates(k, 3), rates(k, 4)
+        Else
+            EngineYear_Open k
+        End If
+        ended = EngineYear_Select()
+        If ended <> 0 Then
+            EngineKernel_Project = ended
+            mAvailable = (ended = 1)
+            Exit Function
+        End If
+        EngineSettle_Post k
+        For j = 1 To ANNUAL_TOTAL
+            If EngineSettle_Read(k, j, value) Then
+                mEntries(k, j) = value
+                mPresent(k, j) = True
+            End If
+        Next j
+        For j = 1 To YS_TOTAL
+            mCloses(k, j) = EngineYear_State(j)
+        Next j
+        mDeposits(2 * k - 1) = EngineYear_History(2 * k - 1)
+        mDeposits(2 * k) = EngineYear_History(2 * k)
+        mPosted = k
+    Next k
+    mAvailable = True
+End Function
+
+' Rule: read only the posted prefix of a complete or review path.
+' Source: record:the-year-opening-in-vba
+Public Function EngineKernel_Posted() As Long
+    If Not mAvailable Then Err.Raise ENGINE_ERROR, "EngineKernel", "No completed projection."
+    EngineKernel_Posted = mPosted
+End Function
+
+' Rule: optional entries remain distinct from present values of zero.
+' Source: record:the-year-opening-in-vba
+Public Function EngineKernel_Entry(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > ANNUAL_TOTAL Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid projection entry."
+    End If
+    If Not mPresent(k, j) Then Exit Function
+    value = mEntries(k, j)
+    EngineKernel_Entry = True
+End Function
+
+' Rule: carry only conversions posted through the requested year.
+' Source: record:the-year-opening-in-vba
+Public Function EngineKernel_Close(ByVal k As Long, ByVal j As Long) As Double
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YS_TOTAL + 2 * k Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid closing position."
+    End If
+    If j > YS_TOTAL Then
+        EngineKernel_Close = mDeposits(j - YS_TOTAL)
+    Else
+        EngineKernel_Close = mCloses(k, j)
+    End If
 End Function
