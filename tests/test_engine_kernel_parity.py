@@ -138,7 +138,7 @@ class KernelInLibreOffice(TestCase):
                                                          'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
                                                          'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
                                                          'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding',
-                                                         'EngineRandom', 'EnginePaths'])
+                                                         'EngineYear', 'EngineRandom', 'EnginePaths'])
 
     def test_every_block_passes_the_typed_store_unchanged(self) -> None:
         values = parity.sample_values(2001)

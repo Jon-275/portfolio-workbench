@@ -533,8 +533,8 @@ class Profile(TestCase):
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
-                                         'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineRandom',
-                                         'EnginePaths', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
+                                         'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineYear',
+                                         'EngineRandom', 'EnginePaths', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
                                          'ParityFunding', 'ParityMarket'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
