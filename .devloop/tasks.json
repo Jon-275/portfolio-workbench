@@ -332,6 +332,13 @@
         "tests/test_risk_seeded_cases.py",
         "tests/nightly_parity.py",
         "tests/test_reachable_seeds.py",
+        "tests/vba_seed_cases.py",
+        "tests/test_engine_quote_parity.py",
+        "tests/test_nightly_parity_workflow.py",
+        "tests/test_workbook_ci_scope.py",
+        "tests/test_devloop_tasks.py",
+        "tests/README.md",
+        ".github/workflows/workbook-checks.yml",
         "changes/cp3-seeds.*.md"
       ],
       "tier": 1,
