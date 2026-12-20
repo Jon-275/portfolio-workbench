@@ -857,7 +857,7 @@ COLUMNS: dict[str, tuple[Field, ...]] = {
     ),
 }
 BY_NAME: dict[str, Field] = {field.name: field for fields in COLUMNS.values() for field in fields}
-# Each coded text field's texts, in code order from 1.
+# Each coded text field's texts, in code order; a code shows CODES[name][code - CODE_BASES[name]].
 CODES: dict[str, tuple[str, ...]] = {
     'funding_detail.status': ('Funded', 'Unfunded', 'Needs review'),
     'funding_detail.legal_kind': ('mandatory', 'whole', 'exhaustion', 'edge_cent', 'not_checked'),
@@ -865,4 +865,13 @@ CODES: dict[str, tuple[str, ...]] = {
     'funding_detail.review_rule': ('MissedKnot', 'StepBudget', 'NoProgress', 'UnknownShape'),
     'funding_detail.review_detail': ('reprices', 'legal request below pays', 'second move down', 'listed request passed', 'no advance', 'legal request after not above', 'local quote budget', 'plain quote cannot price', 'schedules cannot describe'),
     'year_policy.state_kind': ('none', 'California', 'Kansas', 'Oregon', 'Missouri', 'Kansas candidate'),
+}
+# Each code table's base: the code of its first text (0 where the kernel numbers from 0).
+CODE_BASES: dict[str, int] = {
+    'funding_detail.status': 1,
+    'funding_detail.legal_kind': 1,
+    'funding_detail.shortfall_reason': 1,
+    'funding_detail.review_rule': 1,
+    'funding_detail.review_detail': 1,
+    'year_policy.state_kind': 0,
 }

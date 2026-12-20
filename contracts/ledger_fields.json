@@ -415,6 +415,7 @@
   {"name": "funding_detail.review_piece", "sheet": "Funding_Detail", "column": "AT", "v170_column": "", "header": "Review piece", "unit": "count", "type": "integer", "written_by": "funding"},
   {"name": "funding_detail.review_detail", "sheet": "Funding_Detail", "column": "AU", "v170_column": "", "header": "Review detail", "unit": "text", "type": "text", "written_by": "funding"}
  ],
+ "code_bases": {"funding_detail.status": 1, "funding_detail.legal_kind": 1, "funding_detail.shortfall_reason": 1, "funding_detail.review_rule": 1, "funding_detail.review_detail": 1, "year_policy.state_kind": 0},
  "codes": {
   "funding_detail.status": ["Funded", "Unfunded", "Needs review"],
   "funding_detail.legal_kind": ["mandatory", "whole", "exhaustion", "edge_cent", "not_checked"],

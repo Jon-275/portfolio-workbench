@@ -185,7 +185,9 @@ class FundingRecord:
 def legal_kind(draw: Money, facts: QuoteFacts, listed: tuple[float, ...]) -> str:
     """Name the legal-set kind of a settled draw, by the first rule that holds, in this order.
 
-    ``mandatory`` when the draw is ``M``; ``whole`` when it is a whole number of dollars;
+    ``mandatory`` when the year has a forced distribution (``M > 0``) and the draw is ``M``;
+    ``whole`` when it is a whole number of dollars (a year with no forced distribution and no
+    draw is ``whole``, never ``mandatory``);
     ``exhaustion`` when it is an exhaustion point of the year; ``edge_cent`` when it is one of
     the pass's listed points. So a non-whole draw is flagged only by the last two. A plan with
     owned accounts is ``not_checked``. A draw that meets no rule is refused: after the
@@ -194,7 +196,7 @@ def legal_kind(draw: Money, facts: QuoteFacts, listed: tuple[float, ...]) -> str
     if facts.ownership is not None:
         return 'not_checked'
     value = float(draw)
-    if value == facts.allocation.mandatory:
+    if facts.allocation.mandatory > 0 and value == facts.allocation.mandatory:
         return 'mandatory'
     if value.is_integer():
         return 'whole'

@@ -5,7 +5,10 @@ loads and checks that file and writes ``tools/risk_engine/ledger.py``, the const
 engine uses in place of column letters. Schema 2 (unit K-6a) adds the two sheets only the
 engine writes, ``Year_Policy`` and ``Funding_Detail`` (``ENGINE_SHEETS``: no v1.7.0 column,
 and no workbook holds them before unit K-6c builds the engine candidate), and the code
-tables: each coded text field's texts, in code order from 1, which a writer shows for a code. ``python tools/ledger_fields.py --check`` fails when
+tables: each coded text field's texts in code order, which a writer shows for a code, and each
+table's base (``code_bases``), the code of its first text: 1, or 0 for a table whose codes are
+the kernel's own numbers from 0 (``year_policy.state_kind``, ``EngineStatePolicy``'s ``SK_*``).
+A writer shows ``table[code - base]``. ``python tools/ledger_fields.py --check`` fails when
 the committed constants differ from a fresh write.
 
 Names follow one convention. A name is ``<sheet>.<field>``: the sheet name in lower case, then
@@ -124,6 +127,8 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
                                 entry['written_by']))
     found += problems(fields)
     found += code_problems(fields, record.get('codes'))
+    if isinstance(record.get('codes'), dict):
+        found += base_problems(record['codes'], record.get('code_bases'))
     if found:
         raise ValueError(f'{path.name}: ' + '; '.join(found))
     return tuple(sorted(fields, key=lambda field: (SHEETS.index(field.sheet), field.index)))
@@ -132,7 +137,7 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
 def code_problems(fields: Sequence[Field], codes: object) -> list[str]:
     """Name every way the code tables break the rules: each names a text field and holds unique ASCII texts.
 
-    A field with a code table is written as a code (from 1) in the kernel and shown as its text;
+    A field with a code table is written as a code (from its table's base) in the kernel and shown as its text;
     every field of ``ENGINE_SHEETS`` that is text has one, and no release sheet field has one.
     """
     if not isinstance(codes, dict):
@@ -151,6 +156,22 @@ def code_problems(fields: Sequence[Field], codes: object) -> list[str]:
         if field.sheet in RELEASE_SHEETS and field.name in codes:
             found.append(f'codes: {field.name} is on a release sheet, which keeps its texts')
     return found
+
+
+def base_problems(codes: Mapping[str, object], bases: object) -> list[str]:
+    """Name every way the code bases break the rules: one base for each code table, each 0 or 1."""
+    if not isinstance(bases, dict) or set(bases) != set(codes):
+        return ['code_bases must name a base for each code table and nothing else']
+    return [f'code_bases: {name} must be 0 or 1' for name, base in bases.items()
+            if type(base) is not int or base not in (0, 1)]
+
+
+@cache
+def code_bases(path: Path = REGISTRY) -> dict[str, int]:
+    """Return each code table's base, the code of its first text, from a registry file that ``load`` accepts."""
+    load(path)
+    record = json.loads(path.read_text(encoding='ascii'))
+    return {name: int(record['code_bases'][name]) for name in record['codes']}
 
 
 @cache
@@ -198,10 +219,10 @@ def problems(fields: Sequence[Field]) -> list[str]:
 
 def emit(fields: Sequence[Field]) -> str:
     """Return the text of ``tools/risk_engine/ledger.py`` for these fields, with the registry's code tables."""
-    return _emit(fields, codes(REGISTRY))
+    return _emit(fields, codes(REGISTRY), code_bases(REGISTRY))
 
 
-def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]]) -> str:
+def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]], bases: Mapping[str, int]) -> str:
     """Return the text of ``tools/risk_engine/ledger.py`` for these fields and code tables."""
     lines = [
         '"""Ledger field constants, written by ``tools/ledger_fields.py``; do not edit by hand.',
@@ -231,9 +252,13 @@ def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]]) -> str:
         lines.append('    ),')
     lines.append('}')
     lines.append('BY_NAME: dict[str, Field] = {field.name: field for fields in COLUMNS.values() for field in fields}')
-    lines.append('# Each coded text field\'s texts, in code order from 1.')
+    lines.append('# Each coded text field\'s texts, in code order; a code shows CODES[name][code - CODE_BASES[name]].')
     lines.append('CODES: dict[str, tuple[str, ...]] = {')
     lines += [f'    {name!r}: {tuple(table)!r},' for name, table in tables.items()]
+    lines.append('}')
+    lines.append('# Each code table\'s base: the code of its first text (0 where the kernel numbers from 0).')
+    lines.append('CODE_BASES: dict[str, int] = {')
+    lines += [f'    {name!r}: {bases[name]!r},' for name in tables]
     lines.append('}')
     return '\n'.join(lines) + '\n'
 
@@ -242,11 +267,14 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
     """Return the source of the VBA module ``LedgerFields``: each field's column number and each code table.
 
     A constant has the same name as in Python. A code table is one text constant,
-    ``<FIELD>_CODES``, its texts in code order joined by ``|`` (no text holds one). The engine
+    ``<FIELD>_CODES``, its texts in code order joined by ``|`` (no text holds one), and its
+    base ``<FIELD>_CODE_BASE``, the code of the first text (a writer shows text
+    ``code - base`` of the split list). The engine
     unit that first reads a ledger from VBA adds the module to the workbook; until then this
     text is checked by tests only.
     """
     tables = codes(REGISTRY) if tables is None else tables
+    bases = code_bases(REGISTRY)
     lines = [
         'Attribute VB_Name = "LedgerFields"',
         'Option Explicit',
@@ -262,11 +290,12 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
         lines += [f'Public Const {constant(field.name)} As Long = {field.index}'
                   for field in fields if field.sheet == sheet]
     if tables:
-        lines += ['', "' Code tables: a coded field's texts in code order from 1, joined by |"]
+        lines += ['', "' Code tables: a coded field's texts in code order, joined by |; text (code - base) shows a code"]
     for name, table in tables.items():
         if any('|' in text or '"' in text for text in table):
             raise ValueError(f'A text of the code table {name} holds | or a quote.')
         lines.append(f'Public Const {constant(name)}_CODES As String = "{"|".join(table)}"')
+        lines.append(f'Public Const {constant(name)}_CODE_BASE As Long = {bases.get(name, 1)}')
     return '\n'.join(lines) + '\n'
 
 
@@ -386,7 +415,7 @@ def census_report(found: Mapping[str, Any], pinned: Mapping[str, Any]) -> str:
 
 def stale(path: Path = REGISTRY, generated: Path = GENERATED) -> bool:
     """Say whether the committed constants differ from a fresh write of the registry."""
-    return not generated.is_file() or generated.read_text(encoding='ascii') != _emit(load(path), codes(path))
+    return not generated.is_file() or generated.read_text(encoding='ascii') != _emit(load(path), codes(path), code_bases(path))
 
 
 def main(arguments: Sequence[str] | None = None) -> int:

@@ -52,6 +52,15 @@ NOT_SOURCED: dict[str, str] = {
                                    'interval, so the engine has no value for it (a lead decision: drop or write 0)',
 }
 
+# The two fields the view computes with the host's ``**`` (pow), each with its form. Design K-6 B9 (unit K-6b)
+# compares VBA's ``^`` with these by hex; build-common ruling 9 requires that comparison to be guarded by
+# machine, as ``tests/test_python_baseline.py`` guards its hex comparisons. A test pins that no other ``**``
+# is in this module.
+HOST_POW: dict[str, str] = {
+    'projection.tax_index_factor': 'the opening row only: (1 + Inputs!B14) ** (opening year - 2026)',
+    'healthcare.qualified_insurance_premiums': '(1 + the medical inflation rate) ** plan_year_number',
+}
+
 # The audited columns of ``annual``'s ``audit`` (the parity field list holds the same; a test pins it), and the
 # columns audited for some plans only (payroll, a state quote, a shared state quote) with their source otherwise.
 AUDITED: dict[str, tuple[str, ...]] = {
@@ -77,6 +86,19 @@ FACT_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
                    'edge_cent', 'exhaustion_point', 'passes', 'conversion_pass')
+
+
+def code_text(name: str, code: int) -> str:
+    """Return the text a code of a coded field shows: ``CODES[name][code - CODE_BASES[name]]``; refuse a code out of range.
+
+    Each table names its base (``ledger.CODE_BASES``): 1, or 0 for the state kinds, whose
+    codes are the kernel's own numbers (``EngineStatePolicy``'s ``SK_*``).
+    """
+    position = code - ledger.CODE_BASES[name]
+    table = CODED[name]
+    if not 0 <= position < len(table):
+        raise ValueError(f'The code {code} of {name} is outside its table.')
+    return table[position]
 
 
 def field_source(name: str) -> str:
@@ -386,7 +408,7 @@ def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
     state = policy_view.state_policy(tax)
     kind = int(state.pop('state_kind'))
     row.update(state)
-    row['state_kind'] = CODED['year_policy.state_kind'][kind]
+    row['state_kind'] = code_text('year_policy.state_kind', kind)
     for name in BASE_YEAR_FIELDS:
         found = model.tables.base_year(name, year)
         row[f'{name}_base_year'] = None if found is None else float(found)
@@ -438,7 +460,7 @@ def review_detail(detail: str) -> str:
     codes = [code for pattern, code in REVIEW_DETAILS if re.search(pattern, detail)]
     if len(codes) != 1:
         raise ValueError(f'The review detail {detail!r} matches {len(codes)} codes of the registry, not one.')
-    return CODED['funding_detail.review_detail'][codes[0] - 1]
+    return code_text('funding_detail.review_detail', codes[0])
 
 
 def _review_row(review: Any) -> dict[str, Value]:
