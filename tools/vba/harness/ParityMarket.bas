@@ -546,6 +546,7 @@ Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Lon
     Dim flags() As Boolean
     Dim audit() As Double
     Dim reused As Boolean
+    Dim review() As Double
     Dim ended As Long
     Dim leg As Long
     Dim j As Long
@@ -553,7 +554,12 @@ Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Lon
     Dim at As Long
     ended = EngineKernel_Pair(code, vec, EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1), _
         EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1), _
-        ALLOW_REUSE, rows, flags, audit, reused, mPairLeg)
+        ALLOW_REUSE, rows, flags, audit, reused, mPairLeg, review)
+    If ended = ENGINE_PATH_REVIEW Then
+        Refuse "Review code " & CStr(code + (mPairLeg - 1) * PATH_FLEXIBLE) & " year " & CStr(review(FUNDING_DETAIL_YEAR)) & _
+            " rule " & CStr(review(FUNDING_DETAIL_REVIEW_RULE)) & " piece " & CStr(review(FUNDING_DETAIL_REVIEW_PIECE)) & _
+            " conversion " & CStr(review(FUNDING_DETAIL_CONVERSION_PASS)) & " detail " & CStr(review(FUNDING_DETAIL_REVIEW_DETAIL))
+    End If
     If ended <> 0 Then Refuse "Pair did not post."
     For leg = 1 To 2
         at = h + leg - 1

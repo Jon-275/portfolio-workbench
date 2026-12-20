@@ -603,7 +603,10 @@ Private Function NoPairCuts(ByRef fields() As Double, ByRef planned() As Double,
     Dim k As Long
     Dim cut As Double
     Dim valid As Boolean
+    ' The sign of a zero product survives into the audit. Recompute ambiguous zeros.
+    If cutRate = 0 Or flexibleShare = 0 Then Exit Function
     For k = 1 To UBound(planned)
+        If EngineFacts_Year(k, FACT_CORE_SPENDING) = 0 Or EngineFacts_Year(k, FACT_FLEXIBLE_BASE) = 0 Then Exit Function
         cut = OpeningCut(k, fields(160 + k - 1), planned(k), trigger, cutRate, flexibleShare, valid)
         If Not valid Or cut <> 0 Then Exit Function
     Next k
@@ -633,7 +636,7 @@ End Sub
 Public Function EngineKernel_Pair(ByVal code As Long, ByRef settings() As Double, ByVal trigger As Double, _
         ByVal cutRate As Double, ByVal flexibleShare As Double, ByVal allowReuse As Boolean, _
         ByRef results() As Double, ByRef flags() As Boolean, ByRef details() As Double, _
-        ByRef reused As Boolean, ByRef leg As Long) As Long
+        ByRef reused As Boolean, ByRef leg As Long, ByRef review() As Double) As Long
     Dim planned() As Double
     Dim rates() As Double
     Dim fields() As Double
@@ -642,9 +645,12 @@ Public Function EngineKernel_Pair(ByVal code As Long, ByRef settings() As Double
     Dim years As Long
     Dim ended As Long
     Dim failure As Long
+    Dim reviewYear As Long
+    Dim j As Long
     Dim reason As String
     On Error GoTo Failed
     leg = 1
+    Erase review
     reused = False
     Erase results
     Erase flags
@@ -682,11 +688,20 @@ Failed:
     reason = Err.Description
     Resume Incomplete
 Incomplete:
-    On Error GoTo 0
     Erase results
     Erase flags
     Erase details
     reused = False
+    If failure = 0 And ended = ENGINE_PATH_REVIEW Then
+        reviewYear = mPosted + 1
+        ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
+        For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
+            review(j) = mDetail(reviewYear, j)
+        Next j
+    Else
+        Erase review
+    End If
+    On Error GoTo 0
     EngineFacts_Reset
     EnginePaths_Reset
     If failure <> 0 Then Err.Raise failure, "EngineKernel", reason

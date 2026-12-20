@@ -654,10 +654,11 @@ class RecordInCalc(market.MarketInLibreOffice):
                 8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125,
             })
             plan = export.run_inputs(plan, pairs=1, seed=137, vary=False)
-            self.request(plan, 1, (1,))
-            lengths, audit, trial = scenario_audit(plan, (1,))
+            codes = (1, 1001)
+            self.request(plan, 1, codes)
+            lengths, audit, trial = scenario_audit(plan, codes)
             n = 125 - age
-            self.assertEqual(lengths, [n])
+            self.assertEqual(lengths, [n, n])
             self.ran(limit=300)
             for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, trial), ('path_audit.txt', AUDIT, audit)]:
                 actual, repeated = fixture.read_ledger(self.folder / file, fields)
@@ -665,11 +666,12 @@ class RecordInCalc(market.MarketInLibreOffice):
                 report = parity.compare_values(wanted, actual, fields)
                 self.assertTrue(report.exact, report.summary() + str(report.first))
                 if file == 'trial.txt':
-                    self.assertEqual(max(actual)[-1], 160 + n)
-                    self.assertEqual(actual[1, 0, 0, 33], 125)
-                    self.assertIn((1, 0, 0, 34 + n), actual)
+                    for leg in (1, 2):
+                        self.assertEqual(max(j for h, _, _, j in actual if h == leg), 160 + n)
+                        self.assertEqual(actual[leg, 0, 0, 33], 125)
+                        self.assertIn((leg, 0, 0, 34 + n), actual)
                 else:
-                    self.assertEqual(len(actual), 40 * n)
+                    self.assertEqual(len(actual), 80 * n)
                 print(f'{file} age {age} to 125: {report.compared} values matched.')
 
     def refused(self, reason: str) -> None:
@@ -810,3 +812,43 @@ Public ProbeMarket As Long''')
                 self.assertFalse(repeated)
                 result = parity.compare_values(wanted, actual, fields)
                 self.assertTrue(result.exact, result.summary() + str(result.first))
+
+    def test_zero_cut_and_zero_share_keep_the_sign_of_zero(self) -> None:
+        """The second pair crosses its trigger. A zero multiplier can still change the audit sign."""
+        import engine_fixture as fixture
+        from parity_fields import TRIAL_FIELDS
+        from test_written_rows import AUDIT
+
+        raw = trial_inputs()[0]
+        for guard in ((1., -0., .5), (1., .25, -0.)):
+            with self.subTest(guard=guard):
+                plan = export.run_inputs(raw, pairs=2, seed=137, vary=True, guardrail=guard)
+                self.request(plan, 3, (2, 1002))
+                _, audits, trials = scenario_audit(plan, (2, 1002), pairs=2)
+                self.assertIn((-0.).hex(), [value.hex() for (h, _, _, j), value in audits.items() if h == 2 and j == 34])
+                self.ran(limit=180)
+                for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, trials), ('path_audit.txt', AUDIT, audits)]:
+                    actual, repeated = fixture.read_ledger(self.folder / file, fields)
+                    self.assertFalse(repeated)
+                    report = parity.compare_values(wanted, actual, fields)
+                    self.assertTrue(report.exact, report.summary() + str(report.first))
+
+    def test_second_leg_review_survives_reset(self) -> None:
+        """Keep the unposted year and review details even after discarding both trial arrays."""
+        import review_seam
+
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True, guardrail=(1., .25, .5))
+        self.request(plan, 3, (2, 1002))
+        clean = parity.loader_sources()
+        sources = review_seam.host_sources(clean, {})
+        mark = '        ended = EngineKernel_Market(years, rates, True, planned, trigger, cutRate, flexibleShare, 0)'
+        self.assertEqual(sources['EngineKernel'].count(mark), 1)
+        sources['EngineKernel'] = sources['EngineKernel'].replace(
+            mark, '        EngineWalk_TestReview 2029, 2, 13, True, 7\n' + mark)
+        try:
+            parity.install_profile(self.profile, sources)
+            self.refused('Review code 1002 year 2029 rule 2 piece 13 conversion 1 detail 7 (path 4)')
+        finally:
+            parity.install_profile(self.profile, clean)
+        self.ran(limit=180)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), '2')
