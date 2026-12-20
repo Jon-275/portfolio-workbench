@@ -62,7 +62,7 @@ from test_python_baseline import differences
 # OR-2 added the OR2 stage; before it the summary was e69d3cbcfbd48d7376fffc0bed0a78d39d211a2c3ea70d4c88e173d0be9f76b8.
 # The CP2 shared-forms unit added the LS stage; before it the summary was
 # 27a0adbf69d28a1c383f37c415bea6343c7755994d1b0daf1edbd7bd26f55f95.
-SUMMARY_SHA256 = 'LS-NOT-WRITTEN'
+SUMMARY_SHA256 = '83949cf616d4faac544914e0569f7cecf6be087e629628e376ac1405fa1305c9'
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 # The scans of tools/ below must read at least this many files: there are 44 risk engine modules alone.
 SCANNED_AT_LEAST = 44
