@@ -276,7 +276,9 @@ End Sub
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
     EngineStatePolicy_Reset
+    mLawSet = False
     If total <> SL_TOTAL Then Fault "The state law vector does not hold its 90 numbers."
+    If LBound(values) > 1 Or UBound(values) < SL_TOTAL Then Fault "Incomplete state law constants."
     For k = 1 To SL_TOTAL
         mLaw(k) = values(k)
     Next k

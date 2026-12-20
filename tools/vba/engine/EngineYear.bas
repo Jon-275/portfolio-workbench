@@ -69,6 +69,7 @@ Private mAccess(1 To ACCESS_LAYER_COUNT) As Double
 Private mVector() As Double
 Private mVectorTotal As Long
 Private mConstants(1 To TRANSPORTED) As Double
+Private mConstantsSet As Boolean
 Private mYear As Long
 Private mSelected As Long
 Private mPosting As Long
@@ -110,6 +111,7 @@ Public Sub EngineYear_Start()
     Dim first As Double
     EngineKernel_Invalidate
     InvalidateOpening
+    If Not mConstantsSet Then Fault "The year constants are not set."
     For k = 1 To YS_TOTAL
         mState(k) = 0
     Next k
@@ -191,9 +193,14 @@ End Function
 ' Source: record:vba-port-rules
 Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long)
     Dim k As Long
+    EngineKernel_Invalidate
+    InvalidateOpening
+    mConstantsSet = False
+    If first < LBound(values) Or first + TRANSPORTED - 1 > UBound(values) Then Fault "Incomplete year constants."
     For k = 1 To TRANSPORTED
         mConstants(k) = values(first + k - 1)
     Next k
+    mConstantsSet = True
 End Sub
 
 ' Python's bisect_right of x into six sorted limits(first To first + 5): the number of limits at or below x, found by

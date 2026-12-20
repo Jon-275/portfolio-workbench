@@ -77,6 +77,7 @@ End Sub
 ' Rule: a decimal constant arrives through the exact transport (port rule 10).
 ' Source: record:vba-port-rules, record:exact-cents-in-vba
 Public Sub EngineLegal_SetConstants(ByVal closeness As Double)
+    EngineKernel_Invalidate
     Built
     mClose = closeness
 End Sub

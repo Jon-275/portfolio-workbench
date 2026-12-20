@@ -303,6 +303,37 @@ class ChainedInCalc(unittest.TestCase):
         self.assertIn('Wrong policy schema', failed.detail)
         self.assert_no_result()
 
+    def test_rejected_constant_reload(self) -> None:
+        """Catch a truncated replacement. Rebuilding without a successful reload must refuse stale data."""
+        name = 'ca-joint'
+        plan = opening.opening_households()[name]
+        plan = changed_plan(plan, name, {53: plan.values[8] + 1})
+        opening.write_supplied(self.folder, opening.run_household(name, plan), (None,))
+        sources = parity.loader_sources()
+        anchor = '        If EngineKernel_Posted() <> years Then'
+        cases = (
+            ('EngineLegal_SetConstants 1', 'No completed projection'),
+            ('ReDim partial(1 To 7)\n    EngineYear_SetConstants partial, 1', 'No completed projection'),
+            ('ReDim partial(1 To 89)\n    On Error Resume Next\n    EngineStatePolicy_SetLaw partial, 90\n'
+             '    On Error GoTo 0\n    EngineStatePolicy_Build', 'state law constants are not set'),
+            ('ReDim partial(1 To 1)\n    On Error Resume Next\n    EngineYear_SetConstants partial, 1\n'
+             '    On Error GoTo 0\n    EngineYear_Start', 'year constants are not set'),
+        )
+        try:
+            for body, reason in cases:
+                with self.subTest(body=body):
+                    changed = sources['ParityFunding'].replace(anchor, '        BadReload\n' + anchor)
+                    changed += ("\n' Exercise rejected loads.\nPrivate Sub BadReload()\n"
+                                "    Dim partial() As Double\n    " + body + "\nEnd Sub\n")
+                    parity.install_profile(self.profile, {**sources, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn(reason, failed.detail)
+                    self.assert_no_result()
+        finally:
+            parity.install_profile(self.profile, sources)
+        self.assertEqual(self.run_host().status, 'done')
+
     def test_supplied_returns_and_restart(self) -> None:
         """Use a single VBA invocation per household. Each scenario starts from its own opening."""
         inputs = opening.opening_households()
