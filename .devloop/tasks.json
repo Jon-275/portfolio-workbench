@@ -112,8 +112,8 @@
       "timeout": 3600
     },
     {
-      "id": "cp2-p6b-summary",
-      "title": "P-6b follow-up: public active_summary(opening), the active plan's rows 24 to 29 that _summary uses, so K-8a has an oracle for B24:B29 under a refused custom request (design-k8 rev 5, Q15)",
+      "id": "cp2-p6c",
+      "title": "P-6c: public active_summary(opening), the active plan's rows 24 to 29 that _summary uses, so K-8a has an oracle for B24:B29 under a refused or above-cap custom request (design-k8 rev 5, Q15; lead ruling 1 of 2026-12-20)",
       "tier": 2,
       "files": [
         "tools/risk_engine/conversion.py",
@@ -312,7 +312,7 @@
         "cp3-k5",
         "cp2-p6",
         "cp2-p6b",
-        "cp2-p6b-summary"
+        "cp2-p6c"
       ],
       "timeout": 1110
     },
