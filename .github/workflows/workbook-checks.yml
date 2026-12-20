@@ -197,9 +197,9 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its twenty-one Calc tests by name: the
+        # tells casings apart. test_engine_funding_parity skips its twenty Calc tests by name: the
         # host probes, the red-mode check, the six mutant runs, the exact-cent, legal-set and walk
-        # probes, the table, funding and convert walks and the seven red end-state tests, which count as
+        # probes, the table, funding and convert walks and the six red end-state tests, which count as
         # expected failures only where Calc runs (engine_facts_calc).
         # test_engine_state_mac and test_engine_facts_mac check the Excel for Mac drivers' own
         # parts; Excel is not started, and test_engine_facts_mac skips its two Calc tests by name.
@@ -395,12 +395,13 @@ jobs:
         # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact, and
         # the 11 seeded mutants; K-5a2: EngineLegal's exact cents and legal set on constructed and
         # population probes, and its 18 seeded mutants; K-5b1: EngineWalk's scale, threshold and
-        # constants with K-4's root and status classes, and their 12 seeded mutants; K-5b: the walk
-        # core on 148 table walks, 1,108 funding walks and 3 convert walks, and its 30 walk mutants:
-        # 346 s on a quiet Mac (487 and 581 s loaded), about 588 s hosted (x1.7). With the two steps
-        # above the job needs about 58 of its 60 minutes (62 to 65 from the loaded runs; estimated,
-        # tests/README.md); unit K-5d moves this step to its own engine_funding job. The K-5
-        # end-state tests are expected failures until the unit each name gives.
+        # constants with K-4's root and status classes, and their 12 seeded mutants; K-5b and K-5c:
+        # the walk on 155 table walks, 1,108 funding walks and 3 convert walks, each whole, and its
+        # 49 walk mutants: 395 s on a quiet Mac and 558 to 636 s loaded, about 672 s or 950 to
+        # 1,080 s hosted (x1.7). With the two steps above the steps need about 59 of the job's 60
+        # minutes quiet and 64 to 66 loaded, setup not counted (estimated, tests/README.md); unit
+        # K-5d moves this step to its own engine_funding job. The K-5 end-state tests are expected
+        # failures until the unit each name gives.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
