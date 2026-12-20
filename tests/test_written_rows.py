@@ -390,10 +390,13 @@ Private Sub ExerciseContext()
     Next i
     EngineSheetRead_RequireChunks first
     RejectChunks other
-    other = first
+    For i = 1 To 6
+        other(1, i) = first(1, i)
+    Next i
     If Not EngineSheetRead_Matches(first, other) Then Refuse "Changed valid chunks."
     For i = 1 To 6
         other(1, i) = UCase$(first(1, i))
+        If first(1, i) = other(1, i) Then Refuse "Edit did not change the source."
         If EngineSheetRead_Matches(first, other) Then Refuse "Missed a change in case."
         other(1, i) = ""
         RejectChunks other
