@@ -41,6 +41,8 @@ Private Const PRIOR_RESTORED As Long = 1
 Private Const PRIOR_CLEARED As Long = 2
 Private Const PRIOR_LEFT As Long = 3
 
+Private mAreas(1 To 11) As Range
+Private mStored As Range
 Private mProduct As Boolean
 Private mPriorState As Variant
 Private mOpen As Boolean
@@ -93,7 +95,7 @@ End Function
 
 ' The result range of one ledger.
 Private Function LedgerArea(ByVal ledgerIndex As Long) As Range
-    Set LedgerArea = EngineSheetRead_Area(LedgerLabel(ledgerIndex))
+    Set LedgerArea = mAreas(ledgerIndex)
 End Function
 
 ' True when the open write has a stored context: a path view has none.
@@ -102,13 +104,37 @@ Private Function HasContext() As Boolean
 End Function
 
 ' The stored context of the open write. These two names appear nowhere else.
-Private Function ContextArea() As Range
+Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
-        Set ContextArea = EngineSheetRead_Area("Engine_BaseContext")
+        Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")
     Else
-        Set ContextArea = EngineSheetRead_Area("Engine_MarketContext")
+        Set NamedContext = EngineSheetRead_Area("Engine_MarketContext")
     End If
 End Function
+
+' Use the same destination even when a defined name moves with an earlier assignment.
+Private Function ContextArea() As Range
+    Set ContextArea = mStored
+End Function
+
+' Test the current name against the snapshot without replacing the saved output range.
+Private Sub RequireDestinations()
+    Dim k As Long
+    Dim area As Range
+    Dim expected As String
+    Dim sheetLabel As String
+    Dim offset As Long
+    Dim width As Long
+    If Not mProduct Then Exit Sub
+    RequireStateNames
+    EngineSheetRead_ValidateContext NamedContext(), 14
+    If NamedContext().Address <> mStored.Address Then Refuse "The stored context moved."
+    For k = mFirst To mLast
+        ReportArea k, sheetLabel, expected, offset, width
+        Set area = EngineSheetRead_Area(LedgerLabel(k))
+        If Not EngineSheetRead_Owns(area, sheetLabel) Or area.Address <> expected Then Refuse "A report moved."
+    Next k
+End Sub
 
 ' Empty the stored context of the open write, so its result cannot show as current.
 Private Sub ClearContext()
@@ -146,8 +172,10 @@ End Sub
 Public Sub EngineWriter_Close()
     Dim k As Long
     For k = 1 To ENGINE_LEDGER_TOTAL
+        Set mAreas(k) = Nothing
         mPrior(k) = Empty
     Next k
+    Set mStored = Nothing
     mProduct = False
     mPriorState = Empty
     mPriorContext = Empty
@@ -164,7 +192,7 @@ Private Sub RequireStateCell(ByVal label As String, ByVal r As Long)
 End Sub
 
 ' The five stored summary values share the sheet protected with the context.
-Private Function StateArea() As Range
+Private Sub RequireStateNames()
     RequireStateCell "Engine_Version", 1
     RequireStateCell "Engine_BaseStatus", 2
     RequireStateCell "Engine_InputsReady", 4
@@ -174,6 +202,10 @@ Private Function StateArea() As Range
     RequireStateCell "Engine_YearCount", 8
     RequireStateCell "Engine_FirstAge", 9
     RequireStateCell "Engine_LastAge", 10
+End Sub
+
+' Metadata always belongs to the same rectangle, including during recovery.
+Private Function StateArea() As Range
     Set StateArea = ThisWorkbook.Worksheets("Engine_State").Range("B6:B10")
 End Function
 
@@ -207,6 +239,7 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     mProduct = product
     If mProduct Then
         If runKind <> ENGINE_RUN_BASE Then Refuse "Only a base write is available."
+        RequireStateNames
         RequireValuesOnly StateArea(), "plan summary"
         mPriorState = StateArea().Value2
     End If
@@ -226,6 +259,7 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     End Select
     mRunKind = runKind
     For k = mFirst To mLast
+        Set mAreas(k) = EngineSheetRead_Area(LedgerLabel(k))
         held = LedgerArea(k).Value2
         If Not IsArray(held) Then Refuse "The result area " & LedgerLabel(k) & " must hold more than one cell."
         mRowTotal(k) = UBound(held, 1)
@@ -234,6 +268,7 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
         RequireValuesOnly LedgerArea(k), LedgerLabel(k)
     Next k
     If HasContext() Then
+        Set mStored = NamedContext()
         mPriorContext = ContextArea().Value2
         If mProduct And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
         If IsArray(mPriorContext) Then
@@ -405,6 +440,7 @@ End Sub
 Private Function RestorePrior(ByVal faultStage As Long) As Long
     Dim k As Long
     On Error GoTo CouldNot
+    ClearContext
     If faultStage = ENGINE_FAULT_RESTORE Then Refuse "Injected fault: the restore stopped."
     For k = mFirst To mLast
         ' Cleared first: a cell that was blank must be blank again on every host.
@@ -416,13 +452,14 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         StateArea().Value2 = mPriorState
     End If
     If HasContext() Then
-        ClearContext
+        RequireDestinations
         If Not IsEmpty(mPriorContext) Then ContextArea().Value2 = mPriorContext
     End If
     Application.Calculate
     For k = mFirst To mLast
         RequirePrior k
     Next k
+    RequireDestinations
     If mProduct Then RequireBlock StateArea(), mPriorState
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
@@ -512,13 +549,18 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         RequireBlock StateArea(), metadata
         If stops And written + 1 = faultCount Then Refuse "Injected fault: the plan summary was written."
     End If
+    RequireDestinations
     If HasContext() Then ContextArea().Value2 = context
     Application.Calculate
+    RequireDestinations
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
         If mProduct Then
             If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The plan changed during writing."
-            If stops And written + 2 = faultCount Then Refuse "Injected fault: the context was written."
+            If stops And written + 2 = faultCount Then
+                If faultStage = ENGINE_FAULT_ABANDON Then ClearContext
+                Refuse "Injected fault: the context was written."
+            End If
         End If
         If EngineSheetRead_Status(mRunKind) <> expected Then
             Refuse "The written results did not pass the workbook's own check."

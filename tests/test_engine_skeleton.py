@@ -283,16 +283,17 @@ class Sources(TestCase):
             ('StateArea ( ) . ClearContents', 1),
             ('StateArea ( ) . Value2 = metadata', 1),
             ('If HasContext ( ) Then ContextArea ( ) . Value2 = context', 0),
+            ('If faultStage = ENGINE_FAULT_ABANDON Then ClearContext', 3),
             ('EngineWriter_Commit = RestoreSheets ( )', 0),
             ('If began And faultStage <> ENGINE_FAULT_ABANDON Then ended = RestorePrior ( faultStage )', 0),
             ('note = RestoreSheets ( )', 0),
         ])
         self.assertEqual(effects(writer, 'RestorePrior'), [
+            ('ClearContext', 0),
             ('LedgerArea ( k ) . ClearContents', 1),
             ('LedgerArea ( k ) . Value2 = mPrior ( k )', 1),
             ('StateArea ( ) . ClearContents', 1),
             ('StateArea ( ) . Value2 = mPriorState', 1),
-            ('ClearContext', 1),
             ('If Not IsEmpty ( mPriorContext ) Then ContextArea ( ) . Value2 = mPriorContext', 1),
             ('ClearContext', 0),
         ])

@@ -47,3 +47,19 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Private Function RestorePrior(', 'StateArea().Value2 = mPriorState',
                      'ContextArea().Value2 = mPriorContext', 'RequireBlock StateArea(), mPriorState',
                      'EngineSheetRead_Matches(ContextArea().Value2, mPriorContext)')
+
+    def test_names_are_bound_once_and_checked_at_publication(self) -> None:
+        self.ordered(self.writer, 'Public Sub EngineWriter_Open(', 'Set mAreas(k) =',
+                     'held = LedgerArea(k).Value2', 'Set mStored =', 'mPriorContext = ContextArea().Value2')
+        self.ordered(self.writer, 'Private Function LedgerArea(', 'Set LedgerArea = mAreas(ledgerIndex)',
+                     'Private Function ContextArea()', 'Set ContextArea = mStored')
+        self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'RequireDestinations',
+                     'ContextArea().Value2 = context', 'Application.Calculate', 'RequireDestinations')
+        self.ordered(self.writer, 'Private Function RestorePrior(', 'ClearContext', 'LedgerArea(k).ClearContents',
+                     'RequireDestinations', 'ContextArea().Value2 = mPriorContext')
+        self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'written + 2 = faultCount',
+                     'If faultStage = ENGINE_FAULT_ABANDON Then ClearContext', 'Refuse "Injected fault:')
+
+    def test_ci_runs_the_transaction_contract(self) -> None:
+        workflow = (ENGINE.parents[2] / '.github/workflows/workbook-checks.yml').read_text()
+        self.assertIn("\n          python -m unittest discover -s tests -p 'test_base_transaction.py'\n", workflow)
