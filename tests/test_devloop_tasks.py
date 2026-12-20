@@ -25,9 +25,16 @@ PLANNED: dict[str, frozenset[str]] = {
     "test_engine_quote_parity": frozenset({"cp3-k4"}),
     "test_engine_funding_parity": frozenset({"cp3-k5"}),
     "test_engine_base_plan_parity": frozenset({"cp3-k6"}),
-    "test_engine_market_parity": frozenset({"cp3-k7"}),
-    "test_engine_conversion_parity": frozenset({"cp3-k8"}),
-    "test_engine_cutover": frozenset({"cp3-k9"}),
+    "test_risk_log1p_record": frozenset({"cp2-log1p-stage"}),
+    "test_risk_conversion_setup": frozenset({"cp2-p6b"}),
+    "test_engine_sum_sites": frozenset({"cp3-k7a"}),
+    "test_engine_market_refusals": frozenset({"cp3-k7a"}),
+    "test_engine_market_parity": frozenset({"cp3-k7a", "cp3-k7"}),
+    "test_engine_conversion_parity": frozenset({"cp3-k8a"}),
+    "test_engine_conversion_workbook": frozenset({"cp3-k8b"}),
+    "test_engine_product_state": frozenset({"cp3-k8b"}),
+    "test_engine_cutover": frozenset({"cp3-k9-1", "cp3-k9"}),
+    "test_risk_reconcile_shown_run": frozenset({"cp3-k5g"}),
     "test_cp4_gate": frozenset({"cp4-l0", "cp4-l1a1", "cp4-l1a2", "cp4-l1b", "cp4-l2a", "cp4-l2b"}),
     "test_ordered_inputs": frozenset({"cp4-l1a1", "cp4-l1a2", "cp4-l1b"}),
     "test_new_inputs_inactive": frozenset({"cp4-l1a2", "cp4-l1b"}),
@@ -47,6 +54,76 @@ PLANNED: dict[str, frozenset[str]] = {
     "test_summary_assumptions": frozenset({"cp6-u2"}),
     "test_sheet_layers": frozenset({"cp6-u3"}),
 }
+
+
+# The Python the acceptance commands run: the main checkout's `.venv`, by absolute path,
+# because the worktrees have no `.venv` of their own (design-k7 L5).
+VENV_PYTHON = "/Users/jon/Documents/projects/financial-model/.venv/bin/python"
+REQUIRE_CALC = "ENGINE_PARITY_REQUIRE_CALC=1"
+
+# Engine tasks whose acceptance runs Calc: with the variable set, a missing `soffice`
+# fails the run instead of skipping it (lead rulings 2026-12-19, K-6..K-9 refresh).
+CALC_TASKS = ("cp3-k6", "cp3-k7a", "cp3-k7", "cp3-k8a", "cp3-k8b", "cp3-k9-1")
+
+# Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
+# maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
+# replaces its figure with its measured acceptance time times 1.5 and drops it here.
+PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
+    "cp3-k6": (3510, "design-k6 end-state 8: 13 plans at 130 to 180 s each, 2,340 s upper, x 1.5"),
+    "cp3-k7a": (1440, "design-k7 L3: focused tests and 3 short batches, 8 to 16 minutes, 960 s upper, x 1.5"),
+    "cp3-k7": (3600, "design-k7 L5: n = 5 matrix 0.7 to 1.8 hours on four slots, above the 3,600 s maximum"),
+    "cp3-k8a": (1110, "design-k8 6.1: PR run about 740 s, x 1.5"),
+    "cp3-k8b": (3600, "design-k8 gives no estimate: devloop's maximum"),
+    "cp3-k9-1": (3600, "design-k9 gives no estimate for K9-1: devloop's maximum"),
+    "cp3-k5g": (3600, "design-k5 section 7 gives no estimate: devloop's maximum"),
+}
+
+# The task graph the lead ruled on 2026-12-19 (K-6..K-9 refresh): task, the tasks it
+# must depend on directly.
+RULED_EDGES: dict[str, frozenset[str]] = {
+    "cp3-k7a": frozenset({"cp3-k4"}),
+    "cp3-k7": frozenset({"cp3-k7a", "cp3-k5", "cp3-k6", "cp2-log1p-stage"}),
+    "cp3-k8a": frozenset({"cp3-k5", "cp2-p6", "cp2-p6b"}),
+    "cp3-k8b": frozenset({"cp3-k8a", "cp3-k6"}),
+    "cp3-k9-1": frozenset({"cp3-k7", "cp3-k8b"}),
+    "cp3-k5g": frozenset({"cp3-k5", "cp3-k9-1"}),
+    "cp3-k9": frozenset({"cp3-k7", "cp3-k8b", "cp3-k5g"}),
+    "cp2-log1p-stage": frozenset({"cp2-p5", "fix-oregon-tax-tables"}),
+    "cp2-p6b": frozenset({"cp2-p6"}),
+}
+
+# Globs each unit's design says it edits beyond the old `tools/vba/**`, `tests/**`,
+# `workbook/**` (design-k6 risk 10, design-k7 L5, design-k8 5.3 and section 9).
+REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-k6": frozenset({"tools/*.py", "tools/risk_engine/**", "contracts/**", "docs/decisions/**",
+                         "docs/development/**", "changes/**", "AGENTS.md", ".github/workflows/**"}),
+    "cp3-k7a": frozenset({"tools/vba_modules.py", ".github/workflows/**", "docs/decisions/**", "changes/**"}),
+    "cp3-k7": frozenset({"tools/vba_modules.py", ".github/workflows/**", "docs/decisions/**", "changes/**",
+                         "AGENTS.md"}),
+    "cp3-k8a": frozenset({"tools/vba_modules.py", "tools/vba_lint.py", ".github/workflows/**",
+                          "docs/decisions/**", "changes/**", "AGENTS.md"}),
+    "cp3-k8b": frozenset({"tools/*.py", "contracts/**", ".github/workflows/**", "docs/decisions/**",
+                          "changes/**", "AGENTS.md"}),
+}
+
+
+def load_tasks() -> dict[str, dict]:
+    """Return the task file's tasks by id."""
+    return {task["id"]: task for task in json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]}
+
+
+def reaches(tasks: dict[str, dict], start: str, target: str) -> bool:
+    """Say whether `start` depends on `target`, directly or through other tasks."""
+    seen: set[str] = set()
+    todo = list(tasks[start].get("depends_on", []))
+    while todo:
+        task_id = todo.pop()
+        if task_id == target:
+            return True
+        if task_id not in seen:
+            seen.add(task_id)
+            todo.extend(tasks[task_id].get("depends_on", []))
+    return False
 
 
 def acceptance_modules(command: str) -> list[str]:
@@ -88,6 +165,59 @@ class AcceptanceModuleTests(unittest.TestCase):
         self.assertTrue((ROOT / "tools" / "engine_fields.py").is_file())
         self.assertFalse(module_exists("engine_fields"))
         self.assertTrue(module_exists("test_devloop_tasks"))
+
+
+class RefreshRulingTests(unittest.TestCase):
+    """The task split, edges, globs and commands of the lead rulings of 2026-12-19."""
+
+    def test_the_split_tasks_exist_and_the_old_conversion_task_is_gone(self) -> None:
+        """K-7 and K-8 are split, the two CP2 units and K9-1 and K-5g have tasks, `cp3-k8` is gone."""
+        tasks = load_tasks()
+        wanted = ["cp2-log1p-stage", "cp2-p6b", "cp3-k5g", "cp3-k7", "cp3-k7a", "cp3-k8a", "cp3-k8b", "cp3-k9-1"]
+        self.assertEqual([task_id for task_id in wanted if task_id not in tasks], [])
+        self.assertNotIn("cp3-k8", tasks)
+
+    def test_each_ruled_edge_is_written(self) -> None:
+        """Every ruled dependency is a direct `depends_on` entry, and nothing else is."""
+        tasks = load_tasks()
+        found = {task_id: frozenset(tasks[task_id].get("depends_on", [])) for task_id in RULED_EDGES}
+        self.assertEqual(found, RULED_EDGES)
+
+    def test_k7a_does_not_wait_for_k6(self) -> None:
+        """K-7a needs only merged code, so no chain of dependencies reaches `cp3-k6`."""
+        self.assertFalse(reaches(load_tasks(), "cp3-k7a", "cp3-k6"))
+
+    def test_k5g_lands_after_k9_1_and_before_the_rest_of_k9(self) -> None:
+        """K-5g follows K9-1, and the whole of K-9 waits for it (K-6 L1 and K-9 L1 option (a))."""
+        tasks = load_tasks()
+        self.assertTrue(reaches(tasks, "cp3-k5g", "cp3-k9-1"))
+        self.assertTrue(reaches(tasks, "cp3-k9", "cp3-k5g"))
+        self.assertFalse(reaches(tasks, "cp3-k9-1", "cp3-k5g"))
+
+    def test_calc_tasks_require_calc_and_name_the_absolute_venv(self) -> None:
+        """Each Calc task's command sets the variable first and runs the main checkout's `.venv` Python."""
+        tasks = load_tasks()
+        wrong = [task_id for task_id in CALC_TASKS
+                 if not tasks[task_id]["acceptance"].startswith(f"{REQUIRE_CALC} ")
+                 or f" {VENV_PYTHON} -m unittest " not in tasks[task_id]["acceptance"]]
+        self.assertEqual(wrong, [])
+
+    def test_widened_globs_are_present(self) -> None:
+        """Each engine task lists every glob its design says it edits, besides the three it had."""
+        tasks = load_tasks()
+        base = {"tools/vba/**", "tests/**", "workbook/**"}
+        missing = {task_id: sorted((globs | base) - set(tasks[task_id]["files"]))
+                   for task_id, globs in REQUIRED_FILES.items()}
+        self.assertEqual({task_id: gaps for task_id, gaps in missing.items() if gaps}, {})
+
+    def test_provisional_timeouts_are_written_and_named(self) -> None:
+        """Each provisional timeout is the task's own figure, at most devloop's 3,600 s; print each source."""
+        tasks = load_tasks()
+        found = {task_id: tasks[task_id].get("timeout") for task_id in PROVISIONAL_TIMEOUTS}
+        self.assertEqual(found, {task_id: seconds for task_id, (seconds, _) in PROVISIONAL_TIMEOUTS.items()})
+        self.assertTrue(all(seconds <= 3600 for seconds, _ in PROVISIONAL_TIMEOUTS.values()))
+        for task_id, (seconds, source) in PROVISIONAL_TIMEOUTS.items():
+            print(f"provisional timeout {task_id}: {seconds} s ({source})")
 
 
 if __name__ == "__main__":
