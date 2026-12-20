@@ -107,7 +107,8 @@ def run_route(out: Path, host: facts_mac.Host, found: Sequence[years.Year] | Non
         started = time.monotonic()
         build = host.run(workbook, folder)
         seconds = time.monotonic() - started
-        observation = dict(host=host.name, host_build=build, seconds=round(seconds, 1))
+        observation = dict(host=host.name, host_build=build, seconds=round(seconds, 1),
+                           macos_build=macos_build(), architecture=platform.machine())
         (folder / 'host.json').write_text(json.dumps(observation), encoding='utf-8')
         status, detail, _ = facts_mac.outcome_of(folder)
         found_receipt = receipt(host.name, build, workbook, folder, chosen, status=status, detail=detail,
@@ -151,9 +152,10 @@ def receipt(host: str, build: str, workbook: Path, folder: Path, found: Sequence
         else None
     counts = counts_from(folder / 'receipt.txt') if (folder / 'receipt.txt').exists() else {}
     expected = counts_from(folder / 'receipt_expected.txt')
+    recorded = json.loads((folder / 'host.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
     return {
-        'commit': commit(), 'host': host, 'host_build': build, 'macos_build': macos_build(),
-        'architecture': platform.machine(), 'modules': module_hashes(),
+        'commit': commit(), 'host': host, 'host_build': build, 'macos_build': recorded['macos_build'],
+        'architecture': recorded['architecture'], 'modules': module_hashes(),
         'sources': source_hashes(), 'artifacts': artifacts(folder),
         'workbook': digest(workbook), 'outcome': status, 'detail': detail, 'years': len(found),
         'values': {'compared': report.compared if report else 0, 'differing': report.differing if report else 0,
@@ -191,7 +193,15 @@ def verify(found: Mapping[str, Any], out: Path | None = None, *, host: str = EXC
         if found.get('artifacts') != artifacts(folder) or found.get('workbook') != digest(workbook):
             return ['The evidence files changed.']
         recorded = json.loads((folder / 'host.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
-        if recorded != dict(host=host, host_build=build, seconds=seconds):
+        if facts_mac.read_text(folder / 'started.txt') != 'started' or (
+                facts_mac.read_text(folder / 'answered.txt') != str(YEARS)):
+            return ['Missing start or incorrect answered-year count.']
+        system, machine = found.get('macos_build'), found.get('architecture')
+        if not isinstance(system, str) or not system.strip() or not isinstance(machine, str) or not machine.strip():
+            return ['Missing host system or architecture.']
+        if host == EXCEL and not system[0].isdigit():
+            return ['Expected native macOS host information.']
+        if recorded != dict(host=host, host_build=build, seconds=seconds, macos_build=system, architecture=machine):
             return ['Host or timing differs from the recorded session.']
         with TemporaryDirectory() as tmp:
             expected = Path(tmp) / FIXTURE

@@ -72,13 +72,34 @@ class Driver(TestCase):
             years.write_years(folder, route)
             for source, dest in [('expected', 'actual'), ('receipt_expected', 'receipt')]:
                 (folder / (dest + '.txt')).write_bytes((folder / (source + '.txt')).read_bytes())
+            (folder / 'started.txt').write_text('started', encoding='ascii')
+            (folder / 'answered.txt').write_text('280', encoding='ascii')
             (folder / 'done.txt').write_text('done', encoding='ascii')
             (folder / 'host.json').write_text(json.dumps({'host': driver.EXCEL, 'host_build': '16.0',
-                                                         'seconds': 2}), encoding='utf-8')
+                                                         'seconds': 2, 'architecture': 'arm64',
+                                                         'macos_build': '15.0 (fixture)'}), encoding='utf-8')
             good = driver.receipt(driver.EXCEL, '16.0', book, folder, route, status='done', detail='', seconds=2)
             self.assertEqual(driver.verify(good, out), [])
             self.assertTrue(driver.verify(dict(good, host_build='other'), out))
             self.assertTrue(driver.verify(dict(good, seconds=25), out))
+            meta = folder / 'host.json'
+            original = meta.read_bytes()
+            meta.write_bytes(original.replace(b'15.0 (fixture)', b'not macOS (Linux)'))
+            wrong_host = driver.receipt(driver.EXCEL, '16.0', book, folder, route, status='done', detail='', seconds=2)
+            self.assertTrue(driver.verify(wrong_host, out))
+            meta.write_bytes(original)
+            for filename, bad in [('started.txt', 'failed'), ('answered.txt', '279')]:
+                path = folder / filename
+                data = path.read_bytes()
+                for value in (None, bad):
+                    if value is None:
+                        path.unlink()
+                    else:
+                        path.write_text(value, encoding='ascii')
+                    forged = driver.receipt(driver.EXCEL, '16.0', book, folder, route,
+                                            status='done', detail='', seconds=2)
+                    self.assertTrue(driver.verify(forged, out))
+                    path.write_bytes(data)
             for field in good:
                 bad = copy.deepcopy(good)
                 del bad[field]
