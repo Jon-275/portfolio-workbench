@@ -188,7 +188,7 @@ class ReportContract(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'only tax year 2027'):
                     AnnualModel.from_facts(plan, plan_facts(plan))
         source = parity.loader_sources()['EngineKernel']
-        body = source.split('Public Function EngineKernel_Project(', 1)[1].split('End Function', 1)[0]
+        body = source.split('Private Function ProjectRows(', 1)[1].split('End Function', 1)[0]
         self.assertIn('EngineStatePolicy_Status(k)', body)
         self.assertLess(body.index('EngineStatePolicy_Status(k)'), body.index('EngineYear_Select()'))
 

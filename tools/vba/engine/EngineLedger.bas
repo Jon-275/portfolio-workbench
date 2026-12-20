@@ -702,8 +702,8 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
             Err.Raise ENGINE_ERROR, "EngineLedger", "Missing shortfall flag."
         End If
         selections(k, 1) = value
-        ' The projection currently supplies a zero spending cut.
-        selections(k, 2) = 0
+        ' The audit uses the published real cut converted back to nominal dollars.
+        selections(k, 2) = EngineKernel_Extra(k, 24) * EngineFacts_Year(k, FACT_CPI)
     Next k
 End Sub
 
@@ -738,7 +738,7 @@ Public Sub EngineLedger_AuditPath(ByVal n As Long, ByRef savedFacts() As Double,
         outputRows(k, 4) = grid(r, FLOW_AT + CASH_FLOW_CASH_INCOME)
         outputRows(k, 5) = PyMin(grid(r, FLOW_AT + CASH_FLOW_CASH_INCOME), grid(r, FLOW_AT + CASH_FLOW_TAX_PAID) _
             + grid(r, FLOW_AT + CASH_FLOW_SPENDING_PAID))
-        outputRows(k, 6) = grid(r, PROJECTION_SPENDING)
+        outputRows(k, 6) = grid(r, PROJECTION_SPENDING) - selections(k, 2)
         outputRows(k, 7) = grid(r, PROJECTION_ONE_OFF_EXPENSES)
         outputRows(k, 8) = grid(r, PROJECTION_GROSS_HEALTHCARE_BEFORE_MARKETPLACE_CREDIT)
         outputRows(k, 9) = grid(r, FLOW_AT + CASH_FLOW_REQUIRED_SPENDING)

@@ -99,6 +99,77 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel.run
 Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double) As Long
+    Dim unused(0 To 0) As Double
+    EngineKernel_Project = ProjectRows(years, supplied, rates, False, unused, 0, 0, 0, 0)
+End Function
+
+' Rule: each market path takes its own controls and prices, never a previous path's reserve.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.market:run_path
+Public Function EngineKernel_Market(ByVal years As Long, ByRef rates() As Double, ByVal flexible As Boolean, _
+                                    ByRef planned() As Double, ByVal trigger As Double, ByVal cutRate As Double, _
+                                    ByVal flexibleShare As Double, ByVal medicalFloor As Double) As Long
+    EngineKernel_Invalidate
+    If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
+    If Not EngineMath_Finite(medicalFloor) Or medicalFloor < 0 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "The medical reserve must be a nonnegative annual amount."
+    End If
+    If flexible Then
+        If Not UnitFraction(trigger) Or Not UnitFraction(cutRate) Or Not UnitFraction(flexibleShare) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail trigger, cut and flexible share must be between 0 and 1"
+        End If
+        If LBound(planned) <> 1 Or UBound(planned) <> years Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail requires a reconciled opening balance for each year."
+        End If
+    End If
+    EngineKernel_Market = ProjectRows(years, True, rates, flexible, planned, trigger, cutRate, flexibleShare, medicalFloor)
+End Function
+
+' Rule: all three guardrail settings are fractions.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.paths:Guardrail.__post_init__
+Private Function UnitFraction(ByVal amount As Double) As Boolean
+    UnitFraction = EngineMath_Finite(amount) And amount >= 0 And amount <= 1
+End Function
+
+' Rule: the opening investment balance is computed before posting or applying this year's returns.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel.run
+Private Function InvestedOpening() As Double
+    Dim roth(1 To 4) As Double
+    Dim j As Long
+    For j = 1 To 4
+        roth(j) = EngineYear_State(YS_ROTH_1 + j - 1)
+    Next j
+    InvestedOpening = EngineYear_State(YS_TAXABLE) + EngineYear_State(YS_TRADITIONAL) + _
+                      EngineMath_Sum(roth, 1, 4) + EngineYear_State(YS_HSA)
+End Function
+
+' Rule: validate even a working year. Equality to the trigger does not cut spending.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.paths:Guardrail.reduction
+Private Function MarketReduction(ByVal k As Long, ByVal planned As Double, ByVal trigger As Double, _
+                                 ByVal cutRate As Double, ByVal flexibleShare As Double) As Double
+    Dim actual As Double
+    Dim living As Double
+    actual = InvestedOpening()
+    living = EngineFacts_Year(k, FACT_FLEXIBLE_BASE)
+    If Not EngineMath_Finite(actual) Or Not EngineMath_Finite(planned) Or Not EngineMath_Finite(living) _
+            Or actual < 0 Or planned < 0 Or living < 0 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail balances and living spending must be finite and nonnegative"
+    End If
+    If EngineFacts_Year(k, FACT_WORKING) = 0 And actual < trigger * planned Then
+        MarketReduction = living * flexibleShare * cutRate
+    End If
+End Function
+
+' Rule: every fixed, flexible or reserve path posts the same annual transactions and checks.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel.run
+Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double, _
+                             ByVal flexible As Boolean, ByRef planned() As Double, ByVal trigger As Double, _
+                             ByVal cutRate As Double, ByVal flexibleShare As Double, ByVal medicalFloor As Double) As Long
+    Dim reduction As Double
     Dim k As Long
     Dim j As Long
     Dim ended As Long
@@ -119,7 +190,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
         End If
     Next k
     ReDim mPolicies(0 To years, 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR)
-    ReDim mExtras(0 To years, 1 To 23)
+    ReDim mExtras(0 To years, 1 To 24)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
@@ -127,13 +198,14 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     ReDim mDeposits(0 To 2 * years)
     For k = 1 To years
         If supplied Then
-            EngineYear_OpenRates k, rates(k, 1), rates(k, 2), rates(k, 3), rates(k, 4)
+            If flexible Then reduction = MarketReduction(k, planned(k), trigger, cutRate, flexibleShare)
+            EngineYear_OpenRates k, rates(k, 1), rates(k, 2), rates(k, 3), rates(k, 4), flexible, reduction, medicalFloor
         Else
             EngineYear_Open k
         End If
         ended = EngineYear_Select()
         If ended <> 0 Then
-            EngineKernel_Project = ended
+            ProjectRows = ended
             If ended = 1 Then
                 mDetail(k, FUNDING_DETAIL_YEAR) = EngineFacts_Year(k, FACT_YEAR)
                 mDetail(k, FUNDING_DETAIL_STATUS) = 3
@@ -146,6 +218,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
             End If
             Exit Function
         End If
+        If flexible Then mExtras(k, 24) = reduction / EngineFacts_Year(k, FACT_CPI)
         mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
         mExtras(k, 19) = EngineYear_Opened(YO_SEASONED_2)
         For j = 1 To 4
@@ -293,7 +366,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Function EngineKernel_Extra(ByVal k As Long, ByVal j As Long) As Double
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 23 Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 24 Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid annual detail."
     End If
     EngineKernel_Extra = mExtras(k, j)
