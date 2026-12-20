@@ -234,6 +234,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If carried <> BASE_DIGEST Then Refuse "Wrong base field list."
         If households <> 1 Or years < 1 Then Refuse "Missing base population."
     End If
+    If found = "path-audit" Then
+        If carried <> "8a86aa36362be4d17fb7717db830861a54aff383ca947ec3de204700440af9c8" Then Refuse "Wrong audit fields."
+        If households <> 1 Or years < 0 Then Refuse "Missing audit horizon."
+    End If
     If found = "ledger" Then
         If carried <> "9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca" Then Refuse "Wrong ledger fields."
         If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
@@ -1163,6 +1167,7 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearResults(ByVal folderName As String)
     On Error Resume Next
+    Kill folderName & "/path_audit.txt"
     Kill folderName & "/actual_ledger.txt"
     Kill folderName & "/actual_policy.txt"
     Kill folderName & "/actual_detail.txt"
@@ -1199,16 +1204,16 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" _
-           And modeName <> "supplied" And modeName <> "ledger" Then
+           And modeName <> "supplied" And modeName <> "ledger" And modeName <> "path-audit" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "supplied" Or modeName = "ledger" Then
+    ElseIf modeName = "supplied" Or modeName = "ledger" Or modeName = "path-audit" Then
         mItem = "scenario"
-        answered = RunSupplied(folderName, years, modeName = "ledger")
+        answered = RunSupplied(folderName, years, modeName = "ledger", modeName = "path-audit")
     ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
         answered = RunOpening(folderName, households, years, modeName <> "opening")
@@ -1283,7 +1288,8 @@ End Sub
 
 ' Rule: exercise the production loop without accepting opening balances or expected answers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean) As Long
+Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean, _
+                             ByVal auditPath As Boolean) As Long
     Dim lines() As String
     Dim values() As Double
     Dim rates() As Double
@@ -1298,6 +1304,8 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     Dim ended As Long
     Dim f As Integer
     Dim fDetail As Integer
+    Dim fAudit As Integer
+    Dim samplePath As Long
     Dim fReport As Integer
     Dim fPolicy As Integer
     Dim calendarYear As Long
@@ -1311,6 +1319,10 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     householdName = lines(1)
     LoadProjection folderName, householdName
     If EngineFacts_YearTotal() <> years Then Refuse "Wrong return horizon."
+    If auditPath Then
+        If ParityCodec_ReadLines(folderName & "/sample.txt", lines) <> 1 Then Refuse "Expected a sample identity."
+        samplePath = ParityCodec_Whole(lines(1))
+    End If
     total = ParityCodec_ReadLines(folderName & "/returns.txt", lines)
     If total < 1 Then Refuse "No return scenarios."
     If Left(lines(1), 6) <> "count " Then Refuse "Missing return scenario count."
@@ -1327,7 +1339,17 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         fReport = FreeFile
         Open folderName & "/actual_ledger.txt" For Output As #fReport
     End If
+    If auditPath Then
+        If samplePath < 1 Or samplePath > paths Then Refuse "Invalid price path."
+        fAudit = FreeFile
+        Open folderName & "/path_audit.txt" For Output As #fAudit
+    End If
     For h = 1 To paths
+        If auditPath Then
+            EngineFacts_Build (h = samplePath)
+            EnginePolicy_Build
+            EngineStatePolicy_Build
+        End If
         mProbe = h
         If at > total Then Refuse "Missing scenario."
         If WalkLine(lines(at), "path", values) <> 3 Then Refuse "Missing path identity."
@@ -1352,6 +1374,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
         If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
         If report Then ExportRows fReport, h
+        If auditPath Then ExportAudit fAudit, h, years
         For k = 1 To years
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
             For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
@@ -1378,6 +1401,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
             Next j
         Next k
     Next h
+    If auditPath Then Close #fAudit
     If report Then Close #fReport
     Close #fPolicy
     Close #fDetail
@@ -1400,4 +1424,22 @@ Private Sub ExportRows(ByVal f As Integer, ByVal h As Long)
             If kinds(r, j) <> 0 Then Print #f, ParityCodec_LedgerLine(h, kinds(r, j), r, j, grid(r, j))
         Next j
     Next r
+End Sub
+
+' Rule: compare posted funding amounts by path, year and native field position.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ExportAudit(ByVal f As Integer, ByVal h As Long, ByVal n As Long)
+    Dim savedFacts() As Double
+    Dim amounts() As Double
+    Dim selections() As Double
+    Dim outputRows() As Double
+    Dim k As Long
+    Dim j As Long
+    EngineLedger_PathInputs n, savedFacts, amounts, selections
+    EngineLedger_AuditPath n, savedFacts, amounts, selections, outputRows
+    For k = 1 To n
+        For j = 1 To 40
+            Print #f, ParityCodec_LedgerLine(h, 0, k, j, outputRows(k, j))
+        Next j
+    Next k
 End Sub

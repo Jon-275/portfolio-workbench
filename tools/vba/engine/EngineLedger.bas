@@ -652,8 +652,7 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
     Dim n As Long
     Dim k As Long
     Dim r As Long
-    Dim j As Long
-    Dim value As Double
+    Dim selections() As Double
     Dim savedFacts() As Double
     Dim amounts() As Double
     Erase grid
@@ -664,20 +663,12 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
     End If
     ReDim grid(LEDGER_FIRST_ROW To LEDGER_LAST_ROW, 1 To LEDGER_WIDTH)
     ReDim kinds(LEDGER_FIRST_ROW To LEDGER_LAST_ROW, 1 To LEDGER_WIDTH)
-    ReDim savedFacts(0 To n, 1 To 34)
-    ReDim amounts(0 To n, 1 To 96)
+    EngineLedger_PathInputs n, savedFacts, amounts, selections
     RowKinds LEDGER_FIRST_ROW, kinds
     OpeningRow LEDGER_FIRST_ROW, grid
     SharedRow LEDGER_FIRST_ROW, grid
     For k = 1 To n
         r = LEDGER_FIRST_ROW + k
-        For j = 1 To 34
-            savedFacts(k, j) = EngineFacts_Saved(k, j)
-        Next j
-        For j = 1 To 96
-            If Not EngineKernel_Entry(k, j, value) Then Err.Raise ENGINE_ERROR, "EngineLedger", "Missing annual amount."
-            amounts(k, j) = value
-        Next j
         RowKinds r, kinds
         PostedAmounts r, k, savedFacts, amounts, grid
         AnnualAmounts r, k, grid
@@ -687,5 +678,105 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
         SharedRow r, grid
         If grid(r, PROJECTION_TOTAL_PORTFOLIO) >= grid(r, PROJECTION_FI_TARGET) Then grid(r, PROJECTION_FI_REACHED_FLAG) = 1
         DecisionRows r - 1, k, grid, kinds
+    Next k
+End Sub
+
+' Rule: copy only written years, and carry the exact selection flag including an unpaid sub-cent amount.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double, ByRef amounts() As Double, _
+                                  ByRef selections() As Double)
+    Dim k As Long
+    Dim j As Long
+    Dim value As Double
+    Erase savedFacts
+    Erase amounts
+    Erase selections
+    If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
+    ReDim savedFacts(0 To n, 1 To 34)
+    ReDim amounts(0 To n, 1 To 96)
+    ReDim selections(0 To n, 1 To 2)
+    For k = 1 To n
+        For j = 1 To 34
+            savedFacts(k, j) = EngineFacts_Saved(k, j)
+        Next j
+        For j = 1 To 96
+            If Not EngineKernel_Entry(k, j, value) Then Err.Raise ENGINE_ERROR, "EngineLedger", "Missing annual amount."
+            amounts(k, j) = value
+        Next j
+        If Not EngineKernel_Detail(k, FUNDING_DETAIL_SHORT, value) Then
+            Err.Raise ENGINE_ERROR, "EngineLedger", "Missing shortfall flag."
+        End If
+        selections(k, 1) = value
+        ' The projection currently supplies a zero spending cut.
+        selections(k, 2) = 0
+    Next k
+End Sub
+
+' Rule: path-local amounts only. No dependency on the previous path or any worksheet.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:_funding_year
+Public Sub EngineLedger_AuditPath(ByVal n As Long, ByRef savedFacts() As Double, ByRef amounts() As Double, _
+                                 ByRef selections() As Double, ByRef outputRows() As Double)
+    Dim grid() As Double
+    Dim k As Long
+    Dim r As Long
+    Dim cent As Double
+    Erase outputRows
+    If n < 0 Or n > LEDGER_LAST_ROW - LEDGER_FIRST_ROW Then Err.Raise ENGINE_ERROR, "EngineLedger", "Invalid prefix."
+    If UBound(savedFacts, 1) <> n Or UBound(amounts, 1) <> n Or UBound(selections, 1) <> n Then
+        Err.Raise ENGINE_ERROR, "EngineLedger", "Unmatched audit inputs."
+    End If
+    ReDim outputRows(0 To n, 1 To 40)
+    ReDim grid(1 To 1, 1 To POLICY_AT)
+    r = 1
+    cent = 1
+    cent = cent / 100
+    For k = 1 To n
+        PostedAmounts r, k, savedFacts, amounts, grid
+        If Abs(grid(r, FLOW_AT + CASH_FLOW_CASH_RESIDUAL)) > cent Or Abs(grid(r, FLOW_AT + _
+            CASH_FLOW_SPENDING_OBLIGATION_RECONCILIATION)) > cent Then
+            Err.Raise ENGINE_ERROR, "EngineLedger", "Unreconciled audit row."
+        End If
+        outputRows(k, 1) = grid(r, PROJECTION_CALENDAR_YEAR)
+        outputRows(k, 2) = grid(r, PROJECTION_PRIMARY_AGE)
+        outputRows(k, 3) = grid(r, PROJECTION_INFLATION_INDEX)
+        outputRows(k, 4) = grid(r, FLOW_AT + CASH_FLOW_CASH_INCOME)
+        outputRows(k, 5) = PyMin(grid(r, FLOW_AT + CASH_FLOW_CASH_INCOME), grid(r, FLOW_AT + CASH_FLOW_TAX_PAID) _
+            + grid(r, FLOW_AT + CASH_FLOW_SPENDING_PAID))
+        outputRows(k, 6) = grid(r, PROJECTION_SPENDING)
+        outputRows(k, 7) = grid(r, PROJECTION_ONE_OFF_EXPENSES)
+        outputRows(k, 8) = grid(r, PROJECTION_GROSS_HEALTHCARE_BEFORE_MARKETPLACE_CREDIT)
+        outputRows(k, 9) = grid(r, FLOW_AT + CASH_FLOW_REQUIRED_SPENDING)
+        outputRows(k, 10) = grid(r, FLOW_AT + CASH_FLOW_OPENING_TAX_PAYABLE) + grid(r, FLOW_AT + CASH_FLOW_CURRENT_TAX)
+        outputRows(k, 11) = grid(r, CARE_AT + HEALTHCARE_HSA_QUALIFIED_HEALTHCARE)
+        outputRows(k, 12) = grid(r, FLOW_AT + CASH_FLOW_HSA_PAID)
+        outputRows(k, 13) = grid(r, FLOW_AT + CASH_FLOW_TAX_PAID)
+        outputRows(k, 14) = grid(r, FLOW_AT + CASH_FLOW_SPENDING_PAID)
+        outputRows(k, 15) = grid(r, FLOW_AT + CASH_FLOW_TAXABLE_AVAILABLE)
+        outputRows(k, 16) = grid(r, FLOW_AT + CASH_FLOW_TRADITIONAL_AVAILABLE)
+        outputRows(k, 17) = grid(r, FLOW_AT + CASH_FLOW_ROTH_AVAILABLE)
+        outputRows(k, 18) = grid(r, PROJECTION_TAXABLE_WITHDRAWAL)
+        outputRows(k, 19) = grid(r, PROJECTION_TRADITIONAL_WITHDRAWAL)
+        outputRows(k, 20) = grid(r, PROJECTION_ROTH_WITHDRAWAL)
+        outputRows(k, 21) = grid(r, PROJECTION_ROTH_CONVERSION)
+        outputRows(k, 22) = grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED)
+        outputRows(k, 23) = grid(r, PROJECTION_TAXABLE_SAVINGS_DEPOSITED)
+        outputRows(k, 24) = grid(r, PROJECTION_TAXABLE_BALANCE)
+        outputRows(k, 25) = grid(r, PROJECTION_TRADITIONAL_BALANCE)
+        outputRows(k, 26) = grid(r, PROJECTION_ROTH_BALANCE)
+        outputRows(k, 27) = grid(r, PROJECTION_HSA_BALANCE)
+        outputRows(k, 28) = grid(r, PROJECTION_TOTAL_PORTFOLIO)
+        outputRows(k, 29) = grid(r, FLOW_AT + CASH_FLOW_ENDING_TAX_PAYABLE)
+        outputRows(k, 30) = grid(r, FLOW_AT + CASH_FLOW_UNPAID_SPENDING)
+        outputRows(k, 31) = grid(r, FLOW_AT + CASH_FLOW_NEWLY_UNPAID_SPENDING)
+        outputRows(k, 32) = grid(r, FLOW_AT + CASH_FLOW_PRIOR_SPENDING_REPAID)
+        outputRows(k, 33) = grid(r, FLOW_AT + CASH_FLOW_CUMULATIVE_NEWLY_UNPAID_SPENDING)
+        outputRows(k, 34) = selections(k, 2)
+        outputRows(k, 35) = grid(r, PROJECTION_SOCIAL_SECURITY)
+        outputRows(k, 36) = grid(r, PROJECTION_GROSS_WAGES)
+        outputRows(k, 37) = grid(r, FLOW_AT + CASH_FLOW_CASH_RESIDUAL)
+        outputRows(k, 38) = grid(r, FLOW_AT + CASH_FLOW_CURRENT_TAX)
+        outputRows(k, 39) = selections(k, 1)
+        outputRows(k, 40) = grid(r, PROJECTION_ESSENTIAL_FUNDING_SHORTFALL) / grid(r, PROJECTION_INFLATION_INDEX)
     Next k
 End Sub

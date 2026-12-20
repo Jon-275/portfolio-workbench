@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 import unittest
 
+import native_bootstrap
+import native_funding_paths
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_year_opening as opening
@@ -19,6 +21,7 @@ from risk_engine.facts import plan_facts
 
 FIELDS = tuple(item for group in ledger.COLUMNS.values() for item in group)
 NAMES = tuple(item.name for item in FIELDS)
+AUDIT = tuple(label for label, _, _ in native_funding_paths.FIELDS) + ('short', 'real_shortfall')
 STATUS = {'Opening balances': 3, 'Funded': 1, 'Unfunded': 2}
 CHECK = {'OK': 1, 'Review': 2}
 COVER = {**CODES['coverage'], 'Opening balances': 9}
@@ -57,6 +60,22 @@ def expected(name: str, inputs: Any, tapes: tuple[Any, ...]) -> dict[fixture.Key
     return rows
 
 
+def path_rows(name: str, plan: Any, tapes: tuple[Any, ...], sample: int) -> dict[fixture.Key, float]:
+    """Reprice the selected path independently and extract each year from the native funding layout."""
+    rows = {}
+    for h, tape in enumerate(tapes, 1):
+        price = fixture.price_path(name, plan) if h == sample else None
+        model = AnnualModel.from_facts(plan, plan_facts(plan, price))
+        result = model.run(model.baseline_returns if tape is None else tape, audit=True)
+        native = native_bootstrap._funding_row(h, model, result, 'comparison')
+        for k, year in enumerate(result.years, 1):
+            start = 3 + k * native_funding_paths.FIELD_COUNT
+            amounts = (*native[start:start + native_funding_paths.FIELD_COUNT], year.short, year.real_shortfall)
+            for j, value in enumerate(amounts, 1):
+                rows[h, 0, k, j] = float(value)
+    return rows
+
+
 class ReportContract(unittest.TestCase):
     """Verify the pre-display rows, including absent and numeric zero positions."""
 
@@ -70,6 +89,24 @@ class ReportContract(unittest.TestCase):
         self.assertEqual(values[basis.sheet, ledger.FIRST_ROW, basis.column], 5e-324)
         with self.assertRaisesRegex(SubnormalValue, f'{basis.sheet}!{basis.column}{ledger.FIRST_ROW}'):
             ledger_view.written_view(model, years)
+
+    def test_audit_prices_are_path_specific(self) -> None:
+        """A rate-only shock cannot detect reuse of the base price path. Use distinct inflation too."""
+        name = 'texas-example'
+        plan = opening.opening_households()[name]
+        n = int(plan.values[53] - plan.values[8])
+        tape = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *((0.,) * 4,) * (n - 2))
+        rows = path_rows(name, plan, (None, tape, tape, None), 3)
+        self.assertEqual(len(rows), n * 4 * 40)
+        self.assertEqual(rows[1, 0, 1, 3], rows[2, 0, 1, 3])
+        self.assertNotEqual(rows[2, 0, 1, 3], rows[3, 0, 1, 3])
+        self.assertNotEqual(rows[1, 0, 1, 24], rows[2, 0, 1, 24])
+        self.assertEqual(rows[1, 0, 1, 24], rows[4, 0, 1, 24])
+        source = parity.loader_sources()['EngineLedger']
+        audit = source.split('Public Sub EngineLedger_AuditPath(', 1)[1].split('End Sub', 1)[0]
+        for forbidden in ('EngineKernel_', 'EngineYear_', 'EnginePlan_', 'EngineFacts_', 'EngineFunding_'):
+            self.assertNotIn(forbidden, audit)
+        self.assertIn('PostedAmounts ', audit)
 
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
@@ -127,6 +164,34 @@ class WrittenInCalc(unittest.TestCase):
                            for key, amount in wanted.items() if amount.hex() != actual[key].hex()]
             self.fail(f'{report.summary()} {differences[:10]}')
         print(f'{name}: {report.compared} written values matched.', flush=True)
+
+    def test_audit_path_inputs(self) -> None:
+        """Use baseline, supplied, supplied with varying inflation and baseline in the same process."""
+        plans = opening.opening_households()
+        for name in ('texas-example', 'x-tx-single-retry', 'x-or-joint-retry'):
+            with self.subTest(name=name):
+                plan = plans[name]
+                base = opening.run_household(name, plan)
+                n = len(base.opened)
+                tape = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *((0.,) * 4,) * (n - 2))
+                tapes = (None, tape, tape, None)
+                opening.write_supplied(self.folder, base, tapes)
+                fixture.write_manifest(self.folder, fixture.Manifest(
+                    'path-audit', fields_digest(AUDIT), {'households': 1, 'years': n}))
+                (self.folder / 'sample.txt').write_text('3\n', encoding='ascii')
+                target = self.folder / 'path_audit.txt'
+                target.unlink(missing_ok=True)
+                result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                          {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                          started=self.folder / 'started.txt', limit=2700)
+                self.assertEqual(result.status, 'done', result)
+                expected_rows = path_rows(name, plan, tapes, 3)
+                actual, repeats = fixture.read_ledger(target, AUDIT)
+                self.assertFalse(repeats)
+                report = parity.compare_values(expected_rows, actual, AUDIT)
+                self.assertTrue(report.exact, report.summary() + str(report.first))
+                self.assertEqual(report.compared, n * 4 * len(AUDIT))
+                print(f'{name}: {report.compared} audit values matched.', flush=True)
 
     def test_registered_rows(self) -> None:
         """Opening, jointly held balances, conversion history, state-specific tax and confirmed payroll."""
