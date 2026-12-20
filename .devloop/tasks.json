@@ -97,22 +97,39 @@
     },
     {
       "id": "cp2-p6b",
-      "title": "P-6b: B5 = FALSE refused before the age test, public largest_shown and spacing (counted CP2 unit, no recorded value moves)",
-      "tier": 1,
+      "title": "P-6b: refuse a B5 that is not a number; largest_shown (B35) and spacing (B37) as public functions",
+      "tier": 2,
       "files": [
-        "tools/risk_engine/**",
-        "tests/**",
-        "changes/**"
+        "tools/risk_engine/conversion.py",
+        "tests/test_risk_conversion_grid.py",
+        "changes/**",
+        ".devloop/tasks.json"
       ],
-      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_setup test_risk_conversion_grid",
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
       "depends_on": [
         "cp2-p6"
       ],
       "timeout": 3600
     },
     {
+      "id": "cp2-p6b-summary",
+      "title": "P-6b follow-up: public active_summary(opening), the active plan's rows 24 to 29 that _summary uses, so K-8a has an oracle for B24:B29 under a refused custom request (design-k8 rev 5, Q15)",
+      "tier": 2,
+      "files": [
+        "tools/risk_engine/conversion.py",
+        "tests/test_risk_conversion_grid.py",
+        "changes/**",
+        ".devloop/tasks.json"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
+      "depends_on": [
+        "cp2-p6b"
+      ],
+      "timeout": 3600
+    },
+    {
       "id": "cp2-log1p-stage",
-      "title": "CP2 stage: shared log1p and sqrt forms in the Python market paths, its movement file and frozen record",
+      "title": "CP2 stage LS: shared log1p and sqrt forms in the Python market paths, its movement file and frozen record",
       "tier": 1,
       "files": [
         "tools/risk_engine/**",
@@ -120,7 +137,7 @@
         "docs/decisions/**",
         "changes/**"
       ],
-      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_log1p_record",
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_ls_record test_risk_shared_forms",
       "depends_on": [
         "cp2-p5",
         "fix-oregon-tax-tables"
@@ -212,6 +229,7 @@
       "files": [
         "tools/vba/**",
         "tools/*.py",
+        "tools/build_model.sh",
         "tools/risk_engine/**",
         "tests/**",
         "workbook/**",
@@ -253,10 +271,13 @@
       "tier": 1,
       "files": [
         "tools/vba/**",
+        "tools/*.py",
+        "tools/build_model.sh",
         "tools/vba_modules.py",
         "tests/**",
         "workbook/**",
         "docs/decisions/**",
+        "docs/development/**",
         "changes/**",
         ".github/workflows/**",
         "AGENTS.md"
@@ -281,6 +302,7 @@
         "tests/**",
         "workbook/**",
         "docs/decisions/**",
+        "docs/development/**",
         "changes/**",
         ".github/workflows/**",
         "AGENTS.md"
@@ -289,7 +311,8 @@
       "depends_on": [
         "cp3-k5",
         "cp2-p6",
-        "cp2-p6b"
+        "cp2-p6b",
+        "cp2-p6b-summary"
       ],
       "timeout": 1110
     },
