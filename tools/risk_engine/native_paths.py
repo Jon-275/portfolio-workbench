@@ -1,6 +1,6 @@
 """Independent market paths using the workbook's documented integer stream."""
 from dataclasses import dataclass
-from math import exp,fsum,isfinite
+from math import exp,fsum,isfinite,sqrt
 from native_random import normal_draws
 from .paths import ReturnModel
 
@@ -34,7 +34,7 @@ class NativeReturnModel(ReturnModel):
                         zip(self._asset_gross,parameters,correlated,strict=True))
             rates.append(self._apply(age>=retirement_age,original,gross))
             last=(min(upper,max(lower,inflation+persistence*(last-inflation)+
-                               inflation_sd*(1-persistence*persistence)**.5*normal[5]))
+                               inflation_sd*sqrt(1-persistence*persistence)*normal[5]))
                   if vary_inflation else inflation)
             prices.append(last)
         return MarketPath(tuple(rates),tuple(prices))

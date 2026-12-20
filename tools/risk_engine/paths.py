@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
-from math import exp, expm1, floor, fsum, isclose, isfinite, log1p, sqrt
+from math import exp, expm1, floor, fsum, isclose, isfinite, log, sqrt
 from random import Random
 from statistics import median
 from typing import Iterable, Sequence
@@ -18,6 +18,18 @@ _ACCOUNT_COUNT = 4  # taxable, traditional, Roth, HSA
 _MAX_AGE = 125
 _MAX_SEED = (1 << 64) - 1
 _MATRIX_TOLERANCE = 1e-12
+
+
+def log_one_plus(x: float) -> float:
+    """Return log(1 + x) by the form both engines compute, in place of ``math.log1p``.
+
+    ``u = 1 + x``; ``x`` when ``u`` is 1, else ``log(u) * x / (u - 1)``, left to right. The
+    division corrects the rounding of ``1 + x``, so the result is near ``log1p`` (a few units
+    in the last place) and uses only ``log``, which VBA also has. The CP2 stage ``LS`` (lead
+    ruling 2026-12-17) moved the engine to it; ``tests/ls_undone.py`` puts ``log1p`` back.
+    """
+    u = 1 + x
+    return x if u == 1 else log(u) * x / (u - 1)
 
 
 @dataclass(frozen=True)
@@ -156,10 +168,10 @@ class ReturnModel:
             # Calibrate the normal scale to the asset's simple-return SD.
             # For compound growth, gross is the median instead of the mean.
             if return_basis == 1:
-                log_variance = log1p(relative_variance / (0.5 + sqrt(0.25 + relative_variance)))
+                log_variance = log_one_plus(relative_variance / (0.5 + sqrt(0.25 + relative_variance)))
                 shift = 0.0
             else:
-                log_variance = log1p(relative_variance)
+                log_variance = log_one_plus(relative_variance)
                 shift = -log_variance / 2
             parameters.append((sqrt(log_variance), shift))
         return tuple(parameters)
