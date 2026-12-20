@@ -481,6 +481,8 @@ class RecordedFormulaTests(unittest.TestCase):
                         m2[row == M2_FIRST_YEAR[1]] += 1
                         continue
                     ok, ratio = agrees(item.unit, value, historical)
+                    if row == first:
+                        self.assertTrue(agrees(item.unit, value, current)[0], (name, cell, "active opening"))
                     units[item.unit] += 1
                     if item.unit in RELATIVE_UNITS:
                         worst[item.name] = max(worst[item.name], ratio)
