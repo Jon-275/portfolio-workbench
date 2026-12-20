@@ -110,6 +110,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long,
         held = WORDS_FIELDS_DIGEST
         countName = "count_trials "
     ElseIf found = "record" Then
+        ClearRecords folderName
         If total <> 5 Then Refuse "Wrong record manifest size."
         If lines(1) <> "schema 1" Or lines(2) <> "mode record" Then Refuse "Wrong record schema."
         If lines(3) <> "fields_digest " & RECORD_FIELDS_DIGEST Then Refuse "Wrong record digest."
@@ -610,7 +611,6 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
     mItem = 0
     mKind = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    ClearRecords folderName
     modeName = ReadManifest(folderName, counted, first)
     ParityCodec_Begin folderName
     If modeName = "hostmath" Then

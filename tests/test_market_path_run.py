@@ -602,6 +602,9 @@ class RecordInCalc(market.MarketInLibreOffice):
             for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, expected), ('path_audit.txt', AUDIT, audit)]:
                 actual, repeated = fixture.read_ledger(self.folder / file, fields)
                 self.assertFalse(repeated)
+                if file == 'trial.txt':
+                    seen = tuple(value for (_, _, _, j), value in actual.items() if j == 1)
+                    self.assertEqual(seen, codes)
                 report = parity.compare_values(wanted, actual, fields)
                 self.assertTrue(report.exact, report.summary() + str(report.first))
                 self.assertEqual(report.compared, len(wanted))
@@ -613,21 +616,22 @@ class RecordInCalc(market.MarketInLibreOffice):
         self.request(plan, 1, (1, 1001))
         manifest = self.folder / 'manifest.txt'
         good = manifest.read_text()
-        for codes, text in [('1\n2\n', good), ('1\n1\n', good), ('1\n1001.2\n', good),
-                            ('1\n', good), ('1\n1001\n2\n', good),
-                            ('1\n1001\n', good + 'count_paths 2\n'),
-                            ('1\n1001\n', good.replace('fields_digest ', 'fields_digest bad')),
-                            ('1\n1001\n', good.replace('count_start 1', 'count_start 0'))]:
+        for codes, text, reason in [
+            ('1\n2\n', good, 'Wrong path order.'),
+            ('1\n1\n', good, 'Wrong path order.'),
+            ('1\n1001.2\n', good, 'Not a plain whole number: 1001.2'),
+            ('1\n', good, 'Wrong path count.'),
+            ('1\n1001\n2\n', good, 'Wrong path count.'),
+            ('1\n1001\n', good + 'count_paths 2\n', 'Wrong record manifest size.'),
+            ('1\n1001\n', good.replace('fields_digest ', 'fields_digest bad'), 'Wrong record digest.'),
+            ('1\n1001\n', good.replace('count_start 1', 'count_start 0'), 'Invalid record block.'),
+        ]:
             with self.subTest(codes=codes, manifest=text):
                 manifest.write_text(text)
                 (self.folder / 'codes.txt').write_text(codes)
                 for name in ('answered.txt', 'trial.txt', 'path_audit.txt'):
                     (self.folder / name).write_text('old')
-                outcome = parity.run_macro(self.profile, market.ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
-                                           done=self.folder / 'done.txt', limit=90, started=self.folder / 'started.txt')
-                self.assertEqual(outcome.status, 'failed', outcome)
-                for name in ('answered.txt', 'trial.txt', 'path_audit.txt'):
-                    self.assertFalse((self.folder / name).exists(), name)
+                self.refused(reason)
         self.request(plan, 1, (1, 1001))
         self.ran(limit=180)
         self.assertFalse((self.folder / 'error.txt').exists())
@@ -662,3 +666,48 @@ class RecordInCalc(market.MarketInLibreOffice):
                 else:
                     self.assertEqual(len(actual), 40 * n)
                 print(f'{file} age {age} to 125: {report.compared} values matched.')
+
+    def refused(self, reason: str) -> None:
+        """A host error or timeout cannot stand in for the expected refusal."""
+        outcome = parity.run_macro(self.profile, market.ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                   done=self.folder / 'done.txt', limit=90, started=self.folder / 'started.txt')
+        self.assertEqual(outcome.status, 'failed', outcome)
+        self.assertIn(reason, outcome.detail)
+        for name in ('answered.txt', 'trial.txt', 'path_audit.txt'):
+            self.assertFalse((self.folder / name).exists(), name)
+
+    def test_fixed_block_requires_valid_guardrail(self) -> None:
+        """The batch constructs its guardrail before the first fixed draw."""
+        from risk_engine.paths import Guardrail
+
+        plan = export.run_inputs(trial_inputs()[0], pairs=1, seed=137, vary=False, guardrail=(.5, 1.01, .25))
+        with self.assertRaises(ValueError) as caught:
+            Guardrail(*plan.risk.guardrail)
+        self.request(plan, 1, (1,))
+        self.refused(str(caught.exception))
+
+    def test_abort_after_writing_the_first_path(self) -> None:
+        """Instrument the harness to stop at the second trial, then replay the exact same inputs."""
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True)
+        self.request(plan, 1, (1, 1001))
+        sources = parity.loader_sources()
+        line = '        ended = EngineKernel_Scenario(code, vec,'
+        self.assertEqual(sources['ParityMarket'].count(line), 1)
+        sources['ParityMarket'] = sources['ParityMarket'].replace(
+            line, '        If h = 2 Then Refuse "Forced stop."\n' + line)
+        try:
+            parity.install_profile(self.profile, sources)
+            self.refused('Forced stop. (path 2)')
+        finally:
+            parity.install_profile(self.profile, parity.loader_sources())
+        self.ran(limit=180)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), '2')
+
+    def test_other_mode_preserves_record_files(self) -> None:
+        """Other generators must leave the household comparison files alone."""
+        export.write_word_trials(self.folder, [(137, 1, 2)])
+        for name in ('trial.txt', 'path_audit.txt'):
+            (self.folder / name).write_text('prior')
+        self.ran(limit=90)
+        for name in ('trial.txt', 'path_audit.txt'):
+            self.assertEqual((self.folder / name).read_text(), 'prior')

@@ -210,10 +210,10 @@ Public Function EngineKernel_Market(ByVal years As Long, ByRef rates() As Double
     If Not EngineMath_Finite(medicalFloor) Or medicalFloor < 0 Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "The medical reserve must be a nonnegative annual amount."
     End If
+    If Not UnitFraction(trigger) Or Not UnitFraction(cutRate) Or Not UnitFraction(flexibleShare) Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail trigger, cut and flexible share must be between 0 and 1"
+    End If
     If flexible Then
-        If Not UnitFraction(trigger) Or Not UnitFraction(cutRate) Or Not UnitFraction(flexibleShare) Then
-            Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail trigger, cut and flexible share must be between 0 and 1"
-        End If
         If LBound(planned) <> 1 Or UBound(planned) <> years Then
             Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail requires a reconciled opening balance for each year."
         End If
