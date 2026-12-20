@@ -612,7 +612,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertGreater(qualified, 0)
         self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk core\'s '
                       f'procedures and the quote\'s allocation reader, K-5b), and the other '
-                      f'{tagged["Python"] - qualified} in free text.', record)
+                      f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
                       f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. The header fields of '
