@@ -56,7 +56,10 @@ merges the integration branch into `main` runs all 9: the six core jobs,
 `input_validation`, `inputs_and_healthcare` and `engine_funding`. `engine_funding`, the VBA funding
 walk and year against Python in Calc (K-5), is not a core job: it runs on that pull request, in the
 nightly run and locally before each merge, as a matrix of seven parts (`walks`, `years`, `paths` and
-four shards of the seeds).
+four shards of the seeds). On a Mac with three other LibreOffice runs going, `walks` took about 1,330
+seconds (the funding math 582, the year controls, regression cases, mutants and manifest 700, the
+Python checks 42), `years` 328, `paths` 1,293 and each seed shard 1,533 to 1,795; at 1.7 times that
+on the hosted runner the longest part, a seed shard, needs about 51 of its 180 minutes.
 On a pull request `risk_tests` takes an estimated 24.2 minutes on a Mac
 (the all-stages run less the stage-flag modules) and took 40m41s on
 the hosted runner (run 50440617524), about 1.68 times as long. Release
