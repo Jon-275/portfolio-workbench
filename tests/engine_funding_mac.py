@@ -1,9 +1,9 @@
-"""Run the funding year parity in Excel for Mac and write the receipt (unit K-5d: the skeleton; K-5f adds the rest).
+"""Run the funding year parity in Excel for Mac and write the receipt.
 
 LibreOffice runs the VBA funding year on every population (``test_engine_funding_years``). Excel is the host the engine
 ships in, so the same year mode runs there on the year controls and the regression cases, in a packaged workbook, one
-Excel process at a time, and every value is compared with Python's by hex. The skeleton runs the years only; unit
-K-5f adds the timing per year, the ``Long`` overflow mutant and the walk probes (design K-5 section 6.2).
+Excel process at a time, and every value is compared with Python's by hex. This receipt covers isolated years. Continuous household checks,
+walk fault injection and performance evidence have separate gates.
 
     python tests/engine_funding_mac.py OUT_DIR            # package, export, run in Excel, write OUT_DIR/receipt.json
     python tests/engine_funding_mac.py --calc OUT_DIR     # the same route with LibreOffice in Excel's place
@@ -78,8 +78,10 @@ class FundingExcelHost(facts_mac.ExcelHost):
         """Open the one workbook, run the funding mode, close it unsaved; one Excel process throughout."""
         excel = engine_state_mac.Excel()
         opened = excel.call('open', workbook, digest(workbook))
-        pid = excel.pid()
         try:
+            pid = excel.pid()
+            if not pid:
+                raise ValueError('No single Excel process owns this run.')
             excel.call('funding', workbook, str(folder))
             if excel.pid() != pid:
                 raise ValueError('The run changed Excel processes.')
