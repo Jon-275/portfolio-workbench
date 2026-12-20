@@ -47,9 +47,10 @@ SHARD_VARIABLE = 'ENGINE_FUNDING_SEED_SHARD'
 # design expects 0 such refusals (section 9; risk 9). K-4c proved they come from 4 hand-built base years no workbook
 # input reaches; by the lead's ruling of 2026-12-20b the VBA seeded batch will draw only from the 72 reachable strata,
 # the 18 dropped ones counted and named. K-5f (or K-5e, if it merges first) re-pins this receipt on that batch and
-# replaces test_red_until_ruled_no_seeded_year_is_refused, which holds the refusals red until then, with green tests. Its allowance count (361) is of the points its cent sweeps find
-# paying inside the -1e-9 allowance, not of postings, so it is not compared here; the receipt's allowance counts the
-# posted requests that pay inside it.
+# replaces test_red_until_ruled_no_seeded_year_is_refused, which holds the refusals red until then, with green tests.
+# The allowance count of test_risk_seeded_cases (361) is of the points its cent sweeps find paying inside the -1e-9
+# allowance, not of postings, so it is not compared here; the receipt's allowance counts the posted requests that pay
+# inside it.
 SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 5865, 'unfunded': 1902, 'refused': 1895,
           'review': 0}
 # The year run's own counts of those seeds (Python, the same on any host: the seeded years draw no host pow): the
