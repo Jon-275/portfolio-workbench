@@ -1198,6 +1198,22 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
         ('best failed at the last request of a piece',
          Margin(knots=(50.5,), pieces=((-30.0, 0.2, 0.0), (-50.0, 0.2, 0.0)), owners=('right',), jumps=(False,),
                 cash=with_capacity(100.0)), False, None, None),
+        # The review of K-5c: three boundaries of the jump's edge cents the walks above did not hold. A real jump at
+        # $50.00 (owned left) whose local quote predicts the flat first piece 1e-6 low: the cent's margin is exactly
+        # the threshold from the prediction, so the left side owns it (`<=`) and the walk lists $50.00 and $50.01.
+        ('a cent owned at exactly the threshold',
+         Margin(knots=(50.0,), pieces=((-1e-6, 0.0, 0.0), (-60.0, 1.0, 0.0)), owners=('left',), jumps=(True,),
+                cash=with_capacity(100.0)), False, None, local_at(0.0, shift=-1e-6)),
+        # The same with a bending first piece: the owner test sits one rounding of the prediction from the threshold,
+        # so it holds the order of the prediction's sums, (v + s t) + (q t) t, as Python's v + s*t + q*t*t.
+        ('a cent owned by one rounding of the prediction',
+         Margin(knots=(50.0,), pieces=((-60.0, 0.0123, 3e-05), (-60.0, 1.0, 0.0)), owners=('left',), jumps=(True,),
+                cash=with_capacity(100.0)), False, None, local_at(0.0, shift=-1e-6)),
+        # A real jump at $50.01 (owned right) on a piece that first pays at the dollar $50: the jump's lowest possible
+        # cent is $50.00 (read with the left side not owning it), so the walk judges the jump before it funds $50.
+        ('a jump just past a dollar that pays first',
+         Margin(knots=(50.01,), pieces=((-10.4, 0.21, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(True,),
+                cash=with_capacity(100.0)), False, None, None),
     ]
 
 

@@ -121,9 +121,9 @@ SYNTHETIC = 288
 # or end of the pass); the funding mode walks every distinct no-tax pass of the population years through K-4's quote.
 # Every walk is compared whole; the walk VBA refuses at a root of its own (SignedZero, the planted vertex margin) is
 # counted in the receipt. The receipts and the counts of compared values are pinned.
-TABLE_RECEIPT = {'walks': 152, 'selected': 138, 'review': 11, 'refused': 2, 'fault': 1, 'not_built': 0,
+TABLE_RECEIPT = {'walks': 155, 'selected': 141, 'review': 11, 'refused': 2, 'fault': 1, 'not_built': 0,
                  'lookup_misses': 0, 'walk_signed_zero': 1}
-TABLE_COMPARED = 7760
+TABLE_COMPARED = 7886
 SYNTHETIC_WALKS = {'': 48, 'a declared jump': 59, 'best failed': 13}
 FUNDING_RECEIPT = {'walks': 1108, 'selected': 1108, 'review': 0, 'refused': 0, 'fault': 0, 'not_built': 0,
                    'lookup_misses': 0, 'walk_signed_zero': 0}
@@ -133,7 +133,7 @@ FUNDING_WALKS = {'': 1070, 'a declared jump': 27, 'best failed': 11}
 FUNDING_PAST_ZERO = {'at zero': 747, 'further': 323}
 # What the walks that reach a part K-5c built move (design I11, I13, I2): the counters of a declared jump, summed, and the
 # trace kinds edge and best, counted.
-K5C_MOVED = {'table': {'edges': 53, 'edges_on_a_cent': 31, 'declared_jumps': 59, 'flat_jumps': 2, 'edge': 5, 'best': 42},
+K5C_MOVED = {'table': {'edges': 56, 'edges_on_a_cent': 34, 'declared_jumps': 62, 'flat_jumps': 2, 'edge': 5, 'best': 42},
              'funding': {'edges': 42, 'edges_on_a_cent': 2, 'declared_jumps': 43, 'flat_jumps': 1, 'edge': 1,
                          'best': 38}}
 # Constructed funding walks with convert on, in the core, on which convert decides a plain answer (the review of
@@ -171,6 +171,9 @@ CONSTRUCTED = {
     'a best-failed candidate off its piece': ('review', 'MissedKnot', 1),
     'best failed past a drop at a knot': ('selected', 100.0, 0.0),
     'best failed at the last request of a piece': ('selected', 50.0, 0.0),
+    'a cent owned at exactly the threshold': ('selected', 60.0, 59.0),
+    'a cent owned by one rounding of the prediction': ('selected', 60.0, 59.0),
+    'a jump just past a dollar that pays first': ('selected', 50.0, 49.0),
 }
 # Limits: the table run took 2.7 to 2.9 s of LibreOffice on the Mac (26.8.3, K-5c, four runs), the funding run 20.5 s;
 # each times 1.7 hosted, plus 50%, rounded up to 10 s. The funding mutants run on the table's limit (59 walks).
@@ -179,11 +182,11 @@ TABLE_LIMIT = 10.0
 FUNDING_MEASURED = 20.5
 FUNDING_LIMIT = 60.0
 # The seeded mutants of K-5b (design section 9's walk mutants of that part, and thirteen beyond it, five of them from the
-# review of K-5b) and of K-5c (design section 9's of this part, and eight beyond it), on the table walks: module, text
-# replaced (once), its replacement, and what each must move: constructed walks by name, 'synthetic' for a synthetic walk
-# that reaches no part K-5c built, 'synthetic, a declared jump' or 'synthetic, best failed' for one that does, and 'the
-# receipt' when the receipt differs from Python's. An empty set is an equivalent mutant, with the reason in
-# WALK_EQUIVALENT.
+# review of K-5b) and of K-5c (design section 9's of this part, and eleven beyond it, three of them from the review of
+# K-5c), on the table walks: module, text replaced (once), its replacement, and what each must move: constructed walks
+# by name, 'synthetic' for a synthetic walk that reaches no part K-5c built, 'synthetic, a declared jump' or 'synthetic,
+# best failed' for one that does, and 'the receipt' when the receipt differs from Python's. An empty set is an
+# equivalent mutant, with the reason in WALK_EQUIVALENT.
 RECEIPT = 'the receipt'
 TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'two moves down': ('EngineWalk', '    ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_SECOND_MOVE\nEnd Sub',
@@ -284,9 +287,11 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         frozenset({'synthetic', 'a near tie on a paying prediction', 'a listed point the walk passed pays',
                    'a candidate on the piece end', 'a local value that is not the plain margin',
                    'synthetic, a declared jump', 'synthetic, best failed', 'a best-failed candidate off its piece',
-                   'best failed past a drop at a knot', 'best failed at the last request of a piece', RECEIPT})),
+                   'best failed past a drop at a knot', 'best failed at the last request of a piece',
+                   'a cent owned at exactly the threshold', 'a cent owned by one rounding of the prediction',
+                   'a jump just past a dollar that pays first', RECEIPT})),
     # Unit K-5c: the judgement of a declared jump (I11), its edge cents (I13), the capacity rules and best failed (I2),
-    # design section 9's mutants of this part and seven beyond it.
+    # design section 9's mutants of this part and eight beyond it.
     'a flat jump given cents': ('EngineWalk', '    If jumped Then\n        Edges mPendingEnd',
                                 '    If True Then\n        Edges mPendingEnd',
                                 frozenset({'synthetic, a declared jump', RECEIPT})),
@@ -327,7 +332,9 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         '        If pos < point <= limit Then AddCandidate point', frozenset()),
     'the local quote at a judged end taken again': ('EngineWalk', '        If Not mFollowing Then\n            LocalAt pos',
                                                     '        If True Then\n            LocalAt pos',
-                                                    frozenset({'synthetic, a declared jump'})),
+                                                    frozenset({'synthetic, a declared jump',
+                                                               'a cent owned at exactly the threshold',
+                                                               'a cent owned by one rounding of the prediction'})),
     'best failed without its check inside a piece': (
         'EngineWalk', '            RepriceCheck margin, inside, prediction\n            If mEnded Then Exit Sub\n'
                       '            index = index + 1', '            index = index + 1',
@@ -337,7 +344,7 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
                                                         frozenset({'synthetic, a declared jump', 'synthetic, best failed'})),
     'the owner of a cent always the left side': (
         'EngineWalk', '        leftOwns = (Abs(margin - AtEnd(at, pos, v, s, q)) <= mThreshold)\n', '        leftOwns = True\n',
-        frozenset({'synthetic, a declared jump', RECEIPT})),
+        frozenset({'synthetic, a declared jump', 'a jump just past a dollar that pays first', RECEIPT})),
     'the last legal request of a piece not weighed': (
         'EngineWalk', '        point = EngineLegal_AtOrBelow(limit, found)\n        CandidateOn point, found, pos, limit\n', '',
         frozenset({'best failed at the last request of a piece'})),
@@ -347,13 +354,29 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
                    'best failed past a drop at a knot', 'synthetic, a declared jump', 'synthetic, best failed'})),
     'the listed points of a piece not weighed': ('EngineWalk', '            AddCandidate EngineLegal_Point(index + 1)\n', '',
                                                  frozenset({'a best-failed candidate off its piece', RECEIPT})),
+    # The review of K-5c: three boundaries of the edge cents the walks above did not hold, each with its constructed
+    # walk (the owner test at exactly the threshold, the order of the prediction's sums, the jump's lowest cent).
+    'the owner of a cent strict at the threshold': (
+        'EngineWalk', '        leftOwns = (Abs(margin - AtEnd(at, pos, v, s, q)) <= mThreshold)\n',
+        '        leftOwns = (Abs(margin - AtEnd(at, pos, v, s, q)) < mThreshold)\n',
+        frozenset({'a cent owned at exactly the threshold'})),
+    "the prediction at a piece's end summed in another order": (
+        'EngineWalk', '    AtEnd = (v + s * t) + (q * t) * t', '    AtEnd = v + (s * t + (q * t) * t)',
+        frozenset({'a cent owned by one rounding of the prediction'})),
+    "a jump's lowest cent read with the left side owning it": (
+        'EngineWalk', 'EngineLegal_EdgePair mPendingEnd, False, cent, hasCent, lowest, other',
+        'EngineLegal_EdgePair mPendingEnd, True, cent, hasCent, lowest, other',
+        frozenset({'a jump just past a dollar that pays first', 'synthetic, a declared jump', RECEIPT})),
 }
-# The K-5c mutants beyond design section 9's list (eight), named.
+# The K-5c mutants beyond design section 9's list (eleven: three from the review of K-5c), named.
 K5C_BEYOND_DESIGN = frozenset({'a chained comparison in best failed (CandidateOn)',
                                'the local quote at a judged end taken again', 'best failed without its check inside a piece',
                                'the turn of a piece that bends down not weighed', 'the owner of a cent always the left side',
                                'the last legal request of a piece not weighed',
-                               'the first legal request of a piece not weighed', 'the listed points of a piece not weighed'})
+                               'the first legal request of a piece not weighed',
+                               'the listed points of a piece not weighed', 'the owner of a cent strict at the threshold',
+                               "the prediction at a piece's end summed in another order",
+                               "a jump's lowest cent read with the left side owning it"})
 # The mutants of the quote seam's K-4 side, on a sentinel subset of the funding walks (every 20th): the allocation
 # readers (design section 0, item 2) and the Roth access layers of the walk's transport (item 5).
 FUNDING_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
@@ -940,7 +963,7 @@ class ProbeSet(TestCase):
         # which walks earlier tests left cached (a recorder around a second build saw fewer passes).
         table, funding_walks = export.table_walks(), export.no_tax_walks()
         asked = (sum(found.found_asked for found in table), sum(found.found_asked for found in funding_walks))
-        self.assertEqual(asked, (125, 350))
+        self.assertEqual(asked, (128, 350))
         self.assertEqual(sum(found.found_without_below for found in (*table, *funding_walks)), 0)
         print(f'\nfound asked {asked[0]} times on the table walks and {asked[1]} on the funding walks, never without a '
               f'legal request below')
@@ -955,10 +978,11 @@ class ProbeSet(TestCase):
                     self.assertLessEqual(moved, allowed)
                     self.assertEqual(not moved, name in WALK_EQUIVALENT)
         self.assertEqual(set(WALK_EQUIVALENT) - set(TABLE_MUTANTS) - set(FUNDING_MUTANTS), set())
-        # Section 9's walk mutants: K-5b's (24 on the table walks, thirteen beyond the design) and K-5c's (18: ten of
-        # the design, the two of CENT_EXCLUDED it owns among them, and eight beyond it) seeded here; one named with its
+        # Section 9's walk mutants: K-5b's (24 on the table walks, thirteen beyond the design) and K-5c's (21: ten of
+        # the design, the two of CENT_EXCLUDED it owns among them, and eleven beyond it) seeded here; one named with its
         # owner.
-        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (42, 4, 1))
+        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (45, 4, 1))
+        self.assertEqual(len(K5C_BEYOND_DESIGN), 11)
         self.assertLessEqual(K5C_BEYOND_DESIGN, set(TABLE_MUTANTS))
         self.assertLessEqual({name for name, reason in CENT_EXCLUDED.items() if 'TABLE_MUTANTS' in reason},
                              set(TABLE_MUTANTS))
