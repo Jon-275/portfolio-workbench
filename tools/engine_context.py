@@ -127,7 +127,7 @@ CAP_FIRST_ROW = 43
 SEGMENT_COLUMN, SEGMENT_SOURCE_COLUMN = 'L', 'K'
 SEGMENT_FIRST_ROW = 2
 CAP_OK = 'within cap'
-INPUTS_READY = f'{PLAN_SHEET}!$B$70'
+
 
 
 class ClosureError(ValueError):
@@ -167,6 +167,32 @@ def absolute(address: str) -> str:
     if found is None:
         raise ValueError(f'Not a cell address: {address!r}.')
     return f'${found[1]}${found[2]}'
+
+
+def catalog_entries() -> tuple[tuple[str, int | str], ...]:
+    """The issued workbook carries exactly the current table and California policy version."""
+    import state_catalog as catalog
+    from state_policy import CALIFORNIA_POLICY, WORKBOOK_CA_POLICY_VERSION_CELL
+
+    return ((WORKBOOK_CA_POLICY_VERSION_CELL, CALIFORNIA_POLICY.version), *catalog.MARKERS,
+            *zip(catalog.TABLE_CODE_CELLS, (p.jurisdiction for p in catalog.POLICIES), strict=True),
+            *zip(catalog.TABLE_VERSION_CELLS, (p.version for p in catalog.POLICIES), strict=True))
+
+
+def catalog_ready() -> str:
+    """A changed, calculated or mistyped catalog invalidates the context before Calculate."""
+    tests = []
+    for address, expected in catalog_entries():
+        cell = f'{LAW_SHEET}!{absolute(address)}'
+        tests.append(f'NOT(_xlfn.ISFORMULA({cell}))')
+        if isinstance(expected, int):
+            tests.extend((f'ISNUMBER({cell})', f'{cell}={expected}'))
+        else:
+            tests.extend((f'ISTEXT({cell})', f'EXACT({cell},"{expected}")'))
+    return 'AND(' + ','.join(tests) + ')'
+
+
+INPUTS_READY = f'IFERROR(IF({catalog_ready()},{PLAN_SHEET}!$B$70,0),0)'
 
 
 def column_index(letters: str) -> int:

@@ -145,6 +145,20 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertIn('ValidateExpenseLinks held, expressions, literalValues, literalExpressions', reader)
         self.assertIn('ApplySingleDefaults held', reader)
 
+    def test_product_policy_sources(self) -> None:
+        """All non-sheet values and catalog addresses must come from the independent registers."""
+        import base_policy_source
+
+        reader = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+        self.assertIn(base_policy_source.render(), reader)
+        self.assertIn('EngineStatePolicy_Admitted(code)', reader)
+        self.assertIn('If ready <> EngineFacts_YearTotal() + 1 Then', reader)
+        self.assertIn('EngineYear_SetConstants settings, 2', reader)
+        self.assertIn('EngineLegal_SetConstants settings(1)', reader)
+        self.assertIn('EngineStatePolicy_SetLaw law, 90', reader)
+        self.assertEqual(len(base_policy_source.catalog_entries()), 19)
+        self.assertIn(ec.catalog_ready(), ec.INPUTS_READY)
+
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
         cells = mix_cells()
@@ -182,6 +196,16 @@ class CandidateContextTest(unittest.TestCase):
     def tearDownClass(cls) -> None:
         """Close the candidate."""
         cls.view.close()
+
+    def test_issued_policy_catalog(self) -> None:
+        """Confirm exact types and values of the policy markers on the ordered workbook."""
+        import base_policy_source
+
+        cells = self.view.sheet(ec.LAW_SHEET)
+        for address, value in base_policy_source.catalog_entries():
+            self.assertIsNone(cells[address].formula)
+            self.assertEqual(cells[address].value, value, address)
+            self.assertEqual(cells[address].kind, 'n' if isinstance(value, int) else 's')
 
     def test_issued_expense_relays(self) -> None:
         """Confirm every actual candidate expense link and its literal source, even on an empty row."""
