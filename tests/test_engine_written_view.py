@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import math
 import re
+import types
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Mapping
@@ -585,6 +586,117 @@ class FundingDetailTests(unittest.TestCase):
             ledger_view.written_view(model, [_replaced(years[0], audit), years[1]])
 
 
+class FormulaBranchTests(unittest.TestCase):
+    """The view's v1.7.0 formulas at the branches and bounds no recorded compared year reaches (council mutants).
+
+    The saved ledgers prove each formula where a plan exercises it. These constructed cases pin
+    the rest, each against the v1.7.0 formula text quoted, so that a changed comparison or
+    factor fails: the IRMAA tier test is ``MAGI > bound`` (strict); ``ROUND`` is half away from
+    zero; the Medicare-cost test is ``cost <= 0``; the missing-MAGI test is in the first two years
+    only; the reconciliation flags a check more than $0.01 off; the qualified premiums count
+    Medicare from age 65; the credit applies below 65; the HSA ownership test reads the prior
+    year's HSA; the shortfall reason reads the settled pass. And the check residuals are zero on
+    every year of every recorded plan when each account earns its own return.
+    """
+
+    def test_round_is_half_away_from_zero(self) -> None:
+        """``ROUND(x, 0)``: 2.5 is 3 and -2.5 is -3, not Python's half-to-even."""
+        self.assertEqual([ledger_view._excel_round(value) for value in (2.5, -2.5, 0.5, 1.4999)], [3.0, -3.0, 1.0, 1.0])
+
+    def test_irmaa_tier_is_strictly_above_each_bound(self) -> None:
+        """``--((Y)>(ROUND(B183*H/1000,0)*1000)*IF(Z="Single",1,2))``: a MAGI at a bound stays in the lower tier."""
+        plan = _stub_plan({'B183': 106000, 'B184': 133000, 'B185': 167000, 'B186': 200000, 'B187': 500000,
+                           **{f'E{row}': 100.0 * row for row in range(89, 95)}}, {14: 0.025})
+        for single, factor in ((True, 1), (False, 2)):
+            bound = 106000 * factor
+            care = {'W': 1.0, 'X': 0.0, 'Y': float(bound), 'Z': 'Single' if single else 'MFJ'}
+            proj = {'H': 1.0, 'B': 2027.0}
+            self.assertEqual(ledger_view._irmaa(plan, care, proj), 8900.0)
+            self.assertEqual(ledger_view._irmaa(plan, {**care, 'Y': bound + 0.01}, proj), 9000.0)
+
+    def test_health_status_branches(self) -> None:
+        """Medicare cost ``<= 0`` is missing; a missing MAGI (-1) is named in the first two plan years only."""
+        plan = _stub_plan({}, {101: 1, 121: 1})
+        care = {'D': 'Medicare', 'E': 'None', 'F': 100.0, 'G': 0.0, 'N': 0.0, 'U': 0.0, 'V': 0.0, 'W': 0.0, 'X': 1.0,
+                'Y': 50000.0}
+        self.assertEqual(ledger_view._health_status(plan, care, True, 0.0, 3), 'Missing Medicare cost')
+        self.assertEqual(ledger_view._health_status(plan, {**care, 'G': 0.01}, True, 0.0, 3), 'OK')
+        missing = {**care, 'G': 10.0, 'Y': -1.0}
+        self.assertEqual([ledger_view._health_status(plan, missing, True, 0.0, position) for position in range(3)],
+                         ['Missing IRMAA MAGI', 'Missing IRMAA MAGI', 'OK'])
+
+    def test_reconciliation_flags_a_check_more_than_a_cent_off(self) -> None:
+        """``Review`` when a check is more than $0.01 from 0, ``OK`` at $0.01."""
+        flow = {column: 0.0 for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AW')}
+        flow['L'] = 'Funded'
+        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.01}), 'OK')
+        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.0101}), 'Review')
+        self.assertEqual(ledger_view._reconciliation({**flow, 'AW': -0.0101}), 'Review')
+
+    def test_qualified_premiums_count_medicare_from_65(self) -> None:
+        """The owner's Medicare premiums count from age 65: ``IF(owner age>=65, ...)``."""
+        plan = _stub_plan({}, {101: 1, 121: 1, 108: 2400.0, 109: 2400.0, 132: 0.0, 14: 0.0})
+        care = {'D': 'Medicare', 'E': 'None', 'F': 0.0, 'G': 0.0, 'W': 1.0, 'X': 0.0, 'L': 0.0}
+        proj = {'CH': 'Single', 'E': 'Retired', 'C': 65.0, 'D': 0.0, 'A': 1.0}
+        self.assertEqual(ledger_view._qualified_premiums(plan, care, proj), 2400.0)
+        self.assertEqual(ledger_view._qualified_premiums(plan, care, {**proj, 'C': 64.0}), 0.0)
+
+    def test_credit_applies_below_65(self) -> None:
+        """``AND(D="Marketplace",B116=1,OR(age<65,B102=4))``: at 65 no credit, at 64 the credit."""
+        plan = _stub_plan({}, {116: 1, 117: 1, 102: 1, 103: 1, 72: 0})
+        care = {'D': 'Marketplace', 'E': 'Marketplace'}
+        self.assertEqual(ledger_view._credit_eligible(plan, care, {'C': 65.0, 'D': 65.0}, True), (0.0, 0.0))
+        self.assertEqual(ledger_view._credit_eligible(plan, care, {'C': 64.0, 'D': 64.0}, True), (1.0, 1.0))
+
+    def test_hsa_ownership_reads_the_prior_years_hsa(self) -> None:
+        """``Projection!$BG$<row-1>>0``: an HSA that empties this year still asks to confirm its owner."""
+        model = python_baseline_model.model(python_baseline.read('audit-control-medicare'))
+        years = list(model.run(model.baseline_returns, audit=True).years[:3])
+        owned = types.SimpleNamespace(inputs={**model.inputs, 121: 2}, scenario=model.scenario,
+                                      plan_inputs=model.plan_inputs, periods=model.periods, tables=model.tables)
+        for position, balance in ((0, 5000.0), (1, 0.0), (2, 0.0)):
+            audit = {sheet: dict(values) for sheet, values in years[position].audit.items()}
+            audit['Projection']['BG'] = balance
+            years[position] = _replaced(years[position], audit)
+        view = ledger_view.written_view(owned, years)
+        self.assertEqual([view.values['Healthcare', ledger.FIRST_ROW + 1 + position, 'T'] for position in (1, 2)],
+                         ['Confirm HSA ownership', 'OK'])
+
+    def test_reason_reads_the_settled_pass(self) -> None:
+        """A sub-cent Unfunded year is between whole dollars only if its settled (last) pass closed a window."""
+        result = types.SimpleNamespace(year=2030, age=70, short=True, unfunded=True, nominal_shortfall=0.004,
+                                       ledger={'funding': None, 'status': 'Unfunded'},
+                                       walk=(Counters(between_dollars=1), Counters()))
+        self.assertEqual(ledger_view._funding_row(result)['shortfall_reason'], 'shortfall under one cent')
+        result.walk = (Counters(), Counters(between_dollars=1))
+        self.assertEqual(ledger_view._funding_row(result)['shortfall_reason'], 'between whole dollars')
+        result.nominal_shortfall = 0.0
+        self.assertIsNone(ledger_view._funding_row(result)['shortfall_reason'])
+
+    def test_check_residuals_are_zero_when_each_account_earns_its_own_return(self) -> None:
+        """Every check of Cash_Flow is within $0.01 of 0 and reconciles, on every year of the 52 plans."""
+        years = roth_years = 0
+        worst: dict[str, float] = {}
+        for household in python_baseline.households():
+            model = python_baseline_model.model(python_baseline.read(household.name))
+            returns = tuple((taxable, traditional + 0.011, roth + 0.023, hsa + 0.007)
+                            for taxable, traditional, roth, hsa in model.baseline_returns)
+            run = model.run(returns, audit=True).years
+            view = ledger_view.written_view(model, run)
+            for position in range(len(run)):
+                row = ledger.FIRST_ROW + 1 + position
+                for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL'):
+                    value = abs(float(view.values['Cash_Flow', row, column]))
+                    worst[column] = max(worst.get(column, 0.0), value)
+                    self.assertLessEqual(value, annual.SHORTFALL, f'{household.name} Cash_Flow!{column}{row}')
+                self.assertEqual(view.values['Cash_Flow', row, 'AM'], 'OK')
+                roth_years += any(float(view.values['Roth_Access', row, column]) for column in 'UVWX')
+                years += 1
+        self.assertGreater(roth_years, 0)
+        print(f'\ncheck residuals: {years} years, each account its own return; Roth withdrawals in {roth_years}; '
+              f'largest residual by column {worst}')
+
+
 class BaseYearTests(unittest.TestCase):
     """``TaxTables.base_year``: the year each indexed amount is dated from, read from the rows' own labels."""
 
@@ -701,6 +813,13 @@ def _ulps(value: float, count: int) -> float:
     for _ in range(count):
         value = math.nextafter(value, math.inf)
     return value
+
+
+def _stub_plan(law: Mapping[str, float], inputs: Mapping[int, Any]) -> Any:
+    """Return a stand-in for the view's plan: ``Tax_Tables`` cells and ``Inputs`` rows, the rest 0."""
+    plan = ledger_view._Plan.__new__(ledger_view._Plan)
+    plan.inputs, plan.law = dict(inputs), dict(law)
+    return plan
 
 
 def _replaced(result: Any, audit: Mapping[str, Mapping[str, Any]]) -> Any:
