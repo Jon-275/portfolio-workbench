@@ -215,7 +215,7 @@ SURVIVING = {
     'a capacity that is not finite passes': 'the money-input cap ($1e12) refuses every input before the check, so '
                                             'no loaded year has a capacity that is not finite',
     'M quoted again with the first pass\'s conversion': 'no year of any population takes a second pass and posts a '
-                                                       'nonzero M as 0 (505 two-pass years, none posts M)',
+                                                       'nonzero M as 0',
 }
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
