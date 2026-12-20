@@ -5,7 +5,14 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
+import ledger_fields as ledger
 import native_base_plan as host
+
+
+def location(name, offset=0):
+    row = ledger.FIRST_ROW + offset
+    sheet, cell = ledger.ref(name, row).replace('$', '').split('!')
+    return (sheet, row, cell.removesuffix(str(row))), (sheet, cell)
 
 
 class DisposableRun(unittest.TestCase):
@@ -47,13 +54,13 @@ class DisposableRun(unittest.TestCase):
 
     def test_readback_rejects_a_single_changed_bit(self) -> None:
         """Do not turn a serialization discrepancy into a live comparison pass."""
-        key = ('Projection', 5, 'C')
+        key, address = location('projection.primary_age')
         expected = {key: 1.}
-        saved = {('Projection', 'C5'): (1., None)}
+        saved = {address: (1., None)}
         self.assertEqual(host.compare_saved(saved, expected)['different'], 0)
-        saved['Projection', 'C5'] = (1.0000000000000002, None)
+        saved[address] = (1.0000000000000002, None)
         self.assertEqual(host.compare_saved(saved, expected)['different'], 1)
-        saved['Projection', 'C5'] = (1., '=1')
+        saved[address] = (1., '=1')
         with self.assertRaises(ValueError):
             host.compare_saved(saved, expected)
 
@@ -86,11 +93,14 @@ class DisposableRun(unittest.TestCase):
 
     def test_all_zero_addresses_required(self) -> None:
         """A message naming only the first negative zero is incomplete."""
-        locations = (('Projection', 5, 'C'), ('Checks', 6, 'D'))
-        message = 'done|2 negative zeros written as zero at Projection!C5, Checks!D6.'
+        age, first = location('projection.primary_age')
+        tax, second = location('checks.tax_balance_error', 1)
+        locations = (age, tax)
+        a, b = '!'.join(first), '!'.join(second)
+        message = f'done|2 negative zeros written as zero at {a}, {b}.'
         host.base_population.check_zero_notice(message, locations)
         host.base_population.check_zero_notice(message, locations[::-1])
-        for invalid in (message.replace(', Checks!D6', ''), message.replace('2 negative', '1 negative'),
-                        message.replace('Checks!D6', 'Projection!C5'), message + message, ''):
+        for invalid in (message.replace(f', {b}', ''), message.replace('2 negative', '1 negative'),
+                        message.replace(b, a), message + message, ''):
             with self.assertRaises(ValueError):
                 host.base_population.check_zero_notice(invalid, locations)
