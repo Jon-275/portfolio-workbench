@@ -1,0 +1,174 @@
+{
+  "0": {
+    "original": {
+      "seeds": 10000,
+      "built": 9662,
+      "unbuilt": 338,
+      "funded": 5865,
+      "unfunded": 1902,
+      "refused": 1895,
+      "review": 0,
+      "fault": 0,
+      "second_passes": 250,
+      "allowance": 99,
+      "compared": 1620745
+    },
+    "whole": {
+      "seeds": 10000,
+      "built": 9697,
+      "unbuilt": 303,
+      "funded": 7344,
+      "unfunded": 2353,
+      "refused": 0,
+      "review": 0,
+      "fault": 0,
+      "second_passes": 312,
+      "allowance": 119,
+      "compared": 2010729
+    },
+    "shards": [
+      {
+        "seeds": 2500,
+        "built": 2421,
+        "unbuilt": 79,
+        "funded": 1874,
+        "unfunded": 547,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 81,
+        "allowance": 32,
+        "compared": 509999,
+        "digest": "b6cb5e08cd3cd3d994d6696bbb8dd2d3906add3c24beb7935400290270cc7184"
+      },
+      {
+        "seeds": 2500,
+        "built": 2436,
+        "unbuilt": 64,
+        "funded": 1824,
+        "unfunded": 612,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 75,
+        "allowance": 40,
+        "compared": 560646,
+        "digest": "9ea083196a35f943eda76e8b9c0df29541cc073f3b68ad81782dabb46e7de268"
+      },
+      {
+        "seeds": 2500,
+        "built": 2408,
+        "unbuilt": 92,
+        "funded": 1821,
+        "unfunded": 587,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 78,
+        "allowance": 25,
+        "compared": 467047,
+        "digest": "666a91ec77d478601eef810ac46ddb0b08eac2b8e7d27bec4a3a32ee6a916a01"
+      },
+      {
+        "seeds": 2500,
+        "built": 2432,
+        "unbuilt": 68,
+        "funded": 1825,
+        "unfunded": 607,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 78,
+        "allowance": 22,
+        "compared": 473067,
+        "digest": "59e304d229d065e85f0f34f28aedc6c1617a521a1cd611aea9a8eae0572eb93f"
+      }
+    ]
+  },
+  "10000": {
+    "original": {
+      "seeds": 10000,
+      "built": 9649,
+      "unbuilt": 351,
+      "funded": 5857,
+      "unfunded": 1876,
+      "refused": 1916,
+      "review": 0,
+      "fault": 0,
+      "second_passes": 254,
+      "allowance": 107,
+      "compared": 1616120
+    },
+    "whole": {
+      "seeds": 10000,
+      "built": 9689,
+      "unbuilt": 311,
+      "funded": 7336,
+      "unfunded": 2353,
+      "refused": 0,
+      "review": 0,
+      "fault": 0,
+      "second_passes": 318,
+      "allowance": 133,
+      "compared": 2021858
+    },
+    "shards": [
+      {
+        "seeds": 2500,
+        "built": 2409,
+        "unbuilt": 91,
+        "funded": 1830,
+        "unfunded": 579,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 71,
+        "allowance": 31,
+        "compared": 509618,
+        "digest": "68af99486e5a40ecd72c01da60e718571052431eba293016fb345cf159eb8c78"
+      },
+      {
+        "seeds": 2500,
+        "built": 2438,
+        "unbuilt": 62,
+        "funded": 1842,
+        "unfunded": 596,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 93,
+        "allowance": 38,
+        "compared": 563394,
+        "digest": "e4d836f52bd1762b5e99ee75d5286da56fc05a8f1cf93cc381bb8694f282b2c5"
+      },
+      {
+        "seeds": 2500,
+        "built": 2412,
+        "unbuilt": 88,
+        "funded": 1820,
+        "unfunded": 592,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 82,
+        "allowance": 29,
+        "compared": 467131,
+        "digest": "a80f1e3c0bfb8d45675aeca3fcfd47260850d4c9acdfcfad091b5ae4283fbe11"
+      },
+      {
+        "seeds": 2500,
+        "built": 2430,
+        "unbuilt": 70,
+        "funded": 1844,
+        "unfunded": 586,
+        "refused": 0,
+        "review": 0,
+        "fault": 0,
+        "second_passes": 72,
+        "allowance": 35,
+        "compared": 481745,
+        "digest": "5645777bbede229d723c93d74389e5e01203f10f93aacd4b0f845f1e24a8fb2d"
+      }
+    ]
+  }
+}

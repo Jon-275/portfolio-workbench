@@ -358,7 +358,7 @@ class AcceptanceModuleTests(unittest.TestCase):
             "test_excel_digits_record", "test_engine_quote_parity", "test_engine_funding_parity",
             "test_risk_ls_record", "test_risk_shared_forms", "test_engine_sum_sites",
             "test_engine_market_refusals", "test_engine_market_parity", "test_audit_witness",
-            "test_boundary_bridge",
+            "test_boundary_bridge", "test_engine_opening", "test_reachable_seeds",
         }
         self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
 

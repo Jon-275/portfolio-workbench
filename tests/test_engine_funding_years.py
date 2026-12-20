@@ -6,7 +6,7 @@ pass and posts the year, and every value it writes is compared with Python's by 
 listed points, counters, trace) and the posted quote's 40 fields. Refusals only VBA makes (owned brokerage, a root
 with a zero slope, a capacity past 2^53 cents) are counted and named in the receipt, never compared as answers.
 
-The seeded cases run in shards (``ENGINE_FUNDING_SEED_SHARD=k/n``, seeds whose number is k - 1 modulo n); with no
+The seeded cases run in shards (``ENGINE_FUNDING_SEED_SHARD=k/n``, slots numbered k - 1 modulo n); with no
 shard set the whole batch runs. ``ENGINE_FUNDING_SEEDS=first:count`` changes the batch (the nightly second batch is
 ``10000:10000``). The other populations run whole.
 
@@ -32,6 +32,7 @@ import engine_funding_export as export
 import engine_funding_years as years
 import engine_identities
 import engine_parity as parity
+import vba_seed_cases as stream
 from engine_fixture import Manifest, bits, read_ledger, write_manifest
 from parity_fields import WALK_FIELDS, YEAR_FIELDS, fields_digest
 
@@ -44,10 +45,8 @@ SHARD_VARIABLE = 'ENGINE_FUNDING_SEED_SHARD'
 # years, the years VBA refuses and review. test_risk_seeded_cases counts 7,296 funded and 2,366 unfunded: VBA refuses
 # 1,895 of those years (1,431 funded and 464 unfunded in Python) as NotPorted, since their state quote is one K-4 does
 # not port (the Kansas candidate or the dated California credit); each is counted, never compared as an answer. The
-# design expects 0 such refusals (section 9; risk 9). K-4c proved they come from 4 hand-built base years no workbook
-# input reaches; by the lead's ruling of 2026-12-20b the VBA seeded batch will draw only from the 72 reachable strata,
-# the 18 dropped ones counted and named. K-5f (or K-5e, if it merges first) re-pins this receipt on that batch and
-# replaces test_red_until_ruled_no_seeded_year_is_refused, which holds the refusals red until then, with green tests.
+# original pins remain for reproduction. Only the separate VBA stream selects from the 72 eligible strata.
+# Both original batches supply negative controls. Neither is used as the new positive receipt.
 # The allowance count of test_risk_seeded_cases (361) is of the points its cent sweeps find paying inside the -1e-9
 # allowance, not of postings, so it is not compared here; the receipt's allowance counts the posted requests that pay
 # inside it.
@@ -404,7 +403,7 @@ class YearExport(TestCase):
 
 
 class SeededYears(TestCase):
-    """The first seed batch's receipt as Python makes it for VBA, without LibreOffice: whole, by shard and by stratum.
+    """The historical first batch and the VBA selection, without LibreOffice: whole, by shard and by stratum.
 
     The Calc runs compare VBA with this receipt shard by shard; these tests hold the whole batch's pins, which no
     sharded run asserts."""
@@ -445,16 +444,12 @@ class SeededYears(TestCase):
             with self.subTest(stratum=stratum):
                 self.assertEqual(summary.posted_in(stratum), 0)
 
-    @unittest.expectedFailure
-    def test_red_until_ruled_no_seeded_year_is_refused(self) -> None:
-        # Design 5, test 1 and section 9: every built seeded year is compared, with refusals expected 0, and Python's
-        # whole-batch figures are the posted ones. Red while VBA refuses the Kansas candidate and dated California
-        # credit years as NotPorted. Owner: K-5f, or K-5e if it merges first (lead ruling 2026-12-20b, after K-4c proved
-        # the years unreachable): re-draw the VBA batch from the 72 reachable strata and replace this test with green
-        # tests (0 refusals) whose funded and unfunded pins supersede the 7,296 and 2,366 asserted here.
-        receipt = years.year_receipt(first_batch()[0])
-        self.assertEqual((receipt['not_ported'], receipt['funded'], receipt['unfunded']),
-                         (0, SEEDED_PYTHON['Funded'], SEEDED_PYTHON['Unfunded']))
+    def test_positive_slots_do_not_select_a_refused_stratum(self) -> None:
+        """Check the actual source seeds, independent of whether the recipe builds."""
+        import seeded_cases as seeds
+        selected = {seeds.STRATA[stream.source(i) % len(seeds.STRATA)] for i in range(20000)}
+        self.assertEqual(selected, set(seeds.STRATA) - set(REFUSED_STRATA))
+        self.assertEqual(len(selected), 72)
 
 
 class YearsInLibreOffice(TestCase):
@@ -530,14 +525,14 @@ class YearsInLibreOffice(TestCase):
         return receipt
 
     def test_the_vba_years_equal_python_on_the_seeded_cases(self) -> None:
-        # Design 5, test 1: the seeds of generator v4, by shard; the whole batch pins test_risk_seeded_cases' counts.
+        # Logical slots are sharded before mapping to v4. A case that does not build keeps its slot.
         first, count = seed_batch()
         shard = os.environ.get(SHARD_VARIABLE)
         chosen = shard_seeds(first, count, shard)
         found: list[years.Year] = []
         unbuilt: Counter[str] = Counter()
-        for seed in chosen:
-            built, missed = years.seeded(seed, 1)
+        for slot in chosen:
+            built, missed = years.seeded(stream.source(slot), 1)
             found += built
             unbuilt += missed
         limit = LIMITS['seeded'] * (1 if shard else 4)
@@ -545,20 +540,35 @@ class YearsInLibreOffice(TestCase):
         print(f'unbuilt by reason: {dict(unbuilt)}')
         print(years.seeded_summary(found).text())
         self.assertEqual(len(found) + sum(unbuilt.values()), len(chosen))
-        # A seeded year VBA refuses is NotPorted only (a state quote K-4 does not port), counted by the receipt.
-        self.assertEqual((receipt['review'], receipt['fault'], receipt['signed_zero'], receipt['cent_limit']),
-                         (0, 0, 0, 0))
-        self.assertEqual(receipt['refused'], receipt['not_ported'])
-        if (first, count) != (0, 10000):
-            return
-        if shard:
-            self.assertEqual((len(found), len(years.year_ledger(found))), SEEDED_SHARDS[shard])
-        else:
-            self.assertEqual({'seeds': count, 'built': len(found), 'unbuilt': sum(unbuilt.values()),
-                              'funded': receipt['funded'], 'unfunded': receipt['unfunded'],
-                              'refused': receipt['refused'], 'review': receipt['review']}, SEEDED)
-            self.assertEqual({'second_passes': receipt['second_passes'], 'allowance': receipt['allowance'],
-                              'compared': len(years.year_ledger(found))}, SEEDED_RUN)
+        self.assertEqual((receipt['review'], receipt['fault'], receipt['refused']), (0, 0, 0))
+        self.assertEqual(receipt['posted'], len(found))
+        if first in (0, 10000) and count == 10000 and (not shard or shard.endswith('/4')):
+            part = int(shard.split('/')[0]) if shard else None
+            self.assertEqual(stream.receipt_error(first, chosen, found, dict(unbuilt), part), '')
+        if (first, count) == (0, 10000) and (not shard or shard == '1/4'):
+            self.negative_controls()
+
+    def negative_controls(self) -> None:
+        """Run the two original batches' excluded strata through VBA as separate refusal controls."""
+        import seeded_cases as seeds
+        blocked = []
+        missed: Counter[str] = Counter()
+        for seed in range(20000):
+            if seeds.STRATA[seed % len(seeds.STRATA)] in REFUSED_STRATA:
+                built, skipped = years.seeded(seed, 1)
+                blocked.extend(built)
+                missed.update(skipped)
+            if seed in (9999, 19999):
+                first = seed - 9999
+                expected = 1895 if first == 0 else 1916
+                self.assertEqual(len(blocked), expected)
+                self.assertEqual({years.stratum_of(y) for y in blocked}, set(REFUSED_STRATA))
+                self.assertEqual({y.code for y in blocked}, {export.WALK_REFUSALS['NotPorted']})
+                counts = self.years_equal(f'exclusion controls from {first}', blocked, LIMITS['seeded'])
+                self.assertEqual((counts['posted'], counts['refused'], counts['not_ported']), (0, expected, expected))
+                print(f'Excluded unbuilt by reason: {dict(missed)}')
+                blocked.clear()
+                missed.clear()
 
     def test_every_walk_regression_case_equals_python_by_hex(self) -> None:
         # Design 5, test 2: each named case, its pinned Python outcome, every field by hex.
