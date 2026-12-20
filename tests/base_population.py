@@ -22,6 +22,7 @@ import shared_state_baseline
 from risk_engine import annual, ledger, ledger_view
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import load_plan_inputs
+from package_macro import verify_engine_candidate
 from xlsx_values import write_values
 
 Key = tuple[str, int, str]
@@ -77,9 +78,9 @@ def financial_checks(cells: Mapping[Key, Any], years: Sequence[Any]) -> int:
 
         selected, mandatory = float(record.selected_draw), draw('T')
         values = [draw(c) for c in 'VWY']
-        if abs(sum(values) - selected) > 4 * math.ulp(max(1., abs(selected), *map(abs, values))):
+        if abs(values[0] + values[1] + values[2] - selected) > 4 * math.ulp(max(1., abs(selected), *map(abs, values))):
             raise ValueError(f'Draw discrepancy in year {i + 1}.')
-        if record.kind == 'mandatory' and not (0 < mandatory == selected == sum(values)):
+        if record.kind == 'mandatory' and not (0 < mandatory == selected == values[0] + values[1] + values[2]):
             raise ValueError('Mandatory-only draw changed.')
         checks = dict(legal_kind=record.kind, only_draw_is_m=float(record.kind == 'mandatory'),
                       edge_cent=float(record.kind == 'edge_cent'), exhaustion_point=float(record.kind == 'exhaustion'),
@@ -133,15 +134,27 @@ def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
     return unchanged(before, after, permitted)
 
 
-def verify_plan(folder: Path, plan: Path, name: str) -> dict[str, Any]:
+def check_zero_notice(message: str, locations: Sequence[Key]) -> None:
+    """Require each normalized cell, with its count, and no invented notice."""
+    names = ', '.join(f'{s}!{col}{row}' for s, row, col in locations)
+    expected = f'{len(locations)} negative zeros written as zero at {names}.'
+    if message.count('negative zeros written') != int(bool(locations)) or (locations and expected not in message):
+        raise ValueError('The zero disclosure does not name the normalized cells.')
+
+
+def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, Any]:
     """Read independent plan data, actual input blocks and all live values, then both saves."""
     inputs = load_plan_inputs(plan)
     view, years = price(inputs)
-    reference, _ = price(saved_ledger.plan_inputs(baseline.read(name)))
+    recorded = saved_ledger.plan_inputs(baseline.read(name))
+    if recorded.state_policy.jurisdiction != inputs.state_policy.jurisdiction:
+        raise ValueError(f'{name}: wrong jurisdiction.')
+    reference, _ = price(recorded)
+    check_zero_notice(message, reference.negative_zeros)
     if view.cells.keys() != reference.cells.keys() or any(
             fixture.encode_cell(value) != fixture.encode_cell(reference.cells[key]) for key, value in view.cells.items()):
         raise ValueError(f'{name}: plan differs from the recorded case.')
-    blocks = fixture.base_blocks(inputs)
+    blocks = fixture.base_blocks(recorded)
     fixture.write_blocks(folder / 'want.txt', blocks)
     want, got = ((folder / f).read_text('ascii').splitlines() for f in ('want.txt', 'loaded.txt'))
     if want != got:
@@ -167,6 +180,7 @@ def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=False)
     plan = folder / 'plan.xlsm'
     write_values(book, plan, overrides)
+    verify_engine_candidate(plan)
     profile, run = folder / 'profile', folder / 'captured'
     created = parity.create_profile(profile)
     if created.status != 'done':
@@ -178,7 +192,8 @@ def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
     if result.outcome.status != 'done' or not any(
             item.startswith('call CalculatePlan -> done|') for item in result.results) or 'status posted current' not in result.results:
         raise ValueError(result)
-    record = verify_plan(run, plan, name)
+    message, = (line for line in result.results if line.startswith('call CalculatePlan -> done|'))
+    record = verify_plan(run, plan, name, message)
     record.update(seconds=result.outcome.seconds, workbook=sha256(plan.read_bytes()).hexdigest())
     return record
 

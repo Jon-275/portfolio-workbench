@@ -15,6 +15,7 @@ import subprocess
 import sys
 from typing import Any
 
+from package_macro import verify_engine_candidate
 import base_population
 import engine_candidate_workbook as candidate
 import engine_fixture_workbook as saved
@@ -61,13 +62,17 @@ class Trial:
 @contextmanager
 def session(excel: native.Excel, book: Path) -> Iterator[Trial]:
     """Never reopen a failed workbook, and never discard a session without a confirmed close."""
+    pid = excel.pid()
+    if not pid:
+        raise ValueError('No single Excel process.')
     opened = excel.call('open', book, native.digest(book))
     try:
-        pid = excel.pid()
-        if not pid:
-            raise ValueError('No single Excel process.')
+        if excel.pid() != pid:
+            raise ValueError('Excel changed while opening.')
         yield Trial(excel, book, pid, opened)
     finally:
+        if excel.pid() != pid:
+            raise ValueError(f'Excel changed processes. No close attempted. Retained {book.parent}.')
         excel.call('close', book)
 
 
@@ -96,6 +101,7 @@ def capture(book: Path, out: Path) -> dict[str, Any]:
         log['original'] = trial.run(0, 0, 'done')
         trial.capture(out, 'original')
         trial.call('edit', 'Plan Inputs', ENTRIES['D53'], '93')
+        trial.capture(out, 'edited')
         log['cancel'] = trial.run(CANCEL, 0, 'cancelled')
         trial.capture(out, 'cancel')
         for count in (1, 7, 8, 9):
@@ -116,20 +122,44 @@ def capture(book: Path, out: Path) -> dict[str, Any]:
     return dict(build=build, outcomes=log)
 
 
-def verify(out: Path) -> dict[str, Any]:
+def require_shape(cells: saved.Cells, tag: str) -> None:
+    """Check the edited literal independently from the last committed plan shape."""
+    intended = 95 if tag == 'original' else 93
+    if cells.get(('Plan Inputs', ENTRIES['D53'])) != (intended, None):
+        raise ValueError(f'{tag}: end age changed.')
+    shape = [cells.get(('Engine_State', f'B{r}'), (None, None)) for r in range(6, 11)]
+    end = 93 if tag in ('short', 'reopened') else 95
+    if shape != [(value, None) for value in (None, None, end - 34, 35, end)]:
+        raise ValueError(f'{tag}: shape differs.')
+
+
+def expected_plans(source: Path) -> tuple[Any, Any]:
+    """Price both versions from the verified unmodified source before Excel starts."""
+    original, _ = base_population.price(load_plan_inputs(source))
+    short, _ = base_population.price(load_plan_inputs(source, overrides={'Plan Inputs': {ENTRIES['D53']: 93}}))
+    if (original.rows, short.rows) != (60, 58):
+        raise ValueError('Unexpected verification plan horizons.')
+    return original, short
+
+
+def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
     """Require all six saved chunks, correct worksheet status, exact rollback and protection throughout."""
     protected = saved.read_protection(out / 'fresh.xlsm')
     result = {}
-    expected = {}
-    for tag in ('original', 'cancel', 'fault1', 'fault7', 'fault8', 'fault9', 'short', 'reopened',
+    fresh = saved.read_cells(out / 'fresh.xlsm')
+    permitted = {(sheet, f'{col}{row}') for sheet, row, col in original.cells}
+    permitted.update(('Engine_State', f'B{r}') for r in range(6, 11))
+    permitted.update(('Engine_State', c + '14') for c in 'BCDEFG')
+    for tag in ('original', 'edited', 'cancel', 'fault1', 'fault7', 'fault8', 'fault9', 'short', 'reopened',
                 'failed_restore', 'abandoned'):
         path = out / f'{tag}.xlsm'
         if saved.read_protection(path) != protected:
             raise ValueError(f'{tag}: different sheet protection.')
-        if tag in ('original', 'short'):
-            view, _ = base_population.price(load_plan_inputs(path))
-            expected = view.cells
         cells = saved.read_cells(path)
+        allowed = permitted if tag == 'original' else permitted | {('Plan Inputs', ENTRIES['D53'])}
+        base_population.unchanged(fresh, cells, allowed)
+        if any(cells.get(('Engine_State', c + '14'), (None, None))[1] is not None for c in 'BCDEFG'):
+            raise ValueError(f'{tag}: context must contain literals only.')
         status = cells['Engine_State', 'B2'][0]
         context = [cells.get(('Engine_State', c + '14'), (None, None))[0] for c in 'BCDEFG']
         if tag in ('failed_restore', 'abandoned'):
@@ -137,16 +167,22 @@ def verify(out: Path) -> dict[str, Any]:
                 raise ValueError(f'{tag}: failed to invalidate.')
             result[tag] = dict(status=status)
             continue
+        require_shape(cells, tag)
+        view = short if tag in ('short', 'reopened') else original
         current = tag in ('original', 'short', 'reopened')
         if status != ('current' if current else 'stale') or not all(context):
             raise ValueError(f'{tag}: wrong saved status or incomplete context.')
         if current and context != [cells['Engine_State', c + '13'][0] for c in 'BCDEFG']:
             raise ValueError(f'{tag}: saved context differs.')
+        captured = {(s, r, c): cells.get((s, f'{c}{r}'), (None, None)) for s, r, c in view.cells}
         if tag in ('original', 'short'):
             prior = context
+            prior_values = captured
+        if captured != prior_values:
+            raise ValueError(f'{tag}: the saved report changed after publication.')
         if context != prior:
             raise ValueError(f'{tag}: prior context was not restored.')
-        result[tag] = dict(status=status, **compare_saved(cells, expected))
+        result[tag] = dict(status=status, **compare_saved(cells, view.cells))
     return result
 
 
@@ -161,13 +197,17 @@ def main(out: Path) -> None:
     copy_new(source, book)
     if native.digest(book) != before:
         raise ValueError('Working copy differs.')
+    verify_engine_candidate(book)
+    original, short = expected_plans(book)
     record = capture(book, out)
     discard_working_copy(book)
     record.update(commit=native.commit(), source=before, macos=native.macos_build(), script=native.digest(native.SCRIPT),
                   captures={path.name: native.digest(path) for path in out.glob('*.xlsm')})
     with (out / 'capture.json').open('x') as file:
         json.dump(record, file, indent=2)
-    comparison = verify(out)
+    for tag, view in [('original', original), ('short', short), ('replaced', short)]:
+        base_population.check_zero_notice(record['outcomes'][tag], view.negative_zeros)
+    comparison = verify(out, original, short)
     with (out / 'saved.json').open('x') as file:
         json.dump(comparison, file, indent=2)
     if native.digest(source) != before or any(v.get('different') for v in comparison.values()):

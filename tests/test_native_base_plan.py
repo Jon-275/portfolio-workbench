@@ -42,8 +42,8 @@ class DisposableRun(unittest.TestCase):
                         with self.assertRaises((ValueError, OSError)):
                             with host.session(excel, book) as trial:
                                 trial.run(0, 0, 'done')
-                    self.assertEqual(actions.count('open'), 1)
-                    self.assertEqual(actions.count('close'), int(failure != 'open'))
+                    self.assertEqual(actions.count('open'), int(failure != 'pid'))
+                    self.assertEqual(actions.count('close'), int(failure not in ('open', 'pid')))
 
     def test_readback_rejects_a_single_changed_bit(self) -> None:
         """Do not turn a serialization discrepancy into a live comparison pass."""
@@ -56,3 +56,39 @@ class DisposableRun(unittest.TestCase):
         saved['Projection', 'C5'] = (1., '=1')
         with self.assertRaises(ValueError):
             host.compare_saved(saved, expected)
+
+    def test_no_close_or_second_open_if_process_changes(self) -> None:
+        """After a process switch, preserve the session and stop sending Apple events."""
+        with TemporaryDirectory() as tmp:
+            book = Path(tmp) / 'test.xlsm'
+            book.write_bytes(b'fixture')
+            excel = Mock()
+            excel.pid.side_effect = ['42', '43', '43']
+            with self.assertRaises(ValueError):
+                with host.session(excel, book):
+                    pass
+            self.assertEqual([x.args[0] for x in excel.call.call_args_list], ['open'])
+
+    def test_shape_and_edit_are_both_required(self) -> None:
+        """The new end date and the old shape coexist during rollback."""
+        cells = {('Plan Inputs', host.ENTRIES['D53']): (93., None)}
+        cells.update({('Engine_State', f'B{row}'): (value, None) for row, value in enumerate((61, 35, 95), 8)})
+        host.require_shape(cells, 'fault9')
+        with self.assertRaises(ValueError):
+            host.require_shape(cells, 'short')
+        cells['Engine_State', 'B8'] = (59, None)
+        cells['Engine_State', 'B10'] = (93, None)
+        host.require_shape(cells, 'reopened')
+        for value in ((93, '=93'), (95, None)):
+            cells['Plan Inputs', host.ENTRIES['D53']] = value
+            with self.assertRaises(ValueError):
+                host.require_shape(cells, 'reopened')
+
+    def test_all_zero_addresses_required(self) -> None:
+        """A message naming only the first negative zero is incomplete."""
+        locations = (('Projection', 5, 'C'), ('Checks', 6, 'D'))
+        message = 'done|2 negative zeros written as zero at Projection!C5, Checks!D6.'
+        host.base_population.check_zero_notice(message, locations)
+        for invalid in (message.replace(', Checks!D6', ''), message.replace('2 negative', '1 negative'), ''):
+            with self.assertRaises(ValueError):
+                host.base_population.check_zero_notice(invalid, locations)
