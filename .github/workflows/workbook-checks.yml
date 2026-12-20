@@ -239,6 +239,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
+          python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
+          python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest
           python -m unittest discover -s tests -p 'test_funding_recorded.py'
           python -m unittest discover -s tests -p 'test_reader_refusal_parity.py'
           python -m unittest discover -s tests -p 'test_product_version.py'

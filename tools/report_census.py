@@ -35,12 +35,12 @@ import re
 
 from lxml import etree
 
-import ledger_fields
+import candidate_layout
 from workbook_formulas import Area, FormulaView, references, split_reference
 
 ROOT = Path(__file__).resolve().parents[1]
-LEDGERS = ledger_fields.SHEETS
-ENGINE_SHEETS = ('Year_Policy', 'Funding_Detail')
+LEDGERS = candidate_layout.RELEASE_SHEETS
+ENGINE_SHEETS = candidate_layout.ENGINE_SHEETS
 RESULT_SHEETS = (*LEDGERS, *ENGINE_SHEETS)
 STATE_SHEET = 'Engine_State'
 REPORT_SHEETS = ('Start Here', 'Summary', 'Planning Metrics', 'Income_Targeting', 'Appendix', 'Annual Detail',

@@ -1,12 +1,8 @@
 """End-state 8 of unit K-6 (design r3/design-k6.md): every engine test module runs in CI or is listed with a reason.
 
 Each ``tests/test_engine_*.py``, and ``tests/test_retired_sheet_readers.py`` (end-state 7), is named in a job of ``.github/workflows/workbook-checks.yml``
-or is on ``NOT_IN_CI`` with its reason. K-6a wires only its Python-only modules into
-``structure_and_reports``' engine step; its Calc modules, and the modules whose every part reads
-the engine candidate, wait for K-6c's ``engine_base_calc`` job (full route only, not a core
-integration job; lead ruling 3 of 2026-12-19). ``CANDIDATE_READERS`` lists the modules that read
-the candidate: none may be named in a job that runs on the integration route, where no candidate
-is built.
+or listed with a reason. The context and retired-reader modules each split into a Python
+class and an artifact class. Only the latter needs engine_base_calc.
 """
 
 from __future__ import annotations
@@ -25,8 +21,6 @@ NOT_IN_CI: dict[str, str] = {
     'test_engine_product_state': UNTIL_K6C,
     'test_engine_report_equivalence': UNTIL_K6C,
     'test_engine_shown_verdict': UNTIL_K6C,
-    'test_engine_context': f'{UNTIL_K6C} (every part reads the candidate or its generator)',
-    'test_retired_sheet_readers': f'{UNTIL_K6C} (every part reads the candidate or its packager)',
 }
 CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state',
                                'test_engine_report_equivalence', 'test_engine_shown_verdict', 'test_engine_context',
@@ -58,6 +52,14 @@ def named(text: str) -> set[str]:
             found.update(re.findall(r"-p '(test_[a-z0-9_]+)\.py'", args))
             found.update(word for word in args.split() if re.fullmatch(r'test_[a-z0-9_]+', word))
     return found
+
+
+def artifact_readers(body: str) -> set[str]:
+    """Only the exact generator and static rules selectors can run without the artifact."""
+    allowed = {"python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest",
+               "python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest"}
+    remaining = '\n'.join(line for line in body.splitlines() if line.strip() not in allowed)
+    return named(remaining) & CANDIDATE_READERS
 
 
 def integration_jobs(text: str) -> set[str]:
@@ -100,10 +102,23 @@ class EngineCiWiringTests(unittest.TestCase):
         body = jobs(text)['structure_and_reports']
         self.assertLessEqual(set(K6A_WIRED), named(step(body, ENGINE_STEP)))
 
+    def test_context_and_retirement_selectors(self) -> None:
+        """Run all four concrete classes and keep candidate consumers on the full route."""
+        text = WORKFLOW.read_text(encoding='utf-8')
+        for job, module, selector in (
+            ('structure_and_reports', 'test_engine_context', 'ContextGeneratorTest'),
+            ('structure_and_reports', 'test_retired_sheet_readers', 'CandidateRulesTest'),
+            ('engine_base_calc', 'test_engine_context', 'CandidateContextTest'),
+            ('engine_base_calc', 'test_retired_sheet_readers', 'CandidateWorkbookTest'),
+        ):
+            command = f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"
+            self.assertEqual([line.strip() for line in jobs(text)[job].splitlines()].count(command), 1)
+        self.assertNotIn('engine_base_calc', integration_jobs(text))
+
     def test_no_candidate_reader_runs_on_the_integration_route(self) -> None:
         """A module that reads the candidate is named in no job that runs on the integration route."""
         text = WORKFLOW.read_text(encoding='utf-8')
-        found = {name: sorted(named(body) & CANDIDATE_READERS) for name, body in jobs(text).items()
+        found = {name: sorted(artifact_readers(body)) for name, body in jobs(text).items()
                  if name in integration_jobs(text)}
         self.assertEqual({name: modules for name, modules in found.items() if modules}, {})
 
@@ -123,7 +138,9 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertNotEqual(planted, text)
         body = jobs(planted)['structure_and_reports']
         self.assertIn('structure_and_reports', integration_jobs(planted))
-        self.assertIn('test_engine_context', named(body) & CANDIDATE_READERS)
+        self.assertIn('test_engine_context', artifact_readers(body))
+        for selector in ('CandidateContextTest', 'ContextGeneratorTest -k CandidateContextTest'):
+            self.assertIn('test_engine_context', artifact_readers(body.replace('ContextGeneratorTest', selector)))
 
 
 if __name__ == '__main__':

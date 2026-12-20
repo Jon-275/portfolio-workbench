@@ -37,7 +37,7 @@ from lxml import etree
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import engine_context
-import ledger_fields
+import candidate_layout
 import native_package
 import report_census
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
@@ -50,7 +50,7 @@ V = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes'
 WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
 DROPPED = ('Funding_Calc',)
 STATE = engine_context.STATE_SHEET
-SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *ledger_fields.SHEETS)
+SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
 GATE = 'Engine_BaseStatus="current"'
 GREY_DXF = (f'<dxf xmlns="{X}"><font><color rgb="FF7F7F7F"/></font>'
             '<fill><patternFill patternType="solid"><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>')
@@ -82,7 +82,7 @@ class CandidateReport:
 
     cleared: dict[str, int] = field(default_factory=dict)
     dropped: tuple[str, ...] = DROPPED
-    added: tuple[str, ...] = (STATE,)
+    added: tuple[str, ...] = (*candidate_layout.ENGINE_SHEETS, STATE)
     gated: dict[str, list[str]] = field(default_factory=dict)
     chart_sources: dict[str, list[str]] = field(default_factory=dict)
     repointed: dict[str, list[str]] = field(default_factory=dict)
@@ -131,6 +131,25 @@ def repoint(formula: str, sheet: str) -> tuple[str, list[str]]:
                 token.value = report_census.SHAPE[key]
                 replaced.append(key)
     return ''.join(token.value for token in items), replaced
+
+
+def short_reader(sheet: str, address: str, formula: str) -> str:
+    """Use the posted Short flag for the verdict and failure year. Preserve dollar readers."""
+    amounts = candidate_layout.column_range('projection.shortfall_in_horizon')
+    flags = candidate_layout.column_range('funding_detail.short')
+    replacements = {
+        ('Planning Metrics', 'B25'): (f'MAX({amounts})<0.01', f'MAX({flags})=0'),
+        ('Planning Metrics', 'B26'): (f'INDEX(ISNUMBER({amounts})*({amounts}>=0.01),0)', flags),
+    }
+    key = sheet, address
+    if key in replacements:
+        original, replacement = replacements[key]
+        if formula.count(original) != 1:
+            raise ValueError(f'Unexpected shortfall test in {sheet}!{address}.')
+        formula = formula.replace(original, replacement)
+    if amounts in formula and key != ('Planning Metrics', 'B27'):
+        raise ValueError(f'Unclassified shortfall reader in {sheet}!{address}.')
+    return formula
 
 
 def gate(formula: str, *, chart: bool = False, zero: bool = False) -> str:
@@ -241,10 +260,36 @@ def _expand_shared(root: etree._Element, view: FormulaView, sheet: str) -> None:
 
 def ledger_columns() -> dict[str, list[str]]:
     """The registered columns of each base ledger, from the registry."""
-    columns: dict[str, list[str]] = defaultdict(list)
-    for item in ledger_fields.load():
-        columns[item.sheet].append(item.column)
-    return dict(columns)
+    return {sheet: [column for column, _ in captions] for sheet, captions in candidate_layout.headers().items()}
+
+
+def check_draft(sheets: Sequence[str], names: Sequence[str]) -> None:
+    """Check the original sheet list before deduplication and reject existing candidate parts."""
+    required = {*candidate_layout.RELEASE_SHEETS, *DROPPED}
+    keys = {name.casefold() for name in sheets}
+    forbidden = {name.casefold() for name in (*candidate_layout.ENGINE_SHEETS, STATE)}
+    if (not required.issubset(sheets) or keys & forbidden or len(keys) != len(sheets)
+            or any(name.casefold().startswith('engine_') for name in names)):
+        raise ValueError('Expected a release draft with five base ledgers and no engine sheets or names.')
+
+
+def result_sheet(sheet: str) -> bytes:
+    """Create a protected, empty result sheet with the reviewed row-four captions and stale banner."""
+    root = etree.Element(x('worksheet'), nsmap={None: X, 'r': R})
+    headers = candidate_layout.headers()[sheet]
+    columns = etree.SubElement(root, x('cols'))
+    for index, (_, caption) in enumerate(headers, 1):
+        etree.SubElement(columns, x('col'), min=str(index), max=str(index),
+                         width=str(min(48, max(16, len(caption) + 2))), customWidth='1')
+    data = etree.SubElement(root, x('sheetData'))
+    banner = etree.SubElement(etree.SubElement(data, x('row'), r='1'), x('c'), r='B1')
+    etree.SubElement(banner, x('f')).text = 'Engine_Banner'
+    row = etree.SubElement(data, x('row'), r='4')
+    for column, caption in headers:
+        cell = etree.SubElement(row, x('c'), r=column + '4', t='inlineStr')
+        etree.SubElement(etree.SubElement(cell, x('is')), x('t')).text = caption
+    etree.SubElement(root, x('sheetProtection'), sheet='1', objects='1', scenarios='1')
+    return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
 def clear_ledger(root: etree._Element, columns: Sequence[str]) -> int:
@@ -254,7 +299,7 @@ def clear_ledger(root: etree._Element, columns: Sequence[str]) -> int:
     masters: set[str] = set()
     for node in root.iter(x('c')):
         column, row = address_of(node.get('r'))
-        if ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW and column_letter(column) in wanted:
+        if candidate_layout.FIRST_ROW <= row <= candidate_layout.LAST_ROW and column_letter(column) in wanted:
             formula = node.find(x('f'))
             if formula is not None and formula.get('t') == 'shared' and formula.get('ref'):
                 masters.add(formula.get('si'))
@@ -311,9 +356,15 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         raise FileExistsError(destination)
     report = CandidateReport()
     with FormulaView(draft) as view:
-        missing = [sheet for sheet in (*ledger_fields.SHEETS, *DROPPED) if sheet not in view.sheetnames]
-        if missing or STATE in view.sheetnames:
-            raise ValueError(f'Expected a release draft: missing {missing}, or it already has {STATE}.')
+        root = etree.fromstring(view.archive.read('xl/workbook.xml'), _PARSER)
+        check_draft([node.get('name') for node in root.find(x('sheets'))],
+                    [node.get('name') for node in root.iter(x('definedName'))])
+        if len(set(view.parts.values())) != len(view.parts) or len(set(view.archive.namelist())) != len(view.archive.namelist()):
+            raise ValueError('Duplicate workbook parts or worksheet targets.')
+        for sheet in candidate_layout.RELEASE_SHEETS:
+            for column, caption in candidate_layout.headers()[sheet]:
+                if view.cell(sheet, column + '4').value != caption:
+                    raise ValueError(f'Unexpected ledger header in {sheet}!{column}4.')
         layout = engine_context.state_layout(view)
         found = report_census.census(view)
         if found.unresolved:
@@ -323,7 +374,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         columns = ledger_columns()
         drop_index = {view.sheetnames.index(sheet) for sheet in DROPPED}
         kept = [sheet for sheet in view.sheetnames if sheet not in DROPPED]
-        new_order = [*kept, STATE]
+        new_order = [*kept, *report.added]
         banners = {sheet: banner_cell(view, sheet) for sheet in SHOWN_BANNERS if sheet in view.sheetnames}
         report.banners = {sheet: address for sheet, address in banners.items()}
         chart_sources = {sheet: set(cells) for sheet, cells in found.chart_sources.items()}
@@ -334,12 +385,15 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         dropped_parts = {parts_by_sheet[sheet] for sheet in DROPPED}
         sheet_of_part = {part: sheet for sheet, part in parts_by_sheet.items()}
         numbers = [int(re.sub(r'[^0-9]', '', part.rsplit('/', 1)[1])) for part in parts_by_sheet.values()]
-        state_part = f'xl/worksheets/sheet{1 + max(numbers)}.xml'
+        additions = {name: f'xl/worksheets/sheet{i + max(numbers)}.xml'
+                     for i, name in enumerate(report.added, 1)}
+        if set(additions.values()) & set(view.archive.namelist()):
+            raise ValueError('A worksheet part already occupies a candidate destination.')
         names = dict(layout.names)
-        for sheet in ledger_fields.SHEETS:
-            letters = sorted(columns[sheet], key=ledger_fields.column_index)
-            names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${ledger_fields.FIRST_ROW}:'
-                                            f'${letters[-1]}${ledger_fields.LAST_ROW}')
+        for sheet in candidate_layout.SHEETS:
+            letters = columns[sheet]
+            names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${candidate_layout.FIRST_ROW}:'
+                                            f'${letters[-1]}${candidate_layout.LAST_ROW}')
         report.names_added = tuple(names)
         with ZipFile(draft) as source, ZipFile(destination, 'x', ZIP_DEFLATED, compresslevel=6) as output:
             for info in source.infolist():
@@ -349,20 +403,20 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                 data = source.read(part)
                 sheet = sheet_of_part.get(part)
                 if part == 'xl/workbook.xml':
-                    data = _workbook(data, names, drop_index, state_part, report)
+                    data = _workbook(data, names, drop_index, additions, report)
                 elif part == 'xl/_rels/workbook.xml.rels':
-                    data = _workbook_rels(data, dropped_parts, state_part)
+                    data = _workbook_rels(data, dropped_parts, additions)
                 elif part == '[Content_Types].xml':
-                    data = _content_types(data, dropped_parts, state_part)
+                    data = _content_types(data, dropped_parts, additions)
                 elif part == 'docProps/app.xml':
                     data = _app(data, new_order)
                 elif part == 'xl/styles.xml':
                     data = _styles(data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
                     data = _buttons(data, report)
-                elif sheet in ledger_fields.SHEETS or sheet in gated_sheets or sheet == 'Appendix':
+                elif sheet in candidate_layout.SHEETS or sheet in gated_sheets or sheet == 'Appendix':
                     root = etree.fromstring(data, _PARSER)
-                    if sheet in ledger_fields.SHEETS:
+                    if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
                     if sheet in found.cells or any(key.startswith(f'{sheet}!') for key in shape_keys):
                         _expand_shared(root, view, sheet)
@@ -377,7 +431,8 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                         _set_text(root, cells, NOTE_CELL[1], CALCULATE_NOTE)
                     data = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
                 output.writestr(info, data)
-            output.writestr(state_part, state_sheet(layout))
+            for name, part in additions.items():
+                output.writestr(part, state_sheet(layout) if name == STATE else result_sheet(name))
     if report.buttons_added != [CALCULATE_LABEL]:
         destination.unlink()
         raise ValueError('Expected exactly one drawing with the market buttons, for the Calculate button.')
@@ -395,7 +450,7 @@ def _gate_sheet(root: etree._Element, view: FormulaView, sheet: str, found: repo
         text = view.cell(sheet, address).formula
         if text is None:
             continue
-        text, replaced = repoint(text, sheet)
+        text, replaced = repoint(short_reader(sheet, address, text), sheet)
         if replaced:
             report.repointed.setdefault(sheet, []).append(address)
         if address in census:
@@ -439,7 +494,7 @@ def _drop_links(root: etree._Element, sheet: str, report: CandidateReport) -> No
             report.removed_cells.append(f'{sheet}!{node.get("r")}')
 
 
-def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], state_part: str,
+def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], additions: Mapping[str, str],
               report: CandidateReport) -> bytes:
     """Drop the retired sheet, add ``Engine_State``, renumber sheet-scoped names and add the engine's names."""
     root = etree.fromstring(data, _PARSER)
@@ -448,7 +503,9 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], state_pa
     for index in sorted(dropped, reverse=True):
         sheets.remove(nodes[index])
     next_id = 1 + max(int(node.get('sheetId')) for node in nodes)
-    etree.SubElement(sheets, x('sheet'), name=STATE, sheetId=str(next_id), attrib={f'{{{R}}}id': 'rIdEngineState'})
+    for i, name in enumerate(additions):
+        etree.SubElement(sheets, x('sheet'), name=name, sheetId=str(next_id + i),
+                         attrib={f'{{{R}}}id': 'rIdEngine' + name})
     new_index = {}
     position = 0
     for index in range(len(nodes)):
@@ -480,7 +537,7 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], state_pa
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
-def _workbook_rels(data: bytes, dropped: set[str], state_part: str) -> bytes:
+def _workbook_rels(data: bytes, dropped: set[str], additions: Mapping[str, str]) -> bytes:
     """Drop the retired sheet's relationship and add ``Engine_State``'s."""
     root = etree.fromstring(data, _PARSER)
     for node in list(root):
@@ -488,18 +545,22 @@ def _workbook_rels(data: bytes, dropped: set[str], state_part: str) -> bytes:
         part = target.lstrip('/') if target.startswith('/') else f'xl/{target}'
         if part in dropped or part == 'xl/calcChain.xml':
             root.remove(node)
-    etree.SubElement(root, f'{{{P}}}Relationship', Id='rIdEngineState', Type=f'{R}/worksheet',
-                     Target=state_part.removeprefix('xl/'))
+    for name, part in additions.items():
+        if any(node.get('Id') == 'rIdEngine' + name for node in root):
+            raise ValueError(f'Existing engine relationship for {name}.')
+        etree.SubElement(root, f'{{{P}}}Relationship', Id='rIdEngine' + name, Type=f'{R}/worksheet',
+                         Target=part.removeprefix('xl/'))
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
-def _content_types(data: bytes, dropped: set[str], state_part: str) -> bytes:
+def _content_types(data: bytes, dropped: set[str], additions: Mapping[str, str]) -> bytes:
     """Drop the retired sheet's content type and add ``Engine_State``'s."""
     root = etree.fromstring(data, _PARSER)
     for node in list(root):
         if (node.get('PartName') or '').lstrip('/') in dropped | {'xl/calcChain.xml'}:
             root.remove(node)
-    etree.SubElement(root, f'{{{T}}}Override', PartName='/' + state_part, ContentType=WORKSHEET_TYPE)
+    for part in additions.values():
+        etree.SubElement(root, f'{{{T}}}Override', PartName='/' + part, ContentType=WORKSHEET_TYPE)
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 

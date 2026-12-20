@@ -99,6 +99,10 @@
   "tests/test_risk_reconcile_walk_undone.py": {
    "count": 11,
    "reason": "New in v1.8.0 (S4 reconciliation, lead ruling of 2026-12-17; transitional until unit K-5). The receipt names the cell of the walk's largest move and a refusal names the cell that differs; the pins and the two refusal tests hold those printed coordinates (8 pinned largest cells, 3 in refusals)."
+  },
+  "tests/reference/short.json": {
+   "count": 15,
+   "reason": "Independent K6c formula snapshots of Planning Metrics B25 through B27 before and after the switch to the Short flag. The maximum gap remains a dollar value."
   }
  }
 }

@@ -524,9 +524,16 @@ class CensusTests(TestCase):
             self.assertEqual(ledger_fields.coordinate_census(root, pin=root / 'tests' / 'pin.json')['total'], 12)
 
     def test_nothing_that_builds_the_workbook_reads_the_registry(self) -> None:
-        """Invariant 8: under ``tools`` only the generated constants import the registry, and nothing imports them."""
+        """Invariant 8: limit registry imports to the ledger and one candidate layout adapter."""
         readers = [str(path.relative_to(ROOT)) for path in sorted((ROOT / 'tools').rglob('*.py')) if reads_registry(path)]
-        self.assertEqual(readers, ['tools/risk_engine/ledger.py', 'tools/risk_engine/ledger_view.py'])
+        self.assertEqual(readers, ['tools/candidate_layout.py', 'tools/risk_engine/ledger.py',
+                                   'tools/risk_engine/ledger_view.py'])
+        adapter = ast.parse((ROOT / 'tools/candidate_layout.py').read_text())
+        imports = {a.name for node in ast.walk(adapter) if isinstance(node, ast.Import) for a in node.names}
+        self.assertEqual(imports, {'ledger_fields'})
+        self.assertEqual({node.module for node in ast.walk(adapter) if isinstance(node, ast.ImportFrom)}, {'functools'})
+        self.assertEqual({node.attr for node in ast.walk(adapter) if isinstance(node, ast.Attribute)},
+                         {'HEADER_ROW', 'FIRST_ROW', 'LAST_ROW', 'SHEETS', 'load', 'sheet', 'column', 'header', 'name'})
         with TemporaryDirectory() as temporary:
             for line in ('import ledger_fields', 'from ledger_fields import ref', 'import risk_engine.ledger',
                          'from risk_engine import annual, ledger', 'from . import (\n    annual,\n    ledger,\n)',
