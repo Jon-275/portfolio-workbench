@@ -2030,3 +2030,10 @@ This record changes rules that existing tests encode. The first version of this 
 | 3.2: a failed or cancelled run leaves the prior result | The same, and stricter than today's runner: no status cell is written before the run succeeds. The write clears the fingerprint first and writes it last, and restores on failure. | The review |
 | S5 note: "any VBA write clears Excel's undo history" | Not so in Excel for Mac 16.115.3: a typed edit on another sheet stayed undoable after the macro wrote the ledger, and the macro's own writes were not undoable. The same-sheet case and Windows Excel were not tested. | Observed by hand, December 15, 2026 |
 | A10 "to confirm", A8 "to confirm", A11 "to confirm", D2 "decide explicitly" | Decided as listed under Owner decisions. For A10: the Python engine writes the values on the owner's Mac, base plan only, and market results ship empty. | Owner, December 15, 2026 |
+
+### Excel compilation of the walk threshold
+
+The Mac host stopped before its first answer at the call to
+EngineWalk_RepriceThreshold. Keep the Scale statement keyword out of
+parameter declarations. Preserve the public function, its argument order
+and the arithmetic used to price a year.

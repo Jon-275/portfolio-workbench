@@ -24,6 +24,13 @@ from engine_state_mac import SCRIPT
 class Driver(TestCase):
     """The packaged route on LibreOffice, the receipt check and the AppleScript verb."""
 
+    def test_walk_threshold_declaration_is_valid_in_excel(self) -> None:
+        """The Scale statement cannot name the argument of a packaged procedure."""
+        source = (Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineWalk.bas').read_text(encoding='ascii')
+        self.assertNotRegex(source, r'(?i)\bBy(?:Val|Ref)\s+scale\s+As\b')
+        self.assertIn('EngineWalk_RepriceThreshold(ByVal yearSize As Double, ByVal reprice As Double)', source)
+        self.assertIn('size = Abs(yearSize)', source)
+
     def test_the_applescript_runs_the_funding_entry_with_the_fixture_folder(self) -> None:
         script = SCRIPT.read_text(encoding='utf-8')
         self.assertIn('if actionName is "funding" then', script)
