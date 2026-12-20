@@ -178,64 +178,64 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     household = 'Single' if single else 'Joint'
     share = 1.0 if single else b(90)
     year, age = b(130), b(8)
-    p: dict[str, Value] = dict.fromkeys(
+    proj: dict[str, Value] = dict.fromkeys(
         (f.column for f in ledger.COLUMNS['Projection']), 0.0)
-    roth: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Roth_Access']), 0.0)
-    roth.update(A=year, B=age, C=0.0 if single else b(9))
+    access: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Roth_Access']), 0.0)
+    access.update(A=year, B=age, C=0.0 if single else b(9))
     kind = b(28)
-    roth['D'] = b(27) * share if kind == 1 else 0.0
-    roth['E'] = b(27) * (1 - share) if kind == 1 else 0.0
-    roth['F'] = b(27) * share if kind == 2 else 0.0
-    roth['G'] = b(27) * (1 - share) if kind == 2 else 0.0
-    roth['H'] = b(30) * share if kind == 1 else 0.0
-    roth['I'] = b(30) * (1 - share) if kind == 1 else 0.0
-    roth['N'] = b(29)
-    roth['O'] = 0.0 if single else b(92)
-    a5 = roth['A']
-    roth['P'] = roth['D'] if (roth['B'] >= 60 and roth['N'] > 0 and a5 >= roth['N'] + 5) else min(
-        roth['D'], roth['H'] + roth['L'])
-    roth['Q'] = roth['E'] if (roth['C'] >= 60 and roth['O'] > 0 and a5 >= roth['O'] + 5) else min(
-        roth['E'], roth['I'] + roth['M'])
-    roth['R'] = roth['F'] if (roth['B'] >= max(60, b(95)) and b(95) < 126 and b(93) > 0 and a5 >= b(93) + 5) else 0.0
-    roth['S'] = 0.0 if single else (
-        roth['G'] if (roth['C'] >= max(60, b(96)) and b(96) < 126 and b(94) > 0 and a5 >= b(94) + 5) else 0.0)
-    roth['T'] = roth['P'] + roth['Q'] + roth['R'] + roth['S']
-    roth['AC'], roth['AD'] = roth['H'], roth['I']
-    roth['AI'], roth['AJ'], roth['AK'], roth['AL'] = roth['D'], roth['E'], roth['F'], roth['G']
-    roth['AM'] = roth['AI'] + roth['AJ'] + roth['AK'] + roth['AL']
-    p.update(A=0.0, B=year, C=age, D=0.0 if single else b(9), E='Start', F='MFJ' if household == 'Joint' else 'Single',
-             G=1.0, H=(1 + b(14)) ** (year - 2026), X=roth['T'], AB=b(51) / b(25) if b(25) > 0 else 0.0,
-             BC=b(25), BD=b(51), BE=b(26), BF=roth['AM'], BG=b(31))
-    p['BH'] = p['BC'] + p['BE'] + p['BF'] + p['BG']
-    p['BI'] = b(26) * b(61)
-    p['BJ'] = p['BH'] - p['BI']
-    p['BK'] = (max(0.0, b(37) - b(38)) + b(42)) / b(41)
-    p['BN'] = p['BH']
-    p['BQ'] = 1e12
-    p['BW'], p['BY'] = b(127), b(128)
-    p['CG'] = 1.0
-    p['CH'] = household
-    cash: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Cash_Flow']), 0.0)
-    cash.update(A=year, B=age, L='Opening balances')
-    cash['AI'] = min(0.0, p['BC'], p['BE'], p['BF'], p['BG'])
-    cash['AM'] = _reconciliation(cash)
-    health: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Healthcare']), 0.0)
-    health.update(A=year, B=age, C=p['D'], D='Opening balances', E='Opening balances', T='Opening balances', Z=p['F'])
-    checks = _checks(year, age, cash)
-    return {'Projection': p, 'Cash_Flow': cash, 'Healthcare': health, 'Roth_Access': roth, 'Checks': checks}
+    access['D'] = b(27) * share if kind == 1 else 0.0
+    access['E'] = b(27) * (1 - share) if kind == 1 else 0.0
+    access['F'] = b(27) * share if kind == 2 else 0.0
+    access['G'] = b(27) * (1 - share) if kind == 2 else 0.0
+    access['H'] = b(30) * share if kind == 1 else 0.0
+    access['I'] = b(30) * (1 - share) if kind == 1 else 0.0
+    access['N'] = b(29)
+    access['O'] = 0.0 if single else b(92)
+    a5 = access['A']
+    access['P'] = access['D'] if (access['B'] >= 60 and access['N'] > 0 and a5 >= access['N'] + 5) else min(
+        access['D'], access['H'] + access['L'])
+    access['Q'] = access['E'] if (access['C'] >= 60 and access['O'] > 0 and a5 >= access['O'] + 5) else min(
+        access['E'], access['I'] + access['M'])
+    access['R'] = access['F'] if (access['B'] >= max(60, b(95)) and b(95) < 126 and b(93) > 0 and a5 >= b(93) + 5) else 0.0
+    access['S'] = 0.0 if single else (
+        access['G'] if (access['C'] >= max(60, b(96)) and b(96) < 126 and b(94) > 0 and a5 >= b(94) + 5) else 0.0)
+    access['T'] = access['P'] + access['Q'] + access['R'] + access['S']
+    access['AC'], access['AD'] = access['H'], access['I']
+    access['AI'], access['AJ'], access['AK'], access['AL'] = access['D'], access['E'], access['F'], access['G']
+    access['AM'] = access['AI'] + access['AJ'] + access['AK'] + access['AL']
+    proj.update(A=0.0, B=year, C=age, D=0.0 if single else b(9), E='Start', F='MFJ' if household == 'Joint' else 'Single',
+             G=1.0, H=(1 + b(14)) ** (year - 2026), X=access['T'], AB=b(51) / b(25) if b(25) > 0 else 0.0,
+             BC=b(25), BD=b(51), BE=b(26), BF=access['AM'], BG=b(31))
+    proj['BH'] = proj['BC'] + proj['BE'] + proj['BF'] + proj['BG']
+    proj['BI'] = b(26) * b(61)
+    proj['BJ'] = proj['BH'] - proj['BI']
+    proj['BK'] = (max(0.0, b(37) - b(38)) + b(42)) / b(41)
+    proj['BN'] = proj['BH']
+    proj['BQ'] = 1e12
+    proj['BW'], proj['BY'] = b(127), b(128)
+    proj['CG'] = 1.0
+    proj['CH'] = household
+    flow: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Cash_Flow']), 0.0)
+    flow.update(A=year, B=age, L='Opening balances')
+    flow['AI'] = min(0.0, proj['BC'], proj['BE'], proj['BF'], proj['BG'])
+    flow['AM'] = _reconciliation(flow)
+    care: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Healthcare']), 0.0)
+    care.update(A=year, B=age, C=proj['D'], D='Opening balances', E='Opening balances', T='Opening balances', Z=proj['F'])
+    checks = _checks(year, age, flow)
+    return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access, 'Checks': checks}
 
 
-def _reconciliation(cash: Mapping[str, Value]) -> str:
+def _reconciliation(flow: Mapping[str, Value]) -> str:
     """Return the reconciliation text (``cash_flow.reconciliation``): Review when any check is more than a cent off, else OK."""
-    checks = [float(cash[column]) for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL')]
-    off = max(checks) > 0.01 or min(checks) < -0.01 or abs(float(cash['AW'])) > 0.01
-    return 'Review' if off or cash['L'] == 'Check funding convergence' else 'OK'
+    checks = [float(flow[column]) for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL')]
+    off = max(checks) > 0.01 or min(checks) < -0.01 or abs(float(flow['AW'])) > 0.01
+    return 'Review' if off or flow['L'] == 'Check funding convergence' else 'OK'
 
 
-def _checks(year: Value, age: Value, cash: Mapping[str, Value]) -> dict[str, Value]:
-    """Return a ``Checks`` row: the year, the age and the cash sheet's checks."""
-    return {'A': year, 'B': age, 'C': cash['AD'], 'D': cash['AE'], 'E': cash['AF'], 'F': cash['AG'], 'G': cash['AH'],
-            'H': cash['AI'], 'I': cash['L'], 'J': cash['AM'], 'K': cash['AJ'], 'L': cash['AK'], 'M': cash['AL']}
+def _checks(year: Value, age: Value, flow: Mapping[str, Value]) -> dict[str, Value]:
+    """Return a ``Checks`` row: the year, the age and the flow sheet's checks."""
+    return {'A': year, 'B': age, 'C': flow['AD'], 'D': flow['AE'], 'E': flow['AF'], 'F': flow['AG'], 'G': flow['AH'],
+            'H': flow['AI'], 'I': flow['L'], 'J': flow['AM'], 'K': flow['AJ'], 'L': flow['AK'], 'M': flow['AL']}
 
 
 def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapping[str, Value]],
@@ -244,134 +244,134 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     b = plan.b
     audit, extra, cells = result.audit, result.ledger, plan.facts[position]
     tax = extra['tax']
-    pp, pr = prior['Projection'], prior['Roth_Access']
-    p: dict[str, Value] = {}
+    proj_before, access_before = prior['Projection'], prior['Roth_Access']
+    proj: dict[str, Value] = {}
     for column in FACT_COLUMNS['Projection']:
-        p[column] = cells['Projection', column]
+        proj[column] = cells['Projection', column]
     for column in ('J', 'K', 'L'):
-        p[column] = cells['Projection', column]
-    p.update(audit['Projection'])
+        proj[column] = cells['Projection', column]
+    proj.update(audit['Projection'])
     for column, name in _TAX_DEFAULTS.items():
         if column not in audit['Projection']:
-            p[column] = getattr(tax, name)
+            proj[column] = getattr(tax, name)
     for column, name in TAX_FIELDS.items():
-        p[column] = getattr(tax, name)
-    working = p['E'] == 'Working'
-    p['AB'] = float(pp['BD']) / float(pp['BC']) if float(pp['BC']) > 0 else 0.0
-    p['BI'] = float(p['BE']) * b(61)
-    p['BK'] = (max(0.0, b(37) - b(38)) + b(42)) * float(p['G']) / b(41)
-    p['BM'] = 0.0 if working else float(p['BL']) / (b(62) * float(p['G'])) * 4
-    net = (float(p['J']) + float(p['K']) + float(p['L']) + float(p['M']) + float(p['BB'])
-           - (float(p['V']) + float(p['W'])) - float(p['Y']) - float(p['P']))
-    p['BO'] = net
-    denominator = float(pp['BH']) + net
-    p['BP'] = None if position == 0 or denominator == 0 else float(p['BH']) / denominator - 1
-    p['BQ'] = p['BH'] if (float(p['C']) <= b(53) and not working) else 1e12
-    p['BR'] = p['Z']
-    p['BS'] = 1.0 if float(p['BH']) >= float(p['BK']) else 0.0
+        proj[column] = getattr(tax, name)
+    working = proj['E'] == 'Working'
+    proj['AB'] = float(proj_before['BD']) / float(proj_before['BC']) if float(proj_before['BC']) > 0 else 0.0
+    proj['BI'] = float(proj['BE']) * b(61)
+    proj['BK'] = (max(0.0, b(37) - b(38)) + b(42)) * float(proj['G']) / b(41)
+    proj['BM'] = 0.0 if working else float(proj['BL']) / (b(62) * float(proj['G'])) * 4
+    net = (float(proj['J']) + float(proj['K']) + float(proj['L']) + float(proj['M']) + float(proj['BB'])
+           - (float(proj['V']) + float(proj['W'])) - float(proj['Y']) - float(proj['P']))
+    proj['BO'] = net
+    denominator = float(proj_before['BH']) + net
+    proj['BP'] = None if position == 0 or denominator == 0 else float(proj['BH']) / denominator - 1
+    proj['BQ'] = proj['BH'] if (float(proj['C']) <= b(53) and not working) else 1e12
+    proj['BR'] = proj['Z']
+    proj['BS'] = 1.0 if float(proj['BH']) >= float(proj['BK']) else 0.0
     start = max(1, min(position + 2, int(b(45) - b(8) + 1)))
-    p['CG'] = max(g_column[start - 1:position + 2])
+    proj['CG'] = max(g_column[start - 1:position + 2])
 
-    roth: dict[str, Value] = {'A': p['B'], 'B': p['C'], 'C': p['D']}
+    access: dict[str, Value] = {'A': proj['B'], 'B': proj['C'], 'C': proj['D']}
     for column, before in zip('DEFGHIJK', ('AI', 'AJ', 'AK', 'AL', 'AC', 'AD', 'AE', 'AF')):
-        roth[column] = pr[before]
-    roth['L'], roth['M'] = extra['seasoned']
-    roth.update(audit['Roth_Access'])
-    roth['T'] = float(roth['P']) + float(roth['Q']) + float(roth['R']) + float(roth['S'])
-    roth['AM'] = float(roth['AI']) + float(roth['AJ']) + float(roth['AK']) + float(roth['AL'])
-    roth['AP'] = (float(roth['Y']) + float(roth['Z']) + float(roth['AA']) + float(roth['AB'])
-                  - (float(roth['U']) + float(roth['V']) + float(roth['W']) + float(roth['X'])))
+        access[column] = access_before[before]
+    access['L'], access['M'] = extra['seasoned']
+    access.update(audit['Roth_Access'])
+    access['T'] = float(access['P']) + float(access['Q']) + float(access['R']) + float(access['S'])
+    access['AM'] = float(access['AI']) + float(access['AJ']) + float(access['AK']) + float(access['AL'])
+    access['AP'] = (float(access['Y']) + float(access['Z']) + float(access['AA']) + float(access['AB'])
+                  - (float(access['U']) + float(access['V']) + float(access['W']) + float(access['X'])))
 
-    health: dict[str, Value] = {'A': p['B'], 'B': p['C'], 'C': p['D']}
+    care: dict[str, Value] = {'A': proj['B'], 'B': proj['C'], 'C': proj['D']}
     for column in FACT_COLUMNS['Healthcare']:
-        health[column] = cells['Healthcare', column]
-    health.update(audit['Healthcare'])
-    joint = p['CH'] == 'Joint'
-    health['S'] = max(0.0, float(health['P']) - float(health['R']))
-    health['U'] = float(health['D'] == 'Marketplace' and b(116) == 1 and (float(p['C']) < 65 or b(102) == 4))
-    health['V'] = float(health['E'] == 'Marketplace' and b(117) == 1 and (float(p['D']) < 65 or b(103) == 4)
-                        and float(p['D']) >= b(72)) if joint else 0.0
-    medicare = float(health['W']) + float(health['X'])
-    health['Y'] = 0.0 if medicare == 0 else b(123)
-    health['Z'] = None if medicare == 0 else plan.text(139)
-    health['AA'] = _irmaa(plan, health, p)
-    health['AB'] = _qualified_premiums(plan, health, p)
-    health['AD'] = float(health['AC']) / float(health['O']) if float(health['O']) > 0 else 0.0
-    health['AF'] = max(0.0, float(health['S']) - float(health['AE']))
-    health['T'] = _health_status(plan, health, joint, float(pp['BG']))
+        care[column] = cells['Healthcare', column]
+    care.update(audit['Healthcare'])
+    joint = proj['CH'] == 'Joint'
+    care['S'] = max(0.0, float(care['P']) - float(care['R']))
+    care['U'] = float(care['D'] == 'Marketplace' and b(116) == 1 and (float(proj['C']) < 65 or b(102) == 4))
+    care['V'] = float(care['E'] == 'Marketplace' and b(117) == 1 and (float(proj['D']) < 65 or b(103) == 4)
+                        and float(proj['D']) >= b(72)) if joint else 0.0
+    medicare = float(care['W']) + float(care['X'])
+    care['Y'] = 0.0 if medicare == 0 else b(123)
+    care['Z'] = None if medicare == 0 else plan.text(139)
+    care['AA'] = _irmaa(plan, care, proj)
+    care['AB'] = _qualified_premiums(plan, care, proj)
+    care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
+    care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
+    care['T'] = _health_status(plan, care, joint, float(proj_before['BG']))
 
-    cash: dict[str, Value] = {'A': p['B'], 'B': p['C']}
-    cash.update(audit['Cash_Flow'])
-    cash['K'] = float(cash['H']) + float(cash['I']) + float(cash['J'])
-    cash['AA'] = float(cash['H']) + float(cash['I']) + float(cash['J'])
-    cash['L'] = extra['status']
-    cash['U'] = float(cash['Y']) - float(cash['N']) - float(cash['P']) - float(cash['R']) - float(cash['T'])
-    cash['W'] = float(cash['D']) - float(cash['E']) + float(cash['F']) - float(cash['C'])
-    cash['Z'] = None
-    p['Q'] = max(0.0, float(cash['W']))
-    cash['AD'] = (float(cash['C']) + (float(p['V']) + float(p['W']) + float(p['Y']))
-                  - (float(cash['N']) + float(cash['P']) + float(cash['R']) + float(cash['T'])))
-    cash['AE'] = (float(cash['F']) + float(cash['M'])) - (float(cash['N']) + float(cash['O']))
-    cash['AF'] = float(p['BF']) - (float(pp['BF']) + float(roth['AP'])) * (1 + extra['rates'][2])
-    cash['AG'] = (float(p['BO']) - (float(p['J']) + float(p['K']) + float(p['L']) + float(p['M']) + float(p['BB']))
-                  + (float(p['V']) + float(p['W']) + float(p['Y']) + float(p['P'])))
-    cash['AH'] = max(0.0, float(p['Y']) - float(roth['T']))
-    cash['AI'] = min(0.0, float(p['BC']), float(p['BE']), float(p['BF']), float(p['BG']))
-    cash['AJ'] = float(cash['AC']) - float(health['R'])
-    cash['AK'] = max(0.0, float(p['P']) - float(health['Q']))
-    cash['AL'] = float(p['BD']) - (max(0.0, float(pp['BD']) - float(p['CE'])) + float(p['CF'])
-                                   if float(p['BC']) > 0 else 0.0)
-    cash['AM'] = _reconciliation(cash)
-    cash['AN'] = float(p['I']) - float(p['J']) - float(p['K'])
-    cash['AO'] = p['N']
-    cash['AP'] = float(p['O']) * b(86)
-    cash['AQ'] = float(p['AG']) * b(89)
-    return {'Projection': p, 'Cash_Flow': cash, 'Healthcare': health, 'Roth_Access': roth,
-            'Checks': _checks(p['B'], p['C'], cash)}
+    flow: dict[str, Value] = {'A': proj['B'], 'B': proj['C']}
+    flow.update(audit['Cash_Flow'])
+    flow['K'] = float(flow['H']) + float(flow['I']) + float(flow['J'])
+    flow['AA'] = float(flow['H']) + float(flow['I']) + float(flow['J'])
+    flow['L'] = extra['status']
+    flow['U'] = float(flow['Y']) - float(flow['N']) - float(flow['P']) - float(flow['R']) - float(flow['T'])
+    flow['W'] = float(flow['D']) - float(flow['E']) + float(flow['F']) - float(flow['C'])
+    flow['Z'] = None
+    proj['Q'] = max(0.0, float(flow['W']))
+    flow['AD'] = (float(flow['C']) + (float(proj['V']) + float(proj['W']) + float(proj['Y']))
+                  - (float(flow['N']) + float(flow['P']) + float(flow['R']) + float(flow['T'])))
+    flow['AE'] = (float(flow['F']) + float(flow['M'])) - (float(flow['N']) + float(flow['O']))
+    flow['AF'] = float(proj['BF']) - (float(proj_before['BF']) + float(access['AP'])) * (1 + extra['rates'][2])
+    flow['AG'] = (float(proj['BO']) - (float(proj['J']) + float(proj['K']) + float(proj['L']) + float(proj['M']) + float(proj['BB']))
+                  + (float(proj['V']) + float(proj['W']) + float(proj['Y']) + float(proj['P'])))
+    flow['AH'] = max(0.0, float(proj['Y']) - float(access['T']))
+    flow['AI'] = min(0.0, float(proj['BC']), float(proj['BE']), float(proj['BF']), float(proj['BG']))
+    flow['AJ'] = float(flow['AC']) - float(care['R'])
+    flow['AK'] = max(0.0, float(proj['P']) - float(care['Q']))
+    flow['AL'] = float(proj['BD']) - (max(0.0, float(proj_before['BD']) - float(proj['CE'])) + float(proj['CF'])
+                                   if float(proj['BC']) > 0 else 0.0)
+    flow['AM'] = _reconciliation(flow)
+    flow['AN'] = float(proj['I']) - float(proj['J']) - float(proj['K'])
+    flow['AO'] = proj['N']
+    flow['AP'] = float(proj['O']) * b(86)
+    flow['AQ'] = float(proj['AG']) * b(89)
+    return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access,
+            'Checks': _checks(proj['B'], proj['C'], flow)}
 
 
-def _irmaa(plan: _Plan, health: Mapping[str, Value], p: Mapping[str, Value]) -> float:
+def _irmaa(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
     """Return ``healthcare.irmaa_per_beneficiary``: the Medicare surcharge a beneficiary pays, by the v1.7.0 formula."""
-    magi = float(health['Y'])
-    if float(health['W']) + float(health['X']) == 0 or magi < 0:
+    magi = float(care['Y'])
+    if float(care['W']) + float(care['X']) == 0 or magi < 0:
         return 0.0
-    single = health['Z'] == 'Single'
-    index = float(p['H'])
+    single = care['Z'] == 'Single'
+    index = float(proj['H'])
     tier = 1
     for row in range(183, 187):
         tier += magi > _excel_round(plan.tax(f'B{row}') * index / 1000) * 1000 * (1 if single else 2)
-    top = 1.0 if float(p['B']) <= 2027 else max(1.0, index / (1 + plan.b(14)))
+    top = 1.0 if float(proj['B']) <= 2027 else max(1.0, index / (1 + plan.b(14)))
     tier += magi >= _excel_round(plan.tax('B187') * top / 1000) * 1000 * (1 if single else 1.5)
     return plan.tax(f'E{88 + tier}') * index
 
 
-def _qualified_premiums(plan: _Plan, health: Mapping[str, Value], p: Mapping[str, Value]) -> float:
+def _qualified_premiums(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
     """Return ``healthcare.qualified_insurance_premiums``: the premiums an HSA may pay, by the v1.7.0 formula."""
     b = plan.b
     owner_first = b(121) == 1
-    joint = p['CH'] == 'Joint'
-    if not (b(101) == 1 and p['E'] != 'Working' and (owner_first or joint)):
+    joint = proj['CH'] == 'Joint'
+    if not (b(101) == 1 and proj['E'] != 'Working' and (owner_first or joint)):
         return 0.0
-    total = (float(health['F']) if health['D'] == 'COBRA' else 0.0) + (float(health['G']) if health['E'] == 'COBRA' else 0.0)
-    owner_age = float(p['C']) if owner_first else float(p['D'])
+    total = (float(care['F']) if care['D'] == 'COBRA' else 0.0) + (float(care['G']) if care['E'] == 'COBRA' else 0.0)
+    owner_age = float(proj['C']) if owner_first else float(proj['D'])
     if owner_age >= 65:
-        parts = float(health['W']) * b(108) + (float(health['X']) * b(109) if joint else 0.0)
-        total += parts * (1 + plan.medical_rate()) ** float(p['A']) + float(health['L'])
+        parts = float(care['W']) * b(108) + (float(care['X']) * b(109) if joint else 0.0)
+        total += parts * (1 + plan.medical_rate()) ** float(proj['A']) + float(care['L'])
     return total
 
 
-def _health_status(plan: _Plan, health: Mapping[str, Value], joint: bool, prior_hsa: float) -> str:
+def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hsa: float) -> str:
     """Return ``healthcare.healthcare_status``, the status text, by the v1.7.0 formula."""
     b = plan.b
     if b(101) == 0:
         return 'Legacy budget'
-    f, g, n = float(health['F']), float(health['G']), float(health['N'])
-    if ((health['D'] == 'Marketplace' and f <= 0) or (health['E'] == 'Marketplace' and g <= 0)
-            or (float(health['U']) + float(health['V']) > 0 and n <= 0)):
+    f, g, n = float(care['F']), float(care['G']), float(care['N'])
+    if ((care['D'] == 'Marketplace' and f <= 0) or (care['E'] == 'Marketplace' and g <= 0)
+            or (float(care['U']) + float(care['V']) > 0 and n <= 0)):
         return 'Missing ACA quote'
-    if float(health['W']) + float(health['X']) > 0 and float(health['Y']) == -1:
+    if float(care['W']) + float(care['X']) > 0 and float(care['Y']) == -1:
         return 'Missing IRMAA MAGI'
-    if (float(health['W']) == 1 and f <= 0) or (float(health['X']) == 1 and g <= 0):
+    if (float(care['W']) == 1 and f <= 0) or (float(care['X']) == 1 and g <= 0):
         return 'Missing Medicare cost'
     if not (b(121) == 1 or joint) and prior_hsa > 0:
         return 'Confirm HSA ownership'
@@ -457,8 +457,8 @@ def _review_row(review: Any) -> dict[str, Value]:
 def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
     """Return every cell the engine writes for a base plan: its opening row and ``years``, then blanks.
 
-    ``years`` are the plan's audited ``YearResult`` rows in order (``model.run(returns,
-    audit=True).years``, or a review's ``written`` years); ``review`` is the run's
+    ``years`` are the plan's audited ``YearResult`` rows in order (a run with its audit on,
+    or a review's ``written`` years); ``review`` is the run's
     ``YearNeedsReview``, whose row the ``Funding_Detail`` sheet shows after them.
     """
     if any(result.audit is None or result.ledger is None for result in years):
