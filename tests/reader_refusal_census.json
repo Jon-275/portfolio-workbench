@@ -1,0 +1,659 @@
+{
+ "schema": 1,
+ "modules": [
+  "tools/risk_engine/plan_inputs.py",
+  "tools/risk_engine/scenario.py"
+ ],
+ "sites": {
+  "plan_inputs:__init__:ScenarioError:{}: the workbook has no such sheet to": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "plan_inputs:read_plan_inputs:ScenarioError:Plan inputs need the native workbook layout of": {
+   "count": 2,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "plan_inputs:load_plan_inputs:ScenarioError:Could not read the plan inputs of this": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_invalid:ScenarioError:{}: {}.": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_matches:_number:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_matches:_invalid:saved calculation differs from the active assumptions; recalculate": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_cell:_invalid:formula error or expected a literal value": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_cell:_invalid:unsupported cell type": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_cell:_invalid:expected a finite number": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_require_legacy_california_layout:_invalid:cannot identify the legacy California tax layout": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:validate_native_state_policy_format:ScenarioError:Use the explicit multi-state reader for this native": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:validate_native_state_policy_format:ScenarioError:The v2 draft needs complete state tax schema": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:validate_native_state_policy_format:ScenarioError:Use a supported native schema for this workbook": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_require_multi_state_sheets:_invalid:the multi-state workbook requires this worksheet": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:missing or unsupported multi-state policy marker": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:expected the combined filing profile marker": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:incompatible filing profile marker in a state-only workbook": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:expected the multi-state native schema": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:missing state tax jurisdiction label": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:expected the authored selection formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_multi_state_layout:_invalid:unsupported or missing state tax jurisdiction": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_filing_controls:_invalid:expected the combined household filing profile": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_filing_controls:_invalid:expected the authored filing selection formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_filing_controls:_invalid:expected Joint or Single": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_saved_multi_state_selection:_integer:Inputs!B4": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_saved_multi_state_selection:_number:Inputs!B128": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_saved_multi_state_selection:_invalid:{} requires zero effective California loss": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:the preview requires a calculated invalid market status": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:the preview must not carry saved run metadata": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:saved state policy marker differs from the catalog": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:expected the authored catalog inspection check formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:the preview must block saved market runs": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:expected the preview annual inspection check formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_pilot_policy:_invalid:the preview must not carry a saved risk": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_layout:_invalid:the state catalog preview or runtime requires a": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_layout:_integer:Inputs!B4": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_layout:_invalid:expected the authored combined market validation formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_layout:_invalid:expected the authored state and market validation formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_layout:_invalid:expected the authored assumption record formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_ordered_workbook:_invalid:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_native_inputs:_invalid:build the ordered native layout to run market": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_policy:_invalid:recalculate and review the market assumptions": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_policy:_invalid:recalculate and review the dated returns before running": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_policy:ScenarioError:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_state_runtime_policy:_invalid:the record does not match the selected scenario": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:use an explicit multi-state preview or runtime reader": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:unsupported or missing state tax workbook schema": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:missing state tax jurisdiction label": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:expected the active state jurisdiction formula": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:unsupported or missing California policy version": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_workbook_state_policy:_invalid:unsupported or missing state tax jurisdiction": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_one_offs:_invalid:move one-time expenses to rows 75\u201382": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_one_offs:_integer:Inputs!B{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_one_offs:_number:Inputs!C{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_one_offs:_invalid:expected a nonnegative expense": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_filing_profile:ScenarioError:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_filing_profile:_invalid:unsupported or incomplete diagnostic household format": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_filing_profile:_invalid:expected Joint or Single": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_has_irmaa_history:_invalid:unsupported or incomplete Medicare return history layout": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read_irmaa_history:_invalid:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read_irmaa_history:_invalid:Medicare return history has not passed validation": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_integer:Inputs!B4": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_integer:Inputs!B101": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:dated Medicare returns require an opening year": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_integer:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:expected a scenario name": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:saved calculation differs from the empty input; recalculate": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_number:{}": {
+   "count": 2,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:expected a share from zero to one": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_number:Asset_Allocation!{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:scenario validation has not passed": {
+   "count": 2,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_number:Inputs!B{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_integer:Inputs!B130": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_number:Inputs!B131": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_number:Inputs!B132": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:fee or healthcare inflation is outside the supported": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_inputs:_invalid:planning assumptions have not passed validation": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:integer:_integer:Inputs!B{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:expected a fraction from zero to one": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:wage growth or inflation is outside the supported": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:outside income ends before it starts": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:accessible Roth IRA basis exceeds its opening balance": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:taxable basis requires an opening taxable account": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_assumptions:_invalid:a Single plan requires the primary account owner": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:numbers:_number:Asset_Allocation!{}{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_allocation:_invalid:expected five distinct asset labels": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_allocation:_invalid:return, volatility or yield is outside the supported": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_allocation:_invalid:correlation labels differ from the asset order": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_allocation:_invalid:correlations must be symmetric with unit diagonals": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:profile:_invalid:profile labels differ from the asset order": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:profile:_invalid:allocation weights must be nonnegative and total 100%": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_tax_tables:_number:Tax_Tables!{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_tax_tables:_number:Tax_Tables!B{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_tax_tables:_number:Tax_Tables!{}{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_irmaa_year:_invalid:saved Medicare filing status is present without Medicare": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_year:_invalid:annual workbook reconciliation has not passed": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_validate_year:_invalid:healthcare assumptions need review": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_invalid:saved results extend beyond the active horizon": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_number:Projection!{}{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_invalid:expected zero California amounts outside California": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_invalid:missing saved calculation; recalculate the workbook": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_invalid:expected saved text": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_number:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_model_rows:_invalid:assumptions exceed the supported numeric range": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_number:{}!B{}": {
+   "count": 2,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_integer:{}!B5": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_invalid:expected a fraction from zero to one": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_number:{}!{}13": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_invalid:expected strictly increasing returns of at least minus": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_risk_inputs:_integer:{}!B{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_load_scenario:ScenarioError:Could not read the required Phase 2 workbook": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:use the native market route for this ordered": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:workbook layout is incompatible with this risk engine": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:unknown taxable basis treatment": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:the state catalog preview cannot produce a market": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:use the native state catalog reader for market": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:use the combined workbook reader for the state": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:expected a combined workbook preview": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_integer:Inputs!B4": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:the combined preview cannot produce a market run": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:the filing candidate needs the complete explicit California": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:the filing candidate needs Single and the dated": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_number:{}": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:enter retirement spending for the longer market tests": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:unknown wage growth convention": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_number:Tax_Tables!B251": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:expected a fraction from zero to one": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:unknown Social Security benefit index": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  },
+  "scenario:_read:_invalid:missing Social Security benefit index for the diagnostic": {
+   "count": 1,
+   "mapping": "unmatched",
+   "reason": "mapped by K-6d with EngineSheetRead"
+  }
+ }
+}

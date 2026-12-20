@@ -304,16 +304,18 @@ def check_year(report: Report, name: str, cash: Any, result: Any, row: Any, open
 def _questions(run: Callable[[], Any]) -> list[tuple[Any, Any]]:
     """Run plans with the engine's funding solver watched; return each (question's cash, answer), in order."""
     asked: list[tuple[Any, Any]] = []
-    original = annual.solve_funding
+    original = annual.solve_funding_recorded
 
     def watched(year_tax: Any, income: Any, cash: Any, **options: Any) -> Any:
         """Keep the cash question and the answer."""
         found = original(year_tax, income, cash, **options)
-        asked.append((cash, found))
+        asked.append((cash, found[0]))
         return found
 
-    with patch.object(annual, 'solve_funding', watched):
+    with patch.object(annual, 'solve_funding_recorded', watched):
         run()
+    if not asked:
+        raise ValueError('No funding calls recorded for this run.')
     return asked
 
 

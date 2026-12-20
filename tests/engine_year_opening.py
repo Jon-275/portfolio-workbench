@@ -182,7 +182,7 @@ def run_household(name: str, inputs: Any) -> Household:
     held: list[tuple[int, float, float, tuple[float, float]]] = []
     asked: list[tuple[Any, Any, Any, bool]] = []
     advance = model._advance
-    solve = annual.solve_funding
+    solve = annual.solve_funding_recorded
 
     def watched_advance(state: Any, period: Any, rates: Any, cut: Any, audit: bool) -> Any:
         """Keep the year's SEPP balance, surcharge and seasoned conversions, advance, then keep the next top."""
@@ -200,7 +200,7 @@ def run_household(name: str, inputs: Any) -> Household:
         asked.append((year_tax, income, cash, bool(options.get('exact', False))))
         return solve(year_tax, income, cash, **options)
 
-    with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding', watched_solve):
+    with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding_recorded', watched_solve):
         result = model.run(model.baseline_returns, audit=True)
     if not (len(held) == len(asked) == len(result.years) == len(model.baseline_returns)):
         raise ValueError(f'{name}: {len(held)} years opened and {len(asked)} funding questions.')

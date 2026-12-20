@@ -29,7 +29,7 @@ import v170_precision
 import funding_s3
 from funding_s3 import select_funding_cent
 from test_risk_quote_pure import certified_cases
-from risk_engine import funding
+from risk_engine import annual, funding
 from risk_engine import workbook_cent_requests
 from risk_engine.funding_domain import CashQuote, Money
 from risk_engine.workbook_cent_requests import FundingCutoff
@@ -106,7 +106,8 @@ class QuoteCountTests(TestCase):
             return solve(search, exact)
 
         walked = [0]
-        counted = funding.solve_funding_counted
+        # The year loop solves through annual.solve_funding_recorded (unit K-6a), so the walk's solves are counted there.
+        counted = annual.solve_funding_recorded
 
         def walking(*arguments: Any, **options: Any) -> Any:
             """Count a solve by the walk and make it."""
@@ -123,7 +124,7 @@ class QuoteCountTests(TestCase):
         years = sum(len(baseline.read(household.name)['ledger']['years']) for household in baseline.households())
         with patch.object(workbook_cent_requests, 'select_funding_cent', selecting), \
                 patch.object(funding_s3._FundingSearch, 'solve', solving), \
-                patch.object(funding, 'solve_funding_counted', walking):
+                patch.object(annual, 'solve_funding_recorded', walking):
             plain = run_all()
             self.assertEqual(walked[0], plain)
             with v170_precision.reapplied():

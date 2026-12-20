@@ -20,7 +20,7 @@ from .cash_precision import decimal_sum, owned_cash_tape
 from .facts import (
     OpeningFacts, PlanFacts, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs,
 )
-from .funding import FundingInputs, FundingResult, solve_funding
+from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
 from .funding_direct import Counters, WalkNeedsReview
 from .funding_domain import Money
 from .missouri_editable_tax import MISSOURI_OWNER_PREVIEW, MissouriAtParFacts
@@ -136,6 +136,7 @@ class YearResult:
     brokerage_cash_by_owner: tuple[Decimal, ...] = ()
     unfunded: bool = False
     walk: tuple[Counters, ...] = field(default=(), compare=False, repr=False)
+    ledger: Mapping[str, Any] | None = field(default=None, compare=False, repr=False)
 
     @property
     def short(self) -> bool:
@@ -196,6 +197,7 @@ class _CashSettlement:
     dividends: float = 0.0
     unfunded: bool = False
     walk: tuple[Counters, ...] = ()
+    record: FundingRecord | None = None
 
 
 class YearNeedsReview(WalkNeedsReview):
@@ -377,7 +379,9 @@ class AnnualModel:
 
         TRANSITIONAL until unit K-5: ``_request_rule`` is None on every model that produces shown
         results; only the copy ``workbook_cent_requests.run`` makes for ``reconcile`` sets it, to
-        the workbook's own request rule.
+        the workbook's own request rule. Under that rule no pass is walked, so the settlement
+        carries no funding record (``record`` is None); the walk's record is
+        ``solve_funding_recorded``'s.
         """
         facts = self.scenario.missouri_at_par
         if facts is not None:
@@ -387,7 +391,11 @@ class AnnualModel:
             if any((period.wages, period.deferral, period.hsa_contribution, period.match)):
                 raise ValueError('The Missouri brokerage preview requires retired, ordinary nonpayroll income.')
             cash = replace(cash, missouri_at_par=facts)
-        funding = (self._request_rule or solve_funding)(period.year_tax, income, cash)
+        record: FundingRecord | None = None
+        if self._request_rule is not None:
+            funding = self._request_rule(period.year_tax, income, cash)
+        else:
+            funding, record = solve_funding_recorded(period.year_tax, income, cash)
         if period.sheet.year == self._asked_year:
             self._asked.append((period, income, cash, funding))
         if funding.status not in ('Funded', 'Unfunded'):
@@ -398,7 +406,7 @@ class AnnualModel:
             brokerage_basis_removed=funding.brokerage_basis_sold,
             state_income=funding.state_income, brokerage_sales=funding.brokerage_sales,
             interest=funding.interest, dividends=funding.dividends, unfunded=funding.status == 'Unfunded',
-            walk=funding.walk,
+            walk=funding.walk, record=record,
         )
 
     def asked_in(self, year: int, returns: Sequence[Any]) -> tuple[PathResult, Period, TaxInputs, FundingInputs,
@@ -748,9 +756,16 @@ class AnnualModel:
                     for key, value in values.items():
                         if isinstance(value, Decimal):
                             values[key] = float(value)
+            # What only the written view reads (unit K-6a, ``ledger_view``), kept apart from ``audit`` so
+            # that nothing that reads every audited key (reconcile, the price-route digests, the precision
+            # records) sees it: the settled pass's record (None under the request rule or a substitute
+            # solver), the posted status, the year's tax detail, the seasoned conversion basis the Roth
+            # access was measured from, and the year's returns. Nothing here is computed for it alone.
+            ledger = {'funding': funding.record, 'status': 'Unfunded' if funding.unfunded else 'Funded',
+                      'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates)}
         return YearResult(year, p.age, balance / p.cpi, balance, float(shortfall) / p.cpi,
                           float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner,
-                          funding.unfunded, funding.walk)
+                          funding.unfunded, funding.walk, None if checks is None else MappingProxyType(ledger))
 
 
 def _whole(value: object) -> int:

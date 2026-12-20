@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 from unittest import SkipTest, TestCase, TestResult, mock
 
+import funding_seam
 import jump_inventory
 import python_baseline
 import python_baseline_model
@@ -850,7 +851,7 @@ class ReviewTests(TestCase):
         model = schedule_cases.python_baseline_model.model(schedule_cases.python_baseline.read(name))
         original_local = funding_direct.local_quote
         walked_years: list[int] = []
-        original_solve = annual.solve_funding
+        original_solve = annual.solve_funding_recorded
         current: list[int] = [0]
 
         def solving(*arguments: object, **options: object) -> object:
@@ -863,7 +864,8 @@ class ReviewTests(TestCase):
             if not walked_years or walked_years[-1] != current[0]:
                 walked_years.append(current[0])
             return original_local(*arguments, **options)
-        with mock.patch.object(annual, 'solve_funding', solving), mock.patch.object(funding_direct, 'local_quote', noting):
+        with mock.patch.object(annual, 'solve_funding_recorded', solving), \
+                mock.patch.object(funding_direct, 'local_quote', noting):
             clean = model.run(model.baseline_returns)
         first = walked_years[0]
         self.assertGreater(first, 1)
@@ -1123,15 +1125,9 @@ class MarketPathTests(TestCase):
         if baseline.machine() != recorded:
             raise SkipTest(f'the price paths are measured on {recorded}, not {baseline.machine()}')
         total, inside, margins = funding_direct.Counters(), [], []
-        original = annual.solve_funding
-
-        def kept(*arguments: object, **options: object) -> object:
-            """Keep each posted margin."""
-            found = original(*arguments, **options)
-            margins.append(float(found.margin))
-            return found
+        kept = funding_seam.observed(annual.solve_funding_recorded, lambda found: margins.append(float(found.margin)))
         for name in precision_moves.market_names('price_paths'):
-            with mock.patch.object(annual, 'solve_funding', kept):
+            with mock.patch.object(annual, 'solve_funding_recorded', kept):
                 for label, path, _, _ in precision_moves.household_paths(name):
                     total.add(path.walk)
                     posted, margins[:] = margins[-len(path.years):], []
