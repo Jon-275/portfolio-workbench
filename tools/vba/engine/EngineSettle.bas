@@ -239,7 +239,7 @@ Private Sub Brokerage(ByVal k As Long, ByVal deposit As Double, ByRef closing() 
     mAdded = 0
     retained = closing(YS_TAXABLE) - EngineQuote_Out(QO_TAXABLE_DRAW)
     If retained < 0 Then CheckGap k, "S8", retained
-    closing(YS_TAXABLE) = (PyMax(0, retained) + deposit) * (1 + EngineFacts_Year(k, FACT_BASELINE_TAXABLE))
+    closing(YS_TAXABLE) = (PyMax(0, retained) + deposit) * (1 + EngineYear_Rate(k, 1))
     If closing(YS_TAXABLE) > 0 Then
         mAdded = deposit + (EngineQuote_Out(QO_DIVIDENDS) + EngineQuote_Out(QO_INTEREST))
         closing(YS_BASIS) = PyMax(0, closing(YS_BASIS) - EngineQuote_Out(QO_BASIS_SOLD)) + mAdded
@@ -279,7 +279,7 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
     mAnnual(99) = deferral
     mAnnual(100) = hsa
     mAnnual(101) = employer
-    factor = 1 + EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL)
+    factor = 1 + EngineYear_Rate(k, 2)
     draw = EngineQuote_Out(QO_TRADITIONAL_DRAW)
     conversion = EngineQuote_Out(QO_CONVERSION)
     retained = closing(YS_TRADITIONAL) - draw - conversion
@@ -292,7 +292,7 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
     End If
     retained = closing(YS_HSA) + hsa - EngineYear_Vector(QF_HSA_PAID)
     If retained < 0 Then CheckGap k, "S8", retained
-    closing(YS_HSA) = PyMax(0, retained) * (1 + EngineFacts_Year(k, FACT_BASELINE_HSA))
+    closing(YS_HSA) = PyMax(0, retained) * (1 + EngineYear_Rate(k, 4))
 End Sub
 
 ' Rule: draw each layer in order, then update each owner's contribution basis, seasoning and first years.
@@ -314,7 +314,7 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
     Dim factor As Double
     Dim conversion As Double
     year = EngineFacts_Year(k, FACT_YEAR)
-    factor = 1 + EngineFacts_Year(k, FACT_BASELINE_ROTH)
+    factor = 1 + EngineYear_Rate(k, 3)
     draw = EngineQuote_Out(QO_ROTH_DRAW)
     For j = 1 To 4
         n = j - 1
@@ -368,10 +368,7 @@ Public Sub EngineSettle_Post(ByVal k As Long)
     Dim contribution As Double
     Dim deposit As Double
     Dim j As Long
-    mAvailableYear = 0
-    mBalanceChecks = 0
-    EngineSettle_FaultYear = 0
-    EngineSettle_FaultGap = 0
+    EngineSettle_Reset
     currentRequired = EngineYear_BeginPost(k)
     For j = 1 To YS_TOTAL
         closing(j) = EngineYear_State(j)
@@ -524,3 +521,12 @@ End Function
 Public Function EngineSettle_Checks() As Long
     If mAvailableYear > 0 Then EngineSettle_Checks = mBalanceChecks
 End Function
+
+' Rule: a new run, state or opening invalidates the previous transaction.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineSettle_Reset()
+    mAvailableYear = 0
+    mBalanceChecks = 0
+    EngineSettle_FaultYear = 0
+    EngineSettle_FaultGap = 0
+End Sub

@@ -66,6 +66,7 @@ Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc748
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
 ' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
+Private Const SUPPLIED_DIGEST As String = "b8a95fed96c78d9fe241cbbcb8e7e16e04f7d7cd333b69975f7e3b73e32d1a4c"
 Private Const CLOSE_DIGEST As String = "e4c4449a785e0d04b3661c832a035bfb14b3fde70936c71eec2dfd4d7337c6a6"
 Private Const OPENING_FIELDS_DIGEST As String = "7c0a2c85294b51e1b93cc62caa8231317d2956b2dd2faaf8fea57a80d93173f1"
 ' The places of the opening field list after the year field list's 77: the opening state (30 places), then the SEPP
@@ -230,6 +231,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     If found = "base" Or found = "audit" Then
         If carried <> BASE_DIGEST Then Refuse "Wrong base field list."
         If households <> 1 Or years < 1 Then Refuse "Missing base population."
+    End If
+    If found = "supplied" Then
+        If carried <> SUPPLIED_DIGEST Then Refuse "Wrong path field list."
+        If households <> 1 Or years < 0 Then Refuse "Missing return horizon."
     End If
     If found = "continuous" Then
         If carried <> CLOSE_DIGEST Then Refuse "Wrong continuous field list."
@@ -986,16 +991,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     Dim code As Long
     Dim ended As Long
     Dim passes As Long
-    If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
-        Refuse "state.txt must hold a jurisdiction and a version."
-    End If
-    code = EngineStatePolicy_Resolve(lines(1), lines(2))
-    ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
-    EnginePlan_Load
-    EngineStatePolicy_Select code
-    EngineFacts_Build False
-    EnginePolicy_Build
-    EngineStatePolicy_Build
+    LoadProjection folderName, householdName
     EngineYear_Start
     For k = 1 To YS_TOTAL
         Print #f, ParityCodec_LedgerLine(0, h, 0, OF_START + k - 1, EngineYear_State(k))
@@ -1080,12 +1076,9 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds As Long, _
                             ByVal expectedYears As Long, ByVal chained As Boolean) As Long
-    Dim law() As Double
     Dim listed() As String
     Dim lines() As String
-    Dim values() As Double
     Dim total As Long
-    Dim count As Long
     Dim k As Long
     Dim answered As Long
     Dim payrollYears As Long
@@ -1104,14 +1097,7 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
             Open folderName & "/actual_annual.txt" For Output As #mAnnualFile
         End If
     End If
-    total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
-    EngineStatePolicy_SetLaw law, total
-    If ParityCodec_ReadLines(folderName & "/constants.txt", lines) <> 1 Then Refuse "constants.txt holds one line."
-    count = WalkLine(lines(1), "constants", values)
-    If count <> 8 Then Refuse "The constants line holds the closeness and the vector's seven constants."
-    EngineLegal_SetConstants values(1)
-    EngineYear_SetConstants values, 2
-    EngineWalk_UseTable False
+    SetupProjection folderName
     For k = 1 To 12
         mYears(k) = 0
     Next k
@@ -1203,13 +1189,17 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
         Refuse "A funding manifest counts its walks (count_walks) or its years (count_years)."
     ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
-    ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" Then
+    ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" _
+           And modeName <> "supplied" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
+    ElseIf modeName = "supplied" Then
+        mItem = "scenario"
+        answered = RunSupplied(folderName, years)
     ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
         answered = RunOpening(folderName, households, years, modeName <> "opening")
@@ -1246,3 +1236,115 @@ End Sub
 Public Sub ParityFunding_Run()
     ParityFunding_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub
+
+' Rule: all continuous modes read the same exact constants.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub SetupProjection(ByVal folderName As String)
+    Dim law() As Double
+    Dim lines() As String
+    Dim values() As Double
+    Dim total As Long
+    Dim count As Long
+    total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
+    EngineStatePolicy_SetLaw law, total
+    If ParityCodec_ReadLines(folderName & "/constants.txt", lines) <> 1 Then Refuse "constants.txt holds one line."
+    count = WalkLine(lines(1), "constants", values)
+    If count <> 8 Then Refuse "The constants line holds the closeness and the vector's seven constants."
+    EngineLegal_SetConstants values(1)
+    EngineYear_SetConstants values, 2
+    EngineWalk_UseTable False
+End Sub
+
+' Rule: rebuild all pricing inputs when the household changes.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String)
+    Dim lines() As String
+    Dim code As Long
+    If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
+        Refuse "state.txt must hold a jurisdiction and a version."
+    End If
+    code = EngineStatePolicy_Resolve(lines(1), lines(2))
+    ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
+    EnginePlan_Load
+    EngineStatePolicy_Select code
+    EngineFacts_Build False
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+End Sub
+
+' Rule: exercise the production loop without accepting opening balances or expected answers.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As Long
+    Dim lines() As String
+    Dim values() As Double
+    Dim rates() As Double
+    Dim householdName As String
+    Dim total As Long
+    Dim paths As Long
+    Dim at As Long
+    Dim h As Long
+    Dim k As Long
+    Dim j As Long
+    Dim supplied As Boolean
+    Dim ended As Long
+    Dim f As Integer
+    Dim calendarYear As Long
+    Dim value As Double
+    SetupProjection folderName
+    If ParityCodec_ReadLines(folderName & "/households.txt", lines) <> 1 Then Refuse "Expected one plan."
+    householdName = lines(1)
+    LoadProjection folderName, householdName
+    If EngineFacts_YearTotal() <> years Then Refuse "Wrong return horizon."
+    total = ParityCodec_ReadLines(folderName & "/returns.txt", lines)
+    If total < 1 Then Refuse "No return scenarios."
+    If Left(lines(1), 6) <> "count " Then Refuse "Missing return scenario count."
+    paths = ParityCodec_Whole(Mid(lines(1), 7))
+    If paths < 1 Then Refuse "No return scenarios."
+    at = 2
+    f = FreeFile
+    Open folderName & "/actual_annual.txt" For Output As #f
+    For h = 1 To paths
+        mProbe = h
+        If at > total Then Refuse "Missing scenario."
+        If WalkLine(lines(at), "path", values) <> 3 Then Refuse "Missing path identity."
+        at = at + 1
+        If values(1) <> h Or values(2) <> years Then Refuse "Wrong path identity."
+        If values(3) <> 0 And values(3) <> 1 Then Refuse "Unknown return source."
+        supplied = (values(3) = 1)
+        ReDim rates(0 To years, 1 To 4)
+        If supplied Then
+            For k = 1 To years
+                If at + 1 > total Then Refuse "Missing rates."
+                If WalkLine(lines(at), "year", values) <> 2 Then Refuse "Missing rate identity."
+                If values(1) <> EngineFacts_Year(k, FACT_YEAR) Or values(2) <> k Then Refuse "Wrong rate year."
+                If WalkLine(lines(at + 1), "rates", values) <> 4 Then Refuse "Expected four rates."
+                at = at + 2
+                For j = 1 To 4
+                    rates(k, j) = values(j)
+                Next j
+            Next k
+        End If
+        ended = EngineKernel_Project(years, supplied, rates)
+        If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
+        If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
+        For k = 1 To years
+            calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
+            For j = 1 To ANNUAL_TOTAL
+                If EngineKernel_Entry(k, j, value) Then
+                    Print #f, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
+                End If
+            Next j
+            For j = 1 To YS_TOTAL
+                Print #f, ParityCodec_LedgerLine(h, 0, calendarYear, ANNUAL_TOTAL + j, EngineKernel_Close(k, j))
+            Next j
+            For j = 1 To 2 * k
+                value = EngineKernel_Close(k, YS_TOTAL + j)
+                Print #f, ParityCodec_LedgerLine(h, j, calendarYear, ANNUAL_TOTAL + YS_TOTAL + 1, value)
+            Next j
+        Next k
+    Next h
+    Close #f
+    If at <> total + 1 Then Refuse "Unexpected trailing rates."
+    EngineStatePolicy_Select SP_NONE
+    RunSupplied = paths * years
+End Function
