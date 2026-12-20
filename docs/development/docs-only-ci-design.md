@@ -6,16 +6,17 @@ Keep `Workbook checks` required on `main`. A pull request that only adds or
 edits ordinary Markdown guides or development notes can run existing
 documentation checks without building or recalculating the workbook. Keep the
 workbook jobs for changes to workbook code, tests, workflows, release
-artifacts, and any other unclassified file. The workflow has eight workbook
+artifacts, and any other unclassified file. The workflow has ten workbook
 jobs: `fresh_workbooks`, `structure_and_reports`, `risk_tests`,
-`published_workbook_calc`, `engine_facts_calc`, `release_workbook`, `input_validation` and
-`inputs_and_healthcare`. The full route runs all eight. A pull request into an
+`published_workbook_calc`, `engine_facts_calc`, `release_workbook`, `input_validation`,
+`inputs_and_healthcare`, `engine_funding` and `engine_base_calc`. The full route runs all ten. A pull request into an
 `integration/<version>` branch runs the first six, the core jobs; where this
 note says a change uses the full suite, such a pull request runs those six.
-Manual runs from `main` run all eight; the workflow does not run on pushes.
+Manual runs from `main` run all ten; the workflow does not run on pushes.
 (`risk_tests` and `engine_facts_calc` were added after this design, when the market
 risk tests and the VBA facts in Calc no longer fitted the time limits of
-`structure_and_reports` and `published_workbook_calc`.)
+`structure_and_reports` and `published_workbook_calc`; `engine_funding` and `engine_base_calc`
+were added later still, for the VBA engine, and run on the full route only.)
 
 Repository drift, protected reviews, website build and deployment, and native
 release qualification continue through their existing workflows. The public
@@ -60,10 +61,10 @@ or a published asset uses the full suite.
   links and anchors, copy and glossary checks, and the shipped example. Record
   the route and results in `Workbook checks`, or in `Integration workbook
   checks` for an integration base. Require the routing and
-  documentation job to succeed, and require all eight workbook jobs to be skipped.
+  documentation job to succeed, and require all ten workbook jobs to be skipped.
 - On the integration route, require the routing job and the six core jobs to
   succeed, and require the other two workbook jobs to be skipped.
-- On the full route, require the routing job and all eight workbook jobs to
+- On the full route, require the routing job and all ten workbook jobs to
   succeed. A failing routing or documentation job, missing route, or unexpected
   workbook job status fails the required result. Keep the aggregate job
   unconditional so skipped or failed prerequisites cannot leave it pending.
@@ -72,8 +73,8 @@ or a published asset uses the full suite.
 
 | Case | Required result |
 | --- | --- |
-| Edit the README, an approved guide, a development note, a decision record or a changelog fragment, on `main` or an integration base | Documentation checks run and all eight workbook jobs are skipped. |
-| Edit a development note that a law fixture cites by line number | Workbook jobs run: all eight on `main`, the six core jobs on an integration base. |
+| Edit the README, an approved guide, a development note, a decision record or a changelog fragment, on `main` or an integration base | Documentation checks run and all ten workbook jobs are skipped. |
+| Edit a development note that a law fixture cites by line number | Workbook jobs run: all ten on `main`, the six core jobs on an integration base. |
 | Integration base whose classifier is missing, or prints the documentation route and exits with an error | The six core jobs run. |
 | Break a checked local link | Documentation fails and `Workbook checks` fails. |
 | Mix Markdown with projection, tax, runner, test, workflow, release or asset changes | Full suite runs. |
@@ -84,7 +85,7 @@ or a published asset uses the full suite.
 Run the implementation PR against `main` to exercise the full suite. After
 merge, verify both routes against the protected branch on real PR heads.
 Check a broken relative link on a documentation PR, then fix it and check the
-new revision. Require all eight workbook jobs to pass on a shared-engine PR.
+new revision. Require all ten workbook jobs to pass on a shared-engine PR.
 Record the event, base, head and test-merge commits, job results, and required
 check contexts from GitHub. Reuse existing PRs for positive checks when possible.
 

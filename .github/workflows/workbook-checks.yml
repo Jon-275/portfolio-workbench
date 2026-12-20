@@ -293,6 +293,20 @@ jobs:
           path: ${{ runner.temp }}/fresh-workbooks
           if-no-files-found: error
           retention-days: 1
+      # The engine candidate (design K-6), on the full route only, so the integration route's time does
+      # not grow. It builds the release again and turns it into the candidate: 103 seconds on a Mac
+      # (unit K-6c), about 3 minutes at 1.7 times that hosted. The folder holds the tree hash.
+      - name: Build the engine candidate
+        if: ${{ needs.scope.outputs.route == 'full' }}
+        run: PYTHON_BIN=python python tests/engine_candidate_workbook.py --build
+      - name: Keep the engine candidate for engine_base_calc
+        if: ${{ needs.scope.outputs.route == 'full' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-candidate
+          path: scratch/engine-candidate
+          if-no-files-found: error
+          retention-days: 1
 
   # Keep the longer Calc checks within the existing job deadlines.
   published_workbook_calc:
@@ -461,6 +475,43 @@ jobs:
                 -p 'test_engine_funding_years.py' -k test_the_vba_years_equal_python_on_the_seeded_cases ;;
             *) echo "::error::Unknown part $PART"; exit 1 ;;
           esac
+
+  # The base context, the candidate build and the report census on the engine candidate (unit K-6c),
+  # and from K-6d the base run on the product. Not a core integration job (lead ruling 3 of
+  # 2026-12-19): it runs on the integration-to-main PR, nightly and locally before every merge. The
+  # candidate-reading tests took about 110 seconds on a Mac; the limit is that times 1.7 plus 50%,
+  # with the setup, rounded up. K-6d re-derives it (and the state shard) from its measured times.
+  engine_base_calc:
+    needs: [scope, fresh_workbooks]
+    if: ${{ needs.scope.outputs.route == 'full' }}
+    name: Engine candidate checks in Calc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.scope.outputs.tested_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Download the engine candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-candidate
+          path: scratch/engine-candidate
+      - name: Install Python dependencies
+        run: python -m pip install --require-hashes -r tools/requirements-test.txt
+      - name: Install LibreOffice Calc
+        run: bash .github/scripts/install-calc.sh
+      - name: Check the candidate's context, census and retired-sheet readers
+        env:
+          ENGINE_PARITY_REQUIRE_CALC: '1'
+        run: |
+          ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
+          export ENGINE_CANDIDATE
+          python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
+          python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
 
   input_validation:
     needs: [scope, fresh_workbooks]
@@ -695,6 +746,7 @@ jobs:
       - inputs_and_healthcare
       - input_validation
       - engine_funding
+      - engine_base_calc
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -728,7 +780,7 @@ jobs:
               and (if $event == "pull_request" then
                      (.scope.outputs.base_sha | is_sha) and (.scope.outputs.head_sha | is_sha)
                    else $event == "workflow_dispatch" and $route == "full" end)
-              and ($jobs | length) == 9
+              and ($jobs | length) == 10
               and if $route == "docs" then ($source.focused_check // "") == ""
                         and all($jobs[]; .result == "skipped")
                   elif $route == "matrix-tools" or $route == "gate-migration" then

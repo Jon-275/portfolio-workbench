@@ -323,18 +323,18 @@ class WorkbookCiMigrationTests(TestCase):
         self.assertIsNotNone(match)
         program = match[1]
         for route_name, focus, job_status, event, count, passed in (
-            ('docs', '', 'skipped', 'pull_request', 9, True),
-            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 9, True),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 9, True),
-            ('matrix-tools', '', 'skipped', 'pull_request', 9, False),
-            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 9, False),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 8, False),
-            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 9, False),
-            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 9, False),
-            ('full', '', 'success', 'workflow_dispatch', 9, True),
-            ('full', '', 'success', 'pull_request', 9, True),
-            ('full', '', 'failure', 'pull_request', 9, False),
-            ('full', '', 'skipped', 'workflow_dispatch', 9, False),
+            ('docs', '', 'skipped', 'pull_request', 10, True),
+            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', '', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 9, False),
+            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 10, False),
+            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 10, False),
+            ('full', '', 'success', 'workflow_dispatch', 10, True),
+            ('full', '', 'success', 'pull_request', 10, True),
+            ('full', '', 'failure', 'pull_request', 10, False),
+            ('full', '', 'skipped', 'workflow_dispatch', 10, False),
         ):
             with self.subTest(route=route_name, focus=focus, result=job_status, event=event, count=count):
                 needs = {str(index): {'result': job_status} for index in range(count)}
@@ -357,9 +357,10 @@ class WorkbookCiMigrationTests(TestCase):
         jobs = [name for name in re.findall(r'^      - (\w+)$', aggregate, re.M) if name != 'scope']
         core = {'fresh_workbooks', 'structure_and_reports', 'risk_tests', 'published_workbook_calc',
                 'engine_facts_calc', 'release_workbook'}
-        self.assertEqual(len(jobs), 9)
+        self.assertEqual(len(jobs), 10)
         self.assertLessEqual(core, set(jobs))
         self.assertIn('engine_funding', set(jobs) - core)
+        self.assertIn('engine_base_calc', set(jobs) - core)
 
         def passes(results: Mapping[str, str], *, event: str = 'pull_request', focus: str = '',
                    route_name: str = 'integration') -> bool:
@@ -445,6 +446,29 @@ class WorkbookCiMigrationTests(TestCase):
                 self.assertIn(line, funding)
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         self.assertIn('      - engine_funding\n', aggregate)
+
+    def test_the_engine_candidate_is_built_and_checked_on_the_full_route_only(self) -> None:
+        """``fresh_workbooks`` builds the engine candidate and keeps it as an artifact on the full route only, and
+        ``engine_base_calc`` (unit K-6c) reads it there: not a core integration job (lead ruling 3 of 2026-12-19)."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        fresh = re.split(r'\n  \w+:\n', workflow.partition('\n  fresh_workbooks:\n')[2], maxsplit=1)[0]
+        build = fresh.partition('- name: Build the engine candidate\n')[2]
+        self.assertTrue(build.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"
+                                         '        run: PYTHON_BIN=python python tests/engine_candidate_workbook.py --build'))
+        keep = fresh.partition('- name: Keep the engine candidate for engine_base_calc\n')[2]
+        self.assertTrue(keep.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"))
+        for line in ('name: engine-candidate', 'path: scratch/engine-candidate', 'if-no-files-found: error'):
+            self.assertIn(line, keep.split('\n\n')[0])
+        job = re.split(r'\n  \w+:\n', workflow.partition('\n  engine_base_calc:\n')[2], maxsplit=1)[0]
+        for line in ("    needs: [scope, fresh_workbooks]\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'name: engine-candidate', 'path: scratch/engine-candidate', "ENGINE_PARITY_REQUIRE_CALC: '1'",
+                     'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest",
+                     "python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest"):
+            with self.subTest(line=line):
+                self.assertIn(line, job)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_base_calc\n', aggregate)
 
     def test_the_market_risk_tests_run_once_in_their_own_job(self) -> None:
         """The risk tests run in ``risk_tests`` on the current builds, and nowhere else."""

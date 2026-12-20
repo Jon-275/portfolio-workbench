@@ -365,7 +365,8 @@ class Workflow(TestCase):
                          dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full'), 'transport'))
         self.assertEqual({route for route in routes.values()}, {'transport', 'sheet', 'python'})
         sheet_suites = [suite for suite in nightly.REGISTRY if suite.input_route == 'sheet']
-        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2)])
+        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 0), ('report-equivalence', 0),
+                          ('shown-verdict', 0)])
 
     def test_the_pull_request_workflow_runs_this_module_once(self) -> None:
         self.assertEqual(PULL_REQUESTS.read_text(encoding='utf-8').count(
@@ -419,11 +420,13 @@ class Registry(TestCase):
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
+            ('ledger', 'cp3-k6', 1), ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
+            ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1),
             ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8b', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 5 suites, 21 planned shards\n', text)
+        self.assertIn('## Not built: 10 suites, 27 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
