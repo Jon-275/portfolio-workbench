@@ -203,6 +203,44 @@ class Reachability(unittest.TestCase):
               + '; '.join(fixture.NOT_ADMITTED.values()) + '; not a for_year policy: '
               + '; '.join(fixture.NOT_PRICED.values()))
 
+    def test_no_for_year_output_is_a_seeded_year_vba_refuses(self) -> None:
+        # K-4c: on every year of every policy household, both price paths, the Kansas 2027 policies included, for_year
+        # builds no dated California credit and a Kansas return only on its own year and filing status; the seeded
+        # base years VBA refuses (test_engine_quote_parity.UNREACHABLE_BASE_YEARS) are neither.
+        from risk_engine.facts import law_cells, plan_facts
+        from risk_engine.state_quote import CaliforniaQuote, KansasQuote
+        from risk_engine.tax import TaxTables
+
+        def shape(tax: object) -> str:
+            """Name a return's state quote by the shapes no for_year output may have."""
+            state = getattr(tax, 'state')
+            if isinstance(state, CaliforniaQuote) and state.exemption is not None:
+                return 'dated California'
+            if isinstance(state, KansasQuote) and (state.filing_status != getattr(tax, 'filing_status')
+                                                   or state.year.tax_year != getattr(tax, 'tax_year')):
+                return 'Kansas off its return'
+            return 'Kansas' if isinstance(state, KansasQuote) else 'other'
+
+        shapes: dict[str, int] = {}
+        for name, inputs in fixture.households().items():
+            tables = TaxTables.from_cells(law_cells(inputs), state_policy=inputs.state_policy)
+            for path in (0, 1):
+                inflation = None if path == 0 else tuple(fixture.price_path(name, inputs))
+                for year in plan_facts(inputs, inflation).years:
+                    try:
+                        tax = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
+                                              year.age, year.spouse_age)
+                    except ValueError:
+                        continue
+                    shapes[shape(tax)] = shapes.get(shape(tax), 0) + 1
+        import seeded_cases
+        seeded = {shape(year.facts.tax) for year in seeded_cases.pool()
+                  if isinstance(year.facts.tax.state, (CaliforniaQuote, KansasQuote))}
+        print(f'\nK-4c: for_year on the policy fixture builds {shapes}; the seeded pool also holds {sorted(seeded)}')
+        self.assertEqual(set(shapes) & {'dated California', 'Kansas off its return'}, set())
+        self.assertEqual((sum(shapes.values()), shapes.get('Kansas')), (STATUSES['priced'], 20))
+        self.assertEqual(seeded - {'other'}, {'dated California', 'Kansas off its return'})
+
     def test_the_statuses_no_household_reaches_are_named(self) -> None:
         reached = {name for name in STATUSES if name != 'priced'}
         self.assertEqual(reached | set(fixture.STATUS_NOT_REACHED), set(fixture.STATUS_NAMES.values()))
