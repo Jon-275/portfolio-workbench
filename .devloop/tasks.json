@@ -280,6 +280,8 @@
         "tests/reference/edges/**",
         "tests/test_risk_h3_gate_controls.py",
         "tests/test_boundary_bridge.py",
+        "tests/test_workbook_ci_scope.py",
+        ".github/workflows/workbook-checks.yml",
         "changes/cp2-boundaries.*.md"
       ],
       "tier": 1,
