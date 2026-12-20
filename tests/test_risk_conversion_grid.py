@@ -789,6 +789,18 @@ def floor_problems() -> list[str]:
     return [] if got == float(opening.active.total_tax) else [f'B27 {got!r}']
 
 
+def order_problems() -> list[str]:
+    """Return a problem if B29 is not taxable + traditional + Roth added left to right, by hex (fictional draws).
+
+    At draws of 0.1, 0.2 and 0.3, (0.1 + 0.2) + 0.3 and 0.1 + (0.2 + 0.3) differ in the last bit; the
+    recorded households show no such case, so this probe holds the order.
+    """
+    opening = default_opening('tx-single')
+    probe = replace(opening, active=replace(opening.active, taxable_draw=0.1, traditional_draw=0.2, roth_draw=0.3))
+    got = conversion.active_summary(probe)[5]
+    return [] if got.hex() == ((0.1 + 0.2) + 0.3).hex() else [f'B29 {got!r}']
+
+
 class ActiveSummaryTests(TestCase):
     """P-6c (K-8 design rev 5, Q15): the active plan's column B24:B29 as the public ``active_summary(opening)``.
 
@@ -851,6 +863,11 @@ class ActiveSummaryTests(TestCase):
         opening = default_opening('tx-single')
         labels = tuple(line[0] for line in conversion._summary(opening, conversion.candidate(opening, 0.0)))
         self.assertEqual(labels, SUMMARY_ROWS)
+
+    def test_active_withdrawals_are_added_left_to_right(self) -> None:
+        """B29 is (taxable + traditional) + Roth by hex where the grouping matters (fictional draws)."""
+        self.assertNotEqual(((0.1 + 0.2) + 0.3).hex(), (0.1 + (0.2 + 0.3)).hex())
+        self.assertEqual(order_problems(), [])
 
     def test_active_net_healthcare_is_never_negative(self) -> None:
         """B27 uses MAX(0, P - R): with a credit above gross healthcare, B27 is the tax alone (fictional opening)."""
@@ -1118,7 +1135,15 @@ class PlantedDefectTests(TestCase):
             red += 1
         with mock.patch.object(conversion, 'active_summary', net_of_credit_unfloored):
             self.assertNotEqual(floor_problems(), [])
-        red += 1
+
+        def right_to_left(opening: Opening) -> tuple[float, ...]:
+            """B29 as taxable + (traditional + Roth)."""
+            active = opening.active
+            return (*original(opening)[:5], active.taxable_draw + (active.traditional_draw + active.roth_draw))
+
+        with mock.patch.object(conversion, 'active_summary', right_to_left):
+            self.assertNotEqual(order_problems(), [])
+        red += 2
         summary = conversion._summary
 
         def own_column(opening: Opening, custom: Row) -> Any:
