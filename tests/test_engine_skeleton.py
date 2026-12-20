@@ -205,7 +205,7 @@ class Sources(TestCase):
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
         # word "context" as a piece, except the names the sheet reader reads.
-        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_'}
+        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State'}
         for name, source in self.engine.items():
             pieces = {text for text in literals(source)
                       if text.lower().startswith('engine_') or (' ' not in text and 'context' in text.lower())}
@@ -230,7 +230,7 @@ class Sources(TestCase):
                               if any(word in text.lower() for word in ('enginetest', 'runengine', 'enginewriter_'))],
                              [], name)
         self.assertEqual(sorted(identifiers(self.engine['EngineSheetRead']) & set(SHEET_ACCESS)),
-                         ['enginesheetread_area', 'names', 'range', 'thisworkbook'])
+                         ['cells', 'enginesheetread_area', 'names', 'range', 'thisworkbook', 'worksheets'])
 
     def test_only_the_writer_changes_a_sheet(self) -> None:
         changed = {name: sheet_changes(source) for name, source in self.engine.items()}
@@ -375,7 +375,7 @@ class Sources(TestCase):
         self.assertEqual(int(declared['ENGINE_BLOCK_TOTAL']), len(BLOCKS))
         named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader)) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
-                         set(STATE_CELLS) - {'Engine_Banner'})
+                         (set(STATE_CELLS) - {'Engine_Banner'}) | {'Engine_State'})
 
     def test_each_kind_of_cell_the_reader_loads_has_its_own_branch_of_the_context_formula(self) -> None:
         kinds = {name for name in constants(self.engine['EngineTypes']) if name.startswith('ENGINE_CELL_')}

@@ -120,6 +120,17 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertEqual(set(plan_rows()), expected)
         self.assertEqual(list(plan_rows()), sorted(expected))
 
+    def test_generated_reader_mapping(self) -> None:
+        """The packaged reader takes the exact resolved rows and five named rectangles."""
+        source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+        self.assertIn(ec.reader_mapping(), source)
+        self.assertEqual(source.count('Private Function PlanEntry('), 1)
+        self.assertEqual(source.count('Private Sub ReadBaseAreas('), 1)
+        self.assertIn('EnginePlan_LoadBase', source)
+        self.assertIn('LoadExpenses held', source)
+        self.assertNotIn('Engine_In_Market', source)
+        self.assertNotIn('Engine_In_Samples', source)
+
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
         cells = mix_cells()

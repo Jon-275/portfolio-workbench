@@ -287,20 +287,26 @@ Public Sub EnginePlan_Load()
     ReadPlanBlocks False
 End Sub
 
-' Rule: discard dependent state and optional data before any validation that might fail.
-' Source: record:the-year-opening-in-vba
-Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean)
-    Dim b As Long
-    Dim total As Long
+' Invalidate the prior projection before even the first product range is read.
+Public Sub EnginePlan_Reset()
     EngineFacts_Reset
     mLoaded = False
-    mBaseOnly = baseOnly
+    mBaseOnly = False
     mSampleTotal = 0
     mPayrollTotal = 0
     Erase mSample
     Erase mPayrollKind
     Erase mPayrollNumber
     Erase mPayrollText
+End Sub
+
+' Rule: discard dependent state and optional data before any validation that might fail.
+' Source: record:the-year-opening-in-vba
+Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean)
+    Dim b As Long
+    Dim total As Long
+    EnginePlan_Reset
+    mBaseOnly = baseOnly
     total = EngineInputs_BlockTotal()
     If baseOnly Then
         If total <> BLOCK_RULES Then Refuse "A base plan needs exactly five input blocks."

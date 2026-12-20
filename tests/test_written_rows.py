@@ -404,6 +404,97 @@ Private Sub ExerciseExpenses()
     If EngineInputs_Number(1, 3, 1) <> 9999# Or EngineInputs_Number(1, 3, 2) <> 0# Then Refuse "Last expense."
 End Sub
 """
+        self.exercise_reader('ExerciseExpenses', reader, probe)
+
+    def test_resolved_plan_and_law(self) -> None:
+        """Probe the exact array routines with selected and dormant Medicare records."""
+        from vba_modules import ENGINE
+        source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+
+        def section(start: str, end: str) -> str:
+            return source[source.index(start):source.index(end, source.index(start))]
+
+        reader = (section('Private Sub LoadCell', "' Read one block") +
+                  section('Private Function ExpenseBlank', "' Keep the years sorted") +
+                  section('Private Function PlanEntry', "' All five ranges") +
+                  section('Private Function ReturnUsed', "' Gather one area"))
+        probe = """
+Private Sub ExercisePlan()
+    Dim rawIn As Variant
+    Dim formulaIn As Variant
+    Dim region As String
+    Dim r As Long
+    Dim k As Long
+    Dim b As Long
+    For k = 1 To 3
+        EngineInputs_Clear
+        ReDim rawIn(1 To PLAN_ROW_TOTAL, 1 To 1)
+        For r = 1 To PLAN_ROW_TOTAL
+            rawIn(r, 1) = 0#
+        Next r
+        rawIn(7, 1) = "Probe"
+        rawIn(8, 1) = 63#
+        rawIn(9, 1) = 65#
+        rawIn(10, 1) = 64#
+        rawIn(14, 1) = 0.03
+        rawIn(44, 1) = 500#
+        rawIn(53, 1) = 95#
+        rawIn(54, 1) = 90#
+        rawIn(55, 1) = 100#
+        rawIn(101, 1) = 1#
+        rawIn(104, 1) = 65#
+        rawIn(105, 1) = 65#
+        rawIn(122, 1) = 1300#
+        rawIn(123, 1) = 1400#
+        rawIn(132, 1) = ""
+        rawIn(133, 1) = "ignored"
+        rawIn(136, 1) = "KS"
+        rawIn(137, 1) = "Joint"
+        rawIn(138, 1) = "MFJ"
+        rawIn(139, 1) = "MFJ"
+        rawIn(140, 1) = 2025#
+        rawIn(141, 1) = 2026#
+        If k = 2 Then rawIn(137, 1) = "Single"
+        If k = 3 Then
+            rawIn(53, 1) = 63#
+            rawIn(132, 1) = 0#
+            rawIn(138, 1) = ""
+        End If
+        ReadPlanEntries rawIn, region
+        If region <> "KS" Then Refuse "Lost jurisdiction."
+        If EngineInputs_Kind(1, 133, 1) <> 0 Or EngineInputs_Kind(1, 136, 1) <> 0 Then Refuse "Unmasked."
+        If EngineInputs_Number(1, 55, 1) <> 100# Then Refuse "Applied a second survivor share."
+        If k = 3 Then
+            If EngineInputs_Number(1, 132, 1) <> 0# Then Refuse "Replaced explicit zero."
+            If EngineInputs_Number(1, 123, 1) <> -1# Then Refuse "Unexpected second return."
+        Else
+            If EngineInputs_Number(1, 132, 1) <> 0.03 Then Refuse "Missing medical default."
+            If EngineInputs_Number(1, 123, 1) <> 1400# Then Refuse "Lost second return."
+        End If
+        If k = 1 Then
+            If EngineInputs_Number(1, 122, 1) <> 1300# Then Refuse "Lost first return."
+            If EngineInputs_Text(1, 138, 1) <> "MFJ" Then Refuse "Lost filing status."
+        Else
+            If EngineInputs_Number(1, 122, 1) <> -1# Then Refuse "Dormant income."
+            If EngineInputs_Kind(1, 138, 1) <> 0 Or EngineInputs_Kind(1, 140, 1) <> 0 Then Refuse "Dormant details."
+        End If
+    Next k
+    ReDim rawIn(1 To LAW_ROW_TOTAL, 1 To LAW_COLUMN_TOTAL)
+    ReDim formulaIn(1 To LAW_ROW_TOTAL, 1 To LAW_COLUMN_TOTAL)
+    rawIn(1, 1) = "text"
+    rawIn(2, 1) = 15#
+    formulaIn(2, 1) = "=3*5"
+    rawIn(3, 1) = 15#
+    formulaIn(3, 1) = "15"
+    ReadLiterals rawIn, formulaIn
+    If EngineInputs_Kind(2, 1, 1) <> 0 Or EngineInputs_Kind(2, 2, 1) <> 0 Then Refuse "Loaded a label or formula."
+    If EngineInputs_Number(2, 3, 1) <> 15# Then Refuse "Missing literal."
+End Sub
+"""
+        self.exercise_reader('ExercisePlan', reader, probe)
+
+    def exercise_reader(self, entry: str, reader: str, probe: str) -> None:
+        """Run the selected production array procedures in a disposable host profile."""
         name = 'ks-single'
         raw_plan = opening.opening_households()[name]
         plan = fixture.changed_plan(raw_plan, name, {53: raw_plan.values[8] + 1})
@@ -412,7 +503,7 @@ End Sub
         sources = parity.loader_sources()
         marker = '    LoadProjection folderName, householdName, baseOnly'
         self.assertEqual(sources['ParityFunding'].count(marker), 1)
-        instrumented = sources['ParityFunding'].replace(marker, '    ExerciseExpenses\n' + marker) + '\n' + reader + probe
+        instrumented = sources['ParityFunding'].replace(marker, f'    {entry}\n' + marker) + '\n' + reader + probe
         parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
         try:
             result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
