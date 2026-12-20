@@ -2039,3 +2039,5 @@ In development, mode `ledger` uses the registered 414 columns in order and the s
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
 These checks run on local, isolated harnesses. They provide no evidence that a candidate workbook button writes these rows.
+
+The annual model binds every year of tax policy before funding starts. A refusal in this phase wins even if a test requests review in an earlier year. A failure raised only while opening a later year cannot interrupt a review that has already ended the run. The isolated review tests exercise both orders. The 2027-only Kansas policy is a test fixture outside the workbook catalog.
