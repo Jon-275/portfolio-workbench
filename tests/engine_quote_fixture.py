@@ -54,7 +54,7 @@ from risk_engine.allocation import allocation_facts  # noqa: E402
 from risk_engine.funding import FundingInputs  # noqa: E402
 from risk_engine.missouri_editable_tax import MissouriAtParQuote  # noqa: E402
 from risk_engine.owned_brokerage import BrokerageAmounts, BrokerageOwnership  # noqa: E402
-from risk_engine.funding_direct import REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
+from risk_engine.funding_direct import PAYING, REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
 from risk_engine.quote import QuoteFacts, quote, quote_cash, quote_facts  # noqa: E402
 from risk_engine.quote_local import local_quote  # noqa: E402
 from risk_engine.schedule import BIG, JUMP, NEAR, T0, NeedsReview, Schedule  # noqa: E402
@@ -95,7 +95,7 @@ QUOTE_FACT_FIELDS: tuple[str, ...] = (
     'STATE_YEAR', 'STATE_FIRST_YEAR', 'STATE_JOINT', 'STATE_PRIMARY_AGE', 'STATE_SPOUSE_AGE', 'STATE_TAX_INDEX',
     'STATE_INFLATION', 'STATE_FEDERAL_DEDUCTION', 'KS_DEDUCTION', 'KS_EXEMPTION', 'OR_DEDUCTION',
     'MO_PENSION_CAP', 'MO_PENSION_LIMIT', 'MO_DEDUCTION_CAP',
-    'BIG', 'T0', 'JUMP', 'NEAR', 'REPRICE', 'REPRICE_ULPS',
+    'BIG', 'T0', 'JUMP', 'NEAR', 'REPRICE', 'REPRICE_ULPS', 'PAYING',
 )
 PLACE = {name: index for index, name in enumerate(QUOTE_FACT_FIELDS, 1)}
 
@@ -480,7 +480,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
         if kind == STATE_OREGON:
             place['OR_DEDUCTION'] = state_schedules._oregon_deduction(state)
         schedules = state_schedules.year_schedules(tax)
-    place.update(BIG=BIG, T0=T0, JUMP=JUMP, NEAR=NEAR, REPRICE=REPRICE, REPRICE_ULPS=float(REPRICE_ULPS))
+    place.update(BIG=BIG, T0=T0, JUMP=JUMP, NEAR=NEAR, REPRICE=REPRICE, REPRICE_ULPS=float(REPRICE_ULPS), PAYING=PAYING)
     vector = [float(place[name]) for name in QUOTE_FACT_FIELDS]
     vector += _brackets(tax._ordinary) + _brackets(tax._gains)
     vector.append(float(len(schedules)))

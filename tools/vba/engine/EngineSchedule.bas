@@ -44,6 +44,12 @@ Public Const QS_REVIEW_OWNED As Long = 15
 Public Const QS_REVIEW_MISSOURI_AT_PAR As Long = 16
 Public Const QS_NOT_PORTED As Long = 17
 Public Const QS_SIGNED_ZERO As Long = 18
+' The exception class Python raises for each status (EngineSchedule_StatusClass, unit K-5b): none when priced, a
+' ValueError (1 to 9), a NeedsReview (10 to 16), or a refusal only VBA makes (17 and 18), where Python prices.
+Public Const QC_PRICED As Long = 0
+Public Const QC_VALUE_ERROR As Long = 1
+Public Const QC_NEEDS_REVIEW As Long = 2
+Public Const QC_VBA_ONLY As Long = 3
 
 Private Const SCHEDULE_FAULT As Long = 20720
 Private Const SLOT_LIMIT As Long = 8192
@@ -294,6 +300,43 @@ Private Function FirstRootAfter(ByVal v As Double, ByVal s As Double, ByVal q As
     If second > after Then
         If Not found Or second < FirstRootAfter Then FirstRootAfter = second
         found = True
+    End If
+End Function
+
+' The smallest t > after with v + s*t + q*t*t = 0, for the funding walk (unit K-5b): found is False when there is
+' none, and signedZero True when a zero slope with a curvature that is not zero refuses the root. The quote's own
+' status is left as it was, so the walk's root calls are counted apart from the quote's.
+' Rule: the first paying request of a piece comes from both roots (I5); a root VBA cannot sign is refused, named.
+' Source: record:the-walk-in-vba
+' Python: schedule.first_root_after.
+Public Function EngineSchedule_FirstRootAfter(ByVal v As Double, ByVal s As Double, ByVal q As Double, _
+                                              ByVal after As Double, ByRef found As Boolean, _
+                                              ByRef signedZero As Boolean) As Double
+    Dim held As Long
+    held = mStatus
+    mStatus = QS_PRICED
+    EngineSchedule_FirstRootAfter = FirstRootAfter(v, s, q, after, found)
+    signedZero = (mStatus = QS_SIGNED_ZERO)
+    mStatus = held
+End Function
+
+' The exception class Python raises for a quote status: QC_PRICED, QC_VALUE_ERROR (1 to 9), QC_NEEDS_REVIEW
+' (10 to 16) or QC_VBA_ONLY (17 NotPorted, 18 SignedZero). Status 15 (owned brokerage) is mixed: Python raises it
+' as a NeedsReview (quote_local) and as a ValueError (quote, a draw that is not an exact decimal); it is classed
+' NeedsReview, and the walk never meets it (owned brokerage is refused NotPorted before the walk).
+' Rule: a quote the schedules cannot describe is review; a bad input is a fault; VBA's own refusals are named.
+' Source: record:the-walk-in-vba
+Public Function EngineSchedule_StatusClass(ByVal status As Long) As Long
+    If status = QS_PRICED Then
+        EngineSchedule_StatusClass = QC_PRICED
+    ElseIf status >= QS_SALE_RANGE And status <= QS_TAKEOVER_ORDER Then
+        EngineSchedule_StatusClass = QC_VALUE_ERROR
+    ElseIf status >= QS_REVIEW_CUBIC And status <= QS_REVIEW_MISSOURI_AT_PAR Then
+        EngineSchedule_StatusClass = QC_NEEDS_REVIEW
+    ElseIf status = QS_NOT_PORTED Or status = QS_SIGNED_ZERO Then
+        EngineSchedule_StatusClass = QC_VBA_ONLY
+    Else
+        Fault "A quote status that is not one of the kernel's."
     End If
 End Function
 

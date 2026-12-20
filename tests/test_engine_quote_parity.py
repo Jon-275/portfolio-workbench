@@ -63,9 +63,11 @@ DIGITS = 989
 # integration/1.8.0 at 3f603bf9, the tree this branch last merged: the branch changes no Python under tools but the
 # module list (tools/vba_modules.py). Before that merge it was 6aced585..., at the branch's base 86e7e089; the
 # integration's Oregon units OR-1 (the 2026 Department of Revenue figures, with the 1e-9 index guard) and OR-2 (the
-# chart rounding) moved it.
+# chart rounding) moved it. K-5b1 adds one fact, PAYING (place 112 of the facts vector, design K-5 section 0), to every
+# year's facts: the digest moved from b2fb82b2... to 612458a6...; with PAYING left out of the facts the branch gives
+# b2fb82b2... again, so no other output moved.
 POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = 'b2fb82b2b14539098b1ff117b951a8e1be3a6f92527b59fdf24b4d1764a228df'
+POPULATION_DIGEST = '612458a66a3e13cd41be438c76dd9442abbf993d9445eb6566c9edac25f18e6e'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
@@ -172,8 +174,9 @@ class PythonUnchanged(unittest.TestCase):
 # The chained leg (design section 4.2): the recorded years of the policy fixture's households, by household.
 CHAINED_HOUSEHOLDS = 55
 CHAINED_YEARS = 2195
-# Its Calc run on the standing recorded years (each asked as the review fixture asks a year).
-CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3856}
+# Its Calc run on the standing recorded years (each asked as the review fixture asks a year); 13 places more from K-5b1,
+# one PAYING fact a case.
+CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3869}
 CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
                         r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
 
@@ -221,6 +224,10 @@ class Chained(unittest.TestCase):
                     differing.append(case.name)
         self.assertEqual(differing, [])
         self.assertEqual((len(chosen), sum(len(cases) for cases in chosen.values())), (CHAINED_HOUSEHOLDS, CHAINED_YEARS))
+        # The end state's chained places are these years' vectors (each moves with QUOTE_FACT_FIELDS), held here
+        # without Calc so a new fact cannot leave the opt-in end-state pin behind.
+        places = sum(len(fixture.flatten(case.facts)) for cases in chosen.values() for case in cases)
+        self.assertEqual(places, END_STATE_CHAINED['places'])
 
 
 class Checker(unittest.TestCase):
@@ -502,9 +509,11 @@ END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}
-# The chained leg on every recorded year of the end state, asked as the end state asks it.
+# The chained leg on every recorded year of the end state, asked as the end state asks it. 2,195 places more from
+# K-5b1, one PAYING fact a case (479,299 before); Chained.test_the_chained_vector_is_flatten_on_every_recorded_year
+# holds the places without Calc.
 END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992,
-                     'places': 479299}
+                     'places': 481494}
 
 
 class EndState(unittest.TestCase):

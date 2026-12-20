@@ -565,7 +565,7 @@ class RepositorySourceTests(unittest.TestCase):
                           if not vba_lint.old_runner_counted(finding)], [])
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
-        words = {4: 'four', 5: 'five', 6: 'six', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen'}
+        words = {4: 'four', 5: 'five', 6: 'six', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen', 18: 'eighteen'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)
@@ -608,10 +608,11 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'the {len(vba_modules.ENGINE) + len(vba_modules.HARNESS)} linted modules hold {procedures} '
                       f'procedures: {tagged["Rule"]} have a `Rule:` line, {tagged["Source"]} a `Source:` line and '
                       f'{tagged["Python"]} a `Python:` line', record)
-        # The record says every `Python:` line is free text; a line in module:qualname form makes it false.
-        self.assertEqual(qualified, 0)
-        self.assertIn(f'those {tagged["Python"]} name the Python counterpart in free text, not as '
-                      '`module:qualname`.', record)
+        # The record counts the `Python:` lines in the form (module:qualname) and those in free text.
+        self.assertGreater(qualified, 0)
+        self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk core\'s '
+                      f'procedures and the quote\'s allocation reader, K-5b), and the other '
+                      f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
                       f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. The header fields of '
