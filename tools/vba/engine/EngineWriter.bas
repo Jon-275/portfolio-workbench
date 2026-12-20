@@ -153,6 +153,11 @@ Private Function SheetOf(ByVal slot As Long) As Worksheet
     End If
 End Function
 
+' Read rectangular values in one operation, preserving their types for verification and rollback.
+Private Function ReportSnapshot(ByVal area As Range) As Variant
+    ReportSnapshot = area.Value2
+End Function
+
 ' Refuse a result range that holds a formula: the Writer only ever replaces values.
 Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
     Dim held As Variant
@@ -260,7 +265,7 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     mRunKind = runKind
     For k = mFirst To mLast
         Set mAreas(k) = EngineSheetRead_Area(LedgerLabel(k))
-        held = LedgerArea(k).Value2
+        held = ReportSnapshot(LedgerArea(k))
         If Not IsArray(held) Then Refuse "The result area " & LedgerLabel(k) & " must hold more than one cell."
         mRowTotal(k) = UBound(held, 1)
         mColumnTotal(k) = UBound(held, 2)
@@ -408,7 +413,7 @@ Private Sub RequireBlock(ByVal area As Range, ByVal wanted As Variant)
     Dim held As Variant
     Dim r As Long
     Dim c As Long
-    held = area.Value2
+    held = ReportSnapshot(area)
     If UBound(held, 1) <> UBound(wanted, 1) Or UBound(held, 2) <> UBound(wanted, 2) Then Refuse "Wrong report size."
     For r = 1 To UBound(held, 1)
         For c = 1 To UBound(held, 2)
@@ -423,7 +428,7 @@ Private Sub RequirePrior(ByVal ledgerIndex As Long)
     Dim wanted As Variant
     Dim r As Long
     Dim c As Long
-    held = LedgerArea(ledgerIndex).Value2
+    held = ReportSnapshot(LedgerArea(ledgerIndex))
     wanted = mPrior(ledgerIndex)
     For r = 1 To mRowTotal(ledgerIndex)
         For c = 1 To mColumnTotal(ledgerIndex)

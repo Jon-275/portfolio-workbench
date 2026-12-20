@@ -50,7 +50,7 @@ class BaseTransaction(unittest.TestCase):
 
     def test_names_are_bound_once_and_checked_at_publication(self) -> None:
         self.ordered(self.writer, 'Public Sub EngineWriter_Open(', 'Set mAreas(k) =',
-                     'held = LedgerArea(k).Value2', 'Set mStored =', 'mPriorContext = ContextArea().Value2')
+                     'held = ReportSnapshot(LedgerArea(k))', 'Set mStored =', 'mPriorContext = ContextArea().Value2')
         self.ordered(self.writer, 'Private Function LedgerArea(', 'Set LedgerArea = mAreas(ledgerIndex)',
                      'Private Function ContextArea()', 'Set ContextArea = mStored')
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'RequireDestinations',
@@ -75,13 +75,18 @@ class BaseTransaction(unittest.TestCase):
         self.assertIn('lookup', names['public'])
         self.assertFalse(names['public'] & names['private'], names['public'] & names['private'])
 
-    def test_only_the_byte_copy_changes_on_the_disposable_calc_host(self) -> None:
+    def test_only_the_declared_host_operations_change_on_the_disposable_calc_copy(self) -> None:
         import calc_binary
 
         self.assertEqual(self.writer.count('LSet '), 1)
         self.assertEqual(self.writer.count(calc_binary.NATIVE), 1)
         self.assertNotIn('CreateUnoService', self.writer)
-        self.assertEqual(calc_binary.translated(self.writer).replace(calc_binary.CALC, calc_binary.NATIVE), self.writer)
+        self.assertEqual(self.writer.count(calc_binary.VALUE2), 1)
+        adapted = calc_binary.translated(self.writer)
+        native = adapted.replace(calc_binary.UNO, calc_binary.VALUE2).replace(calc_binary.CALC, calc_binary.NATIVE)
+        self.assertEqual(native, self.writer)
+        with self.assertRaises(ValueError):
+            calc_binary.translated(self.writer + calc_binary.VALUE2)
         for mutant in (self.writer.replace('LSet words', 'LSet other'), self.writer + calc_binary.NATIVE,
                        self.writer + '\n    LSet extra = value'):
             with self.assertRaises(ValueError):

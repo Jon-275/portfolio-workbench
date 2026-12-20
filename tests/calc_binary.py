@@ -1,4 +1,4 @@
-"""Translate only the native eight-byte copy on an in-memory Calc test document."""
+"""Translate the native byte copy and cell snapshot on an in-memory Calc test document."""
 
 from pathlib import Path
 
@@ -33,11 +33,35 @@ CALC = """    Dim sink As Object
     words.lowPart = lower"""
 
 
+VALUE2 = "    ReportSnapshot = area.Value2"
+UNO = """    Dim sourceSheet As Object
+    Dim rows As Variant
+    Dim rowValues As Variant
+    Dim result() As Variant
+    Dim r As Long
+    Dim c As Long
+    If ConvertFromURL(ThisComponent.URL) <> ThisWorkbook.FullName Then Refuse "Wrong Calc document."
+    Set sourceSheet = ThisComponent.Sheets.getByIndex(area.Worksheet.index - 1)
+    rows = sourceSheet.getCellRangeByName(area.Address).getDataArray()
+    ReDim result(1 To UBound(rows) + 1, 1 To UBound(rows(0)) + 1)
+    For r = 0 To UBound(rows)
+        rowValues = rows(r)
+        For c = 0 To UBound(rowValues)
+            If VarType(rowValues(c)) <> vbString Or Len(rowValues(c)) > 0 Then
+                result(r + 1, c + 1) = rowValues(c)
+            End If
+        Next c
+    Next r
+    ReportSnapshot = result"""
+
+
 def translated(source: str) -> str:
-    """Only a unique native byte-copy body may change."""
+    """Require each native operation exactly once."""
     if source.count(NATIVE) != 1 or source.count('LSet ') != 1 or CALC in source:
         raise ValueError('Expected the one reviewed LSet operation.')
-    return source.replace(NATIVE, CALC)
+    if source.count(VALUE2) != 1 or UNO in source:
+        raise ValueError('Expected the native report snapshot.')
+    return source.replace(NATIVE, CALC).replace(VALUE2, UNO)
 
 
 def _literal(code: str) -> str:
@@ -45,7 +69,7 @@ def _literal(code: str) -> str:
 
 
 def install(profile: Path) -> None:
-    """Use the ordinary state driver with one change in the disposable loaded library."""
+    """Use the ordinary state driver with two host operations adapted inside the temporary copy."""
     from vba_modules import ENGINE
 
     source = next(m for m in ENGINE if m.name == 'EngineWriter').path.read_text(encoding='ascii')
@@ -66,6 +90,10 @@ def install(profile: Path) -> None:
     calcBody = {_literal(CALC)}
     If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Native copy changed."
     If UBound(Split(writer, "LSet ")) <> 1 Then Err.Raise 20820, "Calc", "Unexpected copy."
+    writer = Replace(writer, nativeBody, calcBody)
+    nativeBody = {_literal(VALUE2)}
+    calcBody = {_literal(UNO)}
+    If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Unexpected snapshot."
     library.replaceByName("EngineWriter", Replace(writer, nativeBody, calcBody))'''
     parity.install_profile(profile, {'ParityCodec': parity.harness_sources()['ParityCodec'],
                                      'EngineStateDriver': driver.replace(anchor, code + '\n' + anchor)})
