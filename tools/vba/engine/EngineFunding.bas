@@ -246,6 +246,8 @@ Public Sub EngineFunding_Settle()
     Dim request As Double
     Dim mandatory As Double
     Dim kind As Long
+    If mReady Then Fault FUNDING_SETTLEMENT, "Already settled."
+    If EngineFunding_PassDue() Then Fault FUNDING_SETTLEMENT, "Another pass is due."
     EngineFunding_ClearDetail
     If mEnd <> FUNDING_END_POSTED Or mPasses = 0 Then Exit Sub
     request = EngineWalk_Selection(1)

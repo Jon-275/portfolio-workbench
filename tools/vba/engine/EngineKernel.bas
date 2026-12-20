@@ -192,7 +192,7 @@ Private Sub CaptureDetail(ByVal k As Long)
     cent = 1
     cent = cent / 100
     mDetail(k, 1) = EngineFacts_Year(k, FACT_YEAR)
-    mDetail(k, 2) = EngineFacts_Year(k, FACT_OWNER_AGE)
+    mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)
     mDetail(k, 3) = 1
     If Not funded Then mDetail(k, 3) = 2
     mDetail(k, 4) = EngineFunding_Selected()

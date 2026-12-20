@@ -133,6 +133,9 @@ class ContinuousContract(unittest.TestCase):
         sources = parity.loader_sources()
         self.assertIn('EngineFunding_LegalKind()', sources['EngineFunding'])
         self.assertIn('EngineKernel_Detail(', sources['ParityFunding'])
+        self.assertIn('mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)', sources['EngineKernel'])
+        self.assertIn('Already settled', sources['EngineFunding'])
+        self.assertIn('Another pass is due', sources['EngineFunding'])
 
     def test_invalidate_before_any_failing_open(self) -> None:
         """Do not leave a selection, rate row or annual result available after a bad request."""
@@ -227,11 +230,13 @@ class ChainedInCalc(unittest.TestCase):
         """Use a single VBA invocation per household. Each scenario starts from its own opening."""
         inputs = opening.opening_households()
         for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca',
-                     'tx-single', 'x-tx-single-retry', 'ks-single'):
+                     'tx-single', 'x-tx-single-retry', 'tx-joint', 'ks-single'):
             with self.subTest(name=name):
                 plan = inputs[name]
                 if name == 'x-tx-single-aca':
                     plan = changed_plan(plan, name, {8: 50, 10: 50, 53: 57})
+                if name == 'tx-joint':
+                    plan = changed_plan(plan, name, {8: 60, 9: 55, 10: 61, 53: 63, 97: 2})
                 if name == 'ks-single':
                     plan = changed_plan(plan, 'empty', {53: plan.values[8]})
                 base = opening.run_household(name, plan, detail=True)
@@ -243,6 +248,8 @@ class ChainedInCalc(unittest.TestCase):
                 tapes = (None, zero, shock, loss, late, None)
                 runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape, detail=True)
                              for tape in tapes)
+                if name == 'tx-joint':
+                    self.assertEqual([dict(row.detail)[2] for row in base.opened], [61., 62., 63.])
                 if name == 'payroll-fl-joint-fixed':
                     self.assertEqual(runs[3].opened[0].close[:4], (0., 0., 12720.50, 0.))
                 if name == 'x-tx-single-aca':
@@ -336,6 +343,60 @@ class ChainedInCalc(unittest.TestCase):
         for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
+
+    def test_settlement_cannot_repeat_or_skip_the_retry(self) -> None:
+        """Exercise the API misuse against real funding questions, outside the production loop."""
+        name = 'x-tx-single-retry'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        opening.write_supplied(self.folder, plan, (None,))
+        clean = parity.loader_sources()
+        anchor = '        Do While EngineFunding_NextPass()\n        Loop\n        EngineFunding_Settle'
+        self.assertEqual(clean['EngineFunding'].count(anchor), 1)
+        for change, reason in ((anchor + '\n        EngineFunding_Settle', 'Already settled'),
+                               (anchor.replace('        Loop', '            EngineFunding_Settle\n        Loop')
+                                .removesuffix('\n        EngineFunding_Settle'), 'Another pass is due')):
+            with self.subTest(reason=reason):
+                mutant = clean['EngineFunding'].replace(anchor, change)
+                parity.install_profile(self.profile, {**clean, 'EngineFunding': mutant})
+                try:
+                    result = self.run_host()
+                    self.assertEqual(result.status, 'failed', result)
+                    self.assertIn(reason, result.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
+
+    def test_subcent_reason_uses_only_the_settled_pass(self) -> None:
+        """Inject a gap and opposite counter values into the display step after successful settlement."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        opening.write_supplied(self.folder, plan, (None,))
+        clean = parity.loader_sources()
+        anchor = '    cent = cent / 100'
+        self.assertEqual(clean['EngineKernel'].count(anchor), 1)
+        kernel = clean['EngineKernel'].replace(anchor, anchor + """
+    funded = False
+    gap = cent / 2
+    If k = 3 Then gap = 0
+    If k = 4 Then gap = cent""")
+        counter = '    If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)'
+        self.assertEqual(clean['EngineFunding'].count(counter), 1)
+        funding = clean['EngineFunding'].replace(counter, counter + """
+    If j = 6 Then
+        EngineFunding_Counter = 0
+        If allPasses Or EngineYear_State(YS_HISTORY) = 1 Then EngineFunding_Counter = 1
+    End If""")
+        parity.install_profile(self.profile, {**clean, 'EngineFunding': funding, 'EngineKernel': kernel})
+        try:
+            result = self.run_host()
+            self.assertEqual(result.status, 'done', result)
+            rows, repeated = read_ledger(self.folder / 'actual_detail.txt', opening.DETAIL_FIELDS)
+            self.assertFalse(repeated)
+            for year, flag, reason in ((2027, 1, 1), (2028, 1, 2), (2029, 0, None), (2030, 1, None)):
+                self.assertEqual(rows[1, 0, year, 13], flag)
+                self.assertEqual(rows.get((1, 0, year, 14)), reason)
+        finally:
+            parity.install_profile(self.profile, clean)
 
     def test_invalid_open_revokes_the_previous_year(self) -> None:
         """A caller can catch a bad year. It must not be able to post or read the preceding selection."""

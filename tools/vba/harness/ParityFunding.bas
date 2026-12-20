@@ -1042,10 +1042,10 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
         For k = 1 To EngineYear_Layers()
             Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_ACCESS, EngineYear_Access(k))
         Next k
-        If chained Then ReDim beforeWalk(1 To EngineYear_VectorTotal())
+        ReDim beforeWalk(1 To EngineYear_VectorTotal())
         For k = 1 To EngineYear_VectorTotal()
-            If chained Then beforeWalk(k) = EngineYear_Vector(k)
-            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR, EngineYear_Vector(k))
+            beforeWalk(k) = EngineYear_Vector(k)
+            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR, beforeWalk(k))
         Next k
         places = places + EngineYear_VectorTotal()
         If EngineFacts_PayConfirmed(planYear) Then payrollYears = payrollYears + 1

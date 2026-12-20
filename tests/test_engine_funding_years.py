@@ -594,6 +594,30 @@ class YearsInLibreOffice(TestCase):
         receipt = self.years_equal('price paths', found, LIMITS['paths'])
         self.assertEqual((receipt['review'], receipt['refused'], receipt['fault']), (0, 0, 0))
 
+    def test_the_hand_priced_controls_classify_the_selected_draw(self) -> None:
+        """An edge is still an edge when nothing pays. Whole dollars win ties at exhaustion."""
+        controls = years.controls()
+        selected = [next(case for case in controls if case.name == label) for label in (
+            'an Oregon cap tier at capacity: the cent below pays by $0.003',
+            'an Oregon cap tier at capacity: nothing pays, the cent is best',
+            'the $1,000,000 sale at cost, exactly paid')]
+        sources = parity.loader_sources()
+        anchor = '                code = YearSettle()'
+        self.assertEqual(sources['ParityFunding'].count(anchor), 1)
+        probe = sources['ParityFunding'].replace(anchor, anchor + """
+                If code <> 0 Then Refuse "Control failed to settle."
+                If n < 3 Then
+                    If EngineFunding_LegalKind() <> 4 Then Refuse "Expected a listed edge cent."
+                    If EngineFunding_Selected() <> EngineWalk_Selection(1) Then Refuse "Wrong selected request."
+                Else
+                    If EngineFunding_LegalKind() <> 2 Then Refuse "Whole capacity classified as exhaustion."
+                End If""")
+        parity.install_profile(self.profile, {**sources, 'ParityFunding': probe})
+        try:
+            self.years_equal('funding detail kinds', selected, LIMITS['controls'])
+        finally:
+            parity.install_profile(self.profile, sources)
+
     def test_the_hand_priced_controls_equal_python(self) -> None:
         # Design 5, test 9: the year controls in the funding mode, the walk controls in the table mode.
         found = years.controls()
