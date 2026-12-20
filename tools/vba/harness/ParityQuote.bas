@@ -212,19 +212,14 @@ End Function
 
 ' The chained leg's vector of one recorded year: Python's vector (py) with every place VBA builds itself written
 ' from its own year facts (EngineFacts), federal policy (EnginePolicy) and state policy (EngineStatePolicy), then the
-' bracket charts and the state schedules from the policy. The other places (the walk's balances and cash, which
-' K-5's funding pass builds, and the transport's constants) stay as Python wrote them. Returns the vector's length.
+' bracket charts and the state schedules from the policy (EngineYear_PolicyPlaces, unit K-5e). The other places (the
+' walk's balances and cash, which EngineYear_Open builds, and the transport's constants) stay as Python wrote them.
+' Returns the vector's length.
 ' Python: engine_chained_fixture.chained_vector (which is engine_quote_fixture.flatten on every recorded year).
 Private Function ChainVector(ByRef py() As Double, ByVal calendarYear As Long, ByRef v() As Double) As Long
     Dim k As Long
     Dim y As Long
     Dim j As Long
-    Dim s As Long
-    Dim n As Long
-    Dim schedules As Long
-    Dim total As Long
-    Dim at As Long
-    Dim kind As Double
     k = 0
     For y = 1 To EngineFacts_YearTotal()
         If CLng(EngineFacts_Year(y, FACT_YEAR)) = calendarYear Then k = y
@@ -233,129 +228,11 @@ Private Function ChainVector(ByRef py() As Double, ByVal calendarYear As Long, B
     If EngineStatePolicy_Status(k) <> PS_PRICED Then
         Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "The state policy refuses year " & CStr(calendarYear) & "."
     End If
-    schedules = CLng(EngineStatePolicy_Value(k, SPV_SCHEDULE_COUNT))
-    ' The fixed places, the ordinary chart (count and 7 floors, rates and bases: 22), the gains chart (10) and the
-    ' schedule count, then the schedules.
-    total = QF_TOTAL + 22 + 10 + 1
-    For s = 1 To schedules
-        total = total + EngineStatePolicy_Schedule(k, s)
-    Next s
-    ReDim v(1 To total)
+    ReDim v(1 To QF_TOTAL)
     For j = 1 To QF_TOTAL
         v(j) = py(j)
     Next j
-    v(QF_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)
-    v(QF_LOSS_LIMIT) = EnginePolicy_Value(k, POLICY_LOSS_LIMIT)
-    v(QF_SS_LOW) = EnginePolicy_Value(k, POLICY_SS_LOW)
-    v(QF_SS_HIGH) = EnginePolicy_Value(k, POLICY_SS_HIGH)
-    v(QF_SS_LOW_RATE) = EnginePolicy_Value(k, POLICY_SS_LOW_RATE)
-    v(QF_SS_HIGH_RATE) = EnginePolicy_Value(k, POLICY_SS_HIGH_RATE)
-    v(QF_NIIT_RATE) = EnginePolicy_Value(k, POLICY_NIIT_RATE)
-    v(QF_NIIT_THRESHOLD) = EnginePolicy_Value(k, POLICY_NIIT_THRESHOLD)
-    v(QF_AMT_EXEMPTION) = EnginePolicy_Value(k, POLICY_AMT_EXEMPTION)
-    v(QF_AMT_PHASEOUT) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT)
-    v(QF_AMT_PHASEOUT_RATE) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT_RATE)
-    v(QF_AMT_THRESHOLD) = EnginePolicy_Value(k, POLICY_AMT_THRESHOLD)
-    v(QF_AMT_RATE) = EnginePolicy_Value(k, POLICY_AMT_RATE)
-    v(QF_AMT_UPPER_RATE) = EnginePolicy_Value(k, POLICY_AMT_UPPER_RATE)
-    v(QF_ACA_1_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START)
-    v(QF_ACA_1_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_END)
-    v(QF_ACA_1_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_LOW)
-    v(QF_ACA_1_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_HIGH)
-    v(QF_ACA_2_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_START)
-    v(QF_ACA_2_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_END)
-    v(QF_ACA_2_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_LOW)
-    v(QF_ACA_2_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_2_HIGH)
-    v(QF_ACA_3_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_START)
-    v(QF_ACA_3_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_END)
-    v(QF_ACA_3_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_LOW)
-    v(QF_ACA_3_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_3_HIGH)
-    v(QF_ACA_4_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_START)
-    v(QF_ACA_4_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_END)
-    v(QF_ACA_4_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_LOW)
-    v(QF_ACA_4_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_4_HIGH)
-    v(QF_ACA_5_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_START)
-    v(QF_ACA_5_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_END)
-    v(QF_ACA_5_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_LOW)
-    v(QF_ACA_5_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_5_HIGH)
-    v(QF_ACA_6_START) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_START)
-    v(QF_ACA_6_END) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_END)
-    v(QF_ACA_6_LOW) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_LOW)
-    v(QF_ACA_6_HIGH) = EnginePolicy_Value(k, POLICY_ACA_BAND_6_HIGH)
-    v(QF_STATE_KIND) = EngineStatePolicy_Value(k, SPV_STATE_KIND)
-    v(QF_CA_DEDUCTION) = EngineStatePolicy_Value(k, SPV_CA_DEDUCTION)
-    v(QF_CA_SURTAX_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_THRESHOLD)
-    v(QF_CA_SURTAX_RATE) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_RATE)
-    v(QF_CA_CREDIT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT)
-    v(QF_CA_CREDIT_COUNT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_COUNT)
-    v(QF_CA_CREDIT_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_THRESHOLD)
-    v(QF_CA_CREDIT_REDUCTION) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_REDUCTION)
-    v(QF_CA_CREDIT_STEP) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_STEP)
-    v(QF_CA_HAS_SDI_RATE) = EngineStatePolicy_Value(k, SPV_CA_HAS_SDI_RATE)
-    v(QF_CA_POLICY_V1) = EngineStatePolicy_Value(k, SPV_CA_POLICY_V1)
-    v(QF_CA_STEPS_REVIEW) = EngineStatePolicy_Value(k, SPV_CA_STEPS_REVIEW)
-    v(QF_STATE_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_YEAR)
-    v(QF_STATE_FIRST_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_FIRST_YEAR)
-    v(QF_STATE_JOINT) = EngineStatePolicy_Value(k, SPV_STATE_JOINT)
-    v(QF_STATE_PRIMARY_AGE) = EngineStatePolicy_Value(k, SPV_STATE_PRIMARY_AGE)
-    v(QF_STATE_SPOUSE_AGE) = EngineStatePolicy_Value(k, SPV_STATE_SPOUSE_AGE)
-    v(QF_STATE_TAX_INDEX) = EngineStatePolicy_Value(k, SPV_STATE_TAX_INDEX)
-    v(QF_STATE_INFLATION) = EngineStatePolicy_Value(k, SPV_STATE_INFLATION)
-    v(QF_STATE_FEDERAL_DEDUCTION) = EngineStatePolicy_Value(k, SPV_STATE_FEDERAL_DEDUCTION)
-    v(QF_KS_DEDUCTION) = EngineStatePolicy_Value(k, SPV_KS_DEDUCTION)
-    v(QF_KS_EXEMPTION) = EngineStatePolicy_Value(k, SPV_KS_EXEMPTION)
-    v(QF_OR_DEDUCTION) = EngineStatePolicy_Value(k, SPV_OR_DEDUCTION)
-    v(QF_MO_PENSION_CAP) = EngineStatePolicy_Value(k, SPV_MO_PENSION_CAP)
-    v(QF_MO_PENSION_LIMIT) = EngineStatePolicy_Value(k, SPV_MO_PENSION_LIMIT)
-    v(QF_MO_DEDUCTION_CAP) = EngineStatePolicy_Value(k, SPV_MO_DEDUCTION_CAP)
-    v(QF_SOCIAL_SECURITY) = EngineFacts_Year(k, FACT_SOCIAL_SECURITY)
-    v(QF_TAX_EXEMPT_INTEREST) = EngineFacts_Year(k, FACT_EXEMPT)
-    v(QF_HSA_CONTRIBUTION) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
-    v(QF_CASH_INCOME) = EngineFacts_Year(k, FACT_CASH_INCOME)
-    v(QF_ACA_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
-    v(QF_ACA_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
-    v(QF_ACA_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
-    kind = EngineStatePolicy_Value(k, SPV_STATE_KIND)
-    If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
-        v(QF_HAS_HOUSEHOLD) = 1
-        v(QF_HH_WAGES) = EngineFacts_Year(k, FACT_WAGES)
-        v(QF_HH_PRIMARY_WAGES) = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
-        v(QF_HH_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL)
-        v(QF_HH_HSA) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
-        v(QF_HH_OTHER_INCOME) = EngineFacts_Year(k, FACT_OTHER_INCOME)
-        v(QF_HH_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
-        v(QF_HH_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
-        v(QF_HH_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
-    Else
-        v(QF_HAS_HOUSEHOLD) = 0
-        For j = QF_HH_WAGES To QF_HH_FPL
-            If j <> QF_HH_ACCOUNT_OWNER Then v(j) = 0
-        Next j
-    End If
-    at = QF_TOTAL + 1
-    v(at) = 7
-    For j = 0 To 6
-        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_ORDINARY_FLOOR_1 + j)
-        v(at + 8 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_RATE_1 + j)
-        v(at + 15 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_BASE_1 + j)
-    Next j
-    at = at + 22
-    v(at) = 3
-    For j = 0 To 2
-        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_GAINS_FLOOR_1 + j)
-        v(at + 4 + j) = EngineStatePolicy_Value(k, SPV_GAINS_RATE_1 + j)
-        v(at + 7 + j) = EngineStatePolicy_Value(k, SPV_GAINS_BASE_1 + j)
-    Next j
-    at = at + 10
-    v(at) = schedules
-    For s = 1 To schedules
-        n = EngineStatePolicy_Schedule(k, s)
-        For j = 1 To n
-            v(at + j) = EngineStatePolicy_Row(j)
-        Next j
-        at = at + n
-    Next s
-    ChainVector = total
+    ChainVector = EngineYear_PolicyPlaces(k, v)
 End Function
 
 ' Build one household's facts and policy on the entered rate and answer its cases (the chained leg).

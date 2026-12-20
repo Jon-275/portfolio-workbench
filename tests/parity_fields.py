@@ -119,6 +119,23 @@ WALK_MODES: tuple[str, ...] = ('funding', 'table')
 YEAR_FIELDS: tuple[str, ...] = (
     *WALK_FIELDS, 'Solve!end', 'Solve!code', 'Solve!passes', 'Solve!status', 'Solve!requested', 'Solve!lower',
     'Solve!convert', *(f'Solve!{name}' for name in QUOTE_PLAIN_FIELDS))
+# The state at the top of a plan year (unit K-5e, ``annual.State`` of a pooled plan) as the opening mode sends and
+# writes it: the balances, each Roth account, each owner's regular contributions, conversions, seasoned amounts and
+# first IRA year, the two losses, the two Medicare lookback incomes, the payables, the unpaid spending, the SEPP
+# balance, the first workplace Roth years (present, then each owner's present flag and year) and the length of the
+# conversion history (whose pairs follow in the transport).
+STATE_PLACES: tuple[str, ...] = (
+    'taxable', 'basis', 'traditional', 'hsa', 'roth_1', 'roth_2', 'roth_3', 'roth_4', 'regular_1', 'regular_2',
+    'conversions_1', 'conversions_2', 'seasoned_1', 'seasoned_2', 'first_ira_year_1', 'first_ira_year_2',
+    'federal_loss', 'ca_loss', 'irmaa_magi_1', 'irmaa_magi_2', 'payable', 'spending_payable',
+    'cumulative_unpaid_spending', 'sepp_balance', 'workplace_years', 'workplace_year_1_set', 'workplace_year_1',
+    'workplace_year_2_set', 'workplace_year_2', 'history')
+# The ``opening`` mode (unit K-5e): the year field list (each year's answer and its last pass's walk), the opening
+# state VBA starts a run from, then each year's SEPP balance after the loop's rule, surcharge, seasoned conversions,
+# count of Roth access layers and each layer, and each place of its facts vector. ParityFunding holds the digest.
+OPENING_FIELDS: tuple[str, ...] = (
+    *YEAR_FIELDS, *(f'Start!{name}' for name in STATE_PLACES), 'Open!sepp_balance', 'Open!surcharge',
+    'Open!seasoned_1', 'Open!seasoned_2', 'Open!layers', 'Open!access', 'Vector!value')
 
 # The market modes of ``ParityMarket`` (unit K-7a, design r3/design-k7.md): each has its own list, whose digest
 # ParityMarket holds itself. ``hostmath``: one host answer a probe (M19). ``exact``: a probe's status and values
