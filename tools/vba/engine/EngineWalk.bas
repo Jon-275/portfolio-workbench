@@ -71,6 +71,7 @@ Private Const WALK_COUNTER_EDGES As Long = 7
 Private Const WALK_COUNTER_EDGES_ON_A_CENT As Long = 8
 Private Const WALK_COUNTER_DECLARED_JUMPS As Long = 9
 Private Const WALK_COUNTER_FLAT_JUMPS As Long = 10
+Private Const WALK_COUNTER_PAID_INSIDE_THE_ALLOWANCE As Long = 12
 Private Const WALK_COUNTERS As Long = 15
 ' The year facts a walk reads (YearFact): the allocation facts in EngineQuote's QA_ order, then cash income, required
 ' spending, PAYING and REPRICE.
@@ -279,6 +280,15 @@ Private Function TableEntry(ByVal draw As Double, ByVal side As Long) As Long
     mLookupMisses = mLookupMisses + 1
     Err.Raise TABLE_MISS, "EngineWalk", "VBA priced a draw Python did not."
 End Function
+
+' Count the last pass's request as paid inside the allowance (counter 12): the settlement calls it when the posted
+' request pays with a margin below 0 (unit K-5d).
+' Rule: paid_inside_the_allowance is 1 when the posted request paid with a margin in [-1e-9, 0); the settlement sets it.
+' Source: record:margins-close-to-zero
+' Python: risk_engine.funding:_settle
+Public Sub EngineWalk_CountAllowance()
+    mCounters(WALK_COUNTER_PAID_INSIDE_THE_ALLOWANCE) = mCounters(WALK_COUNTER_PAID_INSIDE_THE_ALLOWANCE) + 1
+End Sub
 
 ' Draws the replay did not hold since EngineWalk_UseTable was last called.
 ' Rule: a lookup miss is counted and named.

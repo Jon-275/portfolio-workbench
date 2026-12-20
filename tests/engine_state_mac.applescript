@@ -3,8 +3,9 @@
 -- engine's macros, edit types a number into an input cell, text types the one text a case
 -- uses into an input cell, formula types the one volatile formula a case uses into an input
 -- cell, settings reads what a run must give back: Excel's settings and each sheet's
--- protection, facts runs the facts mode of the parity harness on a fixture folder, and market runs a
--- market mode of it (unit K-7a) on one.
+-- protection, facts runs the facts mode of the parity harness on a fixture folder, funding runs its
+-- funding modes (tests/engine_funding_mac.py) on one, and market runs a market mode of it (unit
+-- K-7a) on one.
 on run argv
     set actionName to item 1 of argv
     set expectedName to item 2 of argv
@@ -64,6 +65,14 @@ on run argv
                 -- the fixture folder inside Excel's container and always leaves done.txt there.
                 with timeout of 1800 seconds
                     run VB macro ("'" & expectedName & "'!ParityFacts_RunIn") arg1 (item 4 of argv)
+                end timeout
+                return "ran"
+            end if
+            if actionName is "funding" then
+                -- The funding modes of the parity harness (tests/engine_funding_mac.py): the macro reads
+                -- the fixture folder inside Excel's container and always leaves done.txt there.
+                with timeout of 3600 seconds
+                    run VB macro ("'" & expectedName & "'!ParityFunding_RunIn") arg1 (item 4 of argv)
                 end timeout
                 return "ran"
             end if
