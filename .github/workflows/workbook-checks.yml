@@ -393,11 +393,12 @@ jobs:
         # the 11 seeded mutants; K-5a2: EngineLegal's exact cents and legal set on constructed and
         # population probes, and its 18 seeded mutants; K-5b1: EngineWalk's scale, threshold and
         # constants with K-4's root and status classes, and their 12 seeded mutants; K-5b and K-5c:
-        # the walk on 152 table walks, 1,108 funding walks and 3 convert walks, each whole, and its
-        # 46 walk mutants: 395 s on a quiet Mac, about 672 s hosted (x1.7). With the two steps above
-        # the job needs about 59 of its 60 minutes (estimated, tests/README.md); unit K-5d moves this
-        # step to its own engine_funding job. The K-5 end-state tests are expected failures until the
-        # unit each name gives.
+        # the walk on 155 table walks, 1,108 funding walks and 3 convert walks, each whole, and its
+        # 49 walk mutants: 395 s on a quiet Mac and 558 to 636 s loaded, about 672 s or 950 to
+        # 1,080 s hosted (x1.7). With the two steps above the steps need about 59 of the job's 60
+        # minutes quiet and 64 to 66 loaded, setup not counted (estimated, tests/README.md); unit
+        # K-5d moves this step to its own engine_funding job. The K-5 end-state tests are expected
+        # failures until the unit each name gives.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
