@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'words')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -326,7 +326,7 @@ class Workflow(TestCase):
     def test_each_job_may_run_for_its_shard_limit_and_the_setup(self) -> None:
         matrix = nightly.list_shards()['include']
         self.assertEqual([entry['suite'] for entry in matrix], list(BUILT))
-        for entry, suite in zip(matrix, nightly.REGISTRY):
+        for entry, suite in zip(matrix, [suite for suite in nightly.REGISTRY if suite.built], strict=True):
             self.assertEqual(entry, {'suite': suite.id, 'shard': f'{suite.id}/1/1', 'name': f'{suite.id}-1-1',
                                      'needs_calc': True, 'timeout': entry['timeout']})
             self.assertGreaterEqual(entry['timeout'] * 60, suite.limit_s + nightly.SETUP_MINUTES * 60)
@@ -370,6 +370,7 @@ class Registry(TestCase):
     """The suites: which are built, what each pins, and that one not built is named and counted."""
 
     def test_the_built_suites_hold_the_pins_their_tests_hold(self) -> None:
+        import engine_market_export as export
         import engine_state_calc as calc
         import test_engine_facts_export as facts
         import test_engine_kernel_parity as kernel
@@ -394,6 +395,11 @@ class Registry(TestCase):
         self.assertEqual(sorted(name.rsplit(' ', 5)[1] for name in suites['kernel-red'].known_failures),
                          sorted(kernel.RED_MODES))
         self.assertEqual(suites['kernel-red'].pins, {'compared': len(red)})
+        recorded, digests, _ = export.golden_words()
+        self.assertEqual(dict(suites['words'].pins), {
+            'compared': len(recorded) + len(digests), 'trials': len(set(recorded) | {
+                (seed, trial) for seed in digests for trial in range(1, 1001)}),
+            'words': nightly.WORD_TRIALS * 750})
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(REGISTRY))
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(
             [replace(suites['codec'], pins={**suites['codec'].pins, 'compared': 362_744}), *nightly.REGISTRY[1:]]))
@@ -402,11 +408,11 @@ class Registry(TestCase):
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1), ('seeded-vba', 'cp3-k5', 4),
-            ('words', 'cp3-k7', 1), ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8', 1)])
+            ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 7 suites, 26 planned shards\n', text)
+        self.assertIn('## Not built: 6 suites, 25 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 

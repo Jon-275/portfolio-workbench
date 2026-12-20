@@ -298,9 +298,10 @@ class Sources(TestCase):
         self.assertEqual(vba_lint.lint_module(module, source), [])
         both = digits.module_texts()
         self.assertEqual(vba_lint.lint_project(both), [])
-        # The lint knows no host name: the five it reports are Excel's own, and nothing else is undeclared.
+        # The lint knows no host name: the four it reports are Excel's own, and nothing else is undeclared
+        # (`Val` is a VBA built-in the lint knows since K-7a's ParityMarket).
         self.assertEqual(sorted({finding.message.split(' ')[0] for finding in vba_lint.undeclared_names(both)}),
-                         ['ThisWorkbook', 'Val', 'VarType', 'Variant', 'Worksheet'])
+                         ['ThisWorkbook', 'VarType', 'Variant', 'Worksheet'])
         self.assertEqual(re.findall(r'^Public (?:Sub|Function) (\w+)', source, re.MULTILINE),
                          ['ExcelDigits_Measure', 'ExcelDigits_ReadBack'])
         self.assertNotIn(digits.MODULE.resolve(), [module.path.resolve() for module in vba_lint.HARNESS])
