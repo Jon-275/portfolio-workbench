@@ -361,6 +361,13 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   V0 on the saved documents, read as text.
   `tests/golden/python_or2/` is the record after it (`tests/or2_record.py --write`);
   `tests/test_risk_or2_record.py` requires the `OR1` record with `OR2` applied to equal it.
+  Stage `LS` (CP2, lead ruling 2026-12-17) gives the path generator forms VBA computes the
+  same way: `paths.log_one_plus` in place of `log1p` and `sqrt(1 - p*p)` in place of the power
+  one half. It is a precision stage; `tests/ls_undone.py` puts the old forms back for every
+  earlier stage's engine, and `tests/test_risk_shared_forms.py` holds the forms and scans
+  `tools/` for either old one. No base plan may move.
+  `tests/golden/python_ls/` is the record after it (`tests/ls_record.py --write`);
+  `tests/test_risk_ls_record.py` requires the `OR2` record with `LS` applied to equal it.
   Reconcile-to-first-sale (owner ruling of 2026-12-16): the workbook's formulas still tax
   brokerage income on the whole opening value, so `annual.reconcile` proves the engine equals
   the saved rows in every year before the first brokerage sale with a yield, read from the
