@@ -230,7 +230,7 @@ class WrittenInCalc(unittest.TestCase):
             raise AssertionError(reason)
         parity.install_profile(cls.profile, parity.loader_sources())
 
-    def compare(self, name: str, plan: Any, tapes: tuple[Any, ...], reviews: dict[int, Review] | None = None) -> None:
+    def compare(self, name: str, plan: Any, tapes: tuple[Any, ...], reviews: dict[int, Review] | None = None) -> dict[fixture.Key, float]:
         """Exercise the written ledger without sending expected cells to the host."""
         base = opening.run_household(name, plan)
         opening.write_supplied(self.folder, base, tapes)
@@ -267,6 +267,7 @@ class WrittenInCalc(unittest.TestCase):
                            for key, amount in wanted.items() if amount.hex() != actual[key].hex()]
             self.fail(f'{report.summary()} {differences[:10]}')
         print(f'{name}: {report.compared} written values matched.', flush=True)
+        return actual
 
     def test_audit_path_inputs(self) -> None:
         """Use baseline, supplied, supplied with varying inflation and baseline in the same process."""

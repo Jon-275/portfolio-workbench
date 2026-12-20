@@ -2049,3 +2049,10 @@ The base reader checks each literal expense before grouping it. Rows 75 through
 per year in increasing order or one empty pair. Row 83 is reserved. On a
 refusal no partial expense block may be appended. The host probe runs the
 same array routine against literal values before Excel range binding.
+
+The ledger gate covers all 71 opening households and 3,070 years, preserving
+every populated number, code and blank. It separately counts negative zeros,
+subnormals, mandatory-only requests and retries. A constructed display check
+injects gaps and pass counters after settlement. It establishes no household
+frequency and gives no assurance on workbook display. Only the synthetic
+signed-zero household may supply a subnormal to this pre-cell comparison.

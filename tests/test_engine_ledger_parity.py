@@ -1,89 +1,107 @@
-"""End-state 2 (harness, Calc, no workbook): B9, the VBA written view against ``ledger_view`` by hex on K-5's
-chained population, and the constructed households of the cases no population has.
+"""Compare the entire pre-cell VBA ledger, including difficult outcomes and replay controls."""
 
-Landed red by unit K-6a (design r3/design-k6.md): each test fails only because its part is not built
-(``engine_red``), counted as an expected failure; ``RED`` pins the count.
-"""
-
-from __future__ import annotations
-
+from collections import Counter
+from math import copysign
 import unittest
 
-from engine_red import fails_only_as_not_built, not_built
-
-RED = 12
-
-
-class LedgerParity(unittest.TestCase):
-    """The end-state's tests, red until their parts are built."""
-
-    @unittest.expectedFailure
-    def test_red_until_vba_ledger_view(self) -> None:
-        """Case vba-ledger-view."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_review_forced(self) -> None:
-        """Case review-forced."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_review_then_state_refusal(self) -> None:
-        """Case review-then-state-refusal."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_state_refusal_then_review(self) -> None:
-        """Case state-refusal-then-review."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_sub_cent_unfunded(self) -> None:
-        """Case sub-cent-unfunded."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_between_dollars(self) -> None:
-        """Case between-dollars."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_funded_after_closed_window(self) -> None:
-        """Case funded-after-closed-window."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_m_only(self) -> None:
-        """Case m-only."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_two_pass(self) -> None:
-        """Case two-pass."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_negative_zero_ledger(self) -> None:
-        """Case negative-zero-ledger."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_one_offs_order(self) -> None:
-        """Case one-offs-order."""
-        not_built('ledger')
-
-    @unittest.expectedFailure
-    def test_red_until_audit_path_entry(self) -> None:
-        """Case audit-path-entry."""
-        not_built('ledger')
+import engine_fixture as fixture
+import engine_parity as parity
+import engine_year_opening as opening
+from cell_numbers import is_subnormal
+from parity_fields import LEDGER_FIELDS, fields_digest
+from risk_engine import ledger
+import test_written_rows as rows
 
 
-class RedCount(unittest.TestCase):
-    """The red tests are counted and fail only as not built."""
+class LedgerParity(rows.WrittenInCalc):
+    """Retain the review, precedence, five-block, expense, path and recovery tests."""
 
-    def test_red_tests_fail_only_as_not_built(self) -> None:
-        """Each of the 12 red tests is marked and fails only as not built."""
-        fails_only_as_not_built(self, LedgerParity, RED)
+    def test_all_base_ledgers(self) -> None:
+        """Count only exact comparisons, against every distinct member of the opening cohorts."""
+        plans = opening.opening_households()
+        groups = opening.cohorts(tuple(plans))
+        print('Overlapping cohorts:', {key: len(group) for key, group in groups.items()}, flush=True)
+        population: Counter[str] = Counter()
+        coverage: Counter[str] = Counter()
+        for name, plan in plans.items():
+            with self.subTest(name=name):
+                actual = self.compare(name, plan, (None,))
+                years = int(plan.values[53] - plan.values[8])
+                population.update(plans=1, years=years, values=len(actual))
+                for (trial, kind, r, j), value in actual.items():
+                    field = rows.FIELDS[j - 1]
+                    population[field.sheet] += 1
+                    if value == 0 and copysign(1., value) < 0:
+                        coverage['negative zeros'] += 1
+                    if is_subnormal(value):
+                        self.assertEqual(name, opening.SIGNED_ZERO)
+                        coverage['subnormals'] += 1
+                    if field.name == 'funding_detail.only_draw_is_m' and value == 1:
+                        coverage['mandatory'] += 1
+                        selected = rows.NAMES.index('funding_detail.selected_draw') + 1
+                        posted = rows.NAMES.index('funding_detail.posted_request') + 1
+                        self.assertGreater(actual[trial, 1, r, selected], 0.)
+                        self.assertEqual(actual[trial, 1, r, posted], 0.)
+                    if field.name == 'funding_detail.passes' and value == 2:
+                        coverage['retry'] += 1
+                    if field.name == 'funding_detail.status':
+                        self.assertEqual(kind, 2)
+                        coverage[ledger.CODES[field.name][int(value) - ledger.CODE_BASES[field.name]]] += 1
+        print('Exact ledger population:', dict(population), 'controls:', dict(coverage), flush=True)
+        self.assertEqual(dict(population), {
+            'plans': 71, 'years': 3070, 'values': 1257544, 'Year_Policy': 434438, 'Projection': 269619,
+            'Cash_Flow': 150839, 'Funding_Detail': 132010, 'Roth_Access': 131922, 'Healthcare': 97883, 'Checks': 40833,
+        })
+        self.assertEqual(dict(coverage), {
+            'negative zeros': 61, 'subnormals': 129, 'mandatory': 738, 'retry': 1, 'Funded': 2424, 'Unfunded': 646,
+        })
+
+    def test_injected_report_reasons(self) -> None:
+        """Post-settlement probes only. No baseline household reaches a sub-cent gap or a closed window."""
+        name = 'ks-single'
+        source = opening.opening_households()[name]
+        plan = fixture.changed_plan(source, name, {53: source.values[8] + 4})
+        opening.write_supplied(self.folder, opening.run_household(name, plan), (None,))
+        fixture.write_manifest(self.folder, fixture.Manifest(
+            'ledger', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': 4}))
+        clean = parity.loader_sources()
+        anchor = '    cent = cent / 100'
+        self.assertEqual(clean['EngineKernel'].count(anchor), 1)
+        kernel = clean['EngineKernel'].replace(anchor, anchor + """
+    funded = (k = 3)
+    gap = cent / 2
+    If k = 3 Then gap = 0
+    If k = 4 Then gap = cent""")
+        anchor = '    If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)'
+        self.assertEqual(clean['EngineFunding'].count(anchor), 1)
+        funding = clean['EngineFunding'].replace(anchor, anchor + """
+    If j = 6 Then
+        EngineFunding_Counter = 1
+        If Not allPasses And EngineYear_State(YS_HISTORY) = 2 Then EngineFunding_Counter = 0
+    End If""")
+        target = self.folder / 'actual_ledger.txt'
+        target.unlink(missing_ok=True)
+        parity.install_profile(self.profile, {**clean, 'EngineKernel': kernel, 'EngineFunding': funding})
+        try:
+            outcome = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                       {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                       started=self.folder / 'started.txt', limit=180)
+            self.assertEqual(outcome.status, 'done', outcome)
+            self.assertEqual(int((self.folder / 'answered.txt').read_text()), 4)
+            actual, duplicates = fixture.read_ledger(target, rows.NAMES)
+            self.assertFalse(duplicates)
+            for col, expected in (
+                ('status', [2, 2, 1, 2]), ('short', [1, 1, 0, 1]), ('shortfall_reason', [1, 2, None, None]),
+                ('between_dollars_all_passes', [1, 1, 1, 1]), ('between_dollars_settled_pass', [1, 0, 1, 1]),
+            ):
+                name_in_report = 'funding_detail.' + col
+                j = rows.NAMES.index(name_in_report) + 1
+                kind = 2 if name_in_report in ledger.CODES else 1
+                found = {(trial, k, r): v for (trial, k, r, field), v in actual.items() if field == j}
+                self.assertEqual(found, {(1, kind, ledger.FIRST_ROW + i): v
+                                         for i, v in enumerate(expected) if v is not None}, col)
+        finally:
+            parity.install_profile(self.profile, clean)
 
 
 if __name__ == '__main__':

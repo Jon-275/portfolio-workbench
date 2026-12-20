@@ -495,14 +495,14 @@ jobs:
   # The base context, the candidate build and the report census on the engine candidate (unit K-6c),
   # and from K-6d the base run on the product. Not a core integration job (lead ruling 3 of
   # 2026-12-19): it runs on the integration-to-main PR, nightly and locally before every merge. The
-  # candidate-reading tests took about 110 seconds on a Mac; the limit is that times 1.7 plus 50%,
-  # with the setup, rounded up. K-6d re-derives it (and the state shard) from its measured times.
+  # candidate readers took about 110 seconds. The 71-plan comparison adds about 15 minutes
+  # locally, plus review and recovery probes. Allow for host variance and setup in this job.
   engine_base_calc:
     needs: [scope, fresh_workbooks]
     if: ${{ needs.scope.outputs.route == 'full' }}
     name: Engine candidate checks in Calc
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -527,7 +527,7 @@ jobs:
           ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
           export ENGINE_CANDIDATE
           python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
-          python -m unittest discover -s tests -p 'test_written_rows.py' -k WrittenInCalc
+          python -m unittest discover -s tests -p 'test_engine_ledger_parity.py' -k LedgerParity
           python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
 
   input_validation:
