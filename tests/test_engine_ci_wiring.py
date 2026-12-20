@@ -104,9 +104,11 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertLessEqual(set(K6A_WIRED), named(step(body, ENGINE_STEP)))
 
     def test_context_and_retirement_selectors(self) -> None:
-        """Run all four concrete classes and keep candidate consumers on the full route."""
+        """Run the report and candidate classes and keep candidate consumers on the full route."""
         text = WORKFLOW.read_text(encoding='utf-8')
         for job, module, selector in (
+            ('structure_and_reports', 'test_written_rows', 'ReportContract'),
+            ('engine_base_calc', 'test_written_rows', 'WrittenInCalc'),
             ('structure_and_reports', 'test_engine_context', 'ContextGeneratorTest'),
             ('structure_and_reports', 'test_retired_sheet_readers', 'CandidateRulesTest'),
             ('engine_base_calc', 'test_engine_context', 'CandidateContextTest'),

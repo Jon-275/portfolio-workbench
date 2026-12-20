@@ -234,6 +234,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If carried <> BASE_DIGEST Then Refuse "Wrong base field list."
         If households <> 1 Or years < 1 Then Refuse "Missing base population."
     End If
+    If found = "ledger" Then
+        If carried <> "9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca" Then Refuse "Wrong ledger fields."
+        If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
+    End If
     If found = "supplied" Then
         If carried <> SUPPLIED_DIGEST Then Refuse "Wrong path field list."
         If households <> 1 Or years < 0 Then Refuse "Missing return horizon."
@@ -1159,6 +1163,7 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearResults(ByVal folderName As String)
     On Error Resume Next
+    Kill folderName & "/actual_ledger.txt"
     Kill folderName & "/actual_policy.txt"
     Kill folderName & "/actual_detail.txt"
     Kill folderName & "/actual_annual.txt"
@@ -1194,16 +1199,16 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" _
-           And modeName <> "supplied" Then
+           And modeName <> "supplied" And modeName <> "ledger" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "supplied" Then
+    ElseIf modeName = "supplied" Or modeName = "ledger" Then
         mItem = "scenario"
-        answered = RunSupplied(folderName, years)
+        answered = RunSupplied(folderName, years, modeName = "ledger")
     ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
         answered = RunOpening(folderName, households, years, modeName <> "opening")
@@ -1278,7 +1283,7 @@ End Sub
 
 ' Rule: exercise the production loop without accepting opening balances or expected answers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As Long
+Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean) As Long
     Dim lines() As String
     Dim values() As Double
     Dim rates() As Double
@@ -1293,6 +1298,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     Dim ended As Long
     Dim f As Integer
     Dim fDetail As Integer
+    Dim fReport As Integer
     Dim fPolicy As Integer
     Dim calendarYear As Long
     Dim value As Double
@@ -1317,6 +1323,10 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     Open folderName & "/actual_detail.txt" For Output As #fDetail
     fPolicy = FreeFile
     Open folderName & "/actual_policy.txt" For Output As #fPolicy
+    If report Then
+        fReport = FreeFile
+        Open folderName & "/actual_ledger.txt" For Output As #fReport
+    End If
     For h = 1 To paths
         mProbe = h
         If at > total Then Refuse "Missing scenario."
@@ -1341,6 +1351,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
         ended = EngineKernel_Project(years, supplied, rates)
         If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
         If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
+        If report Then ExportRows fReport, h
         For k = 1 To years
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
             For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
@@ -1367,6 +1378,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
             Next j
         Next k
     Next h
+    If report Then Close #fReport
     Close #fPolicy
     Close #fDetail
     Close #f
@@ -1374,3 +1386,18 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     EngineStatePolicy_Select SP_NONE
     RunSupplied = paths * years
 End Function
+
+' Rule: carry every nonblank amount and code at its actual workbook row, including numeric zero.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ExportRows(ByVal f As Integer, ByVal h As Long)
+    Dim grid() As Double
+    Dim kinds() As Long
+    Dim r As Long
+    Dim j As Long
+    EngineLedger_Base grid, kinds
+    For r = LEDGER_FIRST_ROW To LEDGER_LAST_ROW
+        For j = 1 To LEDGER_WIDTH
+            If kinds(r, j) <> 0 Then Print #f, ParityCodec_LedgerLine(h, kinds(r, j), r, j, grid(r, j))
+        Next j
+    Next r
+End Sub

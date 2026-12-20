@@ -2,6 +2,7 @@ Attribute VB_Name = "EngineFacts"
 Option Explicit
 
 Private mPrepared As Boolean
+Private mSavedCells() As Double
 
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
 ' balances or returns. Kernel code: it touches no sheet and no file. A port of
@@ -1047,6 +1048,7 @@ End Sub
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
     Dim k As Long
+    Dim j As Long
     EngineFacts_Reset
     EnginePolicy_LawCells
     Calendar onSamples
@@ -1054,8 +1056,12 @@ Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
     Assumptions
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
+    ReDim mSavedCells(0 To mYearTotal, 1 To H_SPOUSE_MEDICARE)
     For k = 1 To mYearTotal
         YearCells k
+        For j = 1 To H_SPOUSE_MEDICARE
+            mSavedCells(k, j) = mCell(j)
+        Next j
         YearFacts k
     Next k
     BindPayroll
@@ -1322,4 +1328,14 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 Public Function EngineFacts_Ready() As Boolean
     EngineFacts_Ready = mPrepared
+End Function
+
+' Rule: keep each year's entered and priced cells before constructing the next year.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_year_cells
+Public Function EngineFacts_Saved(ByVal k As Long, ByVal j As Long) As Double
+    If Not mPrepared Or k < 1 Or k > mYearTotal Or j < 1 Or j > H_SPOUSE_MEDICARE Then
+        Err.Raise ENGINE_ERROR, "EngineFacts", "No saved fact cell."
+    End If
+    EngineFacts_Saved = mSavedCells(k, j)
 End Function

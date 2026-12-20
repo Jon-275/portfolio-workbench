@@ -35,7 +35,7 @@ from typing import Any
 from cell_numbers import is_negative_zero, refuse_subnormal
 from . import ledger, policy_view
 from .annual import SHORTFALL
-from .facts import saved_rows
+from .facts import compound, saved_rows
 from .funding import FundingRecord
 from .funding_direct import Counters
 from .tax import BASE_YEAR_FIELDS
@@ -50,15 +50,6 @@ CODED = ledger.CODES
 NOT_SOURCED: dict[str, str] = {
     'cash_flow.draw_search_width': 'the width of the v1.7.0 cent search (Funding_Calc F - E); the walk has no search '
                                    'interval, so the engine has no value for it (a lead decision: drop or write 0)',
-}
-
-# The two fields the view computes with the host's ``**`` (pow), each with its form. Design K-6 B9 (unit K-6b)
-# compares VBA's ``^`` with these by hex; build-common ruling 9 requires that comparison to be guarded by
-# machine, as ``tests/test_python_baseline.py`` guards its hex comparisons. A test pins that no other ``**``
-# is in this module.
-HOST_POW: dict[str, str] = {
-    'projection.tax_index_factor': 'the opening row only: (1 + Inputs!B14) ** (opening year - 2026)',
-    'healthcare.qualified_insurance_premiums': '(1 + the medical inflation rate) ** plan_year_number',
 }
 
 # The audited columns of ``annual``'s ``audit`` (the parity field list holds the same; a test pins it), and the
@@ -193,13 +184,21 @@ class _Plan:
         return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else self.b(14)
 
 
+def _index(rate: float, periods: float) -> float:
+    """Match EngineFacts_Compound and reject fractional or negative indexing periods."""
+    if not isfinite(periods) or periods < 0 or int(periods) != periods:
+        raise ValueError('A display index requires whole nonnegative periods.')
+    return compound(1 + rate, int(periods))
+
+
 def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     """Return row 5 of the five ledgers: the opening row, by the v1.7.0 row-5 formulas."""
     b = plan.b
     single = plan.text(137) == 'Single'
     household = 'Single' if single else 'Joint'
     share = 1.0 if single else b(90)
-    year, age = b(130), b(8)
+    year = b(130) if plan.text(130) not in (None, '') else 2026.0
+    age = b(8)
     proj: dict[str, Value] = dict.fromkeys(
         (f.column for f in ledger.COLUMNS['Projection']), 0.0)
     access: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Roth_Access']), 0.0)
@@ -226,7 +225,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     access['AI'], access['AJ'], access['AK'], access['AL'] = access['D'], access['E'], access['F'], access['G']
     access['AM'] = access['AI'] + access['AJ'] + access['AK'] + access['AL']
     proj.update(A=0.0, B=year, C=age, D=0.0 if single else b(9), E='Start', F='MFJ' if household == 'Joint' else 'Single',
-             G=1.0, H=(1 + b(14)) ** (year - 2026), X=access['T'], AB=b(51) / b(25) if b(25) > 0 else 0.0,
+             G=1.0, H=_index(b(14), year - 2026), X=access['T'], AB=b(51) / b(25) if b(25) > 0 else 0.0,
              BC=b(25), BD=b(51), BE=b(26), BF=access['AM'], BG=b(31))
     proj['BH'] = proj['BC'] + proj['BE'] + proj['BF'] + proj['BG']
     proj['BI'] = b(26) * b(61)
@@ -426,7 +425,7 @@ def _qualified_premiums(plan: _Plan, care: Mapping[str, Value], proj: Mapping[st
     owner_age = float(proj['C']) if owner_first else float(proj['D'])
     if owner_age >= 65:
         parts = float(care['W']) * b(108) + (float(care['X']) * b(109) if joint else 0.0)
-        total += parts * (1 + plan.medical_rate()) ** float(proj['A']) + float(care['L'])
+        total += parts * _index(plan.medical_rate(), float(proj['A'])) + float(care['L'])
     return total
 
 
@@ -528,8 +527,8 @@ def _review_row(review: Any) -> dict[str, Value]:
             'review_detail': review_detail(review.detail)}
 
 
-def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
-    """Return every cell the engine writes for a base plan: its opening row and ``years``, then blanks.
+def kernel_values(model: Any, years: Sequence[Any], review: Any = None) -> dict[Key, Value]:
+    """Build the raw base rows for kernel comparisons, including signed zero and subnormal values.
 
     ``years`` are the plan's audited ``YearResult`` rows in order (a run with its audit on,
     or a review's ``written`` years); ``review`` is the run's
@@ -559,7 +558,6 @@ def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
             for name, value in row.items():
                 values[sheet, FIRST_ROW + position, ledger.BY_NAME[f'{sheet.lower()}.{name}'].column] = value
         prior = rows
-    review_row = None
     if review is not None:
         review_row = FIRST_ROW + len(years)
         for name, value in _review_row(review).items():
@@ -575,6 +573,13 @@ def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
     for key, value in values.items():
         if isinstance(value, float) and not isfinite(value):
             raise ValueError(f'{key[0]}!{key[2]}{key[1]} is not a finite number.')
+    return values
+
+
+def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
+    """Check every cell for Excel storage and report each signed zero normalized at the write boundary."""
+    values = kernel_values(model, years, review)
+    review_row = FIRST_ROW + len(years) if review is not None else None
     cells: dict[Key, Value] = {}
     negative: list[Key] = []
     for key, value in values.items():

@@ -187,16 +187,31 @@ class FieldSourceTests(unittest.TestCase):
             with self.subTest(name=name, code=code), self.assertRaises(ValueError):
                 ledger_view.code_text(name, code)
 
-    def test_every_host_pow_is_named(self) -> None:
-        """Ruling 9: each use of the host's ``**`` is named, so that K-6b's B9 hex comparison guards it by machine."""
-        import io
-        import tokenize
-        source = Path(ledger_view.__file__).read_text(encoding='utf-8')
-        powers = [token for token in tokenize.generate_tokens(io.StringIO(source).readline)
-                  if token.type == tokenize.OP and token.string in ('**', '**=')]
-        self.assertEqual(len(powers), len(ledger_view.HOST_POW))
-        self.assertEqual(set(ledger_view.HOST_POW), {'projection.tax_index_factor', 'healthcare.qualified_insurance_premiums'})
-        self.assertLessEqual(set(ledger_view.HOST_POW), set(ledger.BY_NAME))
+    def test_display_indexes_follow_port_rule_seven(self) -> None:
+        """A price index rounds after every multiplication, identically to EngineFacts_Compound."""
+        import ast
+        from risk_engine.facts import compound
+        source = ast.parse(Path(ledger_view.__file__).read_text(encoding='utf-8'))
+        self.assertFalse(any(isinstance(node, ast.Pow) for node in ast.walk(source)))
+        self.assertFalse(any(isinstance(node, ast.Call) and
+                             (getattr(node.func, 'id', '') == 'pow' or getattr(node.func, 'attr', '') == 'pow')
+                             for node in ast.walk(source)))
+        self.assertEqual(ledger_view._index(.025, 0.), 1.)
+        self.assertEqual(ledger_view._index(.025, 3.).hex(), '0x1.13af1a9fbe76cp+0')
+        for invalid in (-1., 0.5):
+            with self.assertRaises(ValueError):
+                ledger_view._index(.025, invalid)
+        plan = type('DisplayPlan', (), {
+            'b': lambda self, key: {8: 65, 14: .03, 41: 1, 101: 1, 121: 1, 108: 1, 130: 2041}.get(key, 0.),
+            'text': lambda self, key: 'Single' if key == 137 else self.b(key),
+            'medical_rate': lambda self: .03,
+        })()
+        factor = compound(1.03, 15)
+        self.assertEqual(factor.hex(), '0x1.8ed6f3de88ad5p+0')
+        self.assertEqual(ledger_view._opening(plan)['Projection']['H'], factor)
+        care = dict(D='Medicare', E='None', W=1., L=0.)
+        proj = dict(A=15., C=65., CH='Single', E='Medicare')
+        self.assertEqual(ledger_view._qualified_premiums(plan, care, proj), factor)
 
     def test_legal_kinds_are_the_code_table(self) -> None:
         """The funding record's legal kinds are the registry's code table, in order."""

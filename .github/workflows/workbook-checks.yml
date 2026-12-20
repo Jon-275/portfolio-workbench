@@ -240,6 +240,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
+          python -m unittest discover -s tests -p 'test_written_rows.py' -k ReportContract
           python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest
           python -m unittest discover -s tests -p 'test_funding_recorded.py'
           python -m unittest discover -s tests -p 'test_reader_refusal_parity.py'
@@ -526,6 +527,7 @@ jobs:
           ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
           export ENGINE_CANDIDATE
           python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
+          python -m unittest discover -s tests -p 'test_written_rows.py' -k WrittenInCalc
           python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
 
   input_validation:

@@ -445,6 +445,7 @@
         "tools/vba/**",
         "tools/vba_modules.py",
         "tools/ledger_fields.py",
+        "tools/risk_engine/ledger_view.py",
         "docs/decisions/engine-architecture.md",
         "tests/**",
         "contracts/**",
