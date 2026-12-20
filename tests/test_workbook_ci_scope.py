@@ -426,6 +426,15 @@ class WorkbookCiMigrationTests(TestCase):
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         self.assertIn('      - engine_facts_calc\n', aggregate)
 
+    def test_the_household_witness_runs_once_with_structure(self) -> None:
+        """The new audit module needs explicit discovery in the same job as the legacy audit."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        structure = workflow.partition('\n  structure_and_reports:\n')[2]
+        body = re.split(r'\n  \w+:\n', structure, maxsplit=1)[0]
+        command = "          python -m unittest discover -s tests -p 'test_audit_witness.py'"
+        self.assertIn(command, body.splitlines())
+        self.assertEqual(workflow.count(command), 1)
+
     def test_the_funding_parity_runs_in_its_own_job_outside_the_core(self) -> None:
         """The VBA funding walk and year run in ``engine_funding`` (unit K-5d), a matrix of seven parts, on the full
         route only: not a core integration job (lead ruling 2026-12-19); the integration-to-main PR, the nightly run and

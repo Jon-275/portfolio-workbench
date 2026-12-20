@@ -248,6 +248,9 @@ P6B_ON_ITS_BRANCH: dict = {
 
 # The acceptance modules of each task the rulings added or changed, in order.
 ACCEPTANCE: dict[str, list[str]] = {
+    "audit-witness": ["test_audit_witness"],
+    "cp2-boundaries": ["test_boundary_bridge", "test_risk_h3_gate_controls"],
+    "cp3-k5e": ["test_engine_packaging", "test_engine_opening", "test_vba_lint"],
     "cp2-p6b": ["test_risk_conversion_grid"],
     "cp2-p6c": ["test_risk_conversion_grid"],
     "cp2-log1p-stage": ["test_risk_ls_record", "test_risk_shared_forms"],
@@ -263,6 +266,7 @@ ACCEPTANCE: dict[str, list[str]] = {
 
 # The tier of each task the rulings added or changed.
 TIERS: dict[str, int] = {
+    "audit-witness": 1, "cp2-boundaries": 1, "cp3-k5e": 1,
     "cp2-p6b": 2, "cp2-p6c": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
     "cp3-k8a": 1, "cp3-k8b": 1, "cp3-k9-1": 1, "cp3-k5g": 1, "cp3-k9": 1,
 }
@@ -272,6 +276,8 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-k5e": frozenset({"tests/README.md", "docs/decisions/engine-architecture.md",
+                          "tests/test_workbook_ci_scope.py"}),
     "cp3-k6": ENGINE_BASE | {"tools/*.py", "tools/build_model.sh", "tools/risk_engine/**", "contracts/**",
                              "docs/decisions/**", "docs/development/**", "changes/**", "AGENTS.md",
                              ".github/workflows/**"},
@@ -338,6 +344,24 @@ class AcceptanceModuleTests(unittest.TestCase):
                 if task["id"] not in PLANNED.get(name, frozenset()):
                     unknown.append(f"{task['id']}: {name}")
         self.assertEqual(unknown, [], "acceptance names a module that is neither built nor planned")
+
+    def test_delivered_modules_cannot_revert_to_placeholders(self) -> None:
+        """A planned name only excuses absence before its first delivery."""
+        delivered = {
+            "test_risk_seeded_cases", "test_risk_conversion_grid", "test_nightly_parity_workflow",
+            "test_excel_digits_record", "test_engine_quote_parity", "test_engine_funding_parity",
+            "test_risk_ls_record", "test_risk_shared_forms", "test_engine_sum_sites",
+            "test_engine_market_refusals", "test_engine_market_parity", "test_audit_witness",
+        }
+        self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
+
+    def test_every_planned_module_stays_in_its_acceptance(self) -> None:
+        """An allowed module must also be selected, even after its file lands."""
+        tasks = load_tasks()
+        for name, owners in PLANNED.items():
+            for owner in sorted(owners):
+                with self.subTest(task=owner, module=name):
+                    self.assertIn(name, acceptance_modules(tasks[owner]["acceptance"]))
 
     def test_the_parser_reads_the_modules(self) -> None:
         """Read the modules after `-m unittest` and skip options such as `-v`."""
