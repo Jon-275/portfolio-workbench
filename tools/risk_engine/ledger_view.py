@@ -362,8 +362,8 @@ def _irmaa_lookback(plan: _Plan, position: int, medicare: float,
     With no Medicare cover, 0 and blank. Otherwise the first plan year reads the entered MAGI
     and status of two years before the plan (``Inputs!B122``, ``B138``), the second those of
     one year before (``B123``, ``B139``), and every later year the plan's own year two before:
-    its federal AGI plus tax-exempt interest (``Projection!AK + AG``) and its filing status
-    (``Projection!F``).
+    its federal AGI plus tax-exempt interest (``projection.federal_agi`` plus
+    ``projection.tax_exempt_interest``) and its filing status (``projection.filing_status``).
     """
     if medicare == 0:
         return 0.0, None
