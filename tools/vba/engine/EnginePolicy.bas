@@ -28,6 +28,7 @@ Private Const FIRST_PUBLISHED_YEAR As Long = 2027
 Private mLawCell(1 To 44) As Double
 Private mKansas As Long
 Private mYearTotal As Long
+Private mSourceYear() As Long
 Private mPolicy() As Double
 
 ' Stop with the engine's error number and a plain reason.
@@ -148,7 +149,9 @@ Private Sub YearPolicy(ByVal k As Long)
     If Literal(219) = 1 Then
         If calendarYear >= FIRST_PUBLISHED_YEAR Then published = True
     End If
+    mSourceYear(k) = BASE_YEAR
     If published Then
+        mSourceYear(k) = FIRST_PUBLISHED_YEAR
         factor = taxIndex / (1 + inflation)
     Else
         factor = taxIndex
@@ -217,8 +220,10 @@ End Sub
 ' Python: engine_fixture.federal_policy for every year of facts.plan_facts.
 Public Sub EnginePolicy_Build()
     Dim k As Long
+    EngineKernel_Invalidate
     mYearTotal = EngineFacts_YearTotal()
     If mYearTotal < 1 Then Exit Sub
+    ReDim mSourceYear(1 To mYearTotal)
     ReDim mPolicy(1 To mYearTotal, 1 To POLICY_TOTAL)
     For k = 1 To mYearTotal
         YearPolicy k
@@ -230,4 +235,12 @@ End Sub
 Public Function EnginePolicy_Value(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Value = mPolicy(k, place)
+End Function
+
+' Rule: report the federal source year chosen at pricing, independent of later plan edits.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.tax:TaxTables.base_year
+Public Function EnginePolicy_BaseYear(ByVal k As Long) As Long
+    If k < 1 Or k > mYearTotal Then Err.Raise ENGINE_ERROR, "EnginePolicy", "Invalid policy year."
+    EnginePolicy_BaseYear = mSourceYear(k)
 End Function

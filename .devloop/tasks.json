@@ -444,6 +444,8 @@
       "files": [
         "tools/vba/**",
         "tools/vba_modules.py",
+        "tools/ledger_fields.py",
+        "docs/decisions/engine-architecture.md",
         "tests/**",
         "contracts/**",
         ".github/workflows/**",

@@ -86,6 +86,7 @@ class OpenedYear:
     close: tuple[float, ...]
     audit: tuple[tuple[int, float], ...]
     detail: tuple[tuple[int, float], ...] = ()
+    policy: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -215,7 +216,8 @@ def run_household(name: str, inputs: Any, *,
         audit = ledger_by_name(row, fields=ANNUAL_FIELDS)
         entries = tuple((i, audit[f]) for i, f in enumerate(ANNUAL_FIELDS, 1) if f in audit)
         opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned,
-                                 found, tops[position], entries, detail_row(row) if detail else ()))
+                                 found, tops[position], entries, detail_row(row) if detail else (),
+                                 policy_row(model, position - 1, row.year) if detail else ()))
     return Household(name, inputs, start, tuple(opened))
 
 
@@ -397,6 +399,7 @@ def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Seque
         (folder / result).unlink(missing_ok=True)
     (folder / base.name / 'years.txt').unlink()
     n = len(base.opened)
+    (folder / 'policy_schema.txt').write_text(fields_digest(POLICY_FIELDS) + '\n', encoding='ascii')
     (folder / 'detail_schema.txt').write_text(fields_digest(DETAIL_FIELDS) + '\n', encoding='ascii')
     write_manifest(folder, Manifest('supplied', fields_digest(PATH_FIELDS), {'households': 1, 'years': n}))
     lines = [f'count {len(tapes)}\n']
@@ -411,6 +414,7 @@ def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Seque
 
 # Compare coded values instead of formatted workbook labels. The fixture sends only the digest to VBA.
 DETAIL_FIELDS = tuple(field.name for field in registry.COLUMNS['Funding_Detail'])
+POLICY_FIELDS = tuple(field.name for field in registry.COLUMNS['Year_Policy'])
 
 
 def detail_row(row: Any) -> tuple[tuple[int, float], ...]:
@@ -418,8 +422,22 @@ def detail_row(row: Any) -> tuple[tuple[int, float], ...]:
     from risk_engine.ledger_view import _funding_row
 
     cells = _funding_row(row)
+    return numeric_entries(DETAIL_FIELDS, cells)
+
+
+def policy_row(model: Any, position: int, year: int) -> tuple[tuple[int, float], ...]:
+    """Read the independent writer's federal, state and policy-source entries."""
+    from risk_engine.ledger_view import _policy_row
+
+    return numeric_entries(POLICY_FIELDS, _policy_row(model, position, year))
+
+
+def numeric_entries(fields: Sequence[str], cells: Mapping[str, Any]) -> tuple[tuple[int, float], ...]:
+    """Serialize only registered keys. A missing entry stays distinct from a zero code."""
+    if set(cells) - {name.split('.')[1] for name in fields}:
+        raise ValueError('Unknown field in a written row.')
     entries = []
-    for index, name in enumerate(DETAIL_FIELDS, 1):
+    for index, name in enumerate(fields, 1):
         value = cells.get(name.split('.')[1])
         if value is not None:
             if name in registry.CODES:
@@ -440,5 +458,22 @@ def detail_ledger(plans: Sequence[Household]) -> dict[Key, float]:
                 key = path, 0, opened.calendar_year, index
                 if key in rows:
                     raise ValueError('Duplicate funding detail year.')
+                rows[key] = value
+    return rows
+
+
+def policy_ledger(plans: Sequence[Household]) -> dict[Key, float]:
+    """Federal and state values are always present. The last four years apply only to California."""
+    rows = {}
+    for path, plan in enumerate(plans, 1):
+        for opened in plan.opened:
+            indices = tuple(index for index, _ in opened.policy)
+            end = 145 if dict(opened.policy).get(76) == 1 else 141
+            if indices != tuple(range(1, end + 1)):
+                raise ValueError('Wrong conditional policy columns.')
+            for index, value in opened.policy:
+                key = path, 0, opened.calendar_year, index
+                if key in rows:
+                    raise ValueError('Duplicate policy year.')
                 rows[key] = value
     return rows

@@ -178,7 +178,7 @@ class Sources(TestCase):
                           ('EnginePlan', 'kernel'), ('EngineFacts', 'kernel'), ('EnginePolicy', 'kernel'),
                           ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'), ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'),
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
-                          ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineRandom', 'kernel'),
+                          ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
                           ('EnginePaths', 'kernel'),
                           ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
@@ -344,7 +344,7 @@ class Sources(TestCase):
         kernel = self.engine['EngineKernel']
         draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
-        projection = {'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
+        projection = {'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
         self.assertCountEqual(exported, draft | projection)
         callers = re.findall(r'(?i)\bEngineKernel_\w+', self.engine['EngineRunner'])

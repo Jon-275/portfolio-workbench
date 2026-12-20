@@ -66,6 +66,7 @@ Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc748
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
 ' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
+Private Const POLICY_DIGEST As String = "21a0dea6baf2de2feaa4a4fefe11b4bd3f30da7e0b58a9c265b1d071666f98f6"
 Private Const DETAIL_DIGEST As String = "ed549f5f0e5fafdb22420a01d41df1c4a22982757ac053cd5625fa6b187a2980"
 Private Const SUPPLIED_DIGEST As String = "b8a95fed96c78d9fe241cbbcb8e7e16e04f7d7cd333b69975f7e3b73e32d1a4c"
 Private Const CLOSE_DIGEST As String = "e4c4449a785e0d04b3661c832a035bfb14b3fde70936c71eec2dfd4d7337c6a6"
@@ -1158,6 +1159,7 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearResults(ByVal folderName As String)
     On Error Resume Next
+    Kill folderName & "/actual_policy.txt"
     Kill folderName & "/actual_detail.txt"
     Kill folderName & "/actual_annual.txt"
     Kill folderName & "/actual_base.txt"
@@ -1291,10 +1293,13 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     Dim ended As Long
     Dim f As Integer
     Dim fDetail As Integer
+    Dim fPolicy As Integer
     Dim calendarYear As Long
     Dim value As Double
     If ParityCodec_ReadLines(folderName & "/detail_schema.txt", lines) <> 1 Then Refuse "Missing detail schema."
     If lines(1) <> DETAIL_DIGEST Then Refuse "Wrong detail schema."
+    If ParityCodec_ReadLines(folderName & "/policy_schema.txt", lines) <> 1 Then Refuse "Missing policy schema."
+    If lines(1) <> POLICY_DIGEST Then Refuse "Wrong policy schema."
     SetupProjection folderName
     If ParityCodec_ReadLines(folderName & "/households.txt", lines) <> 1 Then Refuse "Expected one plan."
     householdName = lines(1)
@@ -1310,6 +1315,8 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     Open folderName & "/actual_annual.txt" For Output As #f
     fDetail = FreeFile
     Open folderName & "/actual_detail.txt" For Output As #fDetail
+    fPolicy = FreeFile
+    Open folderName & "/actual_policy.txt" For Output As #fPolicy
     For h = 1 To paths
         mProbe = h
         If at > total Then Refuse "Missing scenario."
@@ -1336,7 +1343,12 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
         If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
         For k = 1 To years
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
-            For j = 1 To 47
+            For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
+                If EngineKernel_Policy(k, j, value) Then
+                    Print #fPolicy, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
+                End If
+            Next j
+            For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
                 If EngineKernel_Detail(k, j, value) Then
                     Print #fDetail, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
                 End If
@@ -1355,6 +1367,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
             Next j
         Next k
     Next h
+    Close #fPolicy
     Close #fDetail
     Close #f
     If at <> total + 1 Then Refuse "Unexpected trailing rates."

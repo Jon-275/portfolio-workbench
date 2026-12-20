@@ -160,6 +160,7 @@ Private mLaw(1 To 90) As Double
 Private mLawSet As Boolean
 Private mYearTotal As Long
 Private mValue() As Double
+Private mCaBase() As Long
 Private mStatus() As Long
 Private mRows(1 To 2048) As Double
 Private mRowTotal As Long
@@ -408,6 +409,8 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     Dim firstRow As Long
     Dim j As Long
     caPublished = published And calendarYear >= mLaw(SL_CA_INCOME_YEAR)
+    mCaBase(k) = 2025
+    If caPublished Then mCaBase(k) = 2026
     sdiPublished = published And calendarYear >= mLaw(SL_CA_SDI_YEAR) And EnginePlan_LawHas(251, COLUMN_B)
     mValue(k, SPV_STATE_KIND) = SK_CALIFORNIA
     mValue(k, SPV_CA_HAS_SDI_RATE) = 1
@@ -574,10 +577,12 @@ End Function
 ' Python: TaxTables.for_year for every year of facts.plan_facts.
 Public Sub EngineStatePolicy_Build()
     Dim k As Long
+    EngineKernel_Invalidate
     If Not mLawSet Then Fault "The state law constants are not set."
     mYearTotal = EngineFacts_YearTotal()
     If mYearTotal < 1 Then Exit Sub
     ReDim mValue(1 To mYearTotal, 1 To SPV_TOTAL)
+    ReDim mCaBase(1 To mYearTotal)
     ReDim mStatus(1 To mYearTotal)
     For k = 1 To mYearTotal
         YearState k
@@ -862,4 +867,13 @@ End Function
 Public Function EngineStatePolicy_Row(ByVal place As Long) As Double
     If place < 1 Or place > mRowTotal Then Fault "No such number in the schedule."
     EngineStatePolicy_Row = mRows(place)
+End Function
+
+' Rule: the California source year applies only to California income policy.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.tax:TaxTables.base_year
+Public Function EngineStatePolicy_CaBase(ByVal k As Long) As Long
+    If EngineStatePolicy_Status(k) <> PS_PRICED Then Fault "Missing state pricing."
+    If mValue(k, SPV_STATE_KIND) <> SK_CALIFORNIA Then Fault "No California source year."
+    EngineStatePolicy_CaBase = mCaBase(k)
 End Function

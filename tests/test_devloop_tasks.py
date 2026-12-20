@@ -277,6 +277,7 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-k6b": frozenset({"tools/ledger_fields.py", "docs/decisions/engine-architecture.md"}),
     "cp3-seeds": frozenset({"tests/test_engine_quote_parity.py", "tests/test_nightly_parity_workflow.py",
                             "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
                             "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),

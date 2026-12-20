@@ -108,6 +108,7 @@ End Function
 Public Sub EngineYear_Start()
     Dim k As Long
     Dim first As Double
+    EngineKernel_Invalidate
     InvalidateOpening
     For k = 1 To YS_TOTAL
         mState(k) = 0
@@ -158,6 +159,7 @@ End Sub
 Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
+    EngineKernel_Invalidate
     InvalidateOpening
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
     For k = 1 To YS_TOTAL

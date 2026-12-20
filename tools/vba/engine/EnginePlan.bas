@@ -285,6 +285,7 @@ End Sub
 ' Load the input blocks of the typed store into the plan's arrays (engine_fixture.load_blocks).
 Public Sub EnginePlan_Load()
     Dim b As Long
+    EngineKernel_Invalidate
     mLoaded = False
     LoadPlan
     LoadLaw

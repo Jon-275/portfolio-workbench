@@ -115,6 +115,26 @@ class ContinuousContract(unittest.TestCase):
                 self.assertIn(f'"{identity}"', source)
         self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
 
+    def test_policy_positions_and_source_years(self) -> None:
+        """The policy uses numeric zero for no state, and missing California years outside California."""
+        inputs = opening.opening_households()
+        texas = opening.run_household('tx-single', inputs['tx-single'], detail=True)
+        california = opening.run_household('ca-joint', inputs['ca-joint'], detail=True)
+        self.assertEqual(len(opening.POLICY_FIELDS), 145)
+        self.assertEqual(opening.POLICY_FIELDS[75], 'year_policy.state_kind')
+        for plan, state in ((texas, 0), (california, 1)):
+            row = plan.opened[0]
+            cells = dict(row.policy)
+            published = plan.inputs.law['B219'] == 1
+            self.assertEqual(cells[1], row.calendar_year)
+            self.assertEqual(cells[76], state)
+            self.assertEqual({cells[i] for i in range(135, 142)}, {2027 if published else 2026})
+            self.assertEqual({cells.get(i) for i in range(142, 146)},
+                             {None} if not state else {2026 if published else 2025})
+        sources = parity.loader_sources()
+        self.assertIn('EngineLedger_PolicyRow', sources['EngineKernel'])
+        self.assertIn('EngineKernel_Policy(', sources['ParityFunding'])
+
     def test_selected_draw_and_pass_evidence(self) -> None:
         """Mandatory posting can erase the request. A retry must not erase the first pass's counters."""
         name = 'tx-single'
@@ -232,11 +252,47 @@ class ChainedInCalc(unittest.TestCase):
         print(f'Continuous: {len(population)} plans, {years} years, {report.compared} equal values')
 
 
+    def test_policy_year_sources_and_reload(self) -> None:
+        """Toggle published assumptions on a joint plan. Repricing must retire the old projection."""
+        name = 'ca-joint'
+        inputs = opening.opening_households()[name]
+        for published in (0, 1):
+            facts = changed_plan(inputs, name, {53: inputs.values[8] + 2}, law={'B219': published})
+            plan = opening.run_household(name, facts, detail=True)
+            opening.write_supplied(self.folder, plan, (None,))
+            result = self.run_host()
+            self.assertEqual(result.status, 'done', result)
+            rows, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
+            self.assertFalse(repeated)
+            self.assertEqual(len(rows), 290)
+            for year in (2027, 2028):
+                self.assertEqual({rows[1, 0, year, j] for j in range(135, 142)}, {2026 + published})
+                self.assertEqual({rows[1, 0, year, j] for j in range(142, 146)}, {2025 + published})
+            report = parity.compare_values(opening.policy_ledger((plan,)), rows, opening.POLICY_FIELDS)
+            self.assertTrue(report.exact, report.summary() + str(report.first))
+        clean = parity.loader_sources()
+        anchor = '        If EngineKernel_Posted() <> years Then'
+        self.assertEqual(clean['ParityFunding'].count(anchor), 1)
+        changed = clean['ParityFunding'].replace(anchor, '        EnginePolicy_Build\n' + anchor)
+        parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+        try:
+            failed = self.run_host()
+            self.assertEqual(failed.status, 'failed', failed)
+            self.assertIn('No completed projection', failed.detail)
+            self.assert_no_result()
+        finally:
+            parity.install_profile(self.profile, clean)
+        (self.folder / 'policy_schema.txt').write_text('wrong\n')
+        failed = self.run_host()
+        self.assertEqual(failed.status, 'failed', failed)
+        self.assertIn('Wrong policy schema', failed.detail)
+        self.assert_no_result()
+
     def test_supplied_returns_and_restart(self) -> None:
         """Use a single VBA invocation per household. Each scenario starts from its own opening."""
         inputs = opening.opening_households()
         for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca',
-                     'tx-single', 'x-tx-single-retry', 'tx-joint', 'ks-single'):
+                     'tx-single', 'x-tx-single-retry', 'tx-joint', 'ca-joint', 'or-joint', 'mo-joint', 'ks-single'):
             with self.subTest(name=name):
                 plan = inputs[name]
                 if name == 'x-tx-single-aca':
@@ -265,6 +321,14 @@ class ChainedInCalc(unittest.TestCase):
                 result = self.run_host()
                 self.assertEqual(result.status, 'done', result)
                 self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(n * len(tapes)))
+                policy = opening.policy_ledger(runs)
+                observed, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
+                self.assertFalse(repeated)
+                self.assertEqual(len(observed), len(policy))
+                if n:
+                    checked = parity.compare_values(policy, observed, opening.POLICY_FIELDS)
+                    self.assertTrue(checked.exact, checked.summary() + str(checked.first))
+                    print(f'{name}: {checked.compared} policy values matched.')
                 detail = opening.detail_ledger(runs)
                 posted, repeated = read_ledger(self.folder / 'actual_detail.txt', opening.DETAIL_FIELDS)
                 self.assertFalse(repeated)
@@ -346,7 +410,7 @@ class ChainedInCalc(unittest.TestCase):
 
     def assert_no_result(self) -> None:
         """Even a fault in a later year invalidates the whole run."""
-        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'audit.txt'):
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'actual_policy.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
 

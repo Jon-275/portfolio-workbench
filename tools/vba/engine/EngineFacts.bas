@@ -1045,6 +1045,7 @@ End Sub
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
     Dim k As Long
+    EngineKernel_Invalidate
     EnginePolicy_LawCells
     Calendar onSamples
     InputRows

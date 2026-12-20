@@ -3,6 +3,7 @@ Option Explicit
 
 Private mPosted As Long
 Private mAvailable As Boolean
+Private mPolicies() As Double
 Private mDetail() As Double
 Private mEntries() As Double
 Private mPresent() As Boolean
@@ -100,8 +101,6 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     Dim j As Long
     Dim ended As Long
     Dim value As Double
-    mAvailable = False
-    mPosted = 0
     EngineYear_Start
     If years <> EngineFacts_YearTotal() Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong projection horizon."
     If supplied Then
@@ -110,7 +109,8 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
             Err.Raise ENGINE_ERROR, "EngineKernel", "A path needs four rates per year."
         End If
     End If
-    ReDim mDetail(0 To years, 1 To 44)
+    ReDim mPolicies(0 To years, 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR)
+    ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_CENT_SEARCHES_SETTLED_PASS)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mCloses(0 To years, 1 To YS_TOTAL)
@@ -140,6 +140,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
         mDeposits(2 * k - 1) = EngineYear_History(2 * k - 1)
         mDeposits(2 * k) = EngineYear_History(2 * k)
         CaptureDetail k
+        EngineLedger_PolicyRow k, mPolicies
         mPosted = k
     Next k
     mAvailable = True
@@ -219,11 +220,30 @@ End Sub
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.ledger_view:_funding_row
 Public Function EngineKernel_Detail(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 47 Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > FUNDING_DETAIL_REVIEW_DETAIL Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid funding detail."
     End If
-    If j > 44 Then Exit Function
-    If j = 14 And mDetail(k, 14) = 0 Then Exit Function
+    If j > FUNDING_DETAIL_CENT_SEARCHES_SETTLED_PASS Then Exit Function
+    If j = FUNDING_DETAIL_SHORTFALL_REASON And mDetail(k, FUNDING_DETAIL_SHORTFALL_REASON) = 0 Then Exit Function
     value = mDetail(k, j)
     EngineKernel_Detail = True
+End Function
+
+' Rule: replacing the inputs, pricing or initial state retires the preceding projection.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineKernel_Invalidate()
+    mAvailable = False
+    mPosted = 0
+End Sub
+
+' Rule: California-only years are absent outside that jurisdiction. State code zero is present.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.ledger_view:_policy_row
+Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid policy entry."
+    End If
+    If j >= YEAR_POLICY_CA_DEDUCTION_BASE_YEAR And mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
+    value = mPolicies(k, j)
+    EngineKernel_Policy = True
 End Function
