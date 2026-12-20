@@ -36,7 +36,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import fields, replace
 from functools import cache
-from typing import Any
+from typing import Any, cast
 from unittest import TestCase, mock
 
 import funding_s3
@@ -64,6 +64,12 @@ KS_MOVED = {
     47: 165510.50, 48: 169032.00, 49: 172553.50, 50: 176075.00,
 }
 BUDGET = 0.5  # seconds per comparison, provisional and record only (lead ruling, K-8)
+# B37 probes where L / 50 and L * (1 / 50) differ in the last bit (P-6b review): the first cent values
+# from $0.50 and three of the households' default-year L.
+SPACING_PROBES = (0.52, 0.61, 0.66, 760.0, 46965.0, 69458.73)
+# K-8 design's large-L probe: ROUND(k * L / 50, 2) and ROUND(k * (L / 50), 2) differ in one of the 50 rows.
+LARGE_L = 883029411562.02
+LARGE_LIMIT = 1e12
 
 
 def tearDownModule() -> None:
@@ -235,6 +241,34 @@ def check(comparison: Comparison) -> list[str]:
     return problems
 
 
+def spacing_problems() -> list[str]:
+    """Return each B37 probe where ``conversion.spacing`` is not ``L / 50`` by hex (one IEEE division)."""
+    return [f'spacing({value!r})' for value in SPACING_PROBES
+            if conversion.spacing(value).hex() != (value / conversion.GRID_STEPS).hex()]
+
+
+def large_grid_problems() -> list[str]:
+    """Return each row of the large-L grid that is not ``ROUND(k * L / 50, 2)`` (a multiply then a divide) by hex."""
+    expected = (0, *(excel_round(step * LARGE_L / 50) for step in range(1, 51)))
+    requests = conversion.grid_requests(LARGE_L, display_limit=LARGE_LIMIT)
+    if len(requests) != len(expected):
+        return [f'{len(requests)} requests']
+    return [f'row {k}' for k, (got, want) in enumerate(zip(requests, expected))
+            if float(got).hex() != float(want).hex()]
+
+
+def tie_problems() -> list[str]:
+    """Return each signed-zero case of B35 where ``largest_shown`` breaks ``min``'s tie rule (the first argument wins)."""
+    cases = {(0.0, -0.0): 0.0, (-0.0, 0.0): -0.0, (1000.0, -0.0): -0.0, (-0.0, -0.0): -0.0, (0.0, 0.0): 0.0}
+    return [f'largest_shown{pair!r}' for pair, want in cases.items()
+            if conversion.largest_shown(*pair).hex() != want.hex()]
+
+
+def default_limit_problems() -> list[str]:
+    """Return a problem if ``largest_shown``'s default display limit is not B36's $250,000."""
+    return [] if conversion.largest_shown(300000.0) == 250000.0 else ['default display limit']
+
+
 class GridTests(TestCase):
     """The v1.7 grid, by hand: Income_Targeting B34, B35 and Conversion Detail column A."""
 
@@ -391,14 +425,24 @@ class SelectionAndSetupTests(TestCase):
         """
         model = household('tx-single')
         first = max(model.opening_age + 1, model.retirement_age)
-        refused = (False, True, None, '', '0', '60', Decimal('0'), Fraction(0))
+        refused: tuple[Any, ...] = (False, True, None, '', '0', '60', Decimal('0'), Fraction(0))
         for age in refused:
             with self.assertRaises(ConversionYearRefused, msg=repr(age)) as caught:
-                opening_of(model, age=age)  # type: ignore[arg-type]
+                opening_of(model, age=cast(Any, age))
             self.assertIn(f'Choose a retirement age from {first}', str(caught.exception))
         for age in (0, 0.0, -0.0):
             self.assertEqual(opening_of(model, age=age).age, first, repr(age))
         SEEN['B5 values refused as not a number'] = len(refused)
+        # On every recorded household: each value is refused, and the ones equal to 0 (FALSE, Decimal('0'),
+        # Fraction(0)) are the outcomes P-6b moves, from the first retirement year to refused.
+        moved = 0
+        for name in names():
+            for age in refused:
+                with self.assertRaises(ConversionYearRefused, msg=(name, age)):
+                    opening_of(household(name), age=cast(Any, age))
+                moved += age == 0
+        SEEN['B5 refusals on the households'] = len(names()) * len(refused)
+        SEEN['B5 refusals on the households that P-6 read as 0'] = moved
 
     def test_largest_shown_is_b35(self) -> None:
         """L = ROUNDDOWN(MIN(bound, display limit), 2) on 15 digits; a refused limit is refused before the cap."""
@@ -406,13 +450,20 @@ class SelectionAndSetupTests(TestCase):
         self.assertEqual(largest(300000.0, 250000.0), 250000.0)
         self.assertEqual(largest(300000.0, 1000.009), 1000.0)
         self.assertEqual(largest(999.999, conversion.DISPLAY_LIMIT), 999.99)
-        self.assertEqual(largest(999.999), 999.99)  # the default display limit is B36's $250,000
+        self.assertEqual(largest(999.999), 999.99)
+        self.assertEqual(default_limit_problems(), [])  # the default display limit is B36's $250,000
         self.assertEqual(largest(176074.99999999997, 250000.0), 176075.0)  # Calc's ROUNDDOWN on 15 digits
         self.assertEqual(largest(0.004, 250000.0), 0.0)
         self.assertEqual(largest(1000.0, -0.0).hex(), (-0.0).hex())  # the transport keeps -0 (K-8 design 2.2)
-        for limit in (-1.0, -2e12, float('nan'), inf, -inf, True, False, None, '100'):
+        # min keeps its first argument on a tie: a +0.0 bound (a SEPP year) with a -0.0 limit gives +0.0.
+        self.assertEqual(tie_problems(), [])
+        self.assertEqual(largest(0.0, -0.0).hex(), (0.0).hex())
+        self.assertEqual(conversion.spacing(largest(0.0, -0.0)).hex(), (0.0).hex())
+        self.assertEqual(conversion.spacing(largest(1000.0, -0.0)).hex(), (-0.0).hex())
+        limits: tuple[Any, ...] = (-1.0, -2e12, float('nan'), inf, -inf, True, False, None, '100')
+        for limit in limits:
             with self.assertRaises(ConversionRequestRefused, msg=repr(limit)):
-                largest(1000.0, limit)  # type: ignore[arg-type]
+                largest(1000.0, cast(Any, limit))
         with self.assertRaises(InputAboveCap) as above:
             largest(1000.0, nextafter(MONEY_CAP, inf))
         self.assertIn('Income_Targeting!B36', str(above.exception))
@@ -426,6 +477,9 @@ class SelectionAndSetupTests(TestCase):
         self.assertEqual(spacing(0.49), 0.49)
         self.assertEqual(spacing(0.5), 0.01)
         self.assertEqual(spacing(12345.67).hex(), (12345.67 / 50).hex())
+        # Where L / 50 and L * (1 / 50) differ in the last bit, B37 is the division (K-8 compares B37 by hex).
+        self.assertEqual(spacing_problems(), [])
+        self.assertTrue(all((value / 50).hex() != (value * (1 / 50)).hex() for value in SPACING_PROBES))
         self.assertEqual(spacing(250000.0), 5000.0)
         self.assertEqual(spacing(176075.0), 3521.5)
 
@@ -438,7 +492,7 @@ class SelectionAndSetupTests(TestCase):
         cases = [(upper_bound(default_opening(name)), conversion.DISPLAY_LIMIT) for name in names()]
         cases += [(133.75, 250000.0), (12345.67, 250000.0), (0.0, 250000.0), (0.49, 250000.0), (0.004, 250000.0),
                   (0.5, 250000.0), (300000.0, 250000.0), (300000.0, 1000.009), (999.999, 250000.0),
-                  (176074.99999999997, 250000.0), (1000.0, -0.0)]
+                  (176074.99999999997, 250000.0), (1000.0, -0.0), (0.0, -0.0), (LARGE_L, LARGE_LIMIT)]
         for bound, limit in cases:
             requests = grid_requests(bound, display_limit=limit)
             largest = conversion.largest_shown(bound, limit)
@@ -452,13 +506,28 @@ class SelectionAndSetupTests(TestCase):
                 self.assertEqual(len(requests), 51, (bound, limit))
                 self.assertEqual(requests[-1], largest, (bound, limit))
                 self.assertEqual(requests[1], excel_round(step), (bound, limit))
+                self.assertEqual(step.hex(), (largest / 50).hex(), (bound, limit))
         SEEN['setup cases checked against the grid'] = len(cases)
+
+    def test_the_grid_multiplies_then_divides(self) -> None:
+        """At the K-8 design's large L, ROUND(k * L / 50, 2) differs from ROUND(k * (L / 50), 2) in one row: the grid is the first."""
+        self.assertEqual(large_grid_problems(), [])
+        divided_first = [excel_round(step * (LARGE_L / 50)) for step in range(1, 51)]
+        moved = sum(a != b for a, b in zip(conversion.grid_requests(LARGE_L, display_limit=LARGE_LIMIT)[1:],
+                                           divided_first))
+        self.assertGreaterEqual(moved, 1)
+        SEEN['large-L grid rows where dividing first differs'] = moved
 
     def test_the_grid_takes_l_from_largest_shown(self) -> None:
         """Plant a different L: the grid follows it, so grid_requests and B35's function cannot drift apart."""
-        with mock.patch.object(conversion, 'largest_shown', lambda bound, display_limit=0.0: 100.0):
-            self.assertEqual(conversion.grid_requests(5000.0)[-1], 100.0)
-        SEEN['planted defects red'] += 1
+        self.assertEqual(grid_follows_problems(), [])
+        SEEN['planted L followed by the grid'] += 1
+
+
+def grid_follows_problems() -> list[str]:
+    """Return a problem if ``conversion.grid_requests`` does not take its L from ``conversion.largest_shown``."""
+    with mock.patch.object(conversion, 'largest_shown', lambda bound, display_limit=0.0: 100.0):
+        return [] if conversion.grid_requests(5000.0)[-1] == 100.0 else ['grid does not follow largest_shown']
 
 
 class InvariantTests(TestCase):
@@ -765,6 +834,44 @@ class PlantedDefectTests(TestCase):
         with mock.patch.object(conversion, 'excel_round', lambda value, down=False: round(value, 2)):
             self.assertNotEqual(conversion.grid_requests(133.75)[1], 2.68)
         SEEN['planted defects red'] += 1
+
+    def test_setup_function_faults_are_caught(self) -> None:
+        """P-6b review mutants of B35, B37 and the grid, each red in the check that names it."""
+        original_amount = conversion._amount
+
+        def swapped(bound: float, display_limit: float = conversion.DISPLAY_LIMIT) -> float:
+            """B35 with MIN's arguments swapped: a +0.0 bound and a -0.0 limit give -0.0."""
+            return excel_round(min(original_amount(display_limit, 'display limit', 'B36'), bound), down=True)
+
+        def wide_default(bound: float, display_limit: float = 1e12) -> float:
+            """B35 with a default display limit of $1e12 in place of B36's $250,000."""
+            return excel_round(min(bound, original_amount(display_limit, 'display limit', 'B36')), down=True)
+
+        def divided_first(bound: float, *, display_limit: float = conversion.DISPLAY_LIMIT) -> tuple[float, ...]:
+            """The grid with each step ROUND(k * (L / 50), 2)."""
+            largest = conversion.largest_shown(bound, display_limit)
+            if largest < 0.5:
+                return (0,) if largest == 0 else (0, largest)
+            return (0, *(excel_round(step * (largest / 50)) for step in range(1, 51)))
+
+        def inline(bound: float, *, display_limit: float = conversion.DISPLAY_LIMIT) -> tuple[float, ...]:
+            """The grid computing L itself in place of calling largest_shown."""
+            largest = excel_round(min(bound, original_amount(display_limit, 'display limit', 'B36')), down=True)
+            if largest < 0.5:
+                return (0,) if largest == 0 else (0, largest)
+            return (0, *(excel_round(step * largest / 50) for step in range(1, 51)))
+
+        mutants: tuple[tuple[str, Callable[..., Any], Callable[[], list[str]]], ...] = (
+            ('spacing', lambda largest: largest if largest < 0.5 else largest * (1 / 50), spacing_problems),
+            ('largest_shown', swapped, tie_problems),
+            ('largest_shown', wide_default, default_limit_problems),
+            ('grid_requests', divided_first, large_grid_problems),
+            ('grid_requests', inline, grid_follows_problems),
+        )
+        for target, replacement, problems in mutants:
+            with self.planted(target, replacement):
+                self.assertNotEqual(problems(), [], replacement.__doc__ or target)
+            SEEN['planted defects red'] += 1
 
     def test_reading_the_next_years_question_is_caught(self) -> None:
         """Take the question the plan asked in the year after: the opening check against the audit row goes red."""
