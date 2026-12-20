@@ -33,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from risk_engine.fact_fields import FIELDS as FACT_FIELDS, VALUES as _FACT_VALUES  # noqa: E402
+import native_funding_paths as _funding  # noqa: E402
 from risk_engine import ledger as _ledger  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'harness' / 'ParityHarness.bas'
@@ -153,8 +154,12 @@ DRAWS_FIELDS: tuple[str, ...] = ('Draws!status', 'Draws!codes', 'Draws!word', 'D
                                  'Draws!inflation', 'Draws!end_age', 'Draws!medical_floor', 'Draws!flexible',
                                  'Draws!years')
 WORDS_FIELDS: tuple[str, ...] = ('Words!word',)
+# Record uses separate ledgers for numbered workbook positions and per-year funding amounts.
+TRIAL_FIELDS = tuple(f'Trial!{index}' for index in range(1, 286))
+RECORD_FIELDS = (*TRIAL_FIELDS, *(f'Audit!{name}' for name, _, _ in _funding.FIELDS),
+                 'Audit!short', 'Audit!real_shortfall')
 MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EXACT_FIELDS, 'draws': DRAWS_FIELDS,
-                                            'words': WORDS_FIELDS}
+                                            'words': WORDS_FIELDS, 'record': RECORD_FIELDS}
 
 # The written view of mode ``ledger`` (unit K-6, ``ParityLedger``): every registered field of the seven result sheets,
 # ``<sheet>!<column>`` in the registry's order (``contracts/ledger_fields.json``, schema 2). ParityLedger holds this

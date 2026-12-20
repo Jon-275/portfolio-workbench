@@ -342,7 +342,7 @@ class MarketCalendar(unittest.TestCase):
         self.assertEqual(indices, sorted(indices))
 
 
-def scenario_audit(plan, codes):
+def scenario_audit(plan, codes, *, pairs=1):
     """Compute fresh, separately priced expected rows for each path, including repeated codes."""
     import native_bootstrap
     import native_funding_paths
@@ -353,7 +353,7 @@ def scenario_audit(plan, codes):
 
     base = NativeAnnualModel.from_facts(plan, plan_facts(plan))
     planned = base.planned_openings(base.run(base.baseline_returns))
-    specs = {s.code: s for s in paths.path_specs(plan, assumptions(plan), pairs=1)}
+    specs = {s.code: s for s in paths.path_specs(plan, assumptions(plan), pairs=pairs)}
     reference = {}
     records = {}
     lengths = []
@@ -547,3 +547,118 @@ End Sub
         self.assertEqual(compared.compared, len(records))
         print(f'{compared.compared} numeric trial columns matched. All other positions absent.')
         return actual
+
+
+class RecordInCalc(market.MarketInLibreOffice):
+    """Check real record mode without replacing any harness code or supplying annual returns."""
+
+    def request(self, plan, start: int, codes: tuple[int, ...]) -> None:
+        """Export one household and a contiguous block in execution order."""
+        import engine_fixture as fixture
+        import engine_year_opening as opening
+        from parity_fields import RECORD_FIELDS, fields_digest
+
+        base = opening.run_household('tx-joint', plan)
+        opening.write_supplied(self.folder, replace(base, name='record'), (None,))
+        (self.folder / 'returns.txt').unlink()
+        fixture.write_manifest(self.folder, fixture.Manifest('record', fields_digest(RECORD_FIELDS),
+                                                            {'paths': len(codes), 'start': start}))
+        (self.folder / 'codes.txt').write_text(''.join(f'{code}\n' for code in codes), encoding='ascii')
+
+    def test_two_pairs_then_all_stresses(self) -> None:
+        """Block two starts on the second fixed path. Compare every slot including blanks."""
+        import engine_fixture as fixture
+        import native_bootstrap as bootstrap
+        from openpyxl.utils.cell import get_column_letter
+        from parity_fields import TRIAL_FIELDS
+        from risk_engine.facts import plan_facts
+        from risk_engine.native_annual import NativeAnnualModel
+        from test_written_rows import AUDIT
+
+        raw = trial_inputs()[0]
+        plan = export.run_inputs(raw, pairs=2, seed=137, vary=True)
+        risk = plan.risk
+        settings = bootstrap.RunSettings(2, risk.seed, risk.volatility, True, risk.inflation_sd,
+                                         risk.persistence, risk.inflation_lower, risk.inflation_upper)
+        calendar = NativeAnnualModel.from_facts(plan, plan_facts(plan))
+        table = bootstrap.build_captures(calendar, settings, 72, 'market', 12345, progress=None)[bootstrap.trial.SHEET]
+        storage = export.run_codes(2)
+        order = (1, 1001, 2, 1002, *storage[4:])
+        self.assertEqual(len(set(order)), 37)
+        for start, codes in ((1, order[:2]), (3, order[2:])):
+            self.request(plan, start, codes)
+            lengths, audit, trial = scenario_audit(plan, codes, pairs=2)
+            self.assertEqual(len(audit), sum(lengths) * 40)
+            expected = {}
+            for h, code in enumerate(codes, 1):
+                row = bootstrap.trial.FIRST + storage.index(code)
+                for j in range(1, 286):
+                    value = table.get(f'{get_column_letter(j)}{row}')
+                    if j not in (2, 28) and value is not None:
+                        expected[h, 0, 0, j] = float(value)
+            self.assertTrue(parity.compare_values(expected, trial, TRIAL_FIELDS).exact)
+            self.ran(limit=600)
+            self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(len(codes)))
+            for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, expected), ('path_audit.txt', AUDIT, audit)]:
+                actual, repeated = fixture.read_ledger(self.folder / file, fields)
+                self.assertFalse(repeated)
+                report = parity.compare_values(wanted, actual, fields)
+                self.assertTrue(report.exact, report.summary() + str(report.first))
+                self.assertEqual(report.compared, len(wanted))
+                print(f'{file} block at {start}: {report.compared} values matched on {len(codes)} paths.')
+
+    def test_refuse_malformed_block_and_clear_old_answers(self) -> None:
+        """Reject reordered, truncated and malformed blocks before any output. Then recover."""
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=False)
+        self.request(plan, 1, (1, 1001))
+        manifest = self.folder / 'manifest.txt'
+        good = manifest.read_text()
+        for codes, text in [('1\n2\n', good), ('1\n1\n', good), ('1\n1001.2\n', good),
+                            ('1\n', good), ('1\n1001\n2\n', good),
+                            ('1\n1001\n', good + 'count_paths 2\n'),
+                            ('1\n1001\n', good.replace('fields_digest ', 'fields_digest bad')),
+                            ('1\n1001\n', good.replace('count_start 1', 'count_start 0'))]:
+            with self.subTest(codes=codes, manifest=text):
+                manifest.write_text(text)
+                (self.folder / 'codes.txt').write_text(codes)
+                for name in ('answered.txt', 'trial.txt', 'path_audit.txt'):
+                    (self.folder / name).write_text('old')
+                outcome = parity.run_macro(self.profile, market.ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                           done=self.folder / 'done.txt', limit=90, started=self.folder / 'started.txt')
+                self.assertEqual(outcome.status, 'failed', outcome)
+                for name in ('answered.txt', 'trial.txt', 'path_audit.txt'):
+                    self.assertFalse((self.folder / name).exists(), name)
+        self.request(plan, 1, (1, 1001))
+        self.ran(limit=180)
+        self.assertFalse((self.folder / 'error.txt').exists())
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), '2')
+
+    def test_full_and_last_year_at_the_age_limit(self) -> None:
+        """A full 125 years uses the last column. Reusing the folder must leave no old tail."""
+        import engine_fixture as fixture
+        from parity_fields import TRIAL_FIELDS
+        from test_written_rows import AUDIT
+
+        raw = trial_inputs()[0]
+        for age in (0, 124):
+            plan = fixture.changed_plan(raw, 'tx-joint', {
+                8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125,
+            })
+            plan = export.run_inputs(plan, pairs=1, seed=137, vary=False)
+            self.request(plan, 1, (1,))
+            lengths, audit, trial = scenario_audit(plan, (1,))
+            n = 125 - age
+            self.assertEqual(lengths, [n])
+            self.ran(limit=300)
+            for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, trial), ('path_audit.txt', AUDIT, audit)]:
+                actual, repeated = fixture.read_ledger(self.folder / file, fields)
+                self.assertFalse(repeated)
+                report = parity.compare_values(wanted, actual, fields)
+                self.assertTrue(report.exact, report.summary() + str(report.first))
+                if file == 'trial.txt':
+                    self.assertEqual(max(actual)[-1], 160 + n)
+                    self.assertEqual(actual[1, 0, 0, 33], 125)
+                    self.assertIn((1, 0, 0, 34 + n), actual)
+                else:
+                    self.assertEqual(len(actual), 40 * n)
+                print(f'{file} age {age} to 125: {report.compared} values matched.')

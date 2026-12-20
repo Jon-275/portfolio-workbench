@@ -53,7 +53,7 @@ import engine_fixture
 import engine_market_export as export
 import engine_parity as parity
 from engine_fixture import Key, bits, read_ledger
-from parity_fields import DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
+from parity_fields import RECORD_FIELDS, DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
 from risk_engine import market
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -415,7 +415,8 @@ class PythonSide(TestCase):
         held = held_constants(r'\w+_FIELDS_DIGEST')
         self.assertEqual({name: value.strip('"') for name, value in held.items()}, {
             'HOST_FIELDS_DIGEST': fields_digest(HOST_FIELDS), 'EXACT_FIELDS_DIGEST': fields_digest(EXACT_FIELDS),
-            'DRAWS_FIELDS_DIGEST': fields_digest(DRAWS_FIELDS), 'WORDS_FIELDS_DIGEST': fields_digest(WORDS_FIELDS)})
+            'DRAWS_FIELDS_DIGEST': fields_digest(DRAWS_FIELDS), 'WORDS_FIELDS_DIGEST': fields_digest(WORDS_FIELDS),
+            'RECORD_FIELDS_DIGEST': fields_digest(RECORD_FIELDS)})
         self.assertEqual({name: int(value) for name, value in held_constants(r'HOST_\w+').items()
                           if not name.endswith('DIGEST')},
                          {f'HOST_{op.upper()}': code for op, code in export.HOST_OPS.items()})

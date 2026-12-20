@@ -24,11 +24,14 @@ Option Explicit
 '             error number and message in refused.txt ("setting number quoted-message").
 '   words     (M7) trials.txt holds "count n", then "seed trial years" a line. words.txt gets one line per trial:
 '             the seed, the trial, then each 32-bit word as eight hex digits.
-'   record    built by unit K-7b; full built by unit K-7c. Each ends the run as failed, naming its unit.
+'   record    codes.txt names a contiguous block. Read the typed plan in record/, then write trial.txt
+'             and path_audit.txt in local ordinal order. No context or timestamp is published.
+'   full      built by unit K-7c. Ends the run as failed, naming its unit.
 
 Private Const PARITY_MARKET_REFUSED As Long = 20709
 Private Const PARITY_MARKET_NOT_BUILT As Long = 20710
 ' The digests of tests/parity_fields.HOST_FIELDS, EXACT_FIELDS, DRAWS_FIELDS and WORDS_FIELDS; a test holds them equal.
+Private Const RECORD_FIELDS_DIGEST As String = "6043a280ff33ba631d2dae18a92b2433035a61e2b99d91538a5292ef5d879f1b"
 Private Const HOST_FIELDS_DIGEST As String = "7cce5eaff9597be316f851a2bc6ee7da3b374cb4bb32ff0c1fd9fec0272c3c9c"
 Private Const EXACT_FIELDS_DIGEST As String = "9ccdfa5afb859464ee21f577d3b014edadd85432388f80245381bccd8bf32103"
 Private Const DRAWS_FIELDS_DIGEST As String = "5e3574fb7698d5498db84597381d737861b7dc329b63c2c9b296218c2b84bc62"
@@ -77,7 +80,7 @@ End Sub
 ' the digest this module holds for that mode's field list.
 ' Rule: a manifest written for another field list is refused, never read.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long) As String
+Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long, ByRef first As Long) As String
     Dim lines() As String
     Dim total As Long
     Dim k As Long
@@ -88,7 +91,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long)
     counted = -1
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
-        If Left(lines(k), 5) = "mode " Then found = Mid(lines(k), 6)
+        If Left(lines(k), 5) = "mode " Then
+            If found <> "" Then Refuse "Duplicate mode."
+            found = Mid(lines(k), 6)
+        End If
         If Left(lines(k), 14) = "fields_digest " Then carried = Mid(lines(k), 15)
     Next k
     If found = "hostmath" Then
@@ -104,7 +110,15 @@ Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long)
         held = WORDS_FIELDS_DIGEST
         countName = "count_trials "
     ElseIf found = "record" Then
-        Err.Raise PARITY_MARKET_NOT_BUILT, "ParityMarket", "Parity mode record is not built yet (unit K-7b)."
+        If total <> 5 Then Refuse "Wrong record manifest size."
+        If lines(1) <> "schema 1" Or lines(2) <> "mode record" Then Refuse "Wrong record schema."
+        If lines(3) <> "fields_digest " & RECORD_FIELDS_DIGEST Then Refuse "Wrong record digest."
+        If Left(lines(4), 12) <> "count_paths " Or Left(lines(5), 12) <> "count_start " Then Refuse "Wrong counts."
+        counted = ParityCodec_Whole(Mid(lines(4), 13))
+        first = ParityCodec_Whole(Mid(lines(5), 13))
+        If counted < 1 Or first < 1 Or counted > 2033 Or first > 2033 Then Refuse "Invalid record block."
+        ReadManifest = found
+        Exit Function
     ElseIf found = "full" Then
         Err.Raise PARITY_MARKET_NOT_BUILT, "ParityMarket", "Parity mode full is not built yet (unit K-7c)."
     Else
@@ -455,6 +469,134 @@ Private Function RunWords(ByVal folderName As String, ByVal expected As Long) As
     RunWords = expected
 End Function
 
+' Rule: read the one typed household, never a second portfolio or a supplied price path.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub RecordSettings(ByRef vec() As Double)
+    Dim n As Long
+    Dim place As Long
+    Dim k As Long
+    Dim j As Long
+    If EngineInputs_ColumnTotal(BLOCK_MARKET) <> 1 Or _
+            EngineInputs_RowTotal(BLOCK_MARKET) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES Then
+        Refuse "Wrong market block size."
+    End If
+    n = EnginePlan_AssetTotal()
+    place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
+    ReDim vec(1 To place + n * (10 + n) + 8)
+    vec(PS_PAIRS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PAIRS, 1)
+    vec(PS_SEED) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_SEED, 1)
+    vec(PS_VOLATILITY) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_VOLATILITY, 1)
+    vec(PS_BASIS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_RETURN_BASIS, 1)
+    If EngineInputs_Flag(BLOCK_MARKET, MARKET_ROW_VARY_INFLATION, 1) Then vec(PS_VARY) = 1
+    vec(PS_DEVIATION) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_SD, 1)
+    vec(PS_PERSISTENCE) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PERSISTENCE, 1)
+    vec(PS_LOWER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_LOWER, 1)
+    vec(PS_UPPER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_UPPER, 1)
+    vec(PS_INFLATION) = EnginePlan_Number(14)
+    vec(PS_RETIREMENT) = EnginePlan_Number(10)
+    vec(PS_OPENING) = EnginePlan_Number(8)
+    vec(PS_LAST) = EnginePlan_Number(53)
+    vec(PS_SHOCK_YEARS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_STRESS_YEARS, 1)
+    vec(PS_STRESS_COUNT) = PATH_RETURN_STRESSES
+    For k = 1 To PATH_RETURN_STRESSES
+        vec(PS_STRESS_COUNT + k) = EngineInputs_Number(BLOCK_MARKET, MARKET_FIXED_ROWS + k, 1)
+    Next k
+    vec(place) = n
+    For k = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
+        If k <> MIX_ROW_ORDINARY_YIELDS And k <> MIX_ROW_QUALIFIED_YIELDS Then
+            For j = 1 To n
+                place = place + 1
+                vec(place) = EnginePlan_Mix(k, j)
+            Next j
+        End If
+    Next k
+    For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
+        place = place + 1
+        vec(place) = EngineFacts_Assume(j)
+    Next j
+    If place <> UBound(vec) Then Refuse "Wrong setting width."
+End Sub
+
+' Rule: run the flexible half immediately after each fixed trial, followed by the three stress groups.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RecordCode(ByVal ordinal As Long, ByVal pairs As Long) As Long
+    Dim offset As Long
+    offset = ordinal - 2 * pairs - 1
+    If offset < 0 Then
+        RecordCode = (ordinal + 1) \ 2
+        If ordinal Mod 2 = 0 Then RecordCode = RecordCode + PATH_FLEXIBLE
+    ElseIf offset < PATH_RETURN_STRESSES Then
+        RecordCode = PATH_RETURN_STRESS + offset
+    ElseIf offset < 2 * PATH_RETURN_STRESSES Then
+        RecordCode = PATH_FLEXIBLE_STRESS + offset - PATH_RETURN_STRESSES
+    ElseIf offset < 2 * PATH_RETURN_STRESSES + PATH_FIXED_STRESSES Then
+        RecordCode = PATH_FIXED_STRESS + offset - 2 * PATH_RETURN_STRESSES
+    Else
+        Refuse "Path outside the batch."
+    End If
+End Function
+
+' Rule: only completed paths produce a trial and an audit, with no padding for missing values.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, ByVal first As Long) As Long
+    Dim codes() As String
+    Dim vec() As Double
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim f As Integer
+    Dim fAudit As Integer
+    Dim h As Long
+    Dim j As Long
+    Dim code As Long
+    Dim years As Long
+    Dim ended As Long
+    mKind = "path"
+    ParityFunding_LoadRecord folderName
+    RecordSettings vec
+    EnginePaths_Setup vec, UBound(vec)
+    If ParityCodec_ReadLines(folderName & "/codes.txt", codes) <> expected Then Refuse "Wrong path count."
+    For h = 1 To expected
+        mItem = first + h - 1
+        code = ParityCodec_Whole(codes(h))
+        If code <> RecordCode(mItem, CLng(vec(PS_PAIRS))) Then Refuse "Wrong path order."
+    Next h
+    f = FreeFile
+    Open folderName & "/trial.txt" For Output As #f
+    fAudit = FreeFile
+    Open folderName & "/path_audit.txt" For Output As #fAudit
+    For h = 1 To expected
+        mItem = first + h - 1
+        code = ParityCodec_Whole(codes(h))
+        ended = EngineKernel_Scenario(code, vec, EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1), _
+            EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1))
+        If ended <> 0 Then Refuse "Scenario did not post."
+        years = EnginePaths_Years()
+        If EngineKernel_Posted() <> years Then Refuse "Incomplete scenario."
+        EngineKernel_Trial fields, present
+        If UBound(fields) <> 285 Or UBound(present) <> 285 Then Refuse "Wrong record width."
+        If Not present(1) Or fields(1) <> code Then Refuse "Wrong trial code."
+        For j = 1 To 285
+            If present(j) Then Print #f, ParityCodec_LedgerLine(h, 0, 0, j, fields(j))
+        Next j
+        ParityFunding_RecordAudit fAudit, h, years
+        RunRecords = h
+    Next h
+    Close #fAudit
+    Close #f
+    EngineKernel_Invalidate
+    EngineStatePolicy_Select SP_NONE
+End Function
+
+' Rule: remove prior or incomplete answers only in the disposable fixture folder.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ClearRecords(ByVal folderName As String)
+    On Error Resume Next
+    Kill folderName & "/answered.txt"
+    Kill folderName & "/trial.txt"
+    Kill folderName & "/path_audit.txt"
+    Kill folderName & "/error.txt"
+End Sub
+
 ' Run in the given folder. Always leaves done.txt; error.txt names a failure.
 ' Rule: every harness entry point traps its errors, writes a done-file and shows no dialog (port rule 17).
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
@@ -462,12 +604,14 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
     Dim counted As Long
+    Dim first As Long
     Dim answered As Long
     On Error GoTo Failed
     mItem = 0
     mKind = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    modeName = ReadManifest(folderName, counted)
+    ClearRecords folderName
+    modeName = ReadManifest(folderName, counted, first)
     ParityCodec_Begin folderName
     If modeName = "hostmath" Then
         answered = RunHost(folderName, counted)
@@ -477,6 +621,11 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
         answered = RunDraws(folderName, counted)
     ElseIf modeName = "words" Then
         answered = RunWords(folderName, counted)
+    ElseIf modeName = "record" Then
+        answered = RunRecords(folderName, counted, first)
+        If answered <> counted Then Refuse "Incomplete record block."
+    Else
+        Refuse "Missing market mode."
     End If
     ParityCodec_End
     Parity_WriteText folderName & "/answered.txt", CStr(answered)
@@ -488,6 +637,11 @@ Failed:
 Cleanup:
     On Error Resume Next
     Reset
+    If modeName = "record" Then
+        EngineKernel_Invalidate
+        EngineStatePolicy_Select SP_NONE
+        ClearRecords folderName
+    End If
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
     Parity_WriteText folderName & "/done.txt", "failed"
