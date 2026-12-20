@@ -119,8 +119,8 @@ class EngineCiWiringTests(unittest.TestCase):
         """A placeholder or skipped base-plan verification cannot qualify the full route."""
         from test_engine_base_plan_parity import BasePlanParity
         methods = unittest.defaultTestLoader.getTestCaseNames(BasePlanParity)
-        self.assertIn('test_base_plan_end_state', methods)
-        for target in (BasePlanParity, BasePlanParity.test_base_plan_end_state):
+        self.assertLessEqual({'test_base_plan_end_state', 'test_three_expenses_and_horizon_edits'}, set(methods))
+        for target in [BasePlanParity, *(getattr(BasePlanParity, name) for name in methods)]:
             self.assertFalse(getattr(target, '__unittest_expecting_failure__', False))
             self.assertFalse(getattr(target, '__unittest_skip__', False))
         body = jobs(WORKFLOW.read_text())['engine_base_calc']

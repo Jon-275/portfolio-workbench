@@ -242,7 +242,7 @@ def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
         raise ValueError(result)
     message, = (line for line in result.results if line.startswith('call CalculatePlan -> done|'))
     record = verify_plan(run, plan, name, message)
-    record.update(seconds=result.outcome.seconds, workbook=sha256(plan.read_bytes()).hexdigest())
+    record.update(message=message, seconds=result.outcome.seconds, workbook=sha256(plan.read_bytes()).hexdigest())
     return record
 
 
