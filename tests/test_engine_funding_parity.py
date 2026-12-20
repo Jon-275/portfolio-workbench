@@ -1,5 +1,4 @@
-"""The VBA funding walk (unit K-5) against Python: the host probes, EngineMath, EngineLegal, the walk core, and the red
-end states.
+"""The VBA funding walk (unit K-5) against Python: the host probes, EngineMath, EngineLegal, the walk core and the posted request.
 
 Design ``r3/design-k5.md``. Unit K-5a1 builds the ``legal`` mode of ``ParityFunding`` with the direct host probes of
 section 4.7 and ``EngineMath`` (``Ulp``, the compensated ``Sum`` and the plain ``Accumulate``); unit K-5a2 adds
@@ -10,14 +9,9 @@ core (``EngineWalk``'s pass) with its ``table`` mode (a replay of the synthetic 
 jump judged lazily, its edge cents, the capacity rules and best failed), so every table and funding walk is compared
 whole, the planted vertex margin among them (design 5, test 3); all are compared with Python by hex in headless
 LibreOffice. Unit K-5d's end-state tests (the seeded cases, the regression cases, the recorded years, the
-hand-priced controls and Python's identities) are in ``test_engine_funding_years``. The two of unit K-5f are here, as
-expected failures: each holds the assertions it must pass, and fails today only because its part is not built. The
-unit named in each test's name removes its marker; a red test that starts to pass fails the run (an unexpected
-success).
-
-Only a part not built yet (named by its unit) or an end state not met is a red test's expected failure (``red``):
-a host run that does not finish is failed by ``tearDown`` with ``ENGINE_PARITY_REQUIRE_CALC=1`` (skipped otherwise),
-and any other error is failed there too (``RedTests``). The module prints each Calc test's time and its skip count.
+hand-priced controls and Python's identities) are in ``test_engine_funding_years``. Continuous years, complete annual fields and
+injected faults run in test_continuous_years. A timeout or a missing host fails
+when Calc is required. Only explicit mutant runs may expect a host failure.
 
     PYTHONPATH=tools:tests python -m unittest test_engine_funding_parity
 """
@@ -27,18 +21,15 @@ from __future__ import annotations
 import importlib
 import json
 import math
-import os
 import re
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable
-from functools import wraps
 from fractions import Fraction
 from itertools import accumulate
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, TestResult, TestSuite, defaultTestLoader, expectedFailure, main
+from unittest import TestCase, TestResult, TestSuite, defaultTestLoader, main
 from unittest.mock import patch
 
 import engine_funding_export as export
@@ -46,7 +37,7 @@ import engine_parity as parity
 from engine_fixture import Manifest, bits, read_ledger, write_ledger, write_manifest
 import vba_lint
 import vba_modules
-from parity_fields import FIELDS, PROBE_FIELDS, WALK_FIELDS, fields_digest, mode_fields
+from parity_fields import PROBE_FIELDS, WALK_FIELDS, fields_digest, mode_fields
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / 'tools' / 'vba' / 'harness' / 'ParityFunding.bas'
@@ -410,14 +401,6 @@ WALK_EQUIVALENT = {
         'last request of the piece it lies on, a candidate already, so the set of candidates is the same; vba_lint rule '
         '24 finds the form (test_each_chained_comparison_mutant_is_a_lint_finding)'),
 }
-# Each red test, the mode it runs first and the unit that removes its marker, which the harness names in its refusal
-# ("is not built yet (unit K-5f)"). Unit K-5d built the funding mode's years: its end-state tests (the seeded cases,
-# the regression cases, the recorded years, the hand-priced controls and Python's identities) are green in
-# test_engine_funding_years.
-RED = {
-    'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': ('base', 'K-5f'),
-    'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': ('base', 'K-5f'),
-}
 # The seeded mutants of K-5a1 (85 to 103 s of Calc on the Mac, so they run every time): module, text replaced (once),
 # its replacement, and the probe checks whose answers must differ; an empty set is an equivalent mutant, with the
 # reason. Of design section 9's list three apply here; the rest are owned by K-5a2 to K-5f (and test_vba_lint).
@@ -574,48 +557,8 @@ WALK_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         frozenset({'walk constant'})),
 }
 # The counts each red test's manifest carries, for the refusal check.
-RED_COUNTS: dict[str, dict[str, int]] = {
-    'test_red_until_k5f_the_chained_leg_equals_python_on_every_population': {'households': 130},
-    'test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed': {'plant_identity': 6},
-}
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
-
-
-class HostDidNotFinish(Exception):
-    """A red test's host run timed out or had no ``soffice``. ``tearDown`` fails or skips the test."""
-
-
-class NotBuiltYet(Exception):
-    """The harness refused a mode or an op by name: "is not built yet (unit K-5x)", the unit that builds it."""
-
-
-def red(test: Callable[[RedCase], None]) -> Callable[[RedCase], None]:
-    """Hold an end-state test red. Its expected failure is a part not built yet (named by its unit), an end-state
-    assertion not met yet, or a run's output a later unit writes; any other error is kept for ``tearDown``, which
-    fails it."""
-    @wraps(test)
-    def marked(self: RedCase) -> None:
-        try:
-            test(self)
-        except Exception as error:
-            if not (isinstance(error, (AssertionError, NotBuiltYet, HostDidNotFinish))
-                    or (isinstance(error, FileNotFoundError) and Path(str(error.filename)).parent == self.folder)):
-                self.not_red = f'{type(error).__name__}: {error}'
-            raise
-    return expectedFailure(marked)
-
-
-class RedCase(TestCase):
-    """A case holding red tests: ``tearDown`` fails a red test that failed for a reason other than its own."""
-
-    folder: Path = Path()
-    not_red: str | None = None
-
-    def tearDown(self) -> None:
-        """Fail a red test whose failure was not its own."""
-        if self.not_red is not None:
-            self.fail(f'A red test failed for a reason other than its own: {self.not_red}')
 
 
 def counts_in(path: Path) -> dict[str, int]:
@@ -1044,13 +987,12 @@ class ProbeSet(TestCase):
             self.assertEqual((report.differing, report.first[0].year), (1, key[2]))
 
 
-class FundingInLibreOffice(RedCase):
+class FundingInLibreOffice(TestCase):
     """The funding harness beside the kernel modules in headless LibreOffice, one process at a time."""
 
     created: parity.Outcome
     profile: Path
     folder: Path
-    did_not_finish: parity.Outcome | None = None
     started: float = 0.0
 
     @classmethod
@@ -1066,15 +1008,11 @@ class FundingInLibreOffice(RedCase):
         TIMES['profile (created and installed)'] = time.monotonic() - started
 
     def setUp(self) -> None:
-        self.did_not_finish = None
         self.started = time.monotonic()
         self.settled(self.created)
 
     def tearDown(self) -> None:
         TIMES[self.id().rpartition('.')[2]] = time.monotonic() - self.started
-        # Outside the expected-failure marker: a red test whose host run did not finish is failed or skipped here.
-        if self.did_not_finish is not None:
-            self.settled(self.did_not_finish)
         super().tearDown()
 
     def settled(self, outcome: parity.Outcome) -> None:
@@ -1096,18 +1034,12 @@ class FundingInLibreOffice(RedCase):
 
     def built(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0,
               failing: str = '$^') -> parity.Outcome:
-        """Run one mode to ``done`` (or ``failed`` as ``failing`` matches). A run that did not finish goes to
-        ``tearDown``, a refusal by name is NotBuiltYet, and any other end fails the test outside its red marker."""
+        """A host failure is expected only on an explicitly planted mutation."""
         outcome = self.run_mode(mode, counts, limit=limit)
-        if outcome.status in ('timeout', 'missing'):
-            self.did_not_finish = outcome
-            raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
-        unit = RED.get(self._testMethodName, ('', None))[1]
-        if outcome.status == 'failed' and unit and f'is not built yet (unit {unit})' in outcome.detail:
-            raise NotBuiltYet(outcome.detail)
-        if (outcome.status, outcome.detail) != ('done', '') and not re.match(failing, outcome.detail):
-            self.not_red = f'{mode} ended {outcome.status}: {outcome.detail}'
-            raise RuntimeError(self.not_red)
+        if outcome.status == 'failed' and re.match(failing, outcome.detail):
+            return outcome
+        self.settled(outcome)
+        self.assertEqual((outcome.status, outcome.detail), ('done', ''))
         return outcome
 
     def test_host_probes_ulp_sum_and_accumulate_equal_python(self) -> None:
@@ -1125,19 +1057,13 @@ class FundingInLibreOffice(RedCase):
               f'({report.subnormal} subnormal, named: {", ".join(report.first_subnormal)}); by check: '
               + ', '.join(f'{name} {count}' for name, count in sorted(Counter(names.values()).items())))
 
-    def test_each_red_run_fails_only_because_it_is_not_built(self) -> None:
-        # Each red test's run is refused naming the unit that removes its marker; audit and paths name K-5f.
-        runs = [(mode, unit, RED_COUNTS[test]) for test, (mode, unit) in sorted(RED.items())]
-        runs += [('audit', 'K-5f', {}), ('paths', 'K-5f', {})]
-        for mode, unit, counts in runs:
-            with self.subTest(mode=mode, counts=counts):
-                outcome = self.run_mode(mode, counts)
-                if outcome.status in ('timeout', 'missing'):
-                    self.settled(outcome)
-                what = f'{mode} without walks' if mode in ('table', 'funding') else mode
-                self.assertEqual((outcome.status, outcome.detail), (
-                    'failed', f'Error 20708: Parity mode {what} is not built yet (unit {unit}). (probe 0)'))
-        self.assertEqual(set(RED_COUNTS), set(RED))
+    def test_population_counts_alone_cannot_answer_a_base_or_audit_run(self) -> None:
+        """A list of counts without the plan inputs is never a successful calculation."""
+        for mode in ('base', 'audit'):
+            with self.subTest(mode=mode):
+                outcome = self.run_mode(mode, {'households': 130})
+                self.assertEqual(outcome.status, 'failed', outcome)
+                self.assertIn('Missing base population', outcome.detail)
 
     def test_each_seeded_mutant_ends_as_the_table_says(self) -> None:
         self.mutants(export.k5a1_probes(), MUTANTS)
@@ -1280,89 +1206,21 @@ class FundingInLibreOffice(RedCase):
               f'{report.compared} values equal by hex, {sum(pins[2].values())} of them faults Python\'s mirror of the '
               f'domain expects')
 
-    @red
-    def test_red_until_k5f_the_chained_leg_equals_python_on_every_population(self) -> None:
-        self.built('base', {'households': 71 + 21 + 13 + 3 + 22}, limit=3600.0)
-        report = parity.compare(self.folder / 'expected_base.txt', self.folder / 'actual_base.txt', FIELDS,
-                                subnormal_allowed=True)
-        self.assertTrue(report.exact, report.summary())
-        self.assertTrue(all('constructed-signed-zero' in name for name in report.first_subnormal))
 
-    @red
-    def test_red_until_k5f_a_planted_identity_fault_ends_the_run_failed(self) -> None:
-        outcome = self.built('base', {'plant_identity': 6}, failing=r'Error 2\d{4}: identity S6 fails in year \d{4} by ')
-        self.assertEqual(outcome.status, 'failed')
-        self.assertFalse((self.folder / 'actual_base.txt').exists())
-        self.assertEqual(parity.holders(self.profile), [])
+class HostResults(TestCase):
+    """Negative controls for the real runner without a host."""
 
-
-
-
-class RedTests(TestCase):
-    """The red tests against a stand-in for the host: what counts as their expected failure."""
-
-    def result_of(self, test: str, answer: Callable[[Path, str], parity.Outcome], *, required: bool) -> TestResult:
-        """Run one red test with ``run_mode`` replaced, and return what the runner recorded."""
-        scratch = TemporaryDirectory(prefix='engine-funding-red-')
-        self.addCleanup(scratch.cleanup)
-        folder = Path(scratch.name).resolve() / 'fixture'
-
-        class StandIn(FundingInLibreOffice):
-            """The red tests with no LibreOffice behind them."""
-
-            created = parity.Outcome('done', 0.0)
-
-            def run_mode(self, mode: str, counts: dict[str, int] | None = None, *,
-                         limit: float = 60.0) -> parity.Outcome:
-                """Answer as the stand-in host does."""
-                self.folder.mkdir(parents=True, exist_ok=True)
-                return answer(self.folder, mode)
-
-        StandIn.folder = folder
-        StandIn.profile = folder.parent / 'profile'
-        result = TestResult()
-        with patch.dict(os.environ, {parity.REQUIRE_CALC: '1' if required else '0'}), patch.object(
-                sys.modules[__name__], 'SKIPPED', []), patch.object(sys.modules[__name__], 'TIMES', {}):
-            StandIn(test).run(result)
-        self.assertEqual(result.testsRun, 1)
-        return result
-
-    @staticmethod
-    def tally(result: TestResult) -> tuple[int, int, int, int, int]:
-        """Failures, errors, skips, expected failures and unexpected successes."""
-        return (len(result.failures), len(result.errors), len(result.skipped), len(result.expectedFailures),
-                len(result.unexpectedSuccesses))
-
-    def test_every_end_state_test_of_the_design_is_here_and_red(self) -> None:
-        held = sorted(name for name in dir(FundingInLibreOffice) if name.startswith('test_red_until'))
-        self.assertEqual(held, sorted(RED))
-        # The two host tests of K-5f left (K-5c's and K-5d's turned green).
-        self.assertEqual(len(RED), 2)
-
-    def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
-        for status in ('timeout', 'missing'):
-            def unfinished(folder: Path, mode: str, status: str = status) -> parity.Outcome:
-                return parity.Outcome(status, 60.0, 'no done-file')
-
-            for test in RED:
-                with self.subTest(status=status, test=test):
-                    self.assertEqual(self.tally(self.result_of(test, unfinished, required=True)), (1, 0, 0, 0, 0))
-                    self.assertEqual(self.tally(self.result_of(test, unfinished, required=False)), (0, 0, 1, 0, 0))
-
-    def test_only_a_part_not_built_or_an_end_state_not_met_is_the_expected_failure(self) -> None:
-        # The harness today and one that only answers done stay red; a refusal naming no unit, a host error or a typo
-        # in the test fails outside the marker.
-        red, failed = (0, 0, 0, 1, 0), (1, 0, 0, 0, 0)
-        for status, detail, tally in (('failed', 'Error 20708: Parity mode {mode} is not built yet (unit {unit}).', red),
-                                      ('done', '', red), ('failed', 'Error 20708: Parity mode {mode} is not built yet.',
-                                                          failed), ('failed', 'Error 13: Type mismatch (probe 4)', failed)):
-            for test, (_, unit) in RED.items():
-                def answer(folder: Path, mode: str, status: str = status, detail: str = detail,
-                           unit: str = unit) -> parity.Outcome:
-                    return parity.Outcome(status, 1.0, detail.format(mode=mode, unit=unit))
-
-                with self.subTest(detail=detail, test=test):
-                    self.assertEqual(self.tally(self.result_of(test, answer, required=True)), tally)
+    def test_missing_and_timed_out_runs_fail_when_required(self) -> None:
+        """A runner failure must never count as the desired outcome of an injected fault."""
+        for status in ('timeout', 'missing', 'failed'):
+            case = FundingInLibreOffice('test_population_counts_alone_cannot_answer_a_base_or_audit_run')
+            with self.subTest(status=status), patch.object(parity, 'calc_required', return_value=True), patch.object(
+                    case, 'run_mode', return_value=parity.Outcome(status, 1.0, 'no answer')):
+                with self.assertRaises(AssertionError):
+                    case.built('base')
+                if status != 'failed':
+                    with self.assertRaises(AssertionError):
+                        case.built('funding', failing='')
 
 
 if __name__ == '__main__':

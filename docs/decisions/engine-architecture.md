@@ -438,16 +438,21 @@ The engine's VBA builds no context of its own. It reads the live context that th
 
 ### The tests that stay red until the kernel exists
 
-`test_engine_kernel_parity` holds four expected failures, and the test runner counts them:
+`test_engine_kernel_parity` runs the Texas base plan and audit through the loader
+profile. Its two pending checks each require a refusal by name. No measured
+household has yet produced a review path from workbook inputs. The full
+market batch waits for K-7.
 
-- `test_red_until_the_kernel_base_plan_equals_python`
-- `test_red_until_the_kernel_every_year_posts_one_transaction_and_balances_close`
 - `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
 - `test_red_until_the_kernel_the_full_batch_equals_python`
 
-They are red because the kernel is a stub and the harness refuses the modes `base`, `audit`, `paths` and `full` by name. Each test already holds the assertions it must pass, so a harness that only answers "done" stays red. Tests that need no LibreOffice show that those assertions pass only for the right files. A red test that starts to pass fails the run, so the marker cannot outlive the stub. A run that does not finish (a timeout, or no `soffice`) is never the expected failure. Plan unit K-5 builds the kernel and removes the markers.
-
-The files each mode must write are provisional. K-5 must confirm them, and the path export of CP2 fixes the path files:
+K-5f preserves the 98-field base order. The continuous run adds seven
+conditional fields and a separate digest. Its audit holds the complete
+committed posting and rejects missing mandatory fields. An empty horizon
+has opening state but no annual transactions. A failed settlement invalidates
+its output, including prior successful years in that run. S10 compares the
+funding vector and a fresh price at the posted request in the harness.
+The remaining path and batch files are provisional.
 
 | Mode | What the harness must write |
 | --- | --- |
@@ -1397,7 +1402,7 @@ The figures above are from the Mac. The CI image (Linux, with the LibreOffice it
 | The sheet reader on 2,001 doubles | Every cell loads as its own type. LibreOffice holds all 2,001 exactly, and one `Range.Value2` returns 2 changed: negative zero as zero, and the double next above one as one. Any other change fails the test. | `test_the_sheet_reader_loads_every_cell_as_its_own_type_and_every_number_exactly` |
 | The typed input store, through the loader mode | 2,012 cells in 3 blocks (numbers, texts, blanks and both flags) came back with 0 lines changed. A text cell read as a number is an error, not a zero. | `test_every_block_passes_the_typed_store_unchanged`; `test_a_cell_read_as_another_type_is_an_error_not_a_zero` |
 | The status formulas | `none`, `current` and `stale` for the base result; the market batch `current` only under a `current` base with the same context; the engine version is part of the live context. | `test_engine_status_formulas` |
-| The four kernel modes `base`, `audit`, `paths` and `full` | Each fails, and only because the mode is not built. Four tests are expected failures until the kernel exists. | `test_engine_kernel_parity`, [the red tests](#the-tests-that-stay-red-until-the-kernel-exists) |
+| The loader profile for `base` and `audit` | Check the Texas ledger and postings. Review path and full batch coverage remain pending. | `test_engine_kernel_parity`, [the red tests](#the-tests-that-stay-red-until-the-kernel-exists) |
 
 The skeleton's Calc tests have not run on Linux. This pull request's CI run is the first.
 
