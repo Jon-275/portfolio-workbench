@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -19,6 +20,7 @@ from risk_engine import ledger, ledger_view
 from risk_engine.annual import AnnualModel, YearNeedsReview
 from risk_engine.fact_fields import CODES
 from risk_engine.facts import plan_facts
+from state_policy import KANSAS_CANDIDATE_POLICY
 
 FIELDS = tuple(item for group in ledger.COLUMNS.values() for item in group)
 NAMES = tuple(item.name for item in FIELDS)
@@ -147,6 +149,24 @@ class ReportContract(unittest.TestCase):
             with self.subTest(module=module), self.assertRaises(ValueError):
                 review_seam.assert_unarmed({**sources, module: sources[module] + '\n' + code})
 
+    def test_eager_price_refusal(self) -> None:
+        """The candidate fixture prices its first year. A second year fails before any solver runs."""
+        name = 'ks-single'
+        raw = opening.opening_households()[name]
+        for n in (1, 2):
+            ordinary = fixture.changed_plan(raw, name, {53: raw.values[8] + n}, law={'B219': 1})
+            plan = replace(ordinary, state_policy=KANSAS_CANDIDATE_POLICY)
+            if n == 1:
+                model = AnnualModel.from_facts(plan, plan_facts(plan))
+                self.assertEqual(model.periods[0].sheet.year, 2027)
+            else:
+                with self.assertRaisesRegex(ValueError, 'only tax year 2027'):
+                    AnnualModel.from_facts(plan, plan_facts(plan))
+        source = parity.loader_sources()['EngineKernel']
+        body = source.split('Public Function EngineKernel_Project(', 1)[1].split('End Function', 1)[0]
+        self.assertIn('EngineStatePolicy_Status(k)', body)
+        self.assertLess(body.index('EngineStatePolicy_Status(k)'), body.index('EngineYear_Select()'))
+
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
         name = 'tx-single'
@@ -256,6 +276,47 @@ class WrittenInCalc(unittest.TestCase):
             self.compare(name, plan, (None,) * 5, reviews)
         finally:
             parity.install_profile(self.profile, sources)
+
+    def test_review_and_state_refusal_precedence(self) -> None:
+        """An eager price failure precedes a first-year review. A later opening failure is never reached."""
+        name = 'ks-single'
+        raw = opening.opening_households()[name]
+        plan = fixture.changed_plan(raw, name, {53: raw.values[8] + 5}, law={'B219': 1})
+        base = opening.run_household(name, plan)
+        clean = parity.loader_sources()
+        target = self.folder / 'actual_ledger.txt'
+        try:
+            for fail_at in (0, 2, 3, 4):
+                with self.subTest(refusal=fail_at):
+                    reviews = {1: (2029 if fail_at else 2027, 'NoProgress', 6, False, 5)}
+                    modules = review_seam.host_sources(clean, reviews)
+                    if fail_at:
+                        anchor = '    If EngineStatePolicy_Status(k) <> PS_PRICED Then Fault'
+                        self.assertEqual(modules['EngineYear'].count(anchor), 1)
+                        modules['EngineYear'] = modules['EngineYear'].replace(
+                            anchor, f'    If k = {fail_at} Then Fault "Control at opening."\n' + anchor)
+                    parity.install_profile(self.profile, modules)
+                    if fail_at == 4:
+                        self.compare(name, plan, (None,), reviews)
+                        continue
+                    opening.write_supplied(self.folder, base, (None,))
+                    fixture.write_manifest(self.folder, fixture.Manifest(
+                        'ledger', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': 5}))
+                    if not fail_at:
+                        policy = KANSAS_CANDIDATE_POLICY
+                        (self.folder / name / 'state.txt').write_text(
+                            f'{policy.jurisdiction}\n{policy.version}\n', encoding='ascii')
+                    target.write_text('obsolete\n', encoding='ascii')
+                    result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                              {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                              started=self.folder / 'started.txt', limit=180)
+                    self.assertEqual(result.status, 'failed', result)
+                    self.assertIn('Control at opening' if fail_at else 'state policy does not price', result.detail)
+                    self.assertFalse(target.exists())
+                    self.assertFalse((self.folder / 'answered.txt').exists())
+        finally:
+            parity.install_profile(self.profile, clean)
+        self.compare(name, plan, (None,))
 
     def test_registered_rows(self) -> None:
         """Opening, jointly held balances, conversion history, state-specific tax and confirmed payroll."""

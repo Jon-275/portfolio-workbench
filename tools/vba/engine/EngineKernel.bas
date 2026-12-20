@@ -112,6 +112,12 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
             Err.Raise ENGINE_ERROR, "EngineKernel", "A path needs four rates per year."
         End If
     End If
+    ' AnnualModel binds every tax year before opening the first funding question.
+    For k = 1 To years
+        If EngineStatePolicy_Status(k) <> PS_PRICED Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "The state policy does not price the year."
+        End If
+    Next k
     ReDim mPolicies(0 To years, 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR)
     ReDim mExtras(0 To years, 1 To 23)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
