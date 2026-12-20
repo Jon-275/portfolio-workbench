@@ -1,5 +1,6 @@
 """Run the opening and settlement loop without injecting Python balances into the host."""
 
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,19 @@ FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close
 
 class ContinuousContract(unittest.TestCase):
     """The host must calculate all subsequent state itself."""
+
+    def test_membership_cannot_drop_or_repeat_a_plan(self) -> None:
+        """The named cohorts overlap. Membership is checked before comparing any values."""
+        plans = tuple(opening.opening_households())
+        groups = opening.cohorts(plans)
+        self.assertEqual({name: len(group) for name, group in groups.items()},
+                         {'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22})
+        self.assertEqual(set().union(*groups.values()), set(plans))
+        for name in ('ca-joint', 'texas-example', 'audit-edge-oregon', 'older-single-profile', 'constructed-signed-zero'):
+            omitted = tuple(n for n in plans if n != name)
+            for invalid in (omitted, (*omitted, omitted[0]), (*omitted, 'unlisted')):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    opening.cohorts(invalid)
 
     def test_input_contains_no_python_state(self) -> None:
         """Only the year identity is needed for a baseline run."""
@@ -225,4 +239,9 @@ class ChainedInCalc(unittest.TestCase):
         """Account for all 71 households and every one of their 3,070 years."""
         plans = opening.population()
         self.assertEqual((len(plans), len({p.name for p in plans}), sum(len(p.opened) for p in plans)), (71, 71, 3070))
+        groups = opening.cohorts(tuple(p.name for p in plans))
+        self.assertEqual(sum(map(len, groups.values())), 130)
+        self.assertEqual(Counter(len(y.audit) for p in plans for y in p.opened),
+                         {98: 2342, 101: 28, 102: 695, 105: 5})
+        self.assertEqual(len(opening.annual_ledger(plans)), 303759)
         self.compare(plans)

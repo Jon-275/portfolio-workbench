@@ -142,6 +142,29 @@ def opening_households() -> dict[str, Any]:
     return engine_fixture.fixture_households()
 
 
+def cohorts(names: Sequence[str]) -> dict[str, frozenset[str]]:
+    """Resolve the overlapping K-5 cohorts against their recorded owners before checking the union."""
+    import audit_cases
+    import engine_fixture
+    import older_layout_baseline as older
+    import python_baseline as baseline
+    import saved_ledger
+
+    records = baseline.households()
+    recorded = {h.name for h in records}
+    required = recorded.union(older.PLANS, engine_fixture.CONSTRUCTED, engine_fixture.PAYROLL)
+    if len(names) != len(required) or set(names) != required:
+        raise ValueError('The opening run omits, repeats or adds a household.')
+    taxed = {n for n in recorded if saved_ledger.plan_inputs(baseline.read(n)).state_policy.jurisdiction
+             in ('CA', 'KS', 'OR', 'MO')}
+    matrix = {h.name for h in records if h.kind in ('state', 'example')}
+    audits = {'audit-' + case['id'].replace('/', '-') for case in audit_cases.load()['cases'] if case['recalculate']}
+    if not audits <= recorded:
+        raise ValueError('A recalculated case lacks a recorded plan.')
+    return dict(facts=frozenset(names), taxed=frozenset(taxed), matrix=frozenset(matrix),
+                older=frozenset(older.PLANS), audit=frozenset(audits))
+
+
 def run_household(name: str, inputs: Any) -> Household:
     """Run one household's base path in Python with its loop and funding watched; return its opening state and each
     plan year as opened and solved.
