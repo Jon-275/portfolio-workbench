@@ -261,8 +261,12 @@ def _checks(year: Value, age: Value, flow: Mapping[str, Value]) -> dict[str, Val
 
 
 def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapping[str, Value]],
-               g_column: Sequence[float]) -> dict[str, dict[str, Value]]:
-    """Return one plan year's five ledger rows from its audited values, its ledger extras and its facts."""
+               g_column: Sequence[float], earlier: Sequence[Mapping[str, Value]]) -> dict[str, dict[str, Value]]:
+    """Return one plan year's five ledger rows from its audited values, its ledger extras and its facts.
+
+    ``earlier`` holds the ``Projection`` rows of the plan years before this one: the IRMAA
+    lookback reads the year two before.
+    """
     b = plan.b
     audit, extra, cells = result.audit, result.ledger, plan.facts[position]
     tax = extra['tax']
@@ -314,13 +318,12 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care['V'] = float(care['E'] == 'Marketplace' and b(117) == 1 and (float(proj['D']) < 65 or b(103) == 4)
                         and float(proj['D']) >= b(72)) if joint else 0.0
     medicare = float(care['W']) + float(care['X'])
-    care['Y'] = 0.0 if medicare == 0 else b(123)
-    care['Z'] = None if medicare == 0 else plan.text(139)
+    care['Y'], care['Z'] = _irmaa_lookback(plan, position, medicare, earlier)
     care['AA'] = _irmaa(plan, care, proj)
     care['AB'] = _qualified_premiums(plan, care, proj)
     care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
     care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
-    care['T'] = _health_status(plan, care, joint, float(proj_before['BG']))
+    care['T'] = _health_status(plan, care, joint, float(proj_before['BG']), position)
 
     flow: dict[str, Value] = {'A': proj['B'], 'B': proj['C']}
     flow.update(audit['Cash_Flow'])
@@ -350,6 +353,24 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     flow['AQ'] = float(proj['AG']) * b(89)
     return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access,
             'Checks': _checks(proj['B'], proj['C'], flow)}
+
+
+def _irmaa_lookback(plan: _Plan, position: int, medicare: float,
+                    earlier: Sequence[Mapping[str, Value]]) -> tuple[float, Value]:
+    """Return ``healthcare.irmaa_lookback_magi`` and its filing status, by the v1.7.0 formulas of each row.
+
+    With no Medicare cover, 0 and blank. Otherwise the first plan year reads the entered MAGI
+    and status of two years before the plan (``Inputs!B122``, ``B138``), the second those of
+    one year before (``B123``, ``B139``), and every later year the plan's own year two before:
+    its federal AGI plus tax-exempt interest (``Projection!AK + AG``) and its filing status
+    (``Projection!F``).
+    """
+    if medicare == 0:
+        return 0.0, None
+    if position < 2:
+        return plan.b(122 + position), plan.text(138 + position)
+    before = earlier[position - 2]
+    return float(before['AK']) + float(before['AG']), before['F']
 
 
 def _irmaa(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
@@ -382,8 +403,12 @@ def _qualified_premiums(plan: _Plan, care: Mapping[str, Value], proj: Mapping[st
     return total
 
 
-def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hsa: float) -> str:
-    """Return ``healthcare.healthcare_status``, the status text, by the v1.7.0 formula."""
+def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hsa: float, position: int) -> str:
+    """Return ``healthcare.healthcare_status``, the status text, by the v1.7.0 formula.
+
+    The missing-MAGI test reads an entered MAGI (-1 when not known), so it applies only in the
+    first two plan years; v1.7.0 writes it as ``FALSE()`` from the third year on.
+    """
     b = plan.b
     if b(101) == 0:
         return 'Legacy budget'
@@ -391,7 +416,7 @@ def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hs
     if ((care['D'] == 'Marketplace' and f <= 0) or (care['E'] == 'Marketplace' and g <= 0)
             or (float(care['U']) + float(care['V']) > 0 and n <= 0)):
         return 'Missing ACA quote'
-    if float(care['W']) + float(care['X']) > 0 and float(care['Y']) == -1:
+    if position < 2 and float(care['W']) + float(care['X']) > 0 and float(care['Y']) == -1:
         return 'Missing IRMAA MAGI'
     if (float(care['W']) == 1 and f <= 0) or (float(care['X']) == 1 and g <= 0):
         return 'Missing Medicare cost'
@@ -494,9 +519,11 @@ def written_view(model: Any, years: Sequence[Any], review: Any = None) -> View:
         for column, value in row.items():
             values[sheet, FIRST_ROW, column] = value
     g_column = [float(prior['Projection']['G'])]
+    projections: list[Mapping[str, Value]] = []
     for position, result in enumerate(years):
         g_column.append(float(plan.facts[position]['Projection', 'G']))
-        rows = _year_rows(plan, position, result, prior, g_column)
+        rows = _year_rows(plan, position, result, prior, g_column, projections)
+        projections.append(rows['Projection'])
         for sheet, row in rows.items():
             for column, value in row.items():
                 values[sheet, FIRST_ROW + 1 + position, column] = value
