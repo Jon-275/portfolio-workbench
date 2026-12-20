@@ -453,7 +453,7 @@ def kernel_red(shard: int, of: int, limit: float) -> Measured:
     return found
 
 
-# The nightly batch of generator v4 seeds (design K-5 section 5, test 1): the second 10,000, beside the first 10,000
+# The second 10,000 logical VBA slots map to eligible generator v4 seeds, after the first 10,000
 # that every local run and the engine_funding job take.
 SEEDED_FIRST = 10_000
 SEEDED_COUNT = 10_000
@@ -470,12 +470,17 @@ def seeded_vba(shard: int, of: int, limit: float, *, first: int = SEEDED_FIRST, 
     import engine_parity as parity
     from parity_fields import YEAR_FIELDS
 
+    from collections import Counter
+    import vba_seed_cases as stream
+
     found_years: list[Any] = []
-    unbuilt = 0
-    for seed in block(range(first, first + count), shard, of):
-        built, missed = years.seeded(seed, 1)
+    reasons: Counter[str] = Counter()
+    slots = block(range(first, first + count), shard, of)
+    for slot in slots:
+        built, missed = years.seeded(stream.source(slot), 1)
         found_years += built
-        unbuilt += sum(missed.values())
+        reasons.update(missed)
+    unbuilt = sum(reasons.values())
     with TemporaryDirectory(prefix='nightly-seeded-vba-') as scratch:
         profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
         created = parity.create_profile(profile)
@@ -496,7 +501,11 @@ def seeded_vba(shard: int, of: int, limit: float, *, first: int = SEEDED_FIRST, 
                         (folder / 'receipt_expected.txt').read_text(encoding='ascii').splitlines())
         if receipt != expected:
             found.failures.append(f'receipt {receipt} is not Python\'s {expected}')
-        found.counts.update(seeds=len(block(range(first, first + count), shard, of)), built=len(found_years),
+        if (first, count, of) == (SEEDED_FIRST, SEEDED_COUNT, 4):
+            error = stream.receipt_error(first, slots, found_years, dict(reasons), shard)
+            if error:
+                found.failures.append(error)
+        found.counts.update(seeds=len(slots), built=len(found_years),
                             unbuilt=unbuilt, **{name: int(receipt[name]) for name in (
                                 'funded', 'unfunded', 'review', 'refused', 'fault', 'second_passes', 'allowance')})
         return found
@@ -531,8 +540,8 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
           'transport', run=seeded_vba, shards=4, limit_s=4600.0, pins={
-              'compared': 1_616_150, 'seeds': 10_000, 'built': 9_649, 'unbuilt': 351, 'funded': 5_857,
-              'unfunded': 1_876, 'review': 0, 'refused': 1_916, 'fault': 0, 'second_passes': 254, 'allowance': 107}),
+              'compared': 2_021_888, 'seeds': 10_000, 'built': 9_689, 'unbuilt': 311, 'funded': 7_336,
+              'unfunded': 2_353, 'review': 0, 'refused': 0, 'fault': 0, 'second_passes': 318, 'allowance': 133}),
     Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport', run=words,
           pins={'compared': WORD_CHECKS, 'trials': WORD_TRIALS, 'words': WORD_TRIALS * 750}, limit_s=WORDS_LIMIT),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),

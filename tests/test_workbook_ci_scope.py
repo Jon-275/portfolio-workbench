@@ -456,6 +456,9 @@ class WorkbookCiMigrationTests(TestCase):
                      'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):
             with self.subTest(line=line):
                 self.assertIn(line, funding)
+        command = '              PYTHONPATH=tools:tests python -m unittest test_reachable_seeds'
+        self.assertIn(command, funding.splitlines())
+        self.assertEqual(workflow.count(command), 1)
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         self.assertIn('      - engine_funding\n', aggregate)
 

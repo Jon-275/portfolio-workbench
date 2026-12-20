@@ -205,8 +205,8 @@ jobs:
         # count as expected failures only where Calc runs (engine_funding). test_engine_funding_years
         # runs its Python checks (the controls, the regression pins, the population receipts,
         # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
-        # shard and by stratum, with the refused strata held as an expected failure until K-5f's
-        # re-draw) and skips its seven Calc tests by name.
+        # shard and by stratum) and skips its seven Calc tests by name. The walks job checks
+        # every eligible seed in both batches against enumeration and the cent oracle.
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
@@ -413,8 +413,8 @@ jobs:
         # standing recorded years; the Python quote outputs on the recorded population (I8); every
         # federal and state policy value and schedule of the policy fixture (I7). The seeded
         # mutants and the end-state run are opt-in and run by hand. K-4c's checks of the seeded
-        # years VBA refuses (SeededStrata, Reachability) need no Calc and run here too; one stays
-        # an expected failure until the seeds are re-drawn, and then turns this step red.
+        # years VBA refuses (SeededStrata, Reachability) also prove the new pool excludes
+        # exactly the 18 strata belonging to the four unsupported variants.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
@@ -458,6 +458,7 @@ jobs:
         run: |
           case "$PART" in
             walks)
+              PYTHONPATH=tools:tests python -m unittest test_reachable_seeds
               python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' -k YearExport \
                 -k test_the_hand_priced_controls -k test_every_walk_regression_case -k test_each_year_mutant \

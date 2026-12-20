@@ -405,7 +405,10 @@ class Registry(TestCase):
         # The nightly seed batch: Python's counts of seeds 10,000 to 19,999 (the compared values hold each shard's
         # ten constants), measured by tests/engine_funding_years.py; test_engine_funding_years pins the first batch.
         self.assertEqual((nightly.SEEDED_FIRST, nightly.SEEDED_COUNT, suites['seeded-vba'].shards), (10_000, 10_000, 4))
-        self.assertEqual(suites['seeded-vba'].pins['seeds'], nightly.SEEDED_COUNT)
+        self.assertEqual(dict(suites['seeded-vba'].pins), {
+            'compared': 2021888, 'seeds': 10000, 'built': 9689, 'unbuilt': 311,
+            'funded': 7336, 'unfunded': 2353, 'review': 0, 'refused': 0,
+            'fault': 0, 'second_passes': 318, 'allowance': 133})
         recorded, digests, _ = export.golden_words()
         self.assertEqual(dict(suites['words'].pins), {
             'compared': len(recorded) + len(digests), 'trials': len(set(recorded) | {
