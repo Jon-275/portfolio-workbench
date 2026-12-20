@@ -110,6 +110,11 @@ def install(profile: Path, *, product: bool = True) -> None:
     translated(source)
     driver = calc.DRIVER.read_text(encoding='ascii')
     if product:
+        # Dump exactly what Calculate loaded. Reloading would mask stale values.
+        reload = '    CallEngine "EngineSheetRead", "EngineSheetRead_Load", none'
+        if driver.count(reload) != 1:
+            raise ValueError('Unexpected block dump.')
+        driver = driver.replace(reload, '')
         driver += '\n' + Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
         driver = driver.replace('        Case "save"', '''        Case "reports"
             ReportRead words
