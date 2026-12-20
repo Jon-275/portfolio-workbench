@@ -5,9 +5,11 @@
 1. The summary is the reviewed one: its hash is pinned here, and it names each stage file's hash.
 2. Every count of a base plan in the summary is recounted from the stage files and the
    v1.7.0 records alone; every count of a market population is measured again.
-3. No precision stage (S1a to S1c) moves a text value, a status, a first shortfall age, a
+3. No precision stage (S1a to S1c, LS) moves a text value, a status, a first shortfall age, a
    failing trial or the cent-level outcome digest, and every move is within the bound. Stage
-   S1c, a change of the market route alone, moves no base plan.
+   S1c, a change of the market route alone, moves no base plan. Stage LS, the shared host-math
+   forms of the path generator, moves no base plan and only the market paths whose generator
+   parameters moved; each is named.
 3a. Stage S2, the brokerage income rule (H2), is a declared rule change: it may move those,
    and each one that moves is named here with both values. It moves nothing in any year
    before a plan's or path's first brokerage sale with a yield, nothing in a plan or path
@@ -58,12 +60,19 @@ from test_python_baseline import differences
 # The OR1 sections then said 'not applied' of the bound in place of a share of 0.0; before that the summary was
 # bf924821398674f877f9457c9c6a474901c0b717651b93c5a7f344ec891578de.
 # OR-2 added the OR2 stage; before it the summary was e69d3cbcfbd48d7376fffc0bed0a78d39d211a2c3ea70d4c88e173d0be9f76b8.
-SUMMARY_SHA256 = '27a0adbf69d28a1c383f37c415bea6343c7755994d1b0daf1edbd7bd26f55f95'
+# The CP2 shared-forms unit added the LS stage; before it the summary was
+# 27a0adbf69d28a1c383f37c415bea6343c7755994d1b0daf1edbd7bd26f55f95.
+SUMMARY_SHA256 = '83949cf616d4faac544914e0569f7cecf6be087e629628e376ac1405fa1305c9'
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 # The scans of tools/ below must read at least this many files: there are 44 risk engine modules alone.
 SCANNED_AT_LEAST = 44
 # Price-path endings at the cent that OR-2 moves, named by test_the_oregon_price_path_outcomes_that_moved_are_named.
 OR2_ENDINGS_MOVED = 5
+# What stage LS moves, by population: (plans with a move, moved numbers); held by test_the_shared_forms_move_only_named_paths.
+LS_MOVED = {'households': (0, 0), 'older_plans': (0, 0), moves.ENDINGS: (0, 0), 'stress_codes': (0, 0),
+            'price_paths': (1, 5)}
+# The one price path whose generator parameters moved at stage LS, and its five moved amounts.
+LS_PATHS_MOVED = ['or-joint drawn']
 SEEN: Counter[str] = Counter()
 # What this run left to the all-stages run, by name.
 LEFT: set[str] = set()
@@ -176,6 +185,8 @@ class FileTests(TestCase):
                     self.assertEqual(moves.market_defects(counts) if population in moves.MARKET else [], [])
                     if stage == 'S1c' and population in moves.RECORDED:
                         self.assertEqual(counts['moved'], 0)
+                    elif stage in moves.HOST_FORM_STAGES:
+                        self.assertEqual((counts['plans_with_a_move'], counts['moved']), LS_MOVED[population])
                     else:
                         self.assertGreater(counts['moved'], 0)
             endings = section[moves.ENDINGS]
@@ -633,8 +644,9 @@ class EngineTests(TestCase):
                 old, _ = moves.market_at(moves.previous(stage), population, baseline.EXAMPLE)
                 new, _ = moves.market_at(stage, population, baseline.EXAMPLE)
                 # The Example is a Texas plan: one state form and the Oregon basis (OR1) move none of it; the walk
-                # (S4c) moves nothing anywhere.
-                if stage in moves.STATE_STAGES + moves.OREGON_STAGES or stage == moves.FUNDING_STAGES[-1]:
+                # (S4c) moves nothing anywhere; at LS its scales are the same doubles under both forms.
+                if (stage in moves.STATE_STAGES + moves.OREGON_STAGES + moves.HOST_FORM_STAGES
+                        or stage == moves.FUNDING_STAGES[-1]):
                     self.assertEqual(old, new)
                 else:
                     self.assertNotEqual(old, new)
@@ -681,6 +693,39 @@ class EngineTests(TestCase):
         self.assertEqual((len(endings_moved), moved['end compared'], moved['first_shortfall_age'], moved['cut_years']),
                          (endings, 312, 0, 0))
         self.assertEqual((section['statuses_moved'], section['first_shortfall_ages_moved']), (0, 0))
+
+
+class SharedFormTests(TestCase):
+    """Stage LS: what the shared host-math forms move, each moved place named, read from the summary and the file."""
+
+    def test_the_shared_forms_move_only_named_paths(self) -> None:
+        """No base plan, ending or stress code moves; one price path moves in its last digits, and nothing shows.
+
+        On any machine, from the stage file and its section: the moved places, every displayed
+        cent and dollar flip, zero crossing and sign change (none), status, first shortfall age,
+        failing trial and outcome digest (none), and the moved return digests, each named.
+        """
+        section, file = moves.summary()['stages']['LS'], moves.stage_file('LS')
+        lines = []
+        for population in (*moves.RECORDED, *moves.MARKET):
+            counts = section[population]
+            self.assertEqual((counts['plans_with_a_move'], counts['moved']), LS_MOVED[population], population)
+            self.assertEqual({name: counts[name]['count'] for name in moves.NAMED}, dict.fromkeys(moves.NAMED, 0))
+            self.assertEqual((counts['statuses_moved'], counts['first_shortfall_ages_moved'], counts['other_values_moved'],
+                              counts['moves_outside_the_bound'], counts['moves_of_half_a_cent_or_more']), (0, 0, [], 0, 0))
+            for name, shifts in sorted(file[population].items()):
+                lines += [f'  {population} {name} {place}: {shift:+d} doubles' for place, shift in sorted(shifts.items())]
+            lines.append(f'  {population}: {counts["moved"]} of {counts["amounts"]} amounts moved; largest '
+                         f'{counts["largest_move"]} at {counts["largest_move_at"] or "-"}; worst share of the bound '
+                         f'{counts["worst_share_of_the_bound"]}')
+        paths = section['price_paths']
+        self.assertEqual(sorted(entry.split('.path_sha256')[0] for entry in paths['path_returns_moved']['each']), LS_PATHS_MOVED)
+        self.assertFalse(paths['outcome_digest_moved'])
+        endings = section[moves.ENDINGS]
+        self.assertEqual((endings['failing_trials_moved'], endings['outcome_digest_moved']), (0, False))
+        self.assertEqual(endings['before'], endings['after'])
+        print('\nLS moves:\n' + '\n'.join(lines) + f'\n  price path return digests moved: '
+              f'{paths["path_returns_moved"]["each"]}')
 
 
 class RunTests(TestCase):

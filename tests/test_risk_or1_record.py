@@ -13,7 +13,7 @@ Invariants:
    each price path's entry from the S4 engine's audited amounts with the OR1 moves applied).
    The release tapes do not move.
 4. The engine of stage OR1 gives the record, by hex: since OR-2, the one in this checkout with OR-1's exact
-   chart bases put back (``precision_moves.ENGINE['OR1']``); ``test_risk_or2_record`` holds the engine as it is.
+   chart bases put back (``precision_moves.ENGINE['OR1']``); ``test_risk_ls_record`` holds the engine as it is.
 5. Only Oregon plans differ from the S4 record; the Example's endings, stress codes and tapes are its.
 """
 
@@ -112,7 +112,7 @@ class RecordTests(TestCase):
             self.assertEqual(precision_record.digest(record.GOLDEN / name), digest, name)
         self.assertEqual(found['counts']['market'], market_record.counts(record.read_market()))
         self.assertEqual(found['counts']['households']['plans'] + found['counts']['older_plans']['plans'], 55)
-        self.assertEqual(record.SECTIONS, moves.STAGES[-2:-1])  # OR2 follows it (unit OR-2)
+        self.assertEqual(record.SECTIONS, moves.STAGES[-3:-2])  # OR2 (unit OR-2) and LS (CP2 shared forms) follow it
 
     def test_the_s4_base_plans_with_the_or1_movement_are_the_record(self) -> None:
         """All 55 base plans, every number and every value, by hex; only Oregon plans differ from the S4 record."""

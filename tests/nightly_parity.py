@@ -479,9 +479,9 @@ REGISTRY: tuple[Suite, ...] = (
           'transport', run=seeded_vba, shards=4, limit_s=3600.0, pins={
               'compared': 1_616_150, 'seeds': 10_000, 'built': 9_649, 'unbuilt': 351, 'funded': 5_857,
               'unfunded': 1_876, 'review': 0, 'refused': 1_916, 'fault': 0, 'second_passes': 254, 'allowance': 107}),
-    Suite('words', 'cp3-k7', 'the generator 32-bit words against the committed reference', 'transport'),
+    Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport'),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
-    Suite('conversion', 'cp3-k8', 'the custom conversion request and the grid of up to 51', 'transport'),
+    Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
 )
 
 
