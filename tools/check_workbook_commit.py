@@ -453,6 +453,92 @@ def _audit_capture(sheet: Sheet, row: int, record: str, identifiers: range, last
     return int(code)
 
 
+ENGINE_PREFIX = 'Engine'
+ENGINE_SHEET = 'Engine_State'
+RETIRED_IN_CANDIDATE = ('Funding_Calc',)
+CALCULATE_ACTION = ('Calculate plan', '[0]!CalculatePlan')
+
+
+def engine_parts(path: Path) -> list[str]:
+    """Name every engine sheet and engine VBA module stream a workbook holds.
+
+    Sheets are read from the workbook part; modules from the project's storage directory,
+    where each stream name is UTF-16 text (the engine modules all start with ``Engine``).
+    """
+    found: list[str] = []
+    with ZipFile(path) as archive:
+        for name in sheet_parts(archive):
+            if name.startswith(ENGINE_PREFIX):
+                found.append(f'sheet {name}')
+        if 'xl/vbaProject.bin' in archive.namelist():
+            project = archive.read('xl/vbaProject.bin')
+            marker = ENGINE_PREFIX.encode('utf-16-le')
+            start = project.find(marker)
+            while start >= 0:
+                end = project.find(b'\0\0', start)
+                text = project[start:end + (end - start) % 2].decode('utf-16-le', errors='replace')
+                found.append(f'module {text}')
+                start = project.find(marker, end)
+    return sorted(set(found))
+
+
+def refuse_engine_parts(path: Path) -> None:
+    """Refuse a tracked or release workbook that carries an engine sheet or module (design K-6, 2.4)."""
+    if found := engine_parts(path):
+        raise ValueError(f'Only the engine candidate may carry engine parts: {", ".join(found)}.')
+
+
+def summary_actions(path: Path) -> list[tuple[str, str]]:
+    """The label and macro of each button on Summary's drawing."""
+    with ZipFile(path) as archive:
+        summary = PurePosixPath(sheet_parts(archive)['Summary'])
+        sheet = ElementTree.fromstring(archive.read(str(summary)))
+        drawing_ref = sheet.find(q('drawing'))
+        if drawing_ref is None:
+            raise ValueError('Summary is missing its button drawing.')
+        identifier = drawing_ref.get(f'{{{REL}}}id')
+        sheet_rels = ElementTree.fromstring(archive.read(str(summary.parent / '_rels' / (summary.name + '.rels'))))
+        targets = [rel.get('Target') for rel in sheet_rels if rel.get('Id') == identifier]
+        drawing = ElementTree.fromstring(archive.read(normpath(str(summary.parent / targets[0])).lstrip('/')))
+        return sorted((''.join(node.text or '' for node in shape.findall('{*}txBody//{*}t')), shape.get('macro'))
+                      for shape in drawing.findall('.//{*}sp') if shape.get('macro'))
+
+
+def audit_engine_candidate(path: Path) -> int:
+    """Audit a built engine candidate: its file type, sheets, button and privacy; print its digest.
+
+    The VBA modules are checked against their sources when ``package_macro.py --engine-candidate``
+    packages them (that check needs the VBA reader, which this stdlib-only audit does not load).
+    The candidate must live outside the repository or under its ignored ``scratch/`` cache.
+    """
+    try:
+        resolved = path.resolve()
+        if resolved.is_relative_to(ROOT) and not resolved.is_relative_to(ROOT / 'scratch'):
+            raise ValueError('Keep the engine candidate under the ignored scratch/ cache.')
+        with ZipFile(path) as archive:
+            types = ElementTree.fromstring(archive.read('[Content_Types].xml'))
+            main = types.find("{*}Override[@PartName='/xl/workbook.xml']")
+            if main is None or main.get('ContentType') != 'application/vnd.ms-excel.sheet.macroEnabled.main+xml':
+                raise ValueError('The engine candidate must use the macro-enabled Excel file format.')
+            if 'xl/vbaProject.bin' not in archive.namelist():
+                raise ValueError('The engine candidate is missing its VBA project.')
+            sheets = list(sheet_parts(archive))
+        if ENGINE_SHEET not in sheets or set(RETIRED_IN_CANDIDATE) & set(sheets):
+            raise ValueError(f'The engine candidate must add {ENGINE_SHEET} and drop {", ".join(RETIRED_IN_CANDIDATE)}.')
+        if summary_actions(path) != [CALCULATE_ACTION]:
+            raise ValueError('Summary must show only the Calculate button, calling the engine.')
+        modules = [item for item in engine_parts(path) if item.startswith('module ')]
+        if not modules or any('MarketRiskRunner' in item for item in modules):
+            raise ValueError('The engine candidate must carry the engine modules and no market runner.')
+        audit_package(path)
+        digest = sha256(path.read_bytes()).hexdigest()
+    except (AssertionError, BadZipFile, ElementTree.ParseError, IndexError, KeyError, OSError, ValueError) as exc:
+        print(f'The engine candidate failed its audit: {exc}', file=sys.stderr)
+        return 1
+    print(f'ENGINE_CANDIDATE_SHA256 {digest}')
+    return 0
+
+
 def audit_sample_workbook(path: Path, *, california_candidate: bool = False, florida_candidate: bool = False,
                           state_filing_candidate: bool = False, state_catalog_candidate: bool = False) -> str | None:
     """Check package and example content independently of the approved checksums.
@@ -503,6 +589,7 @@ def audit_candidate_file(path: Path, *, florida_candidate: bool = False, state_f
                          state_catalog_candidate: bool = False) -> int:
     """Print digests for an audited fictional candidate or a redacted error."""
     try:
+        refuse_engine_parts(path)
         risk = audit_sample_workbook(
             path, california_candidate=not (florida_candidate or state_filing_candidate or state_catalog_candidate),
             florida_candidate=florida_candidate, state_filing_candidate=state_filing_candidate,
@@ -550,6 +637,7 @@ def main(*, tracked=False):
             with TemporaryDirectory(prefix='retirement-workbook-check-') as directory:
                 staged = Path(directory) / Path(name).name
                 staged.write_bytes(content)
+                refuse_engine_parts(staged)
                 if name == TEMPLATE:
                     check_release_package(staged)
                     audit_package(staged, template=True)
@@ -581,7 +669,11 @@ if __name__ == '__main__':
                       help='Audit a fictional Single Florida v5 candidate and print its digests.')
     mode.add_argument('--state-catalog-candidate', type=Path, metavar='WORKBOOK',
                       help='Audit the fictional Single Texas v6 candidate and print its digests.')
+    mode.add_argument('--engine-candidate', type=Path, metavar='WORKBOOK',
+                      help='Audit the engine candidate (design K-6) and print its digest.')
     args = parser.parse_args()
+    if args.engine_candidate is not None:
+        raise SystemExit(audit_engine_candidate(args.engine_candidate))
     if args.california_candidate is not None:
         raise SystemExit(audit_candidate_file(args.california_candidate))
     if args.florida_candidate is not None:
