@@ -6,7 +6,7 @@
     ],
     "B26": [
       "IF(B25=\"YES\",\"None\",IF(B25=\"NO - cash shortfall\",INDEX(Projection!$B$5:$B$130,MATCH(1,INDEX(ISNUMBER(Projection!$BR$5:$BR$130)*(Projection!$BR$5:$BR$130>=0.01),0),0)),\"\"))",
-      "IF(Engine_BaseStatus=\"current\",IF(B25=\"YES\",\"None\",IF(B25=\"NO - cash shortfall\",INDEX(Projection!$B$5:$B$130,MATCH(1,Funding_Detail!$M$5:$M$130,0)),\"\")),\"\")"
+      "IF(Engine_BaseStatus=\"current\",IF(B25=\"YES\",\"None\",IF(B25=\"NO - cash shortfall\",INDEX(Funding_Detail!$A$5:$A$130,MATCH(1,Funding_Detail!$M$5:$M$130,0)),\"\")),\"\")"
     ],
     "B27": [
       "IF(Inputs!$B$70=0,\"\",MAX(Projection!$BR$5:$BR$130))",

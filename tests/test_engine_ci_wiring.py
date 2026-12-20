@@ -50,7 +50,8 @@ def named(text: str) -> set[str]:
         if invoked:
             args = invoked[1]
             found.update(re.findall(r"-p '(test_[a-z0-9_]+)\.py'", args))
-            found.update(word for word in args.split() if re.fullmatch(r'test_[a-z0-9_]+', word))
+            found.update(word.split('.')[0] for word in args.split()
+                         if re.fullmatch(r'test_[a-z0-9_]+(?:[.]\w+)*', word))
     return found
 
 
@@ -139,6 +140,8 @@ class EngineCiWiringTests(unittest.TestCase):
         body = jobs(planted)['structure_and_reports']
         self.assertIn('structure_and_reports', integration_jobs(planted))
         self.assertIn('test_engine_context', artifact_readers(body))
+        dotted = 'python -m unittest test_engine_context.CandidateContextTest'
+        self.assertEqual(artifact_readers(dotted), {'test_engine_context'})
         for selector in ('CandidateContextTest', 'ContextGeneratorTest -k CandidateContextTest'):
             self.assertIn('test_engine_context', artifact_readers(body.replace('ContextGeneratorTest', selector)))
 

@@ -55,6 +55,12 @@ class CandidateRulesTest(unittest.TestCase):
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
         with FormulaView(TRACKED) as source:
+            for scopes in ((None, None), ('1', '1')):
+                with self.assertRaises(ValueError):
+                    engine_candidate.check_draft(source.sheetnames, list(zip(scopes, ('Example', 'example'))))
+            engine_candidate.check_draft(source.sheetnames, [('1', 'Example'), ('2', 'example')])
+            with self.assertRaises(ValueError):
+                engine_candidate.check_draft(source.sheetnames, [], ['rId1', 'rId1'])
             for original, changed in [('Checks', 'CHECKS'), ('Checks', 'Inputs'), ('Checks', 'Funding_Detail'),
                                       ('Appendix', 'Engine_State'), ('Appendix', 'Year_Policy')]:
                 with self.subTest(changed=changed), self.assertRaises(ValueError):
@@ -71,6 +77,26 @@ class CandidateRulesTest(unittest.TestCase):
                 engine_candidate.short_reader('Planning Metrics', 'B25', 'MAX(A1:B5)')
             with self.assertRaises(ValueError):
                 engine_candidate.short_reader('Summary', 'B2', SHORT['metrics']['B25'][0])
+
+    def test_first_short_year_uses_the_flag_row(self) -> None:
+        """Projection has an opening row. Funding Detail starts immediately with plan year one."""
+        with FormulaView(TRACKED) as source:
+            original = source.cell('Planning Metrics', 'B26').formula
+            revised = engine_candidate.short_reader('Planning Metrics', 'B26', original)
+        chosen = [area for area in references(revised, 'Planning Metrics') if area.size > 1]
+        self.assertEqual(len(chosen), 2)
+        calendar, short = chosen
+        grid = {('Projection', 2, 5): 2026}
+        for index in range(125):
+            grid['Projection', 2, 6 + index] = 2027 + index
+            grid['Funding_Detail', 1, 5 + index] = 2027 + index
+        for first in (0, 62, 124):
+            flags = [int(i == first) for i in range(125)]
+            offset = flags.index(1)
+            self.assertEqual(grid[calendar.sheet, calendar.min_col, calendar.min_row + offset], 2027 + first)
+            self.assertEqual((short.sheet, short.min_col, short.min_row), ('Funding_Detail', 13, 5))
+            self.assertEqual((calendar.sheet, calendar.min_row, calendar.max_row),
+                             (short.sheet, short.min_row, short.max_row))
 
     def test_python_sheet_names_are_counted(self) -> None:
         """B14: every Python literal naming a retired sheet, by file, equals the pinned census."""
@@ -196,7 +222,16 @@ class CandidateWorkbookTest(unittest.TestCase):
                 target = self.candidate.names['Engine_Out_' + sheet].replace("'", '')
                 self.assertEqual(target, f'{sheet}!$A$5:${last}$130')
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
-                self.assertIsNotNone(root.find('{*}sheetProtection'), sheet)
+                self.assertIn(root.find('{*}sheetProtection').get('sheet'), ('1', 'true'), sheet)
+                if sheet in ('Funding_Detail', 'Year_Policy'):
+                    widths = root.findall('{*}cols/{*}col')
+                    captions = [f.header for f in ledger_fields.load() if f.sheet == sheet]
+                    self.assertEqual(len(widths), len(captions))
+                    for index, (column, caption) in enumerate(zip(widths, captions, strict=True), 1):
+                        self.assertEqual((int(column.get('min')), int(column.get('max'))), (index, index))
+                        self.assertEqual(float(column.get('width')), min(48, max(16, len(caption) + 2)))
+                        self.assertIsNone(column.get('style'))
+                    self.assertFalse(any(c.get('s') for c in root.iter('{*}c')))
                 for field in ledger_fields.load():
                     if field.sheet != sheet:
                         continue
@@ -205,6 +240,26 @@ class CandidateWorkbookTest(unittest.TestCase):
                         cell = self.candidate.cell(sheet, field.column + str(row))
                         self.assertIsNone(cell.formula)
                         self.assertIn(cell.value, (None, ''))
+
+    def test_stale_ledger_protection(self) -> None:
+        """The raw ledger range must turn grey on invalid, absent and stale results, preserving review rows."""
+        from xml.etree import ElementTree
+        with ZipFile(self.candidate.path) as archive:
+            styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
+            for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
+                                    'Year_Policy', 'Funding_Detail'), ('CH', 'AW', 'AF', 'AP', 'M', 'EO', 'AU'),
+                                   strict=True):
+                root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
+                rules = [r for form in root.findall('{*}conditionalFormatting')
+                         if form.get('sqref') == f'A5:{last}130' for r in form.findall('{*}cfRule')
+                         if r.findtext('{*}formula') == 'AND(Engine_BaseStatus<>"current",Engine_BaseStatus<>"review")']
+                self.assertEqual(len(rules), 1, sheet)
+                cf, = rules
+                self.assertEqual((cf.get('priority'), cf.get('stopIfTrue')), ('1', '1'))
+                style = styles[int(cf.get('dxfId'))]
+                self.assertEqual(style.find('{*}font/{*}color').get('rgb'), 'FF7F7F7F')
+                self.assertEqual(style.find('{*}fill/{*}patternFill/{*}bgColor').get('rgb'), 'FFEDEDED')
+                self.assertEqual(sum(c.formula == 'Engine_Banner' for c in self.candidate.sheet(sheet).values()), 1)
 
     def test_retired_readers(self) -> None:
         """B14: no formula reads Funding_Calc or holds #REF!; the other families equal the ratchet."""

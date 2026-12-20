@@ -463,10 +463,10 @@ class CensusTests(TestCase):
         self.assertTrue(all(type(count) is int and count > 0 for count in pinned['files'].values()))
         # Stage S2 and the reconcile ruling of 2026-12-16 add 17, each with its reason; the S4 reconciliation
         # (lead ruling of 2026-12-17, until unit K-5) adds 12: the cells its receipts and refusals print.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 105)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 120)
         self.assertEqual(sorted(pinned['raised']), [
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/facts_reconciliation.json',
-            'tests/precision_moves.py', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
+            'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
             'tests/test_risk_reconcile_walk_undone.py',
             'tools/risk_engine/annual.py',

@@ -137,9 +137,13 @@ def short_reader(sheet: str, address: str, formula: str) -> str:
     """Use the posted Short flag for the verdict and failure year. Preserve dollar readers."""
     amounts = candidate_layout.column_range('projection.shortfall_in_horizon')
     flags = candidate_layout.column_range('funding_detail.short')
+    calendar = candidate_layout.column_range('projection.calendar_year')
+    years = candidate_layout.column_range('funding_detail.year')
     replacements = {
         ('Planning Metrics', 'B25'): (f'MAX({amounts})<0.01', f'MAX({flags})=0'),
-        ('Planning Metrics', 'B26'): (f'INDEX(ISNUMBER({amounts})*({amounts}>=0.01),0)', flags),
+        ('Planning Metrics', 'B26'): (
+            f'INDEX({calendar},MATCH(1,INDEX(ISNUMBER({amounts})*({amounts}>=0.01),0),0))',
+            f'INDEX({years},MATCH(1,{flags},0))'),
     }
     key = sheet, address
     if key in replacements:
@@ -263,13 +267,19 @@ def ledger_columns() -> dict[str, list[str]]:
     return {sheet: [column for column, _ in captions] for sheet, captions in candidate_layout.headers().items()}
 
 
-def check_draft(sheets: Sequence[str], names: Sequence[str]) -> None:
+def check_draft(sheets: Sequence[str], names: Sequence[tuple[str | None, str]],
+                relationships: Sequence[str] = ()) -> None:
     """Check the original sheet list before deduplication and reject existing candidate parts."""
+    if any(scope is not None and (not scope.isdecimal() or int(scope) >= len(sheets)) for scope, _ in names):
+        raise ValueError('A defined name has an invalid sheet scope.')
+    scoped = {(int(scope) if scope is not None else None, name.casefold()) for scope, name in names}
+    if len(scoped) != len(names) or len(set(relationships)) != len(relationships):
+        raise ValueError('Duplicate defined name or relationship ID.')
     required = {*candidate_layout.RELEASE_SHEETS, *DROPPED}
     keys = {name.casefold() for name in sheets}
     forbidden = {name.casefold() for name in (*candidate_layout.ENGINE_SHEETS, STATE)}
     if (not required.issubset(sheets) or keys & forbidden or len(keys) != len(sheets)
-            or any(name.casefold().startswith('engine_') for name in names)):
+            or any(name.casefold().startswith('engine_') for _, name in names)):
         raise ValueError('Expected a release draft with five base ledgers and no engine sheets or names.')
 
 
@@ -358,7 +368,8 @@ def build(draft: Path, destination: Path) -> CandidateReport:
     with FormulaView(draft) as view:
         root = etree.fromstring(view.archive.read('xl/workbook.xml'), _PARSER)
         check_draft([node.get('name') for node in root.find(x('sheets'))],
-                    [node.get('name') for node in root.iter(x('definedName'))])
+                    [(node.get('localSheetId'), node.get('name')) for node in root.iter(x('definedName'))],
+                    [r.get('Id') for r in etree.fromstring(view.archive.read('xl/_rels/workbook.xml.rels'), _PARSER)])
         if len(set(view.parts.values())) != len(view.parts) or len(set(view.archive.namelist())) != len(view.archive.namelist()):
             raise ValueError('Duplicate workbook parts or worksheet targets.')
         for sheet in candidate_layout.RELEASE_SHEETS:
@@ -621,12 +632,16 @@ def _grey(path: Path, report: CandidateReport) -> None:
                  for node in book.find(x('sheets'))}
         contents = {info.filename: archive.read(info.filename) for info in archive.infolist()}
         infos = archive.infolist()
-    for sheet, addresses in report.gated.items():
+    rules = [(sheet, runs(addresses), f'NOT({GATE})') for sheet, addresses in report.gated.items()]
+    for sheet, columns in ledger_columns().items():
+        block = f'{columns[0]}{candidate_layout.FIRST_ROW}:{columns[-1]}{candidate_layout.LAST_ROW}'
+        rules.append((sheet, block, 'AND(Engine_BaseStatus<>"current",Engine_BaseStatus<>"review")'))
+    for sheet, area, condition in rules:
         part = parts[sheet]
         root = etree.fromstring(contents[part], _PARSER)
-        rule = etree.Element(x('conditionalFormatting'), sqref=runs(addresses))
+        rule = etree.Element(x('conditionalFormatting'), sqref=area)
         cf = etree.SubElement(rule, x('cfRule'), type='expression', dxfId=str(dxf), priority='1', stopIfTrue='1')
-        etree.SubElement(cf, x('formula')).text = f'NOT({GATE})'
+        etree.SubElement(cf, x('formula')).text = condition
         for existing in root.iter(x('cfRule')):
             existing.set('priority', str(int(existing.get('priority', '1')) + 1))
         _insert(root, rule)
