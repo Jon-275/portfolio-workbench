@@ -392,6 +392,8 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         print_areas = print_area_cells(view)
         shape_keys = set(found.shape)
         gated_sheets = set(found.cells) | {key.split('!')[0] for key in shape_keys} | set(banners)
+        if 'docProps/core.xml' not in view.archive.namelist():
+            raise ValueError('Missing workbook document properties.')
         parts_by_sheet = dict(view.parts)
         dropped_parts = {parts_by_sheet[sheet] for sheet in DROPPED}
         sheet_of_part = {part: sheet for sheet, part in parts_by_sheet.items()}
@@ -419,6 +421,13 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     data = _workbook_rels(data, dropped_parts, additions)
                 elif part == '[Content_Types].xml':
                     data = _content_types(data, dropped_parts, additions)
+                elif part == 'docProps/core.xml':
+                    core = etree.fromstring(data, _PARSER)
+                    tag = '{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}version'
+                    for old in core.findall(tag):
+                        core.remove(old)
+                    etree.SubElement(core, tag).text = engine_context.engine_version()
+                    data = etree.tostring(core, encoding='UTF-8', xml_declaration=True, standalone=True)
                 elif part == 'docProps/app.xml':
                     data = _app(data, new_order)
                 elif part == 'xl/styles.xml':

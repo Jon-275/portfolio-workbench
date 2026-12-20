@@ -197,6 +197,15 @@ class CandidateContextTest(unittest.TestCase):
         """Close the candidate."""
         cls.view.close()
 
+    def test_document_version(self) -> None:
+        from xml.etree import ElementTree
+        from product_version import PRODUCT_VERSION
+
+        core = ElementTree.fromstring(self.view.archive.read('docProps/core.xml'))
+        self.assertEqual([c.text for c in core.findall('{*}version')], [PRODUCT_VERSION])
+        self.assertEqual(self.view.sheet(ec.STATE_SHEET)['B1'].value, PRODUCT_VERSION)
+        self.assertEqual(ec.engine_version(), PRODUCT_VERSION)
+
     def test_issued_policy_catalog(self) -> None:
         """Confirm exact types and values of the policy markers on the ordered workbook."""
         import base_policy_source

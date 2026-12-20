@@ -2,9 +2,7 @@
 
 P1. ``tools/product_version.PRODUCT_VERSION`` is the release being built, ``1.8.0``, in the
     plain ``MAJOR.MINOR.PATCH`` form, and no other module under ``tools`` defines a constant
-    of that name. K-6c and K-6d make the ``Engine_Version`` cell, the candidate's version and
-    ``EngineTypes.ENGINE_VERSION`` read it; until then the VBA skeleton keeps its own text,
-    counted here so the change is seen when it lands.
+    of that name. The candidate checks cover document and cell agreement.
 """
 
 from __future__ import annotations
@@ -35,7 +33,21 @@ class ProductVersionTests(TestCase):
                     defining.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(defining, ['tools/product_version.py'])
 
-    def test_the_skeleton_still_holds_its_own_text_until_k6d(self) -> None:
+    def test_the_generated_engine_uses_the_product_version(self) -> None:
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineTypes.bas').read_text(encoding='utf-8')
         found = re.findall(r'Public Const ENGINE_VERSION As String = "([^"]*)"', source)
-        self.assertEqual(found, ['1.8.0-skeleton'])
+        self.assertEqual(found, [PRODUCT_VERSION])
+
+    def test_stale_and_duplicate_constants_stop_the_build(self) -> None:
+        from product_version import generated_source
+
+        line = f'Public Const ENGINE_VERSION As String = "{PRODUCT_VERSION}"'
+        self.assertEqual(generated_source(line.replace(PRODUCT_VERSION, '0.0.1')), line)
+        for broken in ('', line + '\n' + line):
+            with self.assertRaises(ValueError):
+                generated_source(broken)
+        from unittest.mock import patch
+        import engine_context
+        with patch.object(Path, 'read_text', return_value=line.replace(PRODUCT_VERSION, '0.0.1')):
+            with self.assertRaises(ValueError):
+                engine_context.engine_version()

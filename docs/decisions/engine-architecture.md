@@ -2090,3 +2090,12 @@ ordinary zero. Refuse nonfinite and subnormal values with sheet and address.
 Excel uses two fixed-size user-defined types and LSet to inspect the sign
 and exponent without an API call or file. Check byte order against one
 before use. The native test of this conversion remains a separate gate.
+
+### Version and context on the base candidate
+
+The generated VBA line, Engine_State!B1 and the document version agree with
+`product_version.PRODUCT_VERSION`. Refuse a mismatched module before building.
+Keep the original candidate budget. Encode Boolean entries as zero or one and
+balance the final two context chunks without changing segment order, splitting a
+segment or exceeding either Excel limit. Existing stored chunks with a different
+split will be stale until recalculated.
