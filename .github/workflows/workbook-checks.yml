@@ -179,6 +179,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_prepare_example_pdf.py'
           python -m unittest discover -s tests -p 'test_decision_layout.py'
           python -m unittest discover -s tests -p 'test_audit_cases.py'
+          python -m unittest discover -s tests -p 'test_audit_witness.py'
+          PYTHONPATH=tools:tests python -m unittest test_boundary_bridge
           python -m unittest discover -s tests -p 'test_baseline_diff.py'
           python -m unittest discover -s tests -p 'test_audit_record_figures.py'
           python -m unittest discover -s tests -p 'test_reference_tables.py'
@@ -197,12 +199,17 @@ jobs:
         # test_engine_facts_export its four facts parity tests (the review of every seeded
         # mutant among them, which also needs ENGINE_FACTS_ALL_MUTANTS=1), test_engine_payroll_facts
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
-        # tells casings apart. test_engine_funding_parity skips its twenty Calc tests by name: the
+        # tells casings apart. test_engine_funding_parity skips its sixteen Calc tests by name: the
         # host probes, the red-mode check, the six mutant runs, the exact-cent, legal-set and walk
-        # probes, the table, funding and convert walks and the six red end-state tests, which count as
-        # expected failures only where Calc runs (engine_facts_calc).
-        # test_engine_state_mac and test_engine_facts_mac check the Excel for Mac drivers' own
-        # parts; Excel is not started, and test_engine_facts_mac skips its two Calc tests by name.
+        # probes, the table, funding and convert walks and the two red end-state tests of K-5f, which
+        # count as expected failures only where Calc runs (engine_funding). test_engine_funding_years
+        # runs its Python checks (the controls, the regression pins, the population receipts,
+        # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
+        # shard and by stratum, with the refused strata held as an expected failure until K-5f's
+        # re-draw) and skips its seven Calc tests by name.
+        # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
+        # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
+        # tests by name and test_engine_funding_mac its one.
         # Unit K-7a: test_engine_market_parity skips its nine Calc tests by name (host math, exact,
         # words, draws, refusals, the two random-return tests, the end state and the planted defects),
         # test_engine_market_mac its route test; the sum-site and refusal lints need no Calc. The
@@ -224,6 +231,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_state_mac.py'
           python -m unittest discover -s tests -p 'test_engine_facts_mac.py'
           python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
+          python -m unittest discover -s tests -p 'test_engine_funding_years.py'
+          python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
           python -m unittest discover -s tests -p 'test_engine_market_parity.py'
           python -m unittest discover -s tests -p 'test_engine_market_mac.py'
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
@@ -403,26 +412,67 @@ jobs:
         # exact (I1 to I6); the chained leg, VBA's own facts and policy into its quote, on the
         # standing recorded years; the Python quote outputs on the recorded population (I8); every
         # federal and state policy value and schedule of the policy fixture (I7). The seeded
-        # mutants and the end-state run are opt-in and run by hand.
+        # mutants and the end-state run are opt-in and run by hand. K-4c's checks of the seeded
+        # years VBA refuses (SeededStrata, Reachability) need no Calc and run here too; one stays
+        # an expected failure until the seeds are re-drawn, and then turns this step red.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
           python -m unittest discover -s tests -p 'test_engine_quote_parity.py'
           python -m unittest discover -s tests -p 'test_engine_state_policy.py'
-      - name: Compare the VBA funding math with Python in Calc
-        # K-5a1: the host probes, EngineMath's Ulp, compensated sum and running sum, all exact, and
-        # the 11 seeded mutants; K-5a2: EngineLegal's exact cents and legal set on constructed and
-        # population probes, and its 18 seeded mutants; K-5b1: EngineWalk's scale, threshold and
-        # constants with K-4's root and status classes, and their 12 seeded mutants; K-5b and K-5c:
-        # the walk on 155 table walks, 1,108 funding walks and 3 convert walks, each whole, and its
-        # 49 walk mutants: 395 s on a quiet Mac and 558 to 636 s loaded, about 672 s or 950 to
-        # 1,080 s hosted (x1.7). With the two steps above the steps need about 59 of the job's 60
-        # minutes quiet and 64 to 66 loaded, setup not counted (estimated, tests/README.md); unit
-        # K-5d moves this step to its own engine_funding job. The K-5 end-state tests are expected
-        # failures until the unit each name gives.
+
+  # The VBA funding walk and year (unit K-5) against Python in Calc. Not a core integration job
+  # (lead ruling 2026-12-19): it runs on the integration-to-main PR, nightly, and locally before
+  # every merge. Each part runs in its own job of the matrix; the times are in tests/README.md.
+  engine_funding:
+    needs: scope
+    if: ${{ needs.scope.outputs.route == 'full' }}
+    name: VBA funding against Python in Calc (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [walks, years, paths, seeds-1, seeds-2, seeds-3, seeds-4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.scope.outputs.tested_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Install Python dependencies
+        run: python -m pip install --require-hashes -r tools/requirements-test.txt
+      - name: Install LibreOffice Calc
+        run: bash .github/scripts/install-calc.sh
+      - name: Compare the VBA funding walk and year with Python in Calc
+        # walks: the funding math of K-5a1 to K-5c (test_engine_funding_parity: the host probes,
+        # EngineMath, EngineLegal, the walk on its table, funding and convert walks, their mutants
+        # and the two red end-state tests of K-5f), then the year's controls, regression cases,
+        # mutants and manifest check (K-5d). years: the recorded, constructed and stress-code
+        # years. paths: the 312 price paths' years. seeds-k: shard k of 4 of the 10,000 seeds.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
-        run: python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            walks)
+              python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
+              python -m unittest discover -s tests -p 'test_engine_funding_years.py' -k YearExport \
+                -k test_the_hand_priced_controls -k test_every_walk_regression_case -k test_each_year_mutant \
+                -k test_a_manifest_that_counts ;;
+            years)
+              python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
+                -k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code ;;
+            paths)
+              python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
+                -k test_the_vba_years_on_every_price_path ;;
+            seeds-*)
+              ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4" python -m unittest discover -s tests \
+                -p 'test_engine_funding_years.py' -k test_the_vba_years_equal_python_on_the_seeded_cases ;;
+            *) echo "::error::Unknown part $PART"; exit 1 ;;
+          esac
 
   input_validation:
     needs: [scope, fresh_workbooks]
@@ -656,6 +706,7 @@ jobs:
       - release_workbook
       - inputs_and_healthcare
       - input_validation
+      - engine_funding
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -689,7 +740,7 @@ jobs:
               and (if $event == "pull_request" then
                      (.scope.outputs.base_sha | is_sha) and (.scope.outputs.head_sha | is_sha)
                    else $event == "workflow_dispatch" and $route == "full" end)
-              and ($jobs | length) == 8
+              and ($jobs | length) == 9
               and if $route == "docs" then ($source.focused_check // "") == ""
                         and all($jobs[]; .result == "skipped")
                   elif $route == "matrix-tools" or $route == "gate-migration" then

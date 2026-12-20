@@ -7,6 +7,8 @@ of a later unit, under the tasks that will build it.
 
 from __future__ import annotations
 
+from graphlib import TopologicalSorter
+from hashlib import sha256
 import json
 import shlex
 import unittest
@@ -52,6 +54,50 @@ PLANNED: dict[str, frozenset[str]] = {
     "test_engine_step_names": frozenset({"cp6-d2", "cp6-d2b"}),
     "test_plan_inputs_layout": frozenset({"cp6-u1"}),
     "test_summary_assumptions": frozenset({"cp6-u2"}),
+    "test_audit_witness": frozenset({"audit-witness"}),
+    "test_boundary_bridge": frozenset({"cp2-boundaries"}),
+    "test_engine_opening": frozenset({"cp3-k5e"}),
+    "test_reachable_seeds": frozenset({"cp3-seeds"}),
+    "test_continuous_years": frozenset({"cp3-k5f"}),
+    "test_engine_written_view": frozenset({"cp3-k6a"}),
+    "test_ledger_v170_record": frozenset({"cp3-k6a"}),
+    "test_engine_ci_wiring": frozenset({"cp3-k6a", "cp3-k6c"}),
+    "test_engine_context": frozenset({"cp3-k6c"}),
+    "test_retired_sheet_readers": frozenset({"cp3-k6c"}),
+    "test_engine_ledger_parity": frozenset({"cp3-k6b"}),
+    "test_base_transaction": frozenset({"cp3-k6d"}),
+    "test_market_path_run": frozenset({"cp3-k7b"}),
+    "test_market_matrix_receipts": frozenset({"cp3-market-matrix"}),
+    "test_product_state_receipts": frozenset({"cp3-state-matrix"}),
+    "test_cutover_inventory": frozenset({"cp3-k9-0"}),
+    "test_cutover_phase_2": frozenset({"cp3-k9-2"}),
+    "test_cutover_phase_3": frozenset({"cp3-k9-3"}),
+    "test_cutover_phase_3m": frozenset({"cp3-k9-3m"}),
+    "test_cutover_phase_4": frozenset({"cp3-k9-4"}),
+    "test_cutover_phase_5": frozenset({"cp3-k9-5"}),
+    "test_cutover_phase_6": frozenset({"cp3-k9-6"}),
+    "test_cutover_phase_7": frozenset({"cp3-k9-7"}),
+    "test_policy_h6_2": frozenset({"cp5-h6-2"}),
+    "test_policy_h7_a": frozenset({"cp5-h7-a"}),
+    "test_policy_h7_b": frozenset({"cp5-h7-b"}),
+    "test_policy_c1": frozenset({"cp5-c1"}),
+    "test_policy_h5a": frozenset({"cp5-h5a"}),
+    "test_policy_h5b": frozenset({"cp5-h5b"}),
+    "test_policy_h4_1": frozenset({"cp5-h4-1"}),
+    "test_policy_h4_2": frozenset({"cp5-h4-2"}),
+    "test_policy_h4_3": frozenset({"cp5-h4-3"}),
+    "test_policy_h4_4": frozenset({"cp5-h4-4"}),
+    "test_policy_h4_5": frozenset({"cp5-h4-5"}),
+    "test_policy_h1_1": frozenset({"cp5-h1-1"}),
+    "test_policy_h1_2": frozenset({"cp5-h1-2"}),
+    "test_policy_h1_3": frozenset({"cp5-h1-3"}),
+    "test_policy_h1_4": frozenset({"cp5-h1-4"}),
+    "test_policy_h1_5": frozenset({"cp5-h1-5"}),
+    "test_policy_m1": frozenset({"cp5-m1"}),
+    "test_audit_closure": frozenset({"audit-close"}),
+    "test_public_freshness": frozenset({"cp6-freshness"}),
+    "test_native_release_receipts": frozenset({"cp7-mac"}),
+    "test_rc_identity": frozenset({"cp7-r1"}),
     "test_sheet_layers": frozenset({"cp6-u3"}),
 }
 
@@ -63,7 +109,16 @@ REQUIRE_CALC = "ENGINE_PARITY_REQUIRE_CALC=1"
 
 # Engine tasks whose acceptance runs Calc: with the variable set, a missing `soffice`
 # fails the run instead of skipping it (lead rulings 2026-12-19, K-6..K-9 refresh).
-CALC_TASKS = ("cp3-k6", "cp3-k7a", "cp3-k7", "cp3-k8a", "cp3-k8b", "cp3-k9-1")
+CALC_TASKS = (
+    "cp3-k4", "cp3-k7a", "cp3-k5e", "cp3-k5f", "cp3-k5",
+    "cp3-k6c", "cp3-k6b", "cp3-k6d", "cp3-k6", "cp3-k7b",
+    "cp3-k7", "cp3-k8a", "cp3-k8b", "cp3-k9-1", "cp3-k5g",
+    "cp3-k9-2", "cp3-k9-3m", "cp3-k9-4", "cp3-k9-5", "cp3-k9-6",
+    "cp3-k9", "cp5-h6-2", "cp5-h7-a", "cp5-h7-b", "cp5-c1",
+    "cp5-h5a", "cp5-h5b", "cp5-h4-1", "cp5-h4-2", "cp5-h4-3",
+    "cp5-h4-4", "cp5-h4-5", "cp5-h1-1", "cp5-h1-2", "cp5-h1-3",
+    "cp5-h1-4", "cp5-h1-5", "cp5-m1", "audit-close", "cp6-freshness",
+)
 
 # Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
 # maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
@@ -84,19 +139,98 @@ PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
 # unit that measures it must shard the run or narrow the acceptance command (open item).
 OVER_MAXIMUM = ("cp3-k7", "cp3-k8b")
 
-# The task graph the lead ruled on 2026-12-19 (K-6..K-9 refresh): task, the tasks it
-# must depend on directly.
+# Reviewed release graph. Keep direct edges even if another path reaches the same gate.
+# These are prerequisites, never a source of task status or reviewer approval.
 RULED_EDGES: dict[str, frozenset[str]] = {
-    "cp3-k7a": frozenset({"cp3-k4"}),
-    "cp3-k7": frozenset({"cp3-k7a", "cp3-k5", "cp3-k6", "cp2-log1p-stage"}),
-    "cp3-k8a": frozenset({"cp3-k5", "cp2-p6", "cp2-p6b", "cp2-p6b-summary"}),
-    "cp3-k8b": frozenset({"cp3-k8a", "cp3-k6"}),
-    "cp3-k9-1": frozenset({"cp3-k7", "cp3-k8b"}),
-    "cp3-k5g": frozenset({"cp3-k5", "cp3-k9-1"}),
-    "cp3-k9": frozenset({"cp3-k7", "cp3-k8b", "cp3-k5g"}),
-    "cp2-log1p-stage": frozenset({"cp2-p5", "fix-oregon-tax-tables"}),
+    "plan-register": frozenset(),
+    "cp2-input-cap": frozenset(),
+    "cp2-h3-1": frozenset({"cp2-input-cap"}),
+    "cp2-s3": frozenset({"cp2-h3-1"}),
+    "cp3-k3": frozenset(),
+    "cp2-p5": frozenset({"cp2-s3"}),
+    "cp2-h3-2": frozenset({"cp2-p5"}),
+    "cp2-p6": frozenset({"cp2-p5"}),
+    "ops-nightly-parity": frozenset({"cp3-k3"}),
+    "fix-oregon-tax-tables": frozenset({"cp2-s3"}),
+    "measure-excel-17-digit": frozenset({"cp3-k3"}),
+    "cp6-d2r": frozenset(),
     "cp2-p6b": frozenset({"cp2-p6"}),
-    "cp2-p6b-summary": frozenset({"cp2-p6b"}),
+    "cp2-p6c": frozenset({"cp2-p6b"}),
+    "cp2-log1p-stage": frozenset({"cp2-p5", "fix-oregon-tax-tables"}),
+    "cp3-k4": frozenset({"cp3-k3", "cp2-s3", "cp2-input-cap"}),
+    "cp3-k7a": frozenset({"cp3-k4"}),
+    "audit-witness": frozenset({"plan-register"}),
+    "cp2-boundaries": frozenset({"audit-witness", "cp2-h3-2", "fix-oregon-tax-tables"}),
+    "cp3-k5e": frozenset({"plan-register", "cp3-k4", "cp2-p5"}),
+    "cp3-seeds": frozenset({"cp3-k5e", "cp2-h3-2"}),
+    "cp3-k5f": frozenset({"cp3-k5e", "cp3-seeds"}),
+    "cp3-k5": frozenset({"cp3-k4", "cp2-p5", "cp3-k5f"}),
+    "cp3-k6a": frozenset({"plan-register", "cp3-k4"}),
+    "cp3-k6c": frozenset({"cp3-k6a"}),
+    "cp3-k6b": frozenset({"cp3-k6a", "cp3-k5"}),
+    "cp3-k6d": frozenset({"cp3-k6b", "cp3-k6c"}),
+    "cp3-k6": frozenset({"cp3-k5", "cp3-k6d", "audit-witness"}),
+    "cp3-k7b": frozenset({"cp3-k7a", "cp3-k6", "cp2-log1p-stage"}),
+    "cp3-k7": frozenset({"cp3-k7a", "cp3-k5", "cp3-k6", "cp2-log1p-stage", "cp3-k7b"}),
+    "cp3-k8a": frozenset({"cp3-k5", "cp2-p6", "cp2-p6b", "cp2-p6c"}),
+    "cp3-k8b": frozenset({"cp3-k8a", "cp3-k6"}),
+    "cp3-market-matrix": frozenset({"cp3-k7"}),
+    "cp3-state-matrix": frozenset({"cp3-k8b", "cp3-k7"}),
+    "cp3-k9-0": frozenset({"cp3-market-matrix", "cp3-state-matrix", "cp2-boundaries"}),
+    "cp3-k9-1": frozenset({"cp3-k7", "cp3-k8b", "cp3-k9-0"}),
+    "cp3-k5g": frozenset({"cp3-k5", "cp3-k9-1"}),
+    "cp3-k9-2": frozenset({"cp3-k5g"}),
+    "cp3-k9-3": frozenset({"cp3-k9-2"}),
+    "cp3-k9-3m": frozenset({"cp3-k9-3"}),
+    "cp3-k9-4": frozenset({"cp3-k9-3m"}),
+    "cp3-k9-5": frozenset({"cp3-k9-4"}),
+    "cp3-k9-6": frozenset({"cp3-k9-5"}),
+    "cp3-k9-7": frozenset({"cp3-k9-6"}),
+    "cp3-k9": frozenset({"cp3-k7", "cp3-k8b", "cp3-k5g", "cp3-k9-7"}),
+    "cp4-l0": frozenset({"cp3-k9"}),
+    "cp4-l1a1": frozenset({"cp4-l0"}),
+    "cp4-l1a2": frozenset({"cp4-l1a1"}),
+    "cp4-l1b": frozenset({"cp4-l1a2"}),
+    "cp4-l2a": frozenset({"cp4-l0"}),
+    "cp4-l2b": frozenset({"cp4-l1b", "cp4-l2a"}),
+    "cp5-h6-2": frozenset({"cp4-l1b", "cp4-l2b", "audit-witness", "cp2-boundaries"}),
+    "cp5-h7-a": frozenset({"cp5-h6-2"}),
+    "cp5-h7-b": frozenset({"cp5-h7-a"}),
+    "cp5-c1": frozenset({"cp5-h7-b"}),
+    "cp5-h5a": frozenset({"cp5-c1"}),
+    "cp5-h5b": frozenset({"cp5-h5a"}),
+    "cp5-h4-1": frozenset({"cp5-h5b"}),
+    "cp5-h4-2": frozenset({"cp5-h4-1"}),
+    "cp5-h4-3": frozenset({"cp5-h4-2"}),
+    "cp5-h4-4": frozenset({"cp5-h4-3"}),
+    "cp5-h4-5": frozenset({"cp5-h4-4"}),
+    "cp5-h1-1": frozenset({"cp5-h4-5"}),
+    "cp5-h1-2": frozenset({"cp5-h1-1"}),
+    "cp5-h1-3": frozenset({"cp5-h1-2"}),
+    "cp5-h1-4": frozenset({"cp5-h1-3"}),
+    "cp5-h1-5": frozenset({"cp5-h1-4"}),
+    "cp5-m1": frozenset({"cp5-h1-5"}),
+    "audit-close": frozenset({"cp5-m1"}),
+    "cp6-d1": frozenset({"cp4-l1b", "cp4-l2b", "cp2-p5"}),
+    "cp6-d2": frozenset({"cp4-l1b", "cp4-l2b", "cp6-d2r"}),
+    "cp6-u3": frozenset({"cp4-l1b", "cp4-l2b"}),
+    "cp6-u2": frozenset({"cp4-l1b", "cp4-l2b", "cp6-u3"}),
+    "cp6-u1": frozenset({"cp4-l1b", "cp4-l2b", "cp5-h7-a", "cp5-h4-5", "cp5-h1-1", "cp6-u3"}),
+    "cp6-u4": frozenset({"cp4-l1b", "cp4-l2b", "cp6-u1", "cp6-u2", "cp6-u3"}),
+    "cp6-d2b": frozenset({"cp6-d2", "cp5-m1"}),
+    "cp6-freshness": frozenset({"cp6-u4", "cp6-d2b", "audit-close"}),
+    "cp6-gate": frozenset({
+        "cp6-d1", "cp6-d2", "cp6-u1", "cp6-u2",
+        "cp6-u3", "cp6-u4", "cp6-d2b", "cp5-m1",
+        "cp6-freshness",
+    }),
+    "cp7-mac": frozenset({"cp6-gate"}),
+    "cp7-r1": frozenset({
+        "cp5-m1", "cp6-d1", "cp6-d2", "cp6-u1",
+        "cp6-u2", "cp6-u3", "cp6-u4", "cp6-d2r",
+        "cp6-d2b", "cp6-gate", "cp2-h3-2", "ops-nightly-parity",
+        "fix-oregon-tax-tables", "measure-excel-17-digit", "cp7-mac",
+    }),
 }
 
 # P-6b's task as the unit's own branch defines it (feat/cp2-p6b-conversion-limits, 657b6595), so
@@ -114,8 +248,12 @@ P6B_ON_ITS_BRANCH: dict = {
 
 # The acceptance modules of each task the rulings added or changed, in order.
 ACCEPTANCE: dict[str, list[str]] = {
+    "audit-witness": ["test_audit_witness"],
+    "cp3-seeds": ["test_reachable_seeds"],
+    "cp2-boundaries": ["test_boundary_bridge", "test_risk_h3_gate_controls"],
+    "cp3-k5e": ["test_engine_packaging", "test_engine_opening", "test_vba_lint"],
     "cp2-p6b": ["test_risk_conversion_grid"],
-    "cp2-p6b-summary": ["test_risk_conversion_grid"],
+    "cp2-p6c": ["test_risk_conversion_grid"],
     "cp2-log1p-stage": ["test_risk_ls_record", "test_risk_shared_forms"],
     "cp3-k6": ["test_engine_base_plan_parity"],
     "cp3-k7a": ["test_engine_sum_sites", "test_engine_market_refusals", "test_engine_market_parity"],
@@ -129,7 +267,8 @@ ACCEPTANCE: dict[str, list[str]] = {
 
 # The tier of each task the rulings added or changed.
 TIERS: dict[str, int] = {
-    "cp2-p6b": 2, "cp2-p6b-summary": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
+    "audit-witness": 1, "cp2-boundaries": 1, "cp3-k5e": 1,
+    "cp2-p6b": 2, "cp2-p6c": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
     "cp3-k8a": 1, "cp3-k8b": 1, "cp3-k9-1": 1, "cp3-k5g": 1, "cp3-k9": 1,
 }
 
@@ -138,6 +277,11 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-seeds": frozenset({"tests/test_engine_quote_parity.py", "tests/test_nightly_parity_workflow.py",
+                            "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
+                            "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),
+    "cp3-k5e": frozenset({"tests/README.md", "docs/decisions/engine-architecture.md",
+                          "tests/test_workbook_ci_scope.py"}),
     "cp3-k6": ENGINE_BASE | {"tools/*.py", "tools/build_model.sh", "tools/risk_engine/**", "contracts/**",
                              "docs/decisions/**", "docs/development/**", "changes/**", "AGENTS.md",
                              ".github/workflows/**"},
@@ -151,8 +295,9 @@ REQUIRED_FILES: dict[str, frozenset[str]] = {
     "cp3-k9-1": frozenset({"tools/**", "tests/**", "workbook/**", "docs/**", "changes/**", ".github/workflows/**"}),
     "cp3-k5g": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
     "cp2-log1p-stage": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
-    "cp2-p6b-summary": frozenset({"tools/risk_engine/conversion.py", "tests/test_risk_conversion_grid.py",
-                                  "changes/**", ".devloop/tasks.json"}),
+    # P-6c renames the placeholder task, so it edits this file too (P-6c review).
+    "cp2-p6c": frozenset({"tools/risk_engine/conversion.py", "tests/test_risk_conversion_grid.py",
+                          "changes/**", ".devloop/tasks.json", "tests/test_devloop_tasks.py"}),
 }
 
 
@@ -204,6 +349,25 @@ class AcceptanceModuleTests(unittest.TestCase):
                     unknown.append(f"{task['id']}: {name}")
         self.assertEqual(unknown, [], "acceptance names a module that is neither built nor planned")
 
+    def test_delivered_modules_cannot_revert_to_placeholders(self) -> None:
+        """A planned name only excuses absence before its first delivery."""
+        delivered = {
+            "test_risk_seeded_cases", "test_risk_conversion_grid", "test_nightly_parity_workflow",
+            "test_excel_digits_record", "test_engine_quote_parity", "test_engine_funding_parity",
+            "test_risk_ls_record", "test_risk_shared_forms", "test_engine_sum_sites",
+            "test_engine_market_refusals", "test_engine_market_parity", "test_audit_witness",
+            "test_boundary_bridge",
+        }
+        self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
+
+    def test_every_planned_module_stays_in_its_acceptance(self) -> None:
+        """An allowed module must also be selected, even after its file lands."""
+        tasks = load_tasks()
+        for name, owners in PLANNED.items():
+            for owner in sorted(owners):
+                with self.subTest(task=owner, module=name):
+                    self.assertIn(name, acceptance_modules(tasks[owner]["acceptance"]))
+
     def test_the_parser_reads_the_modules(self) -> None:
         """Read the modules after `-m unittest` and skip options such as `-v`."""
         command = "PYTHONPATH=tools:tests python -m unittest test_a -v test_b"
@@ -222,15 +386,58 @@ class RefreshRulingTests(unittest.TestCase):
     def test_the_split_tasks_exist_and_the_old_conversion_task_is_gone(self) -> None:
         """K-7 and K-8 are split, the two CP2 units and K9-1 and K-5g have tasks, `cp3-k8` is gone."""
         tasks = load_tasks()
-        wanted = ["cp2-log1p-stage", "cp2-p6b", "cp2-p6b-summary", "cp3-k5g", "cp3-k7", "cp3-k7a", "cp3-k8a", "cp3-k8b", "cp3-k9-1"]
+        wanted = ["cp2-log1p-stage", "cp2-p6b", "cp2-p6c", "cp3-k5g", "cp3-k7", "cp3-k7a", "cp3-k8a", "cp3-k8b", "cp3-k9-1"]
         self.assertEqual([task_id for task_id in wanted if task_id not in tasks], [])
         self.assertNotIn("cp3-k8", tasks)
+        # P-6c (lead ruling 1 of 2026-12-20) is the P-6b follow-up task under its own name: one task, not two.
+        self.assertNotIn("cp2-p6b-summary", tasks)
 
     def test_each_ruled_edge_is_written(self) -> None:
         """Every ruled dependency is a direct `depends_on` entry, and nothing else is."""
         tasks = load_tasks()
         found = {task_id: frozenset(tasks[task_id].get("depends_on", [])) for task_id in RULED_EDGES}
         self.assertEqual(found, RULED_EDGES)
+
+    def test_all_units_reach_release_once(self) -> None:
+        """Fail on duplicate tasks or edges, missing prerequisites, cycles and stranded gates."""
+        raw = json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]
+        self.assertCountEqual([task["id"] for task in raw], list(RULED_EDGES))
+        tasks = load_tasks()
+        graph = {task["id"]: task.get("depends_on", []) for task in raw}
+        self.assertCountEqual(list(TopologicalSorter(graph).static_order()), list(graph))
+        for task_id, parents in graph.items():
+            with self.subTest(task=task_id):
+                self.assertEqual(len(parents), len(set(parents)))
+                if task_id != "cp7-r1":
+                    self.assertTrue(reaches(tasks, "cp7-r1", task_id))
+
+    def test_recorded_definitions_are_preserved(self) -> None:
+        """Require explicit review before invalidating the original eleven task receipts."""
+        tasks = load_tasks()
+        recorded = (
+            "cp2-h3-1", "cp2-h3-2", "cp2-input-cap", "cp2-p5", "cp2-p6", "cp2-s3", "cp3-k3",
+            "cp6-d2r", "fix-oregon-tax-tables", "measure-excel-17-digit", "ops-nightly-parity",
+        )
+        value = json.dumps({key: tasks[key] for key in recorded}, sort_keys=True, separators=(",", ":"))
+        self.assertEqual(sha256(value.encode()).hexdigest(),
+                         "8bb863b72193410f96b2d136fdff8373cb1f75f66a14e0470f3297b8cea0928e")
+
+    def test_commands_select_whole_modules_and_required_hosts(self) -> None:
+        """No filters, empty selections, host fallback or unreviewed focused runs."""
+        for key, task in load_tasks().items():
+            with self.subTest(task=key):
+                command = task["acceptance"]
+                modules = acceptance_modules(command)
+                self.assertTrue(modules)
+                self.assertEqual(len(modules), len(set(modules)))
+                for module in modules:
+                    self.assertRegex(module, r"^test_[a-z0-9_]+$")
+                flags = [REQUIRE_CALC] if key in CALC_TASKS else []
+                if key in {"cp3-k7", "cp3-k8b"}:
+                    flags.append("FM_FOCUSED=1")
+                expected = [*flags, "PYTHONPATH=tools:tests", VENV_PYTHON, "-m", "unittest", *modules]
+                self.assertEqual(shlex.split(command), expected)
+                self.assertIn(task["timeout"], range(1, 3601))
 
     def test_k7a_does_not_wait_for_k6(self) -> None:
         """K-7a needs only merged code, so no chain of dependencies reaches `cp3-k6`."""

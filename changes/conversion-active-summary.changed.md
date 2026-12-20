@@ -1,0 +1,1 @@
+The Python calculation's Roth conversion comparison now gives the active plan's column of the comparison summary (rows 24 to 29) as its own result, read from the plan alone, so the same figures can be checked when the amount to test is refused or above the input limit. No figure the workbook or the calculation shows moves.

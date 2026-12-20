@@ -27,6 +27,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 from unittest import mock
 
 import engine_chained_fixture as chained
@@ -36,6 +37,7 @@ import engine_quote_mutants as mutants
 from engine_fixture import encode
 from parity_fields import QUOTE_FIELDS, QUOTE_PLAIN_FIELDS, fields_digest, harness_constants
 from risk_engine import state_schedules
+from risk_engine.quote import QuoteFacts
 from risk_engine.schedule_rules import RULES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,6 +157,125 @@ class Reachability(unittest.TestCase):
             self.assertEqual({keyword.arg for keyword in call.keywords} & {'brokerage_ownership', 'missouri_at_par'}, set(),
                              path)
             self.assertLess(len(call.args), 16, path)
+
+
+# K-4c: the seeded batch's base years VBA refuses as not ported, and why no workbook input builds each. They are the
+# hand-built state-quote variants of test_risk_state_schedules.california_variants that the H3 jump inventory
+# (test_risk_h3_jump_inventory.variants) adds to the seeded pool, made with dataclasses.replace on the first recorded
+# ca-single year (plan year 2027, a Single federal return).
+UNREACHABLE_BASE_YEARS = {
+    'California dated credit': 'a dated 2026 Form 540 exemption credit (CaliforniaExemptionPolicy, two dependents) '
+                               'on a 2026 return in plan year 2027: for_year sets an exemption only through its '
+                               'california_exemption keyword, which no call under tools passes, and returns the plan '
+                               "year's own tax year",
+    'California dated credit widened': 'the same quote on a $600,000 traditional account',
+    'Kansas candidate, joint, one aged 65': 'a KansasQuote on the 2026 Kansas tables, filed jointly (ages 66 and 60) '
+                                            'under a Single federal return in 2027, over KansasTaxInputs: no module '
+                                            'under tools builds KansasTaxInputs, for_year builds a KansasQuote only '
+                                            'under the Kansas 2027 policies no resolver admits, and then on the '
+                                            "year's own tables and the return's own filing status",
+    'Kansas candidate, joint, one aged 65 widened': 'the same quote on a $600,000 traditional account',
+}
+# The state quotes (jump_inventory.state_quote) of those years: a year is not ported exactly when it holds one.
+UNREACHABLE_STATE_QUOTES = ('California dated', 'Kansas')
+# The seeded strata whose base years are all unreachable, so VBA refuses every seed of them (K-5d's REFUSED_STRATA).
+UNREACHABLE_STRATA = (
+    ('California dated', 'jump', False), ('California dated', 'knot', False), ('California dated', 'knot', True),
+    ('California dated', 'exhaustion', False), ('California dated', 'exhaustion', True),
+    ('California dated', 'mandatory', False), ('California dated', 'mandatory', True),
+    ('California dated', 'interior', False), ('California dated', 'interior', True),
+    ('California dated', 'staircase', False), ('Kansas', 'knot', False), ('Kansas', 'knot', True),
+    ('Kansas', 'exhaustion', False), ('Kansas', 'exhaustion', True), ('Kansas', 'mandatory', False),
+    ('Kansas', 'mandatory', True), ('Kansas', 'interior', False), ('Kansas', 'interior', True),
+)
+
+
+class SeededStrata(unittest.TestCase):
+    """K-4c: why the seeded batch reaches the not-ported status that no workbook year reaches.
+
+    K-4's reachability proof holds for every year a workbook builds; the seeded pool also holds
+    hand-built years no workbook builds. Each is named with why (``UNREACHABLE_BASE_YEARS``); they
+    fill the named strata whole and no other population VBA answers holds one, so a new unreachable
+    year in any of them fails here, without Calc.
+    """
+
+    pool: tuple[Any, ...]
+    others: list[tuple[str, QuoteFacts]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import engine_funding_export as funding_export
+        import seeded_cases
+
+        cls.pool = seeded_cases.pool()
+        recorded = fixture.capture()
+        cls.others = [(f'quote fixture {case.name}', case.facts) for case in [*recorded, *fixture.constructed(recorded)]]
+        cls.others += [(f'funding {source} {year.household} {year.year}', year.facts)
+                       for source, year in funding_export.population_years()]
+
+    def unreachable(self) -> list[Any]:
+        """The base years of the seeded pool VBA refuses as not ported."""
+        return [year for year in self.pool if fixture.state_kind(year.facts) == fixture.STATE_NOT_PORTED]
+
+    def test_a_year_is_not_ported_exactly_when_its_state_quote_is_unreachable(self) -> None:
+        import jump_inventory
+
+        for name, facts in [*((year.household, year.facts) for year in self.pool), *self.others]:
+            self.assertEqual(fixture.state_kind(facts) == fixture.STATE_NOT_PORTED,
+                             jump_inventory.state_quote(facts.tax) in UNREACHABLE_STATE_QUOTES, name)
+
+    def test_the_seeded_pool_holds_only_the_named_hand_built_years_vba_refuses(self) -> None:
+        from risk_engine.state_quote import CaliforniaQuote, KansasQuote
+        from risk_engine.tax import KansasTaxInputs
+        from test_risk_state_schedules import california_variants
+
+        found = self.unreachable()
+        self.assertEqual(sorted(year.household for year in found), sorted(UNREACHABLE_BASE_YEARS))
+        built = set(california_variants())
+        for year in found:
+            tax, state = year.facts.tax, year.facts.tax.state
+            self.assertIn(year.household.removesuffix(' widened'), built)
+            self.assertEqual((year.year, tax.filing_status), (2027, 'Single'), year.household)
+            if isinstance(state, CaliforniaQuote):
+                # A dated 2026 credit on a 2026 return, in plan year 2027.
+                self.assertIsNotNone(state.exemption)
+                self.assertEqual((tax.tax_year, state.exemption.year), (2026, 2026), year.household)
+            else:
+                # A joint Kansas return on the 2026 Kansas tables, under a Single federal return in 2027.
+                self.assertIsInstance(state, KansasQuote)
+                self.assertIsInstance(year.facts.income, KansasTaxInputs)
+                self.assertEqual((tax.tax_year, state.year.tax_year, state.filing_status), (2027, 2026, 'MFJ'),
+                                 year.household)
+        print('\nK-4c: the seeded pool holds ' + str(len(self.pool)) + ' base years; VBA refuses '
+              + str(len(found)) + ' as not ported, each hand-built: '
+              + '; '.join(f'{name} ({why})' for name, why in UNREACHABLE_BASE_YEARS.items()))
+
+    def test_the_unreachable_years_fill_the_named_strata_whole(self) -> None:
+        import seeded_cases
+
+        names = set(UNREACHABLE_BASE_YEARS)
+        groups = seeded_cases.by_state()
+        for state in UNREACHABLE_STATE_QUOTES:
+            self.assertEqual({year.household for year in groups[state]} - names, set(), state)
+        for state, years in groups.items():
+            if state not in UNREACHABLE_STATE_QUOTES:
+                self.assertEqual({year.household for year in years} & names, set(), state)
+        strata = tuple(cell for cell in seeded_cases.STRATA if cell[0] in UNREACHABLE_STATE_QUOTES)
+        self.assertEqual(strata, UNREACHABLE_STRATA)
+        print(f'\nK-4c: {len(strata)} of {len(seeded_cases.STRATA)} seeded strata draw only on unreachable base years: '
+              + ', '.join(f'{state} {target}{" yielding" if yielding else ""}' for state, target, yielding in strata))
+
+    def test_no_other_population_vba_answers_holds_an_unreachable_year(self) -> None:
+        held = [name for name, facts in self.others if fixture.state_kind(facts) == fixture.STATE_NOT_PORTED]
+        self.assertEqual(held, [])
+        print(f'\nK-4c: none of {len(self.others)} years of the quote fixture and the funding populations is '
+              'refused as not ported')
+
+    @unittest.expectedFailure
+    def test_red_until_redrawn_the_seeded_pool_holds_no_unreachable_year(self) -> None:
+        # Red until the lead's re-draw of the seeds from reachable inputs (K-4c's finding: the four base years of
+        # UNREACHABLE_BASE_YEARS leave the seeded pool). Passing then fails the run as an unexpected success.
+        self.assertEqual(self.unreachable(), [])
 
 
 class PythonUnchanged(unittest.TestCase):

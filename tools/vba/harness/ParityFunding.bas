@@ -2,7 +2,7 @@ Option Explicit
 
 ' The funding modes of the parity harness (unit K-5). Never packaged into the product workbook. Needs
 ' ParityCodec, ParityHarness and the engine's kernel modules (EngineMath, EngineLegal, EngineSchedule, EngineQuote,
-' EngineWalk), so it is installed only beside them.
+' EngineWalk, EngineFunding), so it is installed only beside them.
 '
 ' ParityFunding_Run takes its folder from the ENGINE_PARITY_DIR environment variable (headless LibreOffice).
 ' ParityFunding_RunIn takes it as an argument (Excel on the Mac). Both follow the rules of Parity_RunIn:
@@ -29,8 +29,18 @@ Option Explicit
 '           20726 of a part of the walk not built; since unit K-5c no part raises it, and it is still counted apart,
 '           expected 0), lookup_misses and walk_signed_zero.
 '           Python: tests/engine_funding_export.py writes the walks and the answers Python's walk gave.
-'           A table manifest without count_walks is refused; a funding manifest without it (the runs of unit K-5d)
-'           ends the run as failed, naming the unit that builds it.
+'           A table manifest without count_walks is refused.
+'   funding with count_years   (built, unit K-5d) the manifest carries the digest of the year field list, which this
+'           module holds. years.txt holds "count n", a "constants" line, then each year: a "year" line (its exact flag,
+'           then its Roth limits layers) and a "quote" line (K-4's facts vector). Each year is checked
+'           (EngineFunding_Check), loaded and solved in steps (EngineFunding_Begin, _NextPass, _Settle). actual.txt
+'           gets ledger lines "pass item year field value" of the year field list: each pass's walk under its pass
+'           number (1 or 2) with the walk field list's numbers, and the year's own answer under pass 0, item 0: how it
+'           ended and its code, the passes walked, and when posted its status, request, lower request, convert flag
+'           and the posted quote's 40 fields (year 0: the constants, under pass 0). receipt.txt: years, posted,
+'           funded, unfunded, review, refused, fault, second_passes, allowance, not_ported, signed_zero, cent_limit.
+'           Python: tests/engine_funding_years.py writes the years and the answers Python's solve_funding gave.
+'           A funding manifest that counts neither its walks nor its years is refused.
 '   base, audit, paths   built by unit K-5f. Each ends the run as failed with "Parity mode <name> is not built yet".
 
 Private Const PARITY_FUNDING_REFUSED As Long = 20707
@@ -39,6 +49,25 @@ Private Const PARITY_FUNDING_NOT_BUILT As Long = 20708
 Private Const PROBE_FIELDS_DIGEST As String = "f4cb3ea9df19e58a68d1f469106c269d617727558c062f726ded1d8c93d47550"
 ' The digest of tests/parity_fields.WALK_FIELDS; a test holds the two equal.
 Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc7482849e66cea934d2dc45dbe64df9dc6"
+' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
+Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
+' The places of the year's own answer in the year field list, after the walk field list's 30: how it ended, its code,
+' the passes, the status, request, lower request and convert flag, then the posted quote's 40 fields from YF_QUOTE.
+Private Const YF_END As Long = 31
+Private Const YF_CODE As Long = 32
+Private Const YF_PASSES As Long = 33
+Private Const YF_STATUS As Long = 34
+Private Const YF_REQUESTED As Long = 35
+Private Const YF_LOWER As Long = 36
+Private Const YF_CONVERT As Long = 37
+Private Const YF_QUOTE As Long = 38
+Private Const QUOTE_FIELDS As Long = 40
+' The refusals only VBA makes (EngineWalk): NotPorted, SignedZero and a capacity past 2^53 cents.
+Private Const REFUSED_NOT_PORTED As Long = 17
+Private Const REFUSED_SIGNED_ZERO As Long = 18
+Private Const REFUSED_CENT_LIMIT As Long = 19
+' The allowance counter of a pass (funding_direct.Counters, 12).
+Private Const ALLOWANCE_COUNTER As Long = 12
 ' The places of the walk field list: how the walk ended, its selection or review, its listed points, its trace, the
 ' constants, then the 15 counters from WF_COUNTER.
 Private Const WF_END As Long = 1
@@ -112,6 +141,9 @@ Private mItem As String
 ' The receipt of a walk run, in its order: walks, selected, review, refused, fault, not_built, lookup_misses,
 ' walk_signed_zero.
 Private mReceipt(1 To 8) As Long
+' The receipt of a year run, in its order: years, posted, funded, unfunded, review, refused, fault, second_passes,
+' allowance, not_ported, signed_zero, cent_limit.
+Private mYears(1 To 12) As Long
 ' The values of the probe being answered, 1 to mFilled, and the size of mOutputs, held in its own variable (in
 ' LibreOffice an array whose own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
 Private mOutputs() As Double
@@ -127,10 +159,12 @@ End Sub
 
 ' The mode the manifest names. Mode legal must carry the probe list's digest and count its probes (count_probes),
 ' returned in probes; modes table and funding, when they count their walks (count_walks, returned in walks), the walk
-' list's digest. walks is -1 when the manifest does not count walks.
+' list's digest; mode funding, when it counts its years (count_years, returned in years), the year list's digest.
+' walks and years are -1 when the manifest does not count them.
 ' Rule: a manifest written for another field list is refused, never read.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, ByRef walks As Long) As String
+Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, ByRef walks As Long, _
+                              ByRef years As Long) As String
     Dim lines() As String
     Dim total As Long
     Dim k As Long
@@ -138,12 +172,14 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     Dim carried As String
     probes = -1
     walks = -1
+    years = -1
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
         If Left(lines(k), 5) = "mode " Then found = Mid(lines(k), 6)
         If Left(lines(k), 14) = "fields_digest " Then carried = Mid(lines(k), 15)
         If Left(lines(k), 13) = "count_probes " Then probes = ParityCodec_Whole(Mid(lines(k), 14))
         If Left(lines(k), 12) = "count_walks " Then walks = ParityCodec_Whole(Mid(lines(k), 13))
+        If Left(lines(k), 12) = "count_years " Then years = ParityCodec_Whole(Mid(lines(k), 13))
     Next k
     If found = "legal" Then
         If carried <> PROBE_FIELDS_DIGEST Then Refuse "manifest.txt was written for another probe field list."
@@ -151,6 +187,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     End If
     If (found = "table" Or found = "funding") And walks >= 0 Then
         If carried <> WALK_FIELDS_DIGEST Then Refuse "manifest.txt was written for another walk field list."
+    End If
+    If found = "funding" And years >= 0 Then
+        If walks >= 0 Then Refuse "manifest.txt counts both walks and years."
+        If carried <> YEAR_FIELDS_DIGEST Then Refuse "manifest.txt was written for another year field list."
     End If
     ReadManifest = found
 End Function
@@ -453,38 +493,39 @@ Caught:
     WalkOne = END_FAULT
 End Function
 
-' Write one walk's answer to the open file: how it ended and its code; for a refusal or a fault the convert flag
-' only; for a selection its draw, lower request and status, for a review its rule's piece and site; then the convert
-' flag, the listed points, the 15 counters and the trace.
+' Write one walk's answer to the open file, under trial (1 in the walk modes, the pass number in a year run): how it
+' ended and its code; for a refusal or a fault the convert flag only; for a selection its draw, lower request and
+' status, for a review its rule's piece and site; then the convert flag, the listed points, the 15 counters and the
+' trace.
 ' Rule: a walk writes what Python's export writes for it, field by field (tests/engine_funding_export.outcome_rows).
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Sub WriteWalk(ByVal f As Integer, ByVal walk As Long, ByVal ended As Long, ByVal code As Long, _
-                      ByVal convert As Boolean)
+Private Sub WriteWalk(ByVal f As Integer, ByVal trial As Long, ByVal walk As Long, ByVal ended As Long, _
+                      ByVal code As Long, ByVal convert As Boolean)
     Dim k As Long
-    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_END, CDbl(ended))
-    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_CODE, CDbl(code))
-    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_CONVERT, ProbeFlag(convert))
+    Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_END, CDbl(ended))
+    Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_CODE, CDbl(code))
+    Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_CONVERT, ProbeFlag(convert))
     If ended = END_REFUSED Or ended = END_FAULT Then Exit Sub
     If ended = END_SELECTED Then
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_DRAW, EngineWalk_Selection(1))
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_LOWER, EngineWalk_Selection(2))
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_FUNDED, ProbeFlag(EngineWalk_Funded()))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_DRAW, EngineWalk_Selection(1))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_LOWER, EngineWalk_Selection(2))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_FUNDED, ProbeFlag(EngineWalk_Funded()))
     Else
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_PIECE, CDbl(EngineWalk_ReviewPiece()))
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_DETAIL, CDbl(EngineWalk_ReviewDetail()))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_PIECE, CDbl(EngineWalk_ReviewPiece()))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_DETAIL, CDbl(EngineWalk_ReviewDetail()))
     End If
-    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_POINTS, CDbl(EngineLegal_PointCount()))
+    Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_POINTS, CDbl(EngineLegal_PointCount()))
     For k = 1 To EngineLegal_PointCount()
-        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_POINT, EngineLegal_Point(k))
+        Print #f, ParityCodec_LedgerLine(trial, k, walk, WF_POINT, EngineLegal_Point(k))
     Next k
     For k = 1 To WALK_COUNTER_TOTAL
-        Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_COUNTER + k - 1, CDbl(EngineWalk_Counter(k)))
+        Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_COUNTER + k - 1, CDbl(EngineWalk_Counter(k)))
     Next k
-    Print #f, ParityCodec_LedgerLine(1, 0, walk, WF_TRACE, CDbl(EngineWalk_TraceCount()))
+    Print #f, ParityCodec_LedgerLine(trial, 0, walk, WF_TRACE, CDbl(EngineWalk_TraceCount()))
     For k = 1 To EngineWalk_TraceCount()
-        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_DRAW, EngineWalk_Trace(k, 1))
-        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_SIDE, EngineWalk_Trace(k, 2))
-        Print #f, ParityCodec_LedgerLine(1, k, walk, WF_TRACE_KIND, EngineWalk_Trace(k, 3))
+        Print #f, ParityCodec_LedgerLine(trial, k, walk, WF_TRACE_DRAW, EngineWalk_Trace(k, 1))
+        Print #f, ParityCodec_LedgerLine(trial, k, walk, WF_TRACE_SIDE, EngineWalk_Trace(k, 2))
+        Print #f, ParityCodec_LedgerLine(trial, k, walk, WF_TRACE_KIND, EngineWalk_Trace(k, 3))
     Next k
 End Sub
 
@@ -596,7 +637,7 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
             EngineQuote_Load values, count
         End If
         ended = WalkOne(convert, limits, layers, code)
-        WriteWalk f, n, ended, code, convert
+        WriteWalk f, 1, n, ended, code, convert
         TallyWalk ended, code
     Next n
     Close #f
@@ -615,6 +656,199 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
     RunWalks = expected
 End Function
 
+' Walk the year's next pass with every error trapped; returns how the step ended: 0 when it walked a pass, 1 when
+' the pass rule asks for none, or 2 when it raised a fault (code gets the error number, compared with Python's).
+' Rule: a fault is an answer of the year, compared with Python's, never a pass.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function YearPass(ByRef code As Long) As Long
+    Dim reason As String
+    On Error GoTo Trapped
+    If EngineFunding_NextPass() Then
+        YearPass = 0
+    Else
+        YearPass = 1
+    End If
+    Exit Function
+Trapped:
+    code = Err.Number
+    reason = Err.Description
+    Resume Caught
+Caught:
+    On Error GoTo 0
+    If code = PARITY_FUNDING_REFUSED Or code = PARITY_FUNDING_NOT_BUILT Then Err.Raise code, "ParityFunding", reason
+    YearPass = 2
+End Function
+
+' Settle the year with every error trapped; returns 0, or the error number of the fault it raised.
+' Rule: a fault is an answer of the year, compared with Python's, never a pass.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function YearSettle() As Long
+    Dim code As Long
+    Dim reason As String
+    On Error GoTo Trapped
+    EngineFunding_Settle
+    YearSettle = 0
+    Exit Function
+Trapped:
+    code = Err.Number
+    reason = Err.Description
+    Resume Caught
+Caught:
+    On Error GoTo 0
+    If code = PARITY_FUNDING_REFUSED Or code = PARITY_FUNDING_NOT_BUILT Then Err.Raise code, "ParityFunding", reason
+    YearSettle = code
+End Function
+
+' Write the year's own answer (pass 0, item 0): how it ended and its code, the passes, and when posted its status,
+' request, lower request, convert flag and the posted quote's fields; and count it in the receipt.
+' Rule: a year writes what Python's export writes for it, field by field (tests/engine_funding_years.solved).
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub WriteYear(ByVal f As Integer, ByVal year As Long, ByVal ended As Long, ByVal code As Long, _
+                      ByVal passes As Long)
+    Dim k As Long
+    Print #f, ParityCodec_LedgerLine(0, 0, year, YF_END, CDbl(ended))
+    Print #f, ParityCodec_LedgerLine(0, 0, year, YF_CODE, CDbl(code))
+    Print #f, ParityCodec_LedgerLine(0, 0, year, YF_PASSES, CDbl(passes))
+    mYears(1) = mYears(1) + 1
+    If passes = 2 Then mYears(8) = mYears(8) + 1
+    If ended = END_SELECTED Then
+        Print #f, ParityCodec_LedgerLine(0, 0, year, YF_STATUS, ProbeFlag(EngineFunding_Funded()))
+        Print #f, ParityCodec_LedgerLine(0, 0, year, YF_REQUESTED, EngineFunding_Posted(1))
+        Print #f, ParityCodec_LedgerLine(0, 0, year, YF_LOWER, EngineFunding_Posted(2))
+        Print #f, ParityCodec_LedgerLine(0, 0, year, YF_CONVERT, ProbeFlag(EngineFunding_Convert()))
+        For k = 1 To QUOTE_FIELDS
+            Print #f, ParityCodec_LedgerLine(0, 0, year, YF_QUOTE + k - 1, EngineQuote_Out(k))
+        Next k
+        mYears(2) = mYears(2) + 1
+        If EngineFunding_Funded() Then
+            mYears(3) = mYears(3) + 1
+        Else
+            mYears(4) = mYears(4) + 1
+        End If
+        mYears(9) = mYears(9) + EngineWalk_Counter(ALLOWANCE_COUNTER)
+    ElseIf ended = END_REVIEW Then
+        mYears(5) = mYears(5) + 1
+    ElseIf ended = END_REFUSED Then
+        mYears(6) = mYears(6) + 1
+        If code = REFUSED_NOT_PORTED Then mYears(10) = mYears(10) + 1
+        If code = REFUSED_SIGNED_ZERO Then mYears(11) = mYears(11) + 1
+        If code = REFUSED_CENT_LIMIT Then mYears(12) = mYears(12) + 1
+    Else
+        mYears(7) = mYears(7) + 1
+    End If
+End Sub
+
+' Mode funding with count_years: check, load and solve every year of years.txt in steps, writing each pass's walk
+' under its pass number and the year's own answer into actual.txt, then receipt.txt; returns how many were solved.
+' First the constants every walk run checks by hex, under pass 0. A pass is written before the next one walks, and
+' the last after the settlement, which may move its allowance counter. As in EngineFunding_Solve, the passes stop
+' only when EngineFunding_NextPass walks none, so a pass after a review or refusal is the module's, not the loop's.
+' Rule: the years Python wrote are solved in order, each with its own facts, and their count is the manifest's.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As Long
+    Dim lines() As String
+    Dim values() As Double
+    Dim header() As Double
+    Dim limits() As Double
+    Dim total As Long
+    Dim at As Long
+    Dim n As Long
+    Dim k As Long
+    Dim count As Long
+    Dim headerCount As Long
+    Dim layers As Long
+    Dim ended As Long
+    Dim code As Long
+    Dim stepped As Long
+    Dim passes As Long
+    Dim f As Integer
+    Dim fReceipt As Integer
+    total = ParityCodec_ReadLines(folderName & "/years.txt", lines)
+    If total < 2 Then Refuse "years.txt is too short."
+    If lines(1) <> "count " & CStr(expected) Then Refuse "years.txt does not hold the years the manifest counts."
+    count = WalkLine(lines(2), "constants", values)
+    If count <> 1 Then Refuse "The constants line holds one number."
+    EngineLegal_SetConstants values(1)
+    For k = 1 To 12
+        mYears(k) = 0
+    Next k
+    EngineWalk_UseTable False
+    f = FreeFile
+    Open folderName & "/actual.txt" For Output As #f
+    For k = 1 To WALK_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(0, k, 0, WF_CONSTANT, EngineWalk_Constant(k))
+    Next k
+    For k = 1 To LEGAL_CONSTANTS
+        Print #f, ParityCodec_LedgerLine(0, WALK_CONSTANTS + k, 0, WF_CONSTANT, EngineLegal_Constant(k))
+    Next k
+    at = 3
+    For n = 1 To expected
+        mProbe = n
+        If at + 1 > total Then Refuse "years.txt ends before year " & CStr(n) & "."
+        headerCount = WalkLine(lines(at), "year", header)
+        If headerCount < 1 Then Refuse "A year line holds its exact flag first."
+        layers = headerCount - 1
+        ReDim limits(1 To layers + 1)
+        For k = 1 To layers
+            limits(k) = header(1 + k)
+        Next k
+        count = WalkLine(lines(at + 1), "quote", values)
+        at = at + 2
+        If count < QF_TOTAL Then Refuse "A quote line is shorter than the facts vector's fixed places."
+        passes = 0
+        ended = END_SELECTED
+        code = EngineFunding_Check(values)
+        If code <> 0 Then
+            ended = END_FAULT
+        Else
+            EngineQuote_Load values, count
+            code = EngineFunding_Begin(header(1) <> 0, limits, layers)
+            If code <> 0 Then ended = END_FAULT
+        End If
+        If ended = END_SELECTED Then
+            Do
+                stepped = YearPass(code)
+                If stepped = 1 Then Exit Do
+                passes = passes + 1
+                If stepped = 2 Then
+                    ended = END_FAULT
+                    WriteWalk f, passes, n, END_FAULT, code, EngineFunding_Convert()
+                    Exit Do
+                End If
+                ended = EngineFunding_End()
+                code = EngineFunding_Code()
+                If ended <> END_SELECTED Or EngineFunding_PassDue() Then
+                    WriteWalk f, passes, n, ended, code, EngineFunding_Convert()
+                Else
+                    code = YearSettle()
+                    If code <> 0 Then ended = END_FAULT
+                    WriteWalk f, passes, n, END_SELECTED, 0, EngineFunding_Convert()
+                    Exit Do
+                End If
+            Loop
+        End If
+        WriteYear f, n, ended, code, passes
+    Next n
+    Close #f
+    If at <> total + 1 Then Refuse "years.txt holds lines after its last year."
+    fReceipt = FreeFile
+    Open folderName & "/receipt.txt" For Output As #fReceipt
+    Print #fReceipt, "years " & CStr(mYears(1))
+    Print #fReceipt, "posted " & CStr(mYears(2))
+    Print #fReceipt, "funded " & CStr(mYears(3))
+    Print #fReceipt, "unfunded " & CStr(mYears(4))
+    Print #fReceipt, "review " & CStr(mYears(5))
+    Print #fReceipt, "refused " & CStr(mYears(6))
+    Print #fReceipt, "fault " & CStr(mYears(7))
+    Print #fReceipt, "second_passes " & CStr(mYears(8))
+    Print #fReceipt, "allowance " & CStr(mYears(9))
+    Print #fReceipt, "not_ported " & CStr(mYears(10))
+    Print #fReceipt, "signed_zero " & CStr(mYears(11))
+    Print #fReceipt, "cent_limit " & CStr(mYears(12))
+    Close #fReceipt
+    RunYears = expected
+End Function
+
 ' Run the mode the manifest names in the given folder. Always leaves done.txt; error.txt names a failure.
 ' Rule: every harness entry point traps its errors, writes a result file and a done-file, and shows no dialog.
 ' Source: record:vba-port-rules
@@ -623,17 +857,17 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Dim modeName As String
     Dim probes As Long
     Dim walks As Long
+    Dim years As Long
     Dim answered As Long
     On Error GoTo Failed
     mProbe = 0
     mItem = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    modeName = ReadManifest(folderName, probes, walks)
+    modeName = ReadManifest(folderName, probes, walks, years)
     If modeName = "table" And walks < 0 Then
         Refuse "A table manifest counts its walks (count_walks)."
-    ElseIf modeName = "funding" And walks < 0 Then
-        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", _
-                  "Parity mode funding without walks is not built yet (unit K-5d)."
+    ElseIf modeName = "funding" And walks < 0 And years < 0 Then
+        Refuse "A funding manifest counts its walks (count_walks) or its years (count_years)."
     ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" Then
@@ -642,6 +876,9 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
+    ElseIf years >= 0 Then
+        mItem = "year"
+        answered = RunYears(folderName, years)
     Else
         mItem = "walk"
         answered = RunWalks(folderName, modeName, walks)
