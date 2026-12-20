@@ -52,7 +52,15 @@ def install(profile: Path) -> None:
     translated(source)
     driver = calc.DRIVER.read_text(encoding='ascii')
     driver += '\n' + Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
-    driver = driver.replace('        Case "save"', '        Case "reports"\n            ReportRead words\n        Case "save"')
+    driver = driver.replace('        Case "save"', '''        Case "reports"
+            ReportRead words
+        Case "plan"
+            words(0) = "Plan Inputs"
+            words = Split("set|" & Join(words, "|"), "|")
+            SetCell words
+        Case "status"
+            LogLine textLine & " " & mDocument.Sheets.getByName("Engine_State").getCellByPosition(1, 1).getString()
+        Case "save"''')
     anchor = '    mProvider = mDocument.getScriptProvider()'
     if driver.count(anchor) != 1:
         raise ValueError('Unexpected state driver.')

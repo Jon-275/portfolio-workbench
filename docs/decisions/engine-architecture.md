@@ -2151,3 +2151,12 @@ Each report owns independent storage. Reusing a Variant array with ReDim
 can clear previously assigned arrays on Calc. Read every cell through
 the host API before saving and compare the result with the Python view,
 including the shape values and untouched trailing blanks.
+
+### Recovery after a shorter projection
+
+Use a different horizon for the replacement so a stale or partly
+overwritten tail is observable. Inspect each of the seven reports, all
+five shape cells and the complete stored context after failure. A prior
+result becomes stale when the input changes. Only a successful rerun may
+publish the shorter shape and its newly blank rows. If recovery itself
+fails, no stored chunk may remain.
