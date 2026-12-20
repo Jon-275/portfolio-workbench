@@ -265,14 +265,19 @@ class SpendingInCalc(market.MarketInLibreOffice):
                 planned(k) = value
             Next k
         Else
-            If h = 2 Then AssertRejected 3, planned, rates, years
-            If h = 3 Then AssertRejected 4, planned, rates, years
-            If h = 4 Then AssertRejected 5, planned, rates, years
             floorAmount = 0
             If h = 3 Then floorAmount = 18000
             If h = 4 Then floorAmount = 25000
             ended = EngineKernel_Market(years, rates, h = 2 Or h = 6, planned, 1, 0.25, 0.5, floorAmount)
         End If""")
+        # Probe immediately after export, before the next iteration rebuilds and invalidates facts.
+        anchor = '    Next h\n    If auditPath Then Close #fAudit'
+        self.assertEqual(sources['ParityFunding'].count(anchor), 1)
+        sources['ParityFunding'] = sources['ParityFunding'].replace(anchor, '''
+        If h = 1 Then AssertRejected 3, planned, rates, years
+        If h = 2 Then AssertRejected 4, planned, rates, years
+        If h = 3 Then AssertRejected 5, planned, rates, years
+''' + anchor)
         sources['ParityFunding'] += REFUSAL_CHECKS
         sources['EngineKernel'] += """
 Public Function TestOpening() As Double
@@ -361,7 +366,12 @@ class ScenarioInCalc(market.MarketInLibreOffice):
             opening._line('guard', plan.risk.guardrail) + opening._line('ids', codes) +
             opening._line('other', export.setting_vector(other, 1)), encoding='ascii')
         sources = parity.loader_sources()
+        end_loop = '    Next h\n    If auditPath Then Close #fAudit'
         replacements = {
+            end_loop: '''
+        If h = 1 Then AssertRejected 1, otherPlan, vec, years
+        If h = 2 Then AssertRejected 2, otherPlan, vec, years
+''' + end_loop,
             '        ended = EngineKernel_Project(years, supplied, rates)': """
         Dim marketLines() As String
         Dim vec() As Double
@@ -373,8 +383,6 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         If WalkLine(marketLines(2), "guard", guard) <> 3 Then Refuse "Missing guard."
         If WalkLine(marketLines(3), "ids", ids) < h Then Refuse "Missing scenario identity."
         If WalkLine(marketLines(4), "other", otherPlan) <> UBound(vec) Then Refuse "Wrong plan size."
-        If h = 2 Then AssertRejected 1, otherPlan, vec, years
-        If h = 3 Then AssertRejected 2, otherPlan, vec, years
         ended = EngineKernel_Scenario(CLng(ids(h)), vec, guard(1), guard(2), guard(3))""",
             'If EngineKernel_Posted() <> years': 'If EngineKernel_Posted() <> EnginePaths_Years()',
             'If auditPath Then ExportAudit fAudit, h, years': 'If auditPath Then ExportAudit fAudit, h, EnginePaths_Years()',
