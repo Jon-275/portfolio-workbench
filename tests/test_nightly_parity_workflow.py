@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'words')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -325,14 +325,21 @@ class Workflow(TestCase):
 
     def test_each_job_may_run_for_its_shard_limit_and_the_setup(self) -> None:
         matrix = nightly.list_shards()['include']
-        self.assertEqual([entry['suite'] for entry in matrix], list(BUILT))
-        for entry, suite in zip(matrix, [suite for suite in nightly.REGISTRY if suite.built], strict=True):
-            self.assertEqual(entry, {'suite': suite.id, 'shard': f'{suite.id}/1/1', 'name': f'{suite.id}-1-1',
-                                     'needs_calc': True, 'timeout': entry['timeout']})
+        suites = {suite.id: suite for suite in nightly.REGISTRY}
+        expected = [(name, shard, suites[name].shards) for name in BUILT for shard in range(1, suites[name].shards + 1)]
+        self.assertEqual([entry['suite'] for entry in matrix], [name for name, _, _ in expected])
+        for entry, (name, shard, of) in zip(matrix, expected, strict=True):
+            suite = suites[name]
+            self.assertEqual(entry, {'suite': suite.id, 'shard': f'{suite.id}/{shard}/{of}',
+                                     'name': f'{suite.id}-{shard}-{of}', 'needs_calc': True,
+                                     'timeout': entry['timeout']})
             self.assertGreaterEqual(entry['timeout'] * 60, suite.limit_s + nightly.SETUP_MINUTES * 60)
             self.assertLessEqual(suite.limit_s, 5400)
         # Set from the emulated container run, an upper bound: the codec passed 600 s there and the facts took 1,340 s.
         self.assertEqual([suite.limit_s for suite in nightly.REGISTRY[:4]], [3600, 3600, 1800, 900])
+        # A seeded-vba shard: the longest measured shard of the first batch (1,795 s on a Mac with three other
+        # LibreOffice runs going) times 1.7 hosted, plus half.
+        self.assertEqual(suites['seeded-vba'].limit_s, 4600.0)
         self.assertEqual([entry['shard'] for entry in nightly.list_shards(REGISTRY)['include']],
                          ['alpha/1/2', 'alpha/2/2', 'beta/1/1'])
         with redirect_stdout(io.StringIO()) as printed:
@@ -395,6 +402,10 @@ class Registry(TestCase):
         self.assertEqual(sorted(name.rsplit(' ', 5)[1] for name in suites['kernel-red'].known_failures),
                          sorted(kernel.RED_MODES))
         self.assertEqual(suites['kernel-red'].pins, {'compared': len(red)})
+        # The nightly seed batch: Python's counts of seeds 10,000 to 19,999 (the compared values hold each shard's
+        # ten constants), measured by tests/engine_funding_years.py; test_engine_funding_years pins the first batch.
+        self.assertEqual((nightly.SEEDED_FIRST, nightly.SEEDED_COUNT, suites['seeded-vba'].shards), (10_000, 10_000, 4))
+        self.assertEqual(suites['seeded-vba'].pins['seeds'], nightly.SEEDED_COUNT)
         recorded, digests, _ = export.golden_words()
         self.assertEqual(dict(suites['words'].pins), {
             'compared': len(recorded) + len(digests), 'trials': len(set(recorded) | {
@@ -407,12 +418,12 @@ class Registry(TestCase):
     def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
-            ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1), ('seeded-vba', 'cp3-k5', 4),
+            ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
             ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8b', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 6 suites, 25 planned shards\n', text)
+        self.assertIn('## Not built: 5 suites, 21 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -563,6 +574,31 @@ class Adapters(TestCase):
                              ['count doubles_changed is 1, pinned 0'])
             self.assertEqual(self.reasons(lambda *_: nightly.run_states(2, 2, 60.0), compared=9, cases=9),
                              ['shard 1: 9 values differing'])
+
+    def test_the_seeded_vba_suite_carries_the_year_receipt_and_the_unbuilt_seeds(self) -> None:
+        import engine_funding_years as years
+
+        def written(folder: Path, found: object) -> None:
+            """Stand in for the export and the run: VBA's receipt counts one fault Python's does not."""
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'receipt.txt').write_text('funded 1\nunfunded 0\nreview 0\nrefused 0\nfault 1\n'
+                                                'second_passes 0\nallowance 0\n', encoding='ascii')
+            (folder / 'receipt_expected.txt').write_text('funded 1\nunfunded 0\nreview 0\nrefused 0\nfault 0\n'
+                                                         'second_passes 0\nallowance 0\n', encoding='ascii')
+
+        done = parity.Outcome('done', 0.0)
+        report = parity.ParityReport(compared=1, compared_by_field={'Solve!margin': 1})
+        with patch.multiple(parity, create_profile=lambda *_: done, install_profile=lambda *_: None,
+                            run_macro=lambda *_, **__: done, compare=lambda *_, **__: report), \
+                patch.object(years, 'seeded', lambda seed, count: ([], Counter({'no aim point': 1}))), \
+                patch.object(years, 'write_years', written):
+            self.assertEqual(self.reasons(partial(nightly.seeded_vba, first=0, count=2), compared=1, seeds=2,
+                                          built=0, unbuilt=2, funded=1, fault=0), [
+                'count fault is 1, pinned 0',
+                "a failure that is not pinned: receipt {'funded': '1', 'unfunded': '0', 'review': '0', 'refused': "
+                "'0', 'fault': '1', 'second_passes': '0', 'allowance': '0'} is not Python's {'funded': '1', "
+                "'unfunded': '0', 'review': '0', 'refused': '0', 'fault': '0', 'second_passes': '0', "
+                "'allowance': '0'}"])
 
     def test_the_words_suite_passes_its_own_receipt_check_when_every_word_is_right(self) -> None:
         # The words runner, with the macro run stood in by Python's own words (no Calc), through run_shard and the

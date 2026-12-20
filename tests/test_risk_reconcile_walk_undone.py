@@ -753,6 +753,8 @@ HOLDERS = {
     'tests/brokerage_reference_check.py': (NONE,),
     'tests/california_policy_parity.py': (RECONCILE, SHEET),
     'tests/engine_fixture.py': (NONE,),
+    'tests/engine_funding_years.py': (NONE,),
+    'tests/engine_identities.py': (NONE,),
     'tests/florida_policy_parity.py': (RECONCILE, SHEET),
     'tests/irmaa_return_history_acceptance.py': (RECONCILE,),
     'tests/jump_inventory.py': (NONE,),
