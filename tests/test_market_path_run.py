@@ -199,3 +199,97 @@ End Function
         self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual(report.compared, len(tapes) * n * 40)
         print(f'{report.compared} path values matched on {len(tapes)} paths of {n} years.')
+
+
+class MarketCalendar(unittest.TestCase):
+    def test_rebuild_prices_and_both_policies_before_a_market_run(self):
+        source = parity.loader_sources()
+        self.assertTrue('Public Sub EngineFacts_PricePath(' in source['EngineFacts'])
+        body = source['EngineKernel'].split('Public Function EngineKernel_Scenario(', 1)[1].split('End Function', 1)[0]
+        marks = ['EngineKernel_Invalidate', 'EnginePaths_Setup', 'EnginePaths_Spec', 'EngineFacts_PricePath',
+                 'EnginePolicy_Build', 'EngineStatePolicy_Build', 'EngineKernel_Market(']
+        indices = [body.index(mark) if mark == 'EngineKernel_Invalidate' else body.rindex(mark) for mark in marks]
+        self.assertEqual(indices, sorted(indices))
+
+
+def scenario_audit(plan, codes):
+    """Compute fresh, separately priced expected rows for each path, including repeated codes."""
+    import native_bootstrap
+    import native_funding_paths
+    from risk_engine import market as paths
+    from risk_engine.facts import assumptions, plan_facts
+    from risk_engine.native_annual import NativeAnnualModel
+    from risk_engine.paths import Guardrail
+
+    base = NativeAnnualModel.from_facts(plan, plan_facts(plan))
+    planned = base.planned_openings(base.run(base.baseline_returns))
+    specs = {s.code: s for s in paths.path_specs(plan, assumptions(plan), pairs=1)}
+    reference = {}
+    lengths = []
+    for h, code in enumerate(codes, 1):
+        spec = specs[code]
+        model = paths.priced_model(plan, spec)
+        trial = model.run(spec.returns, audit=True,
+                          guardrail=Guardrail(*plan.risk.guardrail) if spec.flexible else None,
+                          planned_openings=planned if spec.flexible else None)
+        lengths.append(len(trial.years))
+        native = native_bootstrap._funding_row(h, model, trial, 'market')
+        width = native_funding_paths.FIELD_COUNT
+        for k, year in enumerate(trial.years, 1):
+            start = 3 + k * width
+            amounts = (*native[start:start + width], year.short, year.real_shortfall)
+            for j, value in enumerate(amounts, 1):
+                reference[h, 0, k, j] = float(value)
+    return lengths, reference
+
+
+class ScenarioInCalc(market.MarketInLibreOffice):
+    def test_generated_scenarios_rebuild_and_revert_calendar(self):
+        """Generate every path in VBA. Only model settings and identities cross the boundary."""
+        import engine_fixture as fixture
+        import engine_year_opening as opening
+        from parity_fields import fields_digest
+        from test_written_rows import AUDIT
+
+        plan, base, _ = trial_inputs()
+        codes = (1, 1001, 2203, 2204, 2205, 2206, 2207, 1)
+        lengths, expected = scenario_audit(plan, codes)
+        n = len(base.opened)
+        self.assertEqual((lengths[0], max(lengths), lengths[-1]), (n, 45, n))
+        opening.write_supplied(self.folder, base, (None,) * len(codes))
+        fixture.write_manifest(self.folder, fixture.Manifest(
+            'path-audit', fields_digest(AUDIT), {'households': 1, 'years': n}))
+        (self.folder / 'sample.txt').write_text('1\n', encoding='ascii')
+        (self.folder / 'scenarios.txt').write_text(
+            opening._line('settings', export.setting_vector(plan, 1)) +
+            opening._line('guard', plan.risk.guardrail) + opening._line('ids', codes), encoding='ascii')
+        sources = parity.loader_sources()
+        replacements = {
+            '        ended = EngineKernel_Project(years, supplied, rates)': """
+        Dim marketLines() As String
+        Dim vec() As Double
+        Dim guard() As Double
+        Dim ids() As Double
+        If ParityCodec_ReadLines(folderName & "/scenarios.txt", marketLines) <> 3 Then Refuse "Missing scenarios."
+        If WalkLine(marketLines(1), "settings", vec) < 1 Then Refuse "Missing settings."
+        If WalkLine(marketLines(2), "guard", guard) <> 3 Then Refuse "Missing guard."
+        If WalkLine(marketLines(3), "ids", ids) < h Then Refuse "Missing scenario identity."
+        ended = EngineKernel_Scenario(CLng(ids(h)), vec, guard(1), guard(2), guard(3))""",
+            'If EngineKernel_Posted() <> years': 'If EngineKernel_Posted() <> EnginePaths_Years()',
+            'If auditPath Then ExportAudit fAudit, h, years': 'If auditPath Then ExportAudit fAudit, h, EnginePaths_Years()',
+        }
+        for anchor, replacement in replacements.items():
+            self.assertEqual(sources['ParityFunding'].count(anchor), 1)
+            sources['ParityFunding'] = sources['ParityFunding'].replace(anchor, replacement)
+        parity.install_profile(self.profile, sources)
+        result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                  {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                  started=self.folder / 'started.txt', limit=240.)
+        self.settled(result)
+        self.assertEqual(result.status, 'done', result)
+        actual, repeated = fixture.read_ledger(self.folder / 'path_audit.txt', AUDIT)
+        self.assertFalse(repeated)
+        report = parity.compare_values(expected, actual, AUDIT)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        self.assertEqual(report.compared, sum(lengths) * 40)
+        print(f'{report.compared} generated path values matched across {lengths} years per path.')

@@ -103,6 +103,68 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     EngineKernel_Project = ProjectRows(years, supplied, rates, False, unused, 0, 0, 0, 0)
 End Function
 
+' Rule: one scenario from the loaded household, with no reuse of prices or a fixed result.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.market:run_path
+Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Double, _
+                                      ByVal trigger As Double, ByVal cutRate As Double, _
+                                      ByVal flexibleShare As Double) As Long
+    Dim years As Long
+    Dim k As Long
+    Dim j As Long
+    Dim ended As Long
+    Dim prices() As Double
+    Dim planned() As Double
+    Dim rates() As Double
+    Dim prior As Double
+    Dim flexible As Boolean
+    EngineKernel_Invalidate
+    If LBound(settings) <> 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid market settings."
+    EnginePaths_Setup settings, UBound(settings)
+    If settings(PS_OPENING) <> EnginePlan_Number(8) Or settings(PS_LAST) <> EnginePlan_Number(53) _
+            Or settings(PS_RETIREMENT) <> EnginePlan_Number(10) Or settings(PS_INFLATION) <> EnginePlan_Number(14) Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "The market calendar does not match the loaded plan."
+    End If
+    EnginePaths_Spec code
+    years = EnginePaths_Years()
+    If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
+    flexible = EnginePaths_Flexible()
+    ReDim planned(1 To years)
+    ReDim prices(1 To years)
+    ReDim rates(0 To years, 1 To 4)
+    If flexible Then
+        EngineFacts_Build False
+        EnginePolicy_Build
+        EngineStatePolicy_Build
+        EngineYear_Start
+        planned(1) = InvestedOpening()
+        ended = EngineKernel_Project(years, False, rates)
+        If ended <> 0 Then
+            EngineKernel_Invalidate
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Baseline unavailable for the flexible path."
+        End If
+        For k = 2 To years
+            If Not EngineKernel_Entry(k - 1, 30, prior) Then
+                EngineKernel_Invalidate
+                Err.Raise ENGINE_ERROR, "EngineKernel", "Missing planned opening."
+            End If
+            planned(k) = prior
+        Next k
+        EngineKernel_Invalidate
+    End If
+    For k = 1 To years
+        prices(k) = EnginePaths_Inflation(k)
+        For j = 1 To 4
+            rates(k, j) = EnginePaths_Return(k, j)
+        Next j
+    Next k
+    EngineFacts_PricePath EnginePaths_EndAge(), prices
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    EngineKernel_Scenario = EngineKernel_Market(years, rates, flexible, planned, trigger, cutRate, flexibleShare, _
+                                                 EnginePaths_MedicalFloor())
+End Function
+
 ' Rule: each market path takes its own controls and prices, never a previous path's reserve.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.market:run_path
