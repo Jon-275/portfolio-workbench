@@ -781,11 +781,13 @@ WALK_DETAILS: tuple[tuple[str, int], ...] = (
 WALK_KINDS = {'zero': 1, 'candidate': 2, 'below': 3, 'edge': 4, 'best': 5, 'listed': 6, 'local': 7}
 # The refusals only VBA makes, as EngineWalk's codes: K-4's NotPorted and SignedZero statuses, and DrawAboveCentLimit.
 WALK_REFUSALS = {'NotPorted': 17, 'SignedZero': 18, 'DrawAboveCentLimit': 19}
-# EngineWalk's faults: a part of the walk built by a later unit (K-5c), and a draw the replay table does not hold.
+# The fault a part of the walk not built yet ends a pass with (K-5b's, for the parts K-5c built: since K-5c no part
+# raises it, and the receipt still counts it apart, expected 0), and a draw the replay table does not hold.
 WALK_NOT_BUILT = 20726
 TABLE_MISS = 20727
-# Why a pass Python ran is not one the walk core reaches (unit K-5c builds both): VBA ends it with WALK_NOT_BUILT.
-OUT_OF_CORE = ('a declared jump', 'best failed')
+# The parts of the pass unit K-5c built that a walk reaches, named so the walks that hold each are counted: the
+# judgement of a declared jump (with its edge cents and the capacity rules), and best failed.
+K5C_PARTS = ('a declared jump', 'best failed')
 # The receipt a walk run writes, in order.
 WALK_RECEIPT = ('walks', 'selected', 'review', 'refused', 'fault', 'not_built', 'lookup_misses', 'walk_signed_zero')
 
@@ -794,15 +796,17 @@ WALK_RECEIPT = ('walks', 'selected', 'review', 'refused', 'fault', 'not_built', 
 class Walk:
     """One pass as Python ran it: what the VBA walk reads (``header``: the year's facts in mode ``table``, its convert
     flag and Roth access layers; ``table``: the replay of its quotes; ``vector``: K-4's facts vector in mode
-    ``funding``), and the end Python reached, as the ledger values EngineWalk must write. A pass the core does not
-    reach (``out_of_core`` names why) is expected to end with WALK_NOT_BUILT."""
+    ``funding``), and the end Python reached, as the ledger values EngineWalk must write. ``part`` names the part of
+    the pass unit K-5c built that the walk reaches ('' for none); ``signed_zero`` is True for a walk VBA refuses at a
+    root of its own (SignedZero, counted, named: Python walks it)."""
 
     name: str
     header: tuple[float, ...]
     table: tuple[tuple[int, tuple[float, ...]], ...]
     vector: tuple[float, ...]
     rows: tuple[tuple[tuple[int, int], float], ...]
-    out_of_core: str = ''
+    part: str = ''
+    signed_zero: bool = False
     # How often Python's pass asked ``found`` (the paying request confirmed), and how often with no legal request
     # below it; not exported, kept to hold an equivalent mutant of ConfirmPaying.
     found_asked: int = 0
@@ -811,14 +815,16 @@ class Walk:
 
 @dataclass
 class _Ran:
-    """What the recorder kept of one pass: the pass object, whether it reached best failed, the selection, and how
-    often ``found`` was asked (and how often with no legal request below)."""
+    """What the recorder kept of one pass: the pass object, whether it reached best failed, the selection, how
+    often ``found`` was asked (and how often with no legal request below), and whether a root the walk asked is one
+    VBA refuses (SignedZero), where VBA's pass ends."""
 
     walked: Any = None
     best: bool = False
     selection: Any = None
     found_asked: int = 0
     found_without_below: int = 0
+    signed_zero: bool = False
 
 
 def review_detail(message: str) -> int:
@@ -835,10 +841,11 @@ def _fault_code(error: Exception) -> int:
     return engine_quote_fixture.status_of(error)
 
 
-def outcome_rows(ran: _Ran, error: Exception | None, convert: bool, why: str = '') -> tuple[tuple[tuple[int, int], float], ...]:
+def outcome_rows(ran: _Ran, error: Exception | None, convert: bool) -> tuple[tuple[tuple[int, int], float], ...]:
     """The ledger values ((item, field number), value) of one pass: how it ended and, for a selection or a review, the
-    listed points, the 15 counters and the trace. A pass out of the core (``why``) ends with WALK_NOT_BUILT; a
-    refusal or a fault writes its code and the convert flag only."""
+    listed points, the 15 counters and the trace. A pass at a root VBA refuses (``ran.signed_zero``) ends refused
+    SignedZero there, whatever Python went on to do; a refusal or a fault writes its code and the convert flag
+    only."""
     field_of = {name.split('!', 1)[1]: number for number, name in enumerate(WALK_FIELDS, 1)}
     rows: list[tuple[tuple[int, int], float]] = []
 
@@ -846,10 +853,9 @@ def outcome_rows(ran: _Ran, error: Exception | None, convert: bool, why: str = '
         """Add one ledger value of this pass."""
         rows.append(((item, field_of[name]), float(value)))
 
-    if why:
-        error = None
-        put(0, 'end', WALK_END['fault'])
-        put(0, 'code', WALK_NOT_BUILT)
+    if ran.signed_zero:
+        put(0, 'end', WALK_END['refused'])
+        put(0, 'code', WALK_REFUSALS['SignedZero'])
         put(0, 'convert', _flag(convert))
         return tuple(rows)
     if isinstance(error, funding_direct.WalkNeedsReview):
@@ -893,12 +899,13 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
     """Run one pass of Python's walk with its trace kept, recording each quote it asked through the quotes in place
     now (the year's own, or a synthetic margin's): the plain margin as (0, (draw, margin)) and the local quote as
     (1, (draw, value, v, s, q, distance, the jump flag of each change)); a quote that raised as (2, (side, draw, K-4's
-    status)). Returns the pass, the error that ended it (or None) and the replay."""
+    status)). Notes the first root the walk asks that VBA refuses (SignedZero). Returns the pass, the error that ended
+    it (or None) and the replay."""
     ran = _Ran()
     table: list[tuple[int, tuple[float, ...]]] = []
     plain, local = funding_direct.quote_cash, funding_direct.local_quote
     pass_init, best_failed = funding_direct._Pass.__init__, funding_direct._Pass.best_failed
-    found = funding_direct._Pass.found
+    found, root = funding_direct._Pass.found, funding_direct.first_root_after
 
     def refused(side: int, draw: Any, error: ValueError) -> None:
         """Record a quote that raised, as its side, draw and K-4 status."""
@@ -941,8 +948,14 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
         ran.found_without_below += funding_direct.legal_below(r, self.legal) is None
         return found(self, r)
 
+    def rooted(v: float, s: float, q: float, after: float) -> float | None:
+        """Note a root VBA refuses (SignedZero), then find it as Python does."""
+        ran.signed_zero = ran.signed_zero or vba_refuses_root(v, s, q)
+        return root(v, s, q, after)
+
     error: Exception | None = None
     with patch.object(funding_direct, 'quote_cash', priced), patch.object(funding_direct, 'local_quote', described), \
+            patch.object(funding_direct, 'first_root_after', rooted), \
             patch.object(funding_direct._Pass, '__init__', kept), \
             patch.object(funding_direct._Pass, 'best_failed', reached), \
             patch.object(funding_direct._Pass, 'found', confirmed):
@@ -953,12 +966,12 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
     return ran, error, table
 
 
-def out_of_core(ran: _Ran) -> str:
-    """Why a pass is not one the walk core reaches, or '' when it is (no declared jump and no best failed)."""
+def k5c_part(ran: _Ran) -> str:
+    """The part of the pass unit K-5c built that a pass reaches ('a declared jump' before 'best failed'), or ''."""
     if ran.walked is not None and ran.walked.counters.declared_jumps:
-        return OUT_OF_CORE[0]
+        return K5C_PARTS[0]
     if ran.best:
-        return OUT_OF_CORE[1]
+        return K5C_PARTS[1]
     return ''
 
 
@@ -967,9 +980,8 @@ def walk_of(name: str, ran: _Ran, error: Exception | None, convert: bool, header
     """One exported pass; an owned brokerage pass (no ``_Pass``) is refused, since the walk core does not walk it."""
     if ran.walked is None and not isinstance(error, DrawAboveCentLimit):
         raise ValueError(f'{name}: the pass ran no walk of the pieces (owned brokerage), which VBA refuses.')
-    why = out_of_core(ran)
-    return Walk(name, tuple(header), tuple(table), tuple(vector), outcome_rows(ran, error, convert, why), why,
-                ran.found_asked, ran.found_without_below)
+    return Walk(name, tuple(header), tuple(table), tuple(vector), outcome_rows(ran, error, convert), k5c_part(ran),
+                ran.signed_zero, ran.found_asked, ran.found_without_below)
 
 
 def table_header(facts: Any, convert: bool, access: tuple[float, ...]) -> tuple[float, ...]:
@@ -981,10 +993,21 @@ def table_header(facts: Any, convert: bool, access: tuple[float, ...]) -> tuple[
             _flag(convert), *access)
 
 
-@cache
 def synthetic_walks() -> tuple[Walk, ...]:
     """Every walk of a synthetic margin the three classes of ``test_risk_funding_direct`` run (``SYNTHETIC`` counts
     their margins), in the order they run them, once by what the walk reads and how it ended."""
+    return _synthetic()[0]
+
+
+def synthetic_margins() -> int:
+    """How many synthetic margins the three classes checked while their walks were recorded: the count their own
+    ``tearDownModule`` prints (design 5, test 3)."""
+    return _synthetic()[1]
+
+
+@cache
+def _synthetic() -> tuple[tuple[Walk, ...], int]:
+    """The walks of ``synthetic_walks`` and the count of ``synthetic_margins``, from one run of the three classes."""
     import importlib
     from unittest import TestResult, TestSuite, defaultTestLoader
     import walk_synthetic
@@ -1006,17 +1029,20 @@ def synthetic_walks() -> tuple[Walk, ...]:
     suite = TestSuite(defaultTestLoader.loadTestsFromTestCase(getattr(direct, name))
                       for name in ('LegalSetTests', 'HandPricedTests', 'SmallDomainTests'))
     result = TestResult()
-    with patch.object(funding_direct, 'walk', recording), patch.object(direct, 'SEEN', Counter()):
+    seen: Counter[str] = Counter()
+    with patch.object(funding_direct, 'walk', recording), patch.object(direct, 'SEEN', seen):
         suite.run(result)
     if not result.wasSuccessful():
         raise AssertionError(f'test_risk_funding_direct failed under the recorder: {result.failures + result.errors}')
-    return tuple(replace(found, name=f'synthetic {number}') for number, found in enumerate(walks.values(), 1))
+    return (tuple(replace(found, name=f'synthetic {number}') for number, found in enumerate(walks.values(), 1)),
+            seen['synthetic'])
 
 
 def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | None, Callable[[Any], Any] | None]]:
-    """The constructed margins of the walk core, each built for one state or end of the pass the synthetic margins of
-    ``test_risk_funding_direct`` do not reach in the core (none declares a jump): its name, the margin, the convert
-    flag, and optional stand-ins for the plain quote and the local quote (each given the quote it wraps)."""
+    """The constructed margins of the walk, each built for one state or end of the pass the synthetic margins of
+    ``test_risk_funding_direct`` do not reach (K-5b's for the core, K-5c's for SignedZero and best failed): its name,
+    the margin, the convert flag, and optional stand-ins for the plain quote and the local quote (each given the quote
+    it wraps)."""
     from walk_synthetic import Margin, with_capacity
     from risk_engine.schedule import NeedsReview as Review
 
@@ -1149,12 +1175,35 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
          Margin(knots=(10.0 - 4e-6,), pieces=((-20.0, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
                 cash=replace(with_capacity(100.0), required_spending=5e9)), False, None,
          local_at(10.0 - 4e-6, shift=0.01)),
+        # Unit K-5c (design 5, test 3): a quadratic piece that starts at its vertex (slope exactly 0) below PAYING.
+        # Python's root is sqrt(10) and the walk funds $4; VBA's root refuses SignedZero (K-4's rule: it cannot read
+        # the sign of a zero slope), so the walk ends refused, counted apart from the quote's own calls.
+        ('a quadratic piece that starts at its vertex',
+         Margin(knots=(), pieces=((-10.0, 0.0, 1.0),), owners=(), jumps=(), cash=with_capacity(100.0)), False, None,
+         None),
+        # Best failed (K-5c). The margin never pays; the local quote sees one line to capacity (knots reported past
+        # it), and the brokerage's exhaustion at $50 lies in a dip the line does not predict: best failed checks it
+        # against the piece and sends the pass to review (a candidate off its piece).
+        ('a best-failed candidate off its piece',
+         Margin(knots=(40.0, 60.0), pieces=((-20.0, 0.1, 0.0), (-25.0, 0.1, 0.0), (-20.0, 0.1, 0.0)),
+                owners=('right', 'right'), jumps=(False, False), cash=with_capacity(100.0, taxable=50.0),
+                reported=(200.0, 300.0)), False, None, None),
+        # The margin never pays and drops by $10 at $50 (owned right): the first piece predicts -20 there, the plain
+        # margin is -30. Best failed weighs the piece's last request ($50) and funds nothing; the best is capacity.
+        ('best failed past a drop at a knot',
+         Margin(knots=(50.0,), pieces=((-30.0, 0.2, 0.0), (-40.0, 0.2, 0.0)), owners=('right',), jumps=(False,),
+                cash=with_capacity(100.0)), False, None, None),
+        # The margin never pays and is largest at $50, the last whole dollar of a piece that ends at $50.50 (the margin
+        # drops there): only best failed's last request of the piece weighs it, and the walk names it best failed.
+        ('best failed at the last request of a piece',
+         Margin(knots=(50.5,), pieces=((-30.0, 0.2, 0.0), (-50.0, 0.2, 0.0)), owners=('right',), jumps=(False,),
+                cash=with_capacity(100.0)), False, None, None),
     ]
 
 
 @cache
 def constructed_walks() -> tuple[Walk, ...]:
-    """The constructed walks of the core (``_constructed_margins``), each walked by Python on its synthetic margin
+    """The constructed walks (``_constructed_margins``), each walked by Python on its synthetic margin
     with its stand-in quotes, and exported as a replay like the synthetic margins."""
     import walk_synthetic as synthetic
     walks = []
@@ -1237,7 +1286,7 @@ def _convert_cases() -> tuple[tuple[Walk, int], ...]:
     cases: list[tuple[Walk, int]] = []
     for label, facts, access in years.values():
         ran, error, _ = ran_walk(walk, facts, True, access)
-        if error is not None or out_of_core(ran):
+        if error is not None or k5c_part(ran) or ran.signed_zero:
             continue
         decided = sum(funding_direct.pays(float(funding_direct.quote_cash(facts, draw, True).margin))
                       != funding_direct.pays(float(funding_direct.quote_cash(facts, draw, False).margin))
@@ -1265,8 +1314,8 @@ def convert_decided() -> dict[str, int]:
 
 
 def core(walks: Sequence[Walk]) -> list[Walk]:
-    """The walks the walk core reaches: no declared jump and no best failed."""
-    return [found for found in walks if not found.out_of_core]
+    """The walks that reach no part of the pass unit K-5c built: no declared jump and no best failed."""
+    return [found for found in walks if not found.part]
 
 
 def walk_constants() -> tuple[float, ...]:
@@ -1290,15 +1339,17 @@ def _line(tag: str, values: Sequence[float]) -> str:
 
 
 def walk_receipt(walks: Sequence[Walk]) -> dict[str, int]:
-    """The counts a walk run's receipt gives: walks by how they ended (a pass out of the core as ``not_built``), the
-    replay misses and the walk's own SignedZero refusals (both 0 when VBA equals Python)."""
+    """The counts a walk run's receipt gives: walks by how they ended (a part not built as ``not_built``, none since
+    K-5c), the replay misses (0 when VBA equals Python) and the walk's own SignedZero refusals, one for each walk VBA
+    refuses at a root of its own."""
     ends = Counter((dict(found.rows)[(0, 1)], dict(found.rows)[(0, 2)]) for found in walks)
     fault = WALK_END['fault']
     return {'walks': len(walks), 'selected': sum(n for (end, _), n in ends.items() if end == WALK_END['selected']),
             'review': sum(n for (end, _), n in ends.items() if end == WALK_END['review']),
             'refused': sum(n for (end, _), n in ends.items() if end == WALK_END['refused']),
             'fault': sum(n for (end, code), n in ends.items() if end == fault and code != WALK_NOT_BUILT),
-            'not_built': ends[(fault, WALK_NOT_BUILT)], 'lookup_misses': 0, 'walk_signed_zero': 0}
+            'not_built': ends[(fault, WALK_NOT_BUILT)], 'lookup_misses': 0,
+            'walk_signed_zero': sum(found.signed_zero for found in walks)}
 
 
 def write_walks(out: Path, mode: str, walks: Sequence[Walk]) -> Manifest:
