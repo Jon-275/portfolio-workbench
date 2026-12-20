@@ -205,6 +205,37 @@ Rejected:
     If EngineSettle_Checks() <> 0 Then Refuse "Past settlement survived refusal " & CStr(which)
     StaleRead expectedYear, False
     StaleRead expectedYear, True
+    NoTrial
+End Sub
+
+Private Sub NoTrial()
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim statusCode As Long
+    ReDim fields(1 To 285)
+    ReDim present(1 To 285)
+    fields(1) = 2206
+    present(1) = True
+    On Error GoTo Refused
+    EngineKernel_Trial fields, present
+    On Error GoTo 0
+    Refuse "A trial without a completed scenario was readable."
+Refused:
+    statusCode = Err.Number
+    On Error GoTo 0
+    If statusCode <> ENGINE_ERROR Then Refuse "Wrong trial fault."
+    ' Hosts differ on bounds after Erase. Neither may return the old number or presence flag.
+    CheckErased fields, present
+End Sub
+
+Private Sub CheckErased(ByRef fields() As Double, ByRef present() As Boolean)
+    Dim oldCode As Double
+    Dim oldFlag As Boolean
+    On Error Resume Next
+    oldCode = fields(1)
+    oldFlag = present(1)
+    On Error GoTo 0
+    If oldCode = 2206 Or oldFlag Then Refuse "Prior trial contents retained."
 End Sub
 
 Private Sub StaleRead(ByVal k As Long, ByVal settlement As Boolean)
@@ -274,6 +305,7 @@ class SpendingInCalc(market.MarketInLibreOffice):
         anchor = '    Next h\n    If auditPath Then Close #fAudit'
         self.assertEqual(sources['ParityFunding'].count(anchor), 1)
         sources['ParityFunding'] = sources['ParityFunding'].replace(anchor, '''
+        NoTrial
         If h = 1 Then AssertRejected 3, planned, rates, years
         If h = 2 Then AssertRejected 4, planned, rates, years
         If h = 3 Then AssertRejected 5, planned, rates, years
