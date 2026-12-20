@@ -158,6 +158,11 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertIn('EngineStatePolicy_SetLaw law, 90', reader)
         self.assertEqual(len(base_policy_source.catalog_entries()), 19)
         self.assertIn(ec.catalog_ready(), ec.INPUTS_READY)
+        numeric = [(cell, value) for cell, value in ec.catalog_entries() if isinstance(value, int)]
+        self.assertTrue(numeric)
+        for address, value in numeric:
+            ref = f'{ec.LAW_SHEET}!{ec.absolute(address)}'
+            self.assertIn(f'ISNUMBER({ref}),SIGN({ref}-{value})=0', ec.catalog_ready())
 
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""

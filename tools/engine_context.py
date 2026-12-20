@@ -189,7 +189,7 @@ def catalog_ready() -> str:
         cell = f'{LAW_SHEET}!{absolute(address)}'
         tests.append(f'NOT(_xlfn.ISFORMULA({cell}))')
         if isinstance(expected, int):
-            tests.extend((f'ISNUMBER({cell})', f'{cell}={expected}'))
+            tests.extend((f'ISNUMBER({cell})', f'SIGN({cell}-{expected})=0'))
         else:
             tests.extend((f'ISTEXT({cell})', f'EXACT({cell},"{expected}")'))
     return 'AND(' + ','.join(tests) + ')'
