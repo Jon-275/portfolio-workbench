@@ -312,13 +312,15 @@ def active_summary(opening: Opening) -> tuple[float, float, float, float, float,
     net healthcare (the run's own: gross healthcare less the credit, never below zero), the cash
     shortfall, and the withdrawals taxable + traditional + Roth added left to right. It prices no
     request, so it also gives the column shown when the custom request is refused or above the cap,
-    where ``candidate`` raises before ``_summary`` runs (P-6c, K-8 design rev 5 Q15).
+    where ``candidate`` raises before ``_summary`` runs (P-6c, K-8 design rev 5 Q15). Every value is
+    a float: a solve can post whole-dollar draws as ints, and their sum is then taken as a float of
+    the same value.
     """
     active = opening.active
     tax = float(active.total_tax)
     return (active.conversion, tax, active.premium_credit,
             tax + max(0.0, opening.gross_healthcare - active.premium_credit), max(0.0, -float(active.margin)),
-            active.taxable_draw + active.traditional_draw + active.roth_draw)
+            float(active.taxable_draw + active.traditional_draw + active.roth_draw))
 
 
 def _summary(opening: Opening, custom: Row) -> tuple[tuple[str, float, float | None, float | None], ...]:
