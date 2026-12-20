@@ -172,7 +172,11 @@ Public Sub EngineWriter_Open(ByVal runKind As Long)
     Next k
     If HasContext() Then
         mPriorContext = ContextArea().Value2
-        If IsArray(mPriorContext) Then Refuse "A stored context must be one cell."
+        If IsArray(mPriorContext) Then
+            EngineSheetRead_ValidateContext ContextArea(), 14
+            RequireValuesOnly ContextArea(), "stored context"
+        End If
+        If Not EngineSheetRead_Matches(mPriorContext, mPriorContext) Then Refuse "Invalid prior context."
     End If
     mOpen = True
 End Sub
@@ -338,7 +342,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         RequirePrior k
     Next k
     If HasContext() Then
-        If Not SameCell(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
+        If Not EngineSheetRead_Matches(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
     End If
     RestorePrior = PRIOR_RESTORED
     Exit Function
@@ -377,7 +381,7 @@ End Function
 ' failure the prior results are back, or the result is marked not current. Returns a
 ' note when the results are written but a sheet's protection could not be restored, or
 ' was restored without its detailed settings. The run kind must be the one that was opened.
-Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Variant, ByVal context As String, _
+Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Variant, ByVal context As Variant, _
                                     ByVal faultStage As Long, ByVal faultCount As Long) As String
     Dim k As Long
     Dim written As Long
@@ -389,7 +393,13 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     Dim began As Boolean
     If Not mOpen Then Refuse "No write is open."
     If runKind <> mRunKind Then Refuse "The open write belongs to another run, so nothing was changed."
-    If Len(context) = 0 Then Refuse "A result needs the context it was calculated from."
+    EngineSheetRead_RequireChunks context
+    If HasContext() Then
+        If IsArray(mPriorContext) <> IsArray(context) Then Refuse "Mismatched context shape."
+        If IsArray(context) Then
+            If UBound(mPriorContext, 2) <> UBound(context, 2) Then Refuse "Mismatched context width."
+        End If
+    End If
     stops = (faultStage = ENGINE_FAULT_WRITE Or faultStage = ENGINE_FAULT_RESTORE Or faultStage = ENGINE_FAULT_ABANDON)
     For k = mFirst To mLast
         If Not IsArray(ledgers(k)) Then Refuse "A result of this run is missing, so nothing was changed."
@@ -407,6 +417,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     If HasContext() Then ContextArea().Value2 = context
     Application.Calculate
     If HasContext() Then
+        If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
         If EngineSheetRead_Status(mRunKind) <> "current" Then
             Refuse "The written results did not pass the workbook's own check."
         End If

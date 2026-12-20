@@ -39,12 +39,73 @@ Public Function EngineSheetRead_Text(ByVal areaLabel As String) As String
     EngineSheetRead_Text = held
 End Function
 
-' The live context: one text for every driving input and the engine version.
-Public Function EngineSheetRead_LiveContext() As String
-    Dim context As String
-    context = EngineSheetRead_Text("Engine_LiveContext")
-    If Len(context) = 0 Then Refuse "The live context is empty."
-    EngineSheetRead_LiveContext = context
+' The context is one cell in a fixture or a row of nonempty text chunks in a product.
+Public Function EngineSheetRead_LiveContext() As Variant
+    Dim area As Range
+    Dim held As Variant
+    Set area = EngineSheetRead_Area("Engine_LiveContext")
+    held = area.Value2
+    If IsArray(held) Then EngineSheetRead_ValidateContext area, 13
+    EngineSheetRead_RequireChunks held
+    EngineSheetRead_LiveContext = held
+End Function
+
+' Require the declared number of adjacent cells, on this workbook's own state sheet.
+Public Sub EngineSheetRead_ValidateContext(ByVal area As Range, ByVal r As Long)
+    Dim width As Variant
+    Dim expected As String
+    width = EngineSheetRead_Area("Engine_ChunkCount").Value2
+    If VarType(width) <> vbDouble Then Refuse "Missing context size."
+    If width < 2 Or width > 9 Or Fix(width) <> width Then Refuse "Invalid context size."
+    If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_State")) Then Refuse "Invalid context sheet."
+    expected = "$B$" & CStr(r) & ":$" & Chr$(65 + CLng(width)) & "$" & CStr(r)
+    If area.Address <> expected Then Refuse "Expected the context in " & expected
+End Sub
+
+' Every live chunk must be complete before any result is written.
+Public Sub EngineSheetRead_RequireChunks(ByVal held As Variant)
+    Dim c As Long
+    Dim chunk As String
+    If Not IsArray(held) Then
+        If VarType(held) <> vbString Then Refuse "The live context is missing."
+        If Len(held) = 0 Then Refuse "The live context is empty."
+        Exit Sub
+    End If
+    If UBound(held, 1) <> 1 Or UBound(held, 2) < 2 Then Refuse "Expected one row of context chunks."
+    For c = 1 To UBound(held, 2)
+        If VarType(held(1, c)) <> vbString Then Refuse "Check context chunk " & CStr(c)
+        chunk = held(1, c)
+        If Len(chunk) = 0 Or Len(chunk) > 8000 Then Refuse "Invalid length of context chunk " & CStr(c)
+        If Mid$(chunk, Len(chunk), 1) <> "|" Then Refuse "Incomplete context chunk " & CStr(c)
+        If c = 1 Then
+            If InStr(1, chunk, "engine-context-v2|", vbBinaryCompare) <> 1 Then Refuse "Invalid context version."
+        Else
+            If Mid$(chunk, 1, 1) <> "v" And Mid$(chunk, 1, 1) <> "f" Then Refuse "Invalid context marker."
+        End If
+    Next c
+End Sub
+
+' Blank prior cells can be restored. A change of type, position or boundary is a change of context.
+Public Function EngineSheetRead_Matches(ByVal held As Variant, ByVal expected As Variant) As Boolean
+    Dim c As Long
+    If IsArray(held) <> IsArray(expected) Then Exit Function
+    If Not IsArray(held) Then
+        If IsEmpty(held) And IsEmpty(expected) Then EngineSheetRead_Matches = True
+        If VarType(held) = vbString And VarType(expected) = vbString Then
+            EngineSheetRead_Matches = (StrComp(held, expected, vbBinaryCompare) = 0)
+        End If
+        Exit Function
+    End If
+    If UBound(held, 1) <> 1 Or UBound(expected, 1) <> 1 Then Exit Function
+    If UBound(held, 2) <> UBound(expected, 2) Then Exit Function
+    For c = 1 To UBound(held, 2)
+        If VarType(held(1, c)) <> VarType(expected(1, c)) Then Exit Function
+        If Not IsEmpty(held(1, c)) Then
+            If VarType(held(1, c)) <> vbString Then Exit Function
+            If StrComp(held(1, c), expected(1, c), vbBinaryCompare) <> 0 Then Exit Function
+        End If
+    Next c
+    EngineSheetRead_Matches = True
 End Function
 
 ' The status the workbook's formula shows for the base result or the market batch.
@@ -115,7 +176,7 @@ End Sub
 
 ' Load every input block into the typed store and return the live context they belong to.
 ' The workbook's version cell must equal this engine's version.
-Public Function EngineSheetRead_Load() As String
+Public Function EngineSheetRead_Load() As Variant
     Dim blockIndex As Long
     If StrComp(EngineSheetRead_Text("Engine_Version"), ENGINE_VERSION, vbBinaryCompare) <> 0 Then
         Refuse "The workbook's engine version does not match its macros. Use the workbook and macros from the same release."
