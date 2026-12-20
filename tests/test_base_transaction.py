@@ -60,6 +60,19 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'written + 2 = faultCount',
                      'If faultStage = ENGINE_FAULT_ABANDON Then ClearContext', 'Refuse "Injected fault:')
 
+    def test_rejects_moving_context_and_checks_failed_restore_status(self) -> None:
+        self.ordered(self.writer, 'Private Function NamedContext()', 'If mProduct Then RequireDirectContext',
+                     'Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")')
+        self.ordered(self.writer, 'Private Sub RequireDirectContext(', '.RefersTo', 'vbBinaryCompare', 'Refuse')
+        self.ordered(self.writer, 'Cleared:', 'ClearContext', 'Application.Calculate',
+                     'EngineSheetRead_Status(mRunKind)', 'RestorePrior = PRIOR_LEFT')
+
+    def test_every_normalized_zero_is_named(self) -> None:
+        self.ordered(self.writer, 'Private Function ReportNumber(', 'zeros = zeros + 1',
+                     'zeroPlaces = zeroPlaces & place', 'ReportNumber = 0#')
+        self.assertIn('ZeroNotice(zeros, zeroPlaces)', self.writer)
+        self.assertNotIn('firstZero', self.writer)
+
     def test_ci_runs_the_transaction_contract(self) -> None:
         workflow = (ENGINE.parents[2] / '.github/workflows/workbook-checks.yml').read_text()
         self.assertIn("\n          python -m unittest discover -s tests -p 'test_base_transaction.py' -k BaseTransaction\n", workflow)
