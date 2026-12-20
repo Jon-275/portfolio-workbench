@@ -119,7 +119,8 @@
         "tools/risk_engine/conversion.py",
         "tests/test_risk_conversion_grid.py",
         "changes/**",
-        ".devloop/tasks.json"
+        ".devloop/tasks.json",
+        "tests/test_devloop_tasks.py"
       ],
       "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
       "depends_on": [
