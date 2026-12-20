@@ -191,9 +191,22 @@ class SeamTests(TestCase):
             direct, record = solve_funding_recorded(*q[:3], exact=q[3])
             self.assertEqual(result, direct)
             self.assertEqual(posted.ledger['funding'], record)
+        original_run = annual.AnnualModel.run
+
+        def capture(instance: Any, *args: Any, **kwargs: Any) -> Any:
+            """Keep the actual result of the watched opening, including non-comparing fields."""
+            found = original_run(instance, *args, **kwargs)
+            seen.append(found)
+            return found
+
+        with mock.patch.object(annual.AnnualModel, 'run', capture):
+            household = opening.run_household('tx-single', opening.opening_households()['tx-single'])
+        self.assertEqual(len(seen), 3)
         for watched in seen:
             self.assertEqual(watched.years, expected.years)
-        household = opening.run_household('tx-single', opening.opening_households()['tx-single'])
+            for actual, base in zip(watched.years, expected.years, strict=True):
+                self.assertEqual(actual.ledger['funding'], base.ledger['funding'])
+                self.assertEqual(actual.walk, base.walk)
         self.assertEqual([item.calendar_year for item in household.opened], [r.year for r in expected.years])
         self.assertTrue(all(item.year.passes for item in household.opened))
 

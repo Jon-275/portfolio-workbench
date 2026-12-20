@@ -18,9 +18,9 @@ plan are counted and named, never dropped:
   ``Checks`` included (read here from its own sheet, a test-side reader);
 - the 52 recorded plans (the Texas Example among them) hold every saved value of the five release
   ledgers in ``tests/golden/ledger_v170`` (v1.7.0 tree, recalculated in Calc; ``tests/ledger_v170_record.py``),
-  and their fact columns in ``tests/golden/python_v170``; a year whose audited fields themselves moved
-  from v1.7.0 (a recorded engine stage) is not a fair oracle for the formulas that read them, so it and
-  the later years of its plan are counted and named, with the fields that moved;
+  and their fact columns in ``tests/golden/python_v170``; the five affected Oregon plans run on
+  both bases. Check each changed cell on the current basis and the entire pre-sale interval on
+  the historical basis, including all conditional tax columns and all opening rows;
 - ``cash_flow.draw_search_width`` has no source in the engine (``ledger_view.NOT_SOURCED``);
 - the implied portfolio return (``projection.implied_portfolio_return``) in the first plan year is blank by M2 (design B12), where v1.7.0 wrote a return.
 
@@ -41,6 +41,7 @@ import re
 import types
 import unittest
 from collections import Counter, defaultdict
+from contextlib import nullcontext
 from collections.abc import Mapping
 from dataclasses import fields as dataclass_fields, replace
 from functools import cache
@@ -337,6 +338,55 @@ class RecordedPlanTests(unittest.TestCase):
               f'Compared on some plans only (field: plans compared): {some}')
 
 
+class FlatReturnTests(unittest.TestCase):
+    """Hold the implied return to the applied tape, even at the rounding boundary."""
+
+    def test_no_return_is_distinct_from_no_capital(self) -> None:
+        """Preserve the blank and every material or non-flat result."""
+        implied = ledger_view.implied_return
+        flat = (0.0,) * 4
+        self.assertIsNone(implied(0, 100.0, 100.0, flat))
+        self.assertIsNone(implied(1, 0.0, 100.0, flat))
+        self.assertEqual(implied(1, 0.1, 5.1, flat), 5.1 / 0.1 - 1)
+        for gap in (2 ** -52, -(2 ** -53), -(2 ** -52)):
+            close = 1 + gap
+            self.assertEqual(implied(1, 1.0, close, flat).hex(), 0.0.hex())
+            for i in range(4):
+                rates = tuple(2 ** -60 if i == j else 0.0 for j in range(4))
+                self.assertEqual(implied(1, 1.0, close, rates), gap)
+            self.assertEqual(implied(1, 1.0, close, (0.1, -0.1, 0.0, 0.0)), gap)
+            self.assertEqual(implied(1, 0.5, 0.5 * close, flat), gap)
+        for gap in (2 ** -51, -3 * 2 ** -53):
+            self.assertEqual(implied(1, 1.0, 1 + gap, flat), gap)
+
+    def test_raw_flat_residuals_on_both_bases(self) -> None:
+        """Account for every changed return by household and year without widening the rate rule."""
+        with (Path(__file__).parent / 'reference/written/flat.csv').open() as file:
+            pins = list(csv.DictReader(file))
+        self.assertEqual(Counter(r['basis'] for r in pins), {'old': 24, 'active': 27})
+        actual = {}
+        for basis in ('active', 'old'):
+            with or1_undone.undone() if basis == 'old' else nullcontext():
+                for plan in ('or-single', 'or-joint'):
+                    model = python_baseline_model.model(python_baseline.read(plan))
+                    held = workbook_cent_requests.run(model, model.baseline_returns)
+                    view = ledger_view.written_view(model, held.years)
+                    for index, result in enumerate(held.years):
+                        if not index:
+                            continue
+                        row = ledger.FIRST_ROW + index + 1
+                        prior = view.values['Projection', row - 1, 'BH']
+                        denominator = prior + view.values['Projection', row, 'BO']
+                        if not denominator:
+                            continue
+                        raw = view.values['Projection', row, 'BH'] / denominator - 1
+                        if raw != view.values['Projection', row, 'BP']:
+                            self.assertEqual(result.ledger['rates'], (0.0,) * 4)
+                            self.assertEqual(view.values['Projection', row, 'BP'].hex(), 0.0.hex())
+                            actual[basis, plan, result.year] = raw
+        self.assertEqual(actual, {(r['basis'], r['plan'], int(r['year'])): float(r['raw']) for r in pins})
+
+
 class RecordedFormulaTests(unittest.TestCase):
     """End-state 4 on the 52 recorded plans: every new field against the v1.7.0 saved ledgers (``ledger_v170``)."""
 
@@ -360,7 +410,9 @@ class RecordedFormulaTests(unittest.TestCase):
             differences = list(csv.DictReader(file))
         approved = {(r['plan'], int(r['year']), r['field']): (float(r['saved']), float(r['active']))
                     for r in differences}
-        self.assertEqual((len(differences), len(approved)), (659, 659))
+        self.assertEqual((len(differences), len(approved)), (1047, 1047))
+        units: Counter[str] = Counter()
+        worst: dict[str, float] = defaultdict(float)
         actual = set()
         seen: set[str] = set()
         h2 = ended = years_compared = 0
@@ -381,7 +433,10 @@ class RecordedFormulaTests(unittest.TestCase):
             h2 += len(held.years) - prefix
             ended += held.ended_year is not None
             view = ledger_view.written_view(model, held.years)
-            fair = prefix
+            for item in audited:
+                key0 = item.sheet, first, item.column
+                self.assertTrue(agrees(item.unit, saved.get(key0), view.values[key0])[0], (name, key0))
+            reference = view
             for position in range(prefix):
                 row = first + 1 + position
                 off = [item.name for item in audited
@@ -389,7 +444,6 @@ class RecordedFormulaTests(unittest.TestCase):
                                      view.values[item.sheet, row, item.column])[0]]
                 if off and name not in moved:
                     moved[name] = (held.years[position].year, off)
-                    fair = position
                 for field in off:
                     key = name, held.years[position].year, field
                     self.assertIn(key, approved)
@@ -406,33 +460,47 @@ class RecordedFormulaTests(unittest.TestCase):
                     original = python_baseline_model.model(python_baseline.read(name))
                     legacy = workbook_cent_requests.run(original, original.baseline_returns)
                     self.assertGreaterEqual(len(legacy.years), prefix)
-                    reverted = ledger_view.written_view(original, legacy.years)
+                    reference = ledger_view.written_view(original, legacy.years)
                     for row in range(first + 1, first + 1 + prefix):
                         for item in audited:
                             cell = item.sheet, row, item.column
-                            self.assertTrue(agrees(item.unit, saved.get(cell), reverted.values[cell])[0],
+                            self.assertTrue(agrees(item.unit, saved.get(cell), reference.values[cell])[0],
                                             (name, cell, 'prior Oregon basis'))
-            years_compared += fair
+            years_compared += prefix
             for item in new:
                 if item.name in NOT_SOURCED:
                     continue
-                for row in range(first, first + 1 + fair):
-                    value = saved.get((item.sheet, row, item.column))
+                for row in range(first, first + 1 + prefix):
+                    cell = item.sheet, row, item.column
+                    value, current = saved.get(cell), view.values[cell]
+                    historical = reference.values[cell]
                     if (item.name, row) == M2_FIRST_YEAR or (
-                            item.name == M2_FIRST_YEAR[0] and value == 0
-                            and view.values[item.sheet, row, item.column] is None):
+                            item.name == M2_FIRST_YEAR[0] and value == 0 and historical is None):
+                        self.assertIsNone(historical, (name, cell))
+                        self.assertIsNone(current, (name, cell))
                         m2[row == M2_FIRST_YEAR[1]] += 1
                         continue
-                    ok, _ = agrees(item.unit, value, view.values[item.sheet, row, item.column])
+                    ok, ratio = agrees(item.unit, value, historical)
+                    units[item.unit] += 1
+                    if item.unit in RELATIVE_UNITS:
+                        worst[item.name] = max(worst[item.name], ratio)
+                    if name in moved and row > first and not agrees(item.unit, value, current)[0]:
+                        key = name, held.years[row - first - 1].year, item.name
+                        self.assertIn(key, approved, str(key))
+                        self.assertEqual(approved[key][0], value, key)
+                        self.assertTrue(agrees(item.unit, approved[key][1], current)[0], key)
+                        actual.add(key)
                     compared[item.name] += 1
                     nonzero[item.name] += value not in (None, '', 0, 0.0)
                     if not ok:
                         differing[item.name].append(f'{name} {item.column}{row}: saved {value!r}, '
-                                                    f'written {view.values[item.sheet, row, item.column]!r}')
+                                                    f'written {historical!r}')
         self.assertEqual({field: (len(found), found[:3]) for field, found in differing.items()}, {})
         self.assertEqual(seen, set(expected))
         self.assertEqual(actual, set(approved))
-        self.assertEqual((years_compared, h2, ended, sum(compared.values())), (524, 1558, 0, 71912))
+        print(f'Historical comparisons within tolerance by unit: {dict(units)}, beyond: 0, '
+              f'worst relative gaps: {dict(worst)}, changed cells on the active basis: {len(actual)}')
+        self.assertEqual((years_compared, h2, ended, sum(compared.values())), (611, 1558, 0, 82770))
         # A plan's audited fields may move from v1.7.0 only by a recorded stage: every such plan is an Oregon plan,
         # moved by OR-2's counted Oregon change (tests/golden/expected_moves/oregon-dor-basis.json and -chart.json).
         self.assertEqual({plan: python_baseline.read(plan)['scenario']['state_policy']['jurisdiction'] for plan in moved},
@@ -444,7 +512,7 @@ class RecordedFormulaTests(unittest.TestCase):
               f'{years_compared} plan years and {plans} opening rows; {h2} plan years after the first yielding sale not '
               f'compared (H2); runs ended by the request rule {ended}; M2 blanks named and not compared: first year '
               f'{m2[True]}, a zero prior close plus BO (v1.7.0 wrote 0) {m2[False]}; plans whose audited fields moved from v1.7.0 '
-              f'(that year and later not compared) {len(moved)}: '
+              f'(also replayed on the prior basis) {len(moved)}: '
               + '; '.join(f'{plan} {year} ({len(fields)} fields: {", ".join(fields[:6])}'
                           f'{" ..." if len(fields) > 6 else ""})' for plan, (year, fields) in sorted(moved.items())))
         print('nonzero compared cells by new field: '

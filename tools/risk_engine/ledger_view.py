@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from math import copysign, floor, isfinite
+from math import copysign, floor, isfinite, ulp
 from typing import Any
 
 from cell_numbers import is_negative_zero, refuse_subnormal
@@ -260,6 +260,20 @@ def _checks(year: Value, age: Value, flow: Mapping[str, Value]) -> dict[str, Val
             'H': flow['AI'], 'I': flow['L'], 'J': flow['AM'], 'K': flow['AJ'], 'L': flow['AK'], 'M': flow['AL']}
 
 
+def implied_return(position: int, capital: float, closing: float, rates: Sequence[float]) -> float | None:
+    """Write BP with separate rules for absent capital and an exactly flat tape.
+
+    Adding the accounts before or after the cash flows can shift the final ratio one
+    ULP at unity. Keep the raw formula for sub-dollar capital and every nonzero rate.
+    """
+    if position == 0 or capital == 0:
+        return None
+    raw = closing / capital - 1
+    if capital >= 1 and tuple(rates) == (0.0,) * 4 and abs(raw) <= ulp(1.0):
+        return 0.0
+    return raw
+
+
 def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapping[str, Value]],
                g_column: Sequence[float], earlier: Sequence[Mapping[str, Value]]) -> dict[str, dict[str, Value]]:
     """Return one plan year's five ledger rows from its audited values, its ledger extras and its facts.
@@ -291,7 +305,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
            - (float(proj['V']) + float(proj['W'])) - float(proj['Y']) - float(proj['P']))
     proj['BO'] = net
     denominator = float(proj_before['BH']) + net
-    proj['BP'] = None if position == 0 or denominator == 0 else float(proj['BH']) / denominator - 1
+    proj['BP'] = implied_return(position, denominator, float(proj['BH']), extra['rates'])
     proj['BQ'] = proj['BH'] if (float(proj['C']) <= b(53) and not working) else 1e12
     proj['BR'] = proj['Z']
     proj['BS'] = 1.0 if float(proj['BH']) >= float(proj['BK']) else 0.0
