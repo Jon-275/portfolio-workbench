@@ -456,7 +456,8 @@ jobs:
             years)
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code
-              PYTHONPATH=tools:tests python -m unittest test_engine_opening ;;
+              PYTHONPATH=tools:tests python -m unittest test_engine_opening
+              PYTHONPATH=tools:tests python -m unittest test_continuous_years ;;
             paths)
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_price_path ;;

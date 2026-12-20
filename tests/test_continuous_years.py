@@ -1,0 +1,144 @@
+"""Run the opening and settlement loop without injecting Python balances into the host."""
+
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import engine_parity as parity
+import engine_year_opening as opening
+from engine_fixture import read_ledger
+from parity_fields import OPENING_FIELDS, STATE_PLACES
+
+ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
+FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
+
+
+class ContinuousContract(unittest.TestCase):
+    """The host must calculate all subsequent state itself."""
+
+    def test_input_contains_no_python_state(self) -> None:
+        """Only the year identity is needed for a baseline run."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch) / 'fixture'
+            opening.write_opening(folder, [plan], continuous=True)
+            lines = (folder / name / 'years.txt').read_text('ascii').splitlines()
+            self.assertEqual(len(lines), len(plan.opened) + 1)
+            self.assertTrue(all(row.startswith('year ') for row in lines[1:]))
+            self.assertEqual(plan.opened[0].top, plan.start)
+            for prior, current in zip(plan.opened, plan.opened[1:]):
+                self.assertEqual(prior.close, current.top)
+            self.assertEqual(len(plan.opened[-1].close), 30 + 2 * len(plan.opened))
+
+    def test_duplicate_folder_names_refused(self) -> None:
+        """The second occurrence must never overwrite the first plan's year rows."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        with TemporaryDirectory() as scratch:
+            with self.assertRaisesRegex(ValueError, 'duplicate household'):
+                opening.write_opening(Path(scratch), [plan, plan], continuous=True)
+
+    def test_packaged_settlement(self) -> None:
+        """A callable module must survive packaging and be used on the chained route."""
+        sources = parity.loader_sources()
+        self.assertIn('EngineSettle', sources)
+        self.assertIn('EngineSettle_Post', sources['ParityFunding'])
+
+    def test_posting_checks_are_reached(self) -> None:
+        """The settlement must include every numerical check before committing the close."""
+        source = parity.loader_sources()['EngineSettle']
+        for identity in ('S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S11'):
+            with self.subTest(identity=identity):
+                self.assertIn(f'"{identity}"', source)
+        self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
+
+
+class ChainedInCalc(unittest.TestCase):
+    """The same actual VBA route carries the final state and the full two-owner history."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Use a private profile and load the candidate once."""
+        scratch = TemporaryDirectory(prefix='continuous-years-')
+        cls.addClassCleanup(scratch.cleanup)
+        cls.profile = Path(scratch.name).resolve() / 'profile'
+        cls.folder = Path(scratch.name).resolve() / 'fixture'
+        result = parity.create_profile(cls.profile)
+        verdict, reason = parity.settle(result, required=parity.calc_required())
+        if verdict == 'skip':
+            raise unittest.SkipTest(reason)
+        if verdict != 'run':
+            raise AssertionError(reason)
+        parity.install_profile(cls.profile, parity.loader_sources())
+
+    def run_host(self) -> parity.Outcome:
+        """Never reuse an earlier answer."""
+        for name in ('actual', 'receipt', 'answered'):
+            (self.folder / f'{name}.txt').unlink(missing_ok=True)
+        return parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=2700)
+
+    def compare(self, population: tuple[opening.Household, ...]) -> None:
+        """Hold every close, opening, vector and funding answer to Python, by bits."""
+        opening.write_opening(self.folder, population, continuous=True)
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'done', outcome)
+        years = sum(len(plan.opened) for plan in population)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(years))
+        self.assertEqual((self.folder / 'receipt.txt').read_text(), (self.folder / 'receipt_expected.txt').read_text())
+        expected, actual = self.folder / 'expected.txt', self.folder / 'actual.txt'
+        report = parity.compare(expected, actual, FIELDS, subnormal_allowed=True)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        self.assertEqual(report.compared, sum(1 for _ in expected.read_text().splitlines()))
+        rows, repeated = read_ledger(actual, FIELDS)
+        self.assertFalse(repeated)
+        for (step, item, ordinal, field), value in rows.items():
+            if value != 0 and abs(value) < 2 ** -1022:
+                names = [plan.name for plan in population for _ in plan.opened]
+                name = names[ordinal - 1] if ordinal else population[item - 1].name
+                self.assertEqual(name, 'constructed-signed-zero', (name, FIELDS[field - 1]))
+        print(f'Continuous: {len(population)} plans, {years} years, {report.compared} equal values')
+
+    def test_restart_and_injected_state(self) -> None:
+        """Reject a top supplied by Python, then run A/B/A on the same host profile."""
+        names = ('ks-single', 'x-tx-single-retry')
+        inputs = opening.opening_households()
+        first, second = (opening.run_household(n, inputs[n]) for n in names)
+        opening.write_opening(self.folder, [first], continuous=True)
+        with (self.folder / first.name / 'years.txt').open('a') as file:
+            file.write('state 0\n')
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'failed', outcome)
+        self.assertIn('does not hold the years', outcome.detail)
+        self.assertFalse((self.folder / 'receipt.txt').exists())
+        self.assertFalse((self.folder / 'answered.txt').exists())
+        self.compare((first, second, replace(first, name="repeat-ks-single")))
+
+    def test_failed_post_discards_partial_output(self) -> None:
+        """A one-dollar imbalance in year two must fail S6 and leave the host ready for a clean replay."""
+        first = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        opening.write_opening(self.folder, [first], continuous=True)
+        clean = parity.loader_sources()
+        anchor = '    CheckBalance k,'
+        self.assertEqual(clean['EngineSettle'].count(anchor), 1)
+        mutant = clean['EngineSettle'].replace(anchor, '    If k = 2 Then deposit = deposit + 1\n' + anchor)
+        parity.install_profile(self.profile, {**clean, 'EngineSettle': mutant})
+        try:
+            outcome = self.run_host()
+            self.assertEqual(outcome.status, 'failed', outcome)
+            self.assertIn('S6', outcome.detail)
+            self.assertIn('year 2 gap', outcome.detail)
+            for name in ('actual.txt', 'answered.txt', 'receipt.txt'):
+                self.assertFalse((self.folder / name).exists(), name)
+            self.assertFalse(parity.holders(self.profile))
+        finally:
+            parity.install_profile(self.profile, clean)
+        self.compare((first,))
+
+    def test_all_continuous_years(self) -> None:
+        """Account for all 71 households and every one of their 3,070 years."""
+        plans = opening.population()
+        self.assertEqual((len(plans), len({p.name for p in plans}), sum(len(p.opened) for p in plans)), (71, 71, 3070))
+        self.compare(plans)

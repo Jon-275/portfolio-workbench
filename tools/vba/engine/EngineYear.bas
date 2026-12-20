@@ -64,6 +64,9 @@ Private mVector() As Double
 Private mVectorTotal As Long
 Private mConstants(1 To TRANSPORTED) As Double
 Private mYear As Long
+Private mSelected As Long
+Private mPosting As Long
+Private mCurrentRequired As Double
 
 ' Stop with the module's fault.
 ' Rule: a year that cannot be opened ends the run with its own number, never as an answer.
@@ -135,8 +138,11 @@ Public Sub EngineYear_Start()
             End If
         Next k
     End If
+    ReDim mHistory(1 To EngineFacts_YearTotal(), 1 To 2)
     mHistoryCount = 0
     mYear = 0
+    mSelected = 0
+    mPosting = 0
 End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
@@ -148,6 +154,8 @@ Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long
     Dim k As Long
     Dim n As Long
     mYear = 0
+    mSelected = 0
+    mPosting = 0
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
@@ -530,6 +538,8 @@ Public Sub EngineYear_Open(ByVal k As Long)
     Dim seppStart As Double
     Dim kind As Double
     mYear = 0
+    mSelected = 0
+    mPosting = 0
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
@@ -557,6 +567,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
     currentRequired = EngineFacts_Year(k, FACT_CORE_SPENDING) + cut
     currentRequired = currentRequired + EngineFacts_Year(k, FACT_ONE_OFF)
     currentRequired = currentRequired + healthcare
+    mCurrentRequired = currentRequired
     required = currentRequired + mState(YS_SPENDING_PAYABLE)
     offset = 0
     If Not working Then offset = 1
@@ -693,9 +704,46 @@ End Function
 ' Source: record:the-year-opening-in-vba, record:the-walk-in-vba
 ' Python: risk_engine.annual:AnnualModel._fund
 Public Function EngineYear_Select() As Long
+    mSelected = 0
+    mPosting = 0
     If EngineYear_Load() <> 0 Then
         EngineYear_Select = EngineFunding_End()
     Else
         EngineYear_Select = EngineFunding_Solve(False, mAccess, ACCESS_LAYER_COUNT)
+        If EngineFunding_End() = 0 Then mSelected = mYear
     End If
+End Function
+
+' Rule: current spending excludes unpaid obligations carried in from a prior year.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel._advance
+Public Function EngineYear_BeginPost(ByVal k As Long) As Double
+    If k < 1 Or k <> mSelected Or k <> mHistoryCount + 1 Then Fault "No matching year to post."
+    mSelected = 0
+    mPosting = k
+    EngineYear_BeginPost = mCurrentRequired
+End Function
+
+' Rule: apply the verified close once, including this year's two conversion deposits.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel._advance
+Public Sub EngineYear_Commit(ByVal k As Long, ByRef closing() As Double, ByRef converted() As Double)
+    Dim j As Long
+    If k <> mYear Or k <> mPosting Or k <> mHistoryCount + 1 Then Fault "Invalid posting order."
+    mHistory(k, 1) = converted(1)
+    mHistory(k, 2) = converted(2)
+    For j = 1 To YS_TOTAL
+        mState(j) = closing(j)
+    Next j
+    mHistoryCount = k
+    mPosting = 0
+    mState(YS_HISTORY) = k
+    mYear = 0
+End Sub
+
+' Rule: history retains a separate pair of owner deposits for every completed year.
+' Source: record:the-year-opening-in-vba
+Public Function EngineYear_History(ByVal place As Long) As Double
+    If place < 1 Or place > 2 * mHistoryCount Then Fault "Invalid conversion history index."
+    EngineYear_History = mHistory((place + 1) \ 2, 1 + (place - 1) Mod 2)
 End Function

@@ -47,6 +47,12 @@ Private Function LargestDouble() As Double
     LargestDouble = top * (2 - UnitRoundoff())
 End Function
 
+' Rule: a posting with a nonfinite balance may never advance a path.
+' Source: record:the-year-opening-in-vba
+Public Function EngineMath_Finite(ByVal value As Double) As Boolean
+    EngineMath_Finite = (Abs(value) <= LargestDouble())
+End Function
+
 ' The unit in the last place of x, for every finite x of at least 1: 2^(e - 52) when 2^e <= x < 2^(e+1),
 ' as Python's math.ulp. The power is found by doubling from 1 and testing p <= x / 2 before each
 ' doubling, so p never passes 2^1023 and no overflow can arise. Below 1, NaN or infinity: UlpDomain.

@@ -66,6 +66,7 @@ Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc748
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
 ' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
+Private Const CLOSE_DIGEST As String = "e4c4449a785e0d04b3661c832a035bfb14b3fde70936c71eec2dfd4d7337c6a6"
 Private Const OPENING_FIELDS_DIGEST As String = "7c0a2c85294b51e1b93cc62caa8231317d2956b2dd2faaf8fea57a80d93173f1"
 ' The places of the opening field list after the year field list's 77: the opening state (30 places), then the SEPP
 ' balance, the surcharge, the seasoned conversions, the layer count, each access layer and each vector place.
@@ -219,6 +220,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     If found = "funding" And years >= 0 Then
         If walks >= 0 Then Refuse "manifest.txt counts both walks and years."
         If carried <> YEAR_FIELDS_DIGEST Then Refuse "manifest.txt was written for another year field list."
+    End If
+    If found = "continuous" Then
+        If carried <> CLOSE_DIGEST Then Refuse "Wrong continuous field list."
+        If households < 1 Or years < 1 Then Refuse "Missing continuous population."
     End If
     If found = "opening" Then
         If carried <> OPENING_FIELDS_DIGEST Then Refuse "manifest.txt was written for another opening field list."
@@ -903,7 +908,7 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String, ByVal householdName As String, _
                                   ByVal h As Long, ByVal previous As Long, _
-                                  ByRef payrollYears As Long, ByRef places As Long) As Long
+                                  ByRef payrollYears As Long, ByRef places As Long, ByVal chained As Boolean) As Long
     Dim lines() As String
     Dim header() As Double
     Dim values() As Double
@@ -937,21 +942,30 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     If Left(lines(1), 6) <> "count " Then Refuse "years.txt starts with its count."
     m = ParityCodec_Whole(Mid(lines(1), 7))
     If m <> EngineFacts_YearTotal() Then Refuse "The year count differs from the plan horizon."
-    If total <> 1 + 2 * m Then Refuse "years.txt does not hold the years it counts."
+    If chained Then
+        If total <> 1 + m Then Refuse "years.txt does not hold the years it counts."
+    Else
+        If total <> 1 + 2 * m Then Refuse "years.txt does not hold the years it counts."
+    End If
     at = 2
     For n = 1 To m
         If WalkLine(lines(at), "year", header) <> 3 Then
             Refuse "A year line holds its calendar year, number and plan year."
         End If
-        count = WalkLine(lines(at + 1), "state", values)
-        at = at + 2
+        at = at + 1
+        If Not chained Then
+            count = WalkLine(lines(at), "state", values)
+            at = at + 1
+        End If
         ordinal = previous + n
         mProbe = ordinal
         If header(2) <> ordinal Then Refuse "A year line is out of ordinal sequence."
         If header(3) <> n Then Refuse "A year line has the wrong plan position."
         planYear = n
         If EngineFacts_Year(planYear, FACT_YEAR) <> header(1) Then Refuse "A year line names another plan year."
-        If n = 1 Then
+        If chained Then
+            If EngineYear_State(YS_HISTORY) <> n - 1 Then Refuse "Wrong carried year."
+        ElseIf n = 1 Then
             If count <> YS_TOTAL Then Refuse "Wrong opening state length."
             For k = 1 To YS_TOTAL
                 If values(k) <> EngineYear_State(k) Then Refuse "The opening state differs from the plan."
@@ -978,6 +992,16 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
         passes = EngineFunding_Passes()
         If passes > 0 Then WriteWalk f, passes, ordinal, ended, code, EngineFunding_Convert()
         WriteYear f, ordinal, ended, code, passes
+        If chained Then
+            If ended <> 0 Then Refuse "The funding year did not post."
+            EngineSettle_Post planYear
+            For k = 1 To YS_TOTAL
+                Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_VECTOR + k, EngineYear_State(k))
+            Next k
+            For k = 1 To 2 * planYear
+                Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR + YS_TOTAL + 1, EngineYear_History(k))
+            Next k
+        End If
     Next n
     OpeningHousehold = m
 End Function
@@ -988,7 +1012,7 @@ End Function
 ' Rule: the households and years Python wrote are run in order, and their counts are the manifest's.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds As Long, _
-                            ByVal expectedYears As Long) As Long
+                            ByVal expectedYears As Long, ByVal chained As Boolean) As Long
     Dim law() As Double
     Dim listed() As String
     Dim lines() As String
@@ -1027,7 +1051,7 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     places = 0
     For k = 1 To total
         If listed(k) = "" Then Refuse "The household list holds a blank line."
-        answered = answered + OpeningHousehold(f, folderName, listed(k), k, answered, payrollYears, places)
+        answered = answered + OpeningHousehold(f, folderName, listed(k), k, answered, payrollYears, places, chained)
     Next k
     Close #f
     EngineStatePolicy_Select SP_NONE
@@ -1075,16 +1099,16 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
         Refuse "A funding manifest counts its walks (count_walks) or its years (count_years)."
     ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
-    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" Then
+    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "opening" Then
+    ElseIf modeName = "opening" Or modeName = "continuous" Then
         mItem = "year"
-        answered = RunOpening(folderName, households, years)
+        answered = RunOpening(folderName, households, years, modeName = "continuous")
     ElseIf years >= 0 Then
         mItem = "year"
         answered = RunYears(folderName, years)
@@ -1098,10 +1122,18 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Exit Sub
 Failed:
     message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (" & mItem & " " & CStr(mProbe) & ")"
+    If Err.Number = 20734 Then
+        message = message & " year " & CStr(EngineSettle_FaultYear) & " gap " & CStr(EngineSettle_FaultGap)
+    End If
     Resume Cleanup
 Cleanup:
     On Error Resume Next
     Reset
+    If modeName = "continuous" Then
+        Kill folderName & "/actual.txt"
+        Kill folderName & "/receipt.txt"
+        Kill folderName & "/answered.txt"
+    End If
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
     Parity_WriteText folderName & "/done.txt", "failed"

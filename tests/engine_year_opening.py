@@ -83,6 +83,7 @@ class OpenedYear:
     surcharge: float
     seasoned: tuple[float, float]
     year: years.Year
+    close: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -182,7 +183,7 @@ def run_household(name: str, inputs: Any) -> Household:
     opened = []
     for position, ((calendar_year, sepp, surcharge, seasoned), question) in enumerate(zip(held, asked), 1):
         found = years.solved(f'{name} {calendar_year}', MODE, *question)
-        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned, found))
+        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned, found, tops[position]))
     return Household(name, inputs, start, tuple(opened))
 
 
@@ -250,14 +251,17 @@ def _line(tag: str, values: Iterable[float]) -> str:
     return f'{tag} {len(held)}' + ''.join(f' {encode(value)}' for value in held) + '\n'
 
 
-def write_opening(out: Path, households: Sequence[Household]) -> Manifest:
+def write_opening(out: Path, households: Sequence[Household], *, continuous: bool = False) -> Manifest:
     """Write the opening run's folder: the manifest, the state law and constants, each household's files, the
     expected ledger, the expected receipt and the names of the years by number."""
     from engine_policy_fixture import state_law
 
+    if len({h.name.casefold() for h in households}) != len(households):
+        raise ValueError('duplicate household fixture folder')
     folder = fixture_folder(out)
     total = sum(len(household.opened) for household in households)
-    manifest = Manifest(MODE, fields_digest(OPENING_FIELDS), {'households': len(households), 'years': total})
+    fields = (*OPENING_FIELDS, *(f'Close!{p}' for p in STATE_PLACES), 'Close!conversion') if continuous else OPENING_FIELDS
+    manifest = Manifest('continuous' if continuous else MODE, fields_digest(fields), {'households': len(households), 'years': total})
     write_manifest(folder, manifest)
     law = [value for _, value in state_law()]
     (folder / 'state_law.txt').write_text(f'count {len(law)}\n' + ''.join(f'{encode(value)}\n' for value in law),
@@ -278,10 +282,18 @@ def write_opening(out: Path, households: Sequence[Household]) -> Manifest:
         for opened in household.opened:
             number += 1
             lines.append(_line('year', (float(opened.calendar_year), float(number), float(opened.position))))
-            lines.append(_line('state', opened.top))
+            if not continuous:
+                lines.append(_line('state', opened.top))
             names.append(opened.year.name)
         (place / 'years.txt').write_text(''.join(lines), encoding='ascii')
-    write_ledger(folder / 'expected.txt', expected_ledger(households))
+    rows = expected_ledger(households)
+    if continuous:
+        for ordinal, closed in enumerate((y.close for h in households for y in h.opened), 1):
+            for place, value in enumerate(closed[:len(STATE_PLACES)], 1):
+                rows[0, 0, ordinal, len(OPENING_FIELDS) + place] = value
+            for item, value in enumerate(closed[len(STATE_PLACES):], 1):
+                rows[0, item, ordinal, len(fields)] = value
+    write_ledger(folder / 'expected.txt', rows)
     (folder / 'receipt_expected.txt').write_text(''.join(f'{name} {value}\n' for name, value in
                                                          receipt(households).items()), encoding='ascii')
     (folder / 'names.txt').write_text(''.join(f'{name}\n' for name in names), encoding='utf-8')
