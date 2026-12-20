@@ -17,7 +17,7 @@ Option Explicit
 '           The operations: the host's own arithmetic, EngineMath (K-5a1), EngineLegal (K-5a2), and the
 '           walk's scale, threshold and constants with K-4's root and status classes for the walk (K-5b1).
 '           Python: tests/engine_funding_export.py writes the probes and its expected answers.
-'   table, funding   (built, unit K-5b) the manifest carries the digest of the walk field list, which this module
+'   table, funding   (built, units K-5b and K-5c) the manifest carries the digest of the walk field list, which this module
 '           holds, and count_walks. walks.txt holds "count n", a "constants" line (the closeness of the Roth layers'
 '           sum, EngineLegal_SetConstants), then each walk: a "walk" line, and in mode table its replay ("plain",
 '           "local" and "status" lines, EngineWalk's table seam), in mode funding its "quote" line (K-4's facts
@@ -26,10 +26,11 @@ Option Explicit
 '           flag and the Roth limits layers; in mode funding the convert flag and the layers. actual.txt gets ledger
 '           lines "1 item walk field value" of the walk field list (walk 0: the constants checked first), and
 '           receipt.txt one "name count" line each: walks, selected, review, refused, fault, not_built (the fault
-'           EngineWalk raises for a part unit K-5c builds), lookup_misses and walk_signed_zero.
+'           20726 of a part of the walk not built; since unit K-5c no part raises it, and it is still counted apart,
+'           expected 0), lookup_misses and walk_signed_zero.
 '           Python: tests/engine_funding_export.py writes the walks and the answers Python's walk gave.
-'           A walk manifest without count_walks (the runs of units K-5c and K-5d) ends the run as failed, naming the
-'           unit that builds it.
+'           A table manifest without count_walks is refused; a funding manifest without it (the runs of unit K-5d)
+'           ends the run as failed, naming the unit that builds it.
 '   base, audit, paths   built by unit K-5f. Each ends the run as failed with "Parity mode <name> is not built yet".
 
 Private Const PARITY_FUNDING_REFUSED As Long = 20707
@@ -57,7 +58,7 @@ Private Const WF_TRACE_KIND As Long = 14
 Private Const WF_CONSTANT As Long = 15
 Private Const WF_COUNTER As Long = 16
 Private Const WALK_COUNTER_TOTAL As Long = 15
-' How a walk ends (EngineWalk_Walk), and the fault EngineWalk raises for a part unit K-5c builds.
+' How a walk ends (EngineWalk_Walk), and the fault a part of the walk not built ends a pass with (none since K-5c).
 Private Const END_SELECTED As Long = 0
 Private Const END_REVIEW As Long = 1
 Private Const END_REFUSED As Long = 2
@@ -431,8 +432,8 @@ Private Function LineTag(ByVal text As String) As String
 End Function
 
 ' Walk one pass and return how it ended (0 selected, 1 review, 2 refused, 3 fault); code gets EngineWalk_Code, or
-' the error number of a fault the walk raised (a part unit K-5c builds, a draw the replay does not hold, a quote's
-' or EngineLegal's fault), which is compared with Python's like any value.
+' the error number of a fault the walk raised (a draw the replay does not hold, a quote's or EngineLegal's fault),
+' which is compared with Python's like any value.
 ' Rule: a fault is an answer of the walk, compared with Python's, never a pass.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function WalkOne(ByVal convert As Boolean, ByRef limits() As Double, ByVal layers As Long, _
@@ -629,8 +630,7 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     Parity_WriteText folderName & "/started.txt", "started"
     modeName = ReadManifest(folderName, probes, walks)
     If modeName = "table" And walks < 0 Then
-        Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", _
-                  "Parity mode table without walks is not built yet (unit K-5c)."
+        Refuse "A table manifest counts its walks (count_walks)."
     ElseIf modeName = "funding" And walks < 0 Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", _
                   "Parity mode funding without walks is not built yet (unit K-5d)."
