@@ -206,6 +206,19 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(self.view.sheet(ec.STATE_SHEET)['B1'].value, PRODUCT_VERSION)
         self.assertEqual(ec.engine_version(), PRODUCT_VERSION)
 
+    def test_precision_guard_tracks_exact_entry_closure(self) -> None:
+        import entry_precision
+
+        found = ec.closure(self.view)
+        source = entry_precision.READER.read_text(encoding='ascii')
+        self.assertIn(entry_precision.render(found.entries), source)
+        self.assertNotIn(('Inputs', 'B55'), found.entries)
+        self.assertEqual(len(found.entries), 836)
+        self.assertEqual(set(found.entries) & set(found.derived), set())
+        self.assertNotIn(entry_precision.render(found.entries[1:]), source)
+        self.assertEqual(source.count('    CheckEntryPrecision\n'), 1)
+        self.assertLess(source.index('    CheckEntryPrecision\n'), source.index('    ready = EngineSheetRead_Area('))
+
     def test_issued_policy_catalog(self) -> None:
         """Confirm exact types and values of the policy markers on the ordered workbook."""
         import base_policy_source
