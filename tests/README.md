@@ -107,7 +107,7 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`tests/workbook_budget.json` holds two sets of ceilings. `tracked` limits the released workbook
+`tests/workbook_budget.json` holds three sets of ceilings. `tracked` limits the released workbook
 in the repository. `build` limits a workbook built from the current source, which CI measures
 through `RISK_FRESH_WORKBOOK`; that test is skipped when the variable is not set. Both start at
 the v1.7.0 values. The CI build stores 80 more bytes of worksheet XML than a Mac build of the
@@ -125,6 +125,17 @@ A Mac build then measures 154,544,300 bytes of worksheet XML, 1,650,688 formula 
 48,046,755 formula characters; the CI build measured 154,544,380 bytes. The build ceilings are
 154,550,000 bytes (5,620 above the CI build), 1,650,688 formula cells and 48,046,755 formula
 characters (both exact). The tracked ceilings stay at the v1.7.0 values.
+
+The separate `engine_candidate` profile measures the intermediate K-6c workbook.
+Using the same freshly calculated draft, adding Year_Policy and Funding_Detail
+takes the sheet count from 34 to 36. The sheets add 16,654 and 6,028 bytes
+respectively, including one Engine_Banner formula each. The remaining net
+1,958 bytes cover packaging, the stale display rules and the two Planning
+Metrics formulas. XML grows from 99,985,585 to 100,010,225 bytes on Mac.
+The ceiling includes the 80-byte host difference observed above. Formula
+cells increase from 995,813 to 995,815. The shorter verdict formulas bring
+the total down to 34,978,761 characters. This profile still includes the
+trial and targeting sheets awaiting replacement.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a

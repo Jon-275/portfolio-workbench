@@ -20,6 +20,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import candidate_layout
 import check_workbook_commit
 import engine_candidate
 import engine_candidate_workbook
@@ -195,10 +196,30 @@ class CandidateWorkbookTest(unittest.TestCase):
         reports = report_census.REPORT_SHEETS + report_census.INPUT_SHEETS
         for view in (self.release, self.candidate):
             inputs = {}
+            direct: Counter[tuple[str, str, str, int, int]] = Counter()
             for sheet in reports:
                 for address, cell in view.sheet(sheet).items():
                     if cell.formula:
-                        inputs[sheet, address] = [x for x in references(cell.formula, sheet, view) if x.sheet in reports]
+                        areas = references(cell.formula, sheet, view)
+                        inputs[sheet, address] = [x for x in areas if x.sheet in reports]
+                        for area in areas:
+                            if area.sheet.casefold() != 'projection' or area.min_col != area.max_col:
+                                continue
+                            if area.min_col in (26, 70):
+                                direct[sheet, address, column_letter(area.min_col), area.min_row, area.max_row] += 1
+            # These are the two remaining single-column dollar readers. Catch
+            # a new verdict reader even if it avoids the pinned metrics entirely.
+            dollars = Counter({('Planning Metrics', 'B27', 'BR', 5, 130): 1,
+                               ('Income_Targeting', 'B28', 'Z', 5, 130): 1})
+            amount = candidate_layout.column_range('projection.essential_funding_shortfall')
+            target = f'IF($B$6=0,"",IF(OR($F$5="OK",$F$5="Legacy budget"),INDEX({amount},MAX(1,$B$6)),""))'
+            if view is self.release:
+                dollars['Planning Metrics', 'B25', 'BR', 5, 130] = 1
+                dollars['Planning Metrics', 'B26', 'BR', 5, 130] = 2
+            else:
+                target = f'IF(Engine_BaseStatus="current",{target},"")'
+            self.assertEqual(view.cell('Income_Targeting', 'B28').formula, target)
+            self.assertEqual(direct, dollars)
             targets = {('Planning Metrics', 'B25'), ('Planning Metrics', 'B26')}
             while True:
                 more = {k for k, areas in inputs.items() if k not in targets and
