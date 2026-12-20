@@ -2,7 +2,10 @@
 
 ``contracts/ledger_fields.json`` names each field of the annual sheets once. This module
 loads and checks that file and writes ``tools/risk_engine/ledger.py``, the constants the
-engine uses in place of column letters. ``python tools/ledger_fields.py --check`` fails when
+engine uses in place of column letters. Schema 2 (unit K-6a) adds the two sheets only the
+engine writes, ``Year_Policy`` and ``Funding_Detail`` (``ENGINE_SHEETS``: no v1.7.0 column,
+and no workbook holds them before unit K-6c builds the engine candidate), and the code
+tables: each coded text field's texts, in code order from 1, which a writer shows for a code. ``python tools/ledger_fields.py --check`` fails when
 the committed constants differ from a fresh write.
 
 Names follow one convention. A name is ``<sheet>.<field>``: the sheet name in lower case, then
@@ -34,11 +37,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / 'contracts' / 'ledger_fields.json'
 GENERATED = ROOT / 'tools' / 'risk_engine' / 'ledger.py'
-SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
+RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
+ENGINE_SHEETS = ('Year_Policy', 'Funding_Detail')
+SHEETS = RELEASE_SHEETS + ENGINE_SHEETS
 UNITS = ('usd_nominal', 'usd_real', 'index', 'rate', 'age', 'year', 'count', 'flag', 'text')
 TYPES = ('number', 'integer', 'text')
 WRITERS = ('facts', 'policy', 'funding', 'settle', 'identity')
-SCHEMA = 1
+SCHEMA = 2
 HEADER_ROW, FIRST_ROW, LAST_ROW = 4, 5, 130
 CENSUS = ROOT / 'tests' / 'ledger_coordinate_census.json'
 CENSUS_FOLDERS = ('tools', 'tests')
@@ -118,9 +123,42 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
                                 column_index(entry['column']), entry['header'], entry['unit'], entry['type'],
                                 entry['written_by']))
     found += problems(fields)
+    found += code_problems(fields, record.get('codes'))
     if found:
         raise ValueError(f'{path.name}: ' + '; '.join(found))
     return tuple(sorted(fields, key=lambda field: (SHEETS.index(field.sheet), field.index)))
+
+
+def code_problems(fields: Sequence[Field], codes: object) -> list[str]:
+    """Name every way the code tables break the rules: each names a text field and holds unique ASCII texts.
+
+    A field with a code table is written as a code (from 1) in the kernel and shown as its text;
+    every field of ``ENGINE_SHEETS`` that is text has one, and no release sheet field has one.
+    """
+    if not isinstance(codes, dict):
+        return ['codes must be an object of code tables']
+    found = []
+    text = {field.name for field in fields if field.type == 'text'}
+    for name, table in codes.items():
+        if name not in text:
+            found.append(f'codes: {name!r} is not a text field')
+        if (not isinstance(table, (list, tuple)) or not table or not all(isinstance(item, str) and item and item.isascii()
+                                                                for item in table) or len(set(table)) != len(table)):
+            found.append(f'codes: {name} must list unique ASCII texts')
+    for field in fields:
+        if field.sheet in ENGINE_SHEETS and field.type == 'text' and field.name not in codes:
+            found.append(f'codes: {field.name} is text on an engine sheet and has no code table')
+        if field.sheet in RELEASE_SHEETS and field.name in codes:
+            found.append(f'codes: {field.name} is on a release sheet, which keeps its texts')
+    return found
+
+
+@cache
+def codes(path: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
+    """Return the code tables of a registry file that ``load`` accepts: each coded field's texts in code order."""
+    load(path)
+    record = json.loads(path.read_text(encoding='ascii'))
+    return {name: tuple(table) for name, table in record['codes'].items()}
 
 
 def problems(fields: Sequence[Field]) -> list[str]:
@@ -159,7 +197,12 @@ def problems(fields: Sequence[Field]) -> list[str]:
 
 
 def emit(fields: Sequence[Field]) -> str:
-    """Return the text of ``tools/risk_engine/ledger.py`` for these fields."""
+    """Return the text of ``tools/risk_engine/ledger.py`` for these fields, with the registry's code tables."""
+    return _emit(fields, codes(REGISTRY))
+
+
+def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]]) -> str:
+    """Return the text of ``tools/risk_engine/ledger.py`` for these fields and code tables."""
     lines = [
         '"""Ledger field constants, written by ``tools/ledger_fields.py``; do not edit by hand.',
         '',
@@ -188,15 +231,22 @@ def emit(fields: Sequence[Field]) -> str:
         lines.append('    ),')
     lines.append('}')
     lines.append('BY_NAME: dict[str, Field] = {field.name: field for fields in COLUMNS.values() for field in fields}')
+    lines.append('# Each coded text field\'s texts, in code order from 1.')
+    lines.append('CODES: dict[str, tuple[str, ...]] = {')
+    lines += [f'    {name!r}: {tuple(table)!r},' for name, table in tables.items()]
+    lines.append('}')
     return '\n'.join(lines) + '\n'
 
 
-def emit_vba(fields: Sequence[Field]) -> str:
-    """Return the source of the VBA module ``LedgerFields``: each field's column number.
+def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None = None) -> str:
+    """Return the source of the VBA module ``LedgerFields``: each field's column number and each code table.
 
-    A constant has the same name as in Python. The engine unit that first reads a ledger
-    from VBA adds the module to the workbook; until then this text is checked by tests only.
+    A constant has the same name as in Python. A code table is one text constant,
+    ``<FIELD>_CODES``, its texts in code order joined by ``|`` (no text holds one). The engine
+    unit that first reads a ledger from VBA adds the module to the workbook; until then this
+    text is checked by tests only.
     """
+    tables = codes(REGISTRY) if tables is None else tables
     lines = [
         'Attribute VB_Name = "LedgerFields"',
         'Option Explicit',
@@ -211,6 +261,12 @@ def emit_vba(fields: Sequence[Field]) -> str:
         lines += ['', f"' {sheet}"]
         lines += [f'Public Const {constant(field.name)} As Long = {field.index}'
                   for field in fields if field.sheet == sheet]
+    if tables:
+        lines += ['', "' Code tables: a coded field's texts in code order from 1, joined by |"]
+    for name, table in tables.items():
+        if any('|' in text or '"' in text for text in table):
+            raise ValueError(f'A text of the code table {name} holds | or a quote.')
+        lines.append(f'Public Const {constant(name)}_CODES As String = "{"|".join(table)}"')
     return '\n'.join(lines) + '\n'
 
 
@@ -232,16 +288,18 @@ def ref(name: str, row: int, path: Path = REGISTRY) -> str:
 
 
 def header_problems(fields: Sequence[Field], rows: Mapping[str, Mapping[str, str]], *, v170: bool,
-                    source: str) -> list[str]:
+                    source: str, sheets: Sequence[str] = RELEASE_SHEETS) -> list[str]:
     """Name every difference between the registry and the header rows of one workbook.
 
     ``rows`` maps each sheet to its row-4 text by column letter. With ``v170`` the registry's
     ``v170_column`` is compared (fields added later are left out), otherwise its current
     ``column``. A header the registry lacks and a field the workbook lacks are both named,
-    and so is a sheet of the registry that ``rows`` does not hold.
+    and so is a sheet of the registry that ``rows`` does not hold. Only ``sheets`` are
+    compared: by default the release sheets, since no workbook holds the engine sheets before
+    unit K-6c builds the candidate.
     """
     found = []
-    for sheet in SHEETS:
+    for sheet in sheets:
         registered = {(field.v170_column if v170 else field.column): field
                       for field in fields if field.sheet == sheet and (field.v170_column or not v170)}
         if sheet not in rows:
@@ -328,7 +386,7 @@ def census_report(found: Mapping[str, Any], pinned: Mapping[str, Any]) -> str:
 
 def stale(path: Path = REGISTRY, generated: Path = GENERATED) -> bool:
     """Say whether the committed constants differ from a fresh write of the registry."""
-    return not generated.is_file() or generated.read_text(encoding='ascii') != emit(load(path))
+    return not generated.is_file() or generated.read_text(encoding='ascii') != _emit(load(path), codes(path))
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
