@@ -2061,3 +2061,9 @@ Path zero must produce the 40 audit outputs for every posted year, including
 plans with confirmed payroll. An explicit baseline request uses no alternate
 inflation path. A numbered request still requires a valid supplied path. The
 three supplied-return cases also repeat the baseline in the same run.
+
+Closed-window coverage is counted twice, on separate denominators. The
+household run reports actual occurrences per overlapping cohort. The table
+replay accepts all six named synthetic passes, with exactly four unfunded
+and two funded. Require status, draw, counters, walk identity and trace to
+agree before using these observations to check the display branch.

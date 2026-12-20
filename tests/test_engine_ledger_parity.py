@@ -23,11 +23,29 @@ class LedgerParity(rows.WrittenInCalc):
         print('Overlapping cohorts:', {key: len(group) for key, group in groups.items()}, flush=True)
         population: Counter[str] = Counter()
         coverage: Counter[str] = Counter()
+        reasons = ('zero gap', 'not_checked', 'subcent', 'window')
+        exceptions: dict[str, dict[str, list[int]]] = {}
         for name, plan in plans.items():
             with self.subTest(name=name):
                 actual = self.compare(name, plan, (None,))
                 years = int(plan.values[53] - plan.values[8])
                 population.update(plans=1, years=years, values=len(actual))
+                exceptions[name] = {label: [] for label in reasons}
+                for r in range(ledger.FIRST_ROW, ledger.FIRST_ROW + years):
+                    def read(field: str, kind: int = 1) -> float:
+                        return actual[1, kind, r, rows.NAMES.index(field) + 1]
+                    year = int(read('funding_detail.year'))
+                    if read('funding_detail.status', 2) == 2:
+                        gap = actual[
+                            1, 1, r + 1, rows.NAMES.index('projection.essential_funding_shortfall') + 1]
+                        if gap == 0:
+                            exceptions[name]['zero gap'].append(year)
+                        if 0 < gap < .01:
+                            exceptions[name]['subcent'].append(year)
+                    if read('funding_detail.legal_kind', 2) == 5:
+                        exceptions[name]['not_checked'].append(year)
+                    if read('funding_detail.between_dollars_settled_pass'):
+                        exceptions[name]['window'].append(year)
                 for (trial, kind, r, j), value in actual.items():
                     field = rows.FIELDS[j - 1]
                     population[field.sheet] += 1
@@ -47,6 +65,12 @@ class LedgerParity(rows.WrittenInCalc):
                     if field.name == 'funding_detail.status':
                         self.assertEqual(kind, 2)
                         coverage[ledger.CODES[field.name][int(value) - ledger.CODE_BASES[field.name]]] += 1
+        for key, members in groups.items():
+            for label in reasons:
+                named = [(name, year) for name in sorted(members) for year in exceptions.get(name, {}).get(label, [])]
+                print(f'{key} {label}: {len(named)} {named}', flush=True)
+        self.assertEqual(set(exceptions), set(plans))
+        self.assertFalse(any(occurrences for plan_counts in exceptions.values() for occurrences in plan_counts.values()))
         print('Exact ledger population:', dict(population), 'controls:', dict(coverage), flush=True)
         self.assertEqual(dict(population), {
             'plans': 71, 'years': 3070, 'values': 1257544, 'Year_Policy': 434438, 'Projection': 269619,
@@ -55,6 +79,39 @@ class LedgerParity(rows.WrittenInCalc):
         self.assertEqual(dict(coverage), {
             'negative zeros': 61, 'subnormals': 129, 'mandatory': 738, 'retry': 1, 'Funded': 2424, 'Unfunded': 646,
         })
+
+    def test_closed_window_table(self) -> None:
+        """Reproduce the actual walk selection and counters independently of the planted report cases."""
+        import engine_funding_export as export
+        from test_engine_funding_parity import counts_in
+
+        fields = export.WALK_FIELDS
+        window = fields.index('Walk!between_dollars') + 1
+        funded = fields.index('Walk!funded') + 1
+        draw = fields.index('Walk!draw') + 1
+        walks = tuple(w for w in export.table_walks() if dict(w.rows).get((0, window)))
+        self.assertEqual([w.name for w in walks], [
+            'synthetic 17', 'synthetic 39', 'synthetic 45', 'synthetic 51',
+            'constructed: a window closed between dollars', 'constructed: a window open at the piece end',
+        ])
+        export.write_walks(self.folder, 'table', walks)
+        for artifact in ('actual.txt', 'answered.txt', 'receipt.txt'):
+            (self.folder / artifact).unlink(missing_ok=True)
+        outcome = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                   {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                   started=self.folder / 'started.txt', limit=180)
+        self.assertEqual(outcome.status, 'done', outcome)
+        self.assertEqual(int((self.folder / 'answered.txt').read_text()), len(walks))
+        self.assertEqual(counts_in(self.folder / 'receipt.txt'), export.walk_receipt(walks))
+        actual, repeated = fixture.read_ledger(self.folder / 'actual.txt', fields)
+        self.assertFalse(repeated)
+        report = parity.compare_values(export.walk_ledger(walks), actual, fields)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        selected = [(actual[1, 0, i, funded], actual[1, 0, i, draw], actual[1, 0, i, window])
+                    for i in range(1, 7)]
+        self.assertEqual(selected, [(0, 100, 1), (0, 600, 1), (0, 601, 1), (0, 1251, 1),
+                                    (1, 25, 1), (1, 30, 1)])
+        print(f'Table only: {report.compared} exact fields. {list(zip((w.name for w in walks), selected))}')
 
     def test_injected_report_reasons(self) -> None:
         """Post-settlement probes only. No baseline household reaches a sub-cent gap or a closed window."""
