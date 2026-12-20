@@ -56,10 +56,12 @@ merges the integration branch into `main` runs all 9: the six core jobs,
 `input_validation`, `inputs_and_healthcare` and `engine_funding`. `engine_funding`, the VBA funding
 walk and year against Python in Calc (K-5), is not a core job: it runs on that pull request, in the
 nightly run and locally before each merge, as a matrix of seven parts (`walks`, `years`, `paths` and
-four shards of the seeds). On a Mac with three other LibreOffice runs going, `walks` took about 1,330
-seconds (the funding math 582, the year controls, regression cases, mutants and manifest 700, the
-Python checks 42), `years` 328, `paths` 1,293 and each seed shard 1,533 to 1,795; at 1.7 times that
-on the hosted runner the longest part, a seed shard, needs about 51 of its 180 minutes.
+four shards of the seeds). On a Mac with up to three other LibreOffice runs going (K-5d's council review, commit 919dcfca),
+`walks` took about 1,536 seconds (the funding math 584; the Python checks, year controls, regression
+cases, 17 mutants and manifest 952, the mutants 851 of it), `years` 273, `paths` 869 and the seed
+shards 912, 1,363, 1,073 and 1,326; at 1.7 times that on the hosted runner the longest part,
+`walks`, needs about 44 of its 180 minutes. Each Calc test's own limit is its measured time times
+2.55 (1.7 hosted, plus half), never under 60 seconds, from the K-5d build's measurements.
 On a pull request `risk_tests` takes an estimated 24.2 minutes on a Mac
 (the all-stages run less the stage-flag modules) and took 40m41s on
 the hosted runner (run 50440617524), about 1.68 times as long. Release
@@ -869,12 +871,14 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Five suites are built: `codec` (100,000 doubles through the transport and the stub kernel), `facts`
+Six suites are built: `codec` (100,000 doubles through the transport and the stub kernel), `facts`
 (every value of every fixture household, and the refusal cases), `run-states` (the run-state cases, and the sample numbers
 read through the sheet), `kernel-red` (the four tests above, each pinned with the reason it
-fails) and `seeded-vba` (the funding year of the second 10,000 seeds, 10,000 to 19,999, in four shards:
+fails), `seeded-vba` (the funding year of the second 10,000 seeds, 10,000 to 19,999, in four shards:
 9,649 built, 351 with no aim point and so not built, 1,916 of the built refused by VBA because their state
-quote is not ported, each counted). Six are listed as not built, each
+quote is not ported, each counted; a shard may run 4,600 seconds, and shard 1 of 4 passed in 1,004 seconds
+on a Mac in K-5d's council review) and `words` (the generator's 32-bit words against the committed
+reference, K-7a). Five are listed as not built, each
 with the plan unit that builds it. A suite that is not
 built is counted in the summary and is never a pass.
 
