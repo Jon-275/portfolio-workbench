@@ -608,10 +608,11 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'the {len(vba_modules.ENGINE) + len(vba_modules.HARNESS)} linted modules hold {procedures} '
                       f'procedures: {tagged["Rule"]} have a `Rule:` line, {tagged["Source"]} a `Source:` line and '
                       f'{tagged["Python"]} a `Python:` line', record)
-        # The record says every `Python:` line is free text; a line in module:qualname form makes it false.
-        self.assertEqual(qualified, 0)
-        self.assertIn(f'those {tagged["Python"]} name the Python counterpart in free text, not as '
-                      '`module:qualname`.', record)
+        # The record counts the `Python:` lines in the form (module:qualname) and those in free text.
+        self.assertGreater(qualified, 0)
+        self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk core\'s '
+                      f'procedures and the quote\'s allocation reader, K-5b), and the other '
+                      f'{tagged["Python"] - qualified} in free text.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
                       f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. The header fields of '
