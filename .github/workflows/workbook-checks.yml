@@ -208,6 +208,10 @@ jobs:
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
+        # Unit K-7a: test_engine_market_parity skips its nine Calc tests by name (host math, exact,
+        # words, draws, refusals, the two random-return tests, the end state and the planted defects),
+        # test_engine_market_mac its route test; the sum-site and refusal lints need no Calc. The
+        # market Calc tests run locally until unit K-7c adds the engine_market_calc job (not core).
         run: |
           python tools/vba_lint.py
           python tools/engine_fields.py --check
@@ -223,6 +227,10 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
           python -m unittest discover -s tests -p 'test_engine_funding_years.py'
           python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
+          python -m unittest discover -s tests -p 'test_engine_market_parity.py'
+          python -m unittest discover -s tests -p 'test_engine_market_mac.py'
+          python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
+          python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
           python -m unittest discover -s tests -p 'test_nightly_parity_workflow.py'
 
   risk_tests:

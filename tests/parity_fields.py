@@ -119,6 +119,20 @@ YEAR_FIELDS: tuple[str, ...] = (
     *WALK_FIELDS, 'Solve!end', 'Solve!code', 'Solve!passes', 'Solve!status', 'Solve!requested', 'Solve!lower',
     'Solve!convert', *(f'Solve!{name}' for name in QUOTE_PLAIN_FIELDS))
 
+# The market modes of ``ParityMarket`` (unit K-7a, design r3/design-k7.md): each has its own list, whose digest
+# ParityMarket holds itself. ``hostmath``: one host answer a probe (M19). ``exact``: a probe's status and values
+# (EngineMath_FSum and the path constants, M17 and M18). ``draws``: a setting's status, then per code its 32-bit
+# words, normals, account returns and inflation by year, and its last age, medical floor, flexible flag and years
+# (M7 to M9). ``words``: no ledger; the words of whole trials are compared as text with the committed reference.
+HOST_FIELDS: tuple[str, ...] = ('Host!value',)
+EXACT_FIELDS: tuple[str, ...] = ('Exact!status', 'Exact!value')
+DRAWS_FIELDS: tuple[str, ...] = ('Draws!status', 'Draws!codes', 'Draws!word', 'Draws!normal', 'Draws!return',
+                                 'Draws!inflation', 'Draws!end_age', 'Draws!medical_floor', 'Draws!flexible',
+                                 'Draws!years')
+WORDS_FIELDS: tuple[str, ...] = ('Words!word',)
+MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EXACT_FIELDS, 'draws': DRAWS_FIELDS,
+                                            'words': WORDS_FIELDS}
+
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
     """SHA-256 of the ordered field names, one per line."""
@@ -137,6 +151,8 @@ def mode_fields(mode: str) -> tuple[str, ...]:
         return PROBE_FIELDS
     if mode in WALK_MODES:
         return WALK_FIELDS
+    if mode in MARKET_MODES:
+        return MARKET_MODES[mode]
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
 
 

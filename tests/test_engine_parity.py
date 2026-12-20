@@ -496,15 +496,22 @@ class Profile(TestCase):
     def test_no_harness_module_reads_a_file_by_line_input(self) -> None:
         # In Excel for Mac 16.118 Line Input ends a piece at LF and keeps a CR before it, so every file is read
         # by ParityCodec_ReadLines, which splits each piece again at LF and drops that CR (ParityCodec_PieceLines).
+        # One reader streams instead, named here: the market host probes (K-7a, M19) are 1,040,318 lines, so
+        # ParityMarket's `hostmath` reads them a piece at a time, and each piece goes to ParityCodec_PieceLines
+        # on the next line, as in the shared reader.
         from vba_modules import HARNESS, sources
 
+        streaming = {'ParityMarket': 1}
         for name, source in sources(HARNESS).items():
             code = '\n'.join(row.split("'")[0] for row in source.splitlines())
             reader = code[code.index('Function ParityCodec_ReadLines('):] if name == 'ParityCodec' else ''
             reader = reader[:reader.index('End Function')] if reader else ''
             with self.subTest(name):
-                self.assertEqual(code.count('Line Input'), reader.count('Line Input'))
-                self.assertEqual(code.count('For Input As'), reader.count('For Input As'))
+                pattern = r'Line Input #\w+, piece\n\s+\w+ = ParityCodec_PieceLines\(piece, parts\)'
+                streamed = len(re.findall(pattern, code)) - len(re.findall(pattern, reader))
+                self.assertEqual(streamed, streaming.get(name, 0))
+                self.assertEqual(code.count('Line Input'), reader.count('Line Input') + streamed)
+                self.assertEqual(code.count('For Input As'), reader.count('For Input As') + streamed)
                 self.assertIn('= ParityCodec_PieceLines(piece, parts)', reader or '= ParityCodec_PieceLines(piece, parts)')
 
     def test_every_name_the_harness_uses_is_declared_in_the_modules_installed_with_it(self) -> None:
@@ -526,8 +533,9 @@ class Profile(TestCase):
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
-                                         'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts',
-                                         'ParityQuote', 'ParityFunding'])
+                                         'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineRandom',
+                                         'EnginePaths', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
+                                         'ParityFunding', 'ParityMarket'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
             self.assertRegex(sources['ParityLoader'], rf'(?m)^Public Sub {entry}\(')
@@ -536,7 +544,7 @@ class Profile(TestCase):
         alone = {name: source for name, source in sources.items() if not name.startswith('Engine')}
         missing = {finding.message.split()[0] for finding in undeclared_names(alone)}
         self.assertEqual({finding.module for finding in undeclared_names(alone)},
-                         {'ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding'})
+                         {'ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding', 'ParityMarket'})
         self.assertLessEqual({'EngineInputs_Clear', 'EngineInputs_Kind', 'ENGINE_CELL_BLANK'}, missing)
         # A name that no installed module declares is still found with the engine's sources there.
         for old, new, name in (('ENGINE_CELL_BLANK', 'ENGINE_CELL_EMPTY', 'ENGINE_CELL_EMPTY'),

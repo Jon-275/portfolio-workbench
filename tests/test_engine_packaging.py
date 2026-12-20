@@ -264,19 +264,21 @@ class ModuleListTests(unittest.TestCase):
             ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'),
             ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
             ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'), ('EngineFunding', 'kernel'),
-            ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel'),
+            ('EngineRandom', 'kernel'), ('EnginePaths', 'kernel'), ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'),
+            ('EngineWriter', 'excel'),
         ])
         self.assertEqual([(module.name, module.kind) for module in vba_modules.HARNESS],
                          [('ParityCodec', 'harness'), ('ParityHarness', 'harness'), ('ParityLoader', 'harness'),
-                          ('ParityFacts', 'harness'), ('ParityQuote', 'harness'), ('ParityFunding', 'harness')])
+                          ('ParityFacts', 'harness'), ('ParityQuote', 'harness'), ('ParityFunding', 'harness'),
+                          ('ParityMarket', 'harness')])
         # Every listed module has its source: none is marked as not written yet.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.pending], [])
         for module in (*vba_modules.ENGINE, *vba_modules.HARNESS):
             self.assertTrue(module.path.is_file(), module.name)
-        # Only the loader, the facts, quote and funding modes name the engine, so only they are kept out of a profile
-        # that has no engine module.
+        # Only the loader, the facts, quote, funding and market modes name the engine, so only they are kept out of a
+        # profile that has no engine module.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.needs_engine],
-                         ['ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding'])
+                         ['ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding', 'ParityMarket'])
         self.assertFalse(VbaModule('Sample', ROOT / 'Sample.bas', 'kernel').pending)
         names = [module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS)]
         self.assertEqual(len(names), len(set(names)))

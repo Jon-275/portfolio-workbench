@@ -51,8 +51,9 @@ VBA_WORDS = frozenset({
     'with', 'write', 'xor',
 })
 VBA_BUILT_INS = frozenset({
-    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'instr', 'int',
-    'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'split', 'sqr', 'strcomp', 'ubound',
+    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
+    'instr', 'int', 'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'sin', 'split', 'sqr', 'strcomp', 'ubound',
+    'val',
 })
 # The words that are followed by a label.
 JUMPS = frozenset({'goto', 'gosub', 'resume'})
