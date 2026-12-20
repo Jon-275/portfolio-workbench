@@ -481,6 +481,7 @@ def _recording(store: dict[str, list[tuple[Any, ...]]], sets: dict[int, tuple[Le
     year_scale = funding_direct.year_scale
 
     def scaled(facts: Any) -> float:
+        """The year scale the walk takes of these facts, kept with them."""
         store.setdefault('year_scale', []).append((float(facts.allocation.capacity), float(facts.cash.cash_income),
                                                    float(facts.cash.required_spending)))
         return year_scale(facts)
@@ -842,6 +843,7 @@ def outcome_rows(ran: _Ran, error: Exception | None, convert: bool, why: str = '
     rows: list[tuple[tuple[int, int], float]] = []
 
     def put(item: int, name: str, value: float) -> None:
+        """Add one ledger value of this pass."""
         rows.append(((item, field_of[name]), float(value)))
 
     if why:
@@ -899,9 +901,11 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
     found = funding_direct._Pass.found
 
     def refused(side: int, draw: Any, error: ValueError) -> None:
+        """Record a quote that raised, as its side, draw and K-4 status."""
         table.append((2, (float(side), float(draw), float(_fault_code(error)))))
 
     def priced(year: Any, draw: Any, convert: bool) -> Any:
+        """Price a draw with the plain quote in place, recording its margin or its refusal."""
         try:
             found = plain(year, draw, convert)
         except ValueError as error:
@@ -911,6 +915,7 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
         return found
 
     def described(year: Any, pos: float, convert: bool, side: int = 1) -> Any:
+        """Describe the margin at a draw with the local quote in place, recording it or its refusal."""
         try:
             found = local(year, pos, convert, side)
         except ValueError as error:
@@ -921,14 +926,17 @@ def ran_walk(walk: Callable[..., Any], facts: Any, convert: bool, access: tuple[
         return found
 
     def kept(self: Any, *arguments: Any, **keywords: Any) -> None:
+        """Start the pass as Python does and keep it."""
         pass_init(self, *arguments, **keywords)
         ran.walked = self
 
     def reached(self: Any) -> tuple[float, float]:
+        """Note that the pass reached best failed, then run it."""
         ran.best = True
         return best_failed(self)
 
     def confirmed(self: Any, r: float) -> Any:
+        """Count an ask of ``found`` (and one with no legal request below), then confirm as Python does."""
         ran.found_asked += 1
         ran.found_without_below += funding_direct.legal_below(r, self.legal) is None
         return found(self, r)
@@ -985,6 +993,7 @@ def synthetic_walks() -> tuple[Walk, ...]:
     walk = funding_direct.walk
 
     def recording(facts: Any, convert: bool, access: tuple[float, ...] = (), *, keep_trace: bool = False) -> Any:
+        """Record a walk this recorder covers, once by what it reads, then answer as Python does."""
         if not isinstance(facts, walk_synthetic.Facts):
             return walk(facts, convert, access, keep_trace=keep_trace)
         ran, error, table = ran_walk(walk, facts, convert, access)
@@ -1013,16 +1022,21 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
 
     def twisted(knot_piece: tuple[float, float, float], last: tuple[float, float, float] = (-10.5, 1.0, 0.0)) -> Any:
         # The local quote reports knots at $50 and $60, so the walk predicts with the first piece across $5 to $10.
+        """A margin whose local quote reports its knots at $50 and $60, with the given middle and last pieces."""
         return Margin(knots=(5.0, 10.0), pieces=((-10.5, 1.0, 0.0), knot_piece, last), owners=('right', 'left'),
                       jumps=(False, False), cash=with_capacity(100.0), reported=(50.0, 60.0))
 
     def near(middle: float, line: float) -> Any:
+        """A margin with a short middle piece across $11 between two equal lines."""
         return Margin(knots=(10.9, 11.1), pieces=((line, 1.0, 0.0), (middle, 0.0, 0.0), (line, 1.0, 0.0)),
                       owners=('left', 'left'), jumps=(False, False), cash=with_capacity(100.0), reported=(50.0, 60.0))
 
     def plain_raises(draw: float, message: str) -> Callable[[Any], Any]:
+        """A stand-in plain quote that raises the message at one draw."""
         def wrap(quote: Any) -> Any:
+            """Wrap the quote in place with the stand-in."""
             def raising(year: Any, at: Any, convert: bool) -> Any:
+                """Raise the message at the draw; price every other draw with the quote wrapped."""
                 if float(at) == draw:
                     raise (Review if message.startswith('MarketplaceBands') else ValueError)(message)
                 return quote(year, at, convert)
@@ -1032,8 +1046,11 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
     def local_at(pos: float, *, distance: float | None = None, value: float | None = None,
                  message: str = '', shift: float = 0.0) -> Callable[[Any], Any]:
         # A stand-in local quote at pos: its distance, its value or its piece's start value (moved by shift) replaced.
+        """A stand-in local quote at pos with its distance, value or start value replaced."""
         def wrap(quote: Any) -> Any:
+            """Wrap the quote in place with the stand-in."""
             def described(year: Any, at: float, convert: bool, side: int = 1) -> Any:
+                """Describe the margin at a draw, with the stand-in at pos."""
                 if at == pos and message:
                     raise Review(message)
                 found = quote(year, at, convert, side)
@@ -1104,6 +1121,34 @@ def _constructed_margins() -> list[tuple[str, Any, bool, Callable[[Any], Any] | 
         ('a candidate within near of the piece start',
          Margin(knots=(10.0 - 4e-7,), pieces=((-20.0, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
                 cash=with_capacity(100.0)), False, None, local_at(10.0 - 4e-7, shift=0.01)),
+        # The same with the piece starting exactly near below $10 (9.999999 + 1e-6 == 10.0): $10 is on the window's
+        # start, still priced and never predicted.
+        ('a candidate exactly near past the piece start',
+         Margin(knots=(10.0 - 1e-6,), pieces=((-20.0, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
+                cash=with_capacity(100.0)), False, None, local_at(10.0 - 1e-6, shift=0.01)),
+        # The local quote sees one line crossing PAYING at $10.50; the true margin holds 1e-6 (the threshold itself)
+        # on [9.5, 10.5): the candidate $11 pays, the request below pays by exactly the threshold and is moved to.
+        ('a request below paying by exactly the threshold',
+         Margin(knots=(9.5, 10.5), pieces=((-10.5, 1.0, 0.0), (1e-6, 0.0, 0.0), (-10.5, 1.0, 0.0)),
+                owners=('right', 'right'), jumps=(False, False), cash=with_capacity(100.0), reported=(50.0, 60.0)),
+         False, None, None),
+        # A window left open at $10.60; the next piece starts exactly on PAYING (-1e-9), which pays, so the window is
+        # not counted between dollars.
+        ('a window open, the next piece starts on PAYING',
+         Margin(knots=(10.6,), pieces=((-10.3, 1.0, 0.0), (funding_direct.PAYING, 0.0, 0.0)), owners=('right',),
+                jumps=(False,), cash=with_capacity(100.0)), False, None, None),
+        # The first listed point is the brokerage's exhaustion at $10.50, not M: the margin pays only on [10.5, 10.6),
+        # which the local quote (knots reported at $200 and $300) never sees, so the walk passes it.
+        ('the first listed point pays and is not M',
+         Margin(knots=(10.5, 10.6), pieces=((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)),
+                owners=('right', 'right'), jumps=(False, False), cash=with_capacity(100.0, taxable=10.5),
+                reported=(200.0, 300.0)), False, None, None),
+        # A piece starting 4e-6 below $10, within near only when near is scaled with the year (8 ulp of 5e9 is about
+        # 7.6e-6; REPRICE, 1e-6, is not): $10 is priced, never predicted, so its 0.01 shift is never checked.
+        ('a candidate within the scaled near of the piece start',
+         Margin(knots=(10.0 - 4e-6,), pieces=((-20.0, 1.0, 0.0), (5.0, 0.0, 0.0)), owners=('right',), jumps=(False,),
+                cash=replace(with_capacity(100.0), required_spending=5e9)), False, None,
+         local_at(10.0 - 4e-6, shift=0.01)),
     ]
 
 
@@ -1142,6 +1187,7 @@ def no_tax_walks() -> tuple[Walk, ...]:
     name = ['']
 
     def recording(facts: Any, convert: bool, access: tuple[float, ...] = (), *, keep_trace: bool = False) -> Any:
+        """Record a no-tax pass, once by what it reads, then answer as Python does."""
         if engine_quote_fixture.state_kind(facts) != engine_quote_fixture.STATE_NONE:
             return walk(facts, convert, access, keep_trace=keep_trace)
         ran, error, table = ran_walk(walk, facts, convert, access)
@@ -1160,6 +1206,62 @@ def no_tax_walks() -> tuple[Walk, ...]:
             except NeedsReview:
                 pass
     return tuple(walks.values())
+
+
+CONVERT_WALKS = 3
+
+
+@cache
+def _convert_cases() -> tuple[tuple[Walk, int], ...]:
+    """The convert walks with, for each, how many plain draws of its trace pay with convert on and fail with it off,
+    or the reverse (at least one each)."""
+    import engine_quote_fixture
+    years: dict[int, tuple[str, Any, tuple[float, ...]]] = {}
+    population = population_years()
+    walk = funding_direct.walk
+    name = ['']
+
+    def recording(facts: Any, convert: bool, access: tuple[float, ...] = (), *, keep_trace: bool = False) -> Any:
+        """Keep each no-tax year's facts and access once, by the facts object, then walk as asked."""
+        if engine_quote_fixture.state_kind(facts) == engine_quote_fixture.STATE_NONE:
+            years.setdefault(id(facts), (name[0], facts, access))
+        return walk(facts, convert, access, keep_trace=keep_trace)
+
+    with patch.object(funding, 'walk', recording):
+        for kind, year in population:
+            name[0] = f'{kind} {year.household} {year.year}'
+            try:
+                solve_funding(year.tax, year.income, year.cash, exact=year.exact)
+            except NeedsReview:
+                pass
+    cases: list[tuple[Walk, int]] = []
+    for label, facts, access in years.values():
+        ran, error, _ = ran_walk(walk, facts, True, access)
+        if error is not None or out_of_core(ran):
+            continue
+        decided = sum(funding_direct.pays(float(funding_direct.quote_cash(facts, draw, True).margin))
+                      != funding_direct.pays(float(funding_direct.quote_cash(facts, draw, False).margin))
+                      for draw, side, _ in ran.walked.trace if side == 0)
+        if decided:
+            vector = engine_quote_fixture.flatten(facts)
+            cases.append((walk_of(f'convert: {label}', ran, error, True, (_flag(True), *access), (), vector), decided))
+        if len(cases) == CONVERT_WALKS:
+            break
+    return tuple(cases)
+
+
+def convert_walks() -> tuple[Walk, ...]:
+    """Constructed funding walks with convert on, where convert decides a plain answer: the first CONVERT_WALKS no-tax
+    population years, in the populations' order, whose pass Python walks with convert on in the core and on whose
+    trace a plain draw pays with convert on and fails with it off, or the reverse. The no-tax passes the populations
+    run with convert on reach the core only where both answers agree (the review of K-5b), so these hold the convert
+    argument the walk gives K-4's plain quote."""
+    return tuple(found for found, _ in _convert_cases())
+
+
+def convert_decided() -> dict[str, int]:
+    """How many plain draws of each convert walk's trace convert decides, by the walk's name."""
+    return {found.name: decided for found, decided in _convert_cases()}
 
 
 def core(walks: Sequence[Walk]) -> list[Walk]:

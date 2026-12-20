@@ -118,14 +118,23 @@ SYNTHETIC = 288
 # with a declared jump and 13 reaching best failed, both unit K-5c's, each expected to end with its fault 20726 by name)
 # and the constructed walks (each built for one state or end of the pass); the funding mode walks every distinct no-tax
 # pass of the population years through K-4's quote. The receipts and the counts of compared values are pinned.
-TABLE_RECEIPT = {'walks': 143, 'selected': 60, 'review': 9, 'refused': 1, 'fault': 1, 'not_built': 72,
+TABLE_RECEIPT = {'walks': 148, 'selected': 64, 'review': 10, 'refused': 1, 'fault': 1, 'not_built': 72,
                  'lookup_misses': 0, 'walk_signed_zero': 0}
-TABLE_COMPARED = 4646
+TABLE_COMPARED = 4839
 SYNTHETIC_WALKS = {'': 48, 'a declared jump': 59, 'best failed': 13}
 FUNDING_RECEIPT = {'walks': 1108, 'selected': 1070, 'review': 0, 'refused': 0, 'fault': 0, 'not_built': 38,
                    'lookup_misses': 0, 'walk_signed_zero': 0}
 FUNDING_COMPARED = 35573
 FUNDING_WALKS = {'': 1070, 'a declared jump': 27, 'best failed': 11}
+# The funding walks above stop at zero in 747 of the 1,070 in the core (a trace of one step); 323 walk further.
+FUNDING_PAST_ZERO = {'at zero': 747, 'further': 323}
+# Constructed funding walks with convert on, in the core, on which convert decides a plain answer (the review of
+# K-5b: no population pass does): each walk's name and how many of its plain draws pay one way and not the other.
+CONVERT_RECEIPT = {'walks': 3, 'selected': 3, 'review': 0, 'refused': 0, 'fault': 0, 'not_built': 0,
+                   'lookup_misses': 0, 'walk_signed_zero': 0}
+CONVERT_COMPARED = 211
+CONVERT_DECIDED = {'convert: recorded x-tx-single-aca 2035': 1, 'convert: recorded x-tx-single-aca 2036': 1,
+                   'convert: recorded x-tx-single-aca 2037': 1}
 # How each constructed walk ends in Python: (end, code) and, for a selection, (draw, lower); for a review its detail.
 CONSTRUCTED = {
     'move down once': ('selected', 10.0, 9.0), 'a second move down': ('review', 'MissedKnot', 3),
@@ -145,6 +154,11 @@ CONSTRUCTED = {
     'a move down at the scale of a negative cash income': ('selected', 1000.0, 999.0),
     'a window open, the next piece pays at its start': ('selected', 11.0, 10.0),
     'a candidate within near of the piece start': ('selected', 10.0, 9.0),
+    'a candidate exactly near past the piece start': ('selected', 10.0, 9.0),
+    'a request below paying by exactly the threshold': ('selected', 10.0, 9.0),
+    'a window open, the next piece starts on PAYING': ('selected', 11.0, 10.0),
+    'the first listed point pays and is not M': ('review', 'MissedKnot', 4),
+    'a candidate within the scaled near of the piece start': ('selected', 10.0, 9.0),
 }
 # Limits: the table run took 2.5 to 2.6 s of LibreOffice on the Mac (26.8.3, three runs), the funding run 19.4 to
 # 19.7 s; each times 1.7 hosted, plus 50%, rounded up to 10 s. The funding mutants run on the table's limit (56 walks).
@@ -152,7 +166,7 @@ TABLE_MEASURED = 2.6
 TABLE_LIMIT = 10.0
 FUNDING_MEASURED = 19.7
 FUNDING_LIMIT = 60.0
-# The seeded mutants of K-5b (design section 9's walk mutants of this part, and eight beyond it), on the table walks:
+# The seeded mutants of K-5b (design section 9's walk mutants of this part, and thirteen beyond it, five of them from the review of K-5b), on the table walks:
 # module, text replaced (once), its replacement, and what each must move: constructed walks by name, 'synthetic' for
 # a synthetic walk the core reaches, 'out of core' for one it does not (each such walk must still end with 20726). An
 # empty set is an equivalent mutant, with the reason in EQUIVALENT.
@@ -162,15 +176,18 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'no move down': ('EngineWalk', '    mCounters(WALK_COUNTER_MOVES_DOWN) = mCounters(WALK_COUNTER_MOVES_DOWN) + 1\n',
                      '    ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_BELOW_PAYS\n    Exit Sub\n',
                      frozenset({'move down once', 'a second move down', 'a move down at the scale of required spending',
-                                'a move down at the scale of a negative cash income'})),
+                                'a move down at the scale of a negative cash income',
+                                'a request below paying by exactly the threshold'})),
     'rising income assumed': ('EngineWalk', '    Rising = (s + (2 * q) * (r - pos) > 0)', '    Rising = True',
                               frozenset({'a window closed between dollars', 'out of core'})),
     'the rising test dropped (W1)': ('EngineWalk', '                If Not Rising(r, pos, s, q) Then',
                                      '                If True Then', frozenset({'synthetic'})),
     'paying at a margin of 0 or more': ('EngineWalk', '    Pays = (margin >= mPaying)', '    Pays = (margin >= 0)',
-                                        frozenset({'a margin inside the allowance', 'a margin on the paying line'})),
+                                        frozenset({'a margin inside the allowance', 'a margin on the paying line',
+                                                   'a window open, the next piece starts on PAYING'})),
     'paying above PAYING only': ('EngineWalk', '    Pays = (margin >= mPaying)', '    Pays = (margin > mPaying)',
-                                 frozenset({'a margin on the paying line'})),
+                                 frozenset({'a margin on the paying line',
+                                            'a window open, the next piece starts on PAYING'})),
     'the local value overwriting a plain price (setdefault)': (
         'EngineWalk', '    If k = 0 Then Keep draw, mHereValue\n',
         '    If k = 0 Then\n        Keep draw, mHereValue\n    Else\n        mPricedMargin(k) = mHereValue\n    End If\n',
@@ -189,7 +206,9 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineWalk', 'PyMin(pos + mHereDistance, mCapacity)', 'PyMin(mCapacity, pos + mHereDistance)', frozenset()),
     'a chained comparison in the walk (PredictAt)': (
         'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos + mNear < r < pieceEnd - mNear Then',
-        frozenset({'a candidate on the piece end', 'a candidate within near of the piece start'})),
+        frozenset({'a candidate on the piece end', 'a candidate within near of the piece start',
+                   'a candidate exactly near past the piece start',
+                   'a candidate within the scaled near of the piece start'})),
     'a non-short-circuit Or in ConfirmPaying (the request below priced before its test)': (
         'EngineWalk', '    below = EngineLegal_Below(r, belowFound)\n    If Not belowFound Then\n'
                       '        Selected r, mMandatory, True\n        Exit Sub\n    End If\n'
@@ -207,20 +226,39 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'the threshold fixed at 1e-6': (
         'EngineWalk', 'EngineWalk_RepriceThreshold(EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9)), YearFact(11))',
         'YearFact(11)', frozenset({'a move down at the scale of required spending',
-                                   'a move down at the scale of a negative cash income'})),
+                                   'a move down at the scale of a negative cash income',
+                                   'a candidate within the scaled near of the piece start'})),
     'the year scale without required spending': (
         'EngineWalk', 'EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9))',
-        'EngineWalk_YearScale(mCapacity, YearFact(8), 0)', frozenset({'a move down at the scale of required spending'})),
+        'EngineWalk_YearScale(mCapacity, YearFact(8), 0)',
+        frozenset({'a move down at the scale of required spending',
+                   'a candidate within the scaled near of the piece start'})),
     'the year scale without cash income': (
         'EngineWalk', 'EngineWalk_YearScale(mCapacity, YearFact(8), YearFact(9))',
         'EngineWalk_YearScale(mCapacity, 0, YearFact(9))',
         frozenset({'a move down at the scale of a negative cash income'})),
     'a window counted on a piece that pays at its start': (
         'EngineWalk', '            If mHereV < mPaying Then\n', '            If True Then\n',
-        frozenset({'a window open, the next piece pays at its start'})),
+        frozenset({'a window open, the next piece pays at its start', 'a window open, the next piece starts on PAYING'})),
     'the prediction window without near at its start': (
         'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos < r And r < pieceEnd - mNear Then',
-        frozenset({'a candidate within near of the piece start'})),
+        frozenset({'a candidate within near of the piece start', 'a candidate exactly near past the piece start',
+                   'a candidate within the scaled near of the piece start'})),
+    # The review of K-5b: five boundaries of the pass the walks above did not hold, each with its constructed walk.
+    'the prediction window closed at its start': (
+        'EngineWalk', '    If pos + mNear < r And r < pieceEnd - mNear Then', '    If pos + mNear <= r And r < pieceEnd - mNear Then',
+        frozenset({'a candidate exactly near past the piece start'})),
+    'a move down only below the threshold': ('EngineWalk', '    If margin > mThreshold Then\n',
+                                              '    If margin >= mThreshold Then\n',
+                                              frozenset({'a request below paying by exactly the threshold'})),
+    'a window counted on a piece that starts on PAYING': (
+        'EngineWalk', '            If mHereV < mPaying Then\n', '            If mHereV <= mPaying Then\n',
+        frozenset({'a window open, the next piece starts on PAYING'})),
+    'the listed points from the second': ('EngineWalk', '    For k = 1 To EngineLegal_PointCount()\n',
+                                          '    For k = 2 To EngineLegal_PointCount()\n',
+                                          frozenset({'the first listed point pays and is not M'})),
+    'near not scaled with the threshold': ('EngineWalk', '    mNear = mThreshold\n', '    mNear = YearFact(11)\n',
+                                           frozenset({'a candidate within the scaled near of the piece start'})),
     'a local quote traced only when it is priced': (
         'EngineWalk', '    Traced draw, 1, WALK_KIND_LOCAL\n    status = WalkLocal(draw)\n    If status <> QS_PRICED Then\n'
                       '        Unpriced status, WALK_DETAIL_LOCAL_CANNOT_DESCRIBE\n        Exit Sub\n    End If\n',
@@ -238,12 +276,18 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
 FUNDING_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'the allocation facts read out of place': ('EngineWalk', '        YearFact = EngineQuote_Allocation(which)',
                                                '        YearFact = EngineQuote_Allocation(QA_ROTH + 1 - which)',
-                                               frozenset({'funding'})),
+                                               frozenset({'funding', 'convert'})),
     'the Roth access layers dropped': ('EngineWalk', 'YearFact(QA_ROTH), limits, layers, points)',
                                        'YearFact(QA_ROTH), limits, 0, points)', frozenset({'funding'})),
     'broker low read as broker high': ('EngineQuote', '        EngineQuote_Allocation = mBrokerLow\n',
                                        '        EngineQuote_Allocation = mBrokerHigh\n', frozenset({'funding'})),
+    # The review of K-5b: the convert flag the walk gives K-4's plain quote, held by the convert walks.
+    'the plain quote priced without convert': ('EngineWalk', '    WalkPlain = EngineQuote_Plain(draw, mConvert)',
+                                               '    WalkPlain = EngineQuote_Plain(draw, False)', frozenset({'convert'})),
 }
+# The receipt counts a mutant must give besides the walks it moves: a draw Python never priced is a replay miss
+# (TABLE_MISS, 20727), counted, and the walk ends with that fault.
+TABLE_MUTANT_RECEIPTS = {'the listed points from the second': {'lookup_misses': 1, 'fault': 2}}
 FUNDING_SENTINEL_EVERY = 20
 # Design section 9's walk mutants not seeded by K-5b, each with its reason.
 WALK_EXCLUDED = {
@@ -534,7 +578,7 @@ def walk_label(mode: str, found: export.Walk) -> str:
     """The name a walk mutant's expectation uses for a walk: the mode for a funding walk, 'out of core' or
     'synthetic' for a synthetic margin, else the constructed walk's name."""
     if mode == 'funding':
-        return mode
+        return 'convert' if found.name.startswith('convert: ') else mode
     if found.name.startswith('synthetic'):
         return 'out of core' if found.out_of_core else 'synthetic'
     return found.name.removeprefix('constructed: ')
@@ -772,8 +816,21 @@ class ProbeSet(TestCase):
         self.assertEqual(len(export.walk_ledger(walks)), FUNDING_COMPARED)
         # Roth access reaches the walk on its transport line (design section 0, item 5): four layers on all but two.
         self.assertEqual(Counter(len(found.header) - 1 for found in walks), Counter({4: 1106, 1: 1, 0: 1}))
+        # Most of the core stops at zero (a trace of one step), so the equal values say little past it (named).
+        trace = WALK_FIELDS.index('Walk!trace') + 1
+        past = Counter('at zero' if dict(found.rows)[(0, trace)] == 1.0 else 'further' for found in export.core(walks))
+        self.assertEqual(past, Counter(FUNDING_PAST_ZERO))
         print(f'\nfunding walks: {len(walks)} no-tax passes ({Counter(found.name.split(" ")[0] for found in walks)}), '
               f'{FUNDING_COMPARED} values')
+
+    def test_the_convert_walks_are_in_the_core_and_convert_decides_a_plain_answer(self) -> None:
+        walks = export.convert_walks()
+        self.assertEqual(export.walk_receipt(walks), CONVERT_RECEIPT)
+        self.assertEqual(len(export.walk_ledger(walks)), CONVERT_COMPARED)
+        self.assertEqual([found.out_of_core for found in walks], [''] * len(walks))
+        field = {name.split('!', 1)[1]: number for number, name in enumerate(WALK_FIELDS, 1)}
+        self.assertEqual({dict(found.rows)[(0, field['convert'])] for found in walks}, {1.0})
+        self.assertEqual(export.convert_decided(), CONVERT_DECIDED)
 
     def test_found_is_never_asked_without_a_request_below(self) -> None:
         # Holds the equivalent mutant of ConfirmPaying's nested test (Python's found) on every walk the table and
@@ -781,7 +838,7 @@ class ProbeSet(TestCase):
         # which walks earlier tests left cached (a recorder around a second build saw fewer passes).
         table, funding_walks = export.table_walks(), export.no_tax_walks()
         asked = (sum(found.found_asked for found in table), sum(found.found_asked for found in funding_walks))
-        self.assertEqual(asked, (120, 350))
+        self.assertEqual(asked, (124, 350))
         self.assertEqual(sum(found.found_without_below for found in (*table, *funding_walks)), 0)
         print(f'\nfound asked {asked[0]} times on the table walks and {asked[1]} on the funding walks, never without a '
               f'legal request below')
@@ -789,15 +846,16 @@ class ProbeSet(TestCase):
     def test_each_walk_mutant_is_named_with_the_walks_it_moves(self) -> None:
         sources = vba_modules.sources(vba_modules.ENGINE)
         labels = {walk_label('table', found) for found in export.table_walks()}
-        for table, allowed in ((TABLE_MUTANTS, labels), (FUNDING_MUTANTS, {'funding'})):
+        for table, allowed in ((TABLE_MUTANTS, labels), (FUNDING_MUTANTS, {'funding', 'convert'})):
             for name, (module, old, _, moved) in table.items():
                 with self.subTest(mutant=name):
                     self.assertEqual(sources[module].count(old), 1)
                     self.assertLessEqual(moved, allowed)
                     self.assertEqual(not moved, name in WALK_EQUIVALENT)
         self.assertEqual(set(WALK_EQUIVALENT) - set(TABLE_MUTANTS) - set(FUNDING_MUTANTS), set())
-        # Section 9's walk mutants: those of K-5b seeded here, the rest named with their owner; eight seeded beyond it.
-        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (21, 3, 8))
+        # Section 9's walk mutants: those of K-5b seeded here, the rest named with their owner; thirteen seeded beyond it.
+        self.assertEqual((len(TABLE_MUTANTS), len(FUNDING_MUTANTS), len(WALK_EXCLUDED)), (26, 4, 8))
+        self.assertLessEqual(set(TABLE_MUTANT_RECEIPTS), set(TABLE_MUTANTS))
         self.assertEqual(set(TABLE_MUTANTS) & set(WALK_EXCLUDED), set())
 
     def test_the_plain_distance_probes_are_where_the_plain_test_is_wrong(self) -> None:
@@ -1062,7 +1120,12 @@ class FundingInLibreOffice(RedCase):
         self.walk_mutants('table', export.table_walks(), TABLE_MUTANTS, TABLE_LIMIT)
 
     def test_each_funding_walk_mutant_ends_as_the_table_says(self) -> None:
-        self.walk_mutants('funding', export.no_tax_walks()[::FUNDING_SENTINEL_EVERY], FUNDING_MUTANTS, TABLE_LIMIT)
+        self.walk_mutants('funding', (*export.no_tax_walks()[::FUNDING_SENTINEL_EVERY], *export.convert_walks()),
+                          FUNDING_MUTANTS, TABLE_LIMIT)
+
+    def test_the_convert_walks_equal_python(self) -> None:
+        # The review of K-5b: the walk core with convert on, where convert decides a plain answer, through K-4's quote.
+        self.walks_equal('funding', export.convert_walks(), CONVERT_RECEIPT, CONVERT_COMPARED, TABLE_LIMIT)
 
     def walks_equal(self, mode: str, walks: tuple[export.Walk, ...], receipt: dict[str, int], compared: int,
                     limit: float) -> None:
@@ -1103,6 +1166,10 @@ class FundingInLibreOffice(RedCase):
                     caught = {labels[key[2]] for key in set(rows) | set(got) if key not in got or key not in rows
                               or bits(rows[key]) != bits(got[key])}
                 self.assertEqual(caught, set(expected))
+                if name in TABLE_MUTANT_RECEIPTS:
+                    receipt = counts_in(self.folder / 'receipt.txt')
+                    self.assertEqual({key: receipt[key] for key in TABLE_MUTANT_RECEIPTS[name]},
+                                     TABLE_MUTANT_RECEIPTS[name])
                 print(f'\nmutant {name!r}: ' + (f'caught by {", ".join(sorted(caught))}' if caught else
                                                  f'equivalent: {WALK_EQUIVALENT[name]}') + f' in {outcome.seconds:.1f} s')
 
