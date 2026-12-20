@@ -66,8 +66,9 @@ VALUE2_CHANGES: tuple[tuple[str, str], ...] = (
 
 def install(profile: Path) -> None:
     """Install the driver and the exact number codec as the profile's library."""
-    parity.install_profile(profile, {'ParityCodec': parity.harness_sources()['ParityCodec'],
-                                     'EngineStateDriver': DRIVER.read_text(encoding='ascii')})
+    from calc_binary import install as install_bridge
+
+    install_bridge(profile, product=False)
 
 
 def command(step: Step) -> str:

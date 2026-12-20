@@ -2168,3 +2168,18 @@ five shape cells and the complete stored context after failure. A prior
 result becomes stale when the input changes. Only a successful rerun may
 publish the shorter shape and its newly blank rows. If recovery itself
 fails, no stored chunk may remain.
+
+### Exact storage on the Calc test host
+
+The first cash flow report exposed a one-step change at W6. The expected
+low word ended in all ones and the cell held a whole dollar. Reading
+that cell directly still showed the change after both a Value2 write and
+a bulk UNO write. On the disposable product copy, write each nonblank
+report cell through the UNO cell API after the existing clear step.
+Use the same operation for rollback and verify each number immediately.
+Keep the native assignments in the distributed source. Compare the
+complete live reports with the independent Python ledger after the run.
+A Calc result cannot establish Excel write or restoration behavior.
+
+The fixture and nightly driver use the byte-copy translation alone.
+Their existing measurement of Value2 rounding must remain observable.

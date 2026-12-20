@@ -1,4 +1,4 @@
-"""Translate the native byte copy and cell snapshot on an in-memory Calc test document."""
+"""Translate the native byte copy and exact report I/O on an in-memory Calc test document."""
 
 from pathlib import Path
 
@@ -40,7 +40,7 @@ UNO = """    Dim sourceSheet As Object
     Dim result() As Variant
     Dim r As Long
     Dim c As Long
-    If ConvertFromURL(ThisComponent.URL) <> ThisWorkbook.FullName Then Refuse "Wrong Calc document."
+    If ThisComponent.URL <> "__LOADED_URL__" Then Refuse "Wrong Calc document."
     Set sourceSheet = ThisComponent.Sheets.getByIndex(area.Worksheet.index - 1)
     rows = sourceSheet.getCellRangeByName(area.Address).getDataArray()
     ReDim result(1 To UBound(rows) + 1, 1 To UBound(rows(0)) + 1)
@@ -55,28 +55,63 @@ UNO = """    Dim sourceSheet As Object
     ReportSnapshot = result"""
 
 
+BULK = """Private Sub WriteRectangle(ByVal area As Range, ByVal block As Variant)
+    Dim target As Object
+    Dim rect As Object
+    Dim r As Long
+    Dim c As Long
+    If ThisComponent.URL <> "__LOADED_URL__" Then Refuse "Wrong Calc document."
+    Set target = ThisComponent.Sheets.getByIndex(area.Worksheet.index - 1)
+    Set rect = target.getCellRangeByName(area.Address)
+    For r = 1 To UBound(block, 1)
+        For c = 1 To UBound(block, 2)
+            If VarType(block(r, c)) = vbString Then
+                rect.getCellByPosition(c - 1, r - 1).setString(block(r, c))
+            ElseIf Not IsEmpty(block(r, c)) Then
+                rect.getCellByPosition(c - 1, r - 1).setValue(block(r, c))
+                If rect.getCellByPosition(c - 1, r - 1).getValue() <> block(r, c) Then Refuse "Immediate write changed the number."
+            End If
+        Next c
+    Next r
+End Sub"""
+
+WRITES = tuple((f'        LedgerArea(k).Value2 = {name}(k)', f'        WriteRectangle LedgerArea(k), {name}(k)')
+               for name in ('ledgers', 'mPrior'))
+
+
 def translated(source: str) -> str:
     """Require each native operation exactly once."""
     if source.count(NATIVE) != 1 or source.count('LSet ') != 1 or CALC in source:
         raise ValueError('Expected the one reviewed LSet operation.')
     if source.count(VALUE2) != 1 or UNO in source:
         raise ValueError('Expected the native report snapshot.')
-    return source.replace(NATIVE, CALC).replace(VALUE2, UNO)
+    for native, equivalent in WRITES:
+        if source.count(native) != 1:
+            raise ValueError('Expected one assignment per report group.')
+        source = source.replace(native, equivalent)
+    return source.replace(NATIVE, CALC).replace(VALUE2, UNO) + '\n' + BULK
 
 
 def _literal(code: str) -> str:
     return ' & Chr$(10) & _\n        '.join('"' + line.replace('"', '""') + '"' for line in code.splitlines())
 
 
-def install(profile: Path) -> None:
-    """Use the ordinary state driver with two host operations adapted inside the temporary copy."""
+def _assignments() -> str:
+    """Match the forward write and rollback independently."""
+    return '\n'.join(f'''    If UBound(Split(writer, "{before}")) <> 1 Then Err.Raise 20820, "Calc", "Unexpected write."
+    writer = Replace(writer, "{before}", "{after}")''' for before, after in WRITES)
+
+
+def install(profile: Path, *, product: bool = True) -> None:
+    """Keep the scalar fixture on Value2. Only product tests use exact UNO report I/O."""
     from vba_modules import ENGINE
 
     source = next(m for m in ENGINE if m.name == 'EngineWriter').path.read_text(encoding='ascii')
     translated(source)
     driver = calc.DRIVER.read_text(encoding='ascii')
-    driver += '\n' + Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
-    driver = driver.replace('        Case "save"', '''        Case "reports"
+    if product:
+        driver += '\n' + Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
+        driver = driver.replace('        Case "save"', '''        Case "reports"
             ReportRead words
         Case "plan"
             words(0) = "Plan Inputs"
@@ -99,9 +134,18 @@ def install(profile: Path) -> None:
     If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Native copy changed."
     If UBound(Split(writer, "LSet ")) <> 1 Then Err.Raise 20820, "Calc", "Unexpected copy."
     writer = Replace(writer, nativeBody, calcBody)
-    nativeBody = {_literal(VALUE2)}
+'''
+    if product:
+        code += f'''    nativeBody = {_literal(VALUE2)}
+    If Len(mDocument.URL) = 0 Or InStr(mDocument.URL, Chr$(34)) > 0 Then Err.Raise 20820, "Calc", "Invalid URL."
     calcBody = {_literal(UNO)}
+    calcBody = Replace(calcBody, "__LOADED_URL__", mDocument.URL)
     If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Unexpected snapshot."
-    library.replaceByName("EngineWriter", Replace(writer, nativeBody, calcBody))'''
+    writer = Replace(writer, nativeBody, calcBody)
+    calcBody = {_literal(BULK)}
+    writer = writer & Chr$(10) & Replace(calcBody, "__LOADED_URL__", mDocument.URL)
+{_assignments()}
+'''
+    code += '    library.replaceByName("EngineWriter", writer)'
     parity.install_profile(profile, {'ParityCodec': parity.harness_sources()['ParityCodec'],
                                      'EngineStateDriver': driver.replace(anchor, code + '\n' + anchor)})

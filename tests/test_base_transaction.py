@@ -75,6 +75,17 @@ class BaseTransaction(unittest.TestCase):
         self.assertIn('lookup', names['public'])
         self.assertFalse(names['public'] & names['private'], names['public'] & names['private'])
 
+    def test_fixture_and_nightly_adapt_only_byte_copy(self) -> None:
+        """Preserve the fixture's Value2 measurement of the known host rounding."""
+        from unittest.mock import patch
+        import engine_state_calc as calc
+        with patch.object(calc.parity, 'install_profile') as install:
+            calc.install(Path('mock-profile'))
+            driver = install.call_args.args[1]['EngineStateDriver']
+        self.assertIn('stream.writeDouble(value)', driver)
+        self.assertNotIn('WriteRectangle', driver)
+        self.assertNotIn('ReportSnapshot', driver)
+
     def test_only_the_declared_host_operations_change_on_the_disposable_calc_copy(self) -> None:
         import calc_binary
 
@@ -84,6 +95,13 @@ class BaseTransaction(unittest.TestCase):
         self.assertEqual(self.writer.count(calc_binary.VALUE2), 1)
         adapted = calc_binary.translated(self.writer)
         native = adapted.replace(calc_binary.UNO, calc_binary.VALUE2).replace(calc_binary.CALC, calc_binary.NATIVE)
+        self.assertTrue(native.endswith('\n' + calc_binary.BULK))
+        native = native.removesuffix('\n' + calc_binary.BULK)
+        for before, after in calc_binary.WRITES:
+            self.assertEqual(native.count(after), 1)
+            native = native.replace(after, before)
+            with self.assertRaises(ValueError):
+                calc_binary.translated(self.writer.replace(before, ''))
         self.assertEqual(native, self.writer)
         with self.assertRaises(ValueError):
             calc_binary.translated(self.writer + calc_binary.VALUE2)
