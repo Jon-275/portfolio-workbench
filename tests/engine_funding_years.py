@@ -183,15 +183,17 @@ def solved(name: str, population: str, tax: Any, income: Any, cash: Any, exact: 
 def _asked(run: Callable[[], Any]) -> list[tuple[Any, Any, Any, bool]]:
     """Run plans with the engine's funding solver watched; return each question it was asked, in order."""
     asked: list[tuple[Any, Any, Any, bool]] = []
-    original = annual.solve_funding
+    original = annual.solve_funding_recorded
 
     def watched(year_tax: Any, income: Any, cash: Any, **options: Any) -> Any:
         """Keep the question, then answer as the engine does."""
         asked.append((year_tax, income, cash, bool(options.get('exact', False))))
         return original(year_tax, income, cash, **options)
 
-    with patch.object(annual, 'solve_funding', watched):
+    with patch.object(annual, 'solve_funding_recorded', watched):
         run()
+    if not asked:
+        raise ValueError('No funding calls recorded for this run.')
     return asked
 
 
@@ -257,12 +259,18 @@ def _constructed_questions() -> tuple[tuple[str, tuple[Any, Any, Any, bool]], ..
     for name in engine_fixture.CONSTRUCTED:
         inputs = households[name]
 
-        def run(inputs: Any = inputs) -> None:
-            """Run the plan's base path."""
-            model = AnnualModel.from_facts(inputs, plan_facts(inputs))
-            model.run(model.baseline_returns, audit=True)
+        count = 0
 
-        for question in _asked(run):
+        def run(inputs: Any = inputs) -> None:
+            """Run the plan's base path and record the actual number of posted years."""
+            nonlocal count
+            model = AnnualModel.from_facts(inputs, plan_facts(inputs))
+            count = len(model.run(model.baseline_returns, audit=True).years)
+
+        questions = _asked(run)
+        if len(questions) != count:
+            raise ValueError(f'{name}: {len(questions)} funding questions for {count} constructed years.')
+        for question in questions:
             found.append((f'{name} {question[0].tax_year}', question))
     return tuple(found)
 

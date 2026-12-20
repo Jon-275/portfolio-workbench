@@ -32,7 +32,11 @@ pins in their own modules.
 
 from __future__ import annotations
 
+import csv
+from hashlib import sha256
+import json
 import math
+import or1_undone
 import re
 import types
 import unittest
@@ -141,6 +145,13 @@ def views() -> list[tuple[str, Any, tuple[Any, ...], Any]]:
 
 class FieldSourceTests(unittest.TestCase):
     """The field-source table: each registered field has exactly one source, of a known kind."""
+
+    def test_schema_two_assignments(self) -> None:
+        """Pin the reviewed 486593a7 schema including source, type, units and both column maps."""
+        rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
+                 ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
+        self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
+                         '62c28184975b4e03ad7abdc9701220c8a93b10faf1a8a8885ca8b07e684a292c')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 414 registered fields names one source kind; the not-sourced ones are named."""
@@ -338,6 +349,20 @@ class RecordedFormulaTests(unittest.TestCase):
         nonzero: Counter[str] = Counter()
         differing: dict[str, list[str]] = defaultdict(list)
         moved: dict[str, tuple[int, list[str]]] = {}
+        # Freeze the comparable portion of each household separately. These pre-integration
+        # observations from 486593a7 identify regressions, not a new source of tax rules.
+        directory = Path(__file__).parent / 'reference/written'
+        with (directory / 'coverage.csv').open(encoding='utf-8') as file:
+            coverage = list(csv.DictReader(file))
+        expected = {r['plan']: (int(r['years']), int(r['before_sale'])) for r in coverage}
+        self.assertEqual((len(coverage), len(expected)), (52, 52))
+        with (directory / 'oregon.csv').open(encoding='utf-8') as file:
+            differences = list(csv.DictReader(file))
+        approved = {(r['plan'], int(r['year']), r['field']): (float(r['saved']), float(r['active']))
+                    for r in differences}
+        self.assertEqual((len(differences), len(approved)), (659, 659))
+        actual = set()
+        seen: set[str] = set()
         h2 = ended = years_compared = 0
         m2: Counter[bool] = Counter()
         for household in python_baseline.households():
@@ -350,6 +375,9 @@ class RecordedFormulaTests(unittest.TestCase):
                               for column in ('V', 'AC', 'AF')} for position in range(len(held.years))]
             prefix = annual.compared_prefix(workbook_rows, [row.audit['Projection'] for row in held.years],
                                             annual.SHORTFALL)[0]
+            self.assertNotIn(name, seen)
+            seen.add(name)
+            self.assertEqual((len(held.years), prefix), expected[name], name)
             h2 += len(held.years) - prefix
             ended += held.ended_year is not None
             view = ledger_view.written_view(model, held.years)
@@ -359,10 +387,31 @@ class RecordedFormulaTests(unittest.TestCase):
                 off = [item.name for item in audited
                        if not agrees(item.unit, saved.get((item.sheet, row, item.column)),
                                      view.values[item.sheet, row, item.column])[0]]
-                if off:
+                if off and name not in moved:
                     moved[name] = (held.years[position].year, off)
                     fair = position
-                    break
+                for field in off:
+                    key = name, held.years[position].year, field
+                    self.assertIn(key, approved)
+                    actual.add(key)
+                    old, active = approved[key]
+                    item = ledger.BY_NAME[field]
+                    cell = item.sheet, row, item.column
+                    self.assertEqual(saved[cell], old, key)
+                    self.assertTrue(agrees(item.unit, active, view.values[cell])[0], key)
+            if name in moved:
+                # Reprice the entire pre-sale interval on the old Oregon basis. A new
+                # discrepancy cannot be waived merely because the plan is in Oregon.
+                with or1_undone.undone():
+                    original = python_baseline_model.model(python_baseline.read(name))
+                    legacy = workbook_cent_requests.run(original, original.baseline_returns)
+                    self.assertGreaterEqual(len(legacy.years), prefix)
+                    reverted = ledger_view.written_view(original, legacy.years)
+                    for row in range(first + 1, first + 1 + prefix):
+                        for item in audited:
+                            cell = item.sheet, row, item.column
+                            self.assertTrue(agrees(item.unit, saved.get(cell), reverted.values[cell])[0],
+                                            (name, cell, 'prior Oregon basis'))
             years_compared += fair
             for item in new:
                 if item.name in NOT_SOURCED:
@@ -381,6 +430,9 @@ class RecordedFormulaTests(unittest.TestCase):
                         differing[item.name].append(f'{name} {item.column}{row}: saved {value!r}, '
                                                     f'written {view.values[item.sheet, row, item.column]!r}')
         self.assertEqual({field: (len(found), found[:3]) for field, found in differing.items()}, {})
+        self.assertEqual(seen, set(expected))
+        self.assertEqual(actual, set(approved))
+        self.assertEqual((years_compared, h2, ended, sum(compared.values())), (524, 1558, 0, 71912))
         # A plan's audited fields may move from v1.7.0 only by a recorded stage: every such plan is an Oregon plan,
         # moved by OR-2's counted Oregon change (tests/golden/expected_moves/oregon-dor-basis.json and -chart.json).
         self.assertEqual({plan: python_baseline.read(plan)['scenario']['state_policy']['jurisdiction'] for plan in moved},

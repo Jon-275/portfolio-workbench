@@ -168,6 +168,43 @@ class SeamTests(TestCase):
         plain = model.run(model.baseline_returns)
         self.assertEqual([row.ledger for row in plain.years], [None] * len(plain.years))
 
+    def test_all_three_observers_preserve_recorded_funding(self) -> None:
+        """A stale target, an empty observation or returning only half the pair must fail."""
+        import engine_funding_years as years
+        import engine_identities as identities
+        import engine_year_opening as opening
+
+        model = python_baseline_model.model(python_baseline.read('tx-single'))
+        expected = model.run(model.baseline_returns, audit=True)
+        seen = []
+
+        def run() -> None:
+            """Retain what the annual loop posted while the observer was installed."""
+            seen.append(model.run(model.baseline_returns, audit=True))
+
+        questions = years._asked(run)
+        answers = identities._questions(run)
+        self.assertGreater(len(expected.years), 0)
+        self.assertEqual(len(questions), len(expected.years))
+        self.assertEqual([q[2] for q in questions], [a[0] for a in answers])
+        for q, (_, result), posted in zip(questions, answers, expected.years, strict=True):
+            direct, record = solve_funding_recorded(*q[:3], exact=q[3])
+            self.assertEqual(result, direct)
+            self.assertEqual(posted.ledger['funding'], record)
+        for watched in seen:
+            self.assertEqual(watched.years, expected.years)
+        household = opening.run_household('tx-single', opening.opening_households()['tx-single'])
+        self.assertEqual([item.calendar_year for item in household.opened], [r.year for r in expected.years])
+        self.assertTrue(all(item.year.passes for item in household.opened))
+
+    def test_observers_reject_empty_runs(self) -> None:
+        """An unobserved funding call must never qualify a population."""
+        import engine_funding_years as years
+        import engine_identities as identities
+        for observer in (years._asked, identities._questions):
+            with self.subTest(observer=observer.__name__), self.assertRaisesRegex(ValueError, 'No funding'):
+                observer(lambda: None)
+
     def test_unrecorded_answers_with_the_substitute_and_no_record(self) -> None:
         year = schedule_cases.years('tx-single')[0]
         result, record = unrecorded(solve_funding)(year.tax, year.income, year.cash)

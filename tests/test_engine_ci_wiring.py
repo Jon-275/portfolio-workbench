@@ -48,9 +48,15 @@ def jobs(text: str) -> dict[str, str]:
 
 def named(text: str) -> set[str]:
     """Return the test modules a job's text runs, by ``-p 'name.py'`` or ``-m unittest name``."""
-    found = set(re.findall(r"-p '(test_[a-z0-9_]+)\.py'", text))
-    for line in re.findall(r'-m unittest ([^\n]+)', text):
-        found.update(word for word in line.split() if word.startswith('test_'))
+    found: set[str] = set()
+    # Accept the workflow's Python invocations, including environment assignments
+    # and backslash continuations. Comments and echoed commands are not executable.
+    for line in text.replace('\\\n', ' ').splitlines():
+        invoked = re.match(r'^\s*(?:run:\s*)?(?:\w+=\S+\s+)*python -m unittest\s+([^#]+)', line)
+        if invoked:
+            args = invoked[1]
+            found.update(re.findall(r"-p '(test_[a-z0-9_]+)\.py'", args))
+            found.update(word for word in args.split() if re.fullmatch(r'test_[a-z0-9_]+', word))
     return found
 
 
@@ -101,12 +107,19 @@ class EngineCiWiringTests(unittest.TestCase):
                  if name in integration_jobs(text)}
         self.assertEqual({name: modules for name, modules in found.items() if modules}, {})
 
+    def test_comments_are_not_test_commands(self) -> None:
+        """Neither a comment nor a shell message can satisfy a required test."""
+        body = jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports']
+        command = "python -m unittest discover -s tests -p 'test_engine_written_view.py'"
+        self.assertEqual(body.count(command), 1)
+        for prefix in ('# ', 'echo ', 'true # '):
+            self.assertNotIn('test_engine_written_view', named(body.replace(command, prefix + command)))
+
     def test_a_planted_candidate_reader_is_red(self) -> None:
         """Wiring a candidate reader into structure_and_reports is caught."""
         text = WORKFLOW.read_text(encoding='utf-8')
-        planted = text.replace(f'- name: {ENGINE_STEP}\n',
-                               f"- name: {ENGINE_STEP}\n        # python -m unittest discover -s tests -p "
-                               f"'test_engine_context.py'\n", 1)
+        command = "python -m unittest discover -s tests -p 'test_engine_written_view.py'"
+        planted = text.replace(command, command.replace('written_view', 'context'), 1)
         self.assertNotEqual(planted, text)
         body = jobs(planted)['structure_and_reports']
         self.assertIn('structure_and_reports', integration_jobs(planted))
