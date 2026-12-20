@@ -21,12 +21,12 @@ FORMULAS = ('=62-2^-46', '=A1=A2')
 
 
 def fixture(path: Path) -> None:
-    """Write two uncached formulas on an otherwise empty test sheet."""
+    """Start with an error so the comparison cannot yet yield a Boolean."""
     book = openpyxl.Workbook()
     try:
         sheet = book.active
         sheet.title = SHEET
-        sheet['A1'] = 62
+        sheet['A1'] = '=NA()'
         sheet['A2'], sheet['A3'] = FORMULAS
         book.save(path)
     finally:
@@ -56,6 +56,8 @@ def readback(path: Path) -> dict[str, Any]:
                                                                      values_only=True)))
         finally:
             book.close()
+    if rows[0][0] != 62:
+        raise ValueError('The first operand must be the edited literal.')
     return observation(rows[1], rows[0][1:])
 
 
@@ -75,9 +77,7 @@ def run() -> Path:
     opened = excel.call('open', path, before)
     try:
         pid = excel.pid()
-        # Make the comparison recalculate before the save, even when the
-        # application regards a fresh file as unchanged.
-        excel.call('edit', path, SHEET, 'A1', '61')
+        # Any cached comparison before this edit is an error, never a valid answer.
         excel.call('edit', path, SHEET, 'A1', '62')
         excel.call('save', path)
         if not pid or excel.pid() != pid:
