@@ -3,6 +3,7 @@ Option Explicit
 
 Private mPosted As Long
 Private mAvailable As Boolean
+Private mDetail() As Double
 Private mEntries() As Double
 Private mPresent() As Boolean
 Private mCloses() As Double
@@ -109,6 +110,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
             Err.Raise ENGINE_ERROR, "EngineKernel", "A path needs four rates per year."
         End If
     End If
+    ReDim mDetail(0 To years, 1 To 44)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mCloses(0 To years, 1 To YS_TOTAL)
@@ -137,6 +139,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
         Next j
         mDeposits(2 * k - 1) = EngineYear_History(2 * k - 1)
         mDeposits(2 * k) = EngineYear_History(2 * k)
+        CaptureDetail k
         mPosted = k
     Next k
     mAvailable = True
@@ -171,4 +174,56 @@ Public Function EngineKernel_Close(ByVal k As Long, ByVal j As Long) As Double
     Else
         EngineKernel_Close = mCloses(k, j)
     End If
+End Function
+
+' Rule: detail follows a successful posting. Counters include the allowance and any earlier conversion pass.
+' Source: record:the-walk-in-vba
+' Python: risk_engine.ledger_view:_funding_row
+Private Sub CaptureDetail(ByVal k As Long)
+    Dim kind As Long
+    Dim gap As Double
+    Dim cent As Double
+    Dim j As Long
+    Dim funded As Boolean
+    kind = EngineFunding_LegalKind()
+    funded = EngineFunding_Funded()
+    If Not mPresent(k, 11) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Missing nominal shortfall."
+    gap = mEntries(k, 11)
+    cent = 1
+    cent = cent / 100
+    mDetail(k, 1) = EngineFacts_Year(k, FACT_YEAR)
+    mDetail(k, 2) = EngineFacts_Year(k, FACT_OWNER_AGE)
+    mDetail(k, 3) = 1
+    If Not funded Then mDetail(k, 3) = 2
+    mDetail(k, 4) = EngineFunding_Selected()
+    mDetail(k, 5) = EngineFunding_Posted(1)
+    mDetail(k, 6) = EngineFunding_Posted(2)
+    mDetail(k, 7) = kind
+    If kind = 1 Then mDetail(k, 8) = 1
+    If kind = 4 Then mDetail(k, 9) = 1
+    If kind = 3 Then mDetail(k, 10) = 1
+    mDetail(k, 11) = EngineFunding_Passes()
+    If EngineFunding_Convert() Then mDetail(k, 12) = 1
+    If gap >= cent Or (Not funded And gap > 0) Then mDetail(k, 13) = 1
+    If Not funded And gap > 0 And gap < cent Then
+        mDetail(k, 14) = 2
+        If EngineFunding_Counter(6, False) > 0 Then mDetail(k, 14) = 1
+    End If
+    For j = 1 To 15
+        mDetail(k, 14 + j) = EngineFunding_Counter(j, True)
+        mDetail(k, 29 + j) = EngineFunding_Counter(j, False)
+    Next j
+End Sub
+
+' Rule: a posted row has no review fields and no shortfall reason outside an unfunded sub-cent gap.
+' Source: record:the-walk-in-vba
+' Python: risk_engine.ledger_view:_funding_row
+Public Function EngineKernel_Detail(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 47 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid funding detail."
+    End If
+    If j > 44 Then Exit Function
+    If j = 14 And mDetail(k, 14) = 0 Then Exit Function
+    value = mDetail(k, j)
+    EngineKernel_Detail = True
 End Function

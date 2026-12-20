@@ -34,6 +34,11 @@ Private Const ALLOWANCE_COUNTER As Long = 12
 ' compares.
 Private Const CASH_FIELDS As Long = 6
 
+Private mReady As Boolean
+Private mKind As Long
+Private mSelectedDraw As Double
+Private mEarlier(1 To 15) As Long
+Private mLast(1 To 15) As Long
 Private mExact As Boolean
 Private mLimits() As Double
 Private mLayers As Long
@@ -50,6 +55,7 @@ Private mLargest As Double
 ' Rule: a year that cannot be settled ends as a fault with its own number, never as an answer.
 ' Source: record:the-walk-in-vba
 Private Sub Fault(ByVal code As Long, ByVal reason As String)
+    EngineFunding_ClearDetail
     mEnd = FUNDING_END_FAULT
     mCode = code
     Err.Raise code, "EngineFunding", reason
@@ -101,6 +107,7 @@ End Function
 ' Python: risk_engine.funding:_check_inputs
 Public Function EngineFunding_Check(ByRef values() As Double) As Long
     Dim valid As Boolean
+    EngineFunding_ClearDetail
     valid = NonNegative(values(QF_TAXABLE_AVAILABLE)) And NonNegative(values(QF_TRADITIONAL_AVAILABLE)) _
             And NonNegative(values(QF_ROTH_AVAILABLE)) And NonNegative(values(QF_MANDATORY)) And NonNegative(values(QF_HEADROOM)) _
             And NonNegative(values(QF_OPENING_TRADITIONAL)) And NonNegative(values(QF_BASIS_RATIO)) _
@@ -139,6 +146,10 @@ End Function
 ' Python: risk_engine.funding:solve_funding_counted
 Public Function EngineFunding_Begin(ByVal exact As Boolean, ByRef limits() As Double, ByVal layers As Long) As Long
     Dim k As Long
+    EngineFunding_ClearDetail
+    For k = 1 To 15
+        mEarlier(k) = 0
+    Next k
     mExact = exact
     mLayers = layers
     ReDim mLimits(1 To layers + 1)
@@ -167,11 +178,16 @@ End Function
 ' Python: risk_engine.funding:solve_funding_counted
 Public Function EngineFunding_NextPass() As Boolean
     Dim ended As Long
+    Dim j As Long
     EngineFunding_NextPass = False
     If Not EngineFunding_PassDue() Then Exit Function
+    EngineFunding_ClearDetail
     If mPasses = 0 Then
         mConvert = EngineQuote_Conversion()
     Else
+        For j = 1 To 15
+            mEarlier(j) = EngineWalk_Counter(j)
+        Next j
         mConvert = False
     End If
     mPasses = mPasses + 1
@@ -229,6 +245,8 @@ Public Sub EngineFunding_Settle()
     Dim found As Boolean
     Dim request As Double
     Dim mandatory As Double
+    Dim kind As Long
+    EngineFunding_ClearDetail
     If mEnd <> FUNDING_END_POSTED Or mPasses = 0 Then Exit Sub
     request = EngineWalk_Selection(1)
     QuoteAt request
@@ -256,6 +274,7 @@ Public Sub EngineFunding_Settle()
     If EngineLegal_Next(request, found) <> request Or Not found Then
         Fault FUNDING_NOT_LEGAL, "The selected request is not a legal request."
     End If
+    kind = LegalKindOf(request, mandatory, points, total)
     If mFunded And EngineQuote_Out(QO_MARGIN) < 0 Then EngineWalk_CountAllowance
     mLower = EngineWalk_Selection(2)
     If mLower = mandatory Then mLower = 0
@@ -266,6 +285,12 @@ Public Sub EngineFunding_Settle()
             QuoteAt mRequested
         End If
     End If
+    For k = 1 To 15
+        mLast(k) = EngineWalk_Counter(k)
+    Next k
+    mSelectedDraw = request
+    mKind = kind
+    mReady = True
 End Sub
 
 ' Solve the year EngineQuote_Load loaded: the passes, then the settlement. Returns how the year ended (0 posted, 1
@@ -328,4 +353,64 @@ End Function
 ' Source: record:the-walk-in-vba
 Public Function EngineFunding_Convert() As Boolean
     EngineFunding_Convert = mConvert
+End Function
+
+' Rule: only a completed settlement can supply the selected request and its counter history.
+' Source: record:the-walk-in-vba
+Public Sub EngineFunding_ClearDetail()
+    mReady = False
+    mKind = 0
+End Sub
+
+' Rule: positive mandatory draw precedes whole dollars, then exhaustion, then another listed point.
+' Owned accounts have no scalar VBA funding route. Never invent a fallback code.
+' Source: record:legal-requests-and-the-selection-rule
+' Python: risk_engine.funding:legal_kind
+Private Function LegalKindOf(ByVal request As Double, ByVal mandatory As Double, _
+                              ByRef points() As Double, ByVal total As Long) As Long
+    Dim j As Long
+    If mandatory > 0 And request = mandatory Then
+        LegalKindOf = 1
+    ElseIf request = Int(request) Then
+        LegalKindOf = 2
+    Else
+        For j = 1 To total
+            If request = points(j) Then
+                LegalKindOf = 3
+                Exit Function
+            End If
+        Next j
+        For j = 1 To EngineLegal_PointCount()
+            If request = EngineLegal_Point(j) Then
+                LegalKindOf = 4
+                Exit Function
+            End If
+        Next j
+        Fault FUNDING_NOT_LEGAL, "Unclassified funding request."
+    End If
+End Function
+
+' Rule: name the selected draw before the mandatory distribution is posted as zero.
+' Source: record:legal-requests-and-the-selection-rule
+' Python: risk_engine.funding:legal_kind
+Public Function EngineFunding_LegalKind() As Long
+    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
+    EngineFunding_LegalKind = mKind
+End Function
+
+' Rule: the first pass contributes to totals only when the year needed a second pass.
+' Source: record:the-walk-in-vba
+' Python: risk_engine.ledger_view:_funding_row
+Public Function EngineFunding_Counter(ByVal j As Long, ByVal allPasses As Boolean) As Long
+    If Not mReady Or j < 1 Or j > 15 Then Fault FUNDING_SETTLEMENT, "No such funding counter."
+    EngineFunding_Counter = mLast(j)
+    If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)
+End Function
+
+' Rule: keep the selected draw independent of the request that was actually posted.
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding:solve_funding_recorded
+Public Function EngineFunding_Selected() As Double
+    If Not mReady Then Fault FUNDING_SETTLEMENT, "No selected draw."
+    EngineFunding_Selected = mSelectedDraw
 End Function

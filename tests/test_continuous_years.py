@@ -115,6 +115,25 @@ class ContinuousContract(unittest.TestCase):
                 self.assertIn(f'"{identity}"', source)
         self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
 
+    def test_selected_draw_and_pass_evidence(self) -> None:
+        """Mandatory posting can erase the request. A retry must not erase the first pass's counters."""
+        name = 'tx-single'
+        inputs = opening.opening_households()
+        plan = opening.run_household(name, inputs[name], detail=True)
+        retry = opening.run_household('x-tx-single-retry', inputs['x-tx-single-retry'], detail=True)
+        rows = opening.detail_ledger((plan, retry))
+        def fields(path: int, year: int, *indices: int) -> tuple[float, ...]:
+            return tuple(rows[path, 0, year, index] for index in indices)
+        self.assertEqual(fields(1, 2027, 4, 7, 8, 9, 10), (0., 2., 0., 0., 0.))
+        self.assertEqual(fields(1, 2066, 4, 5, 6, 7, 8), (57151.71600540916, 0., 0., 1., 1.))
+        self.assertEqual(fields(2, 2029, 3, 4, 7, 10, 11, 12, 13), (2., 40611.0577656813, 3., 1., 2., 0., 1.))
+        self.assertEqual(fields(2, 2029, 15, 16, 30, 31), (8., 12., 5., 7.))
+        self.assertNotIn((2, 0, 2029, 14), rows)
+        self.assertFalse(any(key[3] > 44 for key in rows))
+        sources = parity.loader_sources()
+        self.assertIn('EngineFunding_LegalKind()', sources['EngineFunding'])
+        self.assertIn('EngineKernel_Detail(', sources['ParityFunding'])
+
     def test_invalidate_before_any_failing_open(self) -> None:
         """Do not leave a selection, rate row or annual result available after a bad request."""
         source = parity.loader_sources()['EngineYear']
@@ -207,21 +226,22 @@ class ChainedInCalc(unittest.TestCase):
     def test_supplied_returns_and_restart(self) -> None:
         """Use a single VBA invocation per household. Each scenario starts from its own opening."""
         inputs = opening.opening_households()
-        for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca', 'ks-single'):
+        for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca',
+                     'tx-single', 'x-tx-single-retry', 'ks-single'):
             with self.subTest(name=name):
                 plan = inputs[name]
                 if name == 'x-tx-single-aca':
                     plan = changed_plan(plan, name, {8: 50, 10: 50, 53: 57})
                 if name == 'ks-single':
                     plan = changed_plan(plan, 'empty', {53: plan.values[8]})
-                base = opening.run_household(name, plan)
+                base = opening.run_household(name, plan, detail=True)
                 n = len(base.opened)
                 zero = ((0.,) * 4,) * n
                 shock = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *zero)[:n]
                 loss = (((-1.,) * 4,) + zero)[:n]
                 late = (*shock[:3], *shock[1:2], *zero)[:n]
                 tapes = (None, zero, shock, loss, late, None)
-                runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape)
+                runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape, detail=True)
                              for tape in tapes)
                 if name == 'payroll-fl-joint-fixed':
                     self.assertEqual(runs[3].opened[0].close[:4], (0., 0., 12720.50, 0.))
@@ -232,6 +252,14 @@ class ChainedInCalc(unittest.TestCase):
                 result = self.run_host()
                 self.assertEqual(result.status, 'done', result)
                 self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(n * len(tapes)))
+                detail = opening.detail_ledger(runs)
+                posted, repeated = read_ledger(self.folder / 'actual_detail.txt', opening.DETAIL_FIELDS)
+                self.assertFalse(repeated)
+                self.assertEqual(len(posted), len(detail))
+                if n:
+                    checked = parity.compare_values(detail, posted, opening.DETAIL_FIELDS)
+                    self.assertTrue(checked.exact, checked.summary() + str(checked.first))
+                    print(f'{name}: {checked.compared} funding detail values matched.')
                 expected = opening.annual_ledger(runs)
                 for path, run in enumerate(runs, 1):
                     for row in run.opened:
@@ -305,7 +333,7 @@ class ChainedInCalc(unittest.TestCase):
 
     def assert_no_result(self) -> None:
         """Even a fault in a later year invalidates the whole run."""
-        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'audit.txt'):
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
 

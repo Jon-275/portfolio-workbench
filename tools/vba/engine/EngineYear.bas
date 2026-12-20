@@ -787,6 +787,7 @@ End Function
 ' Rule: a rejected opening must revoke the previous selection and its checked results.
 ' Source: record:the-year-opening-in-vba
 Private Sub InvalidateOpening()
+    EngineFunding_ClearDetail
     mYear = 0
     mSelected = 0
     mPosting = 0
