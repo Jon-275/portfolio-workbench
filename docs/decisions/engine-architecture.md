@@ -2041,3 +2041,5 @@ Opening tax index and qualified medical premiums follow rule 7. They use one mul
 These checks run on local, isolated harnesses. They provide no evidence that a candidate workbook button writes these rows.
 
 The annual model binds every year of tax policy before funding starts. A refusal in this phase wins even if a test requests review in an earlier year. A failure raised only while opening a later year cannot interrupt a review that has already ended the run. The isolated review tests exercise both orders. The 2027-only Kansas policy is a test fixture outside the workbook catalog.
+
+The five-block loader accepts Plan, Law, Mix, OneOffs and Rules in registry order. The market harness requires eight blocks, or nine with Payroll. A new or failed plan load revokes the previous facts and payroll, sample and projection results. A base load also refuses sample reads. The legacy synthetic runner still uses its four-block fixture and must not be connected to these five names.

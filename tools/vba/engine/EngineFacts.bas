@@ -1071,12 +1071,14 @@ End Sub
 ' How many plan years the facts hold.
 ' Python: len(PlanFacts.years) of facts.plan_facts.
 Public Function EngineFacts_YearTotal() As Long
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_YearTotal = mYearTotal
 End Function
 
 ' One fact of plan year k (1 to EngineFacts_YearTotal) by its place, FACT_YEAR to FACT_DATING_RATE.
 ' Python: the fields of facts.YearFacts, as engine_fixture.expected_facts writes them.
 Public Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EngineFacts_Year = mFact(k, place)
 End Function
@@ -1084,12 +1086,14 @@ End Function
 ' One opening fact by its place, OPENING_YEAR to OPENING_TAX_PAYABLE.
 ' Python: the fields of facts.OpeningFacts.
 Public Function EngineFacts_Opening(ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Opening = mOpening(place)
 End Function
 
 ' One assumption by its place, ASSUME_RETURNS_WORKING_TAXABLE to ASSUME_YEARS.
 ' Python: the fields of facts.Assumptions.
 Public Function EngineFacts_Assume(ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Assume = mAssume(place)
 End Function
 
@@ -1310,6 +1314,7 @@ End Sub
 ' True when plan year k has confirmed payroll.
 ' Python: "year in AnnualModel.confirmed_payroll", the test of AnnualModel._payroll_for_period.
 Public Function EngineFacts_PayConfirmed(ByVal k As Long) As Boolean
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EngineFacts_PayConfirmed = mPayHeld(k)
 End Function

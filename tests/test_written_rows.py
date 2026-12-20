@@ -191,6 +191,14 @@ class ReportContract(unittest.TestCase):
         self.assertIn('EngineStatePolicy_Status(k)', body)
         self.assertLess(body.index('EngineStatePolicy_Status(k)'), body.index('EngineYear_Select()'))
 
+    def test_outdated_facts_cannot_be_read(self) -> None:
+        """A plan load invalidates all direct fact readers, including payroll and current horizon."""
+        source = parity.loader_sources()['EngineFacts']
+        for getter in ('YearTotal', 'Year', 'Opening', 'Assume', 'PayConfirmed', 'Saved'):
+            with self.subTest(getter=getter):
+                body = source.split(f'Public Function EngineFacts_{getter}(', 1)[1].split('End Function', 1)[0]
+                self.assertIn('If Not mPrepared', body)
+
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
         name = 'tx-single'
@@ -372,9 +380,21 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     ParityLoader_ReadBlocks folderName & "/nine.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() < 1 Then Refuse "Missing payroll."
+    EngineFacts_Build False
+    If Not EngineFacts_PayConfirmed(1) Then Refuse "Payroll control must be a working year."
     ParityLoader_ReadBlocks folderName & "/five.txt"
     EnginePlan_LoadBase
     If EnginePlan_PayrollTotal() <> 0 Then Refuse "Stale payroll."
+    On Error Resume Next
+    probe = EngineFacts_Pay(1, PAY_PRE_TAX_CASH)
+    If InStr(1, Err.Description, "Rebuild projection inputs") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    probe = EngineFacts_YearTotal()
+    If InStr(1, Err.Description, "Rebuild projection inputs") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 2 Then Refuse "Stale facts after base load."
+    rejected = 0
     On Error Resume Next
     probe = EnginePlan_SampleTotal()
     If Err.Number <> 0 Then rejected = rejected + 1
