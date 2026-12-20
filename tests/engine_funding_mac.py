@@ -1,9 +1,9 @@
-"""Run the funding year parity in Excel for Mac and write the receipt (unit K-5d: the skeleton; K-5f adds the rest).
+"""Run the funding year parity in Excel for Mac and write the receipt.
 
 LibreOffice runs the VBA funding year on every population (``test_engine_funding_years``). Excel is the host the engine
 ships in, so the same year mode runs there on the year controls and the regression cases, in a packaged workbook, one
-Excel process at a time, and every value is compared with Python's by hex. The skeleton runs the years only; unit
-K-5f adds the timing per year, the ``Long`` overflow mutant and the walk probes (design K-5 section 6.2).
+Excel process at a time, and every value is compared with Python's by hex. This receipt covers isolated years. Continuous household checks,
+walk fault injection and performance evidence have separate gates.
 
     python tests/engine_funding_mac.py OUT_DIR            # package, export, run in Excel, write OUT_DIR/receipt.json
     python tests/engine_funding_mac.py --calc OUT_DIR     # the same route with LibreOffice in Excel's place
@@ -74,17 +74,23 @@ class FundingCalcHost(facts_mac.CalcHost):
 class FundingExcelHost(facts_mac.ExcelHost):
     """The real Excel for Mac, driven through the state cases' AppleScript launcher (run by the lead only)."""
 
+    safe_to_discard = True
+
     def run(self, workbook: Path, folder: Path) -> str:
         """Open the one workbook, run the funding mode, close it unsaved; one Excel process throughout."""
         excel = engine_state_mac.Excel()
+        self.safe_to_discard = False
         opened = excel.call('open', workbook, digest(workbook))
-        pid = excel.pid()
         try:
+            pid = excel.pid()
+            if not pid:
+                raise ValueError('No single Excel process owns this run.')
             excel.call('funding', workbook, str(folder))
             if excel.pid() != pid:
                 raise ValueError('The run changed Excel processes.')
         finally:
             excel.call('close', workbook)
+            self.safe_to_discard = True
         return engine_state_mac.excel_build(opened)
 
 
@@ -116,7 +122,10 @@ def run_route(out: Path, host: facts_mac.Host, found: Sequence[years.Year] | Non
         copytree(folder, out / FIXTURE)
         (out / WORKBOOK).write_bytes(workbook.read_bytes())
     finally:
-        host.discard(session)
+        if isinstance(host, FundingExcelHost) and not host.safe_to_discard:
+            print(f'Excel did not confirm closure. Session preserved at {session}', file=sys.stderr)
+        else:
+            host.discard(session)
     return found_receipt
 
 

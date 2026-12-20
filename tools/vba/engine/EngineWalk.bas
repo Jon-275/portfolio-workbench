@@ -179,9 +179,9 @@ End Function
 ' Rule: below 2^30, 8 ulp of the scale is at most 2^-20 < 1e-6, so REPRICE governs (design 4.8).
 ' Source: record:search-tolerances
 ' Python: funding_direct.reprice_threshold.
-Public Function EngineWalk_RepriceThreshold(ByVal scale As Double, ByVal reprice As Double) As Double
+Public Function EngineWalk_RepriceThreshold(ByVal yearSize As Double, ByVal reprice As Double) As Double
     Dim size As Double
-    size = Abs(scale)
+    size = Abs(yearSize)
     If size < THRESHOLD_BRANCH Then
         EngineWalk_RepriceThreshold = reprice
     Else

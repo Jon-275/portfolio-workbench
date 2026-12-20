@@ -2228,3 +2228,28 @@ household run reports actual occurrences per overlapping cohort. The table
 replay accepts all six named synthetic passes, with exactly four unfunded
 and two funded. Require status, draw, counters, walk identity and trace to
 agree before using these observations to check the display branch.
+
+
+### Excel compilation of the walk threshold
+
+The Mac host stopped before its first answer at the call to
+EngineWalk_RepriceThreshold. Keep the Scale statement keyword out of
+parameter declarations. Preserve the public function, its argument order
+and the arithmetic used to price a year.
+
+### Native funding controls
+
+Keep the 280 isolated funding years separate from the additional native
+checks. The original packaged code handles the host, cents, legal set,
+walk and a wide-cent control. Compare every field and count the
+intentional subnormal values. Only the mutant copy narrows the exact
+cent index to a Long. The same wide-cent operation must return only
+overflow 6 there.
+
+In a third copy change only the harness. Start with eight projections and double the batch up to 2,048 until it
+spans at least a quarter second. Measure the base and one alternating return
+path per recorded state case. Keep setup, export and workbook opening
+outside each time. Compare the last result in each batch against Python,
+including closing balances and histories. The timings measure the
+projection kernel without S10, and exclude workbook publication.
+Retain the packages, fixtures, outputs, hashes, build and raw ticks.
