@@ -223,6 +223,7 @@ End Function
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
 Private Sub Calendar(ByVal onSamples As Boolean)
     Dim openingAge As Double
+    Dim endingAge As Double
     Dim openingYear As Double
     Dim years As Double
     Dim baseRate As Double
@@ -243,8 +244,15 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     Dim fromStep As Long
     Dim stepAt As Long
     Dim k As Long
-    openingAge = EnginePlan_Whole(Entered(8))
-    years = EnginePlan_Whole(Entered(53)) - openingAge
+    openingAge = Entered(8)
+    endingAge = Entered(53)
+    If openingAge < 0 Or openingAge > 125 Or endingAge < 0 Or endingAge > 125 Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
+    If EnginePlan_Whole(openingAge) <> openingAge Or EnginePlan_Whole(endingAge) <> endingAge Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
+    years = endingAge - openingAge
     If EnginePlan_Has(130) Then
         openingYear = EnginePlan_Whole(Entered(130))
     Else

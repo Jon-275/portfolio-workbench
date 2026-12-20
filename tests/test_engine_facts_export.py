@@ -98,7 +98,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 656_842
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 34, 28, 7
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 38, 32, 7
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -856,14 +856,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 301, 'plan_inputs.py': 139}, {'facts.py': 297, 'plan_inputs.py': 121}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 304, 'plan_inputs.py': 139}, {'facts.py': 300, 'plan_inputs.py': 121}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (346, 12), 'plan_inputs.py': (136, 45)})
+        self.assertEqual(by_file, {'facts.py': (354, 13), 'plan_inputs.py': (136, 45)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -878,7 +878,7 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'scenario_inputs refuses an older layout with falling prices, or with an HSA return of its own and no row 134; '
     'no older plan has either': (('facts.py', 177), ('facts.py', 180)),
     'saved_rows, the v1.7.0 saved-cell view, is no fact and the fixture never calls it': (
-        ('facts.py', 518), ('facts.py', 519)),
+        ('facts.py', 525), ('facts.py', 526)),
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 125),),
     'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 147), ('plan_inputs.py', 148)),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 165),),
@@ -898,10 +898,12 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
 NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'facts: a refusal of an older layout, and of a logical value where a number belongs (no file holds one)': (
         ('facts.py', 176, 3), ('facts.py', 179, 3), ('facts.py', 195, 1)),
-    'facts: saved_rows is never called': (('facts.py', 519, 2),),
+    'facts: projection_age receives numeric inputs through the reader, never a boolean override': (
+        ('facts.py', 332, 1),),
+    'facts: saved_rows is never called': (('facts.py', 526, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 340, 1), ('facts.py', 357, 1), ('facts.py', 566, 1)),
+        ('facts.py', 347, 1), ('facts.py', 364, 1), ('facts.py', 573, 1)),
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 107, 1),),
     'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 124, 1), ('plan_inputs.py', 146, 1), ('plan_inputs.py', 147, 2), ('plan_inputs.py', 164, 3),
@@ -1050,6 +1052,7 @@ class Refusals(TestCase):
         self.assertEqual((list(python), list(expected)), ([case.label for case in cases],) * 2)
         reasons = Counter(answer.removeprefix(f'Error {fixture.ENGINE_ERROR}: ') for answer in python.values())
         self.assertEqual(reasons, {
+            'Projection ages must be whole numbers from 0 to 125.': 4,
             'Each inflation rate must be finite and greater than -100%.': 4,
             'The entered inflation rate must be finite and greater than -100%.': 6,
             'An entered coverage choice must be a whole number from 0 to 4.': 3,

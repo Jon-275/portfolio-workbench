@@ -468,7 +468,7 @@ class PythonSide(TestCase):
                     row[j] = residual / lower[j][j]
         self.assertTrue(any(-1e-12 <= value < 0 for value in residuals), residuals)
         inputs = settings[YEARS].inputs
-        self.assertEqual(inputs.values[market.END_AGE_ROW] - inputs.values[market.OPENING_AGE_ROW], 125)
+        self.assertEqual((inputs.values[market.OPENING_AGE_ROW], inputs.values[market.END_AGE_ROW]), (0, 125))
         rate = settings[NO_EQUITY].base.returns_retired[3]
         self.assertNotEqual((1 + rate) - 1, rate)
         self.assertEqual(settings[NO_EQUITY].inputs.allocation.retirement[3][:2], (0.0, 0.0))

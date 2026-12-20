@@ -20,7 +20,10 @@ class ContinuousContract(unittest.TestCase):
 
     def test_membership_cannot_drop_or_repeat_a_plan(self) -> None:
         """The named cohorts overlap. Membership is checked before comparing any values."""
-        plans = tuple(opening.opening_households())
+        households = opening.opening_households()
+        plans = tuple(households)
+        for name, plan in households.items():
+            self.assertTrue(0 <= plan.values[8] <= plan.values[53] <= 125, name)
         groups = opening.cohorts(plans)
         self.assertEqual({name: len(group) for name, group in groups.items()},
                          {'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22})

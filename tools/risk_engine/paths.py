@@ -123,7 +123,7 @@ class ReturnModel:
     ) -> ReturnPath:
         if type(retirement_age) is not int or not 0 <= retirement_age <= _MAX_AGE:
             raise ValueError("Retirement age must be a whole number from 0 to 125")
-        if any(type(age) is not int or not 0 <= age <= _MAX_AGE for age in ages) or any(
+        if len(ages) > _MAX_AGE or any(type(age) is not int or not 0 <= age <= _MAX_AGE for age in ages) or any(
             age != previous + 1 for previous, age in zip(ages, ages[1:])
         ):
             raise ValueError("Path ages must be consecutive whole numbers from 0 to 125")

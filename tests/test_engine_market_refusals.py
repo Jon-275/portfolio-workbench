@@ -50,7 +50,7 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
     ('risk_engine/paths.py', 'ReturnModel.baseline_path', 'Retirement age must be a whole number from 0 to 125'):
         ('K-7a', 'refused: retirement age 126'),
     ('risk_engine/paths.py', 'ReturnModel.baseline_path', 'Path ages must be consecutive whole numbers from 0 to 125'):
-        ('K-7a', 'refused: last age 126'),
+        ('K-7a direct', 'ages rejected before path generation, also checked on baseline_path'),
     ('risk_engine/paths.py', 'ReturnModel.baseline_path',
      'Baseline returns must include four rates of at least -100% per age'): ('K-7a', 'refused: a plan return below -100%'),
     ('risk_engine/paths.py', 'ReturnModel._apply', 'Account return exceeds the supported numeric range'):
@@ -93,6 +93,9 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
     ('risk_engine/market.py', 'path_specs', 'A run needs 13 stress returns.'): ('K-7a', 'refused: 12 stress returns'),
     ('risk_engine/market.py', 'priced_model', 'A market path needs the native annual model.'):
         ('not ported', 'cannot reach VBA: a Python type check (VBA has one annual model)'),
+    ('risk_engine/market.py', 'path_model',
+     'A price path needs one inflation rate for each year to its last age.'):
+        ('K-7b', 'calendar checked before reusing a priced path'),
     ('risk_engine/market.py', 'run_path',
      'A path needs one inflation rate and one set of returns for each year to its last age.'):
         ('K-7b', 'the run of a path (its specification is whole by construction in EnginePaths)'),
@@ -102,7 +105,7 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
         ('K-7a', 'refused: seed 2^32'),
     ('native_random.py', 'seed_state', 'Trial must be a whole number from 1 to 1,000.'):
         ('not ported', 'cannot reach VBA: path_specs draws streams 1 to n of at most 1,000 (EngineRandom still refuses)'),
-    ('native_random.py', 'normal_draws', 'Years must be a whole number from 0 to 125.'): ('K-7a', 'refused: 126 years'),
+    ('native_random.py', 'normal_draws', 'Years must be a whole number from 0 to 125.'): ('K-7a direct', 'normal_draws refuses the length before drawing'),
 }
 
 
@@ -151,6 +154,21 @@ class MarketRefusals(TestCase):
         print(f'\npath and settings raises: {len(RAISES)} in {len(FILES)} files; by owner: '
               + ', '.join(f'{owner} {count}' for owner, count in sorted(owners.items())))
 
+    def test_horizon_refusals_before_path_generation(self) -> None:
+        """Reject impossible ages before pricing and keep independent lower-level refusal checks."""
+        import native_random
+        from risk_engine.paths import ReturnModel, RiskInputs
+        settings = constructed()
+        for name in ('refused: last age 126', 'refused: 126 years'):
+            _, error = export.draws_expected(1, settings[name])
+            self.assertEqual(error, 'Projection ages must be whole numbers from 0 to 125.')
+        mix = settings['edge: 125 years'].inputs.allocation
+        model = ReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement))
+        with self.assertRaisesRegex(ValueError, 'Path ages must be consecutive'):
+            model.baseline_path((126,), 65)
+        with self.assertRaisesRegex(ValueError, 'Years must be a whole number from 0 to 125'):
+            next(iter(native_random.normal_draws(0, 1, 126)))
+
     def test_each_k7a_refusal_is_met_by_its_setting(self) -> None:
         settings = constructed()
         for (_, _, text), (owner, name) in RAISES.items():
@@ -177,6 +195,8 @@ class MarketRefusals(TestCase):
 
 # Refused settings beyond the one each mapped raise names: a second case of the same raise, each with its reason.
 EXTRA_SETTINGS = {
+    'refused: last age 126': 'projection_age in facts rejects the endpoint before baseline_path',
+    'refused: 126 years': 'projection_age rejects a negative opening before normal_draws',
     'refused: pairs 1,001': 'the upper bound of the pairs',
     'refused: retirement weights totalling 50%': 'the retirement allocation (the message names its stage)',
     'refused: last age 95.5': 'row 53 of _age',

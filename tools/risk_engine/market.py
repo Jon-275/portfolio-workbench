@@ -24,7 +24,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from .annual import AnnualModel, PathResult
-from .facts import Assumptions, plan_facts
+from .facts import Assumptions, plan_facts, projection_age
 from .native_annual import NativeAnnualModel
 from .native_paths import NativeReturnModel
 from .paths import Guardrail, ReturnPath, RiskInputs
@@ -96,8 +96,8 @@ def _age(inputs: PlanInputs, row: int) -> int:
 
 def plan_ages(inputs: PlanInputs, end_age: int | None = None) -> tuple[int, ...]:
     """Return the age in each plan year, from the year after the opening age to the last age."""
-    last = _age(inputs, END_AGE_ROW) if end_age is None else end_age
-    first = _age(inputs, OPENING_AGE_ROW) + 1
+    last = projection_age(_age(inputs, END_AGE_ROW) if end_age is None else end_age)
+    first = projection_age(_age(inputs, OPENING_AGE_ROW)) + 1
     if last < first:
         raise ValueError('The last age must be later than the opening age.')
     return tuple(range(first, last + 1))
@@ -197,6 +197,9 @@ def path_model(inputs: PlanInputs, spec: PathSpec) -> AnnualModel:
     ``run_path`` runs this model; a caller that needs the audited ledger of a path runs it
     with ``audit=True`` on ``spec.returns``.
     """
+    # A price-only request can omit returns. Its inflation tape must still cover this exact calendar.
+    if len(spec.inflation) != len(plan_ages(inputs, spec.end_age)):
+        raise ValueError('A price path needs one inflation rate for each year to its last age.')
     for kept in _last_priced:
         # One rate a year, so equal inflation paths also end at the same age.
         if not spec.medical_floor and kept.inputs is inputs and kept.key == spec.inflation:
@@ -213,7 +216,7 @@ def run_path(inputs: PlanInputs, spec: PathSpec, planned_openings: Sequence[floa
     ``planned_openings`` is the base plan's opening balance of each year; a flexible path
     needs it for the guardrail and a fixed path passes ``None``.
     """
-    if not len(spec.returns) == len(spec.inflation) == len(plan_ages(inputs, spec.end_age)):
+    if len(spec.returns) != len(spec.inflation):
         raise ValueError('A path needs one inflation rate and one set of returns for each year to its last age.')
     model = path_model(inputs, spec)
     if not spec.flexible:

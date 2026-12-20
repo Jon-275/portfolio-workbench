@@ -490,6 +490,9 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     mRetirement = WholeAge(setting(PS_RETIREMENT), "Inputs row 10 must hold a whole age.")
     mLast = WholeAge(setting(PS_LAST), "Inputs row 53 must hold a whole age.")
     mOpening = WholeAge(setting(PS_OPENING), "Inputs row 8 must hold a whole age.")
+    If mOpening < 0 Or mOpening > AGE_LIMIT Or mLast < 0 Or mLast > AGE_LIMIT Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
     If mLast < mOpening + 1 Then Refuse "The last age must be later than the opening age."
     mSeed = setting(PS_SEED)
     mVolatility = setting(PS_VOLATILITY)
@@ -566,6 +569,7 @@ End Sub
 ' Source: record:vba-port-rules
 Private Sub SizePath(ByVal years As Long)
     If years < 1 Then Fault "PathDomain: a path needs a year."
+    If years > AGE_LIMIT Then Fault "PathDomain: a path cannot exceed 125 years."
     mYears = years
     mDrawYears = 0
     ReDim mReturns(1 To years, 1 To ACCOUNTS)

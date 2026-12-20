@@ -1485,6 +1485,9 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     RefusalCase('blank-inputs-row', False, 'blank_row.txt'),
     RefusalCase('text-in-inputs-row', False, 'text_row.txt'),
     RefusalCase('blank-law-cell', False, 'blank_law.txt'),
+    # Projection endpoints must be whole and within bounds before either price path is built.
+    *_on(PLAN_BLOCK, 8, (('negative-opening-age', -1.0), ('fractional-opening-age', 40.5)), samples=False),
+    *_on(PLAN_BLOCK, 53, (('ending-age-over-limit', 126.0), ('fractional-ending-age', 95.5)), samples=True),
 )
 BLANK_ROW, TEXT_ROW, BLANK_LAW = 44, 53, (6, 'B')
 REFUSAL_INPUT_FILES = ('inputs.txt', 'short.txt', 'long.txt', 'blank_row.txt', 'text_row.txt', 'blank_law.txt')

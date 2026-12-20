@@ -327,6 +327,13 @@ def _phase(age: int, retirement_age: float) -> str:
     return 'Bridge' if age < 60 else 'Pre-Medicare' if age < 65 else 'Medicare'
 
 
+def projection_age(value: float) -> int:
+    """Validate the primary opening or ending age before allocating any annual series."""
+    if type(value) not in (int, float) or not 0 <= value <= 125 or int(value) != value:
+        raise ValueError('Projection ages must be whole numbers from 0 to 125.')
+    return int(value)
+
+
 def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: int | None) -> list[_Row]:
     """Build every plan row's calendar and price indexes, the opening row first.
 
@@ -336,8 +343,8 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     and every rate of the path must be finite and greater than -100%: one plus such a rate
     is never zero, so no index divides by zero.
     """
-    opening_age = int(_number(inputs, 8))
-    years = int(_number(inputs, 53) if end_age is None else end_age) - opening_age
+    opening_age = projection_age(_number(inputs, 8))
+    years = projection_age(_number(inputs, 53) if end_age is None else end_age) - opening_age
     opening_year = int(_number(inputs, 130)) if 130 in inputs.values else BASE_YEAR
     base = _number(inputs, 14)
     if not isfinite(base) or base <= -1:

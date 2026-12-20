@@ -609,7 +609,7 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int, Any]]:
         ('edge: working weights totalling 99.95%', _mix(base, working=tuple(
             tuple(w * 0.9995 for w in account) if a == 0 else account for a, account in enumerate(mix.working))), 2),
         ('edge: a near-singular factor (diagonal residual -2.2e-16)', _mix(base, correlation=NEAR_SINGULAR), 2),
-        ('edge: 125 years', _values(base, row_8=-1.0, row_53=124.0), 2),
+        ('edge: 125 years', _values(base, row_8=0.0, row_53=125.0), 2),
         ('edge: correlation -1', _mix(base, correlation=negative), 2),
         ('edge: seed 0', _risk(base, seed=0), 2),
     ]
