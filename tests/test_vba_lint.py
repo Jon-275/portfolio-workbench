@@ -583,6 +583,8 @@ class RepositorySourceTests(unittest.TestCase):
                       f'modules, {modules} in all: 0 findings and {engine_sites + harness_sites} review sites '
                       f'({engine_sites} in the engine modules, {harness_sites} in the harness).', record)
         self.assertIn(f'| The port-rule lint on {modules} modules |', record)
+        kernel_sites = sum(len(review_sites(m, src)) for m, src in engine if m.name == 'EngineKernel')
+        self.assertIn(f'The {engine_sites + harness_sites} sites include {kernel_sites} in `EngineKernel`', record)
         self.assertNotIn('nine engine modules', record)
 
     def test_the_record_says_what_rule_21_checks_today_and_counts_the_headers(self) -> None:
