@@ -418,8 +418,10 @@ def stream_words(seed: int, stream: int, years: int) -> list[int]:
 def ruled_forms() -> Iterator[None]:
     """Python's paths with the ruled shared form of ``log1p`` (lead ruling 2026-12-17), as the CP2 stage gives them.
     The other ruled form, ``sqrt`` for ``(1 - p*p) ** .5``, equals ``** .5`` on every persistence a setting holds
-    (``sqrt_form_differs`` counts the settings where it does not)."""
-    with patch.object(paths_module, 'log1p', shared_log1p):
+    (``sqrt_form_differs`` counts the settings where it does not). Once the CP2 stage has merged, ``paths`` no longer
+    calls the host's ``log1p`` and nothing is patched: ``test_random_returns_equal_python`` then shows the stage's form
+    is the ruled one."""
+    with patch.object(paths_module, 'log1p', shared_log1p) if hasattr(paths_module, 'log1p') else nullcontext():
         yield
 
 
