@@ -306,6 +306,9 @@
         ".github/workflows/workbook-checks.yml",
         "tests/test_engine_packaging.py",
         "tests/test_engine_opening.py",
+        "tests/test_workbook_ci_scope.py",
+        "tests/README.md",
+        "docs/decisions/engine-architecture.md",
         "tests/test_vba_lint.py",
         "changes/cp3-k5e.*.md"
       ],

@@ -272,6 +272,8 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-k5e": frozenset({"tests/README.md", "docs/decisions/engine-architecture.md",
+                          "tests/test_workbook_ci_scope.py"}),
     "cp3-k6": ENGINE_BASE | {"tools/*.py", "tools/build_model.sh", "tools/risk_engine/**", "contracts/**",
                              "docs/decisions/**", "docs/development/**", "changes/**", "AGENTS.md",
                              ".github/workflows/**"},
@@ -338,6 +340,14 @@ class AcceptanceModuleTests(unittest.TestCase):
                 if task["id"] not in PLANNED.get(name, frozenset()):
                     unknown.append(f"{task['id']}: {name}")
         self.assertEqual(unknown, [], "acceptance names a module that is neither built nor planned")
+
+    def test_every_planned_module_stays_in_its_acceptance(self) -> None:
+        """An allowed module must also be selected, even after its file lands."""
+        tasks = load_tasks()
+        for name, owners in PLANNED.items():
+            for owner in sorted(owners):
+                with self.subTest(task=owner, module=name):
+                    self.assertIn(name, acceptance_modules(tasks[owner]["acceptance"]))
 
     def test_the_parser_reads_the_modules(self) -> None:
         """Read the modules after `-m unittest` and skip options such as `-v`."""
