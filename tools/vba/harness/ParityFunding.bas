@@ -899,10 +899,11 @@ End Function
 ' Open and select every plan year of one household folder, writing its opening state under item h of year 0 and each
 ' year under its number in the run; returns the household's years. A year line names its calendar year, its number
 ' and its plan year, which must be the plan's own; the state line is the state at the top of the year.
-' Rule: the years Python wrote are opened in order, each from the state Python's loop held at its top.
+' Rule: the years Python wrote are opened in order, first from Start and later from Python's state.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String, ByVal householdName As String, _
-                                  ByVal h As Long, ByRef payrollYears As Long, ByRef places As Long) As Long
+                                  ByVal h As Long, ByVal previous As Long, _
+                                  ByRef payrollYears As Long, ByRef places As Long) As Long
     Dim lines() As String
     Dim header() As Double
     Dim values() As Double
@@ -912,10 +913,11 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     Dim n As Long
     Dim k As Long
     Dim m As Long
-    Dim number As Long
+    Dim ordinal As Long
     Dim planYear As Long
     Dim code As Long
-    Dim limits() As Double
+    Dim ended As Long
+    Dim passes As Long
     If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
         Refuse "state.txt must hold a jurisdiction and a version."
     End If
@@ -927,7 +929,6 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     EnginePolicy_Build
     EngineStatePolicy_Build
     EngineYear_Start
-    ReDim limits(1 To EngineYear_Layers() + 1)
     For k = 1 To YS_TOTAL
         Print #f, ParityCodec_LedgerLine(0, h, 0, OF_START + k - 1, EngineYear_State(k))
     Next k
@@ -935,6 +936,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     If total < 1 Then Refuse "years.txt is empty."
     If Left(lines(1), 6) <> "count " Then Refuse "years.txt starts with its count."
     m = ParityCodec_Whole(Mid(lines(1), 7))
+    If m <> EngineFacts_YearTotal() Then Refuse "The year count differs from the plan horizon."
     If total <> 1 + 2 * m Then Refuse "years.txt does not hold the years it counts."
     at = 2
     For n = 1 To m
@@ -943,29 +945,39 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
         End If
         count = WalkLine(lines(at + 1), "state", values)
         at = at + 2
-        number = CLng(header(2))
-        planYear = CLng(header(3))
-        mProbe = number
+        ordinal = previous + n
+        mProbe = ordinal
+        If header(2) <> ordinal Then Refuse "A year line is out of ordinal sequence."
+        If header(3) <> n Then Refuse "A year line has the wrong plan position."
+        planYear = n
         If EngineFacts_Year(planYear, FACT_YEAR) <> header(1) Then Refuse "A year line names another plan year."
-        EngineYear_SetState values, count
+        If n = 1 Then
+            If count <> YS_TOTAL Then Refuse "Wrong opening state length."
+            For k = 1 To YS_TOTAL
+                If values(k) <> EngineYear_State(k) Then Refuse "The opening state differs from the plan."
+            Next k
+        Else
+            EngineYear_SetState values, count
+        End If
         EngineYear_Open planYear
-        Print #f, ParityCodec_LedgerLine(0, 0, number, OF_SEPP_BALANCE, EngineYear_Opened(YO_SEPP_BALANCE))
-        Print #f, ParityCodec_LedgerLine(0, 0, number, OF_SURCHARGE, EngineYear_Opened(YO_SURCHARGE))
-        Print #f, ParityCodec_LedgerLine(0, 0, number, OF_SEASONED_1, EngineYear_Opened(YO_SEASONED_1))
-        Print #f, ParityCodec_LedgerLine(0, 0, number, OF_SEASONED_1 + 1, EngineYear_Opened(YO_SEASONED_2))
-        Print #f, ParityCodec_LedgerLine(0, 0, number, OF_LAYERS, CDbl(EngineYear_Layers()))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEPP_BALANCE, EngineYear_Opened(YO_SEPP_BALANCE))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SURCHARGE, EngineYear_Opened(YO_SURCHARGE))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEASONED_1, EngineYear_Opened(YO_SEASONED_1))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_SEASONED_1 + 1, EngineYear_Opened(YO_SEASONED_2))
+        Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_LAYERS, CDbl(EngineYear_Layers()))
         For k = 1 To EngineYear_Layers()
-            Print #f, ParityCodec_LedgerLine(0, k, number, OF_ACCESS, EngineYear_Access(k))
+            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_ACCESS, EngineYear_Access(k))
         Next k
         For k = 1 To EngineYear_VectorTotal()
-            Print #f, ParityCodec_LedgerLine(0, k, number, OF_VECTOR, EngineYear_Vector(k))
+            Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR, EngineYear_Vector(k))
         Next k
         places = places + EngineYear_VectorTotal()
         If EngineFacts_PayConfirmed(planYear) Then payrollYears = payrollYears + 1
-        For k = 1 To EngineYear_Layers()
-            limits(k) = EngineYear_Access(k)
-        Next k
-        StepYear f, number, EngineYear_Load(), False, limits, EngineYear_Layers(), 2
+        ended = EngineYear_Select()
+        code = EngineFunding_Code()
+        passes = EngineFunding_Passes()
+        If passes > 0 Then WriteWalk f, passes, ordinal, ended, code, EngineFunding_Convert()
+        WriteYear f, ordinal, ended, code, passes
     Next n
     OpeningHousehold = m
 End Function
@@ -1015,7 +1027,7 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     places = 0
     For k = 1 To total
         If listed(k) = "" Then Refuse "The household list holds a blank line."
-        answered = answered + OpeningHousehold(f, folderName, listed(k), k, payrollYears, places)
+        answered = answered + OpeningHousehold(f, folderName, listed(k), k, answered, payrollYears, places)
     Next k
     Close #f
     EngineStatePolicy_Select SP_NONE

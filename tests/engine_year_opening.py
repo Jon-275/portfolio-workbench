@@ -4,7 +4,7 @@ Design ``r3/design-k5.md`` section 8, row K-5e, and section 5, test 7 (the chain
 household of the facts fixture (``engine_fixture.fixture_households``, the four with confirmed payroll included) runs
 its base path (path 0, the entered inflation rate) in Python's ``AnnualModel``, watched. VBA loads the household's
 inputs, builds its own facts and policy (K-3, K-4a), starts the run from its own opening facts
-(``EngineYear_Start``) and, for each plan year, takes the state Python's loop holds at the top of that year, applies
+(``EngineYear_Start``) and checks that state against Python. Later years take their state from Python. Each year applies
 the loop's SEPP rule, opens the year (``EngineYear_Open``: the surcharge, the Roth access, the payroll branch and every
 tax and funding input), assembles the facts vector and selects the year's request (``EngineYear_Select``: K-5d's
 check, passes, settlement and posting). Posting the year into the next year's state is K-5f's; until then the state

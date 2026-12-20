@@ -53,13 +53,13 @@ Public Const YO_TOTAL As Long = 4
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
-Private Const LAYERS As Long = 4
+Private Const ACCESS_LAYER_COUNT As Long = 4
 
 Private mState(1 To YS_TOTAL) As Double
 Private mHistory() As Double
 Private mHistoryCount As Long
 Private mOpened(1 To YO_TOTAL) As Double
-Private mAccess(1 To LAYERS) As Double
+Private mAccess(1 To ACCESS_LAYER_COUNT) As Double
 Private mVector() As Double
 Private mVectorTotal As Long
 Private mConstants(1 To TRANSPORTED) As Double
@@ -76,8 +76,8 @@ End Sub
 ' (port rule 10: a literal that is not exact is built from variables).
 ' Rule: a decimal constant is the double nearest its value, built once from exact whole numbers.
 ' Source: record:vba-port-rules
-Private Function Ratio(ByVal numerator As Double, ByVal denominator As Double) As Double
-    Ratio = numerator / denominator
+Private Function YearRatio(ByVal numerator As Double, ByVal denominator As Double) As Double
+    YearRatio = numerator / denominator
 End Function
 
 ' One entered Inputs row (EnginePlan_Number; a blank or text row is refused, as Python's KeyError or arithmetic is).
@@ -144,15 +144,16 @@ End Sub
 ' Rule: a year opens from the state its loop holds at its top.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:State
-Public Sub EngineYear_SetState(ByRef values() As Double, ByVal count As Long)
+Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
-    If count < YS_TOTAL Then Fault "A state vector is shorter than its places."
+    mYear = 0
+    If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
     Next k
     n = EnginePlan_Count(mState(YS_HISTORY))
-    If count <> YS_TOTAL + 2 * n Then Fault "A state vector does not hold its conversion history."
+    If stateSize <> YS_TOTAL + 2 * n Then Fault "A state vector does not hold its conversion history."
     mHistoryCount = n
     If n > 0 Then
         ReDim mHistory(1 To n, 1 To 2)
@@ -189,15 +190,15 @@ End Sub
 Private Function BisectRight(ByRef limits() As Double, ByVal x As Double) As Long
     Dim lo As Long
     Dim hi As Long
-    Dim mid As Long
+    Dim pivotIndex As Long
     lo = 0
     hi = 6
     Do While lo < hi
-        mid = (lo + hi) \ 2
-        If x < limits(mid + 1) Then
-            hi = mid
+        pivotIndex = (lo + hi) \ 2
+        If x < limits(pivotIndex + 1) Then
+            hi = pivotIndex
         Else
-            lo = mid + 1
+            lo = pivotIndex + 1
         End If
     Loop
     BisectRight = lo
@@ -207,8 +208,8 @@ End Function
 ' Rule: the detailed budget's surcharge thresholds are indexed and rounded to whole thousands.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._surcharge
-Private Function Threshold(ByVal value As Double, ByVal factor As Double) As Double
-    Threshold = Int(value * factor / 1000 + 0.5) * 1000
+Private Function SurchargeThreshold(ByVal value As Double, ByVal factor As Double) As Double
+    SurchargeThreshold = Int(value * factor / 1000 + 0.5) * 1000
 End Function
 
 ' The year's Medicare surcharge. The simple budget: the surcharge of the lookback tier (the income two years back over
@@ -220,7 +221,7 @@ End Function
 ' Rule: the Medicare surcharge follows the income two years back (AnnualModel._surcharge, _legacy_tier).
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._surcharge
-Private Function Surcharge(ByVal k As Long) As Double
+Private Function YearSurcharge(ByVal k As Long) As Double
     Dim limits(1 To 6) As Double
     Dim singleLimits(1 To 6) As Double
     Dim j As Long
@@ -245,10 +246,10 @@ Private Function Surcharge(ByVal k As Long) As Double
     If Row(101) <> 1 Then
         tier = BisectRight(limits, magi / index) - 1
         If tier < 0 Then tier = 0
-        Surcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT)
+        YearSurcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT)
         Exit Function
     End If
-    Surcharge = 0
+    YearSurcharge = 0
     If EngineFacts_Year(k, FACT_MEDICARE_COUNT) = 0 Then Exit Function
     If magi < 0 Then Exit Function
     If irmaaSingle Then
@@ -256,7 +257,7 @@ Private Function Surcharge(ByVal k As Long) As Double
         topJoint = 1
     Else
         joint = 2
-        topJoint = Ratio(3, 2)
+        topJoint = YearRatio(3, 2)
     End If
     If EngineFacts_Year(k, FACT_YEAR) <= 2027 Then
         topIndex = 1
@@ -265,10 +266,10 @@ Private Function Surcharge(ByVal k As Long) As Double
     End If
     tier = 0
     For j = 2 To 5
-        If magi > Threshold(singleLimits(j), index) * joint Then tier = tier + 1
+        If magi > SurchargeThreshold(singleLimits(j), index) * joint Then tier = tier + 1
     Next j
-    If magi >= Threshold(singleLimits(6), topIndex) * topJoint Then tier = tier + 1
-    Surcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_MEDICARE_COUNT)
+    If magi >= SurchargeThreshold(singleLimits(6), topIndex) * topJoint Then tier = tier + 1
+    YearSurcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_MEDICARE_COUNT)
 End Function
 
 ' The year's Roth access: each owner's seasoned conversions (all of them from age 60; before, the seasoned amount and
@@ -277,7 +278,7 @@ End Function
 ' the account) and each owner's workplace Roth (the whole account once the owner is past the later of 60 and the
 ' plan's access age, that age is below 126, and the first workplace Roth year, the state's or else row 93 and 94, is
 ' five years past; else 0). Fills mAccess and the seasoned amounts.
-' Rule: Roth money is reachable by the five-year and age-60 rules (Roth_Access!U:X).
+' Rule: Roth money is reachable by the five-year and age-60 rules on the Roth access ledger.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._roth_access
 Private Sub RothAccess(ByVal k As Long)
@@ -358,8 +359,8 @@ Private Sub PayrollTaxes(ByVal k As Long, ByRef payroll As Double, ByRef sdi As 
         allRate = 0
         cappedRate = 0
         If kind = SK_OREGON Then
-            allRate = Ratio(1, 1000)
-            cappedRate = Ratio(1, 100) * Ratio(6, 10)
+            allRate = YearRatio(1, 1000)
+            cappedRate = YearRatio(1, 100) * YearRatio(6, 10)
         End If
         cap = EngineStatePolicy_Value(k, SPV_STATE_WAGE_BASE)
         sdi = wages * allRate + cappedRate * (PyMin(primary, cap) + PyMin(spouse, cap))
@@ -528,8 +529,8 @@ Public Sub EngineYear_Open(ByVal k As Long)
     Dim addback As Double
     Dim seppStart As Double
     Dim kind As Double
+    mYear = 0
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
-    mYear = k
     seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
     mOpened(YO_SEPP_BALANCE) = mState(YS_SEPP_BALANCE)
@@ -537,7 +538,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
     traditional = mState(YS_TRADITIONAL)
     working = (EngineFacts_Year(k, FACT_WORKING) <> 0)
     detailed = (Row(101) = 1)
-    surchargeAmount = Surcharge(k)
+    surchargeAmount = YearSurcharge(k)
     mOpened(YO_SURCHARGE) = surchargeAmount
     healthcare = EngineFacts_Year(k, FACT_MEDICAL)
     If detailed Or Not working Then
@@ -570,14 +571,14 @@ Public Sub EngineYear_Open(ByVal k As Long)
     mandatory = PyMin(traditional, PyMax(sepp, rmd))
     headroom = PyMax(0, Row(49) * EngineFacts_Year(k, FACT_CPI) + EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION) _
                         - (mandatory + EngineFacts_Year(k, FACT_OTHER_INCOME) + unsoldInterest _
-                           + Ratio(85, 100) * EngineFacts_Year(k, FACT_SOCIAL_SECURITY)))
+                           + YearRatio(85, 100) * EngineFacts_Year(k, FACT_SOCIAL_SECURITY)))
     If working Or EngineFacts_Year(k, FACT_OWNER_AGE) < 60 Or sepp > 0 Then
         traditionalLimit = mandatory
     Else
         traditionalLimit = traditional
     End If
     RothAccess k
-    rothLimit = EngineMath_Sum(mAccess, 1, LAYERS)
+    rothLimit = EngineMath_Sum(mAccess, 1, ACCESS_LAYER_COUNT)
     If EngineFacts_PayConfirmed(k) Then
         taxableWages = EngineFacts_Pay(k, PAY_FEDERAL_INCOME)
         preTaxCash = EngineFacts_Pay(k, PAY_PRE_TAX_CASH) + EngineFacts_Year(k, FACT_SOCIAL_SECURITY) _
@@ -633,6 +634,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
     v(QF_HAS_OPENING_BASIS) = 1
     v(QF_OPENING_BROKERAGE_BASIS) = mState(YS_BASIS)
     mVector = v
+    mYear = k
 End Sub
 
 ' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_SEASONED_2.
@@ -646,7 +648,7 @@ End Function
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Layers() As Long
-    EngineYear_Layers = LAYERS
+    EngineYear_Layers = ACCESS_LAYER_COUNT
 End Function
 
 ' One Roth access layer of the year opened last, 1 to EngineYear_Layers.
@@ -694,6 +696,6 @@ Public Function EngineYear_Select() As Long
     If EngineYear_Load() <> 0 Then
         EngineYear_Select = EngineFunding_End()
     Else
-        EngineYear_Select = EngineFunding_Solve(False, mAccess, LAYERS)
+        EngineYear_Select = EngineFunding_Solve(False, mAccess, ACCESS_LAYER_COUNT)
     End If
 End Function
