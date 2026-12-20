@@ -138,7 +138,8 @@ Public Sub EngineYear_Start()
             End If
         Next k
     End If
-    ReDim mHistory(1 To EngineFacts_YearTotal(), 1 To 2)
+    ' Slot zero is unused and keeps opening-only plans valid.
+    ReDim mHistory(0 To EngineFacts_YearTotal(), 1 To 2)
     mHistoryCount = 0
     mYear = 0
     mSelected = 0
@@ -162,9 +163,10 @@ Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long
     Next k
     n = EnginePlan_Count(mState(YS_HISTORY))
     If stateSize <> YS_TOTAL + 2 * n Then Fault "A state vector does not hold its conversion history."
+    If n > EngineFacts_YearTotal() Then Fault "Conversion history exceeds the plan horizon."
     mHistoryCount = n
     If n > 0 Then
-        ReDim mHistory(1 To n, 1 To 2)
+        ReDim mHistory(1 To EngineFacts_YearTotal(), 1 To 2)
         For k = 1 To n
             mHistory(k, 1) = values(YS_TOTAL + 2 * k - 1)
             mHistory(k, 2) = values(YS_TOTAL + 2 * k)
@@ -537,10 +539,16 @@ Public Sub EngineYear_Open(ByVal k As Long)
     Dim addback As Double
     Dim seppStart As Double
     Dim kind As Double
+    Dim rate As Double
     mYear = 0
     mSelected = 0
     mPosting = 0
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
+    If k <> mHistoryCount + 1 Then Fault "The next year must follow the last close."
+    For j = FACT_BASELINE_TAXABLE To FACT_BASELINE_HSA
+        rate = EngineFacts_Year(k, j)
+        If rate < -1 Or Not EngineMath_Finite(rate) Then Fault "Invalid market return."
+    Next j
     seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
     mOpened(YO_SEPP_BALANCE) = mState(YS_SEPP_BALANCE)

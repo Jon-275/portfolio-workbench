@@ -223,7 +223,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     End If
     If found = "continuous" Then
         If carried <> CLOSE_DIGEST Then Refuse "Wrong continuous field list."
-        If households < 1 Or years < 1 Then Refuse "Missing continuous population."
+        If households < 1 Or years < 0 Then Refuse "Missing continuous population."
     End If
     If found = "opening" Then
         If carried <> OPENING_FIELDS_DIGEST Then Refuse "manifest.txt was written for another opening field list."
@@ -901,6 +901,33 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     RunYears = expected
 End Function
 
+' Rule: S10 compares the entire input vector and the sealed account split and schedules, then
+' checks every output of a fresh plain quote at the posted request, including signed zero.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub CheckPurity(ByRef beforeWalk() As Double)
+    Dim original(1 To QO_TOTAL) As Double
+    Dim j As Long
+    If Not EngineQuote_Pure() Then Refuse "S10: the walk changed quote inputs."
+    If UBound(beforeWalk) <> EngineYear_VectorTotal() Then Refuse "S10: vector length changed."
+    For j = 1 To QO_TOTAL
+        original(j) = EngineQuote_Out(j)
+    Next j
+    If EngineQuote_Plain(EngineFunding_Posted(1), EngineFunding_Convert()) <> QS_PRICED Then
+        Refuse "S10: the posted request cannot be repriced."
+    End If
+    For j = 1 To QO_TOTAL
+        If ParityCodec_Encode(original(j)) <> ParityCodec_Encode(EngineQuote_Out(j)) Then
+            Refuse "S10: repricing changed quote field " & CStr(j)
+        End If
+    Next j
+    If Not EngineQuote_Pure() Then Refuse "S10: repricing changed quote inputs."
+    For j = 1 To EngineYear_VectorTotal()
+        If ParityCodec_Encode(beforeWalk(j)) <> ParityCodec_Encode(EngineYear_Vector(j)) Then
+            Refuse "S10: changed funding vector field " & CStr(j)
+        End If
+    Next j
+End Sub
+
 ' Open and select every plan year of one household folder, writing its opening state under item h of year 0 and each
 ' year under its number in the run; returns the household's years. A year line names its calendar year, its number
 ' and its plan year, which must be the plan's own; the state line is the state at the top of the year.
@@ -919,6 +946,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     Dim k As Long
     Dim m As Long
     Dim ordinal As Long
+    Dim beforeWalk() As Double
     Dim planYear As Long
     Dim code As Long
     Dim ended As Long
@@ -982,7 +1010,9 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
         For k = 1 To EngineYear_Layers()
             Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_ACCESS, EngineYear_Access(k))
         Next k
+        If chained Then ReDim beforeWalk(1 To EngineYear_VectorTotal())
         For k = 1 To EngineYear_VectorTotal()
+            If chained Then beforeWalk(k) = EngineYear_Vector(k)
             Print #f, ParityCodec_LedgerLine(0, k, ordinal, OF_VECTOR, EngineYear_Vector(k))
         Next k
         places = places + EngineYear_VectorTotal()
@@ -994,6 +1024,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
         WriteYear f, ordinal, ended, code, passes
         If chained Then
             If ended <> 0 Then Refuse "The funding year did not post."
+            CheckPurity beforeWalk
             EngineSettle_Post planYear
             For k = 1 To YS_TOTAL
                 Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_VECTOR + k, EngineYear_State(k))
@@ -1092,6 +1123,11 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     mProbe = 0
     mItem = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
+    On Error Resume Next
+    Kill folderName & "/actual.txt"
+    Kill folderName & "/receipt.txt"
+    Kill folderName & "/answered.txt"
+    On Error GoTo Failed
     modeName = ReadManifest(folderName, probes, walks, years, households)
     If modeName = "table" And walks < 0 Then
         Refuse "A table manifest counts its walks (count_walks)."
@@ -1123,7 +1159,8 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
 Failed:
     message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (" & mItem & " " & CStr(mProbe) & ")"
     If Err.Number = 20734 Then
-        message = message & " year " & CStr(EngineSettle_FaultYear) & " gap " & CStr(EngineSettle_FaultGap)
+        message = "Error " & CStr(Err.Number) & ": identity " & Err.Description & " fails in year " & _
+                  CStr(EngineSettle_FaultYear) & " by " & CStr(EngineSettle_FaultGap) & " (ordinal " & CStr(mProbe) & ")"
     End If
     Resume Cleanup
 Cleanup:

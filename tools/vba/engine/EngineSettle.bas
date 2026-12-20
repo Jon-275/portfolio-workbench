@@ -18,7 +18,7 @@ Private mAdded As Double
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckGap(ByVal k As Long, ByVal identity As String, ByVal gap As Double, Optional ByVal exact As Boolean = False)
     If Not (Abs(gap) <= mTolerance) Or (exact And gap <> 0) Then
-        EngineSettle_FaultYear = k
+        EngineSettle_FaultYear = CLng(EngineFacts_Year(k, FACT_YEAR))
         EngineSettle_FaultGap = gap
         Err.Raise SETTLE_FAULT, "EngineSettle", identity
     End If
@@ -38,7 +38,7 @@ Private Function Tolerance(ByVal available As Double, ByVal due As Double) As Do
     biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_TAXABLE_AVAILABLE)))
     biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_OPENING_TRADITIONAL)))
     biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_ROTH_AVAILABLE)))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_CASH_INCOME)))
+    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)))
     biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_REQUIRED_SPENDING)))
     Do While biggest < 1 And steps < 1022
         biggest = biggest * 2
@@ -262,6 +262,7 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
         closing(YS_TRADITIONAL) = PyMax(0, retained) * factor
     End If
     retained = closing(YS_HSA) + hsa - EngineYear_Vector(QF_HSA_PAID)
+    If retained < 0 Then CheckGap k, "S8", retained
     closing(YS_HSA) = PyMax(0, retained) * (1 + EngineFacts_Year(k, FACT_BASELINE_HSA))
 End Sub
 

@@ -7,7 +7,7 @@ import unittest
 
 import engine_parity as parity
 import engine_year_opening as opening
-from engine_fixture import read_ledger
+from engine_fixture import changed_plan, read_ledger
 from parity_fields import OPENING_FIELDS, STATE_PLACES
 
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
@@ -39,6 +39,33 @@ class ContinuousContract(unittest.TestCase):
         with TemporaryDirectory() as scratch:
             with self.assertRaisesRegex(ValueError, 'duplicate household'):
                 opening.write_opening(Path(scratch), [plan, plan], continuous=True)
+
+    def test_only_the_opening(self) -> None:
+        """An end age equal to the opening age has no year to fund."""
+        seed = opening.opening_households()['ks-single']
+        plan = opening.run_household('only-start', changed_plan(seed, 'only-start', {53: seed.values[8]}))
+        self.assertEqual(plan.opened, ())
+        with TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            opening.write_opening(folder, [plan], continuous=True)
+            self.assertEqual((folder / plan.name / 'years.txt').read_text(), 'count 0\n')
+
+    def test_controls_before_commit(self) -> None:
+        """Validate rates, HSA and the cash operand and require the harness purity gate."""
+        src = parity.loader_sources()
+        year = src['EngineYear']
+        settle = src['EngineSettle']
+        harness = src['ParityFunding']
+        with self.subTest('returns'):
+            self.assertIn('If rate < -1 Or Not EngineMath_Finite(rate)', year)
+        with self.subTest('cash'):
+            self.assertIn('Abs(EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT))', settle)
+        with self.subTest('HSA'):
+            start = settle.index('retained = closing(YS_HSA)')
+            self.assertIn('"S8"', settle[start:settle.index('closing(YS_HSA) = PyMax', start)])
+        with self.subTest('purity'):
+            self.assertIn('EngineQuote_Pure()', harness)
+            self.assertIn('EngineQuote_Plain(EngineFunding_Posted(1)', harness)
 
     def test_packaged_settlement(self) -> None:
         """A callable module must survive packaging and be used on the chained route."""
@@ -75,8 +102,6 @@ class ChainedInCalc(unittest.TestCase):
 
     def run_host(self) -> parity.Outcome:
         """Never reuse an earlier answer."""
-        for name in ('actual', 'receipt', 'answered'):
-            (self.folder / f'{name}.txt').unlink(missing_ok=True)
         return parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
                                 done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=2700)
 
@@ -116,25 +141,53 @@ class ChainedInCalc(unittest.TestCase):
         self.assertFalse((self.folder / 'answered.txt').exists())
         self.compare((first, second, replace(first, name="repeat-ks-single")))
 
+    def test_opening_only_then_bad_manifest(self) -> None:
+        """Do not leave evidence from an earlier run when the next manifest fails to load."""
+        seed = opening.opening_households()['ks-single']
+        plan = opening.run_household('only-start', changed_plan(seed, 'only-start', {53: seed.values[8]}))
+        self.compare((plan,))
+        manifest = self.folder / 'manifest.txt'
+        manifest.write_text(manifest.read_text().replace('fields_digest ', 'fields_digest wrong'))
+        outcome = self.run_host()
+        self.assertEqual(outcome.status, 'failed', outcome)
+        self.assertIn('Wrong continuous field list', outcome.detail)
+        self.assert_no_result()
+
+    def assert_no_result(self) -> None:
+        """Even a fault in a later year invalidates the whole run."""
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt'):
+            self.assertFalse((self.folder / name).exists(), name)
+        self.assertFalse(parity.holders(self.profile))
+
     def test_failed_post_discards_partial_output(self) -> None:
         """A one-dollar imbalance in year two must fail S6 and leave the host ready for a clean replay."""
         first = opening.run_household('ks-single', opening.opening_households()['ks-single'])
         opening.write_opening(self.folder, [first], continuous=True)
         clean = parity.loader_sources()
-        anchor = '    CheckBalance k,'
-        self.assertEqual(clean['EngineSettle'].count(anchor), 1)
-        mutant = clean['EngineSettle'].replace(anchor, '    If k = 2 Then deposit = deposit + 1\n' + anchor)
-        parity.install_profile(self.profile, {**clean, 'EngineSettle': mutant})
-        try:
-            outcome = self.run_host()
-            self.assertEqual(outcome.status, 'failed', outcome)
-            self.assertIn('S6', outcome.detail)
-            self.assertIn('year 2 gap', outcome.detail)
-            for name in ('actual.txt', 'answered.txt', 'receipt.txt'):
-                self.assertFalse((self.folder / name).exists(), name)
-            self.assertFalse(parity.holders(self.profile))
-        finally:
-            parity.install_profile(self.profile, clean)
+        for module, anchor, injected, reason in (
+            ('EngineSettle', '    CheckBalance k,', 'deposit = deposit + 1', 'S6'),
+            ('EngineSettle', '    If retained < 0 Then CheckGap k, "S8", retained\n    closing(YS_HSA)',
+             'retained = -1', 'S8'),
+            ('EngineYear', '    EngineYear_Vector = mVector(place)', '', 'S10'),
+            ('EngineYear', '        If rate < -1 Or Not EngineMath_Finite(rate)', 'rate = -2', 'Invalid market return'),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(clean[module].count(anchor), 1)
+                if reason == 'S10':
+                    change = anchor + '\n    If mSelected = 2 And place = QF_CASH_INCOME Then EngineYear_Vector = EngineYear_Vector + 1'
+                else:
+                    change = f'    If k = 2 Then {injected}\n' + anchor
+                mutant = clean[module].replace(anchor, change)
+                parity.install_profile(self.profile, {**clean, module: mutant})
+                try:
+                    outcome = self.run_host()
+                    self.assertEqual(outcome.status, 'failed', outcome)
+                    self.assertIn(reason, outcome.detail)
+                    if reason in ('S6', 'S8'):
+                        self.assertIn(f'year {first.opened[1].calendar_year} by -1 ', outcome.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
         self.compare((first,))
 
     def test_all_continuous_years(self) -> None:
