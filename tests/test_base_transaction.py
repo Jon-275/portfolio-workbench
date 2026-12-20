@@ -63,3 +63,14 @@ class BaseTransaction(unittest.TestCase):
     def test_ci_runs_the_transaction_contract(self) -> None:
         workflow = (ENGINE.parents[2] / '.github/workflows/workbook-checks.yml').read_text()
         self.assertIn("\n          python -m unittest discover -s tests -p 'test_base_transaction.py'\n", workflow)
+
+    def test_no_private_helper_shadows_a_public_call_in_the_packaged_project(self) -> None:
+        import re
+
+        names = {'public': set(), 'private': set()}
+        for module in ENGINE.glob('*.bas'):
+            text = module.read_text(encoding='ascii').lower()
+            for scope, name in re.findall(r'^(public|private) (?:sub|function) (\w+)\(', text, re.M):
+                names[scope].add(name)
+        self.assertIn('lookup', names['public'])
+        self.assertFalse(names['public'] & names['private'], names['public'] & names['private'])

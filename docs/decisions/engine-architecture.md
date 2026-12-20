@@ -2129,3 +2129,8 @@ Check the named destinations again before publishing and after calculation.
 A rollback clears the context before its first write even if publication
 already ran. Forced abandonment cannot leave a newly published result marked
 current.
+
+A packaged host can resolve an unqualified public call to a private
+procedure of a different module. Keep private procedure names distinct
+from the public interface. The private draw limit check in EngineLegal
+must never shadow the tier lookup in EngineSchedule.
