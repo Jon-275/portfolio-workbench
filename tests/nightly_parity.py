@@ -330,6 +330,53 @@ def facts(shard: int, of: int, limit: float) -> Measured:
         return found
 
 
+def words(shard: int, of: int, limit: float) -> Measured:
+    """Draw every word of the committed reference in VBA (unit K-7a): all 1,000 trials of seed 2026 (750,000 words,
+    against the record's SHA-256) and the four recorded trials of each other seed, word for word."""
+    import engine_market_export as export
+    import engine_parity as parity
+
+    recorded, digests, years = export.golden_words()
+    trials = sorted({(seed, trial) for seed, trial in recorded}
+                    | {(seed, trial) for seed in digests for trial in range(1, 1001)})
+    trials = block(trials, shard, of)
+    with TemporaryDirectory(prefix='nightly-words-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        export.write_word_trials(folder, [(seed, trial, years) for seed, trial in trials])
+        outcome = parity.run_macro(profile, 'Standard.ParityMarket.ParityMarket_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        found = export.read_words(folder / 'words.txt')
+    measured = Measured()
+    for seed, trial in trials:
+        text = found.get((seed, trial))
+        if text is None:
+            measured.missing += 1
+            measured.named.append(f'seed {seed} trial {trial}: no words')
+        elif (seed, trial) in recorded:
+            measured.compared += 1
+            if text != recorded[(seed, trial)]:
+                measured.differ(f'seed {seed} trial {trial}', 0, 'Words!word', recorded[(seed, trial)][:16],
+                                text[:16], IMPACTS[2])
+    for seed, wanted in digests.items():
+        if all((seed, trial) in found for trial in range(1, 1001)):
+            measured.compared += 1
+            got = export.words_digest(found, seed)
+            if got != wanted:
+                measured.differ(f'seed {seed} trials 1 to 1,000', 0, 'Words!word', wanted[:16], got[:16], IMPACTS[2])
+    measured.extra = len(set(found) - set(trials))
+    measured.counts.update(trials=len(trials), words=sum(len(text) // 8 for text in found.values()))
+    measured.counts['compared'] = measured.compared
+    measured.compared_by_field = {'Words!word': measured.compared}
+    return measured
+
+
 def run_states(shard: int, of: int, limit: float) -> Measured:
     """Run the engine's run-state cases on the fixture workbook, and read the sample numbers through the sheet.
 
@@ -407,6 +454,13 @@ def kernel_red(shard: int, of: int, limit: float) -> Measured:
 
 
 _RED = 'Parity mode {} is not built yet'
+# The words suite: seed 2026's 1,000 trials and the other six seeds' four recorded trials; checked are the 28
+# recorded trials and seed 2026's SHA-256 over all its words. Its limit, from the emulated container (an upper bound):
+# 200 trials took 15.5 s on the Mac and 170.6 s in the emulated Ubuntu container (11.0 times), so 1,024 trials take
+# about 875 s there; plus 50%, rounded up.
+WORD_TRIALS = 1_024
+WORD_CHECKS = 29
+WORDS_LIMIT = 1800.0
 REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
@@ -428,7 +482,8 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the 10,000 seeded cases: the VBA walk against the Python walk', 'transport',
           shards=4),
-    Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport'),
+    Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport', run=words,
+          pins={'compared': WORD_CHECKS, 'trials': WORD_TRIALS, 'words': WORD_TRIALS * 750}, limit_s=WORDS_LIMIT),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
 )
