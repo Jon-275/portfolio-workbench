@@ -1311,6 +1311,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     Dim fDetail As Integer
     Dim fAudit As Integer
     Dim samplePath As Long
+    Dim baselineOnly As Boolean
     Dim answeredRows As Long
     Dim fReport As Integer
     Dim fPolicy As Integer
@@ -1327,7 +1328,8 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     If EngineFacts_YearTotal() <> years Then Refuse "Wrong return horizon."
     If auditPath Then
         If ParityCodec_ReadLines(folderName & "/sample.txt", lines) <> 1 Then Refuse "Expected a sample identity."
-        samplePath = ParityCodec_Whole(lines(1))
+        baselineOnly = (lines(1) = "baseline")
+        If Not baselineOnly Then samplePath = ParityCodec_Whole(lines(1))
     End If
     total = ParityCodec_ReadLines(folderName & "/returns.txt", lines)
     If total < 1 Then Refuse "No return scenarios."
@@ -1346,7 +1348,11 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         Open folderName & "/actual_ledger.txt" For Output As #fReport
     End If
     If auditPath Then
-        If samplePath < 1 Or samplePath > paths Then Refuse "Invalid price path."
+        If baselineOnly Then
+            If paths <> 1 Then Refuse "Expected one baseline path."
+        Else
+            If samplePath < 1 Or samplePath > paths Then Refuse "Invalid price path."
+        End If
         fAudit = FreeFile
         Open folderName & "/path_audit.txt" For Output As #fAudit
     End If
@@ -1363,7 +1369,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         If values(1) <> h Or values(2) <> years Then Refuse "Wrong path identity."
         If values(3) <> 0 And values(3) <> 1 Then Refuse "Unknown return source."
         supplied = (values(3) = 1)
-        If baseOnly And supplied Then Refuse "A base plan uses entered returns."
+        If (baseOnly Or baselineOnly) And supplied Then Refuse "A base plan uses entered returns."
         ReDim rates(0 To years, 1 To 4)
         If supplied Then
             For k = 1 To years

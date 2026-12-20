@@ -80,7 +80,8 @@ def path_rows(name: str, plan: Any, tapes: tuple[Any, ...], sample: int) -> dict
     rows = {}
     for h, tape in enumerate(tapes, 1):
         price = fixture.price_path(name, plan) if h == sample else None
-        model = AnnualModel.from_facts(plan, plan_facts(plan, price))
+        model = AnnualModel.from_facts(plan, plan_facts(plan, price),
+                                       confirmed_payroll=fixture.confirmed_payroll(name, plan))
         result = model.run(model.baseline_returns if tape is None else tape, audit=True)
         native = native_bootstrap._funding_row(h, model, result, 'comparison')
         for k, year in enumerate(result.years, 1):
@@ -270,32 +271,44 @@ class WrittenInCalc(unittest.TestCase):
         return actual
 
     def test_audit_path_inputs(self) -> None:
-        """Use baseline, supplied, supplied with varying inflation and baseline in the same process."""
+        """Baseline on every household, plus supplied rates, variable prices and a repeat on three."""
         plans = opening.opening_households()
-        for name in ('texas-example', 'x-tx-single-retry', 'x-or-joint-retry'):
+        groups = opening.cohorts(tuple(plans))
+        supplied = {'texas-example', 'x-tx-single-retry', 'x-or-joint-retry'}
+        self.assertTrue(supplied <= plans.keys())
+        baseline: dict[str, int] = {}
+        for name, plan in plans.items():
             with self.subTest(name=name):
-                plan = plans[name]
                 base = opening.run_household(name, plan)
                 n = len(base.opened)
-                tape = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *((0.,) * 4,) * (n - 2))
-                tapes = (None, tape, tape, None)
+                tapes: tuple[Any, ...] = (None,)
+                if name in supplied:
+                    tape = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *((0.,) * 4,) * (n - 2))
+                    tapes = (None, tape, tape, None)
+                sample = 3 if name in supplied else 0
                 opening.write_supplied(self.folder, base, tapes)
                 fixture.write_manifest(self.folder, fixture.Manifest(
                     'path-audit', fields_digest(AUDIT), {'households': 1, 'years': n}))
-                (self.folder / 'sample.txt').write_text('3\n', encoding='ascii')
+                (self.folder / 'sample.txt').write_text('3\n' if sample else 'baseline\n', encoding='ascii')
                 target = self.folder / 'path_audit.txt'
                 target.unlink(missing_ok=True)
+                (self.folder / 'answered.txt').unlink(missing_ok=True)
                 result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
                                           {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
                                           started=self.folder / 'started.txt', limit=2700)
                 self.assertEqual(result.status, 'done', result)
-                expected_rows = path_rows(name, plan, tapes, 3)
+                self.assertEqual(int((self.folder / 'answered.txt').read_text()), n * len(tapes))
+                expected_rows = path_rows(name, plan, tapes, sample)
                 actual, repeats = fixture.read_ledger(target, AUDIT)
                 self.assertFalse(repeats)
-                report = parity.compare_values(expected_rows, actual, AUDIT)
+                report = parity.compare_values(expected_rows, actual, AUDIT, subnormal_allowed=name == opening.SIGNED_ZERO)
                 self.assertTrue(report.exact, report.summary() + str(report.first))
-                self.assertEqual(report.compared, n * 4 * len(AUDIT))
-                print(f'{name}: {report.compared} audit values matched.', flush=True)
+                self.assertEqual(report.compared, n * len(tapes) * len(AUDIT))
+                baseline[name] = n
+                print(f'{name}: {report.compared} audit values matched on {len(tapes)} paths.', flush=True)
+        self.assertEqual((len(baseline), sum(baseline.values()), len(AUDIT)), (71, 3070, 40))
+        for group, names in groups.items():
+            print(f'{group}: {len(names)} plans, {sum(baseline[name] for name in names)} baseline years', flush=True)
 
     def test_review_prefix_and_restart(self) -> None:
         """Stop at first, middle and final years. Repeat an unforced path after the three reviews."""

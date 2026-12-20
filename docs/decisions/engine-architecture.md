@@ -2056,3 +2056,8 @@ subnormals, mandatory-only requests and retries. A constructed display check
 injects gaps and pass counters after settlement. It establishes no household
 frequency and gives no assurance on workbook display. Only the synthetic
 signed-zero household may supply a subnormal to this pre-cell comparison.
+
+Path zero must produce the 40 audit outputs for every posted year, including
+plans with confirmed payroll. An explicit baseline request uses no alternate
+inflation path. A numbered request still requires a valid supplied path. The
+three supplied-return cases also repeat the baseline in the same run.
