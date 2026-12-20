@@ -334,10 +334,14 @@ class MarketCalendar(unittest.TestCase):
     def test_rebuild_prices_and_both_policies_before_a_market_run(self):
         source = parity.loader_sources()
         self.assertTrue('Public Sub EngineFacts_PricePath(' in source['EngineFacts'])
-        body = source['EngineKernel'].split('Public Function EngineKernel_Scenario(', 1)[1].split('End Function', 1)[0]
+        kernel = source['EngineKernel']
+        body = kernel.split('Private Sub PrepareScenario(', 1)[1].split('End Sub', 1)[0]
+        for name in ('Scenario', 'Pair'):
+            entry = kernel.split('Public Function EngineKernel_' + name + '(', 1)[1].split('End Function', 1)[0]
+            self.assertLess(entry.index('PrepareScenario '), entry.index('EngineKernel_Market('))
         marks = ['EngineFacts_Reset', 'EnginePaths_Reset', 'LBound(settings)', 'EnginePaths_Setup',
                  'EnginePaths_Spec', 'EngineFacts_PricePath',
-                 'EnginePolicy_Build', 'EngineStatePolicy_Build', 'EngineKernel_Market(']
+                 'EnginePolicy_Build', 'EngineStatePolicy_Build']
         indices = [body.rindex(mark) for mark in marks]
         self.assertEqual(indices, sorted(indices))
 
@@ -690,15 +694,15 @@ class RecordInCalc(market.MarketInLibreOffice):
     def test_abort_after_writing_the_first_path(self) -> None:
         """Instrument the harness to stop at the second trial, then replay the exact same inputs."""
         plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True)
-        self.request(plan, 1, (1, 1001))
+        self.request(plan, 2, (1001, 2))
         sources = parity.loader_sources()
-        line = '        ended = EngineKernel_Scenario(code, vec,'
+        line = '            ended = EngineKernel_Scenario(code, vec,'
         self.assertEqual(sources['ParityMarket'].count(line), 1)
         sources['ParityMarket'] = sources['ParityMarket'].replace(
             line, '        If h = 2 Then Refuse "Forced stop."\n' + line)
         try:
             parity.install_profile(self.profile, sources)
-            self.refused('Forced stop. (path 2)')
+            self.refused('Forced stop. (path 3)')
         finally:
             parity.install_profile(self.profile, parity.loader_sources())
         self.ran(limit=180)
@@ -712,3 +716,97 @@ class RecordInCalc(market.MarketInLibreOffice):
         self.ran(limit=90)
         for name in ('trial.txt', 'path_audit.txt'):
             self.assertEqual((self.folder / name).read_text(), 'prior')
+
+    def test_pair_reuse_and_full_recalculation_agree(self) -> None:
+        """One pair never cuts and the other must post seven cuts, on exactly the same settings."""
+        import engine_fixture as fixture
+        from parity_fields import TRIAL_FIELDS
+        from test_written_rows import AUDIT
+
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True, guardrail=(1., .25, .5))
+        codes = (1, 1001, 2, 1002)
+        self.request(plan, 1, codes)
+        lengths, audits, trials = scenario_audit(plan, codes, pairs=2)
+        self.assertEqual([trials[h, 0, 0, 9] for h in (2, 4)], [0., 7.])
+        self.assertEqual(lengths, [12] * 4)
+        for reuse in (True, False):
+            with self.subTest(reuse=reuse):
+                sources = parity.loader_sources()
+                self.assertIn('Public Function EngineKernel_Pair(', sources['EngineKernel'])
+                self.install_counters(sources, reuse)
+                try:
+                    self.ran(limit=240)
+                    for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, trials), ('path_audit.txt', AUDIT, audits)]:
+                        actual, repeated = fixture.read_ledger(self.folder / file, fields)
+                        self.assertFalse(repeated)
+                        result = parity.compare_values(wanted, actual, fields)
+                        self.assertTrue(result.exact, result.summary() + str(result.first))
+                        self.assertEqual(result.compared, len(wanted))
+                    counts = (self.folder / 'counters.txt').read_text().splitlines()
+                    self.assertEqual(counts, ['2', '2', '3' if reuse else '4'])
+                    print(f'Pair reuse {reuse}: {counts} draws, price builds, market posts. '
+                          f'{len(trials)} trial values and {len(audits)} annual fields matched.')
+                finally:
+                    parity.install_profile(self.profile, parity.loader_sources())
+
+    def install_counters(self, sources: dict[str, str], reuse: bool) -> None:
+        """Measure calls in an isolated harness. Always reinstall the original modules on exit."""
+        def insert(module: str, mark: str, replacement: str) -> None:
+            self.assertEqual(sources[module].count(mark), 1, mark)
+            sources[module] = sources[module].replace(mark, replacement)
+
+        insert('EngineKernel', 'Option Explicit', '''Option Explicit
+Public ProbeDraws As Long
+Public ProbePricing As Long
+Public ProbeMarket As Long''')
+        for module, name, mark in [
+            ('EnginePaths', 'ProbeDraws', '        MarketPath code\n'),
+            ('EngineKernel', 'ProbePricing', '    EngineFacts_PricePath EnginePaths_EndAge(), prices'),
+            ('EngineKernel', 'ProbeMarket', '    EngineKernel_Market = ProjectRows('),
+        ]:
+            insert(module, mark, f'    {name} = {name} + 1\n' + mark)
+        if not reuse:
+            insert('ParityMarket', 'Const ALLOW_REUSE As Boolean = True', 'Const ALLOW_REUSE As Boolean = False')
+        mark = '    Close #fAudit'
+        insert('ParityMarket', mark, mark + '''
+    fAudit = FreeFile
+    Open folderName & "/counters.txt" For Output As #fAudit
+    Print #fAudit, CStr(ProbeDraws)
+    Print #fAudit, CStr(ProbePricing)
+    Print #fAudit, CStr(ProbeMarket)
+    Close #fAudit''')
+        parity.install_profile(self.profile, sources)
+
+    def test_pair_failure_clears_both_records_and_replays(self) -> None:
+        """A stop midway through the flexible leg must identify its path and leave neither leg published."""
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True, guardrail=(1., .25, .5))
+        self.request(plan, 3, (2, 1002))
+        sources = parity.loader_sources()
+        mark = '                reduction = MarketReduction(k, planned(k), trigger, cutRate, flexibleShare)'
+        self.assertEqual(sources['EngineKernel'].count(mark), 1)
+        sources['EngineKernel'] = sources['EngineKernel'].replace(
+            mark, mark + '\n                If k = 6 Then Err.Raise ENGINE_ERROR, "Probe", "Forced year six."')
+        try:
+            parity.install_profile(self.profile, sources)
+            self.refused('Forced year six. (path 4)')
+        finally:
+            parity.install_profile(self.profile, parity.loader_sources())
+        self.ran(limit=180)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), '2')
+
+    def test_split_random_pair_preserves_every_bit(self) -> None:
+        """A pair split across two blocks runs as two ordinary scenarios with different ordinals."""
+        import engine_fixture as fixture
+        from parity_fields import TRIAL_FIELDS
+        from test_written_rows import AUDIT
+
+        plan = export.run_inputs(trial_inputs()[0], pairs=2, seed=137, vary=True, guardrail=(1., .25, .5))
+        for start, code in ((4, 1002), (3, 2)):
+            self.request(plan, start, (code,))
+            self.ran(limit=180)
+            _, audit, trial = scenario_audit(plan, (code,), pairs=2)
+            for file, fields, wanted in [('trial.txt', TRIAL_FIELDS, trial), ('path_audit.txt', AUDIT, audit)]:
+                actual, repeated = fixture.read_ledger(self.folder / file, fields)
+                self.assertFalse(repeated)
+                result = parity.compare_values(wanted, actual, fields)
+                self.assertTrue(result.exact, result.summary() + str(result.first))

@@ -64,6 +64,8 @@ Private Const DRAW_YEARS As Long = 10
 Private Const CODE_LINES As Long = 2129
 ' The item being answered, for the failure message, and which kind it is.
 Private mItem As Long
+Private mPairLeg As Long
+Private Const ALLOW_REUSE As Boolean = True
 Private mKind As String
 ' The lines of the setting being answered, written only when the setting is complete.
 Private mLines() As String
@@ -537,6 +539,38 @@ Private Function RecordCode(ByVal ordinal As Long, ByVal pairs As Long) As Long
     End If
 End Function
 
+' Rule: export the two captured legs in request order only after both succeed.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Long, ByVal f As Integer, ByVal fAudit As Integer)
+    Dim rows() As Double
+    Dim flags() As Boolean
+    Dim audit() As Double
+    Dim reused As Boolean
+    Dim ended As Long
+    Dim leg As Long
+    Dim j As Long
+    Dim k As Long
+    Dim at As Long
+    ended = EngineKernel_Pair(code, vec, EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1), _
+        EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1), _
+        ALLOW_REUSE, rows, flags, audit, reused, mPairLeg)
+    If ended <> 0 Then Refuse "Pair did not post."
+    For leg = 1 To 2
+        at = h + leg - 1
+        mPairLeg = leg
+        If Not flags(leg, 1) Or rows(leg, 1) <> code + (leg - 1) * PATH_FLEXIBLE Then Refuse "Wrong pair code."
+        For j = 1 To 285
+            If flags(leg, j) Then Print #f, ParityCodec_LedgerLine(at, 0, 0, j, rows(leg, j))
+        Next j
+        For k = 1 To UBound(audit, 2)
+            For j = 1 To 40
+                Print #fAudit, ParityCodec_LedgerLine(at, 0, k, j, audit(leg, k, j))
+            Next j
+        Next k
+    Next leg
+    mPairLeg = 0
+End Sub
+
 ' Rule: only completed paths produce a trial and an audit, with no padding for missing values.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, ByVal first As Long) As Long
@@ -565,23 +599,30 @@ Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, 
     Open folderName & "/trial.txt" For Output As #f
     fAudit = FreeFile
     Open folderName & "/path_audit.txt" For Output As #fAudit
-    For h = 1 To expected
+    h = 1
+    Do While h <= expected
         mItem = first + h - 1
         code = ParityCodec_Whole(codes(h))
-        ended = EngineKernel_Scenario(code, vec, EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1), _
-            EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1))
-        If ended <> 0 Then Refuse "Scenario did not post."
-        years = EnginePaths_Years()
-        If EngineKernel_Posted() <> years Then Refuse "Incomplete scenario."
-        EngineKernel_Trial fields, present
-        If UBound(fields) <> 285 Or UBound(present) <> 285 Then Refuse "Wrong record width."
-        If Not present(1) Or fields(1) <> code Then Refuse "Wrong trial code."
-        For j = 1 To 285
-            If present(j) Then Print #f, ParityCodec_LedgerLine(h, 0, 0, j, fields(j))
-        Next j
-        ParityFunding_RecordAudit fAudit, h, years
+        If h < expected And code <= vec(PS_PAIRS) Then
+            RecordPair code, vec, h, f, fAudit
+            h = h + 1
+        Else
+            ended = EngineKernel_Scenario(code, vec, EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1), _
+                EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1))
+            If ended <> 0 Then Refuse "Scenario did not post."
+            years = EnginePaths_Years()
+            If EngineKernel_Posted() <> years Then Refuse "Incomplete scenario."
+            EngineKernel_Trial fields, present
+            If UBound(fields) <> 285 Or UBound(present) <> 285 Then Refuse "Wrong record width."
+            If Not present(1) Or fields(1) <> code Then Refuse "Wrong trial code."
+            For j = 1 To 285
+                If present(j) Then Print #f, ParityCodec_LedgerLine(h, 0, 0, j, fields(j))
+            Next j
+            ParityFunding_RecordAudit fAudit, h, years
+        End If
         RunRecords = h
-    Next h
+        h = h + 1
+    Loop
     Close #fAudit
     Close #f
     EngineKernel_Invalidate
@@ -609,6 +650,7 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
     Dim answered As Long
     On Error GoTo Failed
     mItem = 0
+    mPairLeg = 0
     mKind = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
     modeName = ReadManifest(folderName, counted, first)
@@ -632,6 +674,7 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
     Parity_WriteText folderName & "/done.txt", "done"
     Exit Sub
 Failed:
+    If mPairLeg = 2 Then mItem = mItem + 1
     message = "Error " & CStr(Err.Number) & ": " & Err.Description & " (" & mKind & " " & CStr(mItem) & ")"
     Resume Cleanup
 Cleanup:

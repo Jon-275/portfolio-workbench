@@ -140,15 +140,25 @@ End Sub
 Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Double, _
                                       ByVal trigger As Double, ByVal cutRate As Double, _
                                       ByVal flexibleShare As Double) As Long
+    Dim planned() As Double
+    Dim rates() As Double
+    PrepareScenario code, settings, False, planned, rates
+    EngineKernel_Scenario = EngineKernel_Market(EnginePaths_Years(), rates, EnginePaths_Flexible(), planned, _
+                                                trigger, cutRate, flexibleShare, EnginePaths_MedicalFloor())
+    If EngineKernel_Scenario = 0 Then mScenario = code
+End Function
+
+' Rule: the entered-price plan supplies guardrail thresholds before the path is priced.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:planned_openings
+Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVal pairRun As Boolean, _
+                            ByRef planned() As Double, ByRef rates() As Double)
     Dim years As Long
     Dim k As Long
     Dim j As Long
     Dim ended As Long
     Dim prices() As Double
-    Dim planned() As Double
-    Dim rates() As Double
     Dim prior As Double
-    Dim flexible As Boolean
     EngineFacts_Reset
     EnginePaths_Reset
     If LBound(settings) <> 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid market settings."
@@ -162,11 +172,10 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
     EnginePaths_Spec code
     years = EnginePaths_Years()
     If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
-    flexible = EnginePaths_Flexible()
     ReDim planned(1 To years)
     ReDim prices(1 To years)
     ReDim rates(0 To years, 1 To 4)
-    If flexible Then
+    If pairRun Or EnginePaths_Flexible() Then
         EnginePolicy_Build
         EngineStatePolicy_Build
         EngineYear_Start
@@ -194,10 +203,7 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
     EngineFacts_PricePath EnginePaths_EndAge(), prices
     EnginePolicy_Build
     EngineStatePolicy_Build
-    EngineKernel_Scenario = EngineKernel_Market(years, rates, flexible, planned, trigger, cutRate, flexibleShare, _
-                                                 EnginePaths_MedicalFloor())
-    If EngineKernel_Scenario = 0 Then mScenario = code
-End Function
+End Sub
 
 ' Rule: each market path takes its own controls and prices, never a previous path's reserve.
 ' Source: record:the-year-opening-in-vba
@@ -246,16 +252,29 @@ End Function
 ' Python: risk_engine.paths:Guardrail.reduction
 Private Function MarketReduction(ByVal k As Long, ByVal planned As Double, ByVal trigger As Double, _
                                  ByVal cutRate As Double, ByVal flexibleShare As Double) As Double
-    Dim actual As Double
+    Dim valid As Boolean
+    MarketReduction = OpeningCut(k, InvestedOpening(), planned, trigger, cutRate, flexibleShare, valid)
+    If Not valid Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail balances and living spending must be finite and nonnegative"
+    End If
+End Function
+
+' Rule: a failed preview requires the normal flexible run to report its own first error.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.paths:Guardrail.reduction
+Private Function OpeningCut(ByVal k As Long, ByVal actual As Double, ByVal planned As Double, _
+                            ByVal trigger As Double, ByVal cutRate As Double, ByVal flexibleShare As Double, _
+                            ByRef valid As Boolean) As Double
     Dim living As Double
-    actual = InvestedOpening()
+    valid = False
     living = EngineFacts_Year(k, FACT_FLEXIBLE_BASE)
     If Not EngineMath_Finite(actual) Or Not EngineMath_Finite(planned) Or Not EngineMath_Finite(living) _
             Or actual < 0 Or planned < 0 Or living < 0 Then
-        Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail balances and living spending must be finite and nonnegative"
+        Exit Function
     End If
+    valid = True
     If EngineFacts_Year(k, FACT_WORKING) = 0 And actual < trigger * planned Then
-        MarketReduction = living * flexibleShare * cutRate
+        OpeningCut = living * flexibleShare * cutRate
     End If
 End Function
 
@@ -504,6 +523,14 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:_trial_row
 Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boolean)
+    Dim audit() As Double
+    CaptureTrial fields, present, audit
+End Sub
+
+' Rule: capture the annual audit once so summary and annual outputs belong to the same run.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:_trial_row
+Private Sub CaptureTrial(ByRef fields() As Double, ByRef present() As Boolean, ByRef audit() As Double)
     Dim n As Long
     Dim k As Long
     Dim j As Long
@@ -513,7 +540,6 @@ Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boole
     Dim savedFacts() As Double
     Dim amounts() As Double
     Dim selections() As Double
-    Dim audit() As Double
     Erase fields
     Erase present
     n = EngineKernel_Posted()
@@ -568,3 +594,101 @@ Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boole
         present(160 + k) = True
     Next k
 End Sub
+
+' Rule: a fixed result may be reused only when every opening passes the live zero-cut test.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.paths:Guardrail.reduction
+Private Function NoPairCuts(ByRef fields() As Double, ByRef planned() As Double, ByVal trigger As Double, _
+                            ByVal cutRate As Double, ByVal flexibleShare As Double) As Boolean
+    Dim k As Long
+    Dim cut As Double
+    Dim valid As Boolean
+    For k = 1 To UBound(planned)
+        cut = OpeningCut(k, fields(160 + k - 1), planned(k), trigger, cutRate, flexibleShare, valid)
+        If Not valid Or cut <> 0 Then Exit Function
+    Next k
+    NoPairCuts = True
+End Function
+
+' Rule: keep the two records and their presence masks separate from the kernel's working arrays.
+' Source: record:the-year-opening-in-vba
+Private Sub KeepLeg(ByVal leg As Long, ByRef fields() As Double, ByRef present() As Boolean, ByRef audit() As Double, _
+                    ByRef results() As Double, ByRef flags() As Boolean, ByRef details() As Double)
+    Dim k As Long
+    Dim j As Long
+    For j = 1 To 285
+        results(leg, j) = fields(j)
+        flags(leg, j) = present(j)
+    Next j
+    For k = 1 To UBound(audit, 1)
+        For j = 1 To 40
+            details(leg, k, j) = audit(k, j)
+        Next j
+    Next k
+End Sub
+
+' Rule: one random tape per pair. Erase all outputs on an incomplete pair and identify the failing leg.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:build_captures
+Public Function EngineKernel_Pair(ByVal code As Long, ByRef settings() As Double, ByVal trigger As Double, _
+        ByVal cutRate As Double, ByVal flexibleShare As Double, ByVal allowReuse As Boolean, _
+        ByRef results() As Double, ByRef flags() As Boolean, ByRef details() As Double, _
+        ByRef reused As Boolean, ByRef leg As Long) As Long
+    Dim planned() As Double
+    Dim rates() As Double
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim audit() As Double
+    Dim years As Long
+    Dim ended As Long
+    Dim failure As Long
+    Dim reason As String
+    On Error GoTo Failed
+    leg = 1
+    reused = False
+    Erase results
+    Erase flags
+    Erase details
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If code < 1 Or code > PATH_PAIRS_LIMIT Then Err.Raise ENGINE_ERROR, "EngineKernel", "Expected a fixed random trial."
+    PrepareScenario code, settings, True, planned, rates
+    years = EnginePaths_Years()
+    ended = EngineKernel_Market(years, rates, False, planned, trigger, cutRate, flexibleShare, 0)
+    If ended <> 0 Then GoTo Incomplete
+    mScenario = code
+    CaptureTrial fields, present, audit
+    ReDim results(1 To 2, 1 To 285)
+    ReDim flags(1 To 2, 1 To 285)
+    ReDim details(1 To 2, 1 To years, 1 To 40)
+    KeepLeg 1, fields, present, audit, results, flags, details
+    leg = 2
+    If allowReuse Then reused = NoPairCuts(fields, planned, trigger, cutRate, flexibleShare)
+    If reused Then
+        fields(1) = code + PATH_FLEXIBLE
+    Else
+        ended = EngineKernel_Market(years, rates, True, planned, trigger, cutRate, flexibleShare, 0)
+        If ended <> 0 Then GoTo Incomplete
+        mScenario = code + PATH_FLEXIBLE
+        CaptureTrial fields, present, audit
+    End If
+    KeepLeg 2, fields, present, audit, results, flags, details
+    EngineFacts_Reset
+    EnginePaths_Reset
+    leg = 0
+    Exit Function
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    Resume Incomplete
+Incomplete:
+    On Error GoTo 0
+    Erase results
+    Erase flags
+    Erase details
+    reused = False
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If failure <> 0 Then Err.Raise failure, "EngineKernel", reason
+    EngineKernel_Pair = ended
+End Function
