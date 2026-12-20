@@ -6,7 +6,9 @@ import unittest
 
 import engine_parity as parity
 import engine_year_opening as opening
-from engine_fixture import read_ledger
+from engine_fixture import changed_plan, read_ledger
+from engine_quote_fixture import PLACE
+from test_engine_funding_years import MUTANTS
 from parity_fields import OPENING_FIELDS, STATE_PLACES
 
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
@@ -40,7 +42,9 @@ class OpeningInCalc(unittest.TestCase):
         if verdict != 'run':
             raise AssertionError(reason)
         parity.install_profile(cls.profile, parity.loader_sources())
-        cls.short = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        households = opening.opening_households()
+        cls.short = opening.run_household('ks-single', households['ks-single'])
+        cls.oregon = households['audit-other-oregon']
 
     def execute(self, rejection: str = '', limit: float = 90) -> parity.Outcome:
         """Run with fresh output paths. An explicit rejection must identify its broken invariant."""
@@ -97,6 +101,41 @@ class OpeningInCalc(unittest.TestCase):
             self.assertEqual(answers(2), {'Solve!end': 3, 'Solve!code': 20729, 'Solve!passes': 0})
             self.assertFalse(any(step for step, _, n, _ in rows if n == 2))
             self.assertIn('Solve!requested', answers(3))
+
+    def test_retry_at_the_mandatory_floor(self) -> None:
+        """With $10 mandatory, a $100 conversion forfeits the credit. Settle at zero on the second pass."""
+        changes = {8: 74, 9: 74, 10: 74, 26: 246, 47: 100, 50: 75, 52: 199990, 53: 75}
+        plans = []
+        for name, overrides in (('funded', {}), ('short', {37: 170000})):
+            plan = changed_plan(self.oregon, name, {**changes, **overrides})
+            household = opening.run_household(name, plan)
+            self.assertEqual(len(household.opened), 1)
+            solved = household.opened[0].year
+            self.assertEqual(solved.vector[PLACE['MANDATORY'] - 1], 10)
+            self.assertEqual(solved.passes, 2)
+            plans.append(household)
+        opening.write_opening(self.folder, plans)
+        self.execute()
+        expected, actual = self.folder / 'expected.txt', self.folder / 'actual.txt'
+        report = parity.compare(expected, actual, OPENING_FIELDS)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        rows, _ = read_ledger(actual, OPENING_FIELDS)
+        fields = ('passes', 'status', 'requested', 'convert', 'conversion', 'margin')
+        for year, status, margin in ((1, 1, 12.125), (2, 0, -9924.875)):
+            self.assertEqual([rows[0, 0, year, OPENING_FIELDS.index('Solve!' + key) + 1] for key in fields],
+                             [2, status, 0, 0, 0, margin])
+
+        # Reuse the precise mutation that survives the isolated K-5d year populations.
+        module, before, after = MUTANTS["M quoted again with the first pass's conversion"]
+        sources = parity.loader_sources()
+        self.assertEqual(sources[module].count(before), 1)
+        self.addCleanup(parity.install_profile, self.profile, sources.copy())
+        sources[module] = sources[module].replace(before, after)
+        parity.install_profile(self.profile, sources)
+        self.execute()
+        changed, _ = read_ledger(actual, OPENING_FIELDS)
+        self.assertEqual(changed[0, 0, 1, OPENING_FIELDS.index('Solve!margin') + 1], -538.625)
+        self.assertEqual(changed[0, 0, 1, OPENING_FIELDS.index('Solve!conversion') + 1], 100)
 
     def test_every_opening(self) -> None:
         """Compare the final walk, public answer, facts and native opening exactly, including subnormals."""

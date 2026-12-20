@@ -298,7 +298,10 @@ def transported() -> tuple[float, ...]:
 def _blocks(household: Household) -> dict[str, Any]:
     """A household's input blocks, with its Payroll block when it has confirmed payroll (as the facts fixture)."""
     import engine_fixture
-    blocks = plan_blocks(household.inputs, price_path(household.name, household.inputs))
+    # A single-year retry has no second rate to vary. Path zero always uses entered inflation.
+    path = ((float(household.inputs.values[14]),) if len(household.opened) == 1
+            else price_path(household.name, household.inputs))
+    blocks = plan_blocks(household.inputs, path)
     payroll = engine_fixture.confirmed_payroll(household.name, household.inputs)
     if payroll is not None:
         blocks['Payroll'] = engine_fixture.payroll_block(household.inputs.state_policy.jurisdiction, payroll)
