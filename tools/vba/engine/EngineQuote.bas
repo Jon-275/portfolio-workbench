@@ -377,6 +377,12 @@ Public Function EngineQuote_Allocation(ByVal which As Long) As Double
     End If
 End Function
 
+' Whether a conversion can apply to the loaded year: allowed, asked for and with a traditional account to convert.
+' Python: quote.QuoteFacts.conversion (read by funding.solve_funding_counted for its first pass; unit K-5d).
+Public Function EngineQuote_Conversion() As Boolean
+    EngineQuote_Conversion = mConversion
+End Function
+
 ' The state kind of the year: STATE_NONE, a ported state, or STATE_NOT_PORTED.
 Public Function EngineQuote_StateKind() As Long
     EngineQuote_StateKind = mStateKind
