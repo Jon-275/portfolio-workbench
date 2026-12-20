@@ -359,14 +359,15 @@ K5C_BEYOND_DESIGN = frozenset({'a chained comparison in best failed (CandidateOn
 FUNDING_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'the allocation facts read out of place': ('EngineWalk', '        YearFact = EngineQuote_Allocation(which)',
                                                '        YearFact = EngineQuote_Allocation(QA_ROTH + 1 - which)',
-                                               frozenset({'funding', 'convert'})),
+                                               frozenset({'funding', 'convert', RECEIPT})),
     'the Roth access layers dropped': ('EngineWalk', 'YearFact(QA_ROTH), limits, layers, points)',
                                        'YearFact(QA_ROTH), limits, 0, points)', frozenset({'funding'})),
     'broker low read as broker high': ('EngineQuote', '        EngineQuote_Allocation = mBrokerLow\n',
                                        '        EngineQuote_Allocation = mBrokerHigh\n', frozenset({'funding'})),
     # The review of K-5b: the convert flag the walk gives K-4's plain quote, held by the convert walks.
     'the plain quote priced without convert': ('EngineWalk', '    WalkPlain = EngineQuote_Plain(draw, mConvert)',
-                                               '    WalkPlain = EngineQuote_Plain(draw, False)', frozenset({'convert'})),
+                                               '    WalkPlain = EngineQuote_Plain(draw, False)',
+                                               frozenset({'convert', RECEIPT})),
 }
 # The receipt counts a mutant must give besides the walks it moves: a draw Python never priced is a replay miss
 # (TABLE_MISS, 20727), counted, and the walk ends with that fault.
@@ -1372,7 +1373,8 @@ class RedTests(TestCase):
     def test_every_end_state_test_of_the_design_is_here_and_red(self) -> None:
         held = sorted(name for name in dir(FundingInLibreOffice) if name.startswith('test_red_until'))
         self.assertEqual(held, sorted(RED))
-        self.assertEqual(len(RED) + 1, 8)  # the seven host tests and Python's identities (PythonSideRed)
+        # The six host tests left (K-5c's turned green) and Python's identities (PythonSideRed).
+        self.assertEqual(len(RED) + 1, 7)
 
     def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
         for status in ('timeout', 'missing'):
