@@ -89,14 +89,14 @@ OVER_MAXIMUM = ("cp3-k7", "cp3-k8b")
 RULED_EDGES: dict[str, frozenset[str]] = {
     "cp3-k7a": frozenset({"cp3-k4"}),
     "cp3-k7": frozenset({"cp3-k7a", "cp3-k5", "cp3-k6", "cp2-log1p-stage"}),
-    "cp3-k8a": frozenset({"cp3-k5", "cp2-p6", "cp2-p6b", "cp2-p6b-summary"}),
+    "cp3-k8a": frozenset({"cp3-k5", "cp2-p6", "cp2-p6b", "cp2-p6c"}),
     "cp3-k8b": frozenset({"cp3-k8a", "cp3-k6"}),
     "cp3-k9-1": frozenset({"cp3-k7", "cp3-k8b"}),
     "cp3-k5g": frozenset({"cp3-k5", "cp3-k9-1"}),
     "cp3-k9": frozenset({"cp3-k7", "cp3-k8b", "cp3-k5g"}),
     "cp2-log1p-stage": frozenset({"cp2-p5", "fix-oregon-tax-tables"}),
     "cp2-p6b": frozenset({"cp2-p6"}),
-    "cp2-p6b-summary": frozenset({"cp2-p6b"}),
+    "cp2-p6c": frozenset({"cp2-p6b"}),
 }
 
 # P-6b's task as the unit's own branch defines it (feat/cp2-p6b-conversion-limits, 657b6595), so
@@ -115,7 +115,7 @@ P6B_ON_ITS_BRANCH: dict = {
 # The acceptance modules of each task the rulings added or changed, in order.
 ACCEPTANCE: dict[str, list[str]] = {
     "cp2-p6b": ["test_risk_conversion_grid"],
-    "cp2-p6b-summary": ["test_risk_conversion_grid"],
+    "cp2-p6c": ["test_risk_conversion_grid"],
     "cp2-log1p-stage": ["test_risk_ls_record", "test_risk_shared_forms"],
     "cp3-k6": ["test_engine_base_plan_parity"],
     "cp3-k7a": ["test_engine_sum_sites", "test_engine_market_refusals", "test_engine_market_parity"],
@@ -129,7 +129,7 @@ ACCEPTANCE: dict[str, list[str]] = {
 
 # The tier of each task the rulings added or changed.
 TIERS: dict[str, int] = {
-    "cp2-p6b": 2, "cp2-p6b-summary": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
+    "cp2-p6b": 2, "cp2-p6c": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
     "cp3-k8a": 1, "cp3-k8b": 1, "cp3-k9-1": 1, "cp3-k5g": 1, "cp3-k9": 1,
 }
 
@@ -151,8 +151,9 @@ REQUIRED_FILES: dict[str, frozenset[str]] = {
     "cp3-k9-1": frozenset({"tools/**", "tests/**", "workbook/**", "docs/**", "changes/**", ".github/workflows/**"}),
     "cp3-k5g": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
     "cp2-log1p-stage": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
-    "cp2-p6b-summary": frozenset({"tools/risk_engine/conversion.py", "tests/test_risk_conversion_grid.py",
-                                  "changes/**", ".devloop/tasks.json"}),
+    # P-6c renames the placeholder task, so it edits this file too (P-6c review).
+    "cp2-p6c": frozenset({"tools/risk_engine/conversion.py", "tests/test_risk_conversion_grid.py",
+                          "changes/**", ".devloop/tasks.json", "tests/test_devloop_tasks.py"}),
 }
 
 
@@ -222,9 +223,11 @@ class RefreshRulingTests(unittest.TestCase):
     def test_the_split_tasks_exist_and_the_old_conversion_task_is_gone(self) -> None:
         """K-7 and K-8 are split, the two CP2 units and K9-1 and K-5g have tasks, `cp3-k8` is gone."""
         tasks = load_tasks()
-        wanted = ["cp2-log1p-stage", "cp2-p6b", "cp2-p6b-summary", "cp3-k5g", "cp3-k7", "cp3-k7a", "cp3-k8a", "cp3-k8b", "cp3-k9-1"]
+        wanted = ["cp2-log1p-stage", "cp2-p6b", "cp2-p6c", "cp3-k5g", "cp3-k7", "cp3-k7a", "cp3-k8a", "cp3-k8b", "cp3-k9-1"]
         self.assertEqual([task_id for task_id in wanted if task_id not in tasks], [])
         self.assertNotIn("cp3-k8", tasks)
+        # P-6c (lead ruling 1 of 2026-12-20) is the P-6b follow-up task under its own name: one task, not two.
+        self.assertNotIn("cp2-p6b-summary", tasks)
 
     def test_each_ruled_edge_is_written(self) -> None:
         """Every ruled dependency is a direct `depends_on` entry, and nothing else is."""
