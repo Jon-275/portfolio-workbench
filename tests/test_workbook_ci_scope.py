@@ -452,6 +452,20 @@ class WorkbookCiMigrationTests(TestCase):
         hosted_estimate = 48.2 * 1.68
         self.assertGreaterEqual(dispatch - hosted_estimate, 30, (dispatch, hosted_estimate))
 
+    def test_the_excel_digits_record_is_checked_once_in_a_job_without_calc(self) -> None:
+        """The Excel for Mac digits record runs once, in the privacy step of structure_and_reports.
+
+        It needs neither Excel nor Calc, and that job installs no Calc. Its kept-receipt checks skip
+        by name on a runner, which has no ``private/`` folder.
+        """
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        line = "python -m unittest discover -s tests -p 'test_excel_digits_record.py'"
+        self.assertEqual(workflow.count(line), 1)
+        job = workflow.partition('\n  structure_and_reports:\n')[2].partition('\n\n  ')[0]
+        step = job.partition('      - name: Test workbook content privacy\n')[2].partition('\n      - ')[0]
+        self.assertIn(line, step)
+        self.assertNotIn('install-calc', job)
+
     def test_integration_route_is_selected_by_the_base_branch(self) -> None:
         """Integration PRs take their own route and check name, so a retargeted PR never passes main."""
         workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')

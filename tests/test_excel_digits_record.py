@@ -17,6 +17,10 @@ for the sources of this checkout, and every figure of the record is the evidence
    when the record says the receipt verifies and it does not (or the other way round).
    Skipped by name when the receipt is absent. Its SHA-256 and the evidence's are pinned.
 6. ``test_the_record_says_how_the_m6_gate_changed_and_what_the_ruling_amends``.
+7. ``test_the_record_names_the_first_receipt_and_the_commits_it_verified_at``: the first run's
+   receipt, its SHA-256 and the five commits it verified at stay in the record's history. When this
+   machine has that receipt its SHA-256 is checked too; that one check is skipped by name when it is
+   absent, as on a CI runner, which has no ``private/`` folder.
 
 Tests 2 to 4 also run on the evidence of three stand-in runs: one exact, one whose saves
 keep 15 digits and one whose saves hold negative zero and the subnormal numbers as zero,
@@ -72,14 +76,14 @@ def evidence_digest(evidence: dict[str, Any]) -> str:
     return sha256(json.dumps(kept, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
-def kept_receipt() -> Path | None:
-    """The kept receipt in this checkout or, from a worktree, in the main checkout; None when neither has it."""
+def kept_receipt(kept: str = record.RECEIPT) -> Path | None:
+    """A kept receipt in this checkout or, from a worktree, in the main checkout; None when neither has it."""
     places = [ROOT]
     found = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=ROOT,
                            capture_output=True, text=True, check=False)
     if found.returncode == 0 and found.stdout.strip():
         places.append(Path(found.stdout.strip()).parent)
-    return next((place / record.RECEIPT for place in places if (place / record.RECEIPT).is_file()), None)
+    return next((place / kept for place in places if (place / kept).is_file()), None)
 
 
 def chosen(text: str) -> dict[str, str]:
@@ -310,6 +314,28 @@ class Record(TestCase):
         self.assertNotIn('are to be corrected', text)
         self.assertIn('both were corrected after the first run (the K-3 follow-up), before this run', text)
         self.assertNotIn('changed the module the run\'s workbook holds', text)
+        self.assertIn('and stopped verifying after the K-3 follow-up corrected the comment above '
+                      '`ParityCodec_ReadLines`.', text)
+        self.assertIn('Every count came out as in the first run; only the phase times, the commit and the digests '
+                      'of the files differ.', text)
+
+    def test_the_record_names_the_first_receipt_and_the_commits_it_verified_at(self) -> None:
+        if not self.measured():
+            self.skipTest('the record says "not measured": the driver has not been run in Excel for Mac')
+        self.assertEqual((record.FIRST_RECEIPT, record.FIRST_RECEIPT_SHA256, record.FIRST_VERIFIED_AT), (
+            'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json',
+            '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff',
+            ('db54ab19', '0ced6e2b', 'f58d306c', 'f6beb9eb', '6ad0b0d1')))
+        text = record.RECORD.read_text(encoding='utf-8')
+        self.assertIn('That run\'s receipt (`excel-digits-mac-20261217-222445`, SHA-256 '
+                      '`8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff`, kept beside this run\'s) '
+                      'verified only under the narrowed gate, at `db54ab19`, `0ced6e2b`, `f58d306c`, `f6beb9eb` and '
+                      '`6ad0b0d1`, and stopped verifying', text)
+        receipt = kept_receipt(record.FIRST_RECEIPT)
+        if receipt is None:
+            self.skipTest(f'the first receipt {record.FIRST_RECEIPT} is not on this machine, so its SHA-256 '
+                          'cannot be checked here')
+        self.assertEqual(sha256(receipt.read_bytes()).hexdigest(), record.FIRST_RECEIPT_SHA256)
 
     def test_the_command_refuses_evidence_that_does_not_verify(self) -> None:
         with TemporaryDirectory() as scratch:

@@ -149,11 +149,14 @@ jobs:
             "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm" \
             "$RUNNER_TEMP/fresh-workbooks/plain/release-run.xlsx" >> "$GITHUB_ENV"
       - name: Test workbook content privacy
+        # test_excel_digits_record needs neither Excel nor Calc. A runner has no private/ folder,
+        # so its two kept-receipt checks skip by name.
         run: |
           python -m unittest discover -s tests -p 'test_workbook_privacy.py'
           python -m unittest discover -s tests -p 'test_preflight.py'
           python -m unittest discover -s tests -p 'test_commit_hook.py'
           python -m unittest discover -s tests -p 'test_california_release_audit.py'
+          python -m unittest discover -s tests -p 'test_excel_digits_record.py'
       - name: Test workbook fixture and standalone script portability
         run: |
           python -m unittest discover -s tests -p 'test_xlsx_fixtures.py'

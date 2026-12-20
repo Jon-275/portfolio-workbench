@@ -52,6 +52,11 @@ RECEIPT_SHA256 = '5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e
 # None while the kept receipt verifies at this commit; otherwise the change after which it does not, and the
 # problem `--verify` prints for it.
 STALE: Mapping[str, str] | None = None
+# The first run's receipt, kept beside this one, its SHA-256, and the commits at which it verified (before the
+# K-3 follow-up changed the module its workbook holds).
+FIRST_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json'
+FIRST_RECEIPT_SHA256 = '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff'
+FIRST_VERIFIED_AT = ('db54ab19', '0ced6e2b', 'f58d306c', 'f6beb9eb', '6ad0b0d1')
 # What the first run did to the designed M6 gate, why the gate is narrower now (lead ruling, 2026-12-17 23:30),
 # and how the second run, whose figures the record gives, fared under the narrowed gate.
 GATE_HISTORY = (
@@ -60,11 +65,13 @@ GATE_HISTORY = (
     'gate was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to '
     '`Print #`. The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product '
     'module reads a text file and Python never writes a line ended by CR alone. That run\'s receipt '
-    '(`excel-digits-mac-20261217-222445`) verified only under the narrowed gate, and stopped verifying after the '
-    'K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The figures above are those of the second '
-    'run, at `e983caa0` (2026-12-19), made under the narrowed gate: it passed it and ended with exit 0. `ReadLines` '
-    'again did not return the eight lines of the same two files. Every count came out as in the first run; only '
-    'the phase times, the commit and the digests of the files differ.')
+    f'(`{FIRST_RECEIPT.split("/")[-2]}`, SHA-256 `{FIRST_RECEIPT_SHA256}`, kept beside this run\'s) verified only '
+    'under the narrowed gate, at '
+    + ', '.join(f'`{commit}`' for commit in FIRST_VERIFIED_AT[:-1]) + f' and `{FIRST_VERIFIED_AT[-1]}`, '
+    'and stopped verifying after the K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The '
+    'figures above are those of the second run, at `e983caa0` (2026-12-19), made under the narrowed gate: it passed '
+    'it and ended with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count '
+    'came out as in the first run; only the phase times, the commit and the digests of the files differ.')
 # The design (r3/design-digits.md) has two outcomes for a cell channel; the lead ruling of 2026-12-17 23:30 amends it.
 AMENDMENT = (
     'Design amendment. The design gives a cell channel two outcomes: R-cells-exact, or R-cells-move when any class or '
