@@ -99,6 +99,14 @@ DYNAMIC: dict[tuple[str, str], int] = {
     ('risk_engine/missouri_editable_tax', 'quote_missouri_plan_tax'): 1,
     # The money cap reads only the fields ``money_cap.FIELDS`` names as money, and their records' fields;
     # every calculated field is classified as not money (``test_risk_input_cap``).
+    # The written view (unit K-6a) reads the year's tax detail by the names of ``ledger_view.TAX_FIELDS`` and
+    # ``_TAX_DEFAULTS`` (two reads), and the walk counters by the names of ``funding_direct.Counters`` (two reads):
+    # the engine's own results, never a saved cell.
+    ('risk_engine/ledger_view', '_funding_row'): 2,
+    ('risk_engine/ledger_view', '_year_rows'): 2,
+    # The year's federal policy (unit K-6a, ``policy_view``), read from its ``YearTax`` by the names of the facts
+    # registry, as ``tests/engine_fixture.federal_values`` reads it: a computed quote, never a saved cell.
+    ('risk_engine/policy_view', 'federal_policy'): 2,
     ('risk_engine/money_cap', '_walk'): 1,
     ('risk_engine/money_cap', 'check_fields'): 1,
     ('risk_engine/quote', 'quote_facts'): 1,
