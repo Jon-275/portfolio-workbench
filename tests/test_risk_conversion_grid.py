@@ -1251,9 +1251,16 @@ class PlantedDefectTests(TestCase):
             self.assertNotEqual(order_problems(), [])
         with mock.patch.object(conversion, 'active_summary', credit_capped):
             self.assertNotEqual(floor_problems(), [])
+        def withdrawals_unconverted(opening: Opening) -> tuple[Any, ...]:
+            """B29 as the plain sum, an int when the solve posted whole-dollar draws as ints (P-6c review)."""
+            active = opening.active
+            return (*original(opening)[:5], active.taxable_draw + active.traditional_draw + active.roth_draw)
+
         with mock.patch.object(conversion, 'active_summary', tax_unconverted):
             self.assertNotEqual(float_problems(), [])
-        red += 5
+        with mock.patch.object(conversion, 'active_summary', withdrawals_unconverted):
+            self.assertNotEqual(float_problems(), [])
+        red += 6
         summary = conversion._summary
 
         def own_column(opening: Opening, custom: Row) -> Any:
