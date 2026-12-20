@@ -416,7 +416,7 @@ End Sub
 
         reader = (section('Private Sub LoadCell', "' Read one block") +
                   section('Private Function ExpenseBlank', "' Keep the years sorted") +
-                  section('Private Function PlanEntry', "' All five ranges") +
+                  section('Private Function PlanEntry', "' Locate the editable") +
                   section('Private Function ReturnUsed', "' Gather one area"))
         probe = """
 Private Sub ExercisePlan()
@@ -426,7 +426,8 @@ Private Sub ExercisePlan()
     Dim r As Long
     Dim k As Long
     Dim b As Long
-    For k = 1 To 3
+    Dim reason As String
+    For k = 1 To 4
         EngineInputs_Clear
         ReDim rawIn(1 To PLAN_ROW_TOTAL, 1 To 1)
         For r = 1 To PLAN_ROW_TOTAL
@@ -454,7 +455,23 @@ Private Sub ExercisePlan()
         rawIn(139, 1) = "MFJ"
         rawIn(140, 1) = 2025#
         rawIn(141, 1) = 2026#
-        If k = 2 Then rawIn(137, 1) = "Single"
+        rawIn(72, 1) = ""
+        If k = 2 Then
+            rawIn(137, 1) = "Single"
+            rawIn(90, 1) = "unused"
+        End If
+        If k = 4 Then
+            rawIn(101, 1) = 0#
+            rawIn(106, 1) = ""
+            rawIn(90, 1) = "unused"
+            On Error Resume Next
+            ReadPlanEntries rawIn, region
+            reason = Err.Description
+            Err.Clear
+            On Error GoTo 0
+            If InStr(1, reason, "Inputs!B90") = 0 Then Refuse "Invalid Joint split accepted."
+            rawIn(90, 1) = 0.5
+        End If
         If k = 3 Then
             rawIn(53, 1) = 63#
             rawIn(132, 1) = 0#
@@ -463,8 +480,19 @@ Private Sub ExercisePlan()
         ReadPlanEntries rawIn, region
         If region <> "KS" Then Refuse "Lost jurisdiction."
         If EngineInputs_Kind(1, 133, 1) <> 0 Or EngineInputs_Kind(1, 136, 1) <> 0 Then Refuse "Unmasked."
-        If EngineInputs_Number(1, 55, 1) <> 100# Then Refuse "Applied a second survivor share."
-        If k = 3 Then
+        If EngineInputs_Number(1, 72, 1) <> 0# Then Refuse "Missing Marketplace default."
+        If k = 2 Then
+            If EngineInputs_Number(1, 55, 1) <> 0# Then Refuse "Single survivor amount."
+            If EngineInputs_Number(1, 9, 1) <> 0# Then Refuse "Single spouse age."
+            If EngineInputs_Number(1, 90, 1) <> 1# Then Refuse "Single split."
+            If EngineInputs_Number(1, 105, 1) <> 126# Then Refuse "Single coverage."
+        Else
+            If EngineInputs_Number(1, 55, 1) <> 100# Then Refuse "Applied a second survivor share."
+        End If
+        If k = 4 Then
+            If EngineInputs_Number(1, 106, 1) <> 0# Then Refuse "Dormant medical value."
+            If EngineInputs_Number(1, 123, 1) <> -1# Then Refuse "Unexpected dormant history."
+        ElseIf k = 3 Then
             If EngineInputs_Number(1, 132, 1) <> 0# Then Refuse "Replaced explicit zero."
             If EngineInputs_Number(1, 123, 1) <> -1# Then Refuse "Unexpected second return."
         Else

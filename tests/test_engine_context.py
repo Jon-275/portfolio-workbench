@@ -131,6 +131,20 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertNotIn('Engine_In_Market', source)
         self.assertNotIn('Engine_In_Samples', source)
 
+    def test_profile_and_expense_sources(self) -> None:
+        """The source of a literal is the ordered input sheet, before its authored relay."""
+        from filing_profile import SINGLE_DORMANT_INPUTS
+        import input_order
+
+        reader = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+        for r, value in SINGLE_DORMANT_INPUTS.items():
+            self.assertIn(f'    held({r}, 1) = {value}#', reader)
+        for r in range(75, 83):
+            for c in 'BC':
+                self.assertIn(input_order.relay(f'{c}{r}').replace('"', '""'), reader)
+        self.assertIn('ValidateExpenseLinks held, expressions, literalValues, literalExpressions', reader)
+        self.assertIn('ApplySingleDefaults held', reader)
+
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
         cells = mix_cells()
@@ -168,6 +182,22 @@ class CandidateContextTest(unittest.TestCase):
     def tearDownClass(cls) -> None:
         """Close the candidate."""
         cls.view.close()
+
+    def test_issued_expense_relays(self) -> None:
+        """Confirm every actual candidate expense link and its literal source, even on an empty row."""
+        import input_order
+
+        entries = self.view.sheet(input_order.SHEET)
+        resolved = self.view.sheet(ec.PLAN_SHEET)
+        for row in range(75, 83):
+            for column in 'BC':
+                address = f'{column}{row}'
+                source = entries.get(input_order.ENTRIES[address])
+                self.assertEqual('=' + resolved[address].formula, input_order.relay(address))
+                self.assertTrue(source is None or source.formula is None)
+                self.assertEqual(resolved[address].value, '' if source is None else source.value)
+        for reserved in ('B83', 'C83'):
+            self.assertNotIn(reserved, resolved)
 
     def test_closure_census(self) -> None:
         """B4: the closure reaches entry cells only through allowed cells; locked literals are named."""

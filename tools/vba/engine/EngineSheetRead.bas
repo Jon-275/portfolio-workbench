@@ -85,7 +85,7 @@ Private Sub LoadCell(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long,
         Case vbBoolean
             EngineInputs_PutFlag blockIndex, r, c, held
         Case Else
-            Refuse "An input cell holds a value that is not a number, a text or a logical value."
+            Refuse "Unsupported type " & CStr(VarType(held)) & " at input row " & CStr(r)
     End Select
 End Sub
 
@@ -221,6 +221,75 @@ Private Function PlanEntry(ByVal r As Long) As Boolean
     End Select
 End Function
 
+' Keep unused spouse values out of the calculation.
+Private Sub ApplySingleDefaults(ByRef held As Variant)
+    held(9, 1) = 0#
+    held(11, 1) = 1#
+    held(54, 1) = 999#
+    held(55, 1) = 0#
+    held(56, 1) = 1#
+    held(57, 1) = 1#
+    held(90, 1) = 1#
+    held(91, 1) = 1#
+    held(92, 1) = 0#
+    held(94, 1) = 0#
+    held(96, 1) = 126#
+    held(103, 1) = 0#
+    held(105, 1) = 126#
+    held(107, 1) = 0#
+    held(109, 1) = 0#
+    held(111, 1) = 0#
+    held(113, 1) = 0#
+    held(115, 1) = 0#
+    held(117, 1) = 0#
+    held(118, 1) = 0#
+    held(120, 1) = 0#
+    held(126, 1) = 1#
+End Sub
+
+' Check each link before using its resolved year or amount.
+Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String
+    Select Case 2 * r + c
+        Case 3
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$121),"""",'Plan Inputs'!$B$121)"
+        Case 4
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$121),"""",'Plan Inputs'!$C$121)"
+        Case 5
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$122),"""",'Plan Inputs'!$B$122)"
+        Case 6
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$122),"""",'Plan Inputs'!$C$122)"
+        Case 7
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$123),"""",'Plan Inputs'!$B$123)"
+        Case 8
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$123),"""",'Plan Inputs'!$C$123)"
+        Case 9
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$124),"""",'Plan Inputs'!$B$124)"
+        Case 10
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$124),"""",'Plan Inputs'!$C$124)"
+        Case 11
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$125),"""",'Plan Inputs'!$B$125)"
+        Case 12
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$125),"""",'Plan Inputs'!$C$125)"
+        Case 13
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$126),"""",'Plan Inputs'!$B$126)"
+        Case 14
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$126),"""",'Plan Inputs'!$C$126)"
+        Case 15
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$127),"""",'Plan Inputs'!$B$127)"
+        Case 16
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$127),"""",'Plan Inputs'!$C$127)"
+        Case 17
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$128),"""",'Plan Inputs'!$B$128)"
+        Case 18
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$128),"""",'Plan Inputs'!$C$128)"
+    End Select
+End Function
+
+' Locate the editable source independently of the resolved input block.
+Private Function ExpenseSource() As Range
+    Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B121:C128")
+End Function
+
 ' All five ranges must refer to this workbook's own input cells.
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Plan", "Inputs", "$B$1:$B$141", jurisdiction
@@ -253,6 +322,9 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     Dim r As Long
     Dim k As Long
     Dim place As String
+    If VarType(held(137, 1)) = vbString Then
+        If held(137, 1) = "Single" Then ApplySingleDefaults held
+    End If
     For r = 1 To PLAN_ROW_TOTAL
         If PlanEntry(r) Or r = 136 Then
             place = "Inputs!B" & CStr(r)
@@ -264,7 +336,13 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
                 Case 122, 123, 138 To 141
                     If ExpenseBlank(held(r, 1)) Then held(r, 1) = Empty
                 Case Else
-                    If r = 132 And ExpenseBlank(held(r, 1)) Then held(r, 1) = held(14, 1)
+                    If ExpenseBlank(held(r, 1)) Then
+                        If r = 132 Then held(r, 1) = held(14, 1)
+                        If r = 72 Then held(r, 1) = 0#
+                        If r >= 102 And r <= 124 Then
+                            If held(101, 1) = 0# Then held(r, 1) = 0#
+                        End If
+                    End If
                     If VarType(held(r, 1)) <> vbDouble Then Refuse "Expected a number at " & place
             End Select
         End If
@@ -284,7 +362,9 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     Next k
     b = EngineInputs_AddBlock("Plan", PLAN_ROW_TOTAL, 1)
     For r = 1 To PLAN_ROW_TOTAL
-        If PlanEntry(r) Then LoadCell b, r, 1, held(r, 1)
+        If PlanEntry(r) Then
+            If Not IsEmpty(held(r, 1)) Then LoadCell b, r, 1, held(r, 1)
+        End If
     Next r
 End Sub
 
@@ -314,12 +394,38 @@ Private Function FormulaEntry(ByVal content As Variant) As Boolean
     If VarType(content) = vbString Then FormulaEntry = (InStr(1, content, "=") = 1)
 End Function
 
+' Entry cells are literals. The protected mirrors must match their source even on a blank row.
+Private Sub ValidateExpenseLinks(ByRef held As Variant, ByRef expressions As Variant, _
+                                 ByRef literalValues As Variant, ByRef literalExpressions As Variant)
+    Dim r As Long
+    Dim c As Long
+    Dim place As String
+    For c = 1 To 2
+        For r = 1 To 8
+            place = "Inputs!" & Chr$(65 + c) & CStr(74 + r)
+            If FormulaEntry(literalExpressions(r, c)) Then Refuse "Enter a literal for " & place
+            If IsError(literalValues(r, c)) Or IsError(held(r, c)) Then Refuse "Calculation error at " & place
+            If VarType(expressions(r, c)) <> vbString Then Refuse "Missing link at " & place
+            If expressions(r, c) <> ExpenseLink(r, c) Then Refuse "Changed link at " & place
+            If ExpenseBlank(literalValues(r, c)) Then
+                If Not ExpenseBlank(held(r, c)) Then Refuse "Recalculate " & place
+            Else
+                If VarType(literalValues(r, c)) <> VarType(held(r, c)) Then Refuse "Recalculate " & place
+                If literalValues(r, c) <> held(r, c) Then Refuse "Recalculate " & place
+            End If
+        Next r
+        If FormulaEntry(expressions(9, c)) Then Refuse "Remove the formula at Inputs!" & Chr$(65 + c) & "83"
+    Next c
+End Sub
+
 ' Gather one area only after checking its workbook, sheet and full address.
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
     Dim area As Range
     Dim held As Variant
     Dim expressions As Variant
+    Dim literalValues As Variant
+    Dim literalExpressions As Variant
     Dim b As Long
     Dim r As Long
     Dim c As Long
@@ -336,11 +442,9 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             ReadLiterals held, expressions
         Case "OneOffs"
             expressions = area.Formula
-            For r = 1 To 9
-                For c = 1 To 2
-                    If FormulaEntry(expressions(r, c)) Then Refuse "Enter a literal at Inputs!" & Chr$(65 + c) & CStr(74 + r)
-                Next c
-            Next r
+            literalValues = ExpenseSource().Value2
+            literalExpressions = ExpenseSource().Formula
+            ValidateExpenseLinks held, expressions, literalValues, literalExpressions
             LoadExpenses held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))

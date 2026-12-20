@@ -58,7 +58,8 @@ from risk_engine.scenario import (
     ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS,
     TAX_TABLE_LAST_ROW, asset_profile_start,
 )
-from filing_profile import PROFILE_ROW
+from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
+import input_order
 from workbook_formulas import Area, FormulaView, address_of, column_letter, quoted, references
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -547,6 +548,24 @@ def reader_mapping() -> str:
         lines.extend(('        Case ' + ', '.join(map(str, rows[start:start + 15])),
                       '            PlanEntry = True'))
     lines.extend(('    End Select', 'End Function', '',
+                  "' Keep unused spouse values out of the calculation.",
+                  'Private Sub ApplySingleDefaults(ByRef held As Variant)'))
+    for row, value in SINGLE_DORMANT_INPUTS.items():
+        lines.append(f'    held({row}, 1) = {value}#')
+    lines.extend(('End Sub', '',
+                  "' Check each link before using its resolved year or amount.",
+                  'Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String',
+                  '    Select Case 2 * r + c'))
+    for r in range(1, 9):
+        for c, col in enumerate('BC', 1):
+            expression = input_order.relay(f'{col}{74 + r}').replace('"', '""')
+            lines.extend((f'        Case {2 * r + c}', f'            ExpenseLink = "{expression}"'))
+    lines.extend(('    End Select', 'End Function', '',
+                  "' Locate the editable source independently of the resolved input block.",
+                  'Private Function ExpenseSource() As Range',
+                  f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('
+                  f'"{input_order.ENTRIES["B75"]}:{input_order.ENTRIES["C82"]}")',
+                  'End Function', '',
                   "' All five ranges must refer to this workbook's own input cells.",
                   'Private Sub ReadBaseAreas(ByRef jurisdiction As String)'))
     for label, area in block_areas().items():
