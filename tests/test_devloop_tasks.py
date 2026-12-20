@@ -249,6 +249,7 @@ P6B_ON_ITS_BRANCH: dict = {
 # The acceptance modules of each task the rulings added or changed, in order.
 ACCEPTANCE: dict[str, list[str]] = {
     "audit-witness": ["test_audit_witness"],
+    "cp3-seeds": ["test_reachable_seeds"],
     "cp2-boundaries": ["test_boundary_bridge", "test_risk_h3_gate_controls"],
     "cp3-k5e": ["test_engine_packaging", "test_engine_opening", "test_vba_lint"],
     "cp2-p6b": ["test_risk_conversion_grid"],
@@ -276,6 +277,9 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
+    "cp3-seeds": frozenset({"tests/test_engine_quote_parity.py", "tests/test_nightly_parity_workflow.py",
+                            "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
+                            "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),
     "cp3-k5e": frozenset({"tests/README.md", "docs/decisions/engine-architecture.md",
                           "tests/test_workbook_ci_scope.py"}),
     "cp3-k6": ENGINE_BASE | {"tools/*.py", "tools/build_model.sh", "tools/risk_engine/**", "contracts/**",
@@ -352,6 +356,7 @@ class AcceptanceModuleTests(unittest.TestCase):
             "test_excel_digits_record", "test_engine_quote_parity", "test_engine_funding_parity",
             "test_risk_ls_record", "test_risk_shared_forms", "test_engine_sum_sites",
             "test_engine_market_refusals", "test_engine_market_parity", "test_audit_witness",
+            "test_boundary_bridge",
         }
         self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
 
