@@ -219,8 +219,8 @@ def segment_formula(cell: str) -> str:
         branch = f'"{marker}"{rest.format(cell=cell)}'
         if test == 'ISNUMBER':
             # Excel accepts equality for some adjacent stored numbers. SIGN keeps the difference
-            # observable, including when a formula's value changes without changing its 15-digit text.
-            branch = f'IF(SIGN({cell}-VALUE(TEXT({cell},"{NUMBER_FORMAT}"))),{SEGMENT_ERROR},{branch})'
+            # observable. Subtraction converts the scientific text to a number on both hosts.
+            branch = f'IF(SIGN({cell}-TEXT({cell},"{NUMBER_FORMAT}")),{SEGMENT_ERROR},{branch})'
         text = f'IF({test}({cell}),{branch},{text})'
     return f'IF(_xlfn.ISFORMULA({cell}),"{FORMULA_MARK}","{LITERAL_MARK}")&{text}&"{SEGMENT_END}"'
 

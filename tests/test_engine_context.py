@@ -68,7 +68,7 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertTrue(formula.startswith("IF(_xlfn.ISFORMULA('Plan Inputs'!$C$9),\"f\",\"v\")&"))
         positions = [formula.index(f'{test}(') for test, *_ in ec.SEGMENT_BRANCHES]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("""IF(SIGN('Plan Inputs'!$C$9-VALUE(TEXT('Plan Inputs'!$C$9,"0.00000000000000E+00"))),NA(),""", formula)
+        self.assertIn("""IF(SIGN('Plan Inputs'!$C$9-TEXT('Plan Inputs'!$C$9,"0.00000000000000E+00")),NA(),""", formula)
         self.assertTrue(formula.endswith('&"|"'))
         self.assertLess(len(formula), MAX_FORMULA)
 
