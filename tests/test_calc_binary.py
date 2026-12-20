@@ -10,10 +10,16 @@ import unittest
 import calc_binary
 import engine_fixture
 import engine_parity as parity
+import ledger_fields as ledger
 
 VALUES = (0., -0., 1., -1., 0.1, -0.1, 1.0000000000000002, sys.float_info.max, -sys.float_info.max,
           sys.float_info.min, -sys.float_info.min, 2. ** -1074, -(2. ** -1074),
           sys.float_info.min - 2. ** -1074, float.fromhex('0x1.0000080000000p+0'))
+
+
+def location(field: str, offset: int = 0) -> str:
+    """The diagnostic reports the active ledger address without absolute markers."""
+    return ledger.ref(field, ledger.FIRST_ROW + offset).replace('$', '')
 
 
 class WordOrder(unittest.TestCase):
@@ -25,6 +31,10 @@ class WordOrder(unittest.TestCase):
 
     def test_bytes_before_classifying_cells(self) -> None:
         """Drive the exact conversion body, including both 32-bit sign positions."""
+        primary = location('projection.primary_age')
+        spouse = location('projection.spouse_age')
+        cash = location('cash_flow.net_cash_need_before_tax', 1)
+        detail = location('funding_detail.pieces_all_passes', 13)
         lines = ['    ProbeOne ParityCodec_Decode(' + ', '.join(engine_fixture.encode(x).split()) + ')'
                  for x in VALUES]
         writer = (Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineWriter.bas').read_text('ascii')
@@ -54,16 +64,16 @@ Private Sub Exercise()
     Dim places As String
     Dim result As Double
     Dim words As ReportWords
-    result = ReportNumber(ParityCodec_Decode({negative}), "Projection!C5", zeros, places)
+    result = ReportNumber(ParityCodec_Decode({negative}), "{primary}", zeros, places)
     ReportBits result, words
     Print #1, CStr(words.highPart) & " " & CStr(words.lowPart)
-    result = ReportNumber(0#, "Projection!D5", zeros, places)
-    result = ReportNumber(ParityCodec_Decode({negative}), "Cash_Flow!W6", zeros, places)
+    result = ReportNumber(0#, "{spouse}", zeros, places)
+    result = ReportNumber(ParityCodec_Decode({negative}), "{cash}", zeros, places)
     ReportBits result, words
     Print #1, CStr(words.highPart) & " " & CStr(words.lowPart)
     Print #1, ZeroNotice(zeros, places)
     On Error GoTo Refused
-    result = ReportNumber(ParityCodec_Decode({tiny}), "Funding_Detail!Q18", zeros, places)
+    result = ReportNumber(ParityCodec_Decode({tiny}), "{detail}", zeros, places)
     Print #1, "Unexpected success."
     Exit Sub
 Refused:
@@ -95,6 +105,6 @@ End Sub'''
 
             classified = (root / 'classification.txt').read_text(encoding='ascii').splitlines()
             self.assertEqual(classified[:3], ['0 0', '0 0',
-                                              '2 negative zeros written as zero at Projection!C5, Cash_Flow!W6.'])
+                                              f'2 negative zeros written as zero at {primary}, {cash}.'])
             self.assertEqual(len(classified), 4)
-            self.assertIn('Subnormal result at Funding_Detail!Q18', classified[3])
+            self.assertIn(f'Subnormal result at {detail}', classified[3])

@@ -189,7 +189,7 @@ def catalog_ready() -> str:
         cell = f'{LAW_SHEET}!{absolute(address)}'
         tests.append(f'NOT(_xlfn.ISFORMULA({cell}))')
         if isinstance(expected, int):
-            tests.extend((f'ISNUMBER({cell})', f'{cell}={expected}'))
+            tests.extend((f'ISNUMBER({cell})', f'SIGN({cell}-{expected})=0'))
         else:
             tests.extend((f'ISTEXT({cell})', f'EXACT({cell},"{expected}")'))
     return 'AND(' + ','.join(tests) + ')'
@@ -218,7 +218,9 @@ def segment_formula(cell: str) -> str:
     for test, _, marker, rest in reversed(SEGMENT_BRANCHES):
         branch = f'"{marker}"{rest.format(cell=cell)}'
         if test == 'ISNUMBER':
-            branch = f'IF(VALUE(TEXT({cell},"{NUMBER_FORMAT}"))={cell},{branch},{SEGMENT_ERROR})'
+            # Excel accepts equality for some adjacent stored numbers. SIGN keeps the difference
+            # observable. Subtraction converts the scientific text to a number on both hosts.
+            branch = f'IF(SIGN({cell}-TEXT({cell},"{NUMBER_FORMAT}")),{SEGMENT_ERROR},{branch})'
         text = f'IF({test}({cell}),{branch},{text})'
     return f'IF(_xlfn.ISFORMULA({cell}),"{FORMULA_MARK}","{LITERAL_MARK}")&{text}&"{SEGMENT_END}"'
 

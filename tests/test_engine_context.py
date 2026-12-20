@@ -68,7 +68,7 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertTrue(formula.startswith("IF(_xlfn.ISFORMULA('Plan Inputs'!$C$9),\"f\",\"v\")&"))
         positions = [formula.index(f'{test}(') for test, *_ in ec.SEGMENT_BRANCHES]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('IF(VALUE(TEXT(\'Plan Inputs\'!$C$9,"0.00000000000000E+00"))=\'Plan Inputs\'!$C$9', formula)
+        self.assertIn("""IF(SIGN('Plan Inputs'!$C$9-TEXT('Plan Inputs'!$C$9,"0.00000000000000E+00")),NA(),""", formula)
         self.assertTrue(formula.endswith('&"|"'))
         self.assertLess(len(formula), MAX_FORMULA)
 
@@ -158,6 +158,11 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertIn('EngineStatePolicy_SetLaw law, 90', reader)
         self.assertEqual(len(base_policy_source.catalog_entries()), 19)
         self.assertIn(ec.catalog_ready(), ec.INPUTS_READY)
+        numeric = [(cell, value) for cell, value in ec.catalog_entries() if isinstance(value, int)]
+        self.assertTrue(numeric)
+        for address, value in numeric:
+            ref = f'{ec.LAW_SHEET}!{ec.absolute(address)}'
+            self.assertIn(f'ISNUMBER({ref}),SIGN({ref}-{value})=0', ec.catalog_ready())
 
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
