@@ -323,6 +323,7 @@ def scenario_audit(plan, codes):
     planned = base.planned_openings(base.run(base.baseline_returns))
     specs = {s.code: s for s in paths.path_specs(plan, assumptions(plan), pairs=1)}
     reference = {}
+    records = {}
     lengths = []
     for h, code in enumerate(codes, 1):
         spec = specs[code]
@@ -331,6 +332,12 @@ def scenario_audit(plan, codes):
                           guardrail=Guardrail(*plan.risk.guardrail) if spec.flexible else None,
                           planned_openings=planned if spec.flexible else None)
         lengths.append(len(trial.years))
+        row = native_bootstrap._trial_row(code, model, trial, 'market', 12345)
+        if len(row) != 286 or (row[1], row[27], row[-1]) != ('market', 12345, 'market'):
+            raise AssertionError('Trial layout changed.')
+        for j, value in enumerate(row[:285], 1):
+            if j not in (2, 28) and value is not None:
+                records[h, 0, 0, j] = float(value)
         native = native_bootstrap._funding_row(h, model, trial, 'market')
         width = native_funding_paths.FIELD_COUNT
         for k, year in enumerate(trial.years, 1):
@@ -338,7 +345,7 @@ def scenario_audit(plan, codes):
             amounts = (*native[start:start + width], year.short, year.real_shortfall)
             for j, value in enumerate(amounts, 1):
                 reference[h, 0, k, j] = float(value)
-    return lengths, reference
+    return lengths, reference, records
 
 
 class ScenarioInCalc(market.MarketInLibreOffice):
@@ -347,6 +354,17 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         plan, base, _ = trial_inputs()
         codes = (1, 1001, 2001, 2101, 2203, 2204, 2205, 2206, 2207, 1)
         self.compare_paths(plan, base, codes, 45)
+
+    def test_unfunded_trial_summary(self):
+        """A large second-year bill leaves a gap and distinguishes it from the maximum shortfall."""
+        import engine_fixture as fixture
+        import engine_year_opening as opening
+
+        plan, base, _ = trial_inputs()
+        bills = {base.opened[1].calendar_year: 5000000., base.opened[3].calendar_year: 6000000.}
+        plan = fixture.changed_plan(plan, base.name, {}, one_offs=bills)
+        base = opening.run_household(base.name, plan)
+        self.compare_paths(plan, base, (1, 1001, 2206), 12, require_gap=True)
 
     def test_reserve_excludes_care_and_counts_surcharge_once(self):
         """Two retirees with a surcharge and long-term care. The survivor has a smaller floor."""
@@ -380,7 +398,7 @@ class ScenarioInCalc(market.MarketInLibreOffice):
                 self.assertEqual(actual[h, 0, k, 11], ordinary['Healthcare']['Q'])
                 self.assertEqual(actual[h, 0, k, 12], ordinary['Cash_Flow']['E'])
 
-    def compare_paths(self, plan, base, codes, longest):
+    def compare_paths(self, plan, base, codes, longest, require_gap=False):
         import math
 
         import engine_fixture as fixture
@@ -390,7 +408,7 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         from risk_engine.native_annual import NativeAnnualModel
         from test_written_rows import AUDIT
 
-        lengths, expected = scenario_audit(plan, codes)
+        lengths, expected, records = scenario_audit(plan, codes)
         n = len(base.opened)
         self.assertEqual((lengths[0], max(lengths), lengths[-1]), (n, longest, n))
         model = NativeAnnualModel.from_facts(plan, plan_facts(plan))
@@ -409,9 +427,14 @@ class ScenarioInCalc(market.MarketInLibreOffice):
             opening._line('other', export.setting_vector(other, 1)) +
             opening._line('edge', (initial, adjacent)), encoding='ascii')
         sources = parity.loader_sources()
+        self.assertIn('Public Sub EngineKernel_Trial(', sources['EngineKernel'])
+        if require_gap:
+            self.assertEqual(records[1, 0, 0, 5], 62.)
+            self.assertGreater(records[1, 0, 0, 6], records[1, 0, 0, 13])
         end_loop = '    Next h\n    If auditPath Then Close #fAudit'
         replacements = {
             end_loop: '''
+        ExportTrial folderName, h
         If h = 1 Then AssertRejected 1, otherPlan, vec, years
         If h = 2 Then AssertRejected 2, otherPlan, vec, years
 ''' + end_loop,
@@ -434,6 +457,23 @@ class ScenarioInCalc(market.MarketInLibreOffice):
             'If auditPath Then ExportAudit fAudit, h, years': 'If auditPath Then ExportAudit fAudit, h, EnginePaths_Years()',
         }
         sources['ParityFunding'] += REFUSAL_CHECKS
+        sources['ParityFunding'] += """
+Private Sub ExportTrial(ByVal folderName As String, ByVal h As Long)
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim f As Integer
+    Dim j As Long
+    EngineKernel_Trial fields, present
+    If LBound(fields) <> 1 Or UBound(fields) <> 285 Then Refuse "Wrong record width."
+    If LBound(present) <> 1 Or UBound(present) <> 285 Then Refuse "Wrong presence width."
+    f = FreeFile
+    Open folderName & "/trial.txt" For Append As #f
+    For j = 1 To 285
+        If present(j) Then Print #f, ParityCodec_LedgerLine(h, 0, 0, j, fields(j))
+    Next j
+    Close #f
+End Sub
+"""
         sources['EngineKernel'] += """
 Public Sub CheckThreshold(ByRef edge() As Double)
     EngineYear_Start
@@ -458,4 +498,11 @@ End Sub
         self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual(report.compared, sum(lengths) * 40)
         print(f'{report.compared} generated path values matched across {lengths} years per path.')
+        fields = tuple(f'column {index}' for index in range(1, 286))
+        trial, repeated = fixture.read_ledger(self.folder / 'trial.txt', fields)
+        self.assertFalse(repeated)
+        compared = parity.compare_values(records, trial, fields)
+        self.assertTrue(compared.exact, compared.summary() + str(compared.first))
+        self.assertEqual(compared.compared, len(records))
+        print(f'{compared.compared} numeric trial columns matched. All other positions absent.')
         return actual

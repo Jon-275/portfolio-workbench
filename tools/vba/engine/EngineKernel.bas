@@ -1,6 +1,7 @@
 Attribute VB_Name = "EngineKernel"
 Option Explicit
 
+Private mScenario As Long
 Private mPosted As Long
 Private mReview As Boolean
 Private mAvailable As Boolean
@@ -195,6 +196,7 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
     EngineStatePolicy_Build
     EngineKernel_Scenario = EngineKernel_Market(years, rates, flexible, planned, trigger, cutRate, flexibleShare, _
                                                  EnginePaths_MedicalFloor())
+    If EngineKernel_Scenario = 0 Then mScenario = code
 End Function
 
 ' Rule: each market path takes its own controls and prices, never a previous path's reserve.
@@ -442,6 +444,7 @@ End Function
 ' Rule: replacing the inputs, pricing or initial state retires the preceding projection.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineKernel_Invalidate()
+    mScenario = 0
     EngineYear_Cancel
     mAvailable = False
     mPosted = 0
@@ -469,3 +472,99 @@ Public Function EngineKernel_Extra(ByVal k As Long, ByVal j As Long) As Double
     End If
     EngineKernel_Extra = mExtras(k, j)
 End Function
+
+' Rule: write the first unpaid year at that year's prices, even when a later shortfall is larger.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.report:_first_shortfall
+Private Sub TrialGap(ByVal k As Long, ByRef audit() As Double, ByRef fields() As Double)
+    Dim indexAtGap As Double
+    indexAtGap = audit(k, 3)
+    fields(5) = audit(k, 2)
+    fields(11) = audit(k, 1)
+    fields(12) = indexAtGap
+    fields(13) = audit(k, 40)
+    fields(14) = audit(k, 30) / indexAtGap
+    fields(15) = audit(k, 29) / indexAtGap
+    fields(16) = audit(k, 9) / indexAtGap
+    fields(17) = audit(k, 10) / indexAtGap
+    fields(18) = audit(k, 4) / indexAtGap
+    fields(19) = audit(k, 5) / indexAtGap
+    fields(20) = audit(k, 12) / indexAtGap
+    fields(21) = audit(k, 11) / indexAtGap
+    fields(22) = audit(k, 15) / indexAtGap
+    fields(23) = audit(k, 18) / indexAtGap
+    fields(24) = audit(k, 16) / indexAtGap
+    fields(25) = audit(k, 19) / indexAtGap
+    fields(26) = audit(k, 17) / indexAtGap
+    fields(27) = audit(k, 20) / indexAtGap
+    fields(32) = fields(13) * indexAtGap
+End Sub
+
+' Rule: include an opening and up to 125 annual balances in each series. The caller owns context and time.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:_trial_row
+Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boolean)
+    Dim n As Long
+    Dim k As Long
+    Dim j As Long
+    Dim gapAt As Long
+    Dim roth(1 To 4) As Double
+    Dim cuts() As Double
+    Dim savedFacts() As Double
+    Dim amounts() As Double
+    Dim selections() As Double
+    Dim audit() As Double
+    Erase fields
+    Erase present
+    n = EngineKernel_Posted()
+    If mScenario = 0 Or mReview Or n < 1 Or n > 125 Or n <> EngineFacts_YearTotal() Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "A trial needs one complete market scenario."
+    End If
+    EngineLedger_PathInputs n, savedFacts, amounts, selections
+    EngineLedger_AuditPath n, savedFacts, amounts, selections, audit
+    ReDim fields(1 To 285)
+    ReDim present(1 To 285)
+    ReDim cuts(1 To n)
+    fields(1) = mScenario
+    fields(3) = 1
+    fields(4) = 1
+    For j = 1 To 4
+        roth(j) = EngineFacts_Opening(OPENING_ROTH_IRA_PRIMARY + j - 1)
+    Next j
+    fields(34) = EngineFacts_Opening(OPENING_TAXABLE) + EngineFacts_Opening(OPENING_TRADITIONAL) + _
+                 EngineMath_Sum(roth, 1, 4) + EngineFacts_Opening(OPENING_HSA)
+    fields(160) = fields(34)
+    For k = 1 To n
+        fields(34 + k) = audit(k, 28) / audit(k, 3)
+        fields(160 + k) = audit(k, 28)
+        If gapAt = 0 And audit(k, 39) <> 0 Then gapAt = k
+        If k = 1 Or audit(k, 40) > fields(6) Then fields(6) = audit(k, 40)
+        cuts(k) = EngineKernel_Extra(k, 24)
+        If cuts(k) > 0 Then fields(9) = fields(9) + 1
+    Next k
+    If gapAt > 0 Then
+        fields(4) = 0
+        TrialGap gapAt, audit, fields
+    End If
+    fields(7) = fields(34 + n)
+    fields(8) = fields(160 + n)
+    fields(10) = EngineMath_Sum(cuts, 1, n)
+    fields(29) = audit(n, 29) / audit(n, 3)
+    fields(30) = audit(n, 30) / audit(n, 3)
+    fields(31) = audit(n, 3)
+    fields(33) = audit(n, 2)
+    For j = 1 To 33
+        Select Case j
+            Case 2, 28
+                present(j) = False
+            Case 5, 11 To 27, 32
+                present(j) = (gapAt > 0)
+            Case Else
+                present(j) = True
+        End Select
+    Next j
+    For k = 0 To n
+        present(34 + k) = True
+        present(160 + k) = True
+    Next k
+End Sub
