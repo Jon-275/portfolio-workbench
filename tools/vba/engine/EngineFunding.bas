@@ -46,10 +46,12 @@ Private mRequested As Double
 Private mLower As Double
 Private mLargest As Double
 
-' Stop with a fault of the year.
+' Stop with a fault of the year; the end record reads the fault and its code before the error is raised.
 ' Rule: a year that cannot be settled ends as a fault with its own number, never as an answer.
 ' Source: record:the-walk-in-vba
 Private Sub Fault(ByVal code As Long, ByVal reason As String)
+    mEnd = FUNDING_END_FAULT
+    mCode = code
     Err.Raise code, "EngineFunding", reason
 End Sub
 

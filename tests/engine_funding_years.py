@@ -393,6 +393,105 @@ def year_receipt(years: Sequence[Year]) -> dict[str, int]:
             'cent_limit': codes[export.WALK_REFUSALS['DrawAboveCentLimit']]}
 
 
+def stratum_of(year: Year) -> tuple[str, str, bool]:
+    """The stratum (state quote, target, yielding) of a seeded year, from its seed (``seeded_cases.derive``)."""
+    import seeded_cases as seeds
+    spec = seeds.derive(int(year.name.split('-', 1)[1]))
+    return spec.state, spec.target, spec.yielding
+
+
+@dataclass(frozen=True)
+class SeededSummary:
+    """The seeded receipt's parts design 5, test 1 names beyond the year receipt: the years by stratum and outcome
+    (funded, unfunded, refused, review, fault), and the walk totals over every pass Python walks for VBA."""
+
+    by_stratum: tuple[tuple[tuple[str, str, bool, str], int], ...]
+    near_ties: int
+    moves_down: int
+    largest_trace: int
+    largest_priced_map: int
+
+    def strata(self) -> set[tuple[str, str, bool]]:
+        """The strata that hold a built year."""
+        return {(state, target, yielding) for (state, target, yielding, _), _ in self.by_stratum}
+
+    def refused_strata(self) -> dict[tuple[str, str, bool], int]:
+        """The refused years by stratum."""
+        return {(state, target, yielding): count for (state, target, yielding, outcome), count in self.by_stratum
+                if outcome == 'refused'}
+
+    def posted_in(self, stratum: tuple[str, str, bool]) -> int:
+        """The posted years of one stratum."""
+        return sum(count for (*key, outcome), count in self.by_stratum
+                   if tuple(key) == stratum and outcome in ('funded', 'unfunded'))
+
+    def walks(self) -> dict[str, int]:
+        """The walk totals: near ties, moves down, the largest trace and the largest priced map."""
+        return {'near_ties': self.near_ties, 'moves_down': self.moves_down, 'largest_trace': self.largest_trace,
+                'largest_priced_map': self.largest_priced_map}
+
+    def text(self) -> str:
+        """The summary as printed lines: the tree, the walk totals, then each stratum's outcomes."""
+        lines = [f'tree {tree_hash()}', f'walks {self.walks()}', f'strata {len(self.strata())}']
+        by: dict[tuple[str, str, bool], dict[str, int]] = {}
+        for (state, target, yielding, outcome), count in self.by_stratum:
+            by.setdefault((state, target, yielding), {})[outcome] = count
+        lines += [f'  {state} / {target} / {"yielding" if yielding else "not yielding"}: {outcomes}'
+                  for (state, target, yielding), outcomes in sorted(by.items())]
+        return '\n'.join(lines)
+
+
+def seeded_summary(years: Sequence[Year]) -> SeededSummary:
+    """Count seeded years by stratum and outcome, and total the walk counters of every pass Python walked for VBA.
+
+    A pass walks each plain draw once (``_Pass.margin_at``), so its priced map holds ``plain_quotes`` draws."""
+    counted: Counter[tuple[str, str, bool, str]] = Counter()
+    fields = {name: _field(f'Walk!{name}') for name in ('near_ties', 'moves_down', 'trace', 'plain_quotes')}
+    totals = {'near_ties': 0, 'moves_down': 0}
+    largest = {'trace': 0, 'plain_quotes': 0}
+    for year in years:
+        outcome = year.status.lower() if year.end == 'posted' else year.end
+        counted[(*stratum_of(year), outcome)] += 1
+        rows = dict(year.rows)
+        for number in range(1, year.passes + 1):
+            for name in totals:
+                totals[name] += int(rows.get((number, 0, fields[name]), 0.0))
+            for name in largest:
+                largest[name] = max(largest[name], int(rows.get((number, 0, fields[name]), 0.0)))
+    return SeededSummary(tuple(sorted(counted.items())), totals['near_ties'], totals['moves_down'], largest['trace'],
+                         largest['plain_quotes'])
+
+
+def python_status_of_refused(years: Sequence[Year]) -> Counter[str]:
+    """Python's own status of each seeded year VBA refuses: the year is built again and solved by Python whole."""
+    import seeded_cases as seeds
+    found: Counter[str] = Counter()
+    for year in years:
+        if year.end != 'refused':
+            continue
+        case = seeds.generate(int(year.name.split('-', 1)[1]))
+        if case is None:
+            raise ValueError(f'{year.name} builds no case again.')
+        result, _ = funding.solve_funding_counted(case.year.tax, case.year.income, case.year.cash,
+                                                  exact=case.year.exact)
+        found[result.status] += 1
+    return found
+
+
+def tree_hash() -> str:
+    """The git tree of the checkout the run reads, with '+changes' when its tools or tests differ from it."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    try:
+        tree = subprocess.run(['git', 'rev-parse', 'HEAD^{tree}'], cwd=root, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        dirty = subprocess.run(['git', 'status', '--porcelain', '--', 'tools', 'tests'], cwd=root,
+                               capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return 'unknown (no git checkout)'
+    return tree + ('+changes' if dirty else '')
+
+
 def _line(tag: str, values: Sequence[float]) -> str:
     """One line of ``years.txt``: its tag, its count of numbers, then each in the exact transport."""
     return f'{tag} {len(values)}' + ''.join(f' {encode(value)}' for value in values) + '\n'

@@ -377,8 +377,11 @@ Public Function EngineQuote_Allocation(ByVal which As Long) As Double
     End If
 End Function
 
-' Whether a conversion can apply to the loaded year: allowed, asked for and with a traditional account to convert.
-' Python: quote.QuoteFacts.conversion (read by funding.solve_funding_counted for its first pass; unit K-5d).
+' Whether a conversion can apply to the loaded year: allowed, asked for and with a traditional account to convert;
+' funding.solve_funding_counted reads it for its first pass (unit K-5d).
+' Rule: the first pass of a year converts only when a conversion can apply (I9).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.quote:QuoteFacts.conversion
 Public Function EngineQuote_Conversion() As Boolean
     EngineQuote_Conversion = mConversion
 End Function
