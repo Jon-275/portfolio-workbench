@@ -151,8 +151,9 @@ REQUIRED_FILES: dict[str, frozenset[str]] = {
     "cp3-k9-1": frozenset({"tools/**", "tests/**", "workbook/**", "docs/**", "changes/**", ".github/workflows/**"}),
     "cp3-k5g": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
     "cp2-log1p-stage": frozenset({"tools/risk_engine/**", "tests/**", "docs/decisions/**", "changes/**"}),
+    # P-6c renames the placeholder task, so it edits this file too (P-6c review).
     "cp2-p6c": frozenset({"tools/risk_engine/conversion.py", "tests/test_risk_conversion_grid.py",
-                          "changes/**", ".devloop/tasks.json"}),
+                          "changes/**", ".devloop/tasks.json", "tests/test_devloop_tasks.py"}),
 }
 
 

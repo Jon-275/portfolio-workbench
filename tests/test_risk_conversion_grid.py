@@ -782,23 +782,87 @@ def column_two_problems(opening: Opening) -> list[str]:
 
 
 def floor_problems() -> list[str]:
-    """Return a problem if B27 is not the tax alone when the active credit exceeds gross healthcare (set to 0)."""
+    """Return a problem if, with the active credit above gross healthcare (set to 0), B26 is not the credit by hex or B27 not the tax alone."""
     opening = default_opening('x-tx-single-aca')
     cheap = replace(opening, gross_healthcare=0.0)
-    got = conversion.active_summary(cheap)[3]
-    return [] if got == float(opening.active.total_tax) else [f'B27 {got!r}']
+    got = conversion.active_summary(cheap)
+    problems = [] if got[2].hex() == opening.active.premium_credit.hex() else [f'B26 {got[2]!r}']
+    return problems + ([] if got[3] == float(opening.active.total_tax) else [f'B27 {got[3]!r}'])
+
+
+# B29 probe draws (taxable, traditional, Roth): (t + w) + r is 0x1.fffffffffffffp-1, while t + (w + r),
+# (t + r) + w and (w + r) + t are all 0x1.0p+0, so every other grouping and order but (w + t) + r (equal
+# to (t + w) + r: IEEE addition commutes) is red. The recorded households tell none of them apart.
+ORDER_PROBE = (0.3, 0.6, 0.1)
 
 
 def order_problems() -> list[str]:
-    """Return a problem if B29 is not taxable + traditional + Roth added left to right, by hex (fictional draws).
-
-    At draws of 0.1, 0.2 and 0.3, (0.1 + 0.2) + 0.3 and 0.1 + (0.2 + 0.3) differ in the last bit; the
-    recorded households show no such case, so this probe holds the order.
-    """
+    """Return a problem if B29 is not taxable + traditional + Roth added left to right, by hex (fictional draws)."""
+    taxable, traditional, roth = ORDER_PROBE
     opening = default_opening('tx-single')
-    probe = replace(opening, active=replace(opening.active, taxable_draw=0.1, traditional_draw=0.2, roth_draw=0.3))
+    probe = replace(opening, active=replace(opening.active, taxable_draw=taxable, traditional_draw=traditional,
+                                            roth_draw=roth))
     got = conversion.active_summary(probe)[5]
-    return [] if got.hex() == ((0.1 + 0.2) + 0.3).hex() else [f'B29 {got!r}']
+    return [] if got.hex() == ((taxable + traditional) + roth).hex() else [f'B29 {got!r}']
+
+
+# P6c-1 outside the default year (P-6c review): B28 is max(0, -margin) as the active plan's solver
+# posted it, while the audit row's Projection Z is cash_sum(payable, unpaid spending) from the annual
+# ledger (risk_engine/annual.py). In 3 of the 1,696 selectable household-years the two differ in the
+# last bits; none moves a displayed cent or dollar. Pinned by hex: (active_summary B28, Projection Z).
+B28_NOT_Z = {
+    ('audit-other-oregon', 67): ('0x1.e71615cff6d80p+8', '0x1.e71615cff6e00p+8'),
+    ('audit-control-smaller', 67): ('0x1.ee6afc9e4df00p+8', '0x1.ee6afc9e4e000p+8'),
+    ('x-tx-single-retry', 63): ('0x1.13f0fd6a4185fp+14', '0x1.13f0fd6a41860p+14'),
+}
+
+
+def selectable_years() -> tuple[tuple[str, int], ...]:
+    """Return every (household, age) the comparison's year selector (B5) accepts: the first retirement year to the last age."""
+    years = []
+    for name in names():
+        model = household(name)
+        years += [(name, age) for age in range(max(model.opening_age + 1, model.retirement_age), model.ages[-1] + 1)]
+    return tuple(years)
+
+
+def every_year_problems() -> tuple[int, dict[tuple[str, int], list[str]]]:
+    """Return the selectable years checked and, by year, where ``active_summary`` differs by hex from the audit row."""
+    found = {}
+    checked = 0
+    for name, age in selectable_years():
+        problems = active_problems(opening_of(household(name), age=age), audited_run(name)[age][1])
+        checked += 1
+        if problems:
+            found[(name, age)] = problems
+    return checked, found
+
+
+def float_problems() -> list[str]:
+    """Return each value of ``active_summary`` that is not a float, on every default year and on a Decimal tax and margin probe.
+
+    ``FundingResult.total_tax`` is ``exact_tax_due`` (a Decimal) when a state liability was quoted
+    separately, and ``margin`` is ``Money``; the six cells are floats either way.
+    """
+    opening = default_opening('x-tx-single-aca')
+    exact = replace(opening, active=replace(opening.active, exact_tax_due=Decimal('1234.56'), margin=Decimal('-7.89')))
+    cases = [(name, default_opening(name)) for name in names()] + [('Decimal probe', exact)]
+    return [f'{name} B{number}: {type(value).__name__}' for name, case in cases
+            for number, value in zip(range(24, 30), conversion.active_summary(case)) if type(value) is not float]
+
+
+def change_column_problems() -> list[str]:
+    """Return a problem if column 4 is shown when the active plan is not Funded and the custom row is (fictional status).
+
+    No selectable year of the 52 households has an Unfunded active plan with a Funded custom row
+    at $0 or at its own request, so the active status is set to Unfunded on a Funded opening.
+    """
+    opening = default_opening('x-tx-single-aca')
+    short = replace(opening, active=replace(opening.active, status='Unfunded'))
+    custom = conversion.candidate(short, 0.0)
+    if custom.status != 'Funded':
+        return [f'custom row {custom.status}']
+    return [f'{line[0]}: {line[3]!r}' for line in conversion._summary(short, custom) if line[3] is not None]
 
 
 class ActiveSummaryTests(TestCase):
@@ -818,6 +882,24 @@ class ActiveSummaryTests(TestCase):
             self.assertEqual(active_problems(opening, audit), [], name)
             checked += 1
         SEEN['active summaries checked against the audit row'] = checked
+
+    def test_active_summary_in_every_selectable_year(self) -> None:
+        """P6c-1 in every selectable year: by hex the audit row's, but for B28 in the 3 named years (B28_NOT_Z)."""
+        checked, found = every_year_problems()
+        self.assertEqual(checked, len(selectable_years()))
+        self.assertEqual(sorted(found), sorted(B28_NOT_Z))
+        for (name, age), (mine, z) in B28_NOT_Z.items():
+            got = conversion.active_summary(opening_of(household(name), age=age))[4]
+            self.assertEqual((got.hex(), float(audited_run(name)[age][1]['Projection']['Z']).hex()), (mine, z))
+            self.assertEqual([line.split()[0] for line in found[(name, age)]], ['B28'], (name, age))
+            # No displayed cent or dollar differs.
+            self.assertEqual((excel_round(got), dollars(got)), (excel_round(float.fromhex(z)), dollars(float.fromhex(z))))
+        SEEN['selectable years checked against the audit row'] = checked
+        SEEN['selectable years where B28 is not Projection Z (named)'] = len(found)
+
+    def test_active_summary_values_are_floats(self) -> None:
+        """The six values are floats, also when the total tax and the margin are Decimals."""
+        self.assertEqual(float_problems(), [])
 
     def test_summary_column_two_is_active_summary(self) -> None:
         """P6c-2: column 2 of every summary (three custom requests per household) is active_summary by hex."""
@@ -857,6 +939,10 @@ class ActiveSummaryTests(TestCase):
                 cases += 1
         SEEN['refused or above-cap requests with the active column shown'] = cases
 
+    def test_change_needs_the_active_plan_funded(self) -> None:
+        """Column 4 is blank when the active plan is not Funded, even when the custom row is."""
+        self.assertEqual(change_column_problems(), [])
+
     def test_the_row_labels_are_unchanged(self) -> None:
         """P6c-4: rows 24 to 29 keep their labels, from one constant."""
         self.assertEqual(conversion.SUMMARY_LABELS, SUMMARY_ROWS)
@@ -865,8 +951,11 @@ class ActiveSummaryTests(TestCase):
         self.assertEqual(labels, SUMMARY_ROWS)
 
     def test_active_withdrawals_are_added_left_to_right(self) -> None:
-        """B29 is (taxable + traditional) + Roth by hex where the grouping matters (fictional draws)."""
-        self.assertNotEqual(((0.1 + 0.2) + 0.3).hex(), (0.1 + (0.2 + 0.3)).hex())
+        """B29 is (taxable + traditional) + Roth by hex where every other grouping differs (fictional draws)."""
+        taxable, traditional, roth = ORDER_PROBE
+        right = ((taxable + traditional) + roth).hex()
+        for other in (taxable + (traditional + roth), (taxable + roth) + traditional, (traditional + roth) + taxable):
+            self.assertNotEqual(other.hex(), right)
         self.assertEqual(order_problems(), [])
 
     def test_active_net_healthcare_is_never_negative(self) -> None:
@@ -1141,9 +1230,30 @@ class PlantedDefectTests(TestCase):
             active = opening.active
             return (*original(opening)[:5], active.taxable_draw + (active.traditional_draw + active.roth_draw))
 
+        def roth_before_traditional(opening: Opening) -> tuple[float, ...]:
+            """B29 as (taxable + Roth) + traditional (P-6c review)."""
+            active = opening.active
+            return (*original(opening)[:5], (active.taxable_draw + active.roth_draw) + active.traditional_draw)
+
+        def credit_capped(opening: Opening) -> tuple[float, ...]:
+            """B26 as MIN(credit, gross healthcare) (P-6c review)."""
+            values = list(original(opening))
+            values[2] = min(opening.active.premium_credit, opening.gross_healthcare)
+            return tuple(values)
+
+        def tax_unconverted(opening: Opening) -> tuple[Any, ...]:
+            """B25 without float(): the total tax as the result holds it (P-6c review)."""
+            return (original(opening)[0], opening.active.total_tax, *original(opening)[2:])
+
         with mock.patch.object(conversion, 'active_summary', right_to_left):
             self.assertNotEqual(order_problems(), [])
-        red += 2
+        with mock.patch.object(conversion, 'active_summary', roth_before_traditional):
+            self.assertNotEqual(order_problems(), [])
+        with mock.patch.object(conversion, 'active_summary', credit_capped):
+            self.assertNotEqual(floor_problems(), [])
+        with mock.patch.object(conversion, 'active_summary', tax_unconverted):
+            self.assertNotEqual(float_problems(), [])
+        red += 5
         summary = conversion._summary
 
         def own_column(opening: Opening, custom: Row) -> Any:
@@ -1151,9 +1261,16 @@ class PlantedDefectTests(TestCase):
             lines = summary(opening, custom)
             return (lines[0], lines[1], (lines[2][0], 0.0, *lines[2][2:]), *lines[3:])
 
+        def custom_status_only(opening: Opening, custom: Row) -> Any:
+            """Show column 4 whenever the custom row is Funded, whatever the active status (P-6c review)."""
+            return tuple((label, now, mine, mine - now if custom.status == 'Funded' and mine is not None else None)
+                         for label, now, mine, _ in summary(opening, custom))
+
         with mock.patch.object(conversion, '_summary', own_column):
             self.assertNotEqual(column_two_problems(aca), [])
-        red += 1
+        with mock.patch.object(conversion, '_summary', custom_status_only):
+            self.assertNotEqual(change_column_problems(), [])
+        red += 2
         SEEN['planted defects red'] += red
 
 
