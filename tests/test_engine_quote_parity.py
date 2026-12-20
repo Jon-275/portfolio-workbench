@@ -319,13 +319,62 @@ class Chained(unittest.TestCase):
               f'built by VBA; from Python ({len(chained.FROM_PYTHON)}): '
               + '; '.join(f'{name} ({why})' for name, why in chained.FROM_PYTHON.items()))
 
-    def test_vba_chains_the_places_the_table_names(self) -> None:
-        sources = {'EnginePolicy_Value': 'policy', 'EngineStatePolicy_Value': 'state', 'EngineFacts_Year': 'fact'}
-        written = {place: (sources[source], held.lower())
-                   for place, source, _, held in CHAIN_LINE.findall((HARNESS / 'ParityQuote.bas').read_text(encoding='ascii'))}
+    def check_policy_assignments(self, harness: str, year: str) -> None:
+        """The harness delegates its final writes to the same policy builder as a production year."""
+        chain = harness.split('Private Function ChainVector(', 1)[1].split('\nEnd Function', 1)[0]
+        self.assertEqual(chain.rstrip().splitlines()[-1].strip(), 'ChainVector = EngineYear_PolicyPlaces(k, v)')
+        self.assertEqual(chain.count('EngineYear_PolicyPlaces('), 1)
+        self.assertIn('    mVectorTotal = EngineYear_PolicyPlaces(k, v)\n', year)
+        body = year.split('Public Function EngineYear_PolicyPlaces(', 1)[1].split('\nEnd Function', 1)[0]
+        sources = {'EnginePolicy_Value': ('policy', 'POLICY'), 'EngineStatePolicy_Value': ('state', 'SPV'),
+                   'EngineFacts_Year': ('fact', 'FACT')}
+        written = {}
+        for place, source, prefix, held in CHAIN_LINE.findall(body):
+            label, expected_prefix = sources[source]
+            self.assertEqual(prefix, expected_prefix, place)
+            self.assertNotIn(place, written)
+            written[place] = (label, held.lower())
+        # K-5e moved the assignments into the shared year opener and folded six four-field
+        # bands into one loop. Recover the actual paired slots from both numbered registers.
+        loop = ('    For j = 0 To 23\n'
+                '        v(QF_ACA_1_START + j) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START + j)\n'
+                '    Next j')
+        self.assertEqual(body.count(loop), 1)
+
+        def slots(filename: str, prefix: str) -> dict[int, str]:
+            text = (ENGINE / filename).read_text(encoding='ascii')
+            pairs = re.findall(rf'^Public Const {prefix}(ACA_\w+) As Long = (\d+)$', text, re.MULTILINE)
+            found = {int(position): label for label, position in pairs}
+            self.assertEqual(len(found), len(pairs))
+            return found
+
+        quote = slots('EngineQuote.bas', 'QF_')
+        policy = slots('EngineFactFields.bas', 'POLICY_')
+        start = next(i for i, key in quote.items() if key == 'ACA_1_START')
+        first = next(i for i, key in policy.items() if key == 'ACA_BAND_1_START')
+        for j in range(24):
+            key = quote[start + j]
+            self.assertNotIn(key, written)
+            written[key] = ('policy', policy[first + j].lower())
         table = {place: (('fact' if source == 'household' else source), held)
                  for place, (source, held) in chained.CHAINED.items() if held}
         self.assertEqual(written, table)
+
+    def test_vba_chains_the_places_the_table_names(self) -> None:
+        harness = (HARNESS / 'ParityQuote.bas').read_text(encoding='ascii')
+        year = (ENGINE / 'EngineYear.bas').read_text(encoding='ascii')
+        self.check_policy_assignments(harness, year)
+        assignment = '    v(QF_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)'
+        self.assertEqual(year.count(assignment), 1)
+        for mutant in ('', assignment + '\n' + assignment, assignment.replace('POLICY_', 'FACT_')):
+            with self.subTest(change=mutant), self.assertRaises(AssertionError):
+                self.check_policy_assignments(harness, year.replace(assignment, mutant))
+        for original, change in (('For j = 0 To 23', 'For j = 0 To 22'),
+                                 ('POLICY_ACA_BAND_1_START + j', 'POLICY_ACA_BAND_1_END + j')):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.check_policy_assignments(harness, year.replace(original, change))
+        with self.assertRaises(AssertionError):
+            self.check_policy_assignments(harness.replace('EngineYear_PolicyPlaces(k, v)', 'QF_TOTAL'), year)
 
     def test_the_chained_vector_is_flatten_on_every_recorded_year(self) -> None:
         from risk_engine.facts import law_cells, plan_facts
