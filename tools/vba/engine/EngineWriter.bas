@@ -737,12 +737,10 @@ Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRe
     End If
 End Function
 
-' Construct all seven blocks before the writer may clear or replace any prior value.
-Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
-    Dim grid() As Double
-    Dim kinds() As Long
+' Give each report its own array. Calc can clear an earlier result when the same local is redimensioned.
+Private Function ReportBlock(ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long, _
+                             ByRef zeros As Long, ByRef firstZero As String) As Variant
     Dim block() As Variant
-    Dim k As Long
     Dim c As Long
     Dim r As Long
     Dim i As Long
@@ -750,32 +748,74 @@ Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
     Dim width As Long
     Dim sheetLabel As String
     Dim place As String
+    RequireReportArea k, offset, width, sheetLabel
+    ReDim block(1 To LEDGER_LAST_ROW - LEDGER_FIRST_ROW + 1, 1 To width)
+    For r = LEDGER_FIRST_ROW To LEDGER_LAST_ROW
+        i = r - LEDGER_FIRST_ROW + 1
+        For c = 1 To width
+            Select Case kinds(r, offset + c)
+                Case ENGINE_CELL_BLANK
+                    ' ReDim leaves a genuinely empty Variant.
+                Case ENGINE_CELL_NUMBER
+                    place = ReportPlace(sheetLabel, r, c)
+                    block(i, c) = ReportNumber(grid(r, offset + c), place, zeros, firstZero)
+                Case ENGINE_CELL_TEXT
+                    block(i, c) = ReportText(offset + c, grid(r, offset + c))
+                Case Else
+                    Refuse "Unknown report cell type in " & sheetLabel
+            End Select
+        Next c
+    Next r
+    ReportBlock = block
+End Function
+
+' Reject a missing, relocated or aliased cell even when its own readback would appear consistent.
+Private Sub CheckReport(ByVal k As Long, ByVal block As Variant, ByRef grid() As Double, ByRef kinds() As Long)
+    Dim c As Long
+    Dim r As Long
+    Dim i As Long
+    Dim offset As Long
+    Dim width As Long
+    Dim sheetLabel As String
+    Dim valid As Boolean
+    RequireReportArea k, offset, width, sheetLabel
+    If UBound(block, 1) <> LEDGER_LAST_ROW - LEDGER_FIRST_ROW + 1 Or UBound(block, 2) <> width Then
+        Refuse "The report dimensions changed."
+    End If
+    For r = LEDGER_FIRST_ROW To LEDGER_LAST_ROW
+        i = r - LEDGER_FIRST_ROW + 1
+        For c = 1 To width
+            Select Case kinds(r, offset + c)
+                Case ENGINE_CELL_BLANK
+                    valid = IsEmpty(block(i, c))
+                Case ENGINE_CELL_NUMBER
+                    valid = SameCell(block(i, c), grid(r, offset + c))
+                Case ENGINE_CELL_TEXT
+                    valid = SameCell(block(i, c), ReportText(offset + c, grid(r, offset + c)))
+                Case Else
+                    valid = False
+            End Select
+            If Not valid Then Refuse "Report changed at " & ReportPlace(sheetLabel, r, c)
+        Next c
+    Next r
+End Sub
+
+' Construct all seven blocks before the writer may clear or replace any prior value.
+Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
+    Dim grid() As Double
+    Dim kinds() As Long
+    Dim k As Long
     Dim zeros As Long
     Dim firstZero As String
     Dim words As ReportWords
     ReportBits 1#, words
     If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
     EngineLedger_Base grid(), kinds()
-    For k = 1 To 7
-        RequireReportArea k, offset, width, sheetLabel
-        ReDim block(1 To LEDGER_LAST_ROW - LEDGER_FIRST_ROW + 1, 1 To width)
-        For r = LEDGER_FIRST_ROW To LEDGER_LAST_ROW
-            i = r - LEDGER_FIRST_ROW + 1
-            For c = 1 To width
-                Select Case kinds(r, offset + c)
-                    Case ENGINE_CELL_BLANK
-                        ' ReDim leaves a genuinely empty Variant.
-                    Case ENGINE_CELL_NUMBER
-                        place = ReportPlace(sheetLabel, r, c)
-                        block(i, c) = ReportNumber(grid(r, offset + c), place, zeros, firstZero)
-                    Case ENGINE_CELL_TEXT
-                        block(i, c) = ReportText(offset + c, grid(r, offset + c))
-                    Case Else
-                        Refuse "Unknown report cell type in " & sheetLabel
-                End Select
-            Next c
-        Next r
-        ledgers(k) = block
+    For k = 1 To ENGINE_BASE_LAST
+        ledgers(k) = ReportBlock(k, grid, kinds, zeros, firstZero)
+    Next k
+    For k = 1 To ENGINE_BASE_LAST
+        CheckReport k, ledgers(k), grid, kinds
     Next k
     If zeros > 0 Then EngineWriter_BaseBlocks = CStr(zeros) & " negative zeros written as zero, first at " & firstZero & "."
 End Function

@@ -62,7 +62,7 @@ class BaseTransaction(unittest.TestCase):
 
     def test_ci_runs_the_transaction_contract(self) -> None:
         workflow = (ENGINE.parents[2] / '.github/workflows/workbook-checks.yml').read_text()
-        self.assertIn("\n          python -m unittest discover -s tests -p 'test_base_transaction.py'\n", workflow)
+        self.assertIn("\n          python -m unittest discover -s tests -p 'test_base_transaction.py' -k BaseTransaction\n", workflow)
 
     def test_no_private_helper_shadows_a_public_call_in_the_packaged_project(self) -> None:
         import re
@@ -86,3 +86,55 @@ class BaseTransaction(unittest.TestCase):
                        self.writer + '\n    LSet extra = value'):
             with self.assertRaises(ValueError):
                 calc_binary.translated(mutant)
+
+
+class LiveTransaction(unittest.TestCase):
+    """Inspect every actual output through Calc before a save can change its precision."""
+
+    def test_product_cells(self) -> None:
+        from hashlib import sha256
+        from tempfile import TemporaryDirectory
+        import calc_binary
+        import candidate_layout
+        import engine_candidate_workbook
+        from engine_fixture import decode_cell, encode_cell
+        import engine_parity as parity
+        import engine_state_calc as calc
+        from risk_engine.annual import AnnualModel
+        from risk_engine.facts import plan_facts
+        from risk_engine.ledger_view import written_view
+        from risk_engine.plan_inputs import load_plan_inputs
+
+        if not parity.calc_required():
+            self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
+        book = engine_candidate_workbook.candidate()
+        before = sha256(book.read_bytes()).digest()
+        inputs = load_plan_inputs(book)
+        model = AnnualModel.from_facts(inputs, plan_facts(inputs))
+        view = written_view(model, model.run(model.baseline_returns, audit=True).years)
+        headers = candidate_layout.headers()
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            profile, run = root / 'profile', root / 'captured'
+            self.assertEqual(parity.create_profile(profile).status, 'done')
+            calc_binary.install(profile)
+            commands = ['run 0 0', 'reports Engine_State 6 10 2 2 shape.txt']
+            commands.extend(f'reports {sheet} 5 130 1 {len(columns)} {sheet}.txt' for sheet, columns in headers.items())
+            result = calc.run_commands(profile, book, run, commands, limit=360)
+            self.assertEqual(result.outcome.status, 'done', result)
+            self.assertTrue(result.results[0].startswith('run 0 0 -> done|'), result)
+            self.assertEqual(sha256(book.read_bytes()).digest(), before)
+            shape = [decode_cell(s) for s in (run / 'shape.txt').read_text().splitlines()]
+            self.assertEqual(shape, [None, None, view.rows + 1, view.cells['Projection', 5, 'C'],
+                                     view.cells['Projection', 5 + view.rows, 'C']])
+            checked = {}
+            for sheet, columns in headers.items():
+                keys = [(sheet, row, col) for row in range(5, 131) for col, _ in columns]
+                lines = (run / f'{sheet}.txt').read_text(encoding='ascii').splitlines()
+                checked.update(zip(keys, lines, strict=True))
+            self.assertEqual(len(checked), 52164)
+            self.assertEqual(checked.keys(), view.cells.keys())
+            differences = [(key, token, encode_cell(view.cells[key])) for key, token in checked.items()
+                           if token != encode_cell(view.cells[key])]
+            self.assertFalse(differences, (len(differences), differences[:8]))
+            print(f'Calc byte adapter, {view.rows} annual postings, {len(checked)} report cells checked.')

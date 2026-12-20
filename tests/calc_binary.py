@@ -51,6 +51,8 @@ def install(profile: Path) -> None:
     source = next(m for m in ENGINE if m.name == 'EngineWriter').path.read_text(encoding='ascii')
     translated(source)
     driver = calc.DRIVER.read_text(encoding='ascii')
+    driver += '\n' + Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
+    driver = driver.replace('        Case "save"', '        Case "reports"\n            ReportRead words\n        Case "save"')
     anchor = '    mProvider = mDocument.getScriptProvider()'
     if driver.count(anchor) != 1:
         raise ValueError('Unexpected state driver.')
