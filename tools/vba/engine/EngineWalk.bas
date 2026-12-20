@@ -1,16 +1,14 @@
 Attribute VB_Name = "EngineWalk"
 Option Explicit
 
-' The funding walk of one pass over a pooled year (unit K-5b, design K-5 sections 2 and 3), a port of
+' The funding walk of one pass over a pooled year (units K-5b and K-5c, design K-5 sections 2 and 3), a port of
 ' funding_direct._Pass line for line, with its counters and its trace step for step: zero first, the pieces of the
 ' cash margin from the local quote, the first paying legal request on each piece from both roots, near ties on a
-' rising root (I12), one move down, the review rules and the step budget, and the listed points at capacity; with the
-' year's scale, the reprice threshold and the walk's own constants, each equal to Python's by hex. No sheet, no file,
-' no text.
-'
-' Built by unit K-5c, never answered here: the judgement of a declared jump and its edge cents (I11, I13), the
-' capacity branch and best failed. A pass that needs one of them ends with the fault WALK_NOT_BUILT, which names the
-' unit.
+' rising root (I12), one move down, the review rules and the step budget (K-5b); a declared jump held pending and
+' judged lazily, its two edge cents listed only where the margin really jumps (I11) and a knot on a cent owned by the
+' side its priced margin matches (I13), the capacity rules, the listed points at capacity and best failed (K-5c); with
+' the year's scale, the reprice threshold and the walk's own constants, each equal to Python's by hex. No sheet, no
+' file, no text.
 '
 ' The walk prices only through WalkPlain and WalkLocal, the quote seam. In the product they ask K-4's quote
 ' (EngineQuote_Plain, EngineQuote_Local) for the year EngineQuote_Load loaded. With the table flag set
@@ -26,8 +24,7 @@ Private Const REPRICE_ULPS As Double = 8
 Private Const THRESHOLD_BRANCH As Double = 1073741824
 ' The module's own fault (WalkDomain): a request outside what EngineWalk numbers.
 Private Const WALK_FAULT As Long = 20728
-' A part of the walk unit K-5c builds; and a draw the replay table does not hold.
-Private Const WALK_NOT_BUILT As Long = 20726
+' A draw the replay table does not hold.
 Private Const TABLE_MISS As Long = 20727
 ' How a pass ends (EngineWalk_Walk's answer): selected (Funded or Unfunded), a review, a refusal only VBA makes, or a
 ' fault (tests/engine_funding_export.WALK_END).
@@ -59,15 +56,21 @@ Private Const WALK_REFUSED_CENT_LIMIT As Long = 19
 Private Const WALK_KIND_ZERO As Long = 1
 Private Const WALK_KIND_CANDIDATE As Long = 2
 Private Const WALK_KIND_BELOW As Long = 3
+Private Const WALK_KIND_EDGE As Long = 4
+Private Const WALK_KIND_BEST As Long = 5
 Private Const WALK_KIND_LISTED As Long = 6
 Private Const WALK_KIND_LOCAL As Long = 7
-' The counters the core moves, by their place in funding_direct.Counters (1 to 15).
+' The counters the walk moves, by their place in funding_direct.Counters (1 to 15).
 Private Const WALK_COUNTER_LOCAL_QUOTES As Long = 1
 Private Const WALK_COUNTER_PLAIN_QUOTES As Long = 2
 Private Const WALK_COUNTER_PIECES As Long = 3
 Private Const WALK_COUNTER_NEAR_TIES As Long = 4
 Private Const WALK_COUNTER_MOVES_DOWN As Long = 5
 Private Const WALK_COUNTER_BETWEEN_DOLLARS As Long = 6
+Private Const WALK_COUNTER_EDGES As Long = 7
+Private Const WALK_COUNTER_EDGES_ON_A_CENT As Long = 8
+Private Const WALK_COUNTER_DECLARED_JUMPS As Long = 9
+Private Const WALK_COUNTER_FLAT_JUMPS As Long = 10
 Private Const WALK_COUNTERS As Long = 15
 ' The year facts a walk reads (YearFact): the allocation facts in EngineQuote's QA_ order, then cash income, required
 ' spending, PAYING and REPRICE.
@@ -119,6 +122,29 @@ Private mHereS As Double
 Private mHereQ As Double
 Private mHereDistance As Double
 Private mHereJump As Boolean
+' A declared jump at the current piece's end, not judged yet: its end, the piece's start and the piece v, s, q.
+Private mPending As Boolean
+Private mPendingEnd As Double
+Private mPendingPos As Double
+Private mPendingV As Double
+Private mPendingS As Double
+Private mPendingQ As Double
+' True when judging a jump took the local quote at its end, which is then the current local quote of the next piece.
+Private mFollowing As Boolean
+' A real jump judged at capacity: capacity's own margin is then not the last piece's to predict.
+Private mJumpAtCapacity As Boolean
+' The pieces walked (start, end, v, s, q), sized by their own counter.
+Private mPiecePos() As Double
+Private mPieceEnd() As Double
+Private mPieceV() As Double
+Private mPieceS() As Double
+Private mPieceQ() As Double
+Private mPieceCount As Long
+Private mPieceRoom As Long
+' Best failed's candidates, ascending, each once, sized by their own counter.
+Private mCandidate() As Double
+Private mCandidateCount As Long
+Private mCandidateRoom As Long
 ' The priced map, draw -> plain margin, first key kept, sized by its own counter.
 Private mPricedDraw() As Double
 Private mPricedMargin() As Double
@@ -136,13 +162,6 @@ Private mTraceRoom As Long
 ' Source: record:the-walk-in-vba
 Private Sub WalkFault(ByVal reason As String)
     Err.Raise WALK_FAULT, "EngineWalk", "WalkDomain: " & reason
-End Sub
-
-' Stop with a fault that names the part of the walk unit K-5c builds.
-' Rule: a part not built ends the pass by name, never with an answer.
-' Source: record:the-walk-in-vba
-Private Sub NotBuilt(ByVal part As String)
-    Err.Raise WALK_NOT_BUILT, "EngineWalk", part & " is built by unit K-5c."
 End Sub
 
 ' The year's scale: the largest of capacity, cash income and required spending (the first kept on a tie).
@@ -571,6 +590,151 @@ Private Sub RepriceCheck(ByVal margin As Double, ByVal inside As Boolean, ByVal 
     End If
 End Sub
 
+' The whole cent inside the draw range a knot sits on, within near (found False for Python's None).
+' Rule: a knot within near of a whole cent inside [M, C] is on it, compared exactly (I13).
+' Source: record:the-walk-in-vba, record:exact-cents-in-vba
+' Python: risk_engine.funding_direct:_Pass.cent
+Private Function CentAt(ByVal at As Double, ByRef found As Boolean) As Double
+    CentAt = EngineLegal_CentOf(at, mNear, mMandatory, mCapacity, found)
+End Function
+
+' The piece's prediction at its own end (or at any draw on it): the margin's value just before pieceEnd.
+' Rule: a jump is read against the ending piece's own prediction (I11).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding_direct:_Pass.at_end
+Private Function AtEnd(ByVal pieceEnd As Double, ByVal pos As Double, ByVal v As Double, ByVal s As Double, _
+                       ByVal q As Double) As Double
+    Dim t As Double
+    t = pieceEnd - pos
+    AtEnd = (v + s * t) + (q * t) * t
+End Function
+
+' Whether the margin jumps at a declared jump's piece end: the value just after it (the next piece's start, held in the
+' current local quote when hasAfter, or at capacity the plain margin there, priced as an edge) differs from the ending
+' piece's prediction by more than the threshold; the pass may end here (mEnded).
+' Rule: only a real jump lists cents; a declared step that leaves the margin continuous is flat (I11).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding_direct:_Pass.jumps
+Private Function Jumps(ByVal pieceEnd As Double, ByVal pos As Double, ByVal v As Double, ByVal s As Double, _
+                       ByVal q As Double, ByVal hasAfter As Boolean) As Boolean
+    Dim rightValue As Double
+    If hasAfter Then
+        rightValue = mHereV
+    Else
+        rightValue = MarginAt(pieceEnd, WALK_KIND_EDGE)
+        If mEnded Then Exit Function
+    End If
+    Jumps = (Abs(rightValue - AtEnd(pieceEnd, pos, v, s, q)) > mThreshold)
+End Function
+
+' List the two whole cents either side of a jump at pieceEnd; on a cent, price the cent to see which side owns it: the
+' side whose prediction its margin matches within the threshold (left when it matches the ending piece). A jump at
+' capacity sets mJumpAtCapacity. The pass may end here (mEnded).
+' Rule: the two listed cents are the last cent before the jump and the first after it (I13).
+' Source: record:the-walk-in-vba, record:exact-cents-in-vba
+' Python: risk_engine.funding_direct:_Pass.edges
+Private Sub Edges(ByVal pieceEnd As Double, ByVal pos As Double, ByVal v As Double, ByVal s As Double, _
+                  ByVal q As Double)
+    Dim leftOwns As Boolean
+    Dim hasCent As Boolean
+    Dim cent As Double
+    Dim at As Double
+    Dim margin As Double
+    Dim below As Double
+    Dim above As Double
+    leftOwns = True
+    cent = CentAt(pieceEnd, hasCent)
+    If hasCent Then
+        at = cent / 100
+        margin = MarginAt(at, WALK_KIND_EDGE)
+        If mEnded Then Exit Sub
+        leftOwns = (Abs(margin - AtEnd(at, pos, v, s, q)) <= mThreshold)
+        mCounters(WALK_COUNTER_EDGES_ON_A_CENT) = mCounters(WALK_COUNTER_EDGES_ON_A_CENT) + 1
+    End If
+    EngineLegal_EdgePair pieceEnd, leftOwns, cent, hasCent, below, above
+    EngineLegal_Add below
+    EngineLegal_Add above
+    mCounters(WALK_COUNTER_EDGES) = mCounters(WALK_COUNTER_EDGES) + 1
+    If pieceEnd >= mCapacity Then mJumpAtCapacity = True
+End Sub
+
+' Judge the pending declared jump once: take the local quote at its end (kept as the next piece's, mFollowing) below
+' capacity, and list its cents only if the margin jumps there, else count a flat jump. The pass may end here (mEnded).
+' Rule: a declared jump is judged lazily, at most once, and only a real jump lists cents (I11).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding_direct:_Pass.settle
+Private Sub Settle()
+    Dim hasAfter As Boolean
+    Dim jumped As Boolean
+    If Not mPending Then Exit Sub
+    mPending = False
+    hasAfter = False
+    mFollowing = False
+    If mPendingEnd < mCapacity Then
+        LocalAt mPendingEnd
+        If mEnded Then Exit Sub
+        mFollowing = True
+        hasAfter = True
+    End If
+    jumped = Jumps(mPendingEnd, mPendingPos, mPendingV, mPendingS, mPendingQ, hasAfter)
+    If mEnded Then Exit Sub
+    If jumped Then
+        Edges mPendingEnd, mPendingPos, mPendingV, mPendingS, mPendingQ
+    Else
+        mCounters(WALK_COUNTER_FLAT_JUMPS) = mCounters(WALK_COUNTER_FLAT_JUMPS) + 1
+    End If
+End Sub
+
+' Judge the pending jump first when the request r reaches the lowest cent it could list (the cent below the knot's own
+' cent, or the cent below the knot between cents); then the legal request is looked up again with the new cents. The
+' pending end is read only when a jump is pending and r was found (nested, never a non-short-circuit And).
+' Rule: the cents of a jump come before any request at or past them (I11, I13; the lazy order of design 2.1).
+' Source: record:the-walk-in-vba
+Private Function JudgedFirst(ByVal r As Double, ByVal rFound As Boolean) As Boolean
+    Dim hasCent As Boolean
+    Dim cent As Double
+    Dim lowest As Double
+    Dim other As Double
+    JudgedFirst = False
+    If Not mPending Then Exit Function
+    If Not rFound Then Exit Function
+    cent = CentAt(mPendingEnd, hasCent)
+    EngineLegal_EdgePair mPendingEnd, False, cent, hasCent, lowest, other
+    If r >= lowest Then
+        Settle
+        JudgedFirst = True
+    End If
+End Function
+
+' The first legal request at or above x, judging a pending jump first when its cents could come first; found is False
+' above capacity. The pass may end here (mEnded).
+' Rule: the legal requests include the cents of every real jump the walk meets (I11, I13).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding_direct:_Pass.next_request
+Private Function NextRequest(ByVal x As Double, ByRef found As Boolean) As Double
+    Dim r As Double
+    r = EngineLegal_Next(x, found)
+    If JudgedFirst(r, found) Then
+        If mEnded Then Exit Function
+        r = EngineLegal_Next(x, found)
+    End If
+    NextRequest = r
+End Function
+
+' The first legal request strictly above r, Python's next_request(nextafter(r, inf)), with no subnormal formed; found is
+' False at or above capacity. The pass may end here (mEnded).
+' Rule: "strictly above" is an exact lookup, never r plus a small number (design 4.5).
+' Source: record:the-walk-in-vba, record:exact-cents-in-vba
+Private Function NextRequestAbove(ByVal r As Double, ByRef found As Boolean) As Double
+    Dim after As Double
+    after = EngineLegal_NextAbove(r, found)
+    If JudgedFirst(after, found) Then
+        If mEnded Then Exit Function
+        after = EngineLegal_NextAbove(r, found)
+    End If
+    NextRequestAbove = after
+End Function
+
 ' The first paying legal request in (pos, end], as the piece predicts and the plain quote confirms; True when the
 ' pass ended here (selected, review, refused or fault).
 ' Rule: both roots of the piece, near ties on a rising root, no bisection (I1, I5, I12).
@@ -609,7 +773,11 @@ Private Function FirstPaying(ByVal pos As Double, ByVal pieceEnd As Double, ByVa
     Else
         start = pos - mNear
     End If
-    r = EngineLegal_Next(start, rFound)
+    r = NextRequest(start, rFound)
+    If mEnded Then
+        FirstPaying = True
+        Exit Function
+    End If
     If Not rFound Then
         mWindowOpen = True
         Exit Function
@@ -650,7 +818,11 @@ Private Function FirstPaying(ByVal pos As Double, ByVal pieceEnd As Double, ByVa
             End If
             mCounters(WALK_COUNTER_NEAR_TIES) = mCounters(WALK_COUNTER_NEAR_TIES) + 1
         End If
-        after = EngineLegal_NextAbove(r, afterFound)
+        after = NextRequestAbove(r, afterFound)
+        If mEnded Then
+            FirstPaying = True
+            Exit Function
+        End If
         If afterFound Then
             If Not (after > r) Then
                 FirstPaying = True
@@ -663,8 +835,149 @@ Private Function FirstPaying(ByVal pos As Double, ByVal pieceEnd As Double, ByVa
     Loop
 End Function
 
-' Walk the pass from M to capacity.
-' Rule: zero first, then each piece's first paying legal request, then the listed points (design 2.1).
+' Add a candidate of best failed in order, once (equal doubles are one candidate, as in Python's set).
+' Rule: best failed weighs each legal request once, in ascending order.
+' Source: record:the-walk-in-vba
+Private Sub AddCandidate(ByVal point As Double)
+    Dim index As Long
+    Dim k As Long
+    index = 0
+    Do While index < mCandidateCount
+        If Not (mCandidate(index + 1) < point) Then Exit Do
+        index = index + 1
+    Loop
+    If index < mCandidateCount Then
+        If mCandidate(index + 1) = point Then Exit Sub
+    End If
+    If mCandidateCount = mCandidateRoom Then
+        mCandidateRoom = 2 * mCandidateRoom
+        ReDim Preserve mCandidate(1 To mCandidateRoom)
+    End If
+    For k = mCandidateCount To index + 1 Step -1
+        mCandidate(k + 1) = mCandidate(k)
+    Next k
+    mCandidate(index + 1) = point
+    mCandidateCount = mCandidateCount + 1
+End Sub
+
+' Add a legal request found on a piece to best failed's candidates when it lies in (pos, end + near].
+' Rule: a candidate belongs to the piece it lies on (two comparisons, never chained; the request read only when found).
+' Source: record:the-walk-in-vba
+Private Sub CandidateOn(ByVal point As Double, ByVal found As Boolean, ByVal pos As Double, ByVal limit As Double)
+    If found Then
+        If pos < point And point <= limit Then AddCandidate point
+    End If
+End Sub
+
+' The earliest legal request with the largest plain margin over every piece walked, from M: the first and last legal
+' requests on each piece, its listed points and, on a piece that turns down, the requests either side of its turn;
+' each candidate inside a piece is checked against the piece first. Ends the pass Unfunded there, or in review
+' (mEnded).
+' Rule: Unfunded names the earliest member with the largest plain margin; a candidate off its piece is review (I2, I4).
+' Source: record:the-walk-in-vba
+' Python: risk_engine.funding_direct:_Pass.best_failed
+Private Sub BestFailed()
+    Dim bestDraw As Double
+    Dim bestMargin As Double
+    Dim margin As Double
+    Dim point As Double
+    Dim pos As Double
+    Dim pieceEnd As Double
+    Dim limit As Double
+    Dim turn As Double
+    Dim prediction As Double
+    Dim inside As Boolean
+    Dim found As Boolean
+    Dim index As Long
+    Dim j As Long
+    ' M was priced first (zero), so this reads the priced map and adds nothing to the trace.
+    bestDraw = mMandatory
+    bestMargin = MarginAt(mMandatory, WALK_KIND_ZERO)
+    If mEnded Then Exit Sub
+    mCandidateCount = 0
+    mCandidateRoom = 16
+    ReDim mCandidate(1 To mCandidateRoom)
+    For j = 1 To mPieceCount
+        pos = mPiecePos(j)
+        pieceEnd = mPieceEnd(j)
+        limit = pieceEnd + mNear
+        point = EngineLegal_NextAbove(pos, found)
+        CandidateOn point, found, pos, limit
+        point = EngineLegal_AtOrBelow(limit, found)
+        CandidateOn point, found, pos, limit
+        index = EngineLegal_FirstAbove(pos)
+        Do While index < EngineLegal_PointCount()
+            If Not (EngineLegal_Point(index + 1) <= limit) Then Exit Do
+            AddCandidate EngineLegal_Point(index + 1)
+            index = index + 1
+        Loop
+        If mPieceQ(j) < 0 Then
+            turn = pos - mPieceS(j) / (2 * mPieceQ(j))
+            If pos < turn And turn < pieceEnd Then
+                point = EngineLegal_Next(turn, found)
+                CandidateOn point, found, pos, limit
+                point = EngineLegal_Below(turn, found)
+                CandidateOn point, found, pos, limit
+            End If
+        End If
+    Next j
+    ' Each candidate inside a piece is checked against the piece, so a rule the schedules left out reaches review in an
+    ' Unfunded pass too.
+    For j = 1 To mPieceCount
+        pos = mPiecePos(j)
+        pieceEnd = mPieceEnd(j)
+        index = 0
+        Do While index < mCandidateCount
+            If Not (mCandidate(index + 1) <= pos + mNear) Then Exit Do
+            index = index + 1
+        Loop
+        Do While index < mCandidateCount
+            If Not (mCandidate(index + 1) < pieceEnd - mNear) Then Exit Do
+            point = mCandidate(index + 1)
+            margin = MarginAt(point, WALK_KIND_BEST)
+            If mEnded Then Exit Sub
+            prediction = PredictAt(point, pos, pieceEnd, mPieceV(j), mPieceS(j), mPieceQ(j), inside)
+            RepriceCheck margin, inside, prediction
+            If mEnded Then Exit Sub
+            index = index + 1
+        Loop
+    Next j
+    For index = 1 To mCandidateCount
+        margin = MarginAt(mCandidate(index), WALK_KIND_BEST)
+        If mEnded Then Exit Sub
+        If margin > bestMargin Then
+            bestDraw = mCandidate(index)
+            bestMargin = margin
+        End If
+    Next index
+    Selected bestDraw, mMandatory, False
+End Sub
+
+' Keep a piece walked: its start, end and v, s, q.
+' Rule: best failed weighs the pieces the walk met.
+' Source: record:the-walk-in-vba
+Private Sub KeepPiece(ByVal pos As Double, ByVal pieceEnd As Double, ByVal v As Double, ByVal s As Double, _
+                      ByVal q As Double)
+    If mPieceCount = mPieceRoom Then
+        mPieceRoom = 2 * mPieceRoom
+        ReDim Preserve mPiecePos(1 To mPieceRoom)
+        ReDim Preserve mPieceEnd(1 To mPieceRoom)
+        ReDim Preserve mPieceV(1 To mPieceRoom)
+        ReDim Preserve mPieceS(1 To mPieceRoom)
+        ReDim Preserve mPieceQ(1 To mPieceRoom)
+    End If
+    mPieceCount = mPieceCount + 1
+    mPiecePos(mPieceCount) = pos
+    mPieceEnd(mPieceCount) = pieceEnd
+    mPieceV(mPieceCount) = v
+    mPieceS(mPieceCount) = s
+    mPieceQ(mPieceCount) = q
+End Sub
+
+' Walk the pass from M to capacity: each declared jump is held pending and judged when a request reaches its cents or
+' its piece ends; past capacity every listed point is priced, and a paying one is review except capacity past a real
+' jump at capacity, which funds; with none paying, best failed.
+' Rule: zero first, then each piece's first paying legal request, then the listed points, then best failed (design 2.1).
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.funding_direct:_Pass.run
 Private Sub WalkPass()
@@ -700,25 +1013,47 @@ Private Sub WalkPass()
             End If
         End If
         mWindowOpen = False
+        mFollowing = False
+        ' A jump at capacity counts too: the cent below it is a legal request inside the range.
         If pos + mHereDistance <= mCapacity Then
-            If mHereJump Then NotBuilt "The judgement of a declared jump"
+            If mHereJump Then
+                mPending = True
+                mPendingEnd = pieceEnd
+                mPendingPos = pos
+                mPendingV = mHereV
+                mPendingS = mHereS
+                mPendingQ = mHereQ
+                mCounters(WALK_COUNTER_DECLARED_JUMPS) = mCounters(WALK_COUNTER_DECLARED_JUMPS) + 1
+            End If
         End If
+        KeepPiece pos, pieceEnd, mHereV, mHereS, mHereQ
         If FirstPaying(pos, pieceEnd, mHereV, mHereS, mHereQ) Then Exit Sub
+        Settle
+        If mEnded Then Exit Sub
         If pieceEnd >= mCapacity Then Exit Do
         pos = pieceEnd
-        LocalAt pos
-        If mEnded Then Exit Sub
+        If Not mFollowing Then
+            LocalAt pos
+            If mEnded Then Exit Sub
+        End If
     Loop
     For k = 1 To EngineLegal_PointCount()
         point = EngineLegal_Point(k)
         margin = MarginAt(point, WALK_KIND_LISTED)
         If mEnded Then Exit Sub
         If Pays(margin) Then
+            If point = mCapacity Then
+                If mJumpAtCapacity Then
+                    ' Past a real jump at capacity, capacity is the first paying request (no listed point below pays).
+                    ConfirmPaying point
+                    Exit Sub
+                End If
+            End If
             ToReview WALK_RULE_MISSED_KNOT, WALK_DETAIL_LISTED_PAYS
             Exit Sub
         End If
     Next k
-    NotBuilt "Best failed"
+    BestFailed
 End Sub
 
 ' Walk one pass of the loaded year (or of the replay in table mode) from the forced distribution M to capacity, with
@@ -743,6 +1078,16 @@ Public Function EngineWalk_Walk(ByVal convert As Boolean, ByRef limits() As Doub
     mLower = 0
     mFunded = False
     mWindowOpen = False
+    mPending = False
+    mFollowing = False
+    mJumpAtCapacity = False
+    mPieceCount = 0
+    mPieceRoom = 16
+    ReDim mPiecePos(1 To mPieceRoom)
+    ReDim mPieceEnd(1 To mPieceRoom)
+    ReDim mPieceV(1 To mPieceRoom)
+    ReDim mPieceS(1 To mPieceRoom)
+    ReDim mPieceQ(1 To mPieceRoom)
     For k = 1 To WALK_COUNTERS
         mCounters(k) = 0
     Next k
