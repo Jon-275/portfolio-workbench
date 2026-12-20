@@ -30,6 +30,8 @@ GRID_STEPS = 50  # v1.7 Conversion Detail rows 5 to 55: the $0 row and 50 steps
 DISPLAY_LIMIT = 250000.0  # Income_Targeting!B36, the default display limit
 MET = 0.005  # v1.7 ``_status``: a conversion within half a cent of the request meets it
 SURCHARGE_NOTE = ('Medicare income-related surcharges two years later are outside this one-year comparison.')
+SUMMARY_LABELS = ('Modeled Roth conversion', 'Current-year tax', 'ACA premium credit', 'Tax and net healthcare',
+                  'Required cash shortfall', 'Total portfolio withdrawals')  # Income_Targeting rows 24 to 29
 ROW_OF_RESULT = {
     'taxable_draw': 'taxable_draw', 'traditional_draw': 'traditional_draw', 'roth_draw': 'roth_draw',
     'conversion': 'modeled', 'premium_credit': 'premium_credit',
@@ -303,26 +305,39 @@ def _derived(rows: tuple[Row, ...]) -> tuple[Row, ...]:
     return tuple(filled)
 
 
+def active_summary(opening: Opening) -> tuple[float, float, float, float, float, float]:
+    """Return ``Income_Targeting`` B24:B29, the active plan's column of rows 24 to 29, from the opening alone.
+
+    In row order: the modeled conversion, the current-year tax, the premium credit, the tax and
+    net healthcare (the run's own: gross healthcare less the credit, never below zero), the cash
+    shortfall, and the withdrawals taxable + traditional + Roth added left to right. It prices no
+    request, so it also gives the column shown when the custom request is refused or above the cap,
+    where ``candidate`` raises before ``_summary`` runs (P-6c, K-8 design rev 5 Q15). Every value is
+    a float: a solve can post whole-dollar draws as ints, and their sum is then taken as a float of
+    the same value.
+    """
+    active = opening.active
+    tax = float(active.total_tax)
+    return (active.conversion, tax, active.premium_credit,
+            tax + max(0.0, opening.gross_healthcare - active.premium_credit), max(0.0, -float(active.margin)),
+            float(active.taxable_draw + active.traditional_draw + active.roth_draw))
+
+
 def _summary(opening: Opening, custom: Row) -> tuple[tuple[str, float, float | None, float | None], ...]:
     """Return ``Income_Targeting`` rows 24 to 29: the active plan, the custom request and the change when both are Funded.
 
-    The active plan's net healthcare is the run's own, gross healthcare less the credit and never
-    below zero; the custom row's is gross healthcare less its credit, as the comparison sheet writes it.
+    Column 2 is ``active_summary(opening)``. The custom row's net healthcare is gross healthcare
+    less its credit, as the comparison sheet writes it.
     """
-    active = opening.active
-    credit = active.premium_credit
-    lines = (
-        ('Modeled Roth conversion', active.conversion, custom.modeled),
-        ('Current-year tax', float(active.total_tax), custom.current_tax),
-        ('ACA premium credit', credit, custom.premium_credit),
-        ('Tax and net healthcare', float(active.total_tax) + max(0.0, opening.gross_healthcare - credit),
-         None if custom.current_tax is None else custom.current_tax + opening.gross_healthcare - custom.premium_credit),
-        ('Required cash shortfall', max(0.0, -float(active.margin)), custom.shortfall),
-        ('Total portfolio withdrawals', active.taxable_draw + active.traditional_draw + active.roth_draw,
-         None if custom.taxable_draw is None else custom.taxable_draw + custom.traditional_draw + custom.roth_draw),
+    asked = (
+        custom.modeled, custom.current_tax, custom.premium_credit,
+        None if custom.current_tax is None else custom.current_tax + opening.gross_healthcare - custom.premium_credit,
+        custom.shortfall,
+        None if custom.taxable_draw is None else custom.taxable_draw + custom.traditional_draw + custom.roth_draw,
     )
-    both = active.status == 'Funded' and custom.status == 'Funded'
-    return tuple((label, now, asked, asked - now if both and asked is not None else None) for label, now, asked in lines)
+    both = opening.active.status == 'Funded' and custom.status == 'Funded'
+    return tuple((label, now, mine, mine - now if both and mine is not None else None)
+                 for label, now, mine in zip(SUMMARY_LABELS, active_summary(opening), asked, strict=True))
 
 
 def _notes(rows: tuple[Row, ...]) -> tuple[str, ...]:
