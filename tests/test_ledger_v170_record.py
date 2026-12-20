@@ -27,7 +27,7 @@ from risk_engine import ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 # The manifest's hash; it names the hash of every household file. A new recording changes it in a reviewed change.
-MANIFEST_DIGEST = 'pending'
+MANIFEST_DIGEST = 'fe237bbd1f3eb2cd95c791e2179a654e6a02d56b2593d6e91b2adbde4c00947c'
 
 
 class RecorderTests(unittest.TestCase):

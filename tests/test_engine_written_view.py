@@ -380,6 +380,10 @@ class RecordedFormulaTests(unittest.TestCase):
                         differing[item.name].append(f'{name} {item.column}{row}: saved {value!r}, '
                                                     f'written {view.values[item.sheet, row, item.column]!r}')
         self.assertEqual({field: (len(found), found[:3]) for field, found in differing.items()}, {})
+        # A plan's audited fields may move from v1.7.0 only by a recorded stage: every such plan is an Oregon plan,
+        # moved by OR-2's counted Oregon change (tests/golden/expected_moves/oregon-dor-basis.json and -chart.json).
+        self.assertEqual({plan: python_baseline.read(plan)['scenario']['state_policy']['jurisdiction'] for plan in moved},
+                         dict.fromkeys(moved, 'OR'))
         formula = [item.name for item in new if ledger_view.field_source(item.name) == 'formula']
         never = sorted(field for field in formula if not nonzero[field])
         plans = len(python_baseline.households())
