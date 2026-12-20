@@ -107,6 +107,8 @@ class EngineCiWiringTests(unittest.TestCase):
         """Run the report and candidate classes and keep candidate consumers on the full route."""
         text = WORKFLOW.read_text(encoding='utf-8')
         for job, module, selector in (
+            ('structure_and_reports', 'test_base_transaction', 'BaseTransaction'),
+            ('engine_base_calc', 'test_base_transaction', 'LiveTransaction'),
             ('structure_and_reports', 'test_written_rows', 'ReportContract'),
             ('engine_base_calc', 'test_written_rows', 'WrittenInCalc'),
             ('structure_and_reports', 'test_engine_context', 'ContextGeneratorTest'),
@@ -116,6 +118,7 @@ class EngineCiWiringTests(unittest.TestCase):
         ):
             command = f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"
             self.assertEqual([line.strip() for line in jobs(text)[job].splitlines()].count(command), 1)
+        self.assertIn('test_calc_binary', named(jobs(text)['published_workbook_calc']))
         self.assertNotIn('engine_base_calc', integration_jobs(text))
 
     def test_no_candidate_reader_runs_on_the_integration_route(self) -> None:

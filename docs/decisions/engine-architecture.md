@@ -1326,7 +1326,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks, so no header can cite one yet.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 32 linted modules hold 718 procedures: 286 have a `Rule:` line, 286 a `Source:` line and 190 a `Python:` line; 107 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, and the generator and paths, K-7a), and the other 83 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 32 linted modules hold 720 procedures: 286 have a `Rule:` line, 286 a `Source:` line and 190 a `Python:` line; 107 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, and the generator and paths, K-7a), and the other 83 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, is not one of the 32 modules and is not held to this form: the lint finds 40 procedures there with no header comment, counts them and does not refuse them.
 
@@ -2168,3 +2168,12 @@ five shape cells and the complete stored context after failure. A prior
 result becomes stale when the input changes. Only a successful rerun may
 publish the shorter shape and its newly blank rows. If recovery itself
 fails, no stored chunk may remain.
+
+### Host and recovery invariants
+
+Require a direct stored-context name before opening the write. A formula
+that moves the name onto the live row when the stored row clears can make
+a failed write appear current. If invalidation cannot be verified, warn
+the user explicitly. Name every negative zero normalized at the cell
+boundary and include its address in the run result. Keep both the Calc
+binary controls and the complete transaction suite in the CI inventory.

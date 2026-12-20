@@ -106,11 +106,26 @@ End Function
 ' The stored context of the open write. These two names appear nowhere else.
 Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
+        If mProduct Then RequireDirectContext
         Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")
     Else
         Set NamedContext = EngineSheetRead_Area("Engine_MarketContext")
     End If
 End Function
+
+' A formula alias can target the live row as soon as the stored row becomes empty.
+Private Sub RequireDirectContext()
+    Dim expression As String
+    Dim addressText As String
+    Dim area As Range
+    Set area = EngineSheetRead_Area("Engine_BaseContext")
+    EngineSheetRead_ValidateContext area, 14
+    addressText = area.Address
+    expression = ThisWorkbook.Names("Engine_BaseContext").RefersTo
+    If StrComp(expression, "=Engine_State!" & addressText, vbBinaryCompare) = 0 Then Exit Sub
+    If StrComp(expression, "='Engine_State'!" & addressText, vbBinaryCompare) = 0 Then Exit Sub
+    Refuse "The stored context must be a direct reference."
+End Sub
 
 ' Use the same destination even when a defined name moves with an earlier assignment.
 Private Function ContextArea() As Range
@@ -444,6 +459,7 @@ End Sub
 ' Returns how the write was left.
 Private Function RestorePrior(ByVal faultStage As Long) As Long
     Dim k As Long
+    Dim clearedStatus As String
     On Error GoTo CouldNot
     ClearContext
     If faultStage = ENGINE_FAULT_RESTORE Then Refuse "Injected fault: the restore stopped."
@@ -482,6 +498,12 @@ Cleared:
         Err.Clear
     End If
     Application.Calculate
+    If mProduct Then
+        RequireDirectContext
+        clearedStatus = EngineSheetRead_Status(mRunKind)
+        If Err.Number <> 0 Or (clearedStatus <> "none" And clearedStatus <> "invalid") Then RestorePrior = PRIOR_LEFT
+        Err.Clear
+    End If
     On Error GoTo 0
 End Function
 
@@ -722,7 +744,7 @@ End Sub
 
 ' Inspect both 32-bit words of the number without coercing its sign or writing a temporary file.
 Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRef zeros As Long, _
-                              ByRef firstZero As String) As Double
+                              ByRef zeroPlaces As String) As Double
     Dim words As ReportWords
     Dim exponentBits As Long
     Dim fractionBits As Long
@@ -734,7 +756,8 @@ Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRe
         If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse "Subnormal result at " & place
         If words.highPart < 0 Then
             zeros = zeros + 1
-            If zeros = 1 Then firstZero = place
+            If zeros > 1 Then zeroPlaces = zeroPlaces & ", "
+            zeroPlaces = zeroPlaces & place
         End If
         ReportNumber = 0#
     Else
@@ -744,7 +767,7 @@ End Function
 
 ' Give each report its own array. Calc can clear an earlier result when the same local is redimensioned.
 Private Function ReportBlock(ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long, _
-                             ByRef zeros As Long, ByRef firstZero As String) As Variant
+                             ByRef zeros As Long, ByRef zeroPlaces As String) As Variant
     Dim block() As Variant
     Dim c As Long
     Dim r As Long
@@ -763,7 +786,7 @@ Private Function ReportBlock(ByVal k As Long, ByRef grid() As Double, ByRef kind
                     ' ReDim leaves a genuinely empty Variant.
                 Case ENGINE_CELL_NUMBER
                     place = ReportPlace(sheetLabel, r, c)
-                    block(i, c) = ReportNumber(grid(r, offset + c), place, zeros, firstZero)
+                    block(i, c) = ReportNumber(grid(r, offset + c), place, zeros, zeroPlaces)
                 Case ENGINE_CELL_TEXT
                     block(i, c) = ReportText(offset + c, grid(r, offset + c))
                 Case Else
@@ -805,22 +828,27 @@ Private Sub CheckReport(ByVal k As Long, ByVal block As Variant, ByRef grid() As
     Next r
 End Sub
 
+' Keep the complete list in the run outcome, including cells from different sheets.
+Private Function ZeroNotice(ByVal zeros As Long, ByVal zeroPlaces As String) As String
+    If zeros > 0 Then ZeroNotice = CStr(zeros) & " negative zeros written as zero at " & zeroPlaces & "."
+End Function
+
 ' Construct all seven blocks before the writer may clear or replace any prior value.
 Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
     Dim grid() As Double
     Dim kinds() As Long
     Dim k As Long
     Dim zeros As Long
-    Dim firstZero As String
+    Dim zeroPlaces As String
     Dim words As ReportWords
     ReportBits 1#, words
     If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
     EngineLedger_Base grid(), kinds()
     For k = 1 To ENGINE_BASE_LAST
-        ledgers(k) = ReportBlock(k, grid, kinds, zeros, firstZero)
+        ledgers(k) = ReportBlock(k, grid, kinds, zeros, zeroPlaces)
     Next k
     For k = 1 To ENGINE_BASE_LAST
         CheckReport k, ledgers(k), grid, kinds
     Next k
-    If zeros > 0 Then EngineWriter_BaseBlocks = CStr(zeros) & " negative zeros written as zero, first at " & firstZero & "."
+    EngineWriter_BaseBlocks = ZeroNotice(zeros, zeroPlaces)
 End Function
