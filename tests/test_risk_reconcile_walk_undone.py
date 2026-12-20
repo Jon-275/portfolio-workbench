@@ -755,6 +755,7 @@ HOLDERS = {
     'tests/engine_fixture.py': (NONE,),
     'tests/engine_funding_years.py': (NONE,),
     'tests/engine_identities.py': (NONE,),
+    'tests/engine_year_opening.py': (NONE,),  # Transport compares VBA to the walk without a worksheet.
     'tests/florida_policy_parity.py': (RECONCILE, SHEET),
     'tests/irmaa_return_history_acceptance.py': (RECONCILE,),
     'tests/jump_inventory.py': (NONE,),

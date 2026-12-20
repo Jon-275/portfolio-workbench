@@ -211,14 +211,14 @@ EQUIVALENT = {
                               'equal whenever the first five are; R6 holds VBA to the design, and only a quote that '
                               'is not pure could move it',
 }
-# Mutants no year of any population can tell apart from the port, each named with the reason: they survive.
+# Mutants surviving these isolated year populations. K-5e also exercises the public selector.
 SURVIVING = {
     'an exhaustion point not listed passes': 'every pass lists every exhaustion point (EngineLegal_Exhaustion feeds '
                                              'the pass its own points), so NotListed (20731) runs on no case',
     'a capacity that is not finite passes': 'the money-input cap ($1e12) refuses every input before the check, so '
                                             'no loaded year has a capacity that is not finite',
-    'M quoted again with the first pass\'s conversion': 'no year of any population takes a second pass and posts a '
-                                                       'nonzero M as 0',
+    'M quoted again with the first pass\'s conversion': 'no isolated control retries and posts a positive M as 0. '
+                                                       'Caught separately by test_engine_opening at M = 10.',
 }
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
