@@ -53,6 +53,11 @@ FIELDS: tuple[str, ...] = (
 )
 
 
+# Only the annual loader profile carries the seven conditional projection cells.
+# Existing Texas positions, including the two results, do not move.
+ANNUAL_FIELDS = (*FIELDS, *(f'Projection!{name}' for name in 'J K L AS AT CC CD'.split()))
+
+
 # The fields of the stub kernel, which the codec and transform modes of the harness use.
 STUB_FIELDS: tuple[str, ...] = ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp', 'Stub!sum')
 STUB_MODES: tuple[str, ...] = ('codec', 'transform')

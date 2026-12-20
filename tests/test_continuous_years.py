@@ -8,7 +8,7 @@ import unittest
 import engine_parity as parity
 import engine_year_opening as opening
 from engine_fixture import changed_plan, read_ledger
-from parity_fields import OPENING_FIELDS, STATE_PLACES
+from parity_fields import ANNUAL_FIELDS, OPENING_FIELDS, STATE_PLACES
 
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
 FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
@@ -49,6 +49,26 @@ class ContinuousContract(unittest.TestCase):
             folder = Path(scratch)
             opening.write_opening(folder, [plan], continuous=True)
             self.assertEqual((folder / plan.name / 'years.txt').read_text(), 'count 0\n')
+
+    def test_annual_keys_and_values(self) -> None:
+        """Unconditional fields are mandatory. An omitted optional value is different from a present zero."""
+        from parity_fields import FIELDS, fields_digest
+        self.assertEqual(ANNUAL_FIELDS[:98], FIELDS)
+        self.assertEqual(len(ANNUAL_FIELDS), 105)
+        self.assertIn(fields_digest(ANNUAL_FIELDS), parity.loader_sources()['ParityFunding'])
+        plan = opening.run_household('ks-single', opening.opening_households()['ks-single'])
+        rows = opening.annual_ledger((plan,))
+        self.assertEqual(len(rows), 4 * 102)
+        self.assertFalse(any(k[3] in (99, 100, 101) for k in rows))
+        key = next(k for k, v in rows.items() if k[3] > 98 and v == 0)
+        changed = dict(rows)
+        del changed[key]
+        report = parity.compare_values(rows, changed, ANNUAL_FIELDS)
+        self.assertFalse(report.exact)
+        self.assertEqual(report.missing, 1)
+        first = plan.opened[0]
+        with self.assertRaisesRegex(ValueError, 'incomplete annual'):
+            opening.annual_ledger((replace(plan, opened=(replace(first, audit=first.audit[1:]),)),))
 
     def test_controls_before_commit(self) -> None:
         """Validate rates, HSA and the cash operand and require the harness purity gate."""
@@ -124,6 +144,17 @@ class ChainedInCalc(unittest.TestCase):
                 names = [plan.name for plan in population for _ in plan.opened]
                 name = names[ordinal - 1] if ordinal else population[item - 1].name
                 self.assertEqual(name, 'constructed-signed-zero', (name, FIELDS[field - 1]))
+        accruals = opening.annual_ledger(population)
+        annual, repeated = read_ledger(self.folder / 'actual_annual.txt', ANNUAL_FIELDS)
+        self.assertFalse(repeated)
+        self.assertEqual(accruals.keys(), annual.keys())
+        for key, value in annual.items():
+            if value != 0 and abs(value) < 2 ** -1022:
+                self.assertEqual(population[key[0] - 1].name, opening.SIGNED_ZERO)
+        if years:
+            ledger = parity.compare_values(accruals, annual, ANNUAL_FIELDS, subnormal_allowed=True)
+            self.assertTrue(ledger.exact, ledger.summary() + str(ledger.first))
+        print(f'{len(annual)} audited annual values matched.')
         print(f'Continuous: {len(population)} plans, {years} years, {report.compared} equal values')
 
     def test_restart_and_injected_state(self) -> None:
@@ -155,7 +186,7 @@ class ChainedInCalc(unittest.TestCase):
 
     def assert_no_result(self) -> None:
         """Even a fault in a later year invalidates the whole run."""
-        for name in ('actual.txt', 'answered.txt', 'receipt.txt'):
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
 

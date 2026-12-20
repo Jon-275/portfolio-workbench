@@ -13,10 +13,17 @@ Private mPaidTax As Double
 Private mPaidSpending As Double
 Private mShortfall As Double
 Private mAdded As Double
+Public Const ANNUAL_TOTAL As Long = 105
+Private mAnnual(1 To ANNUAL_TOTAL) As Double
+Private mHasPayroll As Boolean
+Private mHasState As Boolean
+Private mAvailableYear As Long
+Private mBalanceChecks As Long
 
 ' Rule: stop on a broken posting identity and retain its year and discrepancy.
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckGap(ByVal k As Long, ByVal identity As String, ByVal gap As Double, Optional ByVal exact As Boolean = False)
+    If identity <> "S9" And identity <> "S11" Then mBalanceChecks = mBalanceChecks + 1
     If Not (Abs(gap) <= mTolerance) Or (exact And gap <> 0) Then
         EngineSettle_FaultYear = CLng(EngineFacts_Year(k, FACT_YEAR))
         EngineSettle_FaultGap = gap
@@ -140,7 +147,12 @@ Private Function Savings(ByVal k As Long, ByVal residual As Double, ByVal share 
     Dim wages As Double
     Dim target As Double
     Dim room As Double
+    Dim otherShare As Double
     Dim magi As Double
+    magi = EngineQuote_Out(QO_AGI) - EngineQuote_Out(QO_CONVERSION)
+    mAnnual(95) = SavingsCapacity(k, 1, magi)
+    mAnnual(96) = SavingsCapacity(k, 2, magi)
+    mAnnual(55) = 0
     If EngineFacts_Year(k, FACT_WORKING) = 0 Then Exit Function
     If EnginePlan_Number(98) <> 1 Then Exit Function
     If EngineFacts_PayConfirmed(k) Then
@@ -149,12 +161,21 @@ Private Function Savings(ByVal k As Long, ByVal residual As Double, ByVal share 
         wages = EngineFacts_Year(k, FACT_WAGES) - EngineFacts_Year(k, FACT_DEFERRAL) _
                 - EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
     End If
-    magi = EngineQuote_Out(QO_AGI) - EngineQuote_Out(QO_CONVERSION)
     target = EngineFacts_Year(k, FACT_ROTH_TARGET)
-    room = PyMin(target, PyMax(0, wages))
-    If share > 0 Then room = PyMin(room, SavingsCapacity(k, 1, magi) / share)
-    If share < 1 Then room = PyMin(room, SavingsCapacity(k, 2, magi) / (1 - share))
-    Savings = PyMin(room, residual)
+    room = PyMax(0, wages)
+    If share > 0 Then
+        room = PyMin(room, mAnnual(95) / share)
+    Else
+        room = PyMin(room, target)
+    End If
+    If share < 1 Then
+        otherShare = 1 - share
+        room = PyMin(room, mAnnual(96) / otherShare)
+    Else
+        room = PyMin(room, target)
+    End If
+    mAnnual(55) = room
+    Savings = PyMin(PyMin(target, room), residual)
 End Function
 
 ' Rule: pay opening and current taxes, prior and current spending, then save any residual.
@@ -198,6 +219,11 @@ Private Function SettleCash(ByVal k As Long, ByVal currentRequired As Double, By
     CheckGap k, "S5", prior + newly - PyMin(prior, paidSpending) - closing(YS_SPENDING_PAYABLE)
     CheckGap k, "S5", paidSpending + closing(YS_SPENDING_PAYABLE) - due
     CheckGap k, "S6", PyMin(0, paidSpending - PyMin(0, due))
+    mAnnual(59) = prior
+    mAnnual(60) = PyMin(prior, paidSpending)
+    mAnnual(61) = currentPaid
+    mAnnual(62) = newly
+    mAnnual(64) = prior + newly - mAnnual(60) - closing(YS_SPENDING_PAYABLE)
     mAvailable = available
     mPaidTax = paidTax
     mPaidSpending = paidSpending
@@ -250,6 +276,9 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
         employer = EngineFacts_Year(k, FACT_MATCH)
         hsa = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
     End If
+    mAnnual(99) = deferral
+    mAnnual(100) = hsa
+    mAnnual(101) = employer
     factor = 1 + EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL)
     draw = EngineQuote_Out(QO_TRADITIONAL_DRAW)
     conversion = EngineQuote_Out(QO_CONVERSION)
@@ -299,6 +328,7 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
         CheckGap k, "S3", PyMin(0, paid)
         CheckGap k, "S3", PyMin(0, limit - paid)
         layers(j) = paid
+        mAnnual(76 + j) = paid
         used = covered
         conversion = 0
         If j <= 2 Then
@@ -338,6 +368,8 @@ Public Sub EngineSettle_Post(ByVal k As Long)
     Dim contribution As Double
     Dim deposit As Double
     Dim j As Long
+    mAvailableYear = 0
+    mBalanceChecks = 0
     EngineSettle_FaultYear = 0
     EngineSettle_FaultGap = 0
     currentRequired = EngineYear_BeginPost(k)
@@ -363,5 +395,132 @@ Public Sub EngineSettle_Post(ByVal k As Long)
     closing(YS_FEDERAL_LOSS) = EngineQuote_Out(QO_FEDERAL_LOSS)
     closing(YS_CA_LOSS) = EngineQuote_Out(QO_CA_LOSS)
     CheckBalance k, contribution, deposit, closing
+    Snapshot k, closing, contribution, deposit, saved, converted
     EngineYear_Commit k, closing, converted
+    mAvailableYear = k
 End Sub
+
+' Rule: capture the checked annual result while the opening state and the selected quote are still available.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel._advance
+Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribution As Double, _
+                     ByVal deposit As Double, ByRef saved() As Double, ByRef converted() As Double)
+    Dim j As Long
+    Dim kind As Long
+    Dim held(1 To 4) As Double
+    For j = 1 To 4
+        held(j) = closing(YS_ROTH_1 + j - 1)
+    Next j
+    ' Projection, in annual field order. Capture the selected taxable sale only once.
+    mAnnual(1) = contribution
+    mAnnual(2) = EngineYear_Vector(QF_HSA_PAID)
+    mAnnual(3) = EngineYear_Opened(YO_SEPP)
+    mAnnual(4) = EngineYear_Opened(YO_RMD)
+    mAnnual(5) = EngineYear_Vector(QF_MANDATORY)
+    mAnnual(6) = EngineYear_Vector(QF_HEADROOM)
+    mAnnual(7) = EngineQuote_Out(QO_TAXABLE_DRAW)
+    mAnnual(8) = EngineQuote_Out(QO_TRADITIONAL_DRAW)
+    mAnnual(9) = EngineYear_Vector(QF_ROTH_AVAILABLE)
+    mAnnual(10) = EngineQuote_Out(QO_ROTH_DRAW)
+    mAnnual(11) = mShortfall
+    mAnnual(12) = EngineQuote_Out(QO_CONVERSION)
+    mAnnual(13) = EngineQuote_Out(QO_INTEREST)
+    mAnnual(14) = EngineQuote_Out(QO_REALIZED_GAIN)
+    mAnnual(15) = EngineQuote_Out(QO_DIVIDENDS)
+    mAnnual(16) = EngineQuote_Out(QO_TAXABLE_SS)
+    mAnnual(17) = EngineQuote_Out(QO_AGI)
+    mAnnual(18) = EngineYear_Vector(QF_FEDERAL_DEDUCTION)
+    mAnnual(19) = EngineYear_Vector(QF_PAYROLL_TAX)
+    mAnnual(20) = EngineYear_Vector(QF_SDI)
+    mAnnual(21) = EngineQuote_Out(QO_TOTAL_TAX)
+    mAnnual(22) = EngineYear_Opened(YO_SURCHARGE)
+    mAnnual(23) = EngineYear_Opened(YO_HEALTHCARE)
+    mAnnual(24) = deposit
+    mAnnual(25) = closing(YS_TAXABLE)
+    mAnnual(26) = closing(YS_BASIS)
+    mAnnual(27) = closing(YS_TRADITIONAL)
+    mAnnual(28) = EngineMath_Sum(held, 1, 4)
+    mAnnual(29) = closing(YS_HSA)
+    mAnnual(30) = mAnnual(25) + mAnnual(27) + mAnnual(28) + mAnnual(29)
+    mAnnual(31) = mAnnual(30) - mAnnual(27) * EnginePlan_Number(61) - closing(YS_PAYABLE) - closing(YS_SPENDING_PAYABLE)
+    mAnnual(32) = EngineQuote_Out(QO_ACA_MAGI)
+    mAnnual(33) = mAnnual(30) / EngineFacts_Year(k, FACT_CPI)
+    mAnnual(34) = closing(YS_FEDERAL_LOSS)
+    mAnnual(35) = closing(YS_CA_LOSS)
+    mAnnual(36) = EngineQuote_Out(QO_BASIS_SOLD)
+    mAnnual(37) = mAdded
+    ' Cash flow. Savings records the uncapped limit. SettleCash records repayment and reconciliation.
+    mAnnual(38) = EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)
+    mAnnual(39) = EngineYear_Vector(QF_REQUIRED_SPENDING)
+    mAnnual(40) = mAnnual(2)
+    mAnnual(41) = EngineYear_State(YS_PAYABLE)
+    mAnnual(42) = EngineFacts_Year(k, FACT_ROTH_TARGET)
+    mAnnual(43) = EngineYear_State(YS_TAXABLE)
+    mAnnual(44) = EngineYear_Vector(QF_TRADITIONAL_AVAILABLE)
+    mAnnual(45) = mAnnual(9)
+    mAnnual(46) = mAnnual(21)
+    mAnnual(47) = mPaidTax
+    mAnnual(48) = closing(YS_PAYABLE)
+    mAnnual(49) = mPaidSpending
+    mAnnual(50) = closing(YS_SPENDING_PAYABLE)
+    mAnnual(51) = contribution
+    mAnnual(52) = mAnnual(42) - contribution
+    mAnnual(53) = deposit
+    mAnnual(54) = mShortfall
+    mAnnual(56) = mAvailable
+    mAnnual(57) = EngineYear_Vector(QF_CASH_INCOME)
+    mAnnual(58) = EngineQuote_Out(QO_PREMIUM_CREDIT)
+    mAnnual(63) = closing(YS_CUMULATIVE_UNPAID)
+    ' Healthcare and Roth access. First IRA years precede any new deposit.
+    mAnnual(65) = mAnnual(22)
+    mAnnual(66) = mAnnual(23)
+    mAnnual(67) = EngineYear_Opened(YO_QUALIFIED)
+    mAnnual(68) = mAnnual(58)
+    mAnnual(69) = mAnnual(32)
+    mAnnual(70) = mAnnual(2)
+    For j = 1 To 2
+        mAnnual(70 + j) = EngineYear_State(YS_FIRST_IRA_YEAR_1 + j - 1)
+        mAnnual(80 + j) = saved(j)
+        mAnnual(82 + j) = converted(j)
+        mAnnual(84 + j) = closing(YS_REGULAR_1 + j - 1)
+        mAnnual(86 + j) = closing(YS_CONVERSIONS_1 + j - 1)
+        mAnnual(88 + j) = closing(YS_SEASONED_1 + j - 1)
+    Next j
+    For j = 1 To 4
+        mAnnual(72 + j) = EngineYear_Access(j)
+        mAnnual(90 + j) = held(j)
+    Next j
+    mAnnual(97) = mAnnual(33)
+    mAnnual(98) = mShortfall
+    mHasPayroll = EngineFacts_PayConfirmed(k)
+    kind = EngineQuote_StateKind()
+    mHasState = (kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI)
+    If mHasState Then
+        mAnnual(102) = EngineQuote_Out(QO_CALIFORNIA_TAXABLE)
+        mAnnual(103) = EngineQuote_Out(QO_STATE_INCOME_TAX)
+        mAnnual(104) = EngineQuote_Out(QO_CALIFORNIA_AGI)
+        mAnnual(105) = EngineQuote_Out(QO_CALIFORNIA_EXEMPTION_CREDIT)
+    End If
+End Sub
+
+' Rule: a missing payroll or state amount is absent, even when its numerical default would be zero.
+' Source: record:the-year-opening-in-vba
+Public Function EngineSettle_Read(ByVal k As Long, ByVal place As Long, ByRef value As Double) As Boolean
+    If k < 1 Or k <> mAvailableYear Or k <> EngineYear_State(YS_HISTORY) Then
+        Err.Raise SETTLE_FAULT, "EngineSettle", "No checked annual result."
+    End If
+    If place < 1 Or place > ANNUAL_TOTAL Then Err.Raise SETTLE_FAULT, "EngineSettle", "Invalid field."
+    If place > 101 Then
+        If Not mHasState Then Exit Function
+    ElseIf place > 98 Then
+        If Not mHasPayroll Then Exit Function
+    End If
+    value = mAnnual(place)
+    EngineSettle_Read = True
+End Function
+
+' Rule: count checks made by the most recent completed settlement.
+' Source: record:the-year-opening-in-vba
+Public Function EngineSettle_Checks() As Long
+    If mAvailableYear > 0 Then EngineSettle_Checks = mBalanceChecks
+End Function

@@ -39,8 +39,8 @@ import engine_funding_export as export  # noqa: E402
 import engine_funding_years as years  # noqa: E402
 import engine_quote_fixture as quote  # noqa: E402
 from engine_fixture import Key, Manifest, encode, fixture_folder, plan_blocks, price_path, write_blocks  # noqa: E402
-from engine_fixture import write_ledger, write_manifest  # noqa: E402
-from parity_fields import OPENING_FIELDS, STATE_PLACES, fields_digest  # noqa: E402
+from engine_fixture import ledger_by_name, write_ledger, write_manifest  # noqa: E402
+from parity_fields import ANNUAL_FIELDS, FIELDS, OPENING_FIELDS, STATE_PLACES, fields_digest  # noqa: E402
 from risk_engine import annual  # noqa: E402
 
 MODE = 'opening'
@@ -84,6 +84,7 @@ class OpenedYear:
     seasoned: tuple[float, float]
     year: years.Year
     close: tuple[float, ...]
+    audit: tuple[tuple[int, float], ...]
 
 
 @dataclass(frozen=True)
@@ -177,13 +178,19 @@ def run_household(name: str, inputs: Any) -> Household:
         return solve(year_tax, income, cash, **options)
 
     with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding', watched_solve):
-        model.run(model.baseline_returns, audit=True)
-    if len(held) != len(asked):
+        result = model.run(model.baseline_returns, audit=True)
+    if not (len(held) == len(asked) == len(result.years) == len(model.baseline_returns)):
         raise ValueError(f'{name}: {len(held)} years opened and {len(asked)} funding questions.')
     opened = []
     for position, ((calendar_year, sepp, surcharge, seasoned), question) in enumerate(zip(held, asked), 1):
         found = years.solved(f'{name} {calendar_year}', MODE, *question)
-        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned, found, tops[position]))
+        row = result.years[position - 1]
+        if row.year != calendar_year:
+            raise ValueError(f'{name}: audit year disagrees with opening.')
+        audit = ledger_by_name(row, fields=ANNUAL_FIELDS)
+        entries = tuple((i, audit[f]) for i, f in enumerate(ANNUAL_FIELDS, 1) if f in audit)
+        opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned,
+                                 found, tops[position], entries))
     return Household(name, inputs, start, tuple(opened))
 
 
@@ -251,6 +258,27 @@ def _line(tag: str, values: Iterable[float]) -> str:
     return f'{tag} {len(held)}' + ''.join(f' {encode(value)}' for value in held) + '\n'
 
 
+def annual_ledger(households: Sequence[Household]) -> dict[Key, float]:
+    """Read complete audited rows including the applicable payroll and shared-state fields."""
+    rows: dict[Key, float] = {}
+    for number, plan in enumerate(households, 1):
+        for opened in plan.opened:
+            indices = [index for index, _ in opened.audit]
+            required = list(range(1, len(FIELDS) + 1))
+            if opened.calendar_year in payroll_years(plan):
+                required.extend((99, 100, 101))
+            if opened.year.vector[0] in (2, 3, 4):
+                required.extend((102, 103, 104, 105))
+            if indices != required:
+                raise ValueError(f'{plan.name} {opened.calendar_year}: incomplete annual ledger')
+            for index, value in opened.audit:
+                key = number, 0, opened.calendar_year, index
+                if key in rows:
+                    raise ValueError(f'{plan.name}: repeated calendar year')
+                rows[key] = value
+    return rows
+
+
 def write_opening(out: Path, households: Sequence[Household], *, continuous: bool = False) -> Manifest:
     """Write the opening run's folder: the manifest, the state law and constants, each household's files, the
     expected ledger, the expected receipt and the names of the years by number."""
@@ -263,6 +291,8 @@ def write_opening(out: Path, households: Sequence[Household], *, continuous: boo
     fields = (*OPENING_FIELDS, *(f'Close!{p}' for p in STATE_PLACES), 'Close!conversion') if continuous else OPENING_FIELDS
     manifest = Manifest('continuous' if continuous else MODE, fields_digest(fields), {'households': len(households), 'years': total})
     write_manifest(folder, manifest)
+    if continuous:
+        (folder / 'annual_schema.txt').write_text(fields_digest(ANNUAL_FIELDS) + '\n', encoding='ascii')
     law = [value for _, value in state_law()]
     (folder / 'state_law.txt').write_text(f'count {len(law)}\n' + ''.join(f'{encode(value)}\n' for value in law),
                                           encoding='ascii')

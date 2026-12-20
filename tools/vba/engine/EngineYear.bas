@@ -49,7 +49,11 @@ Public Const YO_SEPP_BALANCE As Long = 1
 Public Const YO_SURCHARGE As Long = 2
 Public Const YO_SEASONED_1 As Long = 3
 Public Const YO_SEASONED_2 As Long = 4
-Public Const YO_TOTAL As Long = 4
+Public Const YO_SEPP As Long = 5
+Public Const YO_RMD As Long = 6
+Public Const YO_HEALTHCARE As Long = 7
+Public Const YO_QUALIFIED As Long = 8
+Public Const YO_TOTAL As Long = 8
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
@@ -587,6 +591,10 @@ Public Sub EngineYear_Open(ByVal k As Long)
     If EngineFacts_Year(k, FACT_SEPP_WINDOW) <> 0 Then sepp = PyMin(traditional, mState(YS_SEPP_BALANCE) * Row(69))
     rmd = 0
     If EngineFacts_Year(k, FACT_RMD_DIVISOR) <> 0 Then rmd = traditional / EngineFacts_Year(k, FACT_RMD_DIVISOR)
+    mOpened(YO_SEPP) = sepp
+    mOpened(YO_RMD) = rmd
+    mOpened(YO_HEALTHCARE) = healthcare
+    mOpened(YO_QUALIFIED) = qualified
     mandatory = PyMin(traditional, PyMax(sepp, rmd))
     headroom = PyMax(0, Row(49) * EngineFacts_Year(k, FACT_CPI) + EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION) _
                         - (mandatory + EngineFacts_Year(k, FACT_OTHER_INCOME) + unsoldInterest _
@@ -656,7 +664,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
     mYear = k
 End Sub
 
-' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_SEASONED_2.
+' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_QUALIFIED.
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Opened(ByVal place As Long) As Double

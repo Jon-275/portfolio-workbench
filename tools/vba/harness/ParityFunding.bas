@@ -170,6 +170,12 @@ Private mReceipt(1 To 8) As Long
 ' The receipt of a year run, in its order: years, posted, funded, unfunded, review, refused, fault, second_passes,
 ' allowance, not_ported, signed_zero, cent_limit.
 Private mYears(1 To 12) As Long
+Private Const ANNUAL_DIGEST As String = "028ff3c9fb16f5a6275946f4a5aa6fce61562299818c2c03a34cc8346746c72c"
+Private Const BASE_DIGEST As String = "53a355c675e94306a26b08668fd943f660b58cd3673ea5667e31f34dc2534444"
+Private mAnnualFile As Integer
+Private mBase As Boolean
+Private mTransactions As Long
+Private mChecked As Long
 ' The values of the probe being answered, 1 to mFilled, and the size of mOutputs, held in its own variable (in
 ' LibreOffice an array whose own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
 Private mOutputs() As Double
@@ -220,6 +226,10 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     If found = "funding" And years >= 0 Then
         If walks >= 0 Then Refuse "manifest.txt counts both walks and years."
         If carried <> YEAR_FIELDS_DIGEST Then Refuse "manifest.txt was written for another year field list."
+    End If
+    If found = "base" Or found = "audit" Then
+        If carried <> BASE_DIGEST Then Refuse "Wrong base field list."
+        If households <> 1 Or years < 1 Then Refuse "Missing base population."
     End If
     If found = "continuous" Then
         If carried <> CLOSE_DIGEST Then Refuse "Wrong continuous field list."
@@ -928,6 +938,31 @@ Private Sub CheckPurity(ByRef beforeWalk() As Double)
     Next j
 End Sub
 
+' Rule: one checked posting per ordinal. Keep conditional keys sparse and use the calendar year.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub WriteAnnual(ByVal h As Long, ByVal k As Long, ByVal ordinal As Long)
+    Dim fieldIndex As Long
+    Dim value As Double
+    Dim postedYear As Long
+    Dim owner As Long
+    Dim checks As Long
+    If mTransactions + 1 <> ordinal Then Refuse "Missing or repeated annual transaction."
+    checks = EngineSettle_Checks()
+    If checks < 1 Then Refuse "Missing balance checks."
+    postedYear = CLng(EngineFacts_Year(k, FACT_YEAR))
+    If Not mBase Then owner = h
+    For fieldIndex = 1 To ANNUAL_TOTAL
+        If EngineSettle_Read(k, fieldIndex, value) Then
+            If mBase And fieldIndex > 98 Then Refuse "Unexpected conditional base field."
+            Print #mAnnualFile, ParityCodec_LedgerLine(owner, 0, postedYear, fieldIndex, value)
+        ElseIf fieldIndex <= 98 Then
+            Refuse "Missing common annual field."
+        End If
+    Next fieldIndex
+    mTransactions = mTransactions + 1
+    mChecked = mChecked + checks
+End Sub
+
 ' Open and select every plan year of one household folder, writing its opening state under item h of year 0 and each
 ' year under its number in the run; returns the household's years. A year line names its calendar year, its number
 ' and its plan year, which must be the plan's own; the state line is the state at the top of the year.
@@ -1026,6 +1061,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
             If ended <> 0 Then Refuse "The funding year did not post."
             CheckPurity beforeWalk
             EngineSettle_Post planYear
+            WriteAnnual h, planYear, ordinal
             For k = 1 To YS_TOTAL
                 Print #f, ParityCodec_LedgerLine(0, 0, ordinal, OF_VECTOR + k, EngineYear_State(k))
             Next k
@@ -1056,6 +1092,18 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     Dim places As Long
     Dim f As Integer
     Dim fReceipt As Integer
+    If chained Then
+        If ParityCodec_ReadLines(folderName & "/annual_schema.txt", lines) <> 1 Then Refuse "Missing annual schema."
+        If lines(1) <> ANNUAL_DIGEST Then Refuse "Wrong annual schema."
+        mTransactions = 0
+        mChecked = 0
+        mAnnualFile = FreeFile
+        If mBase Then
+            Open folderName & "/actual_base.txt" For Output As #mAnnualFile
+        Else
+            Open folderName & "/actual_annual.txt" For Output As #mAnnualFile
+        End If
+    End If
     total = ParityCodec_ReadValues(folderName & "/state_law.txt", law)
     EngineStatePolicy_SetLaw law, total
     If ParityCodec_ReadLines(folderName & "/constants.txt", lines) <> 1 Then Refuse "constants.txt holds one line."
@@ -1087,6 +1135,17 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     Close #f
     EngineStatePolicy_Select SP_NONE
     If answered <> expectedYears Then Refuse "The households hold another count of years than the manifest's."
+    If chained Then
+        Close #mAnnualFile
+        If mTransactions <> answered Or mYears(2) <> answered Then Refuse "Missing annual balances."
+        fReceipt = FreeFile
+        Open folderName & "/audit.txt" For Output As #fReceipt
+        Print #fReceipt, "years " & CStr(answered)
+        Print #fReceipt, "transactions " & CStr(mTransactions)
+        Print #fReceipt, "balances_checked " & CStr(mChecked)
+        Print #fReceipt, "balances_open " & CStr(answered - mTransactions)
+        Close #fReceipt
+    End If
     fReceipt = FreeFile
     Open folderName & "/receipt.txt" For Output As #fReceipt
     Print #fReceipt, "households " & CStr(total)
@@ -1108,6 +1167,18 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     RunOpening = answered
 End Function
 
+' Rule: only missing scratch files may be ignored. Keep Resume Next out of the caller in Calc.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ClearResults(ByVal folderName As String)
+    On Error Resume Next
+    Kill folderName & "/actual_annual.txt"
+    Kill folderName & "/actual_base.txt"
+    Kill folderName & "/audit.txt"
+    Kill folderName & "/actual.txt"
+    Kill folderName & "/receipt.txt"
+    Kill folderName & "/answered.txt"
+End Sub
+
 ' Run the mode the manifest names in the given folder. Always leaves done.txt; error.txt names a failure.
 ' Rule: every harness entry point traps its errors, writes a result file and a done-file, and shows no dialog.
 ' Source: record:vba-port-rules
@@ -1123,28 +1194,25 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     mProbe = 0
     mItem = "probe"
     Parity_WriteText folderName & "/started.txt", "started"
-    On Error Resume Next
-    Kill folderName & "/actual.txt"
-    Kill folderName & "/receipt.txt"
-    Kill folderName & "/answered.txt"
-    On Error GoTo Failed
+    ClearResults folderName
     modeName = ReadManifest(folderName, probes, walks, years, households)
+    mBase = (modeName = "base" Or modeName = "audit")
     If modeName = "table" And walks < 0 Then
         Refuse "A table manifest counts its walks (count_walks)."
     ElseIf modeName = "funding" And walks < 0 And years < 0 Then
         Refuse "A funding manifest counts its walks (count_walks) or its years (count_years)."
-    ElseIf modeName = "base" Or modeName = "audit" Or modeName = "paths" Then
+    ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
-    ElseIf modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" Then
+    ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "opening" Or modeName = "continuous" Then
+    ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
-        answered = RunOpening(folderName, households, years, modeName = "continuous")
+        answered = RunOpening(folderName, households, years, modeName <> "opening")
     ElseIf years >= 0 Then
         mItem = "year"
         answered = RunYears(folderName, years)
@@ -1166,11 +1234,7 @@ Failed:
 Cleanup:
     On Error Resume Next
     Reset
-    If modeName = "continuous" Then
-        Kill folderName & "/actual.txt"
-        Kill folderName & "/receipt.txt"
-        Kill folderName & "/answered.txt"
-    End If
+    ClearResults folderName
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
     Parity_WriteText folderName & "/done.txt", "failed"
