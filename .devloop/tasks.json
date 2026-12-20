@@ -96,6 +96,22 @@
       "timeout": 3600
     },
     {
+      "id": "cp2-p6b",
+      "title": "P-6b: refuse a B5 that is not a number; largest_shown (B35) and spacing (B37) as public functions",
+      "tier": 2,
+      "files": [
+        "tools/risk_engine/conversion.py",
+        "tests/test_risk_conversion_grid.py",
+        "changes/**",
+        ".devloop/tasks.json"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
+      "depends_on": [
+        "cp2-p6"
+      ],
+      "timeout": 3600
+    },
+    {
       "id": "ops-nightly-parity",
       "title": "Nightly parity workflow (approved)",
       "tier": 2,
@@ -215,7 +231,8 @@
       "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_conversion_parity",
       "depends_on": [
         "cp3-k6",
-        "cp2-p6"
+        "cp2-p6",
+        "cp2-p6b"
       ],
       "timeout": 3600
     },
