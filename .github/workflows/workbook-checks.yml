@@ -203,8 +203,8 @@ jobs:
         # count as expected failures only where Calc runs (engine_funding). test_engine_funding_years
         # runs its Python checks (the controls, the regression pins, the population receipts,
         # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
-        # shard and by stratum, with the refused strata held as an expected failure until ruled)
-        # and skips its seven Calc tests by name.
+        # shard and by stratum, with the refused strata held as an expected failure owned by unit
+        # K-4c) and skips its seven Calc tests by name.
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
