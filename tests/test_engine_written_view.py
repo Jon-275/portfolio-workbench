@@ -30,10 +30,11 @@ pins in their own modules.
 from __future__ import annotations
 
 import math
+import re
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import fields as dataclass_fields
+from dataclasses import fields as dataclass_fields, replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,8 @@ from risk_engine.funding import LEGAL_KINDS
 from risk_engine.funding_direct import Counters, WalkNeedsReview
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.scenario import load_state_runtime_scenario
-from risk_engine.tax import BASE_YEAR_FIELDS
+from risk_engine.tax import (BASE_YEAR_FIELDS, BASE_YEAR_LABELS, CALIFORNIA_BASE_YEAR_FIELDS,
+                              FEDERAL_BASE_YEAR_FIELDS)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
@@ -403,6 +405,37 @@ class FundingDetailTests(unittest.TestCase):
             ledger_view.written_view(model, [_replaced(years[0], audit), years[1]])
 
 
+class BaseYearTests(unittest.TestCase):
+    """``TaxTables.base_year``: the year each indexed amount is dated from, read from the rows' own labels."""
+
+    def test_labels_name_their_years(self) -> None:
+        """Each label cell of ``BASE_YEAR_LABELS`` names its year in the tracked workbook's ``Tax_Tables``."""
+        sheet = load_workbook(WORKBOOK, read_only=True, data_only=True)['Tax_Tables']
+        for year, cells in BASE_YEAR_LABELS.items():
+            for cell in cells:
+                with self.subTest(cell=cell):
+                    self.assertIn(str(year), str(sheet[cell].value))
+                    self.assertFalse({str(other) for other in BASE_YEAR_LABELS if other != year}
+                                     & set(re.findall(r'20\d\d', str(sheet[cell].value))))
+
+    def test_each_branch(self) -> None:
+        """Federal amounts: 2027 with published tables from 2027, else 2026; California: 2026 or 2025; else None."""
+        texas_tables = NativeAnnualModel(load_state_runtime_scenario(WORKBOOK)).tables
+        unpublished = replace(texas_tables, _cells={**texas_tables._cells, 'B219': 0})
+        california = recorded('ca-single')[1].tables
+        first = california.state_policy.published_income_year
+        self.assertIsNotNone(first)
+        for name in FEDERAL_BASE_YEAR_FIELDS:
+            self.assertEqual((texas_tables.base_year(name, 2026), texas_tables.base_year(name, 2027),
+                              unpublished.base_year(name, 2030)), (2026, 2027, 2026))
+        for name in CALIFORNIA_BASE_YEAR_FIELDS:
+            self.assertIsNone(texas_tables.base_year(name, 2030))
+            self.assertEqual((california.base_year(name, first - 1), california.base_year(name, first)), (2025, 2026))
+        self.assertEqual(set(BASE_YEAR_FIELDS), set(FEDERAL_BASE_YEAR_FIELDS) | set(CALIFORNIA_BASE_YEAR_FIELDS))
+        with self.assertRaises(ValueError):
+            texas_tables.base_year('wage_growth', 2030)
+
+
 class ReviewSeamTests(unittest.TestCase):
     """B19, Python side: the forced review reaches ``annual`` as a review year and the view shows its row."""
 
@@ -441,7 +474,6 @@ class ReviewSeamTests(unittest.TestCase):
 
 def _replaced(result: Any, audit: Mapping[str, Mapping[str, Any]]) -> Any:
     """Return a year result with another audit mapping (a test-only mutant)."""
-    from dataclasses import replace
     return replace(result, audit=audit)
 
 
