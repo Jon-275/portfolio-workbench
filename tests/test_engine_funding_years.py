@@ -19,8 +19,10 @@ import json
 import os
 import re
 import time
+import unittest
 from collections import Counter
 from collections.abc import Sequence
+from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -41,15 +43,36 @@ SHARD_VARIABLE = 'ENGINE_FUNDING_SEED_SHARD'
 # as test_risk_seeded_cases counts them with RISK_SEEDED_CASES=10000), then the year run's posted funded and unfunded
 # years, the years VBA refuses and review. test_risk_seeded_cases counts 7,296 funded and 2,366 unfunded: VBA refuses
 # 1,895 of those years (1,431 funded and 464 unfunded in Python) as NotPorted, since their state quote is one K-4 does
-# not port (the Kansas candidate or the dated California credit); each is counted, never compared as an answer. Its
-# allowance count (361) is of the points its cent sweeps find paying inside the -1e-9 allowance, not of postings, so
-# it is not compared here; the receipt's allowance counts the posted requests that pay inside it.
+# not port (the Kansas candidate or the dated California credit); each is counted, never compared as an answer. The
+# design expects 0 such refusals (section 9; risk 9): this is a named deviation awaiting the lead's ruling, held red by
+# test_red_until_ruled_no_seeded_year_is_refused. Its allowance count (361) is of the points its cent sweeps find
+# paying inside the -1e-9 allowance, not of postings, so it is not compared here; the receipt's allowance counts the
+# posted requests that pay inside it.
 SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 5865, 'unfunded': 1902, 'refused': 1895,
           'review': 0}
 # The year run's own counts of those seeds (Python, the same on any host: the seeded years draw no host pow): the
 # second passes, the posted requests that pay inside the allowance, and the values compared, whole and by shard of 4.
 SEEDED_RUN = {'second_passes': 250, 'allowance': 99, 'compared': 1620745}
 SEEDED_SHARDS = {'1/4': (2399, 407028), '2/4': (2424, 416213), '3/4': (2419, 383773), '4/4': (2420, 413761)}
+# Python's own status of the seeded years VBA refuses (it walks them), and the design's whole-batch figures they make
+# with the posted years (test_risk_seeded_cases with RISK_SEEDED_CASES=10000).
+REFUSED_PYTHON = {'Funded': 1431, 'Unfunded': 464}
+SEEDED_PYTHON = {'Funded': 7296, 'Unfunded': 2366}
+# The strata (state quote, target, yielding) of the seeded years VBA refuses, with their counts: 18 of the 90 strata,
+# each refused whole (no year of them is compared), 1,047 years of 'California dated' and 848 of 'Kansas'.
+REFUSED_STRATA = {
+    ('California dated', 'exhaustion', False): 98, ('California dated', 'exhaustion', True): 99,
+    ('California dated', 'interior', False): 111, ('California dated', 'interior', True): 111,
+    ('California dated', 'jump', False): 95, ('California dated', 'knot', False): 96,
+    ('California dated', 'knot', True): 111, ('California dated', 'mandatory', False): 111,
+    ('California dated', 'mandatory', True): 111, ('California dated', 'staircase', False): 104,
+    ('Kansas', 'exhaustion', False): 98, ('Kansas', 'exhaustion', True): 101, ('Kansas', 'interior', False): 111,
+    ('Kansas', 'interior', True): 111, ('Kansas', 'knot', False): 97, ('Kansas', 'knot', True): 108,
+    ('Kansas', 'mandatory', False): 111, ('Kansas', 'mandatory', True): 111,
+}
+# The seeded batch's walk totals over every pass Python walks for VBA (design 5, test 1's receipt): near ties, moves
+# down, the largest trace and the largest priced map (a pass prices each draw once, so its map holds plain_quotes).
+SEEDED_WALKS = {'near_ties': 1, 'moves_down': 0, 'largest_trace': 429, 'largest_priced_map': 286}
 # The regression cases of design 5, test 2, by name, with Python's posted status and request (VBA must equal Python
 # by hex in every field): the kept seeds, the seeds each walk fix was found on that build a case (33 of 34: seed 5914
 # builds none), then every year of the five end-state households of walk_seeds.json. The design's figures for v2-54
@@ -94,12 +117,19 @@ PATH_YEARS = 13014
 SIGNED_ZERO_SUBNORMAL = {(years.SIGNED_ZERO, 'Solve!basis_sold'): 1}
 # Python's identities on its own ledgers (design 5, test 8): the years checked by population.
 IDENTITY_YEARS = {'recorded': 2169, 'constructed': 652, 'paths': 13014, 'stress': 2005}
-# Each test's limit in seconds of LibreOffice: measured, plus half.
-LIMITS = {'controls': 120.0, 'regression': 300.0, 'recorded': 1800.0, 'paths': 7200.0, 'seeded': 7200.0,
-          'mutants': 300.0}
+# Each test's limit in seconds of LibreOffice: the time measured on a Mac with three other LibreOffice runs going,
+# times 1.7 for the hosted runner, plus half (2.55 times measured), and never under 60 s (a run that short is mostly
+# LibreOffice starting). Measured: controls 1.5 s, regression 51 s, the longest of recorded, constructed and stress
+# 163 s, paths 1,293 s, a seed shard of 4 at most 1,795 s (the whole batch runs as four shards' worth), one mutant
+# run 50 s.
+LIMITS = {'controls': 60.0, 'regression': 130.0, 'recorded': 420.0, 'paths': 3300.0, 'seeded': 4600.0,
+          'mutants': 130.0}
 # The constructed year whose forced distribution M is -0.0: the walk selects -0.0, and Python posts it as -0.0 (the
 # quote's own draw; it quotes again only a draw that changed).
 SIGNED_ZERO_YEAR = 'constructed-signed-zero 2027'
+# The year control whose conversion pass is refused (a capacity past 2^53 cents): no retry follows a refusal, and no
+# year of any population reviews, so this is the one year that tells a retry after a pass that did not select.
+REFUSED_CONVERTING = 'a capacity past 2^53 cents with a conversion asked is refused, not retried'
 # Seeded mutants of the pass rule, the settlement and the posting (module, old text, new text). Each runs on the
 # controls, the pinned regression cases and three years that post M as 0 (mutant_years), and must move what the table
 # names: control years by name, 'regression' for any other year, or the run itself.
@@ -135,6 +165,15 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         'EngineFunding', 'And NonNegative(values(QF_BASIS_RATIO))', 'And Finite(values(QF_BASIS_RATIO))'),
     'an input check that passes an unknown draw order': (
         'EngineFunding', 'And (values(QF_ORDER) = 1 Or values(QF_ORDER) = 2)', 'And values(QF_ORDER) >= 1'),
+    'retry after a review or refusal': (
+        'EngineFunding', '    If mEnd <> FUNDING_END_POSTED Then Exit Function\n', ''),
+    'an exhaustion point not listed passes': (
+        'EngineFunding', 'If Not listed Then Fault FUNDING_NOT_LISTED', 'If False Then Fault FUNDING_NOT_LISTED'),
+    'a capacity that is not finite passes': (
+        'EngineFunding', 'If Not Finite(EngineQuote_Allocation(QA_CAPACITY)) Then', 'If False Then'),
+    'M quoted again with the first pass\'s conversion': (
+        'EngineFunding', '            QuoteAt mRequested\n',
+        '            If EngineQuote_Plain(mRequested, EngineQuote_Conversion()) <> QS_PRICED Then QuoteAt 0\n'),
 }
 # What each mutant must move: the names of the control years it changes, and 'regression' when any regression case
 # changes; an equivalent mutant moves nothing and is named with its reason.
@@ -145,7 +184,8 @@ MUTANT_CAUGHT: dict[str, frozenset[str]] = {
     'retry an exact year': frozenset({'an exact year is never retried'}),
     'retry a funded year': frozenset({'regression'}),
     'the first pass without the conversion': frozenset({'a conversion that pays nothing is retried without it',
-                                                         'an exact year is never retried', 'regression'}),
+                                                         'an exact year is never retried', REFUSED_CONVERTING,
+                                                         'regression'}),
     'R6 on five cash fields': frozenset(),
     'the status by the margin below 0': frozenset({'regression'}),
     'no allowance counted': frozenset({'regression'}),
@@ -155,6 +195,10 @@ MUTANT_CAUGHT: dict[str, frozenset[str]] = {
     'an M of -0.0 posted as +0.0': frozenset({SIGNED_ZERO_YEAR}),
     'an input check that passes a negative basis ratio': frozenset({'a negative basis ratio'}),
     'an input check that passes an unknown draw order': frozenset({'an unknown draw order'}),
+    'retry after a review or refusal': frozenset({REFUSED_CONVERTING}),
+    'an exhaustion point not listed passes': frozenset(),
+    'a capacity that is not finite passes': frozenset(),
+    'M quoted again with the first pass\'s conversion': frozenset(),
 }
 EQUIVALENT = {
     'M posted as 0 without a second quote': 'every draw from 0 to M is the same transaction (funding._posted, '
@@ -163,6 +207,15 @@ EQUIVALENT = {
     'R6 on five cash fields': 'both quotes at the request are K-4\'s one plain quote, so the sixth cash field (AGI) is '
                               'equal whenever the first five are; R6 holds VBA to the design, and only a quote that '
                               'is not pure could move it',
+}
+# Mutants no year of any population can tell apart from the port, each named with the reason: they survive.
+SURVIVING = {
+    'an exhaustion point not listed passes': 'every pass lists every exhaustion point (EngineLegal_Exhaustion feeds '
+                                             'the pass its own points), so NotListed (20731) runs on no case',
+    'a capacity that is not finite passes': 'the money-input cap ($1e12) refuses every input before the check, so '
+                                            'no loaded year has a capacity that is not finite',
+    'M quoted again with the first pass\'s conversion': 'no year of any population takes a second pass and posts a '
+                                                       'nonzero M as 0 (505 two-pass years, none posts M)',
 }
 TIMES: dict[str, float] = {}
 SKIPPED: list[str] = []
@@ -202,6 +255,13 @@ def shard_seeds(first: int, count: int, text: str | None) -> tuple[int, ...]:
     return tuple(seed for seed in seeds if seed % n == k - 1)
 
 
+@cache
+def first_batch() -> tuple[tuple[years.Year, ...], Counter[str]]:
+    """The years of seeds 0 to 9,999 and the unbuilt by reason, built once for the tests that read them."""
+    found, unbuilt = years.seeded(0, 10000)
+    return tuple(found), unbuilt
+
+
 def mutant_years() -> list[years.Year]:
     """The years the mutants run on: the controls, the 41 pinned regression cases, the first three years of the
     end-state households that post a request equal to M as 0 (no pinned case does), and the constructed year whose M
@@ -236,6 +296,33 @@ class YearExport(TestCase):
         self.assertEqual(years.FUNDING_FAULTS, {'inputs': 20729, 'settlement': 20730, 'not listed': 20731,
                                                 'not legal': 20732})
 
+    def test_a_fault_sets_the_end_record_before_it_raises(self) -> None:
+        # EngineFunding_End and EngineFunding_Code read 'fault' and the code after a raised fault, not 'posted', 0.
+        source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineFunding.bas').read_text(encoding='ascii')
+        body = source.split('Private Sub Fault(', 1)[1].split('End Sub', 1)[0]
+        self.assertLess(body.index('mEnd = FUNDING_END_FAULT'), body.index('Err.Raise'))
+        self.assertLess(body.index('mCode = code'), body.index('Err.Raise'))
+
+    def test_the_named_edits_of_other_modules_carry_full_headers(self) -> None:
+        # Design 6.3: each new procedure has Rule: and Source: lines and a Python: line as module:qualname.
+        from test_vba_lint import QUALNAME
+        for module, procedure, python in (
+                ('EngineQuote', 'EngineQuote_Conversion', 'risk_engine.quote:QuoteFacts.conversion'),
+                ('EngineWalk', 'EngineWalk_CountAllowance', 'risk_engine.funding:_settle')):
+            with self.subTest(procedure=procedure):
+                source = (ROOT / 'tools' / 'vba' / 'engine' / f'{module}.bas').read_text(encoding='ascii')
+                lines = source.splitlines()
+                at = next(n for n, line in enumerate(lines) if f' {procedure}(' in line and 'Public' in line)
+                header: list[str] = []
+                for line in reversed(lines[:at]):
+                    if not line.startswith("'"):
+                        break
+                    header.insert(0, line[1:].strip())
+                self.assertTrue(any(line.startswith('Rule: ') for line in header), header)
+                self.assertTrue(any(line.startswith('Source: ') for line in header), header)
+                self.assertIn(f'Python: {python}', header)
+                self.assertRegex(python, QUALNAME)
+
     def test_the_hand_priced_controls_are_python_s_answers(self) -> None:
         # Design 5, test 9: each hand-written answer of k5_controls.json is what Python gives.
         controls = json.loads(years.CONTROLS.read_text(encoding='utf-8'))
@@ -258,7 +345,7 @@ class YearExport(TestCase):
                     self.assertEqual(found.lower, years.number(entry['lower']))
                 if 'passes' in entry:
                     self.assertEqual(found.passes, entry['passes'])
-        self.assertEqual((len(controls['walks']), len(controls['years'])), (10, 17))
+        self.assertEqual((len(controls['walks']), len(controls['years'])), (10, 19))
 
     def test_the_regression_cases_are_named_and_pinned(self) -> None:
         found = years.regression()
@@ -311,6 +398,58 @@ class YearExport(TestCase):
         self.assertEqual(sum(len(shard_seeds(0, 10000, f'{k}/4')) for k in range(1, 5)), 10000)
         with self.assertRaises(ValueError):
             shard_seeds(0, 10, '5/4')
+
+
+class SeededYears(TestCase):
+    """The first seed batch's receipt as Python makes it for VBA, without LibreOffice: whole, by shard and by stratum.
+
+    The Calc runs compare VBA with this receipt shard by shard; these tests hold the whole batch's pins, which no
+    sharded run asserts."""
+
+    def test_the_seeded_receipt_whole_by_shard_and_by_stratum(self) -> None:
+        found, unbuilt = first_batch()
+        receipt = years.year_receipt(found)
+        self.assertEqual({'seeds': 10000, 'built': len(found), 'unbuilt': sum(unbuilt.values()),
+                          'funded': receipt['funded'], 'unfunded': receipt['unfunded'], 'refused': receipt['refused'],
+                          'review': receipt['review']}, SEEDED)
+        self.assertEqual(dict(unbuilt), {'no aim point': SEEDED['unbuilt']})
+        self.assertEqual((receipt['refused'], receipt['fault'], receipt['signed_zero'], receipt['cent_limit']),
+                         (receipt['not_ported'], 0, 0, 0))
+        self.assertEqual({'second_passes': receipt['second_passes'], 'allowance': receipt['allowance'],
+                          'compared': len(years.year_ledger(found))}, SEEDED_RUN)
+        constants = len(years.year_ledger(()))
+        for text, (built, compared) in SEEDED_SHARDS.items():
+            with self.subTest(shard=text):
+                seeds = set(shard_seeds(0, 10000, text))
+                chosen = [year for year in found if int(year.name.split('-')[1]) in seeds]
+                self.assertEqual((len(chosen), len(years.year_ledger(chosen))), (built, compared))
+        self.assertEqual(sum(built for built, _ in SEEDED_SHARDS.values()), SEEDED['built'])
+        self.assertEqual(sum(compared - constants for _, compared in SEEDED_SHARDS.values()),
+                         SEEDED_RUN['compared'] - constants)
+        summary = years.seeded_summary(found)
+        print('\n' + summary.text())
+        self.assertEqual(summary.refused_strata(), REFUSED_STRATA)
+        self.assertEqual(len(summary.strata()), 90)
+        self.assertEqual(summary.walks(), SEEDED_WALKS)
+        self.assertEqual(dict(years.python_status_of_refused(found)), REFUSED_PYTHON)
+        for status, total in SEEDED_PYTHON.items():
+            self.assertEqual(receipt[status.lower()] + REFUSED_PYTHON[status], total)
+
+    def test_a_refused_stratum_is_refused_whole(self) -> None:
+        # Each stratum VBA refuses loses every year it holds: no year of it is compared as an answer.
+        summary = years.seeded_summary(first_batch()[0])
+        for stratum in REFUSED_STRATA:
+            with self.subTest(stratum=stratum):
+                self.assertEqual(summary.posted_in(stratum), 0)
+
+    @unittest.expectedFailure
+    def test_red_until_ruled_no_seeded_year_is_refused(self) -> None:
+        # Design 5, test 1 and section 9: every built seeded year is compared, with refusals expected 0, and Python's
+        # whole-batch figures are the posted ones. Red while VBA refuses the Kansas candidate and dated California
+        # credit years as NotPorted; the lead rules whether that stays a named limit or K-4 ports them.
+        receipt = years.year_receipt(first_batch()[0])
+        self.assertEqual((receipt['not_ported'], receipt['funded'], receipt['unfunded']),
+                         (0, SEEDED_PYTHON['Funded'], SEEDED_PYTHON['Unfunded']))
 
 
 class YearsInLibreOffice(TestCase):
@@ -396,8 +535,10 @@ class YearsInLibreOffice(TestCase):
             built, missed = years.seeded(seed, 1)
             found += built
             unbuilt += missed
-        receipt = self.years_equal(f'seeded {first}:{count} shard {shard or "whole"}', found, LIMITS['seeded'])
+        limit = LIMITS['seeded'] * (1 if shard else 4)
+        receipt = self.years_equal(f'seeded {first}:{count} shard {shard or "whole"}', found, limit)
         print(f'unbuilt by reason: {dict(unbuilt)}')
+        print(years.seeded_summary(found).text())
         self.assertEqual(len(found) + sum(unbuilt.values()), len(chosen))
         # A seeded year VBA refuses is NotPorted only (a state quote K-4 does not port), counted by the receipt.
         self.assertEqual((receipt['review'], receipt['fault'], receipt['signed_zero'], receipt['cent_limit']),
@@ -442,7 +583,7 @@ class YearsInLibreOffice(TestCase):
         # Design 5, test 9: the year controls in the funding mode, the walk controls in the table mode.
         found = years.controls()
         receipt = self.years_equal('year controls', found, LIMITS['controls'])
-        self.assertEqual((receipt['fault'], receipt['cent_limit'], receipt['second_passes']), (5, 1, 1))
+        self.assertEqual((receipt['fault'], receipt['cent_limit'], receipt['second_passes']), (5, 2, 1))
         walks = years.control_walks()
         export.write_walks(self.folder, 'table', walks)
         outcome = parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
@@ -459,6 +600,7 @@ class YearsInLibreOffice(TestCase):
         controls = {year.name for year in years.controls()} | {SIGNED_ZERO_YEAR}
         self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
         self.assertEqual(set(MUTANT_CAUGHT), set(MUTANTS))
+        self.assertEqual(set(EQUIVALENT) & set(SURVIVING), set())
         for name, (module, old, new) in MUTANTS.items():
             with self.subTest(mutant=name):
                 sources = parity.loader_sources()
@@ -482,9 +624,10 @@ class YearsInLibreOffice(TestCase):
                     if moved - controls:
                         caught.add('regression')
                 self.assertEqual(caught, set(MUTANT_CAUGHT[name]))
-                self.assertEqual(bool(caught), name not in EQUIVALENT)
+                self.assertEqual(bool(caught), name not in EQUIVALENT and name not in SURVIVING)
                 print(f'\nmutant {name!r}: ' + (f'caught by {", ".join(sorted(caught))}' if caught else
-                                                 f'equivalent: {EQUIVALENT[name]}') + f' in {outcome.seconds:.1f} s')
+                                                 f'equivalent: {EQUIVALENT[name]}' if name in EQUIVALENT else
+                                                 f'survived: {SURVIVING[name]}') + f' in {outcome.seconds:.1f} s')
 
     def test_a_manifest_that_counts_neither_walks_nor_years_is_refused(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)

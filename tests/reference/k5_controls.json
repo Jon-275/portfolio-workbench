@@ -195,6 +195,15 @@
    "source": "as above"
   },
   {
+   "name": "Oregon audit-edge-oregon, its first year",
+   "household": "audit-edge-oregon",
+   "year": 2027,
+   "requested": 64.0,
+   "lower": 63.0,
+   "status": "Funded",
+   "source": "HandPricedRequestTests.test_the_first_paying_whole_dollars_are_733_and_64 (tests/test_oregon_dor_basis.py): the first paying whole dollar on the DoR basis is 64 (owner decision 2 of 2026-12-17, which moved A8's 53 to 64)"
+  },
+  {
    "name": "an Oregon cap tier at capacity: the cent below pays by $0.003",
    "household": "audit-other-oregon",
    "year": 2027,
@@ -335,6 +344,27 @@
    "end": "refused",
    "code": 19,
    "source": "test_a_draw_past_two_to_the_53_cents_is_refused_by_name: $90,071,992,547,409.92 is 2^53 cents; two cents past it is refused (DrawAboveCentLimit, VBA code 19)"
+  },
+  {
+   "name": "a capacity past 2^53 cents with a conversion asked is refused, not retried",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 90071992547409.94,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 90071992547409.94,
+    "traditional_available": 100000.0,
+    "opening_traditional": 100000.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 10000.0,
+    "conversion_allowed": true,
+    "headroom": 50000.0
+   },
+   "end": "refused",
+   "code": 19,
+   "source": "DrawAboveCentLimit in the conversion pass ends the year (funding.solve_funding_counted: no retry after a refusal); the walk refuses capacity past 2^53 cents before any price"
   },
   {
    "name": "a forced distribution larger than the traditional account",
