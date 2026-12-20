@@ -94,8 +94,11 @@ def compare_saved(cells: saved.Cells, expected: Mapping[base_population.Key, Any
 def precision_status(trial: Trial, original: float) -> list[str]:
     """Read status after edits without clicking Calculate. Restore the exact opening literal last."""
     result = []
-    for action, expected in [('status', 'current'), ('=62', 'stale'), ('=62-2^-46', 'invalid'),
-                             ('=62+2^-46', 'invalid'), ('=62', 'stale'), ('restore', 'current')]:
+    checks = [('status', 'current'), ('literal', 'stale')]
+    for exponent in (47, 46):
+        for sign in ('-', '+'):
+            checks.extend([(f'=62{sign}2^-{exponent}', 'invalid'), ('=62', 'stale')])
+    for action, expected in [*checks, ('restore', 'current')]:
         status = trial.call('precision', ENTRIES['D26'], action, str(original))
         if status != expected:
             raise ValueError(f'{action} returned {status!r}, expected {expected!r}.')
@@ -103,10 +106,16 @@ def precision_status(trial: Trial, original: float) -> list[str]:
     return result
 
 
-def check_input_guard(out: Path) -> None:
-    """Use a separate unsaved copy so status checks cannot depend on Excel file serialization."""
+def probe_sources() -> dict[str, str]:
+    """Bind both ends of the live test to a clean checkout and the same automation code."""
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=candidate.ROOT):
         raise ValueError('Commit the input checks first.')
+    return dict(commit=native.commit(), script=native.digest(native.SCRIPT), driver=native.digest(Path(__file__)))
+
+
+def check_input_guard(out: Path) -> None:
+    """Use a separate unsaved copy so status checks cannot depend on Excel file serialization."""
+    sources = probe_sources()
     source = candidate.candidate(build=False)
     out.mkdir(parents=True, exist_ok=False)
     before = native.digest(source)
@@ -125,8 +134,9 @@ def check_input_guard(out: Path) -> None:
     if native.digest(book) != before or native.digest(source) != before:
         raise ValueError('An unsaved input check changed a file.')
     discard_working_copy(book)
-    evidence = dict(commit=native.commit(), source=before, build=build, statuses=observed,
-                    script=native.digest(native.SCRIPT), driver=native.digest(Path(__file__)))
+    if sources != probe_sources():
+        raise ValueError('The checkout or test driver changed during the input check.')
+    evidence = dict(**sources, source=before, build=build, statuses=observed)
     with (out / 'precision.json').open('x') as file:
         json.dump(evidence, file, indent=2)
         file.write('\n')

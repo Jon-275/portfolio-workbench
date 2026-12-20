@@ -96,7 +96,9 @@ on run argv
                 set probeAction to item 5 of argv
                 if probeAction is "restore" then
                     set value of probeCell to ((item 6 of argv) as real)
-                else if probeAction is in {"=62", "=62-2^-46", "=62+2^-46"} then
+                else if probeAction is "literal" then
+                    set value of probeCell to 62
+                else if probeAction is in {"=62", "=62-2^-47", "=62+2^-47", "=62-2^-46", "=62+2^-46"} then
                     set formula of probeCell to probeAction
                 else if probeAction is not "status" then
                     error "Unknown precision check."

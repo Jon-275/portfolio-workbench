@@ -18,7 +18,7 @@ def location(name, offset=0):
 class DisposableRun(unittest.TestCase):
     def test_precision_status_requires_both_directions_and_recovery(self) -> None:
         """Matching the final status cannot conceal a single missed edit."""
-        expected = ['current', 'stale', 'invalid', 'invalid', 'stale', 'current']
+        expected = ['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current']
         for missed in [None, *range(len(expected))]:
             trial = Mock()
             observed = list(expected)
@@ -28,7 +28,8 @@ class DisposableRun(unittest.TestCase):
             if missed is None:
                 self.assertEqual(host.precision_status(trial, 100000), expected)
                 self.assertEqual([call.args[2] for call in trial.call.call_args_list],
-                                 ['status', '=62', '=62-2^-46', '=62+2^-46', '=62', 'restore'])
+                                 ['status', 'literal', '=62-2^-47', '=62', '=62+2^-47', '=62',
+                                  '=62-2^-46', '=62', '=62+2^-46', '=62', 'restore'])
             else:
                 with self.assertRaises(ValueError):
                     host.precision_status(trial, 100000)
