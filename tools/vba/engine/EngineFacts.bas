@@ -11,7 +11,7 @@ Private mSavedCells() As Double
 ' The facts are one Double grid, plan year by field, indexed by the constants of
 ' EngineFactFields: a whole number, a flag (0 or 1) and a code are whole values. The opening
 ' facts and the assumptions are one row each. Text is a code: household, filing status,
-' phase and coverage. Arrays hold one path: the one EngineFacts_Build last computed.
+' phase and coverage. Arrays hold one path: the latest successful build, including any custom price path.
 '
 ' Arithmetic follows the rules both engines share (docs/decisions/engine-architecture.md):
 '   a price index is Compound(base, n): start at 1 and multiply by base n times, in order;
@@ -24,8 +24,8 @@ Private mSavedCells() As Double
 '   and a row Python never reads may be blank here as there.
 '
 ' What is not ported: saved_rows (no fact), the portfolio returns of input_rows (rows 23
-' and 24, which no fact reads), the end_age argument of plan_facts (the longevity stresses,
-' K-4) and scenario_inputs (the older-layout reader, which runs in Python).
+' and 24, which no fact reads) and scenario_inputs (the older-layout reader, which runs in Python).
+' EngineFacts_PricePath supplies the end_age override for longevity stresses.
 '
 ' Refused here and in Python with one reason each: an entered inflation rate or a rate of
 ' the Samples path that is not finite or not above -100%; a Samples path that is not one

@@ -164,9 +164,11 @@ class SpendingInCalc(market.MarketInLibreOffice):
         sources = parity.loader_sources()
         call = '        ended = EngineKernel_Project(years, supplied, rates)'
         self.assertEqual(sources['ParityFunding'].count(call), 1)
+        declarations = '    Dim samplePath As Long'
+        self.assertEqual(sources['ParityFunding'].count(declarations), 1)
+        sources['ParityFunding'] = sources['ParityFunding'].replace(
+            declarations, declarations + '\n    Dim planned() As Double\n    Dim floorAmount As Double')
         sources['ParityFunding'] = sources['ParityFunding'].replace(call, """
-        Dim planned() As Double
-        Dim floorAmount As Double
         If h = 1 Then
             ReDim planned(1 To years)
             EngineYear_Start
@@ -206,9 +208,10 @@ class MarketCalendar(unittest.TestCase):
         source = parity.loader_sources()
         self.assertTrue('Public Sub EngineFacts_PricePath(' in source['EngineFacts'])
         body = source['EngineKernel'].split('Public Function EngineKernel_Scenario(', 1)[1].split('End Function', 1)[0]
-        marks = ['EngineKernel_Invalidate', 'EnginePaths_Setup', 'EnginePaths_Spec', 'EngineFacts_PricePath',
+        marks = ['EngineFacts_Reset', 'EnginePaths_Reset', 'LBound(settings)', 'EnginePaths_Setup',
+                 'EnginePaths_Spec', 'EngineFacts_PricePath',
                  'EnginePolicy_Build', 'EngineStatePolicy_Build', 'EngineKernel_Market(']
-        indices = [body.index(mark) if mark == 'EngineKernel_Invalidate' else body.rindex(mark) for mark in marks]
+        indices = [body.rindex(mark) for mark in marks]
         self.assertEqual(indices, sorted(indices))
 
 

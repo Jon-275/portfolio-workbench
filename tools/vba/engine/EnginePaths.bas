@@ -384,6 +384,13 @@ Private Sub CheckBaseline(ByVal retirement As Double, ByVal firstAge As Double, 
     Next account
 End Sub
 
+' Rule: invalidate both prior path and run before even checking the next vector's bounds.
+' Source: record:vba-port-rules
+Public Sub EnginePaths_Reset()
+    mSpecified = False
+    mReady = False
+End Sub
+
 ' Set up a run from its setting vector, in Python's order of checks (market.path_specs, then the first random
 ' path's market_path): the pairs and stress count, the return model (asset returns, volatilities, correlation,
 ' allocations), the entered rate and ages, then the log parameters, the base returns by age, the inflation
@@ -404,8 +411,8 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim work() As Double
     Dim retire() As Double
     Dim stream() As Long
-    mSpecified = False
-    mReady = False
+    EnginePaths_Reset
+    If LBound(setting) <> 1 Or UBound(setting) <> length Then Fault "PathDomain: invalid setting bounds."
     mDown = 1
     mFloor = 1
     mTop = 1

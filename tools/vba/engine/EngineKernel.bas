@@ -118,7 +118,8 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
     Dim rates() As Double
     Dim prior As Double
     Dim flexible As Boolean
-    EngineKernel_Invalidate
+    EngineFacts_Reset
+    EnginePaths_Reset
     If LBound(settings) <> 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid market settings."
     EnginePaths_Setup settings, UBound(settings)
     If settings(PS_OPENING) <> EnginePlan_Number(8) Or settings(PS_LAST) <> EnginePlan_Number(53) _
