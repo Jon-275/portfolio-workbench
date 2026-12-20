@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from decimal import Decimal as D, ROUND_HALF_UP
 from functools import lru_cache
 
+PAYING = D.from_float(-1e-9)
+
 # Fixed bill, first and last paying cent before the Oregon amounts changed.
 FIXED = {'CA': (D('378435.13'), 149, 299), 'OR': (D('159619.18'), 151, 300),
          'MO': (D('110974.56'), 150, 300)}
@@ -35,7 +37,7 @@ def select(margins: list[D], edge: tuple[int, int]) -> tuple[int, bool]:
     """The only legal requests here are whole dollars, the two edge cents and exhaustion."""
     legal = sorted({*range(0, len(margins), 100), *edge, len(margins) - 1})
     for point in legal:
-        if margins[point] >= -D('1e-9'):
+        if margins[point] >= PAYING:
             return point, True
     return max(legal, key=lambda point: (margins[point], -point)), False
 

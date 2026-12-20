@@ -38,6 +38,14 @@ class BoundaryTests(TestCase):
         """Apply the reference import checks to this nested directory too."""
         self.assertEqual(static_violations(ROOT / 'tests/reference/edges', tool_stems(ROOT)), [])
 
+    def test_payment_threshold_includes_the_exact_double(self) -> None:
+        """The exact host cutoff pays, and a point just below it does not."""
+        cutoff = D.from_float(-1e-9)
+        margins = [cutoff, D(-1), D(-2)]
+        self.assertEqual(bridge.select(margins, (1, 2)), (0, True))
+        margins[0] = cutoff.next_minus()
+        self.assertEqual(bridge.select(margins, (1, 2)), (0, False))
+
     def test_active_table_contract(self) -> None:
         """Check the generated Oregon table inputs independently of historical adapter labels."""
         rows = {row.name: row.value('OR') for row in state_tax_table.rows()}
@@ -68,9 +76,11 @@ class BoundaryTests(TestCase):
                             self.assertAlmostEqual(actual.cash.margin, float(ref.margin), delta=1e-9)
                             grid.append(ref.margin)
                         empty = key == 'OR' and stage == 'active'
-                        paid = [c for c, margin in enumerate(grid) if margin >= -D('1e-9')]
+                        paid = [c for c, margin in enumerate(grid) if margin >= bridge.PAYING]
                         self.assertEqual(paid, [] if empty else list(range(start if fixed else first, end + 1)))
-                        best, funded = bridge.select(grid, (end, end + 1))
+                        # CA rounds $529061.50 up. OR and MO include the threshold itself.
+                        edge = (299, 300) if key == 'CA' else (300, 301)
+                        best, funded = bridge.select(grid, edge)
                         self.assertEqual((best, funded), (300, False) if empty else (200, True))
                         draw, lower, status = controls.walked(tax, source, cash)
                         self.assertEqual((draw, status), (best / 100, funded))
