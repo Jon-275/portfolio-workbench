@@ -102,6 +102,8 @@ class EnginePackagingTests(unittest.TestCase):
     def test_default_package_is_the_runner_alone_with_the_same_text(self) -> None:
         packaged = self.package()
         modules = self.modules(packaged)
+        from review_seam import assert_unarmed
+        assert_unarmed(modules)
         self.assertEqual(set(modules), {MODULE, 'ThisWorkbook', 'Sheet1'})
         self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
         verify_project(packaged)
@@ -112,6 +114,8 @@ class EnginePackagingTests(unittest.TestCase):
     def test_engine_package_adds_each_module_as_its_own_source(self) -> None:
         packaged = self.package(engine=True)
         modules = self.modules(packaged)
+        from review_seam import assert_unarmed
+        assert_unarmed(modules)
         self.assertEqual(set(modules), {MODULE, 'SampleKernel', 'SampleSheet', 'ThisWorkbook', 'Sheet1'})
         self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
         self.assertEqual(modules['SampleKernel'].splitlines(), KERNEL.splitlines())
