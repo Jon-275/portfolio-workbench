@@ -89,6 +89,8 @@ class DisposableRun(unittest.TestCase):
         locations = (('Projection', 5, 'C'), ('Checks', 6, 'D'))
         message = 'done|2 negative zeros written as zero at Projection!C5, Checks!D6.'
         host.base_population.check_zero_notice(message, locations)
-        for invalid in (message.replace(', Checks!D6', ''), message.replace('2 negative', '1 negative'), ''):
+        host.base_population.check_zero_notice(message, locations[::-1])
+        for invalid in (message.replace(', Checks!D6', ''), message.replace('2 negative', '1 negative'),
+                        message.replace('Checks!D6', 'Projection!C5'), message + message, ''):
             with self.assertRaises(ValueError):
                 host.base_population.check_zero_notice(invalid, locations)

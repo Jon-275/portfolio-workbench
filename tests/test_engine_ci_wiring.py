@@ -16,7 +16,6 @@ WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 UNTIL_K6C = 'until K-6c: needs the candidate artifact'
 # The engine modules no job runs yet, each with its reason (all of them K-6's).
 NOT_IN_CI: dict[str, str] = {
-    'test_engine_base_plan_parity': UNTIL_K6C,
     'test_engine_product_state': UNTIL_K6C,
     'test_engine_report_equivalence': UNTIL_K6C,
     'test_engine_shown_verdict': UNTIL_K6C,
@@ -116,12 +115,27 @@ class EngineCiWiringTests(unittest.TestCase):
         for method in methods:
             self.assertFalse(getattr(getattr(gate.LedgerParity, method), '__unittest_expecting_failure__', False))
 
+    def test_all_base_publications_are_required_on_the_full_route(self) -> None:
+        """A placeholder or skipped base-plan verification cannot qualify the full route."""
+        from test_engine_base_plan_parity import BasePlanParity
+        methods = unittest.defaultTestLoader.getTestCaseNames(BasePlanParity)
+        self.assertIn('test_base_plan_end_state', methods)
+        for target in (BasePlanParity, BasePlanParity.test_base_plan_end_state):
+            self.assertFalse(getattr(target, '__unittest_expecting_failure__', False))
+            self.assertFalse(getattr(target, '__unittest_skip__', False))
+        body = jobs(WORKFLOW.read_text())['engine_base_calc']
+        self.assertNotIn("-p 'test_written_rows.py' -k WrittenInCalc", body)
+        self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", body)
+        self.assertLess(body.index('export ENGINE_CANDIDATE'), body.index('test_engine_base_plan_parity.py'))
+
     def test_context_and_retirement_selectors(self) -> None:
         """Run the report and candidate classes and keep candidate consumers on the full route."""
         text = WORKFLOW.read_text(encoding='utf-8')
         for job, module, selector in (
             ('structure_and_reports', 'test_base_transaction', 'BaseTransaction'),
             ('engine_base_calc', 'test_base_transaction', 'LiveTransaction'),
+            ('structure_and_reports', 'test_base_population', 'Population'),
+            ('engine_base_calc', 'test_engine_base_plan_parity', 'BasePlanParity'),
             ('structure_and_reports', 'test_written_rows', 'ReportContract'),
             ('engine_base_calc', 'test_engine_ledger_parity', 'LedgerParity'),
             ('structure_and_reports', 'test_engine_context', 'ContextGeneratorTest'),

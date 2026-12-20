@@ -5,6 +5,8 @@ from collections.abc import Mapping, Sequence
 from hashlib import sha256
 import json
 import math
+import platform
+import re
 from pathlib import Path
 import sys
 from typing import Any
@@ -15,6 +17,7 @@ import engine_candidate_workbook as candidate
 import engine_fixture as fixture
 import engine_fixture_workbook as saved
 import engine_parity as parity
+import engine_quote_fixture
 import engine_state_calc as calc
 import python_baseline as baseline
 import saved_ledger
@@ -64,12 +67,18 @@ def unchanged(before: saved.Cells, after: saved.Cells, permitted: set[tuple[str,
     return len(keys)
 
 
-def financial_checks(cells: Mapping[Key, Any], years: Sequence[Any]) -> int:
+def financial_checks(cells: Mapping[Key, Any], path: annual.PathResult) -> dict[str, Any]:
     """Reconcile posted requests, access, payment, walk counters, short flags and absent capital."""
     columns = {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items()
                if item.sheet == 'Funding_Detail'}
     blanks = 0
-    for i, result in enumerate(years):
+    totals = Counter()
+    legal = Counter()
+    exceptions = {}
+    zero_gaps = []
+    small_capital = []
+    first_short = None
+    for i, result in enumerate(path.years):
         row = 5 + i
         record = result.ledger['funding']
         def draw(letter: str, row: int = row) -> float:
@@ -82,12 +91,20 @@ def financial_checks(cells: Mapping[Key, Any], years: Sequence[Any]) -> int:
             raise ValueError(f'Draw discrepancy in year {i + 1}.')
         if record.kind == 'mandatory' and not (0 < mandatory == selected == values[0] + values[1] + values[2]):
             raise ValueError('Mandatory-only draw changed.')
+        legal[record.kind] += 1
+        if record.kind != 'whole':
+            exceptions[result.year] = record.kind
+        if result.unfunded and result.nominal_shortfall == 0:
+            zero_gaps.append(result.year)
+        if record.kind == 'whole' and not selected.is_integer():
+            raise ValueError('Fractional draw marked as a whole dollar.')
+        pooled = record.kind != 'not_checked'
         checks = dict(legal_kind=record.kind, only_draw_is_m=float(record.kind == 'mandatory'),
                       edge_cent=float(record.kind == 'edge_cent'), exhaustion_point=float(record.kind == 'exhaustion'),
                       passes=float(len(result.walk)), short=float(result.short),
                       status='Unfunded' if result.unfunded else 'Funded', selected_draw=selected,
-                      posted_request=0. if selected == mandatory else selected,
-                      posted_lower_request=0. if float(record.lower) == mandatory else float(record.lower),
+                      posted_request=0. if pooled and selected == mandatory else selected,
+                      posted_lower_request=0. if pooled and float(record.lower) == mandatory else float(record.lower),
                       conversion_pass=float(record.convert))
         for field in ledger_view.COUNTER_NAMES:
             checks[field + '_all_passes'] = sum(getattr(step, field) for step in result.walk)
@@ -95,21 +112,50 @@ def financial_checks(cells: Mapping[Key, Any], years: Sequence[Any]) -> int:
         for field, value in checks.items():
             if cells['Funding_Detail', row, columns[field]] != value:
                 raise ValueError(f'Incorrect {field} at {row}.')
-        if (cells['Funding_Detail', row, columns['shortfall_reason']] is not None) != (
-                result.unfunded and 0 < result.nominal_shortfall < annual.SHORTFALL):
-            raise ValueError('Shortfall reason does not agree with the posted amount.')
-        absent = i == 0 or float(cells['Projection', row, 'BH']) + draw('BO') == 0
-        if (cells['Projection', row + 1, 'BP'] is None) != absent:
-            raise ValueError(f'Wrong implied return availability at {row + 1}.')
-        blanks += int(absent)
-    return blanks
+        if first_short is None and cells['Funding_Detail', row, columns['short']]:
+            first_short = cells['Funding_Detail', row, columns['age']]
+        for field in ledger_view.COUNTER_NAMES:
+            totals[field] += cells['Funding_Detail', row, columns[field + '_all_passes']]
+        reason = None
+        if result.unfunded and 0 < result.nominal_shortfall < annual.SHORTFALL:
+            reason = ('between whole dollars' if result.walk[-1].between_dollars else 'shortfall under one cent')
+        if cells['Funding_Detail', row, columns['shortfall_reason']] != reason:
+            raise ValueError('Shortfall reason does not agree with the settled pass.')
+        capital = float(cells['Projection', row, 'BH']) + draw('BO')
+        actual = cells['Projection', row + 1, 'BP']
+        if i == 0 or capital == 0:
+            if actual is not None:
+                raise ValueError(f'Expected a blank return at {row + 1}.')
+            blanks += 1
+            continue
+        expected = draw('BH') / capital - 1.
+        if capital >= 1 and not any(result.ledger['rates']) and abs(expected) <= math.ulp(1.):
+            expected = 0.
+        if actual != expected:
+            raise ValueError(f'Wrong implied return at {row + 1}.')
+        if abs(capital) < 1:
+            small_capital.append(dict(year=result.year, capital=capital, implied_return=actual))
+    counters = path.walk
+    if first_short != path.first_failure_age or any(
+            totals[name] != getattr(counters, name) for name in ledger_view.COUNTER_NAMES):
+        raise ValueError('Published shortfall age or pass totals differ from the path.')
+    return dict(blank_returns=blanks, small_capital=small_capital, legal=dict(legal), exceptions=exceptions,
+                unfunded_zero=zero_gaps, first_short=first_short, totals=dict(totals))
 
 
-def price(inputs: Any) -> tuple[Any, Sequence[Any]]:
+def price(inputs: Any) -> tuple[Any, annual.PathResult]:
     """Independently run the annual model with the base returns and obtain written rows."""
     model = annual.AnnualModel.from_facts(inputs, plan_facts(inputs))
-    years = model.run(model.baseline_returns, audit=True).years
-    return ledger_view.written_view(model, years), years
+    path = model.run(model.baseline_returns, audit=True)
+    return ledger_view.written_view(model, path.years), path
+
+
+def check_shape(cells: saved.Cells, years: int, first: float, last: float) -> None:
+    """Only literal shape numbers and two genuinely empty cells can describe the publication."""
+    for row, expected in enumerate((None, None, years + 1, first, last), 6):
+        value, formula = cells.get(('Engine_State', f'B{row}'), (None, None))
+        if formula is not None or value != expected or (expected is not None and type(value) not in (int, float)):
+            raise ValueError(f'Unexpected publication shape at B{row}.')
 
 
 def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
@@ -123,9 +169,7 @@ def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
         stored, expression = after[state, letter + '14']
         if not isinstance(current, str) or not current or current != stored or expression is not None:
             raise ValueError(f'Published context differs at {letter}14.')
-    shape = [after.get((state, f'B{r}'), (None, None))[0] for r in range(6, 11)]
-    if shape != [None, None, view.rows + 1, view.cells['Projection', 5, 'C'], view.cells['Projection', 5 + view.rows, 'C']]:
-        raise ValueError(f'Unexpected output shape {shape!r}.')
+    check_shape(after, view.rows, view.cells['Projection', 5, 'C'], view.cells['Projection', 5 + view.rows, 'C'])
     permitted = {(sheet, f'{col}{r}') for sheet, r, col in keys}
     permitted.update((state, f'B{r}') for r in range(6, 11))
     permitted.update((state, col + '14') for col in 'BCDEFG')
@@ -136,16 +180,17 @@ def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
 
 def check_zero_notice(message: str, locations: Sequence[Key]) -> None:
     """Require each normalized cell, with its count, and no invented notice."""
-    names = ', '.join(f'{s}!{col}{row}' for s, row, col in locations)
-    expected = f'{len(locations)} negative zeros written as zero at {names}.'
-    if message.count('negative zeros written') != int(bool(locations)) or (locations and expected not in message):
+    places = Counter(f'{s}!{col}{row}' for s, row, col in locations)
+    notices = re.findall(r'\b([0-9]+) negative zeros written as zero at ([^.]+)\.', message)
+    if (message.count('negative zeros written') != int(bool(places)) or len(notices) != int(bool(places))
+            or places and (int(notices[0][0]) != len(locations) or Counter(notices[0][1].split(', ')) != places)):
         raise ValueError('The zero disclosure does not name the normalized cells.')
 
 
 def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, Any]:
     """Read independent plan data, actual input blocks and all live values, then both saves."""
     inputs = load_plan_inputs(plan)
-    view, years = price(inputs)
+    view, path = price(inputs)
     recorded = saved_ledger.plan_inputs(baseline.read(name))
     if recorded.state_policy.jurisdiction != inputs.state_policy.jurisdiction:
         raise ValueError(f'{name}: wrong jurisdiction.')
@@ -156,6 +201,9 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
         raise ValueError(f'{name}: plan differs from the recorded case.')
     blocks = fixture.base_blocks(recorded)
     fixture.write_blocks(folder / 'want.txt', blocks)
+    fixture.write_blocks(folder / 'input.txt', fixture.base_blocks(inputs))
+    if (folder / 'input.txt').read_bytes() != (folder / 'want.txt').read_bytes():
+        raise ValueError(f'{name}: candidate input blocks differ from the recorded plan.')
     want, got = ((folder / f).read_text('ascii').splitlines() for f in ('want.txt', 'loaded.txt'))
     if want != got:
         first = next((i for i, (a, b) in enumerate(zip(want, got)) if a != b), min(len(want), len(got)))
@@ -169,8 +217,8 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
     if len(cells) != 52164 or cells.keys() != view.cells.keys():
         raise ValueError('Incomplete report coverage.')
     counts = Counter(fixture.encode_cell(value)[0] for value in cells.values())
-    return dict(name=name, years=len(years), cells=len(cells), by_sheet=by_sheet, types=dict(counts),
-                loaded=len(want) - len(blocks), blank_returns=financial_checks(cells, years),
+    return dict(name=name, years=len(path.years), differing=0, cells=len(cells), by_sheet=by_sheet, types=dict(counts),
+                loaded=len(want) - len(blocks), **financial_checks(cells, path),
                 outside=check_saved(folder, set(cells), view), negative_zeros=len(view.negative_zeros))
 
 
@@ -198,6 +246,21 @@ def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
     return record
 
 
+def require_full(reports: list[dict[str, Any]]) -> None:
+    """Validate completed cases independently of the requested list."""
+    expected = {'texas-example': 60}
+    for state in ('ca', 'fl', 'tx', 'ks', 'mo', 'or'):
+        for profile in ('single', 'joint'):
+            expected[f'{state}-{profile}'] = {'ks': 4, 'or': 36}.get(state, 60)
+    if len(reports) != 13 or {r['name']: r['years'] for r in reports} != expected:
+        raise ValueError('Missing, repeated or changed household projection.')
+    sizes = {sheet: 126 * len(cols) for sheet, cols in candidate_layout.headers().items()}
+    for result in reports:
+        if (result['cells'] != 52164 or result['loaded'] != 2357 or result['differing'] != 0 or
+                result['by_sheet'] != sizes or sum(result['types'].values()) != result['cells']):
+            raise ValueError(f"Incomplete publication for {result['name']}.")
+
+
 def run(out: Path, names: list[str]) -> None:
     """Record per-plan evidence. A selection is always identified as partial coverage."""
     chosen = names or list(cases())
@@ -207,6 +270,9 @@ def run(out: Path, names: list[str]) -> None:
     book = candidate.candidate()
     before = sha256(book.read_bytes()).hexdigest()
     tree = candidate.tree_hash()
+    tools = engine_quote_fixture.tools_tree()
+    if tools.endswith('+uncommitted'):
+        raise ValueError('The engine source differs from the recorded commit.')
     reports = []
     for name in chosen:
         result = run_one(book, name, out / name)
@@ -214,7 +280,13 @@ def run(out: Path, names: list[str]) -> None:
         print(result, flush=True)
     if sha256(book.read_bytes()).hexdigest() != before or tree != candidate.tree_hash():
         raise ValueError('The source workbook or build inputs changed.')
-    receipt = dict(build=before, tree=tree, host=parity.soffice_version(), complete=set(chosen) == cases().keys(),
+    if tools != engine_quote_fixture.tools_tree():
+        raise ValueError('The tools tree changed.')
+    complete = set(chosen) == cases().keys()
+    if complete:
+        require_full(reports)
+    receipt = dict(build=before, tree=tree, tools=tools, platform=platform.platform(),
+                   host=parity.soffice_version(), complete=complete, differing=sum(r['differing'] for r in reports),
                    reports=reports, cells=sum(row['cells'] for row in reports), years=sum(row['years'] for row in reports))
     with (out / 'receipt.json').open('x') as handle:
         json.dump(receipt, handle, indent=2)

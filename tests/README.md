@@ -56,8 +56,14 @@ merges the integration branch into `main` runs all 10: the six core jobs,
 `input_validation`, `inputs_and_healthcare`, `engine_funding` and `engine_base_calc`.
 `engine_base_calc` (K-6c) reads the engine candidate that `fresh_workbooks` builds on that route only
 (`tests/engine_candidate_workbook.py --build`, 103 seconds on a Mac, kept as the `engine-candidate`
-artifact with its tree hash) and runs the candidate-reading tests of `test_engine_context` and
-`test_retired_sheet_readers` (about 110 seconds on a Mac; 30-minute limit). It is not a core job. `engine_funding`, the VBA funding
+artifact with its tree hash). The full-route job has a 75-minute limit. It checks context, transaction
+recovery, ledger parity, publication and retired-sheet readers. LedgerParity includes the WrittenInCalc
+checks. Run `devloop tasks verify --task cp3-k6` for publication alone. Set `ENGINE_BASE_EVIDENCE`
+to a new directory outside the checkout to retain the full run. Each household gets a fresh candidate.
+The 13 reports cover 620 annual postings and 678,132 report positions including blank trailing cells.
+The check compares five input blocks to both the staged and recorded plans. It also verifies each
+published amount, shortfall reason, implied return, status and stored context, and detects unrelated
+edits between saves. Partial runs cannot satisfy this check. `engine_funding`, the VBA funding
 walk and year against Python in Calc (K-5), is not a core job: it runs on that pull request, in the
 nightly run and locally before each merge, as a matrix of seven parts (`walks`, `years`, `paths` and
 four shards of the seeds). The `years` part also runs isolated openings and continuous posting. The timings below predate that addition. On a Mac with up to three other LibreOffice runs going (K-5d's council review, commit 919dcfca),
