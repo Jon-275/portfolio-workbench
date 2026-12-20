@@ -2047,8 +2047,8 @@ intentional subnormal values. Only the mutant copy narrows the exact
 cent index to a Long. The same wide-cent operation must return only
 overflow 6 there.
 
-In a third copy change only the harness. Time eight complete projections
-as one batch, for the base and for one deterministic alternating return
+In a third copy change only the harness. Start with eight projections and double the batch up to 2,048 until it
+spans at least a quarter second. Measure the base and one alternating return
 path per recorded state case. Keep setup, export and workbook opening
 outside each time. Compare the last result in each batch against Python,
 including closing balances and histories. The timings measure the

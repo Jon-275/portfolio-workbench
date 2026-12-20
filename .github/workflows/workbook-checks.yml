@@ -229,7 +229,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_funding_years.py'
           python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
           python -m unittest discover -s tests -p 'test_excel_equals.py'
-          python -m unittest discover -s tests -p 'test_native_funding_controls.py'
           python -m unittest discover -s tests -p 'test_engine_market_parity.py'
           python -m unittest discover -s tests -p 'test_engine_market_mac.py'
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'

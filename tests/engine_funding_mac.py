@@ -74,9 +74,12 @@ class FundingCalcHost(facts_mac.CalcHost):
 class FundingExcelHost(facts_mac.ExcelHost):
     """The real Excel for Mac, driven through the state cases' AppleScript launcher (run by the lead only)."""
 
+    safe_to_discard = True
+
     def run(self, workbook: Path, folder: Path) -> str:
         """Open the one workbook, run the funding mode, close it unsaved; one Excel process throughout."""
         excel = engine_state_mac.Excel()
+        self.safe_to_discard = False
         opened = excel.call('open', workbook, digest(workbook))
         try:
             pid = excel.pid()
@@ -87,6 +90,7 @@ class FundingExcelHost(facts_mac.ExcelHost):
                 raise ValueError('The run changed Excel processes.')
         finally:
             excel.call('close', workbook)
+            self.safe_to_discard = True
         return engine_state_mac.excel_build(opened)
 
 
@@ -118,7 +122,10 @@ def run_route(out: Path, host: facts_mac.Host, found: Sequence[years.Year] | Non
         copytree(folder, out / FIXTURE)
         (out / WORKBOOK).write_bytes(workbook.read_bytes())
     finally:
-        host.discard(session)
+        if isinstance(host, FundingExcelHost) and not host.safe_to_discard:
+            print(f'Excel did not confirm closure. Session preserved at {session}', file=sys.stderr)
+        else:
+            host.discard(session)
     return found_receipt
 
 

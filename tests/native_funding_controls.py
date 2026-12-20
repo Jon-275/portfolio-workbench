@@ -28,16 +28,23 @@ TIMED = f"""        Dim trialIndex As Long
         Dim tickStart As Double
         Dim elapsedTicks As Double
         Dim clockFile As Integer
-        tickStart = Timer
-        For trialIndex = 1 To {BATCH}
-            ended = EngineKernel_Project(years, supplied, rates)
-            If ended <> 0 Then Refuse "Failed timed projection."
-        Next trialIndex
-        elapsedTicks = Timer - tickStart
-        If elapsedTicks < 0 Then elapsedTicks = elapsedTicks + 86400#
+        Dim repetitions As Long
+        repetitions = {BATCH}
+        Do
+            tickStart = Timer
+            For trialIndex = 1 To repetitions
+                ended = EngineKernel_Project(years, supplied, rates)
+                If ended <> 0 Then Refuse "Failed timed projection."
+            Next trialIndex
+            elapsedTicks = Timer - tickStart
+            If elapsedTicks < 0 Then elapsedTicks = elapsedTicks + 86400#
+            If elapsedTicks >= 0.25 Then Exit Do
+            If repetitions >= 2048 Then Refuse "Insufficient elapsed time."
+            repetitions = repetitions * 2
+        Loop
         clockFile = FreeFile
         Open folderName & "/times.txt" For Append As #clockFile
-        Print #clockFile, CStr(h) & " " & CStr(CLng(elapsedTicks * 256#))
+        Print #clockFile, CStr(h) & " " & CStr(repetitions) & " " & CStr(CLng(elapsedTicks * 256#))
         Close #clockFile"""
 
 
@@ -66,13 +73,14 @@ def verify_overflow(path: Path) -> None:
         raise ValueError('The Long mutation must yield only VBA overflow 6.')
 
 
-def timings(path: Path) -> list[float]:
+def timings(path: Path) -> list[tuple[int, float]]:
     """Seconds per complete projection, measured over batches outside data preparation and export."""
     rows = [line.split() for line in path.read_text('ascii').splitlines()]
-    if len(rows) != 2 or any(len(row) != 2 or row[0] != str(i) or not 0 < int(row[1]) <= 256 * 3600
+    if len(rows) != 2 or any(len(row) != 3 or row[0] != str(i) or not 64 <= int(row[2]) <= 256 * 3600
+                             or int(row[1]) not in {BATCH * 2 ** k for k in range(9)}
                              for i, row in enumerate(rows, 1)):
         raise ValueError('Invalid timing rows.')
-    return [int(row[1]) / (256 * BATCH) for row in rows]
+    return [(int(row[1]), int(row[2]) / (256 * int(row[1]))) for row in rows]
 
 
 def instrument(book: Path, kind: str) -> None:
@@ -139,7 +147,7 @@ def fixtures(root: Path, kind: str) -> dict[str, tuple[int, int, int]]:
     if kind != 'plain':
         raise ValueError('Unknown control.')
     pins = {}
-    for name, make, counts in (('wide', sentinel, (1, 3, 0)), ('host', export.k5a1_probes, (3220, 6564, 14)),
+    for name, make, counts in (('host', export.k5a1_probes, (3220, 6564, 14)), ('wide', sentinel, (1, 3, 0)),
                                ('cents', export.cent_probes, (6499, 18019, 0)),
                                ('legal', export.set_probes, (4456, 555683, 0)),
                                ('walk', export.walk_probes, (8048, 29453, 2))):
@@ -169,7 +177,8 @@ def compare(folder: Path, kind: str, counts: tuple[int, int, int]) -> dict[str, 
     result: dict[str, Any] = dict(answered=counts[0], values=report.compared, subnormal=report.subnormal)
     if timed:
         start, supplied = timings(folder / 'times.txt')
-        result.update(base_seconds=start, path_seconds=supplied, batch=BATCH, years=counts[0] // 2)
+        result.update(base_seconds=start[1], path_seconds=supplied[1], base_batch=start[0],
+                      path_batch=supplied[0], years=counts[0] // 2)
     return result
 
 
