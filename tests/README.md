@@ -573,8 +573,8 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 213 sites in the 24 modules today (153 in the eighteen engine
-  modules, 60 in the six harness modules).
+  lists each place a reviewer must read: 243 sites in the 24 modules today (178 in the eighteen engine
+  modules, 65 in the six harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
   checked by review until plan unit D-2a adds their check (see the record's
@@ -662,7 +662,7 @@ sample. Run one LibreOffice process at a time. The quote parity (K-4) and the st
 step took 885 seconds (the quote module 670, the chained leg among them, and the state policy module 215; 729
 seconds on a quiet Mac before the chained leg); at 1.7 times that on the hosted runner it takes about 25
 minutes, and with the facts step (22 minutes 40 seconds on the hosted runner, 1,297 seconds on a quiet Mac and
-1,907 on the loaded one) the two steps need about 48 of the job's 60 minutes. The funding step after them (`test_engine_funding_parity`, K-5a1, K-5a2 and K-5b1) takes about 258 seconds on a quiet Mac: K-5a2's quiet 246 seconds plus K-5b1's walk probes (5.9 seconds) and its 12 walk mutants (5.7 seconds), as that run printed them; the whole step took 328 seconds with three other LibreOffice runs going. At 1.7 times the quiet figure, about 440 seconds hosted, it brings the job to about 55 of its 60 minutes (about 57 at 1.7 times the loaded run). Unit K-5d moves the funding step to a job of its own, `engine_funding`, as the K-5 design gives; until then the estimated margin is about 5 minutes. Only a hosted run measures the margin. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
+1,907 on the loaded one) the two steps need about 48 of the job's 60 minutes. The funding step after them (`test_engine_funding_parity`, K-5a1, K-5a2 and K-5b) took 344 seconds on a Mac with no other LibreOffice run going (K-5b's table and funding walks and their mutants about 89 seconds of it, as that run printed them) and 487 seconds with three other LibreOffice runs and the Python suites going. At 1.7 times the quiet figure, about 585 seconds hosted, it brings the job to about 58 of its 60 minutes (about 62, over the limit, at 1.7 times the loaded run). Unit K-5d moves the funding step to a job of its own, `engine_funding`, as the K-5 design gives; until then the estimated margin is about 2 minutes. Only a hosted run measures the margin. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
 years of every plan and the constructed ones; `--all` for every year the populations quote), runs it in
 LibreOffice and prints the comparison's figures. `engine_quote_mutants.py OUT` writes the mutant fixtures, runs
 every seeded mutant (or those named after OUT) and prints how each ended; it is the run of the opt-in test.
