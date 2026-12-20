@@ -209,15 +209,15 @@ class Reachability(unittest.TestCase):
         # base years VBA refuses (test_engine_quote_parity.UNREACHABLE_BASE_YEARS) are neither.
         from risk_engine.facts import law_cells, plan_facts
         from risk_engine.state_quote import CaliforniaQuote, KansasQuote
-        from risk_engine.tax import TaxTables
+        from risk_engine.tax import TaxTables, YearTax
 
-        def shape(tax: object) -> str:
+        def shape(tax: YearTax) -> str:
             """Name a return's state quote by the shapes no for_year output may have."""
-            state = getattr(tax, 'state')
+            state = tax.state
             if isinstance(state, CaliforniaQuote) and state.exemption is not None:
                 return 'dated California'
-            if isinstance(state, KansasQuote) and (state.filing_status != getattr(tax, 'filing_status')
-                                                   or state.year.tax_year != getattr(tax, 'tax_year')):
+            if isinstance(state, KansasQuote) and (state.filing_status != tax.filing_status
+                                                   or state.year.tax_year != tax.tax_year):
                 return 'Kansas off its return'
             return 'Kansas' if isinstance(state, KansasQuote) else 'other'
 
