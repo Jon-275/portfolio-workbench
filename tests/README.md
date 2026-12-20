@@ -910,8 +910,8 @@ that file, and `test_nightly_parity_workflow` checks them.
 
 Six suites are built: `codec` (100,000 doubles through the transport and the stub kernel), `facts`
 (every value of every fixture household, and the refusal cases), `run-states` (the run-state cases, and the sample numbers
-read through the sheet), `kernel-red` (the four tests above, each pinned with the reason it
-fails), `seeded-vba` (the second 10,000 logical slots in four shards with 9,689 built,
+read through the sheet), `kernel-red` (the Texas base and audit checks must pass, and both unfinished
+modes must fail for the reasons listed above), `seeded-vba` (the second 10,000 logical slots in four shards with 9,689 built,
 311 with no aim point and zero refusals expected) and `words` (the generator's 32-bit words against the committed
 reference, K-7a). Five are listed as not built, each
 with the plan unit that builds it. A suite that is not

@@ -402,7 +402,9 @@ class Registry(TestCase):
         self.assertEqual([name.split('|')[0] for name in suites['kernel-red'].known_failures], red)
         self.assertEqual(sorted(name.rsplit(' ', 5)[1] for name in suites['kernel-red'].known_failures),
                          sorted(kernel.RED_MODES))
-        self.assertEqual(suites['kernel-red'].pins, {'compared': len(red)})
+        self.assertEqual(suites['kernel-red'].pins, {'compared': len(nightly.LEDGER_TESTS) + len(red)})
+        for name in nightly.LEDGER_TESTS:
+            self.assertFalse(getattr(getattr(kernel.KernelInLibreOffice, name), '__unittest_expecting_failure__', False))
         # The nightly seed batch: Python's counts of seeds 10,000 to 19,999 (the compared values hold each shard's
         # ten constants), measured by tests/engine_funding_years.py; test_engine_funding_years pins the first batch.
         self.assertEqual((nightly.SEEDED_FIRST, nightly.SEEDED_COUNT, suites['seeded-vba'].shards), (10_000, 10_000, 4))
@@ -418,6 +420,47 @@ class Registry(TestCase):
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(REGISTRY))
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(
             [replace(suites['codec'], pins={**suites['codec'].pins, 'compared': 362_744}), *nightly.REGISTRY[1:]]))
+
+    def test_kernel_requires_both_ledgers_and_two_specific_unfinished_modes(self) -> None:
+        import test_engine_kernel_parity as kernel
+        from unittest import expectedFailure, SkipTest
+
+        suite = next(item for item in nightly.REGISTRY if item.id == 'kernel-red')
+        for defect in ('none', 'audit', 'base', 'skip', 'built', 'wrong', 'unrelated'):
+            visited = []
+
+            class StandIn(TestCase):
+                def test_the_kernel_base_plan_equals_python(self):
+                    visited.append('base')
+                    self.assertNotEqual(defect, 'base')
+
+                def test_the_kernel_every_year_posts_one_transaction_and_balances_close(self):
+                    visited.append('audit')
+                    if defect == 'skip':
+                        raise SkipTest('timeout')
+                    self.assertNotEqual(defect, 'audit')
+
+                @expectedFailure
+                def test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review(self):
+                    visited.append('paths')
+                    if defect != 'built':
+                        if defect == 'unrelated':
+                            self.fail('Error 20702: Parity mode paths is not built yet.')
+                        raise kernel.ModeNotBuilt('wrong' if defect == 'wrong' else
+                                                  'Error 20702: Parity mode paths is not built yet.')
+
+                @expectedFailure
+                def test_red_until_the_kernel_the_full_batch_equals_python(self):
+                    visited.append('full')
+                    raise kernel.ModeNotBuilt('Error 20702: Parity mode full is not built yet.')
+
+            with self.subTest(defect=defect), patch.object(kernel, 'KernelInLibreOffice', StandIn), \
+                    patch.object(parity, 'SOFFICE', 'stand-in'), TemporaryDirectory() as temp:
+                receipt = nightly.run_shard(suite, 1, Path(temp), named=NAMED, on=ON)
+                self.assertCountEqual(visited, ['base', 'audit', 'paths', 'full'])
+                self.assertEqual(receipt['counts'], {'compared': 4})
+                self.assertEqual(receipt['state'], {'none': 'pass', 'wrong': 'differ', 'skip': 'timeout'}.get(
+                    defect, 'error'), receipt['reasons'])
 
     def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
         later = [suite for suite in nightly.REGISTRY if not suite.built]

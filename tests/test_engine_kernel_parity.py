@@ -58,6 +58,10 @@ BLOCKS = {
 }
 
 
+class ModeNotBuilt(AssertionError):
+    """The loader refused exactly the unfinished mode named by this test."""
+
+
 class HostDidNotFinish(Exception):
     """A red test's host run timed out or had no ``soffice``. ``tearDown`` fails or skips the test."""
 
@@ -138,6 +142,9 @@ class KernelInLibreOffice(TestCase):
         if outcome.status in ('timeout', 'missing'):
             self.did_not_finish = outcome
             raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
+        if mode in RED_MODES and outcome.status == 'failed' and outcome.detail == (
+                f'Error 20702: Parity mode {mode} is not built yet.'):
+            raise ModeNotBuilt(outcome.detail)
         self.assertEqual((outcome.status, outcome.detail), ('done', ''))
 
     def base_fixture(self) -> dict[str, int]:
@@ -214,7 +221,7 @@ class KernelInLibreOffice(TestCase):
                 if outcome.status in ('timeout', 'missing'):
                     self.settled(outcome)
                 self.assertEqual(outcome.status, 'failed')
-                self.assertIn(f'Parity mode {mode} is not built yet', outcome.detail)
+                self.assertEqual(outcome.detail, f'Error 20702: Parity mode {mode} is not built yet.')
 
     def checked_base(self, mode: str) -> dict[str, int]:
         """Each invocation must supply its own complete ledger, even when counters agree."""
