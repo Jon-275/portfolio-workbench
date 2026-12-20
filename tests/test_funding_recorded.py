@@ -10,7 +10,9 @@ R2. The record is the settled pass's. ``passes`` is the number of passes (the se
     requests, and ``selected_draw`` and ``lower`` are the pass's own (before ``_posted``).
 R3. The kind has one defined value, by the first rule that holds in the order ``mandatory``,
     ``whole``, ``exhaustion``, ``edge_cent``; a plan with owned accounts is ``not_checked``; a
-    draw that meets none is refused (a guard).
+    draw that meets none is refused (a guard). ``mandatory`` needs a forced distribution:
+    ``M > 0`` (council finding: a year with no forced distribution and a draw of 0 is ``whole``,
+    so the only-draw-is-M column flags only real forced-distribution years).
 R4. One seam. ``annual`` no longer holds the name ``solve_funding``, so a stale patch of it
     fails; every year of an engine run carries the record, and a run under a substitute
     solver (``funding_seam.unrecorded``) or the workbook's request rule carries none.
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 from collections import Counter
 from types import SimpleNamespace
+from typing import Any
 from unittest import TestCase, mock
 
 import funding_s3
@@ -66,6 +69,7 @@ class LegalKindTests(TestCase):
         with exhausting(5.0, 7.25):
             cases = (
                 (1.0, 1.0, (), 'mandatory'),     # M that is also a whole dollar: mandatory first
+                (0.0, 0.0, (), 'whole'),         # no forced distribution (M = 0) and no draw: whole, not M
                 (1.25, 1.25, (1.25,), 'mandatory'),  # M that is also listed
                 (5.0, 1.25, (5.0,), 'whole'),    # an exhaustion point at a whole dollar: whole first
                 (7.25, 1.25, (7.25,), 'exhaustion'),  # a non-whole exhaustion point that is also listed
@@ -96,7 +100,7 @@ class RecordedHouseholdTests(TestCase):
 
     def test_the_result_is_solve_funding_s_and_the_record_is_the_settled_pass_s(self) -> None:
         kinds: Counter[str] = Counter()
-        years = retried = 0
+        years = retried = zero_m_whole = 0
         for name in schedule_cases.names():
             for year in schedule_cases.years(name):
                 with self.subTest(household=name, year=year.year):
@@ -111,7 +115,9 @@ class RecordedHouseholdTests(TestCase):
                         settled.draw, settled.lower, settled.convert, result.requested_draw, result.lower_draw,
                         len(passes), record.kind))
                     self.assertEqual(record.passes, len(result.walk))
-                    self.assertIn(record.kind, LEGAL_KINDS)
+                    found = funding.quote_facts(year.tax, year.income, year.cash)
+                    self.assertEqual(record.kind, recomputed_kind(found, float(settled.draw), settled.points))
+                    zero_m_whole += record.kind == 'whole' and found.allocation.mandatory == 0 and settled.draw == 0
                     kinds[record.kind] += 1
                     years += 1
                     retried += record.passes - 1
@@ -119,7 +125,25 @@ class RecordedHouseholdTests(TestCase):
         self.assertEqual(sum(kinds.values()), years)
         self.assertEqual(kinds['not_checked'], 0)  # no recorded household owns its brokerage accounts
         REPORT.append(f'{years} recorded years; kinds ' + ', '.join(f'{kind} {kinds[kind]}' for kind in LEGAL_KINDS)
-                      + f'; years retried without a conversion {retried}')
+                      + f' (whole includes {zero_m_whole} years with no forced distribution and no draw; edge_cent '
+                      f'is reached only by the constructed cases of LegalKindTests); years retried without a '
+                      f'conversion {retried}')
+
+
+def recomputed_kind(found: Any, draw: float, points: tuple[float, ...]) -> str:
+    """Name a settled draw's kind from the year's facts, apart from ``legal_kind``: the test's own reading of B11."""
+    allocation = found.allocation
+    if found.ownership is not None:
+        return 'not_checked'
+    if allocation.mandatory > 0 and draw == allocation.mandatory:
+        return 'mandatory'
+    if draw == int(draw):
+        return 'whole'
+    if draw in {point.draw for point in funding.exhaustion(allocation, found.cash.roth_access)}:
+        return 'exhaustion'
+    if draw in points:
+        return 'edge_cent'
+    return 'none'
 
 
 class SeamTests(TestCase):

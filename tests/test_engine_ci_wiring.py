@@ -33,7 +33,7 @@ CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_prod
                                'test_retired_sheet_readers'})
 # The Python-only modules K-6a wires into structure_and_reports' engine step.
 K6A_WIRED = ('test_engine_written_view', 'test_engine_ci_wiring', 'test_funding_recorded', 'test_reader_refusal_parity',
-             'test_product_version')
+             'test_product_version', 'test_ledger_v170_record')
 ENGINE_STEP = 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'
 
 

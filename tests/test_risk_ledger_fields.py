@@ -8,7 +8,9 @@ Invariants, written before the code:
    v1.7.0 column. A sheet has one field a column and one column a field.
 1b. Every text field of an engine sheet has a code table, and no release field has one; the
    funding tables are the funding walk's own register (``engine_funding_export``) and the
-   state kinds are ``engine_policy_fixture.kind_of``'s, each code one above its kernel number.
+   state kinds are the kernel's (``EngineStatePolicy``'s ``SK_*``). Each table names its base,
+   the code of its first text (``code_bases``): 1, except ``year_policy.state_kind``, whose
+   codes are the kernel's own numbers from 0. A writer shows ``table[code - base]``.
 2. A field's v1.7.0 column and header are row 4 of each of the twelve frozen v1.7.0 records,
    and every header in those rows is registered. The records hold no Checks sheet, so its 13
    fields are compared with the tracked workbook only.
@@ -162,7 +164,6 @@ class RegistryTests(TestCase):
     def test_the_engine_sheets_keep_the_unit_rule_and_their_code_tables(self) -> None:
         """Invariant 1b: the type follows the unit, and the code tables are the walk's and the policy's own."""
         import engine_funding_export
-        import engine_policy_fixture
         from risk_engine.funding import LEGAL_KINDS
         for field in self.every:
             if field.sheet in ledger_fields.ENGINE_SHEETS:
@@ -178,12 +179,23 @@ class RegistryTests(TestCase):
         self.assertEqual(sorted(code for _, code in engine_funding_export.WALK_DETAILS),
                          list(range(1, len(engine_funding_export.WALK_DETAILS) + 1)))
         self.assertEqual(tables['funding_detail.legal_kind'], LEGAL_KINDS)
-        # engine_policy_fixture.kind_of: none 0, California 1, shared Kansas 2, Oregon 3, Missouri 4, the Kansas candidate 5.
-        kinds = inspect.getsource(engine_policy_fixture.kind_of)
-        for kind, name in enumerate(tables['year_policy.state_kind']):
-            self.assertIn(str(kind), kinds, name)
+        # The state kinds are EngineStatePolicy's SK_* constants, by name, from base 0; every other table is from 1.
+        bases = ledger_fields.code_bases()
+        self.assertEqual(bases, {**dict.fromkeys(tables, 1), 'year_policy.state_kind': 0})
+        self.assertEqual(ledger.CODE_BASES, bases)
+        policy = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineStatePolicy.bas').read_text(encoding='utf-8')
+        kernel = {name: int(value) for name, value in re.findall(r'^Public Const SK_(\w+) As Long = (\d+)', policy, re.M)}
+        named = {'NONE': 'none', 'CALIFORNIA': 'California', 'KANSAS': 'Kansas', 'OREGON': 'Oregon',
+                 'MISSOURI': 'Missouri', 'KANSAS_CANDIDATE': 'Kansas candidate'}
+        self.assertEqual(set(kernel), set(named))
+        for name, number in kernel.items():
+            self.assertEqual(tables['year_policy.state_kind'][number - bases['year_policy.state_kind']], named[name])
         self.assertEqual(tables['year_policy.state_kind'], ('none', 'California', 'Kansas', 'Oregon', 'Missouri',
                                                             'Kansas candidate'))
+        self.assertEqual(ledger_fields.base_problems(tables, {**bases, 'year_policy.state_kind': 2}),
+                         ['code_bases: year_policy.state_kind must be 0 or 1'])
+        self.assertEqual(ledger_fields.base_problems(tables, {name: 1 for name in tables if name != 'funding_detail.status'}),
+                         ['code_bases must name a base for each code table and nothing else'])
         broken = [replace(field, name='funding_detail.extra', header='Extra', column='AV', index=48, unit='text', type='text')
                   for field in self.every if field.name == 'funding_detail.status']
         self.assertEqual(ledger_fields.code_problems([*self.every, *broken], dict(tables)),
@@ -388,10 +400,12 @@ class GeneratedTests(TestCase):
         self.assertEqual(source.count('Public Const'), len(constants) + len(texts))
         expected = {ledger_fields.constant(field.name): str(field.index) for field in self.fields}
         expected |= {'LEDGER_HEADER_ROW': '4', 'LEDGER_FIRST_ROW': '5', 'LEDGER_LAST_ROW': '130'}
-        self.assertEqual(constants, expected)
         self.assertEqual(texts, {f'{ledger_fields.constant(name)}_CODES': '|'.join(table)
                                  for name, table in ledger_fields.codes().items()})
-        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6, 'VBA names ignore case')
+        expected |= {f'{ledger_fields.constant(name)}_CODE_BASE': str(base)
+                     for name, base in ledger_fields.code_bases().items()}
+        self.assertEqual(constants, expected)
+        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6, 'VBA names ignore case')
         for name in [*constants, *texts]:
             self.assertRegex(name, r'^[A-Z][A-Z0-9_]{0,254}$')
             self.assertNotIn(name.lower(), RESERVED)

@@ -16,8 +16,11 @@ plan are counted and named, never dropped:
 
 - the Texas Example (``workbook/retirement-model.xlsm``) holds a saved value for every field,
   ``Checks`` included (read here from its own sheet, a test-side reader);
-- the 52 recorded plans (the Texas Example among them) hold the saved values of their fact columns only
-  (``tests/golden/python_v170``); every other new field of those plans is counted as not compared;
+- the 52 recorded plans (the Texas Example among them) hold every saved value of the five release
+  ledgers in ``tests/golden/ledger_v170`` (v1.7.0 tree, recalculated in Calc; ``tests/ledger_v170_record.py``),
+  and their fact columns in ``tests/golden/python_v170``; a year whose audited fields themselves moved
+  from v1.7.0 (a recorded engine stage) is not a fair oracle for the formulas that read them, so it and
+  the later years of its plan are counted and named, with the fields that moved;
 - ``cash_flow.draw_search_width`` has no source in the engine (``ledger_view.NOT_SOURCED``);
 - the implied portfolio return (``projection.implied_portfolio_return``) in the first plan year is blank by M2 (design B12), where v1.7.0 wrote a return.
 
@@ -44,6 +47,7 @@ from openpyxl import load_workbook
 import engine_fixture
 import engine_funding_export
 import engine_policy_fixture
+import ledger_v170_record
 import parity_fields
 import python_baseline
 import python_baseline_model
@@ -160,6 +164,27 @@ class FieldSourceTests(unittest.TestCase):
         self.assertEqual(dict(engine_funding_export.WALK_RULES),
                          {rule: code for code, rule in enumerate(ledger.CODES['funding_detail.review_rule'], 1)})
 
+    def test_a_code_is_shown_by_its_tables_base(self) -> None:
+        """A code shows ``table[code - base]``: the state kinds from the kernel's 0, every other table from 1."""
+        self.assertEqual([ledger_view.code_text('year_policy.state_kind', kind) for kind in range(6)],
+                         list(ledger.CODES['year_policy.state_kind']))
+        self.assertEqual(ledger_view.code_text('funding_detail.review_rule', 1), 'MissedKnot')
+        for name, code in (('year_policy.state_kind', 6), ('year_policy.state_kind', -1),
+                           ('funding_detail.review_rule', 0), ('funding_detail.review_rule', 5)):
+            with self.subTest(name=name, code=code), self.assertRaises(ValueError):
+                ledger_view.code_text(name, code)
+
+    def test_every_host_pow_is_named(self) -> None:
+        """Ruling 9: each use of the host's ``**`` is named, so that K-6b's B9 hex comparison guards it by machine."""
+        import io
+        import tokenize
+        source = Path(ledger_view.__file__).read_text(encoding='utf-8')
+        powers = [token for token in tokenize.generate_tokens(io.StringIO(source).readline)
+                  if token.type == tokenize.OP and token.string in ('**', '**=')]
+        self.assertEqual(len(powers), len(ledger_view.HOST_POW))
+        self.assertEqual(set(ledger_view.HOST_POW), {'projection.tax_index_factor', 'healthcare.qualified_insurance_premiums'})
+        self.assertLessEqual(set(ledger_view.HOST_POW), set(ledger.BY_NAME))
+
     def test_legal_kinds_are_the_code_table(self) -> None:
         """The funding record's legal kinds are the registry's code table, in order."""
         self.assertEqual(LEGAL_KINDS, tuple(ledger.CODES['funding_detail.legal_kind']))
@@ -223,8 +248,13 @@ class TexasExampleTests(unittest.TestCase):
             later += view.rows - prefix
         self.assertEqual(dict(differing), {})
         ratios = {name: ratio for name, ratio in worst.items() if ratio}
-        print(f'\nTexas Example: {len(new_fields())} new fields, {sum(compared.values())} cells compared by unit '
-              f'{dict(sorted(compared.items()))}, all within; {prefix} of {view.rows} years compared, '
+        fields = len(new_fields()) - len(NOT_SOURCED)
+        opening, years_cells = fields, fields * prefix - 1
+        past = fields * (ledger.LAST_ROW - ledger.FIRST_ROW - view.rows)
+        self.assertEqual(sum(compared.values()), opening + years_cells + past)
+        print(f'\nTexas Example: {len(new_fields())} new fields; {sum(compared.values())} cells compared by unit '
+              f'{dict(sorted(compared.items()))}, all within: {opening} in the opening row, {years_cells} in the '
+              f'{prefix} compared years (of {view.rows}), {past} blank against blank past the last year; '
               f'{later} field-years after the first yielding sale not compared (H2); named and not compared: '
               f'{dict(named)}; worst relative ratios: {ratios or "none above 0"}')
         self.assertEqual(dict(named), {'cash_flow.draw_search_width (not sourced)': len(rows),
@@ -295,31 +325,146 @@ class RecordedPlanTests(unittest.TestCase):
               f'Compared on some plans only (field: plans compared): {some}')
 
 
+class RecordedFormulaTests(unittest.TestCase):
+    """End-state 4 on the 52 recorded plans: every new field against the v1.7.0 saved ledgers (``ledger_v170``)."""
+
+    def test_new_fields_equal_the_v170_saved_ledgers(self) -> None:
+        """Each new field equals its v1.7.0 cell by unit in the opening row and every year the oracle compares."""
+        new = new_fields()
+        audited = [item for sheet in RELEASE_SHEETS for item in ledger.COLUMNS[sheet]
+                   if ledger_view.field_source(item.name) == 'audit']
+        compared: Counter[str] = Counter()
+        nonzero: Counter[str] = Counter()
+        differing: dict[str, list[str]] = defaultdict(list)
+        moved: dict[str, tuple[int, list[str]]] = {}
+        h2 = ended = years_compared = 0
+        m2: Counter[bool] = Counter()
+        for household in python_baseline.households():
+            name = household.name
+            model = python_baseline_model.model(python_baseline.read(name))
+            held = workbook_cent_requests.run(model, model.baseline_returns)
+            saved = ledger_v170_record.saved(ledger_v170_record.read(name))
+            first = ledger.FIRST_ROW
+            workbook_rows = [{column: _number(saved.get(('Projection', first + 1 + position, column)))
+                              for column in ('V', 'AC', 'AF')} for position in range(len(held.years))]
+            prefix = annual.compared_prefix(workbook_rows, [row.audit['Projection'] for row in held.years],
+                                            annual.SHORTFALL)[0]
+            h2 += len(held.years) - prefix
+            ended += held.ended_year is not None
+            view = ledger_view.written_view(model, held.years)
+            fair = prefix
+            for position in range(prefix):
+                row = first + 1 + position
+                off = [item.name for item in audited
+                       if not agrees(item.unit, saved.get((item.sheet, row, item.column)),
+                                     view.values[item.sheet, row, item.column])[0]]
+                if off:
+                    moved[name] = (held.years[position].year, off)
+                    fair = position
+                    break
+            years_compared += fair
+            for item in new:
+                if item.name in NOT_SOURCED:
+                    continue
+                for row in range(first, first + 1 + fair):
+                    value = saved.get((item.sheet, row, item.column))
+                    if (item.name, row) == M2_FIRST_YEAR or (
+                            item.name == M2_FIRST_YEAR[0] and value == 0
+                            and view.values[item.sheet, row, item.column] is None):
+                        m2[row == M2_FIRST_YEAR[1]] += 1
+                        continue
+                    ok, _ = agrees(item.unit, value, view.values[item.sheet, row, item.column])
+                    compared[item.name] += 1
+                    nonzero[item.name] += value not in (None, '', 0, 0.0)
+                    if not ok:
+                        differing[item.name].append(f'{name} {item.column}{row}: saved {value!r}, '
+                                                    f'written {view.values[item.sheet, row, item.column]!r}')
+        self.assertEqual({field: (len(found), found[:3]) for field, found in differing.items()}, {})
+        formula = [item.name for item in new if ledger_view.field_source(item.name) == 'formula']
+        never = sorted(field for field in formula if not nonzero[field])
+        print(f'\nledger_v170, 52 plans: {sum(compared.values())} new-field cells compared, all within, over '
+              f'{years_compared} plan years and 52 opening rows; {h2} plan years after the first yielding sale not '
+              f'compared (H2); runs ended by the request rule {ended}; M2 blanks named and not compared: first year '
+              f'{m2[True]}, a zero prior close plus BO (v1.7.0 wrote 0) {m2[False]}; plans whose audited fields moved from v1.7.0 '
+              f'(that year and later not compared) {len(moved)}: '
+              + '; '.join(f'{plan} {year} ({len(fields)} fields: {", ".join(fields[:6])}'
+                          f'{" ..." if len(fields) > 6 else ""})' for plan, (year, fields) in sorted(moved.items())))
+        print('nonzero compared cells by new field: '
+              + ', '.join(f'{item.name} {nonzero[item.name]}/{compared[item.name]}' for item in new
+                          if item.name not in NOT_SOURCED))
+        print(f'formula fields never nonzero in a compared year ({len(never)} of {len(formula)}): {never}')
+
+
+def _number(value: Any) -> float:
+    """Return a saved cell as a number, a blank as 0 (``first_yielding_sale`` reads numbers)."""
+    return 0.0 if value in (None, '') else float(value)
+
+
 class FundingDetailTests(unittest.TestCase):
     """B11 and B12 on Python's own view, over the 52 recorded plans and the Texas Example."""
 
     def test_funding_detail_follows_the_record(self) -> None:
-        """Flags follow the legal kind, passes the walk, Short the year; the reason only on a sub-cent Unfunded year."""
-        plans = [(model, years, view) for _, model, years, view in views()]
+        """B11 on every written year: the record's columns, the posted-value rule, the draw identity, the status.
+
+        Flags follow the legal kind, passes the walk, Short the year, the status ``YearResult.unfunded``;
+        the selected draw, posted request, posted lower request and conversion pass are the record's
+        own; the posted request is 0 where the selected draw is ``M`` (``_posted``), else the draw; the
+        draws ``V + W + Y`` equal the selected draw within 4 units in the last place (``M``-only years
+        exactly); the reason shows only on a sub-cent Unfunded year. B12: ``BP`` is blank in the first
+        year and where the prior close plus ``BO`` is 0; years where it is within $1 of 0 are counted.
+        """
+        plans = [(name, model, years, view) for name, model, years, view in views()]
         column = {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items()
                   if item.sheet == 'Funding_Detail'}
-        blanks = kinds = reasons = 0
-        for _, years, view in plans:
+        blanks = kinds = reasons = m_only = unfunded = 0
+        zero_shortfall: list[str] = []
+        small: list[str] = []
+        kinds_by_plan: dict[str, Counter[str]] = {}
+        worst_gap = 0.0
+        for name, _, years, view in plans:
+            kinds_by_plan[name] = Counter()
             for position, result in enumerate(years):
                 row = ledger.FIRST_ROW + position
+                record = result.ledger['funding']
 
-                def cell(name: str, row: int = row) -> Any:
+                def cell(field: str, row: int = row) -> Any:
                     """Return a Funding_Detail cell of this year."""
-                    return view.values['Funding_Detail', row, column[name]]
+                    return view.values['Funding_Detail', row, column[field]]
+
+                def draw(letter: str, row: int = row) -> float:
+                    """Return a Projection cell of this year."""
+                    return float(view.values['Projection', row + 1, letter])
 
                 kind = cell('legal_kind')
-                self.assertIn(kind, LEGAL_KINDS)
+                self.assertEqual(kind, record.kind)
+                kinds_by_plan[name][kind] += 1
                 kinds += 1
                 self.assertEqual(cell('only_draw_is_m'), float(kind == 'mandatory'))
                 self.assertEqual(cell('edge_cent'), float(kind == 'edge_cent'))
                 self.assertEqual(cell('exhaustion_point'), float(kind == 'exhaustion'))
                 self.assertEqual(cell('passes'), float(len(result.walk)))
                 self.assertEqual(cell('short'), float(result.short))
+                self.assertEqual(cell('status'), 'Unfunded' if result.unfunded else 'Funded')
+                self.assertEqual((cell('selected_draw'), cell('posted_request'), cell('posted_lower_request'),
+                                  cell('conversion_pass')),
+                                 (float(record.selected_draw), float(record.posted_request),
+                                  float(record.posted_lower), float(record.convert)))
+                selected, forced = cell('selected_draw'), draw('T')
+                self.assertEqual(cell('posted_request'), 0.0 if selected == forced else selected)
+                self.assertEqual(cell('posted_lower_request'),
+                                 0.0 if float(record.lower) == forced else float(record.lower))
+                gap = draw_gap(draw('V'), draw('W'), draw('Y'), selected)
+                worst_gap = max(worst_gap, gap)
+                self.assertLessEqual(gap, 4)
+                if kind == 'mandatory':
+                    m_only += 1
+                    self.assertGreater(forced, 0)
+                    self.assertEqual((cell('posted_request'), selected, draw('V') + draw('W') + draw('Y')),
+                                     (0.0, forced, forced))
+                if result.unfunded:
+                    unfunded += 1
+                    if result.nominal_shortfall == 0:
+                        zero_shortfall.append(f'{name} {result.year}')
                 total = Counters()
                 for counters in result.walk:
                     total.add(counters)
@@ -331,37 +476,67 @@ class FundingDetailTests(unittest.TestCase):
                 self.assertEqual(reason is not None, sub_cent)
                 reasons += reason is not None
             for position in range(len(years)):
-                if view.values['Projection', ledger.FIRST_ROW + 1 + position, 'BP'] is None:
+                row = ledger.FIRST_ROW + 1 + position
+                if view.values['Projection', row, 'BP'] is None:
                     blanks += 1
-        print(f'\nFunding_Detail: {kinds} years over {len(plans)} plans; reasons shown {reasons}; '
-              f'M2 blanks of the implied portfolio return {blanks}')
+                elif abs(float(view.values['Projection', row - 1, 'BH'])
+                         + float(view.values['Projection', row, 'BO'])) < 1:
+                    small.append(f'{name} {years[position].year} return {view.values["Projection", row, "BP"]!r}')
+        self.assertEqual(zero_shortfall, [])
+        exceptions = {name: dict(found) for name, found in kinds_by_plan.items()
+                      if set(found) - {'whole'}}
+        print(f'\nFunding_Detail: {kinds} years over {len(plans)} plans; only-M years {m_only} (each posts 0, '
+              f'V + W + Y = M exactly); Unfunded years {unfunded}, with zero shortfall {len(zero_shortfall)}; '
+              f'reasons shown {reasons}; largest draw-identity gap {worst_gap:g} units in the last place; '
+              f'kinds other than whole, by plan: {exceptions}')
+        print(f'M2: blanks of the implied portfolio return {blanks}; years with 0 < |prior close + BO| < $1 '
+              f'{len(small)}: {small}')
         self.assertGreaterEqual(blanks, len(plans))
+
+    def test_each_b11_checker_fails_on_one_planted_unit_in_the_last_place(self) -> None:
+        """Ruling 10: the draw identity fails one unit past its bound, and the M-only identity at one unit."""
+        draw = 41234.56
+        self.assertEqual(draw_gap(draw, 0.0, 0.0, draw), 0)
+        self.assertLessEqual(draw_gap(draw, 0.0, 0.0, _ulps(draw, 4)), 4)
+        self.assertGreater(draw_gap(draw, 0.0, 0.0, _ulps(draw, 5)), 4)
+        self.assertNotEqual(_ulps(draw, 1), draw)
 
     def test_year_policy_is_what_the_quote_read(self) -> None:
         """B10: each Year_Policy row equals the fixtures' export of the year's own ``YearTax`` by hex."""
-        column = {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items()
-                  if item.sheet == 'Year_Policy'}
+        column = policy_columns()
         rows = 0
         base_years: Counter[Any] = Counter()
         for _, model, years, view in views():
+            self.assertEqual(policy_mismatches(model, years, view.values), [])
             for position, result in enumerate(years):
                 row = ledger.FIRST_ROW + position
-                tax = model.periods[position].year_tax
-                federal = engine_fixture.federal_values(tax)
-                self.assertEqual([view.values['Year_Policy', row, column[name]].hex()
-                                  for name in policy_view.FEDERAL_FIELDS], [value.hex() for value in federal])
-                state = dict(zip(parity_fields.STATE_POLICY_FIELDS, engine_policy_fixture.state_values(tax)[0]))
-                kind = int(state.pop('state_kind'))
-                self.assertEqual(view.values['Year_Policy', row, column['state_kind']],
-                                 ledger.CODES['year_policy.state_kind'][kind])
-                self.assertEqual({name: view.values['Year_Policy', row, column[name]].hex() for name in state},
-                                 {name: value.hex() for name, value in state.items()})
                 self.assertEqual(view.values['Year_Policy', row, 'A'], float(result.year))
                 for name in BASE_YEAR_FIELDS:
                     base_years[name, view.values['Year_Policy', row, column[f'{name}_base_year']]] += 1
                 rows += 1
         self.assertEqual(rows, 2169)
         print(f'\nYear_Policy: {rows} rows equal the fixtures by hex; base years {dict(sorted(base_years.items(), key=str))}')
+
+    def test_the_policy_check_fails_on_one_planted_unit_in_the_last_place(self) -> None:
+        """Ruling 10: one federal and one state policy value moved by one unit in the last place are each caught."""
+        _, model, years, view = views()[0]
+        column = policy_columns()
+        for name in (policy_view.FEDERAL_FIELDS[0], 'ordinary_rate_2'):
+            with self.subTest(field=name):
+                key = ('Year_Policy', ledger.FIRST_ROW + 1, column[name])
+                planted = dict(view.values)
+                planted[key] = math.nextafter(float(view.values[key]), math.inf)
+                self.assertEqual(len(policy_mismatches(model, years, planted)), 1)
+
+    def test_agrees_fails_one_unit_past_each_bound(self) -> None:
+        """Ruling 10: the exact, dollar and relative rules of ``agrees`` each flip at one unit in the last place."""
+        self.assertFalse(agrees('count', 3.0, math.nextafter(3.0, 4.0))[0])
+        self.assertFalse(agrees('flag', 1.0, math.nextafter(1.0, 0.0))[0])
+        for unit, saved in (('usd_nominal', 1234.5), ('rate', 0.0625), ('index', 1.7)):
+            with self.subTest(unit=unit):
+                edge = _edge(unit, saved)
+                self.assertTrue(agrees(unit, saved, edge)[0])
+                self.assertFalse(agrees(unit, saved, math.nextafter(edge, math.inf))[0])
 
     def test_review_row(self) -> None:
         """A review year's row shows rule, piece, pass and the detail's code text; its counters are blank."""
@@ -470,6 +645,57 @@ class ReviewSeamTests(unittest.TestCase):
                  if path.suffix in ('.py', '.bas', '.sh') and ('review_seam' in path.read_text(encoding='utf-8')
                                                                or 'forced_review' in path.read_text(encoding='utf-8'))]
         self.assertEqual(found, [])
+
+
+def policy_columns() -> dict[str, str]:
+    """Return the Year_Policy column of each policy name."""
+    return {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items() if item.sheet == 'Year_Policy'}
+
+
+def policy_mismatches(model: Any, years: Any, values: Mapping[tuple[str, int, str], Any]) -> list[str]:
+    """Name each Year_Policy cell whose hex differs from the fixtures' export of its year's ``YearTax`` (B10)."""
+    column = policy_columns()
+    found: list[str] = []
+    for position, _ in enumerate(years):
+        row = ledger.FIRST_ROW + position
+        tax = model.periods[position].year_tax
+        expected = dict(zip(policy_view.FEDERAL_FIELDS, engine_fixture.federal_values(tax)))
+        state = dict(zip(parity_fields.STATE_POLICY_FIELDS, engine_policy_fixture.state_values(tax)[0]))
+        kind = int(state.pop('state_kind'))
+        if values['Year_Policy', row, column['state_kind']] != ledger_view.code_text('year_policy.state_kind', kind):
+            found.append(f'state_kind row {row}')
+        expected.update(state)
+        found += [f'{name} row {row}' for name, value in expected.items()
+                  if values['Year_Policy', row, column[name]].hex() != value.hex()]
+    return found
+
+
+def _edge(unit: str, saved: float) -> float:
+    """Return the largest value above ``saved`` that ``agrees`` still accepts for ``unit``."""
+    step = annual.SHORTFALL if unit in DOLLAR_UNITS else saved * RELATIVE
+    low, high = saved, saved + 2 * step
+    while math.nextafter(low, math.inf) < high:
+        middle = (low + high) / 2
+        if middle in (low, high):
+            middle = math.nextafter(low, math.inf)
+        if agrees(unit, saved, middle)[0]:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def draw_gap(taxable: float, traditional: float, roth: float, selected: float) -> float:
+    """Return ``|V + W + Y - selected|`` in units in the last place of the largest of the four (at least 1)."""
+    largest = max(abs(taxable), abs(traditional), abs(roth), abs(selected), 1.0)
+    return abs(taxable + traditional + roth - selected) / math.ulp(largest)
+
+
+def _ulps(value: float, count: int) -> float:
+    """Return ``value`` moved up by ``count`` units in the last place."""
+    for _ in range(count):
+        value = math.nextafter(value, math.inf)
+    return value
 
 
 def _replaced(result: Any, audit: Mapping[str, Mapping[str, Any]]) -> Any:
