@@ -16,7 +16,10 @@ Invariants (design CP2 part 3, I9, as written into the P-6 pull request):
 - I9e each candidate is one pass with the conversion policy;
 - I9f where the active plan asked the same request with the same allowance and did not retry,
   the comparison reproduces the active plan's year by hex;
-- the grid is the v1.7 grid (``tools/targeting.py``): 0, then ``ROUND(k * L / 50, 2)``.
+- the grid is the v1.7 grid (``tools/targeting.py``): 0, then ``ROUND(k * L / 50, 2)``;
+- P-6c: ``active_summary(opening)`` is the active plan's column B24:B29, equal by hex to the audit
+  row, read from the opening alone (so it is shown when the custom request is refused or above the
+  cap), and ``_summary``'s column 2.
 
 It also counts and names what the walk moves in the comparison against the workbook's request
 rule (the cent search, test side only), and records the cost of a comparison against its 0.5 s
@@ -747,6 +750,114 @@ class ColumnTests(TestCase):
         self.assertEqual(line[1], float(opening.active.total_tax))
 
 
+SUMMARY_ROWS = ('Modeled Roth conversion', 'Current-year tax', 'ACA premium credit', 'Tax and net healthcare',
+                'Required cash shortfall', 'Total portfolio withdrawals')
+# Custom requests (B21) that K-8 calls RequestRefused and RequestAboveCap: candidate() raises on each.
+REFUSED_REQUESTS: tuple[Any, ...] = (-0.01, -1.0, float('nan'), inf, True, '100')
+ABOVE_CAP_REQUESTS = (nextafter(MONEY_CAP, inf), 2e12)
+
+
+def active_problems(opening: Opening, audit: Any) -> list[str]:
+    """Return each of B24:B29 where ``active_summary`` differs by hex from the active plan's audit row; empty when none.
+
+    B24 Projection AA, B25 AV, B26 Healthcare R, B27 AV + MAX(0, P - R), B28 Z, B29 V + W + Y
+    (left to right).
+    """
+    projection, health = audit['Projection'], audit['Healthcare']
+    expected = (projection['AA'], projection['AV'], health['R'], projection['AV'] + max(0.0, health['P'] - health['R']),
+                projection['Z'], projection['V'] + projection['W'] + projection['Y'])
+    got = conversion.active_summary(opening)
+    if len(got) != len(expected):
+        return [f'{len(got)} values']
+    return [f'B{number} {label}: {mine!r} against {want!r}'
+            for number, label, mine, want in zip(range(24, 30), SUMMARY_ROWS, got, expected)
+            if float(mine).hex() != float(want).hex()]
+
+
+def column_two_problems(opening: Opening) -> list[str]:
+    """Return each summary built from ``opening`` whose column 2 is not ``active_summary(opening)`` by hex."""
+    want = hexes(tuple(conversion.active_summary(opening)))
+    return [f'custom {item.custom.requested!r}' for item in summaries(opening)
+            if hexes(tuple(line[1] for line in item.summary)) != want]
+
+
+def floor_problems() -> list[str]:
+    """Return a problem if B27 is not the tax alone when the active credit exceeds gross healthcare (set to 0)."""
+    opening = default_opening('x-tx-single-aca')
+    cheap = replace(opening, gross_healthcare=0.0)
+    got = conversion.active_summary(cheap)[3]
+    return [] if got == float(opening.active.total_tax) else [f'B27 {got!r}']
+
+
+class ActiveSummaryTests(TestCase):
+    """P-6c (K-8 design rev 5, Q15): the active plan's column B24:B29 as the public ``active_summary(opening)``.
+
+    It is K-8's oracle for B24:B29 when the custom request is refused or above the cap, where
+    ``candidate()`` raises before ``_summary`` runs; ``_summary`` takes its column 2 from it.
+    """
+
+    def test_active_summary_is_the_active_plans_audit_row(self) -> None:
+        """P6c-1: on every recorded household's default year, the six values equal the audit row's formulas by hex."""
+        checked = 0
+        for name in names():
+            opening = default_opening(name)
+            year, audit, _ = audited_run(name)[opening.age]
+            self.assertEqual(year, opening.year)
+            self.assertEqual(active_problems(opening, audit), [], name)
+            checked += 1
+        SEEN['active summaries checked against the audit row'] = checked
+
+    def test_summary_column_two_is_active_summary(self) -> None:
+        """P6c-2: column 2 of every summary (three custom requests per household) is active_summary by hex."""
+        checked = 0
+        for name in names():
+            opening = default_opening(name)
+            self.assertEqual(column_two_problems(opening), [], name)
+            checked += len(summaries(opening))
+        SEEN['summaries whose column 2 is active_summary'] = checked
+
+    def test_summary_takes_column_two_from_active_summary(self) -> None:
+        """P6c-2: plant a different active_summary; _summary's column 2 follows it, so the two cannot drift apart."""
+        opening = default_opening('x-tx-single-aca')
+        custom = conversion.candidate(opening, 0.0)
+        planted = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+        with mock.patch.object(conversion, 'active_summary', lambda opening: planted):
+            column = tuple(line[1] for line in conversion._summary(opening, custom))
+        self.assertEqual(column, planted)
+        SEEN['planted active_summary followed by _summary'] += 1
+
+    def test_refused_and_above_cap_requests_keep_the_active_column(self) -> None:
+        """P6c-3: under RequestRefused and RequestAboveCap the six values are those of a solved request; nothing is priced."""
+        cases = 0
+        for name in ('texas-example', 'x-tx-single-aca', next(name for name in names()
+                                                              if default_opening(name).active.status == 'Unfunded')):
+            opening = default_opening(name)
+            solved = hexes(tuple(line[1] for line in compare(opening, custom=0.0).summary))
+            digest = opening.digest
+            outcomes = [(request, ConversionRequestRefused) for request in REFUSED_REQUESTS]
+            outcomes += [(request, InputAboveCap) for request in ABOVE_CAP_REQUESTS]
+            for request, refusal in outcomes:
+                with self.assertRaises(refusal, msg=(name, request)):
+                    conversion.candidate(opening, cast(Any, request))
+                with mock.patch.object(conversion, 'solve_funding_counted', side_effect=AssertionError('priced')):
+                    self.assertEqual(hexes(tuple(conversion.active_summary(opening))), solved, (name, request))
+                self.assertEqual(opening.digest, digest, (name, request))
+                cases += 1
+        SEEN['refused or above-cap requests with the active column shown'] = cases
+
+    def test_the_row_labels_are_unchanged(self) -> None:
+        """P6c-4: rows 24 to 29 keep their labels, from one constant."""
+        self.assertEqual(conversion.SUMMARY_LABELS, SUMMARY_ROWS)
+        opening = default_opening('tx-single')
+        labels = tuple(line[0] for line in conversion._summary(opening, conversion.candidate(opening, 0.0)))
+        self.assertEqual(labels, SUMMARY_ROWS)
+
+    def test_active_net_healthcare_is_never_negative(self) -> None:
+        """B27 uses MAX(0, P - R): with a credit above gross healthcare, B27 is the tax alone (fictional opening)."""
+        self.assertGreater(default_opening('x-tx-single-aca').active.premium_credit, 0)
+        self.assertEqual(floor_problems(), [])
+
+
 class PlantedDefectTests(TestCase):
     """Each planted defect is red in the check that names it."""
 
@@ -976,6 +1087,48 @@ class PlantedDefectTests(TestCase):
         with mock.patch.object(conversion, 'MET', 0.50):
             self.assertNotEqual(status_problems(), [])
         red += 4
+        SEEN['planted defects red'] += red
+
+    def test_active_summary_faults_are_caught(self) -> None:
+        """P-6c: each planted active_summary fault is red in the audit-row check, and a _summary that composes column 2 is red."""
+        original = conversion.active_summary
+        aca = default_opening('x-tx-single-aca')  # an active plan with a premium credit
+        short = next(name for name in names() if default_opening(name).active.status == 'Unfunded')
+
+        def no_credit(opening: Opening) -> tuple[float, ...]:
+            """Set the active plan's credit (B26) to 0."""
+            return original(replace(opening, active=replace(opening.active, premium_credit=0.0)))
+
+        def no_shortfall(opening: Opening) -> tuple[float, ...]:
+            """Set the active plan's cash shortfall (B28) to 0."""
+            return original(replace(opening, active=replace(opening.active, margin=0.0)))
+
+        def net_of_credit_unfloored(opening: Opening) -> tuple[float, ...]:
+            """B27 as AV + P - R, without MAX(0, ...)."""
+            values = list(original(opening))
+            values[3] = float(opening.active.total_tax) + opening.gross_healthcare - opening.active.premium_credit
+            return tuple(values)
+
+        red = 0
+        for plant, opening, audit in ((no_credit, aca, audited_run('x-tx-single-aca')[aca.age][1]),
+                                      (no_shortfall, default_opening(short),
+                                       audited_run(short)[default_opening(short).age][1])):
+            with mock.patch.object(conversion, 'active_summary', plant):
+                self.assertNotEqual(active_problems(opening, audit), [], plant.__name__)
+            red += 1
+        with mock.patch.object(conversion, 'active_summary', net_of_credit_unfloored):
+            self.assertNotEqual(floor_problems(), [])
+        red += 1
+        summary = conversion._summary
+
+        def own_column(opening: Opening, custom: Row) -> Any:
+            """Compose column 2 without active_summary: the active credit read as 0."""
+            lines = summary(opening, custom)
+            return (lines[0], lines[1], (lines[2][0], 0.0, *lines[2][2:]), *lines[3:])
+
+        with mock.patch.object(conversion, '_summary', own_column):
+            self.assertNotEqual(column_two_problems(aca), [])
+        red += 1
         SEEN['planted defects red'] += red
 
 
