@@ -221,7 +221,10 @@ class Reachability(unittest.TestCase):
                 return 'Kansas off its return'
             return 'Kansas' if isinstance(state, KansasQuote) else 'other'
 
+        import seeded_cases
+        seeded_cases.pool()  # built first, so a change to for_year fails the assertions below, not the pool's build
         shapes: dict[str, int] = {}
+        refused = 0
         for name, inputs in fixture.households().items():
             tables = TaxTables.from_cells(law_cells(inputs), state_policy=inputs.state_policy)
             for path in (0, 1):
@@ -231,14 +234,16 @@ class Reachability(unittest.TestCase):
                         tax = tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
                                               year.age, year.spouse_age)
                     except ValueError:
+                        refused += 1
                         continue
                     shapes[shape(tax)] = shapes.get(shape(tax), 0) + 1
-        import seeded_cases
         seeded = {shape(year.facts.tax) for year in seeded_cases.pool()
                   if isinstance(year.facts.tax.state, (CaliforniaQuote, KansasQuote))}
-        print(f'\nK-4c: for_year on the policy fixture builds {shapes}; the seeded pool also holds {sorted(seeded)}')
+        print(f'\nK-4c: for_year on the policy fixture builds {shapes} and refuses {refused} years; '
+              f'the seeded pool also holds {sorted(seeded)}')
         self.assertEqual(set(shapes) & {'dated California', 'Kansas off its return'}, set())
         self.assertEqual((sum(shapes.values()), shapes.get('Kansas')), (STATUSES['priced'], 20))
+        self.assertEqual(refused, sum(count for status, count in STATUSES.items() if status != 'priced'))
         self.assertEqual(seeded - {'other'}, {'dated California', 'Kansas off its return'})
 
     def test_the_statuses_no_household_reaches_are_named(self) -> None:
