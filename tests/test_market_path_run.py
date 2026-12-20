@@ -344,16 +344,58 @@ def scenario_audit(plan, codes):
 class ScenarioInCalc(market.MarketInLibreOffice):
     def test_generated_scenarios_rebuild_and_revert_calendar(self):
         """Generate every path in VBA. Only model settings and identities cross the boundary."""
+        plan, base, _ = trial_inputs()
+        codes = (1, 1001, 2001, 2101, 2203, 2204, 2205, 2206, 2207, 1)
+        self.compare_paths(plan, base, codes, 45)
+
+    def test_reserve_excludes_care_and_counts_surcharge_once(self):
+        """Two retirees with a surcharge and long-term care. The survivor has a smaller floor."""
+        import engine_fixture as fixture
+        import engine_year_opening as opening
+        from risk_engine.facts import plan_facts
+        from risk_engine.native_annual import NativeAnnualModel
+
+        raw, case, _ = trial_inputs()
+        plan = fixture.changed_plan(raw, case.name, {
+            8: 64, 9: 64, 10: 65, 53: 70, 54: 66, 58: 65, 59: 6000, 60: 5,
+            101: 1, 104: 65, 105: 65, 106: 1200, 107: 600, 108: 1200, 109: 600,
+            112: 0, 113: 0, 114: 200, 115: 200, 122: 900000, 123: 900000,
+        })
+        base = opening.run_household(case.name, plan)
+        facts = plan_facts(plan)
+        model = NativeAnnualModel.from_facts(plan, facts)
+        regular = model.run(model.baseline_returns, audit=True)
+        self.assertGreater(regular.years[0].audit['Healthcare']['L'], 0)
+        self.assertGreater(facts.years[0].long_term_care, 0)
+        actual = self.compare_paths(plan, base, (2206, 2207, 2206), 6)
+        for h, floor in enumerate((18000, 25000, 18000), 1):
+            for k in (1, 3):
+                year = facts.years[k - 1]
+                ordinary = regular.years[k - 1].audit
+                scaled = floor * year.medical_index * (1 if k == 1 else plan.values[57])
+                paid = ordinary['Healthcare']['P']
+                extra = scaled - (paid - year.long_term_care)
+                self.assertGreater(extra, 0)
+                self.assertEqual(actual[h, 0, k, 8], paid + extra)
+                self.assertEqual(actual[h, 0, k, 11], ordinary['Healthcare']['Q'])
+                self.assertEqual(actual[h, 0, k, 12], ordinary['Cash_Flow']['E'])
+
+    def compare_paths(self, plan, base, codes, longest):
+        import math
+
         import engine_fixture as fixture
         import engine_year_opening as opening
         from parity_fields import fields_digest
+        from risk_engine.facts import plan_facts
+        from risk_engine.native_annual import NativeAnnualModel
         from test_written_rows import AUDIT
 
-        plan, base, _ = trial_inputs()
-        codes = (1, 1001, 2001, 2101, 2203, 2204, 2205, 2206, 2207, 1)
         lengths, expected = scenario_audit(plan, codes)
         n = len(base.opened)
-        self.assertEqual((lengths[0], max(lengths), lengths[-1]), (n, 45, n))
+        self.assertEqual((lengths[0], max(lengths), lengths[-1]), (n, longest, n))
+        model = NativeAnnualModel.from_facts(plan, plan_facts(plan))
+        initial = model.run(model.baseline_returns).opening_balance
+        adjacent = math.nextafter(initial, math.inf)
         opening.write_supplied(self.folder, base, (None,) * len(codes))
         fixture.write_manifest(self.folder, fixture.Manifest(
             'path-audit', fields_digest(AUDIT), {'households': 1, 'years': n}))
@@ -364,7 +406,8 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         (self.folder / 'scenarios.txt').write_text(
             opening._line('settings', export.setting_vector(plan, 1)) +
             opening._line('guard', plan.risk.guardrail) + opening._line('ids', codes) +
-            opening._line('other', export.setting_vector(other, 1)), encoding='ascii')
+            opening._line('other', export.setting_vector(other, 1)) +
+            opening._line('edge', (initial, adjacent)), encoding='ascii')
         sources = parity.loader_sources()
         end_loop = '    Next h\n    If auditPath Then Close #fAudit'
         replacements = {
@@ -378,16 +421,28 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         Dim guard() As Double
         Dim ids() As Double
         Dim otherPlan() As Double
-        If ParityCodec_ReadLines(folderName & "/scenarios.txt", marketLines) <> 4 Then Refuse "Missing scenarios."
+        Dim edge() As Double
+        If ParityCodec_ReadLines(folderName & "/scenarios.txt", marketLines) <> 5 Then Refuse "Missing scenarios."
         If WalkLine(marketLines(1), "settings", vec) < 1 Then Refuse "Missing settings."
         If WalkLine(marketLines(2), "guard", guard) <> 3 Then Refuse "Missing guard."
         If WalkLine(marketLines(3), "ids", ids) < h Then Refuse "Missing scenario identity."
         If WalkLine(marketLines(4), "other", otherPlan) <> UBound(vec) Then Refuse "Wrong plan size."
+        If WalkLine(marketLines(5), "edge", edge) <> 2 Then Refuse "Missing opening checks."
+        If h = 1 Then CheckThreshold edge
         ended = EngineKernel_Scenario(CLng(ids(h)), vec, guard(1), guard(2), guard(3))""",
             'If EngineKernel_Posted() <> years': 'If EngineKernel_Posted() <> EnginePaths_Years()',
             'If auditPath Then ExportAudit fAudit, h, years': 'If auditPath Then ExportAudit fAudit, h, EnginePaths_Years()',
         }
         sources['ParityFunding'] += REFUSAL_CHECKS
+        sources['EngineKernel'] += """
+Public Sub CheckThreshold(ByRef edge() As Double)
+    EngineYear_Start
+    If EngineFacts_Year(1, FACT_WORKING) <> 0 Then Err.Raise ENGINE_ERROR, "Probe", "Must be retired."
+    If InvestedOpening() <> edge(1) Then Err.Raise ENGINE_ERROR, "Probe", "Different opening."
+    If MarketReduction(1, edge(1), 1, 0.25, 0.5) <> 0 Then Err.Raise ENGINE_ERROR, "Probe", "Cut at equality."
+    If MarketReduction(1, edge(2), 1, 0.25, 0.5) <= 0 Then Err.Raise ENGINE_ERROR, "Probe", "Missed cut."
+End Sub
+"""
         for anchor, replacement in replacements.items():
             self.assertEqual(sources['ParityFunding'].count(anchor), 1)
             sources['ParityFunding'] = sources['ParityFunding'].replace(anchor, replacement)
@@ -403,3 +458,4 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         self.assertTrue(report.exact, report.summary() + str(report.first))
         self.assertEqual(report.compared, sum(lengths) * 40)
         print(f'{report.compared} generated path values matched across {lengths} years per path.')
+        return actual
