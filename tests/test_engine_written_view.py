@@ -649,7 +649,7 @@ class FormulaBranchTests(unittest.TestCase):
         self.assertEqual(ledger_view._credit_eligible(plan, care, {'C': 64.0, 'D': 64.0}, True), (1.0, 1.0))
 
     def test_hsa_ownership_reads_the_prior_years_hsa(self) -> None:
-        """``Projection!$BG$<row-1>>0``: an HSA that empties this year still asks to confirm its owner."""
+        """The test reads the prior year's HSA balance: an HSA that empties this year still asks to confirm its owner."""
         model = python_baseline_model.model(python_baseline.read('audit-control-medicare'))
         years = list(model.run(model.baseline_returns, audit=True).years[:3])
         owned = types.SimpleNamespace(inputs={**model.inputs, 121: 2}, scenario=model.scenario,
