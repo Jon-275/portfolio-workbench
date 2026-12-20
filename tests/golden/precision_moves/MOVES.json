@@ -9624,6 +9624,267 @@
     "outcome_digest_moved": false,
     "values_by_plan": {}
    }
+  },
+  "LS": {
+   "what": "The shared host-math forms (CP2): the path generator computes log(1 + x) as log(u) * x / (u - 1) with u = 1 + x (x when u is 1) in place of log1p, and sqrt(1 - p*p) in place of (1 - p*p) ** .5; a precision stage, and no base plan may move.",
+   "against": "OR2",
+   "file": "LS.json.gz",
+   "file_sha256": "02e034ca8514485948eb97d636d56cc57e2373d81e046eb568ac0918b9ad6985",
+   "households": {
+    "plans": 52,
+    "plans_with_a_move": 0,
+    "amounts": 300219,
+    "moved": 0,
+    "largest_move": "0.0",
+    "largest_move_at": "",
+    "largest_relative_move_of_a_dollar_or_more": "0.0",
+    "largest_relative_move_at": "",
+    "moved_amounts_under_a_dollar": 0,
+    "moves_of_half_a_cent_or_more": 0,
+    "zero_to_nonzero": {
+     "count": 0,
+     "each": []
+    },
+    "nonzero_to_zero": {
+     "count": 0,
+     "each": []
+    },
+    "largest_amount_crossing_zero": "0.0",
+    "sign_changes": {
+     "count": 0,
+     "each": []
+    },
+    "cent_flips": {
+     "count": 0,
+     "each": []
+    },
+    "dollar_flips": {
+     "count": 0,
+     "each": []
+    },
+    "worst_share_of_the_bound": "0.0",
+    "worst_share_of_the_bound_at": "",
+    "moves_outside_the_bound": 0,
+    "statuses_moved": 0,
+    "first_shortfall_ages_moved": 0,
+    "other_values_moved": [],
+    "moved_by_plan": {}
+   },
+   "older_plans": {
+    "plans": 3,
+    "plans_with_a_move": 0,
+    "amounts": 3571,
+    "moved": 0,
+    "largest_move": "0.0",
+    "largest_move_at": "",
+    "largest_relative_move_of_a_dollar_or_more": "0.0",
+    "largest_relative_move_at": "",
+    "moved_amounts_under_a_dollar": 0,
+    "moves_of_half_a_cent_or_more": 0,
+    "zero_to_nonzero": {
+     "count": 0,
+     "each": []
+    },
+    "nonzero_to_zero": {
+     "count": 0,
+     "each": []
+    },
+    "largest_amount_crossing_zero": "0.0",
+    "sign_changes": {
+     "count": 0,
+     "each": []
+    },
+    "cent_flips": {
+     "count": 0,
+     "each": []
+    },
+    "dollar_flips": {
+     "count": 0,
+     "each": []
+    },
+    "worst_share_of_the_bound": "0.0",
+    "worst_share_of_the_bound_at": "",
+    "moves_outside_the_bound": 0,
+    "statuses_moved": 0,
+    "first_shortfall_ages_moved": 0,
+    "other_values_moved": [],
+    "moved_by_plan": {}
+   },
+   "release_endings": {
+    "machine": "darwin-arm64",
+    "plans": 1,
+    "plans_with_a_move": 0,
+    "amounts": 2000,
+    "moved": 0,
+    "largest_move": "0.0",
+    "largest_move_at": "",
+    "largest_relative_move_of_a_dollar_or_more": "0.0",
+    "largest_relative_move_at": "",
+    "moved_amounts_under_a_dollar": 0,
+    "moves_of_half_a_cent_or_more": 0,
+    "zero_to_nonzero": {
+     "count": 0,
+     "each": []
+    },
+    "nonzero_to_zero": {
+     "count": 0,
+     "each": []
+    },
+    "largest_amount_crossing_zero": "0.0",
+    "sign_changes": {
+     "count": 0,
+     "each": []
+    },
+    "cent_flips": {
+     "count": 0,
+     "each": []
+    },
+    "dollar_flips": {
+     "count": 0,
+     "each": []
+    },
+    "worst_share_of_the_bound": "0.0",
+    "worst_share_of_the_bound_at": "",
+    "moves_outside_the_bound": 0,
+    "statuses_moved": 0,
+    "first_shortfall_ages_moved": 0,
+    "other_values_moved": [],
+    "failing_trials_moved": 0,
+    "outcome_digest_moved": false,
+    "before": {
+     "endings_sha256": "be4a3b5f9b0cd4aacf135fe8f2898ec408059ff400e79664f29296d904483aa0",
+     "outcomes_sha256": "51831c6b1780a6491a60e10382ce9a3784ed3a3dbe672a520279a978f61d9657",
+     "fixed_failed": 4,
+     "flexible_failed": 1
+    },
+    "after": {
+     "endings_sha256": "be4a3b5f9b0cd4aacf135fe8f2898ec408059ff400e79664f29296d904483aa0",
+     "outcomes_sha256": "51831c6b1780a6491a60e10382ce9a3784ed3a3dbe672a520279a978f61d9657",
+     "fixed_failed": 4,
+     "flexible_failed": 1
+    },
+    "moved_by_plan": {},
+    "failing_trials": {
+     "before": {
+      "fixed": [
+       154,
+       403,
+       734,
+       849
+      ],
+      "flexible": [
+       403
+      ]
+     },
+     "after": {
+      "fixed": [
+       154,
+       403,
+       734,
+       849
+      ],
+      "flexible": [
+       403
+      ]
+     }
+    }
+   },
+   "price_paths": {
+    "machine": "darwin-arm64",
+    "plans": 52,
+    "plans_with_a_move": 1,
+    "amounts": 1261296,
+    "moved": 5,
+    "largest_move": "3.637978807091713e-12",
+    "largest_move_at": "or-joint drawn.2062:Projection:BH",
+    "largest_relative_move_of_a_dollar_or_more": "2.686657165237564e-16",
+    "largest_relative_move_at": "or-joint drawn.2062:Projection:BN",
+    "moved_amounts_under_a_dollar": 0,
+    "moves_of_half_a_cent_or_more": 0,
+    "zero_to_nonzero": {
+     "count": 0,
+     "each": []
+    },
+    "nonzero_to_zero": {
+     "count": 0,
+     "each": []
+    },
+    "largest_amount_crossing_zero": "0.0",
+    "sign_changes": {
+     "count": 0,
+     "each": []
+    },
+    "cent_flips": {
+     "count": 0,
+     "each": []
+    },
+    "dollar_flips": {
+     "count": 0,
+     "each": []
+    },
+    "worst_share_of_the_bound": "0.0002535415594825737",
+    "worst_share_of_the_bound_at": "or-joint drawn.end",
+    "moves_outside_the_bound": 0,
+    "statuses_moved": 0,
+    "first_shortfall_ages_moved": 0,
+    "other_values_moved": [],
+    "moved_by_plan": {
+     "or-joint": 5
+    },
+    "outcomes_before_sha256": "edc7d572ec00ac8620fd374773841fb3e9590de52f9370f07446d4da6cc656de",
+    "outcomes_after_sha256": "edc7d572ec00ac8620fd374773841fb3e9590de52f9370f07446d4da6cc656de",
+    "outcome_digest_moved": false,
+    "path_returns_moved": {
+     "count": 1,
+     "each": [
+      "or-joint drawn.path_sha256: 8adf118a5d1ec80c2c8cd4c07952ec7c5ea6143313d05cd16351c7ad0562d31b -> a50ab79ff0db88b156d43251386b5f539fb8ab253543750d794e05e1dbbd32dc"
+     ]
+    }
+   },
+   "stress_codes": {
+    "machine": "darwin-arm64",
+    "plans": 1,
+    "plans_with_a_move": 0,
+    "amounts": 33,
+    "moved": 0,
+    "largest_move": "0.0",
+    "largest_move_at": "",
+    "largest_relative_move_of_a_dollar_or_more": "0.0",
+    "largest_relative_move_at": "",
+    "moved_amounts_under_a_dollar": 0,
+    "moves_of_half_a_cent_or_more": 0,
+    "zero_to_nonzero": {
+     "count": 0,
+     "each": []
+    },
+    "nonzero_to_zero": {
+     "count": 0,
+     "each": []
+    },
+    "largest_amount_crossing_zero": "0.0",
+    "sign_changes": {
+     "count": 0,
+     "each": []
+    },
+    "cent_flips": {
+     "count": 0,
+     "each": []
+    },
+    "dollar_flips": {
+     "count": 0,
+     "each": []
+    },
+    "worst_share_of_the_bound": "0.0",
+    "worst_share_of_the_bound_at": "",
+    "moves_outside_the_bound": 0,
+    "statuses_moved": 0,
+    "first_shortfall_ages_moved": 0,
+    "other_values_moved": [],
+    "moved_by_plan": {},
+    "outcomes_before_sha256": "8a9dbb919070a930ca0b5df24e73ea0319ac997737ceb1c9b5d529d7fdf81b38",
+    "outcomes_after_sha256": "8a9dbb919070a930ca0b5df24e73ea0319ac997737ceb1c9b5d529d7fdf81b38",
+    "outcome_digest_moved": false
+   }
   }
  }
 }

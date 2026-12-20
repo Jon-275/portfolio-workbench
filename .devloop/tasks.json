@@ -96,6 +96,55 @@
       "timeout": 3600
     },
     {
+      "id": "cp2-p6b",
+      "title": "P-6b: refuse a B5 that is not a number; largest_shown (B35) and spacing (B37) as public functions",
+      "tier": 2,
+      "files": [
+        "tools/risk_engine/conversion.py",
+        "tests/test_risk_conversion_grid.py",
+        "changes/**",
+        ".devloop/tasks.json"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
+      "depends_on": [
+        "cp2-p6"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "cp2-p6b-summary",
+      "title": "P-6b follow-up: public active_summary(opening), the active plan's rows 24 to 29 that _summary uses, so K-8a has an oracle for B24:B29 under a refused custom request (design-k8 rev 5, Q15)",
+      "tier": 2,
+      "files": [
+        "tools/risk_engine/conversion.py",
+        "tests/test_risk_conversion_grid.py",
+        "changes/**",
+        ".devloop/tasks.json"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_conversion_grid",
+      "depends_on": [
+        "cp2-p6b"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "cp2-log1p-stage",
+      "title": "CP2 stage LS: shared log1p and sqrt forms in the Python market paths, its movement file and frozen record",
+      "tier": 1,
+      "files": [
+        "tools/risk_engine/**",
+        "tests/**",
+        "docs/decisions/**",
+        "changes/**"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_ls_record test_risk_shared_forms",
+      "depends_on": [
+        "cp2-p5",
+        "fix-oregon-tax-tables"
+      ],
+      "timeout": 3600
+    },
+    {
       "id": "ops-nightly-parity",
       "title": "Nightly parity workflow (approved)",
       "tier": 2,
@@ -179,43 +228,149 @@
       "tier": 1,
       "files": [
         "tools/vba/**",
+        "tools/*.py",
+        "tools/build_model.sh",
+        "tools/risk_engine/**",
         "tests/**",
-        "workbook/**"
+        "workbook/**",
+        "contracts/**",
+        "docs/decisions/**",
+        "docs/development/**",
+        "changes/**",
+        "AGENTS.md",
+        ".github/workflows/**"
       ],
-      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_base_plan_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_base_plan_parity",
       "depends_on": [
         "cp3-k5"
+      ],
+      "timeout": 3510
+    },
+    {
+      "id": "cp3-k7a",
+      "title": "K-7a: generator and paths in VBA (EngineRandom, EngineMath_FSum, EnginePaths with the shared log1p and sqrt forms, mode draws, sum-site and refusal lints)",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tests/**",
+        "workbook/**",
+        "docs/decisions/**",
+        "changes/**",
+        ".github/workflows/**"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_sum_sites test_engine_market_refusals test_engine_market_parity",
+      "depends_on": [
+        "cp3-k4"
+      ],
+      "timeout": 1440
+    },
+    {
+      "id": "cp3-k7",
+      "title": "K-7b and K-7c: path run, market batch, write and view in VBA, ranked ledgers",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/*.py",
+        "tools/build_model.sh",
+        "tools/vba_modules.py",
+        "tests/**",
+        "workbook/**",
+        "docs/decisions/**",
+        "docs/development/**",
+        "changes/**",
+        ".github/workflows/**",
+        "AGENTS.md"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_market_parity",
+      "depends_on": [
+        "cp3-k7a",
+        "cp3-k5",
+        "cp3-k6",
+        "cp2-log1p-stage"
       ],
       "timeout": 3600
     },
     {
-      "id": "cp3-k7",
-      "title": "K-7: market run in VBA, paths, stresses, guardrail, ranked ledgers",
+      "id": "cp3-k8a",
+      "title": "K-8a: conversion comparison engine in VBA and its parity (selection, grid, solves, summary)",
       "tier": 1,
       "files": [
         "tools/vba/**",
+        "tools/vba_modules.py",
+        "tools/vba_lint.py",
         "tests/**",
-        "workbook/**"
+        "workbook/**",
+        "docs/decisions/**",
+        "docs/development/**",
+        "changes/**",
+        ".github/workflows/**",
+        "AGENTS.md"
       ],
-      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_market_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_conversion_parity",
       "depends_on": [
+        "cp3-k5",
+        "cp2-p6",
+        "cp2-p6b",
+        "cp2-p6b-summary"
+      ],
+      "timeout": 1110
+    },
+    {
+      "id": "cp3-k8b",
+      "title": "K-8b: conversion comparison in the workbook (registry block, two-phase CalculatePlan, run state, cell map, Mac receipt)",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/*.py",
+        "tests/**",
+        "workbook/**",
+        "contracts/**",
+        "docs/decisions/**",
+        "changes/**",
+        ".github/workflows/**",
+        "AGENTS.md"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_conversion_workbook test_engine_product_state",
+      "depends_on": [
+        "cp3-k8a",
         "cp3-k6"
       ],
       "timeout": 3600
     },
     {
-      "id": "cp3-k8",
-      "title": "K-8: conversion comparison in VBA",
+      "id": "cp3-k9-1",
+      "title": "K9-1: flip the default build to the engine and write the shipped values",
       "tier": 1,
       "files": [
-        "tools/vba/**",
+        "tools/**",
         "tests/**",
-        "workbook/**"
+        "workbook/**",
+        "docs/**",
+        "changes/**",
+        ".github/workflows/**"
       ],
-      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_conversion_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_cutover",
       "depends_on": [
-        "cp3-k6",
-        "cp2-p6"
+        "cp3-k7",
+        "cp3-k8b"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "cp3-k5g",
+      "title": "K-5g: delete the transitional cent search (the module moves to tests)",
+      "tier": 1,
+      "files": [
+        "tools/risk_engine/**",
+        "tests/**",
+        "docs/decisions/**",
+        "changes/**"
+      ],
+      "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_risk_reconcile_shown_run test_risk_funding_direct",
+      "depends_on": [
+        "cp3-k5",
+        "cp3-k9-1"
       ],
       "timeout": 3600
     },
@@ -234,7 +389,8 @@
       "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_workbook_budget test_engine_cutover",
       "depends_on": [
         "cp3-k7",
-        "cp3-k8"
+        "cp3-k8b",
+        "cp3-k5g"
       ],
       "timeout": 3600
     },

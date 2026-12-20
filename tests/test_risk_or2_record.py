@@ -12,7 +12,9 @@ Invariants:
    same section's market moves (the 2,000 endings and the 33 stress codes number for number;
    each price path's entry from the OR1 engine's audited amounts with the OR2 moves applied).
    The release tapes do not move.
-4. The engine in this checkout gives the record, by hex.
+4. The engine of stage OR2 gives the record, by hex: since stage LS, the one in this checkout with
+   ``log1p`` and the power one half put back (``precision_moves.ENGINE['OR2']``); ``test_risk_ls_record``
+   holds the engine as it is.
 5. Only Oregon plans differ from the OR1 record; the Example's endings, stress codes and tapes are its.
 """
 
@@ -111,7 +113,7 @@ class RecordTests(TestCase):
             self.assertEqual(precision_record.digest(record.GOLDEN / name), digest, name)
         self.assertEqual(found['counts']['market'], market_record.counts(record.read_market()))
         self.assertEqual(found['counts']['households']['plans'] + found['counts']['older_plans']['plans'], 55)
-        self.assertEqual(record.SECTIONS, moves.STAGES[-1:])
+        self.assertEqual(record.SECTIONS, moves.STAGES[-2:-1])  # LS (CP2 shared forms) follows it
 
     def test_the_or1_base_plans_with_the_or2_movement_are_the_record(self) -> None:
         """All 55 base plans, every number and every value, by hex; only Oregon plans differ from the OR1 record."""
@@ -181,7 +183,7 @@ class MarketTests(TestCase):
         self.assertEqual(SEEN['paths'], 312)
 
     def test_the_engine_is_the_record(self) -> None:
-        """The engine as it is gives every base plan and the whole market part by hex."""
+        """The engine of stage OR2 (``ENGINE['OR2']``, stage LS put back) gives every base plan and the market by hex."""
         for population in moves.RECORDED:
             for name in moves.names(population):
                 with self.subTest(population=population, plan=name), moves.ENGINE[record.SECTIONS[-1]]():

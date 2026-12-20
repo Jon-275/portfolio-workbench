@@ -1176,6 +1176,52 @@ required spending.
 
 `tests/golden/python_s3/` records the engine after stage S3.
 
+### LS: shared log1p and square-root forms
+
+VBA has `Log` and `Sqr` but no `log1p` and no power function that rounds as Python's does.
+From stage LS (lead ruling of 2026-12-17) the Python path generator uses two forms both engines
+can compute the same way, operand for operand:
+
+- `ReturnModel._log_parameters` computes `log(1 + x)` as `paths.log_one_plus`: `u = 1 + x`;
+  `x` when `u` is 1, else `log(u) * x / (u - 1)`, left to right, for both return bases;
+- the varied inflation of `NativeReturnModel.market_path` multiplies by `sqrt(1 - p*p)` in
+  place of `(1 - p*p) ** .5`, in Python's order `(sd * sqrt(1 - p*p)) * z`.
+
+No other Python site under `tools/` calls `log1p` or raises to the power one half
+(`tests/test_risk_shared_forms.py` scans every file). `expm1` stays in
+`ReturnModel.account_covariance`, which only the report's allocation volatilities read; the
+ruling does not cover it. The workbook's formulas still use `LN(1+...)` (`Risk_Settings`) and
+`SQRT(1-Risk_Settings!$B$34^2)` (the market path's varied inflation); both are compared within
+tolerance and are deleted with the formula sheets.
+
+The form's domain: `log(u) * x` overflows for `x` above about 2.55e305, where `log1p` is still
+about 703. Return basis 1 cannot reach it (its operand is about the square root of the
+variance, at most about 1.34e154). Return basis 2 can, when the scaled relative variance is
+finite but above that limit (a volatility multiplier of 1e154, for example): stage OR2 returned
+a path of -100% returns there, and LS refuses it ("Account return exceeds the supported numeric
+range"). It is a counted refusal change that no recorded population reaches; VBA's port
+overflows at the same place (`tests/test_risk_shared_forms.py`, `DomainTests`).
+
+LS is a precision stage, held as S1a to S1c are, against stage OR2 (`tests/ls_undone.py` puts
+`log1p` and the power back). It moves no base plan, none of the 2,000 release endings and none of
+the 33 stress codes: the Example prices at return basis 1, where its scales are the same doubles
+under both forms. Of the 312 price paths it moves one, or-joint drawn, whose first asset's scale
+moved one double: 5 of 1,261,296 audited amounts, by 1 or 2 doubles each, the largest 3.6e-12
+dollars (0.025% of the bound), and its return digest. No displayed cent or dollar, zero
+crossing, sign, status, first shortfall age, failing trial, ending rank or outcome digest moves
+(`tests/test_risk_precision_moves.py`, `tests/test_risk_ls_record.py`).
+
+Every recorded population prices at return basis 1, so the stage is measured there only. At
+basis 1 the generator parameters of three households move: or-joint's first asset (the moved
+path above), and ks-single's and ks-joint's third and fourth assets by one double each, which
+move no recorded figure. At return basis 2, which no population uses, the parameters of the
+second and third assets move by one double in 50 of the 52 households (also the fourth in
+ks-single and ks-joint; or-joint and or-single unmoved), so a plan priced at basis 2 moves in
+its drawn trials. That movement is named, not counted figure by figure
+(`tests/test_risk_shared_forms.py`, `ParameterTests`, on the recording machine).
+
+`tests/golden/python_ls/` records the engine after stage LS.
+
 ## VBA port rules
 
 A reviewer can check engine code against this list. The rules keep the same source text exact in Excel VBA and runnable in LibreOffice Basic.

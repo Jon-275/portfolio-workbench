@@ -408,7 +408,7 @@ class Registry(TestCase):
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1), ('seeded-vba', 'cp3-k5', 4),
-            ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8', 1)])
+            ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8b', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
