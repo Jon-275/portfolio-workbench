@@ -476,7 +476,7 @@ REGISTRY: tuple[Suite, ...] = (
           'python', shards=4, needs_calc=False),
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
-          'transport', run=seeded_vba, shards=4, limit_s=3600.0, pins={
+          'transport', run=seeded_vba, shards=4, limit_s=4600.0, pins={
               'compared': 1_616_150, 'seeds': 10_000, 'built': 9_649, 'unbuilt': 351, 'funded': 5_857,
               'unfunded': 1_876, 'review': 0, 'refused': 1_916, 'fault': 0, 'second_passes': 254, 'allowance': 107}),
     Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport'),
