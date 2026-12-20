@@ -273,13 +273,28 @@ class ChainedInCalc(unittest.TestCase):
         clean = parity.loader_sources()
         anchor = '        If EngineKernel_Posted() <> years Then'
         self.assertEqual(clean['ParityFunding'].count(anchor), 1)
-        changed = clean['ParityFunding'].replace(anchor, '        EnginePolicy_Build\n' + anchor)
-        parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+        changes = ('EnginePolicy_Build', 'EnginePlan_SetLaw 219, 2, 0',
+                   'EngineStatePolicy_Select SP_NONE', 'SetupProjection folderName',
+                   'EnginePolicy_SelectKansas 1', 'EngineFacts_Build False')
         try:
-            failed = self.run_host()
-            self.assertEqual(failed.status, 'failed', failed)
-            self.assertIn('No completed projection', failed.detail)
-            self.assert_no_result()
+            for change in changes:
+                with self.subTest(change=change):
+                    changed = clean['ParityFunding'].replace(anchor, '        ' + change + '\n' + anchor)
+                    parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn('No completed projection', failed.detail)
+                    self.assert_no_result()
+            for change in ('EngineFacts_Build False', 'EnginePolicy_Build', 'EnginePlan_SetLaw 219, 2, 0'):
+                with self.subTest(restart=change):
+                    call = '        ended = EngineKernel_Project(years, supplied, rates)'
+                    self.assertEqual(clean['ParityFunding'].count(call), 1)
+                    changed = clean['ParityFunding'].replace(call, '        ' + change + '\n' + call)
+                    parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn('Rebuild projection inputs', failed.detail)
+                    self.assert_no_result()
         finally:
             parity.install_profile(self.profile, clean)
         (self.folder / 'policy_schema.txt').write_text('wrong\n')
