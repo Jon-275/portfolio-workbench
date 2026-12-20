@@ -434,6 +434,9 @@ class WorkbookCiMigrationTests(TestCase):
         command = "          python -m unittest discover -s tests -p 'test_audit_witness.py'"
         self.assertIn(command, body.splitlines())
         self.assertEqual(workflow.count(command), 1)
+        bridge = "          PYTHONPATH=tools:tests python -m unittest test_boundary_bridge"
+        self.assertIn(bridge, body.splitlines())
+        self.assertEqual(workflow.count(bridge), 1)
 
     def test_the_funding_parity_runs_in_its_own_job_outside_the_core(self) -> None:
         """The VBA funding walk and year run in ``engine_funding`` (unit K-5d), a matrix of seven parts, on the full
