@@ -70,6 +70,7 @@ Private Const MEDICAL_FLOOR_LOW As Long = 18000
 Private Const MEDICAL_FLOOR_HIGH As Long = 25000
 
 Private mReady As Boolean
+Private mSpecified As Boolean
 ' The setting. Ages are held as Doubles until the checks have placed them from 0 to 125.
 Private mPairs As Long
 Private mSeed As Double
@@ -403,6 +404,7 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim work() As Double
     Dim retire() As Double
     Dim stream() As Long
+    mSpecified = False
     mReady = False
     mDown = 1
     mFloor = 1
@@ -745,6 +747,7 @@ End Sub
 ' Source: record:s4-generator
 ' Python: risk_engine.market:path_specs
 Public Sub EnginePaths_Spec(ByVal code As Long)
+    mSpecified = False
     If Not mReady Then Fault "PathDomain: the paths are not set up."
     mEndAge = mLast
     mMedicalFloor = 0
@@ -764,6 +767,7 @@ Public Sub EnginePaths_Spec(ByVal code As Long)
     Else
         Fault "PathDomain: the code is not in the run."
     End If
+    mSpecified = True
 End Sub
 
 ' The number of paths of the run: 2n + 33.
@@ -778,6 +782,7 @@ End Function
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Years() As Long
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_Years = mYears
 End Function
 
@@ -785,6 +790,9 @@ End Function
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Return(ByVal year As Long, ByVal account As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mYears Then Fault "PathDomain: no such year."
+    If account < 1 Or account > ACCOUNTS Then Fault "PathDomain: no such account."
     EnginePaths_Return = mReturns(year, account)
 End Function
 
@@ -792,6 +800,8 @@ End Function
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Inflation(ByVal year As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mYears Then Fault "PathDomain: no such year."
     EnginePaths_Inflation = mPrices(year)
 End Function
 
@@ -799,6 +809,7 @@ End Function
 ' Rule: only 2203, 2204 and 2205 end past the plan's last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_EndAge() As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_EndAge = mEndAge
 End Function
 
@@ -806,6 +817,7 @@ End Function
 ' Rule: only 2206 and 2207 hold a medical reserve.
 ' Source: record:vba-port-rules
 Public Function EnginePaths_MedicalFloor() As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_MedicalFloor = mMedicalFloor
 End Function
 
@@ -813,6 +825,7 @@ End Function
 ' Rule: only flexible paths apply the guardrail.
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Flexible() As Boolean
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_Flexible = mFlexible
 End Function
 
@@ -820,6 +833,7 @@ End Function
 ' Rule: only the random codes draw from the generator.
 ' Source: record:s4-generator
 Public Function EnginePaths_DrawYears() As Long
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_DrawYears = mDrawYears
 End Function
 
@@ -827,6 +841,8 @@ End Function
 ' Rule: a year takes six words in draw order (M7).
 ' Source: record:s4-generator
 Public Function EnginePaths_Word(ByVal year As Long, ByVal which As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
     EnginePaths_Word = mWords(year, which)
 End Function
 
@@ -834,5 +850,7 @@ End Function
 ' Rule: six independent normal shocks a year, in stable column order (M8).
 ' Source: record:s4-generator
 Public Function EnginePaths_Normal(ByVal year As Long, ByVal which As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
     EnginePaths_Normal = mNormals(year, which)
 End Function
