@@ -314,9 +314,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care.update(audit['Healthcare'])
     joint = proj['CH'] == 'Joint'
     care['S'] = max(0.0, float(care['P']) - float(care['R']))
-    care['U'] = float(care['D'] == 'Marketplace' and b(116) == 1 and (float(proj['C']) < 65 or b(102) == 4))
-    care['V'] = float(care['E'] == 'Marketplace' and b(117) == 1 and (float(proj['D']) < 65 or b(103) == 4)
-                        and float(proj['D']) >= b(72)) if joint else 0.0
+    care['U'], care['V'] = _credit_eligible(plan, care, proj, joint)
     medicare = float(care['W']) + float(care['X'])
     care['Y'], care['Z'] = _irmaa_lookback(plan, position, medicare, earlier)
     care['AA'] = _irmaa(plan, care, proj)
@@ -353,6 +351,21 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     flow['AQ'] = float(proj['AG']) * b(89)
     return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access,
             'Checks': _checks(proj['B'], proj['C'], flow)}
+
+
+def _credit_eligible(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value],
+                     joint: bool) -> tuple[float, float]:
+    """Return ``healthcare.primary_credit_eligible`` and ``spouse_credit_eligible``, by the v1.7.0 formulas.
+
+    A person on Marketplace cover who asked for the credit is eligible below age 65, or at any
+    age when their cover is Marketplace for life (``Inputs!B102`` or ``B103`` 4); the spouse
+    only in a joint plan and from the spouse's Marketplace start age (``Inputs!B72``).
+    """
+    b = plan.b
+    primary = float(care['D'] == 'Marketplace' and b(116) == 1 and (float(proj['C']) < 65 or b(102) == 4))
+    spouse = float(care['E'] == 'Marketplace' and b(117) == 1 and (float(proj['D']) < 65 or b(103) == 4)
+                   and float(proj['D']) >= b(72)) if joint else 0.0
+    return primary, spouse
 
 
 def _irmaa_lookback(plan: _Plan, position: int, medicare: float,
