@@ -1,6 +1,8 @@
 Attribute VB_Name = "EngineFacts"
 Option Explicit
 
+Private mPrepared As Boolean
+
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
 ' balances or returns. Kernel code: it touches no sheet and no file. A port of
 ' tools/risk_engine/facts.py, procedure by procedure; each header names the function it ports.
@@ -1045,7 +1047,7 @@ End Sub
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
     Dim k As Long
-    EngineKernel_Invalidate
+    EngineFacts_Reset
     EnginePolicy_LawCells
     Calendar onSamples
     InputRows
@@ -1057,6 +1059,7 @@ Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
         YearFacts k
     Next k
     BindPayroll
+    mPrepared = True
 End Sub
 
 ' How many plan years the facts hold.
@@ -1306,4 +1309,17 @@ End Function
 Public Function EngineFacts_Pay(ByVal k As Long, ByVal place As Long) As Double
     If Not EngineFacts_PayConfirmed(k) Then Refuse "The plan year has no confirmed payroll."
     EngineFacts_Pay = mPay(k, place)
+End Function
+
+' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineFacts_Reset()
+    mPrepared = False
+    EnginePolicy_Reset
+End Sub
+
+' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
+' Source: record:the-year-opening-in-vba
+Public Function EngineFacts_Ready() As Boolean
+    EngineFacts_Ready = mPrepared
 End Function

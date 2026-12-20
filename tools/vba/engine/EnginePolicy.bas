@@ -1,6 +1,8 @@
 Attribute VB_Name = "EnginePolicy"
 Option Explicit
 
+Private mPrepared As Boolean
+
 ' The tax table's 44 computed cells and each year's federal policy values. Kernel code: it
 ' touches no sheet and no file.
 '
@@ -213,6 +215,7 @@ End Sub
 ' Kansas year (2026 or 2027) then prices the federal amounts at a factor of 1.
 ' Python: "fed_factor = 1.0" of TaxTables.for_year when the Kansas year is not projected.
 Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
+    EnginePolicy_Reset
     mKansas = kansas
 End Sub
 
@@ -220,14 +223,18 @@ End Sub
 ' Python: engine_fixture.federal_policy for every year of facts.plan_facts.
 Public Sub EnginePolicy_Build()
     Dim k As Long
-    EngineKernel_Invalidate
+    EnginePolicy_Reset
     mYearTotal = EngineFacts_YearTotal()
-    If mYearTotal < 1 Then Exit Sub
+    If mYearTotal < 1 Then
+        mPrepared = EngineFacts_Ready()
+        Exit Sub
+    End If
     ReDim mSourceYear(1 To mYearTotal)
     ReDim mPolicy(1 To mYearTotal, 1 To POLICY_TOTAL)
     For k = 1 To mYearTotal
         YearPolicy k
     Next k
+    mPrepared = EngineFacts_Ready()
 End Sub
 
 ' One federal policy value of plan year k by its place, POLICY_FEDERAL_DEDUCTION to POLICY_ACA_BAND_6_HIGH.
@@ -243,4 +250,17 @@ End Function
 Public Function EnginePolicy_BaseYear(ByVal k As Long) As Long
     If k < 1 Or k > mYearTotal Then Err.Raise ENGINE_ERROR, "EnginePolicy", "Invalid policy year."
     EnginePolicy_BaseYear = mSourceYear(k)
+End Function
+
+' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
+' Source: record:the-year-opening-in-vba
+Public Sub EnginePolicy_Reset()
+    mPrepared = False
+    EngineStatePolicy_Reset
+End Sub
+
+' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
+' Source: record:the-year-opening-in-vba
+Public Function EnginePolicy_Ready() As Boolean
+    EnginePolicy_Ready = mPrepared
 End Function

@@ -1,6 +1,8 @@
 Attribute VB_Name = "EngineStatePolicy"
 Option Explicit
 
+Private mPrepared As Boolean
+
 ' The state part of each year's tax policy, from the entered inputs: the state policy the
 ' workbook names, the year's own facts and the law cells. Kernel code: it touches no sheet and
 ' no file. Python: risk_engine.tax.TaxTables.for_year (the state part, the Kansas candidate's
@@ -258,6 +260,7 @@ End Function
 ' Select the plan's state policy before its federal policy is priced: the Kansas candidate sets
 ' the federal factor of its confirmed years to 1 (EnginePolicy_SelectKansas).
 Public Sub EngineStatePolicy_Select(ByVal code As Long)
+    EngineFacts_Reset
     If code < SP_NONE Or code > SP_KANSAS_PLANNING Then Fault "No such state policy."
     mCode = code
     If code = SP_KANSAS_CANDIDATE Then
@@ -272,6 +275,7 @@ End Sub
 ' Set the state law constants from the exact transport, in STATE_LAW order.
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
+    EngineStatePolicy_Reset
     If total <> SL_TOTAL Then Fault "The state law vector does not hold its 90 numbers."
     For k = 1 To SL_TOTAL
         mLaw(k) = values(k)
@@ -577,16 +581,20 @@ End Function
 ' Python: TaxTables.for_year for every year of facts.plan_facts.
 Public Sub EngineStatePolicy_Build()
     Dim k As Long
-    EngineKernel_Invalidate
+    EngineStatePolicy_Reset
     If Not mLawSet Then Fault "The state law constants are not set."
     mYearTotal = EngineFacts_YearTotal()
-    If mYearTotal < 1 Then Exit Sub
+    If mYearTotal < 1 Then
+        mPrepared = EnginePolicy_Ready()
+        Exit Sub
+    End If
     ReDim mValue(1 To mYearTotal, 1 To SPV_TOTAL)
     ReDim mCaBase(1 To mYearTotal)
     ReDim mStatus(1 To mYearTotal)
     For k = 1 To mYearTotal
         YearState k
     Next k
+    mPrepared = EnginePolicy_Ready()
 End Sub
 
 ' The status of plan year k: PS_PRICED or the first reason for_year refuses it.
@@ -876,4 +884,17 @@ Public Function EngineStatePolicy_CaBase(ByVal k As Long) As Long
     If EngineStatePolicy_Status(k) <> PS_PRICED Then Fault "Missing state pricing."
     If mValue(k, SPV_STATE_KIND) <> SK_CALIFORNIA Then Fault "No California source year."
     EngineStatePolicy_CaBase = mCaBase(k)
+End Function
+
+' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineStatePolicy_Reset()
+    mPrepared = False
+    EngineKernel_Invalidate
+End Sub
+
+' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
+' Source: record:the-year-opening-in-vba
+Public Function EngineStatePolicy_Ready() As Boolean
+    EngineStatePolicy_Ready = mPrepared
 End Function

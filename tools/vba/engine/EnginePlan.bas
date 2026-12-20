@@ -285,7 +285,7 @@ End Sub
 ' Load the input blocks of the typed store into the plan's arrays (engine_fixture.load_blocks).
 Public Sub EnginePlan_Load()
     Dim b As Long
-    EngineKernel_Invalidate
+    EngineFacts_Reset
     mLoaded = False
     LoadPlan
     LoadLaw
@@ -353,6 +353,7 @@ End Function
 ' Put a computed law cell in place: facts.law_cells writes the 44 formula cells this way.
 Public Sub EnginePlan_SetLaw(ByVal r As Long, ByVal c As Long, ByVal x As Double)
     NeedLoaded
+    EngineFacts_Reset
     mLawHeld(r, c) = True
     mLaw(r, c) = x
 End Sub

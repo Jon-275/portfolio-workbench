@@ -102,6 +102,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     Dim ended As Long
     Dim value As Double
     EngineYear_Start
+    If Not EngineStatePolicy_Ready() Then Err.Raise ENGINE_ERROR, "EngineKernel", "Rebuild projection inputs."
     If years <> EngineFacts_YearTotal() Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong projection horizon."
     If supplied Then
         ' Index zero reserves an empty tape for an opening-only plan.
