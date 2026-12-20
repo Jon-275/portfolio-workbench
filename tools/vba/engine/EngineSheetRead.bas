@@ -126,3 +126,77 @@ Public Function EngineSheetRead_Load() As String
     Next blockIndex
     EngineSheetRead_Load = EngineSheetRead_LiveContext()
 End Function
+
+' Only a missing entry and an empty string count as blank. Zero is an entered value.
+Private Function ExpenseBlank(ByVal entry As Variant) As Boolean
+    ExpenseBlank = IsEmpty(entry)
+    If VarType(entry) = vbString Then ExpenseBlank = (Len(entry) = 0)
+End Function
+
+' Keep the years sorted while adding each amount exactly once in entry order.
+Private Sub AddExpense(ByRef yearsIn() As Double, ByRef totals() As Double, ByRef used As Long, _
+                       ByVal calendarYear As Double, ByVal amount As Double)
+    Dim i As Long
+    Dim j As Long
+    i = 1
+    Do While i <= used
+        If yearsIn(i) = calendarYear Then
+            totals(i) = totals(i) + amount
+            Exit Sub
+        End If
+        If yearsIn(i) > calendarYear Then Exit Do
+        i = i + 1
+    Loop
+    For j = used To i Step -1
+        yearsIn(j + 1) = yearsIn(j)
+        totals(j + 1) = totals(j)
+    Next j
+    yearsIn(i) = calendarYear
+    totals(i) = 0# + amount
+    used = used + 1
+End Sub
+
+' Rule: reject invalid expenses before adding any rows to the typed store.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.scenario:_one_offs
+Private Sub LoadExpenses(ByRef valuesIn As Variant)
+    Dim yearsIn(1 To 8) As Double
+    Dim totals(1 To 8) As Double
+    Dim used As Long
+    Dim b As Long
+    Dim i As Long
+    Dim rowLabel As String
+    Dim amount As Double
+    Dim calendarYear As Double
+    If UBound(valuesIn, 1) <> 9 Or UBound(valuesIn, 2) <> 2 Then Refuse "Expected Inputs!B75:C83."
+    If Not ExpenseBlank(valuesIn(9, 1)) Then Refuse "Move Inputs!B83 to rows 75 through 82."
+    If Not ExpenseBlank(valuesIn(9, 2)) Then Refuse "Move Inputs!C83 to rows 75 through 82."
+    For i = 1 To 8
+        rowLabel = CStr(74 + i)
+        amount = 0#
+        If Not ExpenseBlank(valuesIn(i, 2)) Then
+            If VarType(valuesIn(i, 2)) <> vbDouble Then Refuse "Enter a number at Inputs!C" & rowLabel
+            amount = valuesIn(i, 2)
+            If amount < 0# Then Refuse "Enter a nonnegative amount at Inputs!C" & rowLabel
+            If amount > 1000000000000# Then Refuse "InputAboveCap: Inputs!C" & rowLabel
+        End If
+        If Not ExpenseBlank(valuesIn(i, 1)) Or amount <> 0# Then
+            If VarType(valuesIn(i, 1)) <> vbDouble Then Refuse "Enter a year at Inputs!B" & rowLabel
+            calendarYear = valuesIn(i, 1)
+            If calendarYear < 1900# Or calendarYear > 9999# Or Fix(calendarYear) <> calendarYear Then
+                Refuse "Enter a whole year from 1900 through 9999 at Inputs!B" & rowLabel
+            End If
+            AddExpense yearsIn(), totals(), used, calendarYear, amount
+        End If
+    Next i
+    If used = 0 Then
+        b = EngineInputs_AddBlock("OneOffs", 1, 2)
+        Exit Sub
+    End If
+    b = EngineInputs_AddBlock("OneOffs", used, 2)
+    For i = 1 To used
+        EngineInputs_PutNumber b, i, 1, yearsIn(i)
+        EngineInputs_PutNumber b, i, 2, totals(i)
+    Next i
+End Sub
+' End of expense array reader.

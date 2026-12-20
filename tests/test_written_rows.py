@@ -309,6 +309,120 @@ class WrittenInCalc(unittest.TestCase):
         finally:
             parity.install_profile(self.profile, sources)
 
+    def test_raw_expenses(self) -> None:
+        """Exercise the actual array loader, including order, exact caps and failed appends."""
+        from math import fsum
+        from openpyxl import Workbook
+        from risk_engine.scenario import _one_offs
+        from vba_modules import ENGINE
+
+        source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+        reader = source[source.index('Private Function ExpenseBlank'):source.index("' End of expense array reader.")]
+        raw = Workbook()
+        raw.active.title = 'Inputs'
+        entries = ((2032, 10**12), (1900, 1), (2032, .00005), (9999, None), (2032, .00005), (None, 0))
+        for row, (year, amount) in enumerate(entries, 75):
+            raw.active[f'B{row}'] = year
+            raw.active[f'C{row}'] = amount
+        totals = _one_offs(raw)
+        self.assertNotEqual(totals[2032], fsum(v for y, v in entries if y == 2032))
+        self.assertEqual(sorted(totals.items()), [(1900, 1.), (2032, 10.**12), (9999, 0.)])
+        probe = """
+Private Sub BadExpense(ByRef cellsIn As Variant, ByVal place As String)
+    Dim reason As String
+    EngineInputs_Clear
+    On Error Resume Next
+    LoadExpenses cellsIn
+    reason = Err.Description
+    Err.Clear
+    On Error GoTo 0
+    If InStr(1, reason, place) = 0 Then Refuse "Expected " & place & " but got " & reason
+    If EngineInputs_BlockTotal() <> 0 Then Refuse "Partial expense block."
+End Sub
+
+Private Sub ExerciseExpenses()
+    Dim valuesIn As Variant
+    Dim i As Long
+    ReDim valuesIn(1 To 9, 1 To 2)
+    EngineInputs_Clear
+    valuesIn(1, 1) = ""
+    valuesIn(2, 2) = 0#
+    LoadExpenses valuesIn
+    If EngineInputs_RowTotal(1) <> 1 Then Refuse "Missing empty row."
+    For i = 1 To 2
+        If EngineInputs_Kind(1, 1, i) <> ENGINE_CELL_BLANK Then Refuse "Expected blank."
+    Next i
+    EngineInputs_Clear
+    For i = 1 To 8
+        valuesIn(i, 1) = 2050#
+        valuesIn(i, 2) = 1000000000000#
+    Next i
+    LoadExpenses valuesIn
+    If EngineInputs_Number(1, 1, 2) <> 8000000000000# Then Refuse "Eight entries at cap."
+    valuesIn(9, 1) = 2050#
+    BadExpense valuesIn, "B83"
+    valuesIn(9, 1) = ""
+    valuesIn(9, 2) = 0#
+    BadExpense valuesIn, "C83"
+    valuesIn(9, 2) = ""
+    valuesIn(8, 2) = 1000000000000.01
+    BadExpense valuesIn, "InputAboveCap: Inputs!C82"
+    valuesIn(8, 2) = -1#
+    BadExpense valuesIn, "C82"
+    valuesIn(8, 2) = False
+    BadExpense valuesIn, "C82"
+    valuesIn(8, 2) = "5"
+    BadExpense valuesIn, "C82"
+    valuesIn(8, 2) = 1#
+    valuesIn(8, 1) = ""
+    BadExpense valuesIn, "B82"
+    valuesIn(8, 1) = 2026.5
+    BadExpense valuesIn, "B82"
+    valuesIn(8, 1) = 1899#
+    BadExpense valuesIn, "B82"
+    valuesIn(8, 1) = 10000#
+    BadExpense valuesIn, "B82"
+    valuesIn(8, 1) = "2026"
+    BadExpense valuesIn, "B82"
+    ReDim valuesIn(1 To 9, 1 To 2)
+    valuesIn(1, 1) = 2032#
+    valuesIn(1, 2) = 1000000000000#
+    valuesIn(2, 1) = 1900#
+    valuesIn(2, 2) = 1#
+    valuesIn(3, 1) = 2032#
+    valuesIn(3, 2) = 0.00005
+    valuesIn(4, 1) = 9999#
+    valuesIn(5, 1) = 2032#
+    valuesIn(5, 2) = 0.00005
+    valuesIn(6, 2) = 0#
+    LoadExpenses valuesIn
+    If EngineInputs_BlockLabel(1) <> "OneOffs" Then Refuse "Bad expense label."
+    If EngineInputs_RowTotal(1) <> 3 Then Refuse "Expected three expense years."
+    If EngineInputs_Number(1, 1, 1) <> 1900# Or EngineInputs_Number(1, 1, 2) <> 1# Then Refuse "First expense."
+    If EngineInputs_Number(1, 2, 1) <> 2032# Then Refuse "Second expense."
+    If EngineInputs_Number(1, 2, 2) - 1000000000000# <> 0# Then Refuse "Changed addition order."
+    If EngineInputs_Number(1, 3, 1) <> 9999# Or EngineInputs_Number(1, 3, 2) <> 0# Then Refuse "Last expense."
+End Sub
+"""
+        name = 'ks-single'
+        raw_plan = opening.opening_households()[name]
+        plan = fixture.changed_plan(raw_plan, name, {53: raw_plan.values[8] + 1})
+        base = opening.run_household(name, plan)
+        opening.write_supplied(self.folder, base, (None,))
+        sources = parity.loader_sources()
+        marker = '    LoadProjection folderName, householdName, baseOnly'
+        self.assertEqual(sources['ParityFunding'].count(marker), 1)
+        instrumented = sources['ParityFunding'].replace(marker, '    ExerciseExpenses\n' + marker) + '\n' + reader + probe
+        parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
+        try:
+            result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                      {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                      started=self.folder / 'started.txt', limit=180)
+            self.assertEqual(result.status, 'done', result)
+            self.assertEqual(int((self.folder / 'answered.txt').read_text()), 1)
+        finally:
+            parity.install_profile(self.profile, sources)
+
     def test_real_base_blocks(self) -> None:
         """Exercise the five-block entry without a sample rate, even for an empty horizon."""
         inputs = opening.opening_households()
