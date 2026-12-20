@@ -2203,3 +2203,28 @@ precedent closure on every product calculation, using a native round trip
 through 15 significant digits. Reject a mismatch with its address. Never
 apply this check to a calculated amount such as Inputs!B55. Keep each
 sheet's input values in a rectangular snapshot for this check.
+The ledger gate covers all 71 opening households and 3,070 years, preserving
+every populated number, code and blank. It separately counts negative zeros,
+subnormals, mandatory-only requests and retries. A constructed display check
+injects gaps and pass counters after settlement. It establishes no household
+frequency and gives no assurance on workbook display. Only the synthetic
+signed-zero household may supply a subnormal to this pre-cell comparison.
+
+Path zero must produce the 40 audit outputs for every posted year, including
+plans with confirmed payroll. An explicit baseline request uses no alternate
+inflation path. A numbered request still requires a valid supplied path. The
+three supplied-return cases also repeat the baseline in the same run.
+
+The K6b edge check fixes seven one-year plans and tests 21 adjacent spending
+amounts per plan. One cent separates successive amounts. The center is a
+preliminary uncovered cent found by bracketing the change of status. This is
+a test of those 147 inputs only. It does not assume funding is monotonic. For
+each plan compare all VBA ledger values at the lower adjacent cent and the
+first positive shortfall below one cent. Use the table replay for closed
+windows missing from the plans and name that layer separately.
+
+Closed-window coverage is counted twice, on separate denominators. The
+household run reports actual occurrences per overlapping cohort. The table
+replay accepts all six named synthetic passes, with exactly four unfunded
+and two funded. Require status, draw, counters, walk identity and trace to
+agree before using these observations to check the display branch.

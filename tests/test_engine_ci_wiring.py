@@ -17,7 +17,6 @@ UNTIL_K6C = 'until K-6c: needs the candidate artifact'
 # The engine modules no job runs yet, each with its reason (all of them K-6's).
 NOT_IN_CI: dict[str, str] = {
     'test_engine_base_plan_parity': UNTIL_K6C,
-    'test_engine_ledger_parity': 'until K-6b: needs harness mode ledger, then K-6c: runs in engine_base_calc',
     'test_engine_product_state': UNTIL_K6C,
     'test_engine_report_equivalence': UNTIL_K6C,
     'test_engine_shown_verdict': UNTIL_K6C,
@@ -103,6 +102,20 @@ class EngineCiWiringTests(unittest.TestCase):
         body = jobs(text)['structure_and_reports']
         self.assertLessEqual(set(K6A_WIRED), named(step(body, ENGINE_STEP)))
 
+    def test_ledger_gate_includes_live_checks(self) -> None:
+        """A missing cohort, a placeholder or an omitted recovery suite cannot satisfy the gate."""
+        import unittest
+        import test_engine_ledger_parity as gate
+        import test_written_rows as rows
+
+        methods = set(unittest.defaultTestLoader.getTestCaseNames(gate.LedgerParity))
+        required = set(unittest.defaultTestLoader.getTestCaseNames(rows.WrittenInCalc))
+        self.assertTrue(required)
+        self.assertLessEqual(required | {'test_all_base_ledgers', 'test_injected_report_reasons',
+                                         'test_one_cent_spending_steps', 'test_closed_window_table'}, methods)
+        for method in methods:
+            self.assertFalse(getattr(getattr(gate.LedgerParity, method), '__unittest_expecting_failure__', False))
+
     def test_context_and_retirement_selectors(self) -> None:
         """Run the report and candidate classes and keep candidate consumers on the full route."""
         text = WORKFLOW.read_text(encoding='utf-8')
@@ -110,7 +123,7 @@ class EngineCiWiringTests(unittest.TestCase):
             ('structure_and_reports', 'test_base_transaction', 'BaseTransaction'),
             ('engine_base_calc', 'test_base_transaction', 'LiveTransaction'),
             ('structure_and_reports', 'test_written_rows', 'ReportContract'),
-            ('engine_base_calc', 'test_written_rows', 'WrittenInCalc'),
+            ('engine_base_calc', 'test_engine_ledger_parity', 'LedgerParity'),
             ('structure_and_reports', 'test_engine_context', 'ContextGeneratorTest'),
             ('structure_and_reports', 'test_retired_sheet_readers', 'CandidateRulesTest'),
             ('engine_base_calc', 'test_engine_context', 'CandidateContextTest'),
