@@ -41,8 +41,8 @@ Private Const PRIOR_RESTORED As Long = 1
 Private Const PRIOR_CLEARED As Long = 2
 Private Const PRIOR_LEFT As Long = 3
 
-Private mAreas(1 To 11) As Range
-Private mStored As Range
+Private mAreas(1 To 11) As Object
+Private mStored As Object
 Private mProduct As Boolean
 Private mPriorState As Variant
 Private mOpen As Boolean
