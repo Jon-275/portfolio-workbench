@@ -181,6 +181,16 @@ class CandidateContextTest(unittest.TestCase):
         finally:
             view.close()
 
+    def test_no_review_instrumentation_in_candidate(self) -> None:
+        """The actual packaged workbook must contain neither the test setter nor a call to it."""
+        from pyopenvba import ExcelFile
+        from review_seam import assert_unarmed
+        import engine_candidate_workbook
+        with ExcelFile(engine_candidate_workbook.candidate()) as workbook:
+            modules = dict(workbook.vba_modules())
+        self.assertIn('EngineWalk', modules)
+        assert_unarmed(modules)
+
     def test_state_sheet_matches_the_generator(self) -> None:
         """The candidate's Engine_State holds what the generator lays out for its own release."""
         layout = ec.state_layout(self.view)

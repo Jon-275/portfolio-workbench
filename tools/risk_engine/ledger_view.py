@@ -539,7 +539,8 @@ def kernel_values(model: Any, years: Sequence[Any], review: Any = None) -> dict[
     if len(years) > LAST_ROW - FIRST_ROW:
         raise ValueError('The plan has more years than the ledger rows hold.')
     if review is not None:
-        if (len(years) >= len(model.periods) or tuple(years) != tuple(review.written)
+        if (len(years) >= len(model.periods) or len(years) != len(review.written)
+                or any(row is not review.written[k] for k, row in enumerate(years))
                 or review.year != model.periods[len(years)].sheet.year
                 or any(row.year != model.periods[k].sheet.year for k, row in enumerate(years))):
             raise ValueError('The review must follow its own posted prefix.')

@@ -130,7 +130,11 @@ class ReportContract(unittest.TestCase):
             with self.assertRaises(YearNeedsReview) as caught:
                 model.run(model.baseline_returns, audit=True)
         review = caught.exception
-        for invalid in (review.written[1:], tuple(reversed(review.written))):
+        from dataclasses import replace
+        first, second = review.written
+        altered = replace(first, walk=(), ledger={**first.ledger, 'status': 'altered'})
+        self.assertEqual(first, altered)
+        for invalid in ((altered, second), review.written[1:], tuple(reversed(review.written))):
             with self.assertRaisesRegex(ValueError, 'prefix'):
                 ledger_view.kernel_values(model, invalid, review)
         review.year += 1
@@ -139,10 +143,13 @@ class ReportContract(unittest.TestCase):
 
     def test_no_test_setter_in_product(self) -> None:
         """A setter, flag or reference in a packaged module must invalidate the source inventory."""
-        sources = parity.loader_sources()
+        from vba_modules import ENGINE, sources as module_sources
+        sources = {**parity.loader_sources(), **module_sources(ENGINE)}
+        self.assertTrue({module.name for module in ENGINE} <= set(sources))
         review_seam.assert_unarmed(sources)
         for module, code in (('EngineWalk', 'If True Then EngineWalk_TestReview 1, 2, 3, False, 4'),
                              ('EngineKernel', 'EngineWalk.EngineWalk_TestReview 1, 2, 3, False, 4'),
+                             ('EngineRunner', 'Call EngineWalk_TestReview(2029, 1, 0, False, 1)'),
                              ('EngineWalk', 'mTestReviewYear = 2029')):
             with self.subTest(module=module), self.assertRaises(ValueError):
                 review_seam.assert_unarmed({**sources, module: sources[module] + '\n' + code})
