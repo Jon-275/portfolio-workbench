@@ -28,16 +28,7 @@ Option Explicit
 ' The Law block holds numbers only: the tax table's labels are blank here. A presence test
 ' on a law cell therefore sees only its numbers. No fact reads a label.
 
-Private Const BLOCK_PLAN As Long = 1
-Private Const BLOCK_LAW As Long = 2
-Private Const BLOCK_MIX As Long = 3
-Private Const BLOCK_ONEOFFS As Long = 4
-Private Const BLOCK_RULES As Long = 5
-Private Const BLOCK_MARKET As Long = 6
-Private Const BLOCK_VIEW As Long = 7
-Private Const BLOCK_SAMPLES As Long = 8
-Private Const BLOCK_PAYROLL As Long = 9
-Private Const BLOCK_TOTAL As Long = 8
+Private mBaseOnly As Boolean
 Private Const BINARY_COMPARE As Long = 0
 Private Const LONG_LIMIT As Long = 2147483647
 
@@ -74,7 +65,7 @@ End Sub
 ' Check that block k of the store carries its name, and return its index.
 ' Python: the block order and names engine_fixture.load_blocks checks.
 Private Function BlockAt(ByVal k As Long, ByVal blockName As String) As Long
-    If EngineInputs_BlockTotal() < BLOCK_TOTAL Then Refuse "The plan needs its eight input blocks."
+    If k < 1 Or k > EngineInputs_BlockTotal() Then Refuse "Missing plan input block."
     If StrComp(EngineInputs_BlockLabel(k), blockName, BINARY_COMPARE) <> 0 Then
         Refuse "The input blocks are not in their load order."
     End If
@@ -208,7 +199,7 @@ Private Sub LoadPayroll()
     Dim r As Long
     Dim c As Long
     mPayrollTotal = 0
-    If EngineInputs_BlockTotal() = BLOCK_TOTAL Then Exit Sub
+    If EngineInputs_BlockTotal() = BLOCK_SAMPLES Then Exit Sub
     b = BlockAt(BLOCK_PAYROLL, "Payroll")
     If EngineInputs_ColumnTotal(b) <> PAYROLL_COLUMN_TOTAL Then Refuse "The Payroll block must be 35 columns."
     mPayrollTotal = EngineInputs_RowTotal(b)
@@ -282,22 +273,53 @@ Private Sub RefuseAboveCap()
     Next r
 End Sub
 
-' Load the input blocks of the typed store into the plan's arrays (engine_fixture.load_blocks).
+' Rule: a base calculation takes exactly the five entered blocks. It never consults market inputs.
+' Source: record:the-year-opening-in-vba
+' Python: engine_fixture:base_blocks
+Public Sub EnginePlan_LoadBase()
+    ReadPlanBlocks True
+End Sub
+
+' Rule: a market or harness plan adds Market, View and Samples, then optional confirmed payroll.
+' Source: record:the-year-opening-in-vba
+' Python: engine_fixture:plan_blocks
 Public Sub EnginePlan_Load()
+    ReadPlanBlocks False
+End Sub
+
+' Rule: discard dependent state and optional data before any validation that might fail.
+' Source: record:the-year-opening-in-vba
+Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean)
     Dim b As Long
+    Dim total As Long
     EngineFacts_Reset
     mLoaded = False
+    mBaseOnly = baseOnly
+    mSampleTotal = 0
+    mPayrollTotal = 0
+    Erase mSample
+    Erase mPayrollKind
+    Erase mPayrollNumber
+    Erase mPayrollText
+    total = EngineInputs_BlockTotal()
+    If baseOnly Then
+        If total <> BLOCK_RULES Then Refuse "A base plan needs exactly five input blocks."
+    Else
+        If total <> BLOCK_SAMPLES And total <> BLOCK_PAYROLL Then Refuse "The plan needs its eight input blocks."
+    End If
     LoadPlan
     LoadLaw
     LoadMix
     LoadOneOffs
     RefuseAboveCap
     LoadRules
-    b = BlockAt(BLOCK_MARKET, "Market")
-    If EngineInputs_RowTotal(b) < MARKET_FIXED_ROWS Then Refuse "The Market block must hold its 13 settings."
-    b = BlockAt(BLOCK_VIEW, "View")
-    LoadSamples
-    LoadPayroll
+    If Not baseOnly Then
+        b = BlockAt(BLOCK_MARKET, "Market")
+        If EngineInputs_RowTotal(b) < MARKET_FIXED_ROWS Then Refuse "The Market block must hold its 13 settings."
+        b = BlockAt(BLOCK_VIEW, "View")
+        LoadSamples
+        LoadPayroll
+    End If
     mLoaded = True
 End Sub
 
@@ -396,6 +418,7 @@ End Function
 ' Python: len(inflation) in facts.plan_facts.
 Public Function EnginePlan_SampleTotal() As Long
     NeedLoaded
+    If mBaseOnly Then Refuse "A base plan has no sample path."
     EnginePlan_SampleTotal = mSampleTotal
 End Function
 
@@ -403,6 +426,7 @@ End Function
 ' Python: inflation[k] in facts.plan_facts.
 Public Function EnginePlan_Sample(ByVal k As Long) As Double
     NeedLoaded
+    If mBaseOnly Or k < 1 Or k > mSampleTotal Then Refuse "No such sample rate."
     EnginePlan_Sample = mSample(k)
 End Function
 
@@ -416,6 +440,7 @@ End Function
 ' Port of "value is not None" for one cell of a payroll row: True when the cell is not blank.
 Public Function EnginePlan_PayrollHas(ByVal r As Long, ByVal c As Long) As Boolean
     NeedLoaded
+    If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollHas = (mPayrollKind(r, c) <> ENGINE_CELL_BLANK)
 End Function
 
@@ -438,6 +463,7 @@ End Function
 ' Python: one int of the receipt AnnualPay.from_quote reads.
 Public Function EnginePlan_PayrollWhole(ByVal r As Long, ByVal c As Long) As Double
     NeedLoaded
+    If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollWhole = PayrollWholeAt(r, c)
 End Function
 
@@ -445,6 +471,7 @@ End Function
 ' Python: "quote.spouse is not None", "earner.workplace is not None" and "earner.hsa is not None".
 Public Function EnginePlan_PayrollFlag(ByVal r As Long, ByVal c As Long) As Boolean
     NeedLoaded
+    If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     If mPayrollKind(r, c) <> ENGINE_CELL_FLAG Then Refuse "A payroll cell that must be a logical value is not one."
     EnginePlan_PayrollFlag = (mPayrollNumber(r, c) = 1)
 End Function
@@ -452,6 +479,7 @@ End Function
 ' Port of "text == content" for a payroll cell: True only for a text cell equal to it, by binary comparison.
 Public Function EnginePlan_PayrollIsText(ByVal r As Long, ByVal c As Long, ByVal content As String) As Boolean
     NeedLoaded
+    If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollIsText = False
     If mPayrollKind(r, c) = ENGINE_CELL_TEXT Then
         EnginePlan_PayrollIsText = (StrComp(mPayrollText(r, c), content, BINARY_COMPARE) = 0)

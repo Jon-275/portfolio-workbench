@@ -400,7 +400,7 @@ class Registry(TestCase):
                  for text, code in names.items()}
         bases = {f'FACTS_BASE_{group.upper()}': base for group, base in fact_fields.BASES.items()}
         self.assertEqual(constants, {**python, **codes, **bases, 'FACTS_FIELD_TOTAL': len(fact_fields.FIELDS)})
-        self.assertEqual(len(constants), 287)
+        self.assertEqual(len(constants), 296)
         # A constant is a value's place in its group, and the base of the group finds it in the harness list.
         for group, prefix in (('year', 'FACT'), ('policy', 'POLICY'), ('opening', 'OPENING'), ('assumptions', 'ASSUME'),
                               ('law', 'LAW'), ('payroll', 'PAY')):
@@ -416,9 +416,12 @@ class Registry(TestCase):
 
     def test_the_plan_loader_takes_the_blocks_in_the_generated_order(self) -> None:
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EnginePlan.bas').read_text(encoding='ascii')
-        places = {name: int(place) for name, place in re.findall(r'Private Const BLOCK_(\w+) As Long = (\d+)', source)}
+        generated = engine_fields.GENERATED_VBA.read_text(encoding='ascii')
+        places = {name: int(place) for name, place in re.findall(r'Public Const BLOCK_(\w+) As Long = (\d+)', generated)}
         named = dict(re.findall(r'BlockAt\(BLOCK_(\w+), "(\w+)"\)', source))
-        self.assertEqual(places.pop('TOTAL'), len(fact_fields.BLOCKS))
+        self.assertEqual(places['SAMPLES'], len(fact_fields.BLOCKS))
+        self.assertEqual(places['RULES'], 5)
+        self.assertIn('Public Sub EnginePlan_LoadBase()', source)
         self.assertEqual(sorted(named), sorted(places))
         self.assertEqual([named[constant] for constant in sorted(places, key=places.__getitem__)],
                          [*fact_fields.BLOCKS, *fact_fields.OPTIONAL_BLOCKS])

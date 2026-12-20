@@ -238,7 +238,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If carried <> "8a86aa36362be4d17fb7717db830861a54aff383ca947ec3de204700440af9c8" Then Refuse "Wrong audit fields."
         If households <> 1 Or years < 0 Then Refuse "Missing audit horizon."
     End If
-    If found = "ledger" Then
+    If found = "ledger" Or found = "blocks" Then
         If carried <> "9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca" Then Refuse "Wrong ledger fields."
         If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
     End If
@@ -1001,7 +1001,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     Dim code As Long
     Dim ended As Long
     Dim passes As Long
-    LoadProjection folderName, householdName
+    LoadProjection folderName, householdName, False
     EngineYear_Start
     For k = 1 To YS_TOTAL
         Print #f, ParityCodec_LedgerLine(0, h, 0, OF_START + k - 1, EngineYear_State(k))
@@ -1204,16 +1204,17 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" _
-           And modeName <> "supplied" And modeName <> "ledger" And modeName <> "path-audit" Then
+           And modeName <> "supplied" And modeName <> "ledger" And modeName <> "path-audit" And modeName <> "blocks" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "supplied" Or modeName = "ledger" Or modeName = "path-audit" Then
+    ElseIf modeName = "supplied" Or modeName = "ledger" Or modeName = "path-audit" Or modeName = "blocks" Then
         mItem = "scenario"
-        answered = RunSupplied(folderName, years, modeName = "ledger", modeName = "path-audit")
+        answered = RunSupplied(folderName, years, modeName = "ledger" Or modeName = "blocks", _
+                               modeName = "path-audit", modeName = "blocks")
     ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
         answered = RunOpening(folderName, households, years, modeName <> "opening")
@@ -1271,7 +1272,7 @@ End Sub
 
 ' Rule: rebuild all pricing inputs when the household changes.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String)
+Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String, ByVal baseOnly As Boolean)
     Dim lines() As String
     Dim code As Long
     If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
@@ -1279,7 +1280,11 @@ Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As St
     End If
     code = EngineStatePolicy_Resolve(lines(1), lines(2))
     ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
-    EnginePlan_Load
+    If baseOnly Then
+        EnginePlan_LoadBase
+    Else
+        EnginePlan_Load
+    End If
     EngineStatePolicy_Select code
     EngineFacts_Build False
     EnginePolicy_Build
@@ -1289,7 +1294,7 @@ End Sub
 ' Rule: exercise the production loop without accepting opening balances or expected answers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean, _
-                             ByVal auditPath As Boolean) As Long
+                             ByVal auditPath As Boolean, ByVal baseOnly As Boolean) As Long
     Dim lines() As String
     Dim values() As Double
     Dim rates() As Double
@@ -1318,7 +1323,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     SetupProjection folderName
     If ParityCodec_ReadLines(folderName & "/households.txt", lines) <> 1 Then Refuse "Expected one plan."
     householdName = lines(1)
-    LoadProjection folderName, householdName
+    LoadProjection folderName, householdName, baseOnly
     If EngineFacts_YearTotal() <> years Then Refuse "Wrong return horizon."
     If auditPath Then
         If ParityCodec_ReadLines(folderName & "/sample.txt", lines) <> 1 Then Refuse "Expected a sample identity."
@@ -1358,6 +1363,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         If values(1) <> h Or values(2) <> years Then Refuse "Wrong path identity."
         If values(3) <> 0 And values(3) <> 1 Then Refuse "Unknown return source."
         supplied = (values(3) = 1)
+        If baseOnly And supplied Then Refuse "A base plan uses entered returns."
         ReDim rates(0 To years, 1 To 4)
         If supplied Then
             For k = 1 To years

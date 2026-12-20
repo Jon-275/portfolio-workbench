@@ -147,6 +147,23 @@ class ReportContract(unittest.TestCase):
             with self.subTest(module=module), self.assertRaises(ValueError):
                 review_seam.assert_unarmed({**sources, module: sources[module] + '\n' + code})
 
+    def test_base_block_contract(self) -> None:
+        """Use five genuine blocks, including an opening-only plan without a sample tape."""
+        inputs = opening.opening_households()
+        for name in ('texas-example', 'ks-single', 'older-joint-both-living', 'payroll-fl-joint-fixed'):
+            plan = inputs[name]
+            if name == 'ks-single':
+                plan = fixture.changed_plan(plan, name, {53: plan.values[8]})
+            blocks = fixture.base_blocks(plan)
+            self.assertEqual(tuple(blocks), ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules'))
+            full = fixture.plan_blocks(plan, (0.,))
+            self.assertEqual(blocks, {key: full[key] for key in blocks})
+            self.assertTrue(all(type(row[0]) is bool for row in blocks['Rules']))
+        source = parity.loader_sources()['EnginePlan']
+        self.assertIn('Public Sub EnginePlan_LoadBase()', source)
+        self.assertIn('Erase mSample', source)
+        self.assertIn('Erase mPayrollNumber', source)
+
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
         name = 'tx-single'
@@ -254,6 +271,137 @@ class WrittenInCalc(unittest.TestCase):
         try:
             parity.install_profile(self.profile, review_seam.host_sources(sources, reviews))
             self.compare(name, plan, (None,) * 5, reviews)
+        finally:
+            parity.install_profile(self.profile, sources)
+
+    def test_real_base_blocks(self) -> None:
+        """Exercise the five-block entry without a sample rate, even for an empty horizon."""
+        inputs = opening.opening_households()
+        for name in ('ks-single', 'ca-joint', 'older-joint-both-living'):
+            with self.subTest(name=name):
+                plan = inputs[name]
+                steps = 0 if name == 'ks-single' else 5
+                plan = fixture.changed_plan(plan, name, {53: plan.values[8] + steps})
+                base = opening.run_household(name, plan)
+                opening.write_supplied(self.folder, base, (None,))
+                fixture.write_manifest(self.folder, fixture.Manifest(
+                    'blocks', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': steps}))
+                blocks = fixture.base_blocks(plan)
+                path = self.folder / name / 'inputs.txt'
+                target = self.folder / 'actual_ledger.txt'
+
+                def run(data: dict[str, Any]) -> parity.Outcome:
+                    fixture.write_blocks(path, data)
+                    return parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                            {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                            started=self.folder / 'started.txt', limit=180)
+
+                if name == 'ks-single':
+                    for invalid in (dict(list(blocks.items())[:-1]), {**blocks, 'Market': [[1.]]},
+                                    dict(reversed(list(blocks.items()))), {**blocks, 'Rules': [[1.]] * 4},
+                                    {**blocks, 'OneOffs': [[None, 4.]]}, {**blocks, 'OneOffs': [[2027., 1.], [2027., 2.]]}):
+                        target.write_text('stale\n', encoding='ascii')
+                        failed = run(invalid)
+                        self.assertEqual(failed.status, 'failed', failed)
+                        self.assertFalse(target.exists())
+                result = run(blocks)
+                self.assertEqual(result.status, 'done', result)
+                actual, repeats = fixture.read_ledger(target, NAMES)
+                self.assertFalse(repeats)
+                report = parity.compare_values(expected(name, plan, (None,)), actual, NAMES)
+                self.assertTrue(report.exact, report.summary() + str(report.first))
+                print(f'{name}: {report.compared} five-block values matched.', flush=True)
+
+    def test_input_mode_recovery(self) -> None:
+        """Switch full with payroll, base, malformed base, full, and full with payroll within one process."""
+        plans = opening.opening_households()
+        name = 'ks-single'
+        raw = plans[name]
+        plan = fixture.changed_plan(raw, name, {53: raw.values[8] + 2})
+        standard = opening.run_household(name, plan)
+        opening.write_supplied(self.folder, standard, (None,))
+        payroll = 'payroll-ks-joint'
+        full = opening.run_household(payroll, plans[payroll])
+        nine = opening._blocks(full)
+        base = fixture.base_blocks(plan)
+        self.assertEqual(len(nine), 9)
+        for filename, blocks in (
+            ('nine', nine), ('five', base), ('invalid', {**base, 'Rules': [[False]] * 3}),
+            ('extra', {**nine, 'Unexpected': [[1.]]}),
+            ('empty_pay', {**fixture.plan_blocks(fixture.changed_plan(raw, name, {53: raw.values[8]}), (0.,)),
+                           'Payroll': nine['Payroll']}),
+        ):
+            fixture.write_blocks(self.folder / f'{filename}.txt', blocks)
+        sources = parity.loader_sources()
+        marker = '    LoadProjection folderName, householdName, baseOnly'
+        self.assertEqual(sources['ParityFunding'].count(marker), 1)
+        instrumented = sources['ParityFunding'].replace(marker, '    ExerciseLoads folderName\n' + marker)
+        instrumented += """
+' A clean load must not inherit any previous sample or employee.
+Private Sub ExerciseLoads(ByVal folderName As String)
+    Dim probe As Double
+    Dim rejected As Long
+    ParityLoader_ReadBlocks folderName & "/nine.txt"
+    EnginePlan_Load
+    If EnginePlan_PayrollTotal() < 1 Then Refuse "Missing payroll."
+    ParityLoader_ReadBlocks folderName & "/five.txt"
+    EnginePlan_LoadBase
+    If EnginePlan_PayrollTotal() <> 0 Then Refuse "Stale payroll."
+    On Error Resume Next
+    probe = EnginePlan_SampleTotal()
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    probe = EnginePlan_Sample(1)
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    probe = EnginePlan_PayrollWhole(1, 1)
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    EngineFacts_Build True
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 4 Then Refuse "Leaked optional block."
+    ParityLoader_ReadBlocks folderName & "/invalid.txt"
+    On Error Resume Next
+    EnginePlan_LoadBase
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    probe = EnginePlan_Number(8)
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 6 Then Refuse "Partial base is readable."
+    ParityLoader_ReadBlocks folderName & "/extra.txt"
+    On Error Resume Next
+    EnginePlan_Load
+    If Err.Number <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 7 Then Refuse "Unexpected tenth block."
+    ParityLoader_ReadBlocks folderName & "/empty_pay.txt"
+    EnginePlan_Load
+    On Error Resume Next
+    EngineFacts_Build False
+    If InStr(1, Err.Description, "Confirm dated payroll") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 8 Then Refuse "Unexpected payroll on an empty plan."
+    ParityLoader_ReadBlocks folderName & "/ks-single/inputs.txt"
+    EnginePlan_Load
+    If EnginePlan_PayrollTotal() <> 0 Or EnginePlan_SampleTotal() <> 2 Then Refuse "Bad recovery."
+    ParityLoader_ReadBlocks folderName & "/nine.txt"
+    EnginePlan_Load
+    If EnginePlan_PayrollTotal() < 1 Then Refuse "Lost payroll."
+End Sub
+"""
+        parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
+        try:
+            result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                      {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                      started=self.folder / 'started.txt', limit=180)
+            self.assertEqual(result.status, 'done', result)
+            self.assertEqual(int((self.folder / 'answered.txt').read_text()), 2)
         finally:
             parity.install_profile(self.profile, sources)
 

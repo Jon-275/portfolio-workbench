@@ -90,7 +90,7 @@ LOW_LIMIT = 1 << 26
 NORMAL = 1 << 52
 MIN_EXPONENT = -1074
 MAX_EXPONENT = 971
-MODES = ('codec', 'transform', 'loader', 'facts', 'legal', 'funding', 'table', 'opening', 'continuous', 'supplied', 'ledger', 'path-audit', 'base', 'audit', 'paths', 'full',
+MODES = ('codec', 'transform', 'loader', 'facts', 'legal', 'funding', 'table', 'opening', 'continuous', 'supplied', 'ledger', 'blocks', 'path-audit', 'base', 'audit', 'paths', 'full',
          'hostmath', 'exact', 'draws', 'words', 'record')
 
 Key = tuple[int, int, int, int]            # trial, policy, year, 1-based field index
@@ -450,18 +450,9 @@ def varying_path(inputs: PlanInputs) -> tuple[float, ...]:
     return rates
 
 
-def plan_blocks(inputs: PlanInputs, inflation: Sequence[float]) -> dict[str, Block]:
-    """The eight input blocks of a plan, in load order, for its entered inputs and one price path.
-
-    ``Plan`` is the ``Inputs`` rows 1 to 141, one cell a row; ``Law`` is the tax table's
-    numeric literals, rows 1 to 265 by columns A to H, with a formula cell and a label
-    blank (the labels travel in ``identity_blocks``). ``Mix``, ``Rules`` and
-    ``Market`` follow the layouts of the registry. ``View`` names the path ``Samples`` holds,
-    and ``Samples`` is that path's inflation rate for each plan year. A value the blocks
-    cannot give back is refused: a row or cell outside the block, a ``None`` anywhere but in
-    the four history entry rows, or history entry rows of which only some exist.
-    """
-    values, mix, risk = inputs.values, inputs.allocation, inputs.risk
+def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
+    """Return the five entered blocks independently of market configuration or a sample path."""
+    values, mix = inputs.values, inputs.allocation
     outside = sorted(row for row in values if type(row) is not int or not 1 <= row <= fact_fields.PLAN_ROW_TOTAL)
     blank = sorted(row for row, value in values.items() if value is None and row not in HISTORY_ENTRY_ROWS)
     history = [row in values for row in HISTORY_ENTRY_ROWS]
@@ -485,17 +476,37 @@ def plan_blocks(inputs: PlanInputs, inflation: Sequence[float]) -> dict[str, Blo
         raise ValueError('The Mix block needs one column an asset and four account rows in each phase.')
     names: list[CellValue] = [_text(name, 'An asset name') for name in mix.asset_names]
     numbers: Block = [[_double(value, 'An allocation value') for value in row] for row in tables]
-    market = [risk.stress_years, *risk.guardrail, risk.return_basis, risk.pairs, risk.seed, risk.volatility,
-              risk.vary_inflation, risk.inflation_sd, risk.persistence, risk.inflation_lower, risk.inflation_upper,
-              *risk.stress_returns]
     rules = (inputs.conventions.real_wage_growth, inputs.conventions.benefit_floor, inputs.conventions.retained_basis,
              history[0])
-    if type(risk.vary_inflation) is not bool or not all(type(rule) is bool for rule in rules) or not inflation:
-        raise ValueError('The rules and the inflation switch are logical values, and a price path has at least one year.')
+    if not all(type(rule) is bool for rule in rules):
+        raise ValueError('The rules must be logical values.')
     return {
         'Plan': plan, 'Law': law, 'Mix': [names, *numbers],
         'OneOffs': one_off_rows(inputs.one_offs.items()),
         'Rules': [[rule] for rule in rules],
+    }
+
+
+def plan_blocks(inputs: PlanInputs, inflation: Sequence[float]) -> dict[str, Block]:
+    """The eight input blocks of a plan, in load order, for its entered inputs and one price path.
+
+    ``Plan`` is the ``Inputs`` rows 1 to 141, one cell a row; ``Law`` is the tax table's
+    numeric literals, rows 1 to 265 by columns A to H, with a formula cell and a label
+    blank (the labels travel in ``identity_blocks``). ``Mix``, ``Rules`` and
+    ``Market`` follow the layouts of the registry. ``View`` names the path ``Samples`` holds,
+    and ``Samples`` is that path's inflation rate for each plan year. A value the blocks
+    cannot give back is refused: a row or cell outside the block, a ``None`` anywhere but in
+    the four history entry rows, or history entry rows of which only some exist.
+    """
+    blocks = base_blocks(inputs)
+    risk = inputs.risk
+    market = [risk.stress_years, *risk.guardrail, risk.return_basis, risk.pairs, risk.seed, risk.volatility,
+              risk.vary_inflation, risk.inflation_sd, risk.persistence, risk.inflation_lower, risk.inflation_upper,
+              *risk.stress_returns]
+    if type(risk.vary_inflation) is not bool or not inflation:
+        raise ValueError('The inflation switch is logical and a price path has at least one year.')
+    return {
+        **blocks,
         'Market': [[_cell(value, 'A market setting')] for value in market],
         'View': [[float(VARYING_PATH)]],
         'Samples': [[_double(rate, 'An inflation rate')] for rate in inflation],

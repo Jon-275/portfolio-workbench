@@ -1277,7 +1277,12 @@ Private Sub BindPayroll()
     Dim r As Long
     Dim total As Long
     Dim bound As Long
-    If mYearTotal < 1 Then Exit Sub
+    Erase mPayHeld
+    Erase mPay
+    If mYearTotal < 1 Then
+        If EnginePlan_PayrollTotal() > 0 Then Refuse "Confirm dated payroll for every working year."
+        Exit Sub
+    End If
     ReDim mPayHeld(1 To mYearTotal)
     ReDim mPay(1 To mYearTotal, 1 To PAY_TOTAL)
     total = EnginePlan_PayrollTotal()
