@@ -1,0 +1,145 @@
+first,state,target,yielding,funded,unfunded,unbuilt
+0,California continuous,exhaustion,False,87,34,18
+0,California continuous,exhaustion,True,90,40,9
+0,California continuous,interior,False,102,37,0
+0,California continuous,interior,True,105,34,0
+0,California continuous,knot,False,100,26,13
+0,California continuous,knot,True,106,33,0
+0,California continuous,mandatory,False,104,35,0
+0,California continuous,mandatory,True,97,42,0
+0,California forecast,exhaustion,False,111,28,0
+0,California forecast,exhaustion,True,104,35,0
+0,California forecast,interior,False,102,37,0
+0,California forecast,interior,True,101,38,0
+0,California forecast,jump,False,101,28,10
+0,California forecast,jump,True,94,32,13
+0,California forecast,knot,False,111,28,0
+0,California forecast,knot,True,100,39,0
+0,California forecast,mandatory,False,99,40,0
+0,California forecast,mandatory,True,105,34,0
+0,California forecast,roth layer,False,92,34,13
+0,California forecast,roth layer,True,92,26,21
+0,California forecast,staircase,False,98,28,13
+0,California forecast,staircase,True,85,47,7
+0,Kansas shared,exhaustion,False,111,28,0
+0,Kansas shared,exhaustion,True,113,26,0
+0,Kansas shared,interior,False,101,38,0
+0,Kansas shared,interior,True,98,41,0
+0,Kansas shared,knot,False,109,30,0
+0,Kansas shared,knot,True,110,29,0
+0,Kansas shared,mandatory,False,106,33,0
+0,Kansas shared,mandatory,True,111,28,0
+0,Kansas shared,roth layer,False,99,28,12
+0,Kansas shared,roth layer,True,89,38,12
+0,Missouri,exhaustion,False,107,32,0
+0,Missouri,exhaustion,True,96,43,0
+0,Missouri,interior,False,99,40,0
+0,Missouri,interior,True,104,35,0
+0,Missouri,jump,False,101,35,3
+0,Missouri,jump,True,104,35,0
+0,Missouri,knot,False,99,40,0
+0,Missouri,knot,True,99,40,0
+0,Missouri,mandatory,False,103,36,0
+0,Missouri,mandatory,True,104,35,0
+0,Missouri,quadratic,False,99,29,11
+0,Missouri,quadratic,True,96,27,16
+0,Missouri,roth layer,False,98,21,20
+0,Missouri,roth layer,True,97,37,5
+0,Oregon,exhaustion,False,110,29,0
+0,Oregon,exhaustion,True,111,28,0
+0,Oregon,interior,False,117,22,0
+0,Oregon,interior,True,105,34,0
+0,Oregon,jump,False,104,27,8
+0,Oregon,jump,True,100,30,9
+0,Oregon,knot,False,109,30,0
+0,Oregon,knot,True,102,37,0
+0,Oregon,mandatory,False,101,38,0
+0,Oregon,mandatory,True,96,43,0
+0,Oregon,roth layer,False,97,29,13
+0,Oregon,roth layer,True,100,26,13
+0,no tax,exhaustion,False,96,43,0
+0,no tax,exhaustion,True,102,37,0
+0,no tax,interior,False,112,26,0
+0,no tax,interior,True,109,29,0
+0,no tax,jump,False,105,26,8
+0,no tax,jump,True,106,21,12
+0,no tax,knot,False,108,31,0
+0,no tax,knot,True,93,46,0
+0,no tax,mandatory,False,104,34,0
+0,no tax,mandatory,True,105,33,0
+0,no tax,quadratic,False,102,23,13
+0,no tax,quadratic,True,120,18,0
+0,no tax,roth layer,False,91,31,16
+0,no tax,roth layer,True,100,23,15
+10000,California continuous,exhaustion,False,97,31,11
+10000,California continuous,exhaustion,True,99,28,12
+10000,California continuous,interior,False,102,37,0
+10000,California continuous,interior,True,100,39,0
+10000,California continuous,knot,False,95,34,10
+10000,California continuous,knot,True,106,33,0
+10000,California continuous,mandatory,False,110,29,0
+10000,California continuous,mandatory,True,97,42,0
+10000,California forecast,exhaustion,False,112,27,0
+10000,California forecast,exhaustion,True,102,37,0
+10000,California forecast,interior,False,109,30,0
+10000,California forecast,interior,True,96,43,0
+10000,California forecast,jump,False,98,27,14
+10000,California forecast,jump,True,103,25,11
+10000,California forecast,knot,False,105,34,0
+10000,California forecast,knot,True,106,33,0
+10000,California forecast,mandatory,False,94,45,0
+10000,California forecast,mandatory,True,99,40,0
+10000,California forecast,roth layer,False,94,28,17
+10000,California forecast,roth layer,True,95,31,13
+10000,California forecast,staircase,False,95,26,18
+10000,California forecast,staircase,True,95,30,14
+10000,Kansas shared,exhaustion,False,109,30,0
+10000,Kansas shared,exhaustion,True,104,35,0
+10000,Kansas shared,interior,False,109,30,0
+10000,Kansas shared,interior,True,103,36,0
+10000,Kansas shared,knot,False,106,33,0
+10000,Kansas shared,knot,True,99,40,0
+10000,Kansas shared,mandatory,False,97,42,0
+10000,Kansas shared,mandatory,True,114,25,0
+10000,Kansas shared,roth layer,False,94,30,15
+10000,Kansas shared,roth layer,True,98,29,12
+10000,Missouri,exhaustion,False,108,31,0
+10000,Missouri,exhaustion,True,113,26,0
+10000,Missouri,interior,False,108,31,0
+10000,Missouri,interior,True,99,40,0
+10000,Missouri,jump,False,100,37,2
+10000,Missouri,jump,True,106,33,0
+10000,Missouri,knot,False,103,36,0
+10000,Missouri,knot,True,98,41,0
+10000,Missouri,mandatory,False,103,36,0
+10000,Missouri,mandatory,True,96,43,0
+10000,Missouri,quadratic,False,93,31,15
+10000,Missouri,quadratic,True,98,32,9
+10000,Missouri,roth layer,False,88,38,13
+10000,Missouri,roth layer,True,98,28,13
+10000,Oregon,exhaustion,False,107,32,0
+10000,Oregon,exhaustion,True,98,41,0
+10000,Oregon,interior,False,109,29,0
+10000,Oregon,interior,True,117,21,0
+10000,Oregon,jump,False,97,34,8
+10000,Oregon,jump,True,109,25,5
+10000,Oregon,knot,False,106,33,0
+10000,Oregon,knot,True,101,38,0
+10000,Oregon,mandatory,False,109,30,0
+10000,Oregon,mandatory,True,104,35,0
+10000,Oregon,roth layer,False,90,33,16
+10000,Oregon,roth layer,True,90,37,12
+10000,no tax,exhaustion,False,99,39,0
+10000,no tax,exhaustion,True,101,37,0
+10000,no tax,interior,False,106,33,0
+10000,no tax,interior,True,108,31,0
+10000,no tax,jump,False,96,28,14
+10000,no tax,jump,True,110,13,15
+10000,no tax,knot,False,116,22,0
+10000,no tax,knot,True,105,33,0
+10000,no tax,mandatory,False,101,38,0
+10000,no tax,mandatory,True,108,31,0
+10000,no tax,quadratic,False,96,33,10
+10000,no tax,quadratic,True,123,16,0
+10000,no tax,roth layer,False,89,34,16
+10000,no tax,roth layer,True,88,35,16
