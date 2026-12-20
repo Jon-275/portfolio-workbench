@@ -30,6 +30,7 @@ import random
 import statistics
 import time
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from math import inf, nextafter
 from collections import Counter
 from collections.abc import Callable
@@ -372,6 +373,92 @@ class SelectionTests(TestCase):
         with self.assertRaises(ConversionYearRefused) as refused:
             opening_of(model)
         self.assertIn('owned brokerage', str(refused.exception))
+
+
+class SelectionAndSetupTests(TestCase):
+    """P-6b (K-8 design Q11): B5 is refused as ISNUMBER refuses it, and B35 and B37 are public functions.
+
+    v1.7's B6 refuses a B5 that is not a number (``ISNUMBER``: blank, TRUE, FALSE and text) before it
+    reads B5 = 0 as the first retirement year; B35 is ``ROUNDDOWN(MIN(B34, B36), 2)`` and B37 is
+    ``IF(B35 < 0.50, B35, B35 / 50)`` (``tools/targeting.py``).
+    """
+
+    def test_b5_that_is_not_a_number_selects_no_year(self) -> None:
+        """FALSE, TRUE, blank and text are refused, FALSE among them although ``False == 0`` holds in Python.
+
+        ``Decimal('0')`` and ``Fraction(0)`` are no cell value either and also equal 0, so they are
+        refused by the same check. 0, 0.0 and -0.0 still select the first retirement year.
+        """
+        model = household('tx-single')
+        first = max(model.opening_age + 1, model.retirement_age)
+        refused = (False, True, None, '', '0', '60', Decimal('0'), Fraction(0))
+        for age in refused:
+            with self.assertRaises(ConversionYearRefused, msg=repr(age)) as caught:
+                opening_of(model, age=age)  # type: ignore[arg-type]
+            self.assertIn(f'Choose a retirement age from {first}', str(caught.exception))
+        for age in (0, 0.0, -0.0):
+            self.assertEqual(opening_of(model, age=age).age, first, repr(age))
+        SEEN['B5 values refused as not a number'] = len(refused)
+
+    def test_largest_shown_is_b35(self) -> None:
+        """L = ROUNDDOWN(MIN(bound, display limit), 2) on 15 digits; a refused limit is refused before the cap."""
+        largest = conversion.largest_shown
+        self.assertEqual(largest(300000.0, 250000.0), 250000.0)
+        self.assertEqual(largest(300000.0, 1000.009), 1000.0)
+        self.assertEqual(largest(999.999, conversion.DISPLAY_LIMIT), 999.99)
+        self.assertEqual(largest(999.999), 999.99)  # the default display limit is B36's $250,000
+        self.assertEqual(largest(176074.99999999997, 250000.0), 176075.0)  # Calc's ROUNDDOWN on 15 digits
+        self.assertEqual(largest(0.004, 250000.0), 0.0)
+        self.assertEqual(largest(1000.0, -0.0).hex(), (-0.0).hex())  # the transport keeps -0 (K-8 design 2.2)
+        for limit in (-1.0, -2e12, float('nan'), inf, -inf, True, False, None, '100'):
+            with self.assertRaises(ConversionRequestRefused, msg=repr(limit)):
+                largest(1000.0, limit)  # type: ignore[arg-type]
+        with self.assertRaises(InputAboveCap) as above:
+            largest(1000.0, nextafter(MONEY_CAP, inf))
+        self.assertIn('Income_Targeting!B36', str(above.exception))
+        self.assertEqual(largest(1000.0, MONEY_CAP), 1000.0)
+
+    def test_spacing_is_b37(self) -> None:
+        """The spacing is L below $0.50 and L / 50 otherwise, unrounded (display only)."""
+        spacing = conversion.spacing
+        self.assertEqual(spacing(0.0), 0.0)
+        self.assertEqual(spacing(-0.0).hex(), (-0.0).hex())
+        self.assertEqual(spacing(0.49), 0.49)
+        self.assertEqual(spacing(0.5), 0.01)
+        self.assertEqual(spacing(12345.67).hex(), (12345.67 / 50).hex())
+        self.assertEqual(spacing(250000.0), 5000.0)
+        self.assertEqual(spacing(176075.0), 3521.5)
+
+    def test_the_setup_functions_agree_with_the_grid(self) -> None:
+        """On every recorded household's default year and the hand cases, the grid ends at L and starts at the spacing.
+
+        L = 0 gives the $0 row alone; L < 0.50 gives 0 and L, the spacing; otherwise 51 requests whose
+        last is L and whose first step is ROUND(spacing, 2) (1 * L / 50 is L / 50 exactly).
+        """
+        cases = [(upper_bound(default_opening(name)), conversion.DISPLAY_LIMIT) for name in names()]
+        cases += [(133.75, 250000.0), (12345.67, 250000.0), (0.0, 250000.0), (0.49, 250000.0), (0.004, 250000.0),
+                  (0.5, 250000.0), (300000.0, 250000.0), (300000.0, 1000.009), (999.999, 250000.0),
+                  (176074.99999999997, 250000.0), (1000.0, -0.0)]
+        for bound, limit in cases:
+            requests = grid_requests(bound, display_limit=limit)
+            largest = conversion.largest_shown(bound, limit)
+            step = conversion.spacing(largest)
+            if largest == 0:
+                self.assertEqual(requests, (0,), (bound, limit))
+            elif largest < 0.5:
+                self.assertEqual(requests, (0, largest), (bound, limit))
+                self.assertEqual(step, largest)
+            else:
+                self.assertEqual(len(requests), 51, (bound, limit))
+                self.assertEqual(requests[-1], largest, (bound, limit))
+                self.assertEqual(requests[1], excel_round(step), (bound, limit))
+        SEEN['setup cases checked against the grid'] = len(cases)
+
+    def test_the_grid_takes_l_from_largest_shown(self) -> None:
+        """Plant a different L: the grid follows it, so grid_requests and B35's function cannot drift apart."""
+        with mock.patch.object(conversion, 'largest_shown', lambda bound, display_limit=0.0: 100.0):
+            self.assertEqual(conversion.grid_requests(5000.0)[-1], 100.0)
+        SEEN['planted defects red'] += 1
 
 
 class InvariantTests(TestCase):
