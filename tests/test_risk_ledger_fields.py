@@ -367,15 +367,41 @@ class GeneratedTests(TestCase):
             generated.write_text(generated.read_text().replace("'Projection', 'I', 'I', 9", "'Projection', 'J', 'I', 9"))
             self.assertTrue(ledger_fields.stale(registry, generated))
             errors = io.StringIO()
-            with patch.object(ledger_fields, 'GENERATED', generated):
+            module = Path(temporary) / 'EngineLedgerFields.bas'
+            with patch.object(ledger_fields, 'GENERATED', generated), patch.object(ledger_fields, 'VBA_GENERATED', module):
                 with redirect_stderr(errors):
                     self.assertEqual(ledger_fields.main(['--check']), 1)
                 self.assertIn('ledger.py is stale', errors.getvalue())
                 self.assertEqual(ledger_fields.main([]), 0)
                 self.assertEqual(ledger_fields.main(['--check']), 0)
+                self.assertEqual(module.read_text(encoding='ascii'), ledger_fields.emit_vba(self.fields))
+                for mutation in ('missing', 'field', 'label'):
+                    with self.subTest(mutation=mutation):
+                        if mutation == 'missing':
+                            module.unlink()
+                        else:
+                            source = module.read_text()
+                            wrong = source.replace('PROJECTION_GROSS_WAGES As Long = 9', 'PROJECTION_GROSS_WAGES As Long = 8')
+                            if mutation == 'label':
+                                wrong = source.replace('Funded|Unfunded', 'Unfunded|Funded')
+                            self.assertNotEqual(wrong, source)
+                            module.write_text(wrong)
+                        with redirect_stderr(errors):
+                            self.assertEqual(ledger_fields.main(['--check']), 1)
+                        self.assertIn('EngineLedgerFields.bas is stale', errors.getvalue())
+                        self.assertEqual(ledger_fields.main([]), 0)
+                        self.assertEqual(ledger_fields.main(['--check']), 0)
             self.assertEqual(generated.read_text(), ledger_fields.GENERATED.read_text())
             generated.write_text(ledger_fields.emit(self.fields))
-            registry.write_text(registry.read_text().replace('"Gross wages"', '"Pay"'))
+            alternate = json.loads(registry.read_text())
+            alternate['code_bases']['year_policy.state_kind'] = 1
+            alternate['codes']['funding_detail.status'][0] = 'Paid'
+            registry.write_text(json.dumps(alternate))
+            revised = ledger_fields.emit_vba(self.fields, path=registry)
+            self.assertIn('YEAR_POLICY_STATE_KIND_CODE_BASE As Long = 1', revised)
+            self.assertIn('Paid|Unfunded|Needs review', revised)
+            self.assertTrue(ledger_fields.stale(registry, generated))
+            registry.write_text(ledger_fields.REGISTRY.read_text().replace('"Gross wages"', '"Pay"'))
             self.assertTrue(ledger_fields.stale(registry, generated))
 
     def test_the_python_constants_hold_every_field(self) -> None:
@@ -394,7 +420,7 @@ class GeneratedTests(TestCase):
         """Each field is one ASCII ``Public Const`` with a legal, unique VBA name and its column number."""
         source = ledger_fields.emit_vba(self.fields)
         self.assertTrue(source.isascii())
-        self.assertTrue(source.startswith('Attribute VB_Name = "LedgerFields"\nOption Explicit\n'))
+        self.assertTrue(source.startswith('Attribute VB_Name = "EngineLedgerFields"\nOption Explicit\n'))
         constants = dict(re.findall(r'^Public Const ([A-Za-z0-9_]+) As Long = ([0-9]+)$', source, re.MULTILINE))
         texts = dict(re.findall(r'^Public Const ([A-Za-z0-9_]+) As String = "([^"]*)"$', source, re.MULTILINE))
         self.assertEqual(source.count('Public Const'), len(constants) + len(texts))

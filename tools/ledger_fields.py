@@ -40,6 +40,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / 'contracts' / 'ledger_fields.json'
 GENERATED = ROOT / 'tools' / 'risk_engine' / 'ledger.py'
+VBA_GENERATED = ROOT / 'tools' / 'vba' / 'engine' / 'EngineLedgerFields.bas'
 RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
 ENGINE_SHEETS = ('Year_Policy', 'Funding_Detail')
 SHEETS = RELEASE_SHEETS + ENGINE_SHEETS
@@ -166,7 +167,6 @@ def base_problems(codes: Mapping[str, object], bases: object) -> list[str]:
             if type(base) is not int or base not in (0, 1)]
 
 
-@cache
 def code_bases(path: Path = REGISTRY) -> dict[str, int]:
     """Return each code table's base, the code of its first text, from a registry file that ``load`` accepts."""
     load(path)
@@ -174,7 +174,6 @@ def code_bases(path: Path = REGISTRY) -> dict[str, int]:
     return {name: int(record['code_bases'][name]) for name in record['codes']}
 
 
-@cache
 def codes(path: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
     """Return the code tables of a registry file that ``load`` accepts: each coded field's texts in code order."""
     load(path)
@@ -263,20 +262,19 @@ def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]], bases: M
     return '\n'.join(lines) + '\n'
 
 
-def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None = None) -> str:
-    """Return the source of the VBA module ``LedgerFields``: each field's column number and each code table.
+def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None = None, *,
+             path: Path = REGISTRY) -> str:
+    """Return the source of the VBA module ``EngineLedgerFields``: each field's column number and each code table.
 
     A constant has the same name as in Python. A code table is one text constant,
     ``<FIELD>_CODES``, its texts in code order joined by ``|`` (no text holds one), and its
     base ``<FIELD>_CODE_BASE``, the code of the first text (a writer shows text
-    ``code - base`` of the split list). The engine
-    unit that first reads a ledger from VBA adds the module to the workbook; until then this
-    text is checked by tests only.
+    ``code - base`` of the split list). The engine package and the parity profile use this same source.
     """
-    tables = codes(REGISTRY) if tables is None else tables
-    bases = code_bases(REGISTRY)
+    tables = codes(path) if tables is None else tables
+    bases = code_bases(path)
     lines = [
-        'Attribute VB_Name = "LedgerFields"',
+        'Attribute VB_Name = "EngineLedgerFields"',
         'Option Explicit',
         '',
         "' Ledger field columns, written by tools/ledger_fields.py from contracts/ledger_fields.json.",
@@ -433,17 +431,23 @@ def main(arguments: Sequence[str] | None = None) -> int:
         found, pinned = coordinate_census(), json.loads(CENSUS.read_text())
         print(census_report(found, pinned))
         return 1 if census_problems(found['files'], pinned) else 0
-    fields = load()
+    fields = load(REGISTRY)
     if chosen == ['--vba']:
-        print(emit_vba(fields), end='')
+        print(emit_vba(fields, path=REGISTRY), end='')
     elif chosen == ['--names']:
         print('\n'.join(f'{field.name}\t{field.sheet}!{field.column}\t{field.header}' for field in fields))
     elif chosen == ['--check']:
         if stale(REGISTRY, GENERATED):
             print(f'{GENERATED} is stale: run python tools/ledger_fields.py', file=sys.stderr)
             return 1
+        if not VBA_GENERATED.is_file() or VBA_GENERATED.read_bytes() != emit_vba(fields, path=REGISTRY).encode('ascii'):
+            print(f'{VBA_GENERATED} is stale: run python tools/ledger_fields.py', file=sys.stderr)
+            return 1
     else:
-        GENERATED.write_text(emit(fields), encoding='ascii')
+        python_source = _emit(fields, codes(REGISTRY), code_bases(REGISTRY))
+        vba_source = emit_vba(fields, path=REGISTRY)
+        GENERATED.write_text(python_source, encoding='ascii')
+        VBA_GENERATED.write_text(vba_source, encoding='ascii')
     return 0
 
 
