@@ -301,6 +301,7 @@
         "tools/vba/harness/**",
         "tools/vba_modules.py",
         "tests/engine_year_opening.py",
+        "tests/engine_funding_mac.py",
         "tests/ledger_coordinate_census.json",
         "tests/engine_fixture.py",
         "tests/parity_fields.py",

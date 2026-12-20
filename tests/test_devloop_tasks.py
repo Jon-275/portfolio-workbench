@@ -281,6 +281,7 @@ REQUIRED_FILES: dict[str, frozenset[str]] = {
                             "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
                             "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),
     "cp3-k5e": frozenset({"tests/test_risk_reconcile_walk_undone.py",
+                          "tests/engine_funding_mac.py",
                           "tests/README.md", "docs/decisions/engine-architecture.md",
                           "tests/test_workbook_ci_scope.py"}),
     "cp3-k6": ENGINE_BASE | {"tools/*.py", "tools/build_model.sh", "tools/risk_engine/**", "contracts/**",
