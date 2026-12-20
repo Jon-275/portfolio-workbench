@@ -337,6 +337,9 @@ class Workflow(TestCase):
             self.assertLessEqual(suite.limit_s, 5400)
         # Set from the emulated container run, an upper bound: the codec passed 600 s there and the facts took 1,340 s.
         self.assertEqual([suite.limit_s for suite in nightly.REGISTRY[:4]], [3600, 3600, 1800, 900])
+        # A seeded-vba shard: the longest measured shard of the first batch (1,795 s on a Mac with three other
+        # LibreOffice runs going) times 1.7 hosted, plus half.
+        self.assertEqual(suites['seeded-vba'].limit_s, 4600.0)
         self.assertEqual([entry['shard'] for entry in nightly.list_shards(REGISTRY)['include']],
                          ['alpha/1/2', 'alpha/2/2', 'beta/1/1'])
         with redirect_stdout(io.StringIO()) as printed:
