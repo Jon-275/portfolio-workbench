@@ -623,6 +623,7 @@ class RecordInCalc(market.MarketInLibreOffice):
             ('1\n', good, 'Wrong path count.'),
             ('1\n1001\n2\n', good, 'Wrong path count.'),
             ('1\n1001\n', good + 'count_paths 2\n', 'Wrong record manifest size.'),
+            ('1\n1001\n', good + 'mode record\n', 'Duplicate mode.'),
             ('1\n1001\n', good.replace('fields_digest ', 'fields_digest bad'), 'Wrong record digest.'),
             ('1\n1001\n', good.replace('count_start 1', 'count_start 0'), 'Invalid record block.'),
         ]:
