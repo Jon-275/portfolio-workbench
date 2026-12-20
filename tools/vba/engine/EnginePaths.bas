@@ -17,11 +17,14 @@ Option Explicit
 '   log1p is the ruled shared form (EnginePaths_Log1p) and Python's (1 - p * p) ** .5 is Sqr (lead ruling 2026-12-17).
 ' - A refusal raises ENGINE_ERROR with Python's message, at the first check Python's path_specs would fail.
 '
-' Domain limit (named): asset returns, gross returns and their products near the largest double (about 1e300 and
-' above). There Python gives infinity, NaN or OverflowError and the host raises its overflow error; both refuse and
-' no value is kept, but the class can differ. No workbook check bounds an asset return above; the populations are
-' far inside it. The overflow of the variance (Python's "Scaled asset volatility is too large") and of an account's
-' scaled return (Python's "Account return exceeds the supported numeric range") are ported exactly.
+' Overflows ported exactly, each with Python's message at the check where Python first meets it: the variance
+' ("Scaled asset volatility is too large"); the shared log1p form's product Log(u) * x past the largest double
+' (basis 2 only), where Python's scale and shift become infinite and its first draw with z >= 0 gives NaN (an
+' asset with infinite parameters, mInfinite); an asset's gross mean times its shock; and an account's scaled
+' return (each "Account return exceeds the supported numeric range").
+' Domain limit (named): the math.fsum of an account's mix over asset gross returns near the largest double, where
+' Python raises OverflowError and the host its overflow error: both refuse, but the class can differ. No workbook
+' check bounds an asset return above; the populations are far inside it.
 
 ' The places of the setting vector EnginePaths_Setup reads, as tests/engine_market_export.setting_vector writes it.
 Public Const PS_PAIRS As Long = 1
@@ -96,6 +99,9 @@ Private mAssetGross() As Double
 Private mProfileGross() As Double
 Private mScale() As Double
 Private mShift() As Double
+' True for an asset whose log variance passes the largest double in the shared log1p form (basis 2): Python's scale
+' is then infinity and its shift minus infinity, which no Double here holds.
+Private mInfinite() As Boolean
 ' The scales of the overflow tests: 2^-600, 2^424 and 2^-400 (EnginePaths_Setup builds them by halving and doubling).
 Private mDown As Double
 Private mTop As Double
@@ -315,6 +321,7 @@ Private Sub LogParameters()
     If mBasis <> 1 And mBasis <> 2 Then Refuse "Return basis must be 1 (compound growth) or 2 (arithmetic mean)"
     ReDim mScale(1 To mSize)
     ReDim mShift(1 To mSize)
+    ReDim mInfinite(1 To mSize)
     For asset = 1 To mSize
         If QuotientOverflows(mVols(asset), mAssetGross(asset)) Then Refuse "Scaled asset volatility is too large"
         relativeSd = mVols(asset) / mAssetGross(asset)
@@ -328,18 +335,18 @@ Private Sub LogParameters()
             x = variance
         End If
         ' The shared form's product Log(u) * x passes the largest double only for x above about 2.5E305 (basis 2):
-        ' a VBA refusal, named, where the CP2 stage decides Python's answer.
+        ' Python's log variance, scale and shift are then infinite, and it refuses at the first draw (MarketPath).
         u = 1 + x
-        If u <> 1 Then
-            If ProductOverflows(Log(u), x) Then Refuse "Scaled asset volatility is too large"
+        If u <> 1 Then mInfinite(asset) = ProductOverflows(Log(u), x)
+        If Not mInfinite(asset) Then
+            logVariance = EnginePaths_Log1p(x)
+            If mBasis = 1 Then
+                mShift(asset) = 0
+            Else
+                mShift(asset) = -logVariance / 2
+            End If
+            mScale(asset) = Sqr(logVariance)
         End If
-        logVariance = EnginePaths_Log1p(x)
-        If mBasis = 1 Then
-            mShift(asset) = 0
-        Else
-            mShift(asset) = -logVariance / 2
-        End If
-        mScale(asset) = Sqr(logVariance)
     Next asset
 End Sub
 
@@ -567,6 +574,9 @@ End Sub
 
 ' The market path of stream `trial` (1 to 1,000): six normals a year, the correlated shocks by math.fsum over each
 ' factor row, each asset's gross mean * Exp(shift + scale * z), the year's account returns, and the inflation:
+' an asset with infinite parameters gives 0 for z < 0 (Exp of minus infinity) and Python's NaN otherwise, and a
+' gross past the largest double gives Python's infinity: both refused with _apply's message, as Python's _apply
+' refuses that year;
 ' when varied, the first of upper and the first of lower and
 ' (inflation + persistence * (last - inflation)) + ((deviation * Sqr(1 - persistence * persistence)) * normal(5))
 ' as Python's min and max keep their first argument on a tie, else the entered rate. Sqr is the ruled shared form of
@@ -587,6 +597,8 @@ Private Sub MarketPath(ByVal trial As Long)
     Dim last As Double
     Dim drawn As Double
     Dim floored As Double
+    Dim z As Double
+    Dim shock As Double
     SizePath mLast - mOpening
     mDrawYears = mYears
     ReDim mWords(1 To mYears, 0 To 5)
@@ -606,7 +618,15 @@ Private Sub MarketPath(ByVal trial As Long)
             For j = 1 To i
                 terms(j) = mFactor(i, j) * normals(j - 1)
             Next j
-            gross(i) = mAssetGross(i) * Exp(mShift(i) + mScale(i) * EngineMath_FSum(terms, 1, i))
+            z = EngineMath_FSum(terms, 1, i)
+            If mInfinite(i) Then
+                If Not (z < 0) Then Refuse "Account return exceeds the supported numeric range"
+                gross(i) = 0
+            Else
+                shock = Exp(mShift(i) + mScale(i) * z)
+                If ProductOverflows(mAssetGross(i), shock) Then Refuse "Account return exceeds the supported numeric range"
+                gross(i) = mAssetGross(i) * shock
+            End If
         Next i
         Apply year, (age >= mRetirement), age, gross
         If mVary Then

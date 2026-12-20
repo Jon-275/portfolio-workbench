@@ -373,6 +373,7 @@ def words(shard: int, of: int, limit: float) -> Measured:
     measured.extra = len(set(found) - set(trials))
     measured.counts.update(trials=len(trials), words=sum(len(text) // 8 for text in found.values()))
     measured.counts['compared'] = measured.compared
+    measured.compared_by_field = {'Words!word': measured.compared}
     return measured
 
 
