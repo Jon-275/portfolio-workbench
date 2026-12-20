@@ -184,4 +184,9 @@ EXTRA_SETTINGS = {
     'refused: inflation of -100%': 'the rate bound, met with inflation held',
     'refused: bounds crossed': 'the bounds',
     'refused: a negative inflation variation': 'the variation',
+    'refused: an asymmetry one unit past 1e-12': 'one unit past the symmetry tolerance (the edge at it is accepted)',
+    'refused: return basis 2 at multiplier 1e154 (the shared form passes the largest double)':
+        "_apply's raise where the shared log1p form's product overflows (basis 2): Python's infinite parameters",
+    'refused: an asset gross return past the largest double after its shock':
+        "_apply's raise where an asset's gross mean times its shock passes the largest double",
 }

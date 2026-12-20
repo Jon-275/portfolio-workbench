@@ -12,10 +12,10 @@ LibreOffice:
   market paths of the case matrix, constructed settings and every path and settings refusal of K-7a's part.
 - ``words`` (M7): the 32-bit words of whole trials against ``tests/golden/market_draws_v170.json``.
 
-The random returns wait for the CP2 stage that gives Python the shared ``log1p`` and ``sqrt`` forms (lead ruling
-2026-12-17): until it is frozen, ``test_random_returns_equal_python`` is red by name (``awaiting CP2 shared log1p and
-sqrt forms``), and ``test_random_returns_equal_python_under_the_ruled_forms`` shows that the only difference is that
-stage. The end-state test of the market run (``test_market_batch_equals_python_end_state``) holds its assertion and is
+The random returns rest on the CP2 stage LS that gives Python the shared ``log1p`` and ``sqrt`` forms (lead ruling
+2026-12-17), merged into ``integration/1.8.0`` at 5dbf8d31: ``test_random_returns_equal_python`` compares them with
+Python as it is, and ``test_random_returns_equal_python_under_the_ruled_forms`` with the forms the export itself
+applies (they now patch nothing, so the two must agree). The end-state test of the market run (``test_market_batch_equals_python_end_state``) holds its assertion and is
 red by name until unit K-7c builds mode ``full``. Each red test fails only for its own reason (``tearDown``).
 
 States and invariants of K-7a (design M7, M8, M9, M17, M18, M19), each held by a test here:
@@ -284,20 +284,18 @@ class MarketRuns(MarketInLibreOffice):
         self.assertTrue(report.exact, report.summary())
         self.assertEqual(report.compared, DRAW_COUNTS[2])
 
-    @red
     def test_random_returns_equal_python(self) -> None:
-        """Red by name until the CP2 stage gives Python the shared forms: awaiting CP2 shared log1p and sqrt forms.
-        It names the settings whose random returns differ; each is one whose log parameters the shared form
-        changes."""
+        """The random returns against Python as it is, now that the CP2 stage LS has given it the shared forms. It
+        names the settings whose random returns differ, if any."""
         run = self.draws()
         report = parity.compare_values({key: run['expected'][key] for key in run['random']},
                                        {key: run['actual'][key] for key in run['random'] if key in run['actual']},
                                        DRAWS_FIELDS)
         settings = sorted({run['settings'][d.trial - 1].name for d in report.first})
-        print(f'\nrandom returns against Python as it is: {report.differing:,} of {report.compared:,} differ '
-              f'(awaiting CP2 shared log1p and sqrt forms); first settings: {settings}')
+        print(f'\nrandom returns against Python as it is: {report.differing:,} of {report.compared:,} differ; '
+              f'first settings: {settings}')
         self.assertEqual(report.compared, DRAW_COUNTS[2])
-        self.assertTrue(report.exact, f'awaiting CP2 shared log1p and sqrt forms: {report.summary()}')
+        self.assertTrue(report.exact, report.summary())
 
     @red
     def test_market_batch_equals_python_end_state(self) -> None:
@@ -374,8 +372,7 @@ def moved(folder: Path, fields: tuple[str, ...], names: dict[int, str] | None) -
 def sentinel_settings(texas: Any) -> list[export.DrawSetting]:
     """The planted defects' settings: the Texas Example at one pair, inflation varied, and the edges a defect of the
     stresses or the inflation draw needs."""
-    wanted = ('edge: retired before the first plan year', 'edge: last age 110 (no longevity stress lengthens)',
-              'edge: 2205 floored at -100%', 'edge: wide inflation draws (clamped both ways)')
+    wanted = (RETIRED, LONG, FLOOR, WIDE, ASYMMETRY, ZERO_BOUNDS, WEIGHTS, NEAR, YEARS, NO_EQUITY)
     one = export.DrawSetting('texas-example 1 pair', export.run_inputs(texas, pairs=1, seed=export.HOST_SEED,
                                                                          vary=True), 1, export.run_codes(1))
     return [one, *(setting for setting in export.constructed_draws(texas) if setting.name in wanted)]
@@ -445,6 +442,41 @@ class PythonSide(TestCase):
         self.assertEqual(len(vector), 15 + 13 + 1 + 5 * (2 + 5 + 8) + 8)
         self.assertEqual(len(export.run_codes(5)), 2 * 5 + 33)
 
+    def test_the_review_edges_hold_what_their_names_say(self) -> None:
+        # Each K-7a council edge is the one setting that tells its branch apart: check in Python that it holds the
+        # property its name states, so a mutant it catches is caught for that reason.
+        from math import fsum, nextafter
+
+        settings = {setting.name: setting for setting in export.constructed_draws(matrix()[export.HOST_HOUSEHOLD])}
+        correlation = settings[ASYMMETRY].inputs.allocation.correlation
+        self.assertEqual((correlation[0][3], correlation[3][0]), (1e-12, 0.0))
+        past = settings['refused: an asymmetry one unit past 1e-12'].inputs.allocation.correlation
+        self.assertEqual(past[0][3], nextafter(1e-12, 1))
+        risk = settings[ZERO_BOUNDS].inputs.risk
+        self.assertEqual([str(risk.inflation_lower), str(risk.inflation_upper)], ['-0.0', '0.0'])
+        self.assertEqual(fsum(settings[WEIGHTS].inputs.allocation.working[0]), 0.9995)
+        matrix_ = export.NEAR_SINGULAR
+        residuals = []
+        lower = [[0.0] * (i + 1) for i in range(len(matrix_))]
+        for i, row in enumerate(lower):
+            for j in range(i + 1):
+                residual = matrix_[i][j] - fsum(row[k] * lower[j][k] for k in range(j))
+                if i == j:
+                    residuals.append(residual)
+                    row[j] = max(0.0, residual) ** .5
+                elif lower[j][j] != 0:
+                    row[j] = residual / lower[j][j]
+        self.assertTrue(any(-1e-12 <= value < 0 for value in residuals), residuals)
+        inputs = settings[YEARS].inputs
+        self.assertEqual(inputs.values[market.END_AGE_ROW] - inputs.values[market.OPENING_AGE_ROW], 125)
+        rate = settings[NO_EQUITY].base.returns_retired[3]
+        self.assertNotEqual((1 + rate) - 1, rate)
+        self.assertEqual(settings[NO_EQUITY].inputs.allocation.retirement[3][:2], (0.0, 0.0))
+        rows, refusal = export.draws_expected(1, settings['edge: return basis 2 at multiplier 1e152 (returns of -100%)'])
+        self.assertIsNone(refusal)
+        self.assertEqual({value for key, value in rows.items() if key[3] == export.DRAW_FIELD['return']
+                          and export.stream_of(key[1], 2) is not None}, {-1.0})
+
     def test_the_constants_are_python_s_literals(self) -> None:
         self.assertEqual([value.hex() for value in export.PATH_CONSTANTS], CONSTANT_HEX)
 
@@ -473,10 +505,10 @@ EXACT_LIMIT = 60.0
 WORD_COUNTS = (28, 21_000)
 WORDS_LIMIT = 60.0
 # The draws fixture: the settings, the values compared but the random returns, and the random returns.
-# 52 matrix settings (13 cases x inflation varied or not x 2 seeds, 5 pairs), 44 constructed (12 edges, 32 refused)
+# 52 matrix settings (13 cases x inflation varied or not x 2 seeds, 5 pairs), 56 constructed (21 edges, 35 refused)
 # and the 1,000-pair subset.
-DRAW_COUNTS = (97, 911_339, 112_176)
-REFUSALS = 32
+DRAW_COUNTS = (109, 1_044_977, 121_856)
+REFUSALS = 35
 # The draws run measured 203.6 s on a quiet Mac and 301.1 s loaded; x 1.7 hosted, plus 50%, rounded up.
 DRAWS_LIMIT = 800.0
 RED_LIMIT = 120.0
@@ -498,7 +530,14 @@ RETIRED = 'edge: retired before the first plan year'
 LONG = 'edge: last age 110 (no longevity stress lengthens)'
 FLOOR = 'edge: 2205 floored at -100%'
 WIDE = 'edge: wide inflation draws (clamped both ways)'
-SENTINELS = frozenset({ONE, RETIRED, LONG, FLOOR, WIDE})
+# The K-7a council review's edges, each the one setting that tells its branch apart.
+ASYMMETRY = 'edge: an asymmetry of exactly 1e-12 (0 against 1e-12)'
+ZERO_BOUNDS = 'edge: bounds -0 and +0 at a rate of 0'
+WEIGHTS = 'edge: working weights totalling 99.95%'
+NEAR = 'edge: a near-singular factor (diagonal residual -2.2e-16)'
+YEARS = 'edge: 125 years'
+NO_EQUITY = 'edge: a no-equity account whose base return r has (1 + r) - 1 != r'
+SENTINELS = frozenset({ONE, RETIRED, LONG, FLOOR, WIDE, ASYMMETRY, ZERO_BOUNDS, WEIGHTS, NEAR, YEARS, NO_EQUITY})
 MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'flexible stream offset by one (trial vs trial + 1)': (
         'EnginePaths', 'EngineRandom_SeedState mSeed, trial, stream',
@@ -512,7 +551,7 @@ MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
             If floored < mUpper Then last = floored""", """            floored = mUpper
             If drawn < mUpper Then floored = drawn
             last = mLower
-            If floored > mLower Then last = floored""", frozenset()),
+            If floored > mLower Then last = floored""", frozenset({ZERO_BOUNDS})),
     'persistence term reordered': (
         'EnginePaths', """drawn = (mInflation + mPersistence * (last - mInflation)) + _
                     ((mDeviation * Sqr(1 - mPersistence * mPersistence)) * normals(5))""",
@@ -539,16 +578,26 @@ MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'Box-Muller angle as 2 pi times the uniform': (
         'EngineRandom', 'angle = twoPi * (second + 0.5) / TWO32', 'angle = twoPi * ((second + 0.5) / TWO32)',
         frozenset()),
+    'isclose at 1e-12 made strict': (
+        'EnginePaths', 'Close12 = (Abs(expected - value) <= EnginePaths_Constant(1))',
+        'Close12 = (Abs(expected - value) < EnginePaths_Constant(1))', frozenset({ASYMMETRY})),
+    'allocation not normalised': (
+        'EnginePaths', 'mWeights(mixPhase, account, asset) = mix(asset) / total',
+        'mWeights(mixPhase, account, asset) = mix(asset)', frozenset({WEIGHTS})),
+    'Cholesky diagonal tolerance dropped': (
+        'EnginePaths', 'If i = j And residual >= -EnginePaths_Constant(1) Then', 'If i = j And residual >= 0 Then',
+        frozenset({NEAR})),
+    'years limit 125 made strict': (
+        'EngineRandom', 'If Not (years >= 0 And years <= YEAR_LIMIT) Then',
+        'If Not (years >= 0 And years < YEAR_LIMIT) Then', frozenset({YEARS})),
+    "_apply's value = expected branch dropped": (
+        'EnginePaths', '        If value = expected Then\n', '        If False Then\n', frozenset({NO_EQUITY})),
     'log1p by the host where the shared form belongs': (
         'EnginePaths', 'EnginePaths_Log1p = Log(u) * x / (u - 1)', 'EnginePaths_Log1p = Log(u)', SENTINELS),
 }
 EQUIVALENT: dict[str, str] = {
-    'clamp order swapped': (
-        'max(lower, min(upper, x)) equals min(upper, max(lower, x)) whenever lower <= upper, which both engines '
-        'require (a crossed pair is refused), ties and signed zeros included: the first argument is kept on a tie '
-        'either way'),
     'Box-Muller angle as 2 pi times the uniform': (
         'dividing by 2^32 is exact for every operand here (no subnormal, no overflow), so (a * b) / 2^32 and '
         'a * (b / 2^32) round once and alike: the mutant cannot differ'),
 }
-MUTANT_COUNT = 13
+MUTANT_COUNT = 18

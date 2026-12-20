@@ -564,6 +564,30 @@ class Adapters(TestCase):
             self.assertEqual(self.reasons(lambda *_: nightly.run_states(2, 2, 60.0), compared=9, cases=9),
                              ['shard 1: 9 values differing'])
 
+    def test_the_words_suite_passes_its_own_receipt_check_when_every_word_is_right(self) -> None:
+        # The words runner, with the macro run stood in by Python's own words (no Calc), through run_shard and the
+        # receipt check with the suite's real pins: a run with every word right is a pass, and its compared count
+        # is the sum of its counts by field (the check found 29 compared and none by field before the fix).
+        import engine_market_export as export
+
+        def run_macro(_: Path, __: str, variables: dict[str, str], **___: object) -> parity.Outcome:
+            """Write words.txt as the harness does, from Python's generator, for every trial asked."""
+            folder = Path(variables[parity.FOLDER_VARIABLE])
+            rows = (folder / 'trials.txt').read_text(encoding='ascii').splitlines()[1:]
+            lines = [f'{seed} {trial} ' + ' '.join(f'{word:08X}' for word in export.stream_words(
+                int(seed), int(trial), int(years))) for seed, trial, years in (row.split(' ') for row in rows)]
+            (folder / 'words.txt').write_text('\n'.join(lines) + '\n', encoding='ascii')
+            return parity.Outcome('done', 0.0)
+
+        suite = {suite.id: suite for suite in nightly.REGISTRY}['words']
+        done = parity.Outcome('done', 0.0)
+        with TemporaryDirectory() as scratch, patch.multiple(
+                parity, SOFFICE='soffice', create_profile=lambda *_: done, install_profile=lambda *_: None,
+                run_macro=run_macro):
+            receipt = nightly.run_shard(suite, 1, Path(scratch), named=NAMED, on=ON)
+        self.assertEqual((receipt['state'], receipt['reasons']), ('pass', []))
+        self.assertEqual((receipt['compared'], receipt['compared_by_field']), (29, {'Words!word': 29}))
+
 
 class Identity(TestCase):
     """A receipt names the checkout's commit and tree, and a tree with an untracked file is not clean."""

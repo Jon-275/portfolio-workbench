@@ -362,6 +362,13 @@ class DrawSetting:
     inputs: Any
     pairs: int
     codes: tuple[int, ...]
+    # The plan's base account returns, when the setting gives them itself; otherwise ``assumptions(inputs)``'s.
+    base: Any = None
+
+
+def base_of(setting: DrawSetting) -> Any:
+    """The base returns a setting's paths scale: its own, or those the plan's inputs give."""
+    return setting.base if setting.base is not None else assumptions(setting.inputs)
 
 
 def run_codes(pairs: int) -> tuple[int, ...]:
@@ -373,12 +380,13 @@ def run_codes(pairs: int) -> tuple[int, ...]:
             *(stress.code for stress in market.FIXED_STRESSES))
 
 
-def setting_vector(inputs: Any, pairs: int) -> list[float]:
+def setting_vector(inputs: Any, pairs: int, base: Any = None) -> list[float]:
     """The numbers ``EnginePaths_Setup`` reads, in its order (``PS_`` places, then the stress returns, then the
-    allocation and the plan's account returns). An entered value that is not a number is sent as NaN's stand-in
-    and is outside the harness (the plan's loader refuses it first)."""
+    allocation and the plan's account returns: ``base``'s when given, else ``assumptions(inputs)``'s). An entered
+    value that is not a number is sent as NaN's stand-in and is outside the harness (the plan's loader refuses it
+    first)."""
     risk, mix = inputs.risk, inputs.allocation
-    base = assumptions(inputs)
+    base = assumptions(inputs) if base is None else base
     values = inputs.values
     vector = [float(pairs), float(risk.seed), float(risk.volatility), float(risk.return_basis),
               1.0 if risk.vary_inflation else 0.0, float(risk.inflation_sd), float(risk.persistence),
@@ -438,7 +446,7 @@ def draws_expected(number: int, setting: DrawSetting) -> tuple[dict[Key, float],
     random code its six words and normals a year (year slot 6 * (year - 1) + draw)."""
     rows: dict[Key, float] = {}
     inputs, pairs = setting.inputs, setting.pairs
-    base = assumptions(inputs)
+    base = base_of(setting)
     try:
         specs = {spec.code: spec for spec in market.path_specs(inputs, base, pairs=pairs)}
     except ValueError as error:
@@ -487,7 +495,7 @@ def write_draws(out: Path, settings: Sequence[DrawSetting], *, ruled: bool = Fal
     refusals: dict[int, str] = {}
     with ruled_forms() if ruled else nullcontext():
         for number, setting in enumerate(settings, 1):
-            vector = setting_vector(setting.inputs, setting.pairs)
+            vector = setting_vector(setting.inputs, setting.pairs, setting.base)
             lines.append(f'setting {len(vector)}' + ''.join(f' {encode(x)}' for x in vector))
             lines.append(f'codes {len(setting.codes)}' + ''.join(f' {code}' for code in setting.codes))
             found, refusal = draws_expected(number, setting)
@@ -548,10 +556,18 @@ def _at(rows: Sequence[Sequence[float]], i: int, j: int, value: float) -> tuple[
     return tuple(tuple(value if (r, c) == (i, j) else x for c, x in enumerate(row)) for r, row in enumerate(rows))
 
 
-def constructed_settings(inputs: Any) -> list[tuple[str, Any, int]]:
-    """Constructed settings of one plan (the Texas Example), each with its pairs: the edges path construction
-    takes a branch on, then one setting for each refusal of the path and settings part of test item 7, in the order
-    Python checks them. Each name says what it holds."""
+# A valid five-asset correlation whose Cholesky factor meets a diagonal residual of about -2.2e-16 (inside the
+# tolerance of -1e-12, so Python clamps it to 0): the reviewer's near-singular matrix (K-7a council review).
+NEAR_SINGULAR = ((1.0, 0.85, 0.15, 0.9801223473872855, 0.7), (0.85, 1.0, 0.15, 0.9376145263379829, 0.65),
+                 (0.15, 0.15, 1.0, 0.15549217895069745, 0.3),
+                 (0.9801223473872855, 0.9376145263379829, 0.15549217895069745, 1.0, 0.7067994421196888),
+                 (0.7, 0.65, 0.3, 0.7067994421196888, 1.0))
+
+
+def constructed_settings(inputs: Any) -> list[tuple[str, Any, int, Any]]:
+    """Constructed settings of one plan (the Texas Example), each with its pairs and its own base returns (None:
+    the plan's): the edges path construction takes a branch on, then one setting for each refusal of the path and
+    settings part of test item 7, in the order Python checks them. Each name says what it holds."""
     base = run_inputs(inputs, pairs=2, seed=HOST_SEED, vary=True)
     risk, mix = base.risk, base.allocation
     retirement = float(base.values[market.RETIREMENT_AGE_ROW])
@@ -564,6 +580,10 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int]]:
     singular = tuple(tuple(mix.correlation[0 if r == 1 else r][0 if c == 1 else c] if not {r, c} <= {0, 1} else 1.0
                            for c in range(len(means))) for r in range(len(means)))
     one = ((1.0,),)
+    # Asset 2 the opposite of asset 1: correlation -1 between the equities, every other place matched.
+    negative = tuple(tuple(-1.0 if {r, c} == {0, 1} else -mix.correlation[0][c] if r == 1 and c > 1
+                           else -mix.correlation[r][0] if c == 1 and r > 1 else x for c, x in enumerate(row))
+                     for r, row in enumerate(mix.correlation))
     edges: list[tuple[str, Any, int]] = [
         ('edge: retired before the first plan year', _values(base, row_10=opening - 3), 2),
         ('edge: no shock years', _risk(base, stress_years=0), 2),
@@ -580,7 +600,25 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int]]:
         ('edge: wide inflation draws (clamped both ways)', _risk(base, inflation_sd=0.2, inflation_lower=-0.01,
                                                                  inflation_upper=0.06), 2),
         ('edge: one year', _values(base, row_53=opening + 1), 2),
+        # The K-7a council review's edges: each tells a branch apart that the edges above do not.
+        ('edge: return basis 2 at multiplier 1e152 (returns of -100%)', _risk(base, return_basis=2, volatility=1e152), 2),
+        ('edge: bounds -0 and +0 at a rate of 0', _risk(_values(base, row_14=0.0), inflation_lower=-0.0,
+                                                       inflation_upper=0.0), 2),
+        ('edge: an asymmetry of exactly 1e-12 (0 against 1e-12)', _mix(base, correlation=_at(
+            mix.correlation, 0, 3, 1e-12)), 2),
+        ('edge: working weights totalling 99.95%', _mix(base, working=tuple(
+            tuple(w * 0.9995 for w in account) if a == 0 else account for a, account in enumerate(mix.working))), 2),
+        ('edge: a near-singular factor (diagonal residual -2.2e-16)', _mix(base, correlation=NEAR_SINGULAR), 2),
+        ('edge: 125 years', _values(base, row_8=-1.0, row_53=124.0), 2),
+        ('edge: correlation -1', _mix(base, correlation=negative), 2),
+        ('edge: seed 0', _risk(base, seed=0), 2),
     ]
+    # An account with no equity in retirement and a base return r with (1 + r) - 1 != r: a sequence stress leaves
+    # its mix unchanged, so _apply keeps r itself (value = expected). Base returns from a plan's inputs are
+    # (1 + mix) * (1 - fee) - 1 and always give (1 + r) - 1 = r, so the setting gives its own.
+    cash = _mix(base, retirement=(*mix.retirement[:3], tuple(1.0 if k == 3 else 0.0 for k in range(len(means)))))
+    plan = assumptions(cash)
+    own = replace(plan, returns_retired=(*plan.returns_retired[:3], 0.05))
     huge = tuple(1e200 if k == 0 else v for k, v in enumerate(mix.volatilities))
     refusals: list[tuple[str, Any, int]] = [
         ('refused: pairs 0', base, 0),
@@ -625,16 +663,24 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int]]:
             base, means=(-0.999999, *means[1:]), retirement=(tuple(1.0 if k == 0 else 0.0 for k in range(len(means))),
                                                            *mix.retirement[1:])),
             stress_returns=(*risk.stress_returns[:12], 1e305)), 2),
+        ('refused: an asymmetry one unit past 1e-12', _mix(base, correlation=_at(
+            mix.correlation, 0, 3, math.nextafter(1e-12, 1))), 2),
+        ('refused: return basis 2 at multiplier 1e154 (the shared form passes the largest double)', _risk(
+            base, return_basis=2, volatility=1e154), 2),
+        ('refused: an asset gross return past the largest double after its shock', _mix(
+            base, means=(1.7e308, *means[1:]), volatilities=(1e308, *mix.volatilities[1:])), 2),
     ]
-    return edges + refusals
+    return ([(name, changed, pairs, None) for name, changed, pairs in edges]
+            + [('edge: a no-equity account whose base return r has (1 + r) - 1 != r', cash, 2, own)]
+            + [(name, changed, pairs, None) for name, changed, pairs in refusals])
 
 
 def constructed_draws(inputs: Any) -> list[DrawSetting]:
     """The constructed settings as draws settings: every code of the run (pairs 0 and 1,001 list none)."""
     found = []
-    for name, changed, pairs in constructed_settings(inputs):
+    for name, changed, pairs, own in constructed_settings(inputs):
         codes = run_codes(pairs) if 1 <= pairs <= market.MAX_PAIRS else ()
-        found.append(DrawSetting(name, changed, pairs, codes))
+        found.append(DrawSetting(name, changed, pairs, codes, own))
     return found
 
 
