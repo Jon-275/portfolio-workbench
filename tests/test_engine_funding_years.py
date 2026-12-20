@@ -44,9 +44,10 @@ SHARD_VARIABLE = 'ENGINE_FUNDING_SEED_SHARD'
 # years, the years VBA refuses and review. test_risk_seeded_cases counts 7,296 funded and 2,366 unfunded: VBA refuses
 # 1,895 of those years (1,431 funded and 464 unfunded in Python) as NotPorted, since their state quote is one K-4 does
 # not port (the Kansas candidate or the dated California credit); each is counted, never compared as an answer. The
-# design expects 0 such refusals (section 9; risk 9). By the lead's ruling of 2026-12-20 (option (a), K-5d's merge
-# only) they are a named, counted limit owned by unit K-4c, which merges before K-5f; held red by
-# test_red_until_ruled_no_seeded_year_is_refused. Its allowance count (361) is of the points its cent sweeps find
+# design expects 0 such refusals (section 9; risk 9). K-4c proved they come from 4 hand-built base years no workbook
+# input reaches; by the lead's ruling of 2026-12-20b the VBA seeded batch will draw only from the 72 reachable strata,
+# the 18 dropped ones counted and named. K-5f (or K-5e, if it merges first) re-pins this receipt on that batch and
+# replaces test_red_until_ruled_no_seeded_year_is_refused, which holds the refusals red until then, with green tests. Its allowance count (361) is of the points its cent sweeps find
 # paying inside the -1e-9 allowance, not of postings, so it is not compared here; the receipt's allowance counts the
 # posted requests that pay inside it.
 SEEDED = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 5865, 'unfunded': 1902, 'refused': 1895,
@@ -447,8 +448,9 @@ class SeededYears(TestCase):
     def test_red_until_ruled_no_seeded_year_is_refused(self) -> None:
         # Design 5, test 1 and section 9: every built seeded year is compared, with refusals expected 0, and Python's
         # whole-batch figures are the posted ones. Red while VBA refuses the Kansas candidate and dated California
-        # credit years as NotPorted. Owner: unit K-4c (lead ruling 2026-12-20), which ports them or re-draws the seeds
-        # from reachable inputs, counted; K-5f's end state needs this test green.
+        # credit years as NotPorted. Owner: K-5f, or K-5e if it merges first (lead ruling 2026-12-20b, after K-4c proved
+        # the years unreachable): re-draw the VBA batch from the 72 reachable strata and replace this test with green
+        # tests (0 refusals) whose funded and unfunded pins supersede the 7,296 and 2,366 asserted here.
         receipt = years.year_receipt(first_batch()[0])
         self.assertEqual((receipt['not_ported'], receipt['funded'], receipt['unfunded']),
                          (0, SEEDED_PYTHON['Funded'], SEEDED_PYTHON['Unfunded']))
