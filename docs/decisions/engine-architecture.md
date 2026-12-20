@@ -1337,7 +1337,7 @@ A9 follows from spike S3. It is to be confirmed on the CI image. It is not decid
 | Where | What runs | When |
 | --- | --- | --- |
 | Headless LibreOffice | Fixture parity: the base plan and a few dozen audited paths, VBA against Python on the same runner, every field | Every engine pull request |
-| Headless LibreOffice | The full batch of 1,000 pairs | Nightly, on a schedule, on the integration branch only (approved by the owner, December 15, 2026). The runner (`tests/nightly_parity.py`) and the workflow are built with four suites: the codec and stub kernel, the facts, the run-state cases and the four red kernel tests. The full batch is one of seven suites listed as not built, each with its plan unit. |
+| Headless LibreOffice | The full batch of 1,000 pairs | Nightly, on a schedule, on the integration branch only (approved by the owner, December 15, 2026). The runner (`tests/nightly_parity.py`) has six built suites covering the codec, facts, run states, kernel checks, seeded VBA years and generator words. The Texas base and audit modes must pass. Paths and full must return their exact unfinished-mode errors. The full batch is one of five suites still to build. |
 | Excel for Mac | Overflow behaviour, speed, sheet reading and writing, events, the run states, the shipped workbook | A recorded fixture run with each engine pull request that needs one, and Mac qualification. See [the Mac's part](#what-the-mac-must-show). |
 
 ### The CI platform is not the spike platform
