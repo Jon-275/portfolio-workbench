@@ -382,8 +382,9 @@ class RecordedFormulaTests(unittest.TestCase):
         self.assertEqual({field: (len(found), found[:3]) for field, found in differing.items()}, {})
         formula = [item.name for item in new if ledger_view.field_source(item.name) == 'formula']
         never = sorted(field for field in formula if not nonzero[field])
-        print(f'\nledger_v170, 52 plans: {sum(compared.values())} new-field cells compared, all within, over '
-              f'{years_compared} plan years and 52 opening rows; {h2} plan years after the first yielding sale not '
+        plans = len(python_baseline.households())
+        print(f'\nledger_v170, {plans} plans: {sum(compared.values())} new-field cells compared, all within, over '
+              f'{years_compared} plan years and {plans} opening rows; {h2} plan years after the first yielding sale not '
               f'compared (H2); runs ended by the request rule {ended}; M2 blanks named and not compared: first year '
               f'{m2[True]}, a zero prior close plus BO (v1.7.0 wrote 0) {m2[False]}; plans whose audited fields moved from v1.7.0 '
               f'(that year and later not compared) {len(moved)}: '
