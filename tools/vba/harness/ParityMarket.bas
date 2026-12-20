@@ -133,7 +133,7 @@ Private Function HostAnswer(ByVal op As Long, ByVal x As Double) As Double
     ElseIf op = HOST_SIN Then
         HostAnswer = Sin(x)
     ElseIf op = HOST_LOG1P_FORM Then
-        HostAnswer = Log(1 + x)
+        HostAnswer = EnginePaths_Log1p(x)
     Else
         Refuse "Not a host operation: " & CStr(op)
     End If

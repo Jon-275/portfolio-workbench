@@ -14,7 +14,7 @@ Option Explicit
 '   A path has one inflation rate and one set of four account returns for each of its years.
 ' - Every float sum Python takes with math.fsum is EngineMath_FSum; the host's Log, Sqr, Exp, Cos and Sin are
 '   called only where Python calls log, sqrt, exp, cos and sin, on the same operands in the same order (M19).
-'   Python's log1p is Log(1 + x) and its (1 - p * p) ** .5 is Sqr here, until the shared forms are ported.
+'   log1p is the ruled shared form (EnginePaths_Log1p) and Python's (1 - p * p) ** .5 is Sqr (lead ruling 2026-12-17).
 ' - A refusal raises ENGINE_ERROR with Python's message, at the first check Python's path_specs would fail.
 '
 ' Domain limit (named): asset returns, gross returns and their products near the largest double (about 1e300 and
@@ -163,6 +163,20 @@ Public Function EnginePaths_Constant(ByVal which As Long) As Double
     End If
 End Function
 
+' log1p(x) in the ruled shared form: u = 1 + x; x when u = 1, else Log(u) * x / (u - 1), left to right.
+' Rule: both engines compute log1p by one shared form whose only host call is the logarithm (lead ruling 2026-12-17).
+' Source: record:vba-port-rules
+' Python: risk_engine.paths:ReturnModel._log_parameters
+Public Function EnginePaths_Log1p(ByVal x As Double) As Double
+    Dim u As Double
+    u = 1 + x
+    If u = 1 Then
+        EnginePaths_Log1p = x
+    Else
+        EnginePaths_Log1p = Log(u) * x / (u - 1)
+    End If
+End Function
+
 ' True when a * b rounds past the largest double, for finite a, b >= 0: when both pass 1, the product is formed at
 ' 2^-600 scale, where it is normal and exact to scale, and compared with 2^424.
 ' Rule: never produce infinity (port rule 12); an overflow Python meets is found before it happens.
@@ -286,8 +300,8 @@ End Function
 
 ' The log parameters (scale and shift) of each asset into mScale and mShift, refusing as Python does. Basis 1:
 ' log variance = log1p(v / (0.5 + Sqr(0.25 + v))), shift 0; basis 2: log variance = log1p(v), shift = -lv / 2;
-' scale = Sqr(log variance). log1p is Log(1 + x) here.
-' Rule: the normal scale is calibrated to each asset's simple-return SD (M19).
+' scale = Sqr(log variance). log1p is the ruled shared form.
+' Rule: the normal scale is calibrated to each asset's simple-return SD, in the shared log1p form (M19).
 ' Source: record:vba-port-rules
 ' Python: risk_engine.paths:ReturnModel._log_parameters
 Private Sub LogParameters()
@@ -296,6 +310,7 @@ Private Sub LogParameters()
     Dim variance As Double
     Dim logVariance As Double
     Dim x As Double
+    Dim u As Double
     If Not (mVolatility >= 0) Then Refuse "Volatility multiplier must be finite and nonnegative"
     If mBasis <> 1 And mBasis <> 2 Then Refuse "Return basis must be 1 (compound growth) or 2 (arithmetic mean)"
     ReDim mScale(1 To mSize)
@@ -312,7 +327,13 @@ Private Sub LogParameters()
         Else
             x = variance
         End If
-        logVariance = Log(1 + x)
+        ' The shared form's product Log(u) * x passes the largest double only for x above about 2.5E305 (basis 2):
+        ' a VBA refusal, named, where the CP2 stage decides Python's answer.
+        u = 1 + x
+        If u <> 1 Then
+            If ProductOverflows(Log(u), x) Then Refuse "Scaled asset volatility is too large"
+        End If
+        logVariance = EnginePaths_Log1p(x)
         If mBasis = 1 Then
             mShift(asset) = 0
         Else
@@ -548,7 +569,8 @@ End Sub
 ' factor row, each asset's gross mean * Exp(shift + scale * z), the year's account returns, and the inflation:
 ' when varied, the first of upper and the first of lower and
 ' (inflation + persistence * (last - inflation)) + ((deviation * Sqr(1 - persistence * persistence)) * normal(5))
-' as Python's min and max keep their first argument on a tie, else the entered rate.
+' as Python's min and max keep their first argument on a tie, else the entered rate. Sqr is the ruled shared form of
+' Python's ** .5 (lead ruling 2026-12-17): on every persistence the export holds, the two agree by hex.
 ' Rule: returns and inflation of a random path are Python's, operation for operation (M8).
 ' Source: record:s4-generator
 ' Python: risk_engine.native_paths:NativeReturnModel.market_path
