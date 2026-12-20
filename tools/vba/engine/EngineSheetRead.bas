@@ -57,7 +57,7 @@ Public Sub EngineSheetRead_ValidateContext(ByVal area As Range, ByVal r As Long)
     width = EngineSheetRead_Area("Engine_ChunkCount").Value2
     If VarType(width) <> vbDouble Then Refuse "Missing context size."
     If width < 2 Or width > 9 Or Fix(width) <> width Then Refuse "Invalid context size."
-    If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_State")) Then Refuse "Invalid context sheet."
+    If Not EngineSheetRead_Owns(area, "Engine_State") Then Refuse "Invalid context sheet."
     expected = "$B$" & CStr(r) & ":$" & Chr$(65 + CLng(width)) & "$" & CStr(r)
     If area.Address <> expected Then Refuse "Expected the context in " & expected
 End Sub
@@ -492,8 +492,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     Dim c As Long
     Dim place As String
     Set area = EngineSheetRead_Area("Engine_In_" & blockLabel)
-    If Not (area.Worksheet.Parent Is ThisWorkbook) Then Refuse "Foreign input block " & blockLabel
-    If Not (area.Worksheet Is ThisWorkbook.Worksheets(sheetLabel)) Or area.Address <> expected Then Refuse "Expected " & sheetLabel & "!" & expected
+    If Not EngineSheetRead_Owns(area, sheetLabel) Or area.Address <> expected Then Refuse "Expected " & sheetLabel & "!" & expected
     held = area.Value2
     Select Case blockLabel
         Case "Plan"
@@ -752,12 +751,21 @@ End Function
 Public Function EngineSheetRead_IsFixture() As Boolean
     Dim area As Range
     Set area = EngineSheetRead_Area("Engine_LiveContext")
-    If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_State")) Then Refuse "Invalid engine state."
+    If Not EngineSheetRead_Owns(area, "Engine_State") Then Refuse "Invalid engine state."
     If area.Address = "$B$2" Then
         Set area = EngineSheetRead_Area("Engine_In_" & BlockTitle(ENGINE_BLOCK_PLAN))
-        If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_Inputs")) Then Refuse "Invalid fixture plan."
+        If Not EngineSheetRead_Owns(area, "Engine_Inputs") Then Refuse "Invalid fixture plan."
         EngineSheetRead_IsFixture = True
     Else
         EngineSheetRead_ValidateContext area, 13
     End If
+End Function
+
+' Calc may wrap the same sheet twice. Use the exact workbook path and worksheet name.
+Public Function EngineSheetRead_Owns(ByVal area As Range, ByVal sheetLabel As String) As Boolean
+    Dim sourcePath As String
+    sourcePath = ThisWorkbook.FullName
+    If Len(sourcePath) = 0 Then Exit Function
+    If StrComp(area.Worksheet.Parent.FullName, sourcePath, vbBinaryCompare) <> 0 Then Exit Function
+    EngineSheetRead_Owns = (area.Worksheet.index = ThisWorkbook.Worksheets(sheetLabel).index)
 End Function

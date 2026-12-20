@@ -159,7 +159,7 @@ End Sub
 Private Sub RequireStateCell(ByVal label As String, ByVal r As Long)
     Dim area As Range
     Set area = EngineSheetRead_Area(label)
-    If Not (area.Worksheet Is ThisWorkbook.Worksheets("Engine_State")) Then Refuse "Wrong sheet for " & label
+    If Not EngineSheetRead_Owns(area, "Engine_State") Then Refuse "Wrong sheet for " & label
     If area.Address <> "$B$" & CStr(r) Then Refuse "Wrong location for " & label
 End Sub
 
@@ -655,7 +655,7 @@ Private Sub RequireReportArea(ByVal k As Long, ByRef offset As Long, ByRef width
     Dim area As Range
     ReportArea k, sheetLabel, expected, offset, width
     Set area = LedgerArea(k)
-    If Not (area.Worksheet Is ThisWorkbook.Worksheets(sheetLabel)) Then Refuse "Wrong report sheet for " & sheetLabel
+    If Not EngineSheetRead_Owns(area, sheetLabel) Then Refuse "Wrong report sheet for " & sheetLabel
     If area.Address <> expected Then Refuse "Expected " & sheetLabel & "!" & expected
 End Sub
 
