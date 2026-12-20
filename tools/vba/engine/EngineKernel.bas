@@ -2,6 +2,7 @@ Attribute VB_Name = "EngineKernel"
 Option Explicit
 
 Private mPosted As Long
+Private mReview As Boolean
 Private mAvailable As Boolean
 Private mPolicies() As Double
 Private mDetail() As Double
@@ -113,7 +114,7 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
     End If
     ReDim mPolicies(0 To years, 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR)
     ReDim mExtras(0 To years, 1 To 23)
-    ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_CENT_SEARCHES_SETTLED_PASS)
+    ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mCloses(0 To years, 1 To YS_TOTAL)
@@ -127,7 +128,16 @@ Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Bool
         ended = EngineYear_Select()
         If ended <> 0 Then
             EngineKernel_Project = ended
-            mAvailable = (ended = 1)
+            If ended = 1 Then
+                mDetail(k, FUNDING_DETAIL_YEAR) = EngineFacts_Year(k, FACT_YEAR)
+                mDetail(k, FUNDING_DETAIL_STATUS) = 3
+                If EngineWalk_ReviewConvert() Then mDetail(k, FUNDING_DETAIL_CONVERSION_PASS) = 1
+                mDetail(k, FUNDING_DETAIL_REVIEW_RULE) = EngineFunding_Code()
+                mDetail(k, FUNDING_DETAIL_REVIEW_PIECE) = EngineWalk_ReviewPiece()
+                mDetail(k, FUNDING_DETAIL_REVIEW_DETAIL) = EngineWalk_ReviewDetail()
+                mReview = True
+                mAvailable = True
+            End If
             Exit Function
         End If
         mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
@@ -231,11 +241,24 @@ End Sub
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.ledger_view:_funding_row
 Public Function EngineKernel_Detail(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > FUNDING_DETAIL_REVIEW_DETAIL Then
+    Dim posted As Long
+    posted = EngineKernel_Posted()
+    If k < 1 Or j < 1 Or j > FUNDING_DETAIL_REVIEW_DETAIL Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid funding detail."
     End If
-    If j > FUNDING_DETAIL_CENT_SEARCHES_SETTLED_PASS Then Exit Function
-    If j = FUNDING_DETAIL_SHORTFALL_REASON And mDetail(k, FUNDING_DETAIL_SHORTFALL_REASON) = 0 Then Exit Function
+    If k > posted Then
+        If Not mReview Or k <> posted + 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid funding detail."
+        Select Case j
+            Case FUNDING_DETAIL_YEAR, FUNDING_DETAIL_STATUS, FUNDING_DETAIL_CONVERSION_PASS, _
+                 FUNDING_DETAIL_REVIEW_RULE, FUNDING_DETAIL_REVIEW_PIECE, FUNDING_DETAIL_REVIEW_DETAIL
+                EngineKernel_Detail = True
+            Case Else
+                Exit Function
+        End Select
+    Else
+        If j > FUNDING_DETAIL_CENT_SEARCHES_SETTLED_PASS Then Exit Function
+        If j = FUNDING_DETAIL_SHORTFALL_REASON And mDetail(k, FUNDING_DETAIL_SHORTFALL_REASON) = 0 Then Exit Function
+    End If
     value = mDetail(k, j)
     EngineKernel_Detail = True
 End Function
@@ -245,6 +268,7 @@ End Function
 Public Sub EngineKernel_Invalidate()
     mAvailable = False
     mPosted = 0
+    mReview = False
 End Sub
 
 ' Rule: California-only years are absent outside that jurisdiction. State code zero is present.

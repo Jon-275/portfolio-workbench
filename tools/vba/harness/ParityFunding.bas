@@ -1306,6 +1306,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     Dim fDetail As Integer
     Dim fAudit As Integer
     Dim samplePath As Long
+    Dim answeredRows As Long
     Dim fReport As Integer
     Dim fPolicy As Integer
     Dim calendarYear As Long
@@ -1371,11 +1372,16 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
             Next k
         End If
         ended = EngineKernel_Project(years, supplied, rates)
-        If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
-        If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
+        If ended = 1 And report Then
+            If EngineKernel_Posted() >= years Then Refuse "Invalid review prefix."
+        Else
+            If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
+            If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
+        End If
+        answeredRows = answeredRows + EngineKernel_Posted()
         If report Then ExportRows fReport, h
         If auditPath Then ExportAudit fAudit, h, years
-        For k = 1 To years
+        For k = 1 To EngineKernel_Posted()
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
             For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
                 If EngineKernel_Policy(k, j, value) Then
@@ -1408,7 +1414,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     Close #f
     If at <> total + 1 Then Refuse "Unexpected trailing rates."
     EngineStatePolicy_Select SP_NONE
-    RunSupplied = paths * years
+    RunSupplied = answeredRows
 End Function
 
 ' Rule: carry every nonblank amount and code at its actual workbook row, including numeric zero.

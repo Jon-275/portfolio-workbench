@@ -1,15 +1,6 @@
 Attribute VB_Name = "EngineLedger"
 Option Explicit
 
-' The matrix uses workbook row numbers. Offsets are the ends of the preceding registry groups.
-Private Const FLOW_AT As Long = PROJECTION_HOUSEHOLD_PROFILE
-Private Const CARE_AT As Long = FLOW_AT + CASH_FLOW_SPENDING_OBLIGATION_RECONCILIATION
-Private Const ROTH_AT As Long = CARE_AT + HEALTHCARE_HEALTHCARE_PAID_FROM_CASH
-Private Const CHECKS_AT As Long = ROTH_AT + ROTH_ACCESS_ROTH_NET_TRANSFER
-Private Const POLICY_AT As Long = CHECKS_AT + CHECKS_TAXABLE_BASIS_RECONCILIATION
-Private Const DETAIL_AT As Long = POLICY_AT + YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
-Public Const LEDGER_WIDTH As Long = DETAIL_AT + FUNDING_DETAIL_REVIEW_DETAIL
-
 ' Rule: each priced year keeps the policy its quote used. The first policy row is the first plan year.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_policy_row
@@ -627,25 +618,28 @@ End Sub
 Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long)
     Dim j As Long
     Dim value As Double
-    For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
-        If EngineKernel_Policy(k, j, value) Then
-            grid(r, POLICY_AT + j) = value
-            kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
-        End If
-    Next j
-    kinds(r, POLICY_AT + YEAR_POLICY_STATE_KIND) = ENGINE_CELL_TEXT
+    If k <= EngineKernel_Posted() Then
+        For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
+            If EngineKernel_Policy(k, j, value) Then
+                grid(r, POLICY_AT + j) = value
+                kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
+            End If
+        Next j
+        kinds(r, POLICY_AT + YEAR_POLICY_STATE_KIND) = ENGINE_CELL_TEXT
+    End If
     For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
         If EngineKernel_Detail(k, j, value) Then
             grid(r, DETAIL_AT + j) = value
             kinds(r, DETAIL_AT + j) = ENGINE_CELL_NUMBER
-            If j = FUNDING_DETAIL_STATUS Or j = FUNDING_DETAIL_LEGAL_KIND Or j = FUNDING_DETAIL_SHORTFALL_REASON Then
+            If j = FUNDING_DETAIL_STATUS Or j = FUNDING_DETAIL_LEGAL_KIND Or j = FUNDING_DETAIL_SHORTFALL_REASON _
+               Or j = FUNDING_DETAIL_REVIEW_RULE Or j = FUNDING_DETAIL_REVIEW_DETAIL Then
                 kinds(r, DETAIL_AT + j) = ENGINE_CELL_TEXT
             End If
         End If
     Next j
 End Sub
 
-' Rule: render a complete path with an opening row. Refuse a review prefix until its decision row can be returned.
+' Rule: a review leaves balances through the last posted year and only the next decision row.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:written_view
 Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
@@ -658,7 +652,7 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
     Erase grid
     Erase kinds
     n = EngineKernel_Posted()
-    If n <> EngineFacts_YearTotal() Or n > LEDGER_LAST_ROW - LEDGER_FIRST_ROW Then
+    If n > EngineFacts_YearTotal() Or EngineFacts_YearTotal() > LEDGER_LAST_ROW - LEDGER_FIRST_ROW Then
         Err.Raise ENGINE_ERROR, "EngineLedger", "Expected a complete projection."
     End If
     ReDim grid(LEDGER_FIRST_ROW To LEDGER_LAST_ROW, 1 To LEDGER_WIDTH)
@@ -679,6 +673,7 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
         If grid(r, PROJECTION_TOTAL_PORTFOLIO) >= grid(r, PROJECTION_FI_TARGET) Then grid(r, PROJECTION_FI_REACHED_FLAG) = 1
         DecisionRows r - 1, k, grid, kinds
     Next k
+    If n < EngineFacts_YearTotal() Then DecisionRows LEDGER_FIRST_ROW + n, n + 1, grid, kinds
 End Sub
 
 ' Rule: copy only written years, and carry the exact selection flag including an unpaid sub-cent amount.

@@ -11,11 +11,12 @@ import native_bootstrap
 import native_funding_paths
 import engine_fixture as fixture
 import engine_parity as parity
+import review_seam
 import engine_year_opening as opening
 from cell_numbers import SubnormalValue, is_subnormal
 from parity_fields import LEDGER_FIELDS, fields_digest
 from risk_engine import ledger, ledger_view
-from risk_engine.annual import AnnualModel
+from risk_engine.annual import AnnualModel, YearNeedsReview
 from risk_engine.fact_fields import CODES
 from risk_engine.facts import plan_facts
 
@@ -36,14 +37,26 @@ LABELS = {
 }
 
 
-def expected(name: str, inputs: Any, tapes: tuple[Any, ...]) -> dict[fixture.Key, float]:
+Review = tuple[int, str, int, bool, int]
+
+
+def expected(name: str, inputs: Any, tapes: tuple[Any, ...], reviews: dict[int, Review] | None = None) -> dict[fixture.Key, float]:
     """Index path, kind, workbook row and field. Any emitted value at a blank position is unexpected."""
     model = AnnualModel.from_facts(inputs, plan_facts(inputs),
                                    confirmed_payroll=fixture.confirmed_payroll(name, inputs))
     rows = {}
     for trial, rates in enumerate(tapes, 1):
-        result = model.run(model.baseline_returns if rates is None else rates, audit=True)
-        values = ledger_view.kernel_values(model, result.years)
+        tape = model.baseline_returns if rates is None else rates
+        if reviews and trial in reviews:
+            with review_seam.forced_review(model, *reviews[trial]):
+                try:
+                    model.run(tape, audit=True)
+                except YearNeedsReview as review:
+                    values = ledger_view.kernel_values(model, review.written, review)
+                else:
+                    raise AssertionError('The requested review was not reached.')
+        else:
+            values = ledger_view.kernel_values(model, model.run(tape, audit=True).years)
         for j, field in enumerate(FIELDS, 1):
             for r in range(ledger_view.FIRST_ROW, ledger_view.LAST_ROW + 1):
                 value = values[field.sheet, r, field.column]
@@ -108,6 +121,32 @@ class ReportContract(unittest.TestCase):
             self.assertNotIn(forbidden, audit)
         self.assertIn('PostedAmounts ', audit)
 
+    def test_review_prefix_identity(self) -> None:
+        """A mismatched calendar, dropped year or altered prefix cannot be attached to a review."""
+        name = 'x-tx-single-retry'
+        inputs = opening.opening_households()[name]
+        model = AnnualModel.from_facts(inputs, plan_facts(inputs))
+        with review_seam.forced_review(model, 2029, 'StepBudget', 13, True, 7):
+            with self.assertRaises(YearNeedsReview) as caught:
+                model.run(model.baseline_returns, audit=True)
+        review = caught.exception
+        for invalid in (review.written[1:], tuple(reversed(review.written))):
+            with self.assertRaisesRegex(ValueError, 'prefix'):
+                ledger_view.kernel_values(model, invalid, review)
+        review.year += 1
+        with self.assertRaisesRegex(ValueError, 'prefix'):
+            ledger_view.kernel_values(model, review.written, review)
+
+    def test_no_test_setter_in_product(self) -> None:
+        """A setter, flag or reference in a packaged module must invalidate the source inventory."""
+        sources = parity.loader_sources()
+        review_seam.assert_unarmed(sources)
+        for module, code in (('EngineWalk', 'If True Then EngineWalk_TestReview 1, 2, 3, False, 4'),
+                             ('EngineKernel', 'EngineWalk.EngineWalk_TestReview 1, 2, 3, False, 4'),
+                             ('EngineWalk', 'mTestReviewYear = 2029')):
+            with self.subTest(module=module), self.assertRaises(ValueError):
+                review_seam.assert_unarmed({**sources, module: sources[module] + '\n' + code})
+
     def test_numeric_and_code_keys(self) -> None:
         """Only 222 opening values. Opening search width is zero, later width is absent."""
         name = 'tx-single'
@@ -139,18 +178,30 @@ class WrittenInCalc(unittest.TestCase):
             raise AssertionError(reason)
         parity.install_profile(cls.profile, parity.loader_sources())
 
-    def compare(self, name: str, plan: Any, tapes: tuple[Any, ...]) -> None:
+    def compare(self, name: str, plan: Any, tapes: tuple[Any, ...], reviews: dict[int, Review] | None = None) -> None:
         """Exercise the written ledger without sending expected cells to the host."""
         base = opening.run_household(name, plan)
         opening.write_supplied(self.folder, base, tapes)
         fixture.write_manifest(self.folder, fixture.Manifest(
             'ledger', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': len(base.opened)}))
-        wanted = expected(name, plan, tapes)
+        wanted = expected(name, plan, tapes, reviews)
+        target = self.folder / 'actual_ledger.txt'
+        target.unlink(missing_ok=True)
+        (self.folder / 'answered.txt').unlink(missing_ok=True)
         result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
                                   {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
                                   started=self.folder / 'started.txt', limit=2700)
         self.assertEqual(result.status, 'done', result)
-        actual, repeats = fixture.read_ledger(self.folder / 'actual_ledger.txt', NAMES)
+        posted = len(base.opened) * len(tapes)
+        for trial, (year, *_) in (reviews or {}).items():
+            before = year - base.opened[0].calendar_year
+            posted -= len(base.opened) - before
+            decision = ledger.FIRST_ROW + before
+            self.assertEqual({FIELDS[j - 1].column for h, _, r, j in wanted
+                              if h == trial and r == decision and FIELDS[j - 1].sheet == 'Funding_Detail'},
+                             {'A', 'C', 'L', 'AS', 'AT', 'AU'})
+        self.assertEqual(int((self.folder / 'answered.txt').read_text()), posted)
+        actual, repeats = fixture.read_ledger(target, NAMES)
         self.assertFalse(repeats)
         self.assertEqual(len(wanted.keys() ^ actual.keys()), 0,
                          sorted(wanted.keys() ^ actual.keys())[:10])
@@ -192,6 +243,19 @@ class WrittenInCalc(unittest.TestCase):
                 self.assertTrue(report.exact, report.summary() + str(report.first))
                 self.assertEqual(report.compared, n * 4 * len(AUDIT))
                 print(f'{name}: {report.compared} audit values matched.', flush=True)
+
+    def test_review_prefix_and_restart(self) -> None:
+        """Stop at first, middle and final years. Repeat an unforced path after the three reviews."""
+        name = 'x-tx-single-retry'
+        plan = fixture.changed_plan(opening.opening_households()[name], name, {53: 65, 8: 60})
+        reviews = {2: (2027, 'NoProgress', 0, False, 5), 3: (2029, 'StepBudget', 13, True, 7),
+                   4: (2031, 'MissedKnot', 4, False, 1)}
+        sources = parity.loader_sources()
+        try:
+            parity.install_profile(self.profile, review_seam.host_sources(sources, reviews))
+            self.compare(name, plan, (None,) * 5, reviews)
+        finally:
+            parity.install_profile(self.profile, sources)
 
     def test_registered_rows(self) -> None:
         """Opening, jointly held balances, conversion history, state-specific tax and confirmed payroll."""

@@ -430,8 +430,10 @@ class GeneratedTests(TestCase):
                                  for name, table in ledger_fields.codes().items()})
         expected |= {f'{ledger_fields.constant(name)}_CODE_BASE': str(base)
                      for name, base in ledger_fields.code_bases().items()}
+        expected |= {'FLOW_AT': '86', 'CARE_AT': '135', 'ROTH_AT': '167', 'CHECKS_AT': '209',
+                     'POLICY_AT': '222', 'DETAIL_AT': '367', 'LEDGER_WIDTH': '414'}
         self.assertEqual(constants, expected)
-        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6, 'VBA names ignore case')
+        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6 + 7, 'VBA names ignore case')
         for name in [*constants, *texts]:
             self.assertRegex(name, r'^[A-Z][A-Z0-9_]{0,254}$')
             self.assertNotIn(name.lower(), RESERVED)

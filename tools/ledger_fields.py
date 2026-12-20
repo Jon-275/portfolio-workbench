@@ -283,6 +283,13 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
         f'Public Const LEDGER_FIRST_ROW As Long = {FIRST_ROW}',
         f'Public Const LEDGER_LAST_ROW As Long = {LAST_ROW}',
     ]
+    # Calc resolves numeric constants before cross-module references are available.
+    # Emit the cumulative widths with the fields so the flattened layout has one owner.
+    offset = 0
+    for sheet, boundary in zip(SHEETS, ('FLOW_AT', 'CARE_AT', 'ROTH_AT', 'CHECKS_AT',
+                                        'POLICY_AT', 'DETAIL_AT', 'LEDGER_WIDTH'), strict=True):
+        offset += sum(field.sheet == sheet for field in fields)
+        lines.append(f'Public Const {boundary} As Long = {offset}')
     for sheet in SHEETS:
         lines += ['', f"' {sheet}"]
         lines += [f'Public Const {constant(field.name)} As Long = {field.index}'

@@ -6,6 +6,13 @@ Option Explicit
 Public Const LEDGER_HEADER_ROW As Long = 4
 Public Const LEDGER_FIRST_ROW As Long = 5
 Public Const LEDGER_LAST_ROW As Long = 130
+Public Const FLOW_AT As Long = 86
+Public Const CARE_AT As Long = 135
+Public Const ROTH_AT As Long = 167
+Public Const CHECKS_AT As Long = 209
+Public Const POLICY_AT As Long = 222
+Public Const DETAIL_AT As Long = 367
+Public Const LEDGER_WIDTH As Long = 414
 
 ' Projection
 Public Const PROJECTION_PLAN_YEAR_NUMBER As Long = 1

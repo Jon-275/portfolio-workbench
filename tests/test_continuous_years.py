@@ -456,7 +456,7 @@ class ChainedInCalc(unittest.TestCase):
 
     def assert_no_result(self) -> None:
         """Even a fault in a later year invalidates the whole run."""
-        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'actual_policy.txt', 'audit.txt'):
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'actual_policy.txt', 'actual_ledger.txt', 'path_audit.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
 
