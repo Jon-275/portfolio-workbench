@@ -83,7 +83,7 @@ BANNERS = {
 # ``tests/engine_fixture_workbook.py`` (K-1) reads these branches from here: one source.
 SEGMENT_BRANCHES: tuple[tuple[str, str, str, str], ...] = (
     ('ISBLANK', 'ENGINE_CELL_BLANK', 'b', ''),
-    ('ISLOGICAL', 'ENGINE_CELL_FLAG', 'l', '&IF({cell},1,0)'),
+    ('ISLOGICAL', 'ENGINE_CELL_FLAG', 'l', '&--{cell}'),
     ('ISNUMBER', 'ENGINE_CELL_NUMBER', 'n', '&TEXT({cell},"' + NUMBER_FORMAT + '")'),
     ('ISTEXT', 'ENGINE_CELL_TEXT', 't', '&LEN({cell})&":"&{cell}'),
 )
@@ -139,8 +139,11 @@ def engine_version() -> str:
     from vba_modules import ENGINE
 
     source = ENGINE[0].path.read_text(encoding='ascii')
-    marker = 'Public Const ENGINE_VERSION As String = "'
-    return source.split(marker, maxsplit=1)[1].split('"', maxsplit=1)[0]
+    from product_version import PRODUCT_VERSION, generated_source
+
+    if source != generated_source(source):
+        raise ValueError('Run tools/product_version.py before building the candidate.')
+    return PRODUCT_VERSION
 
 
 def registry_blocks(path: Path = FACTS) -> tuple[str, ...]:
@@ -263,6 +266,16 @@ def chunk_formulas(segments: Sequence[str], *, prefix: str = CONTEXT_PREFIX) -> 
         else:
             current = f'{current}&{reference}' if current else reference
     chunks.append(current)
+    # Balance a short final chunk with its full neighbour. Keep the prefixed chunk intact.
+    if len(chunks) > 2:
+        left, right = chunks[-2].split('&'), chunks[-1].split('&')
+        while len(left) > 1:
+            moved = [left[-1], *right]
+            if len('&'.join(moved)) >= len('&'.join(left)):
+                break
+            left.pop()
+            right = moved
+        chunks[-2:] = ['&'.join(left), '&'.join(right)]
     return chunks
 
 
