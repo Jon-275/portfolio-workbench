@@ -2159,3 +2159,12 @@ report snapshot to read UNO cells directly. Use the same exact snapshot
 for the prior values, rollback and verification. Preserve the native
 Value2 operation, all seven writes and the exact comparisons. Capture
 the host read separately to distinguish rounded reads from storage loss.
+
+### Recovery after a shorter projection
+
+Use a different horizon for the replacement so a stale or partly
+overwritten tail is observable. Inspect each of the seven reports, all
+five shape cells and the complete stored context after failure. A prior
+result becomes stale when the input changes. Only a successful rerun may
+publish the shorter shape and its newly blank rows. If recovery itself
+fails, no stored chunk may remain.

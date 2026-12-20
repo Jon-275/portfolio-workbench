@@ -143,3 +143,72 @@ class LiveTransaction(unittest.TestCase):
                            if token != encode_cell(view.cells[key])]
             self.assertFalse(differences, (len(differences), differences[:8]))
             print(f'Calc byte adapter, {view.rows} annual postings, {len(checked)} report cells checked.')
+
+    def test_shorter_replacement_and_recovery(self) -> None:
+        """Exercise failures in the report group, metadata and publication, then commit a shorter plan."""
+        from tempfile import TemporaryDirectory
+        import calc_binary
+        import candidate_layout
+        import engine_candidate_workbook
+        from engine_fixture import decode_cell, encode
+        import engine_parity as parity
+        import engine_state_calc as calc
+        from engine_state_cases import WRITE, RESTORE, ABANDON, CANCEL
+        import input_order
+        from openpyxl.utils.cell import coordinate_to_tuple
+
+        if not parity.calc_required():
+            self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
+        book = engine_candidate_workbook.candidate()
+        row, col = coordinate_to_tuple(input_order.ENTRIES['D53'])
+        commands = ['run 0 0']
+        groups = {}
+        headers = candidate_layout.headers()
+
+        def snapshot(tag: str) -> None:
+            groups[tag] = []
+            commands.append(f'status {tag}')
+            for sheet, r1, r2, c1, c2, name in [
+                    ('Engine_State', 6, 10, 2, 2, 'shape'), ('Engine_State', 14, 14, 2, 7, 'context'),
+                    *((s, 5, 130, 1, len(h), s) for s, h in headers.items())]:
+                file = f'{tag}-{name}.txt'
+                groups[tag].append(file)
+                commands.append(f'reports {sheet} {r1} {r2} {c1} {c2} {file}')
+
+        snapshot('original')
+        commands.append(f'plan {col} {row} n {encode(93.)}')
+        commands.append(f'run {CANCEL} 0')
+        snapshot('cancel')
+        for stop in (1, 7, 8, 9):
+            commands.append(f'run {WRITE} {stop}')
+            snapshot(f'fault{stop}')
+        commands.append('run 0 0')
+        snapshot('short')
+        commands.extend((f'run {RESTORE} 3', 'status unrestored', 'reports Engine_State 14 14 2 7 unrestored.txt',
+                         'run 0 0', f'run {ABANDON} 9', 'status interrupted', 'reports Engine_State 14 14 2 7 interrupted.txt'))
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            profile, run = root / 'profile', root / 'captured'
+            self.assertEqual(parity.create_profile(profile).status, 'done')
+            calc_binary.install(profile)
+            result = calc.run_commands(profile, book, run, commands, limit=540)
+            self.assertEqual(result.outcome.status, 'done', result)
+            outcomes = [x.split(' -> ')[1].split('|')[0] for x in result.results if x.startswith('run ')]
+            self.assertEqual(outcomes, ['done', 'cancelled', *(['failed'] * 4), 'done', 'failed', 'done', 'failed'], result)
+            self.assertEqual(sum('prior results were restored' in x for x in result.results), 4, result)
+            for tag in ('cancel', 'fault1', 'fault7', 'fault8', 'fault9'):
+                self.assertIn(f'status {tag} stale', result.results)
+                for original, recovered in zip(groups['original'], groups[tag], strict=True):
+                    self.assertTrue((run / original).read_bytes() == (run / recovered).read_bytes(), recovered)
+            for tag in ('original', 'short'):
+                self.assertIn(f'status {tag} current', result.results)
+            for tag in ('unrestored', 'interrupted'):
+                self.assertIn(f'status {tag} none', result.results)
+                self.assertEqual((run / (tag + '.txt')).read_text().splitlines(), ['b'] * 6)
+            shape = [decode_cell(s) for s in (run / 'short-shape.txt').read_text().splitlines()]
+            self.assertEqual(shape, [None, None, 59, 35, 93])
+            for sheet, columns in headers.items():
+                count = 58 if sheet in candidate_layout.ENGINE_SHEETS else 59
+                cells = (run / f'short-{sheet}.txt').read_text().splitlines()
+                self.assertNotEqual(cells[(count - 1) * len(columns)], 'b', sheet)
+                self.assertEqual(set(cells[count * len(columns):]), {'b'}, sheet)
