@@ -610,8 +610,8 @@ class RepositorySourceTests(unittest.TestCase):
                       f'{tagged["Python"]} a `Python:` line', record)
         # The record counts the `Python:` lines in the form (module:qualname) and those in free text.
         self.assertGreater(qualified, 0)
-        self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk core\'s '
-                      f'procedures and the quote\'s allocation reader, K-5b), and the other '
+        self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk\'s '
+                      f'procedures, K-5b and K-5c, and the quote\'s allocation reader, K-5b), and the other '
                       f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
