@@ -428,9 +428,9 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the 10,000 seeded cases: the VBA walk against the Python walk', 'transport',
           shards=4),
-    Suite('words', 'cp3-k7', 'the generator 32-bit words against the committed reference', 'transport'),
+    Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport'),
     Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
-    Suite('conversion', 'cp3-k8', 'the custom conversion request and the grid of up to 51', 'transport'),
+    Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
 )
 
 
