@@ -35,7 +35,7 @@ import or2_record
 from test_python_baseline import differences
 
 CENT = 0.005
-MANIFEST_SHA256 = 'LS-RECORD-NOT-WRITTEN'
+MANIFEST_SHA256 = 'b45c1f9cc53e253427275a945abbaf2869812d3ac3cb94cb5029b6153a1a1267'
 # The households whose price paths stage LS moves: or-joint drawn, whose first asset's scale moved one double.
 MOVED_HOUSEHOLDS = ['or-joint']
 SEEN: Counter[str] = Counter()
@@ -77,6 +77,18 @@ def ranks(figures: dict[str, Any], policy: str) -> dict[int, int]:
     trials = sorted({int(place.split(':')[1].split('.')[0]) for place in figures if place.startswith(f'{policy}:')})
     ordered = sorted(trials, key=lambda trial: (float.fromhex(figures[f'{policy}:{trial}.end']), trial))
     return {trial: position for position, trial in enumerate(ordered)}
+
+
+def returns_moved() -> dict[str, dict[str, tuple[str, str]]]:
+    """Read the return digests stage LS names as moved: by household, each place with both digests."""
+    found: dict[str, dict[str, tuple[str, str]]] = {}
+    for section in record.SECTIONS:
+        for entry in moves.summary()['stages'][section]['price_paths']['path_returns_moved']['each']:
+            where, change = entry.split(': ')
+            was, now = change.split(' -> ')
+            name, label = where.rsplit(' ', 1)
+            found.setdefault(name, {})[label] = (was, now)
+    return found
 
 
 def fails(figures: dict[str, Any], policy: str, trial: int) -> bool:
@@ -201,16 +213,24 @@ class MarketTests(TestCase):
             self.skipTest(f'not compared by hex: the market was recorded on {record.manifest()["machine"]}')
 
     def test_the_or2_price_paths_with_the_ls_movement_are_the_record(self) -> None:
-        """Each of the 312 price paths: the OR2 engine's amounts give the OR2 entry, and moved by LS the LS entry."""
+        """Each of the 312 price paths: the OR2 engine's amounts give the OR2 entry, and moved by LS the LS entry.
+
+        A precision stage's file holds moved numbers; a moved return digest is a text, named in the
+        section's ``path_returns_moved`` with both values, and applied from there.
+        """
         before, after = or2_record.read_market()['price_paths'], record.read_market()['price_paths']
         moved = []
+        digests = returns_moved()
         for name in moves.market_names('price_paths'):
             with self.subTest(household=name):
                 figures, _ = moves.market_at('OR2', 'price_paths', name)
                 self.assertEqual(market_record.path_entries(figures), before[name])
                 for section in record.SECTIONS:
                     figures = moves.moved_figures(figures, moves.stage_file(section)['price_paths'].get(name, {}),
-                                                  moves.stage_values(section)['price_paths'].get(name))
+                                                  moves.stage_values(section).get('price_paths', {}).get(name))
+                for place, (was, now) in digests.get(name, {}).items():
+                    self.assertEqual(figures[place], was, place)
+                    figures = {**figures, place: now}
                 self.assertEqual(market_record.path_entries(figures), after[name])
                 SEEN['paths'] += len(after[name])
                 if after[name] != before[name]:
