@@ -419,6 +419,61 @@ End Sub
                   section('Private Function PlanEntry', "' Locate the editable") +
                   section('Private Function ReturnUsed', "' Gather one area"))
         probe = """
+Private Sub ExerciseLinks()
+    Dim valuesIn As Variant
+    Dim formulas As Variant
+    Dim entries As Variant
+    Dim enteredFormulas As Variant
+    Dim r As Long
+    Dim c As Long
+    Dim k As Long
+    Dim reason As String
+    Dim wanted As String
+    For k = 0 To 6
+        ReDim valuesIn(1 To 9, 1 To 2)
+        ReDim formulas(1 To 9, 1 To 2)
+        ReDim entries(1 To 8, 1 To 2)
+        ReDim enteredFormulas(1 To 8, 1 To 2)
+        For r = 1 To 8
+            For c = 1 To 2
+                formulas(r, c) = ExpenseLink(r, c)
+                valuesIn(r, c) = ""
+            Next c
+        Next r
+        entries(2, 1) = 2028#
+        entries(2, 2) = 15#
+        valuesIn(2, 1) = 2028#
+        valuesIn(2, 2) = 15#
+        Select Case k
+            Case 1
+                enteredFormulas(2, 2) = "=10+5"
+                wanted = "Enter a literal for Inputs!C76"
+            Case 2
+                valuesIn(2, 2) = 16#
+                wanted = "Recalculate Inputs!C76"
+            Case 3
+                formulas(2, 2) = ExpenseLink(1, 2)
+                wanted = "Changed link at Inputs!C76"
+            Case 4
+                formulas(9, 1) = "=0"
+                wanted = "Remove the formula at Inputs!B83"
+            Case 5
+                valuesIn(5, 1) = 0#
+                wanted = "Recalculate Inputs!B79"
+            Case 6
+                valuesIn(2, 2) = "15"
+                wanted = "Recalculate Inputs!C76"
+        End Select
+        Err.Clear
+        On Error Resume Next
+        ValidateExpenseLinks valuesIn, formulas, entries, enteredFormulas
+        reason = Err.Description
+        Err.Clear
+        On Error GoTo 0
+        If reason <> wanted Then Refuse "Expected " & wanted & " got " & reason
+    Next k
+End Sub
+
 Private Sub ExercisePlan()
     Dim rawIn As Variant
     Dim formulaIn As Variant
@@ -427,6 +482,7 @@ Private Sub ExercisePlan()
     Dim k As Long
     Dim b As Long
     Dim reason As String
+    ExerciseLinks
     For k = 1 To 4
         EngineInputs_Clear
         ReDim rawIn(1 To PLAN_ROW_TOTAL, 1 To 1)

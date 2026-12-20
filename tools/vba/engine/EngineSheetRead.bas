@@ -355,7 +355,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
             If VarType(held(137 + k, 1)) <> vbString Then Refuse "Check Inputs!B" & CStr(137 + k)
             If VarType(held(139 + k, 1)) <> vbDouble Then Refuse "Check Inputs!B" & CStr(139 + k)
         Else
-            held(121 + k, 1) = -1#
+            held(121 + k, 1) = CDbl(-1)
             held(137 + k, 1) = Empty
             held(139 + k, 1) = Empty
         End If
