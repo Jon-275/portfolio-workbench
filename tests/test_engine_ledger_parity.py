@@ -13,6 +13,14 @@ from risk_engine import ledger
 import test_written_rows as rows
 
 
+# Center (in cents) of a 21-point neighborhood for each one-year control.
+EDGES = {
+    'ks-single': (37, 49498418), 'fl-single': (36, 9198502), 'tx-single': (36, 9198502),
+    'ca-single': (36, 8657504), 'texas-example': (36, 9198502),
+    'x-tx-single-aca': (37, 23259513), 'x-or-joint-retry': (37, 18339982),
+}
+
+
 class LedgerParity(rows.WrittenInCalc):
     """Retain the review, precedence, five-block, expense, path and recovery tests."""
 
@@ -55,6 +63,43 @@ class LedgerParity(rows.WrittenInCalc):
         self.assertEqual(dict(coverage), {
             'negative zeros': 61, 'subnormals': 129, 'mandatory': 738, 'retry': 1, 'Funded': 2424, 'Unfunded': 646,
         })
+
+    def test_one_cent_spending_steps(self) -> None:
+        """Keep unrounded gaps across the complete projection, including the adjacent funded cent."""
+        plans = opening.opening_households()
+        counts: Counter[str] = Counter()
+        for name, (index, center) in EDGES.items():
+            raw = plans[name]
+            witnesses = {}
+            for cents in range(center - 10, center + 11):
+                inputs = fixture.changed_plan(raw, name, {53: raw.values[8] + 1, index: cents / 100})
+                model = rows.AnnualModel.from_facts(inputs, rows.plan_facts(inputs))
+                year, = model.run(model.baseline_returns, audit=True).years
+                counts['searched'] += 1
+                counts['unfunded' if year.unfunded else 'funded'] += 1
+                if year.walk and year.walk[-1].between_dollars:
+                    counts['window'] += 1
+                if year.unfunded and 0 < year.nominal_shortfall < .01:
+                    counts['subcent'] += 1
+                    self.assertEqual(cents, center)
+                    self.assertTrue(year.short)
+                    print(f'{name}: row {index}, {cents} cents, gap {year.nominal_shortfall.hex()}', flush=True)
+                if cents in (center - 1, center):
+                    witnesses[cents] = (inputs, year)
+            low, high = witnesses[center - 1], witnesses[center]
+            self.assertFalse(low[1].unfunded)
+            self.assertFalse(low[1].short)
+            self.assertTrue(high[1].unfunded)
+            self.assertGreater(high[1].nominal_shortfall, 0.)
+            self.assertLess(high[1].nominal_shortfall, .01)
+            for inputs, year in (low, high):
+                ledger_cells = self.compare(name, inputs, (None,))
+                short = rows.NAMES.index('funding_detail.short') + 1
+                why = rows.NAMES.index('funding_detail.shortfall_reason') + 1
+                self.assertEqual(ledger_cells[1, 1, ledger.FIRST_ROW, short], float(year.unfunded))
+                self.assertEqual(ledger_cells.get((1, 2, ledger.FIRST_ROW, why)), 2. if year.unfunded else None)
+        print(f'Bounded search of {21 * len(EDGES)} plans: {dict(counts)}', flush=True)
+        self.assertEqual(dict(counts), {'searched': 147, 'funded': 70, 'unfunded': 77, 'subcent': 7})
 
     def test_injected_report_reasons(self) -> None:
         """Post-settlement probes only. No baseline household reaches a sub-cent gap or a closed window."""

@@ -2061,3 +2061,11 @@ Path zero must produce the 40 audit outputs for every posted year, including
 plans with confirmed payroll. An explicit baseline request uses no alternate
 inflation path. A numbered request still requires a valid supplied path. The
 three supplied-return cases also repeat the baseline in the same run.
+
+The K6b edge check fixes seven one-year plans and tests 21 adjacent spending
+amounts per plan. One cent separates successive amounts. The center is a
+preliminary uncovered cent found by bracketing the change of status. This is
+a test of those 147 inputs only. It does not assume funding is monotonic. For
+each plan compare all VBA ledger values at the lower adjacent cent and the
+first positive shortfall below one cent. Use the table replay for closed
+windows missing from the plans and name that layer separately.

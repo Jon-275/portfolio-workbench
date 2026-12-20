@@ -111,7 +111,8 @@ class EngineCiWiringTests(unittest.TestCase):
         methods = set(unittest.defaultTestLoader.getTestCaseNames(gate.LedgerParity))
         required = set(unittest.defaultTestLoader.getTestCaseNames(rows.WrittenInCalc))
         self.assertTrue(required)
-        self.assertLessEqual(required | {'test_all_base_ledgers', 'test_injected_report_reasons'}, methods)
+        self.assertLessEqual(required | {'test_all_base_ledgers', 'test_injected_report_reasons',
+                                         'test_one_cent_spending_steps'}, methods)
         for method in methods:
             self.assertFalse(getattr(getattr(gate.LedgerParity, method), '__unittest_expecting_failure__', False))
 
