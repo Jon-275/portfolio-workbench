@@ -355,6 +355,7 @@ class WrittenInCalc(unittest.TestCase):
         for filename, blocks in (
             ('nine', nine), ('five', base), ('invalid', {**base, 'Rules': [[False]] * 3}),
             ('extra', {**nine, 'Unexpected': [[1.]]}),
+            ('seven', dict(list(nine.items())[:7])),
             ('empty_pay', {**fixture.plan_blocks(fixture.changed_plan(raw, name, {53: raw.values[8]}), (0.,)),
                            'Payroll': nine['Payroll']}),
         ):
@@ -399,13 +400,19 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     Err.Clear
     On Error GoTo 0
     If rejected <> 6 Then Refuse "Partial base is readable."
-    ParityLoader_ReadBlocks folderName & "/extra.txt"
     On Error Resume Next
-    EnginePlan_Load
-    If Err.Number <> 0 Then rejected = rejected + 1
+    ParityLoader_ReadBlocks folderName & "/extra.txt"
+    If InStr(1, Err.Description, "Too many input blocks") <> 0 Then rejected = rejected + 1
     Err.Clear
     On Error GoTo 0
     If rejected <> 7 Then Refuse "Unexpected tenth block."
+    ParityLoader_ReadBlocks folderName & "/seven.txt"
+    On Error Resume Next
+    EnginePlan_Load
+    If InStr(1, Err.Description, "eight input blocks") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 8 Then Refuse "Unexpected seven-block plan."
     ParityLoader_ReadBlocks folderName & "/empty_pay.txt"
     EnginePlan_Load
     On Error Resume Next
@@ -413,7 +420,7 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     If InStr(1, Err.Description, "Confirm dated payroll") <> 0 Then rejected = rejected + 1
     Err.Clear
     On Error GoTo 0
-    If rejected <> 8 Then Refuse "Unexpected payroll on an empty plan."
+    If rejected <> 9 Then Refuse "Unexpected payroll on an empty plan."
     ParityLoader_ReadBlocks folderName & "/ks-single/inputs.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() <> 0 Or EnginePlan_SampleTotal() <> 2 Then Refuse "Bad recovery."
