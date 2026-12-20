@@ -2069,3 +2069,9 @@ a test of those 147 inputs only. It does not assume funding is monotonic. For
 each plan compare all VBA ledger values at the lower adjacent cent and the
 first positive shortfall below one cent. Use the table replay for closed
 windows missing from the plans and name that layer separately.
+
+Closed-window coverage is counted twice, on separate denominators. The
+household run reports actual occurrences per overlapping cohort. The table
+replay accepts all six named synthetic passes, with exactly four unfunded
+and two funded. Require status, draw, counters, walk identity and trace to
+agree before using these observations to check the display branch.
