@@ -388,6 +388,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_engine_parity.py'
           python -m unittest discover -s tests -p 'test_engine_state_calc.py'
+          python -m unittest discover -s tests -p 'test_calc_binary.py'
           python -m unittest discover -s tests -p 'test_engine_status_formulas.py'
           python -m unittest discover -s tests -p 'test_engine_kernel_parity.py'
 

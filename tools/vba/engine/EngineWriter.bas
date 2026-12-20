@@ -708,15 +708,20 @@ Private Function ReportPlace(ByVal sheetLabel As String, ByVal r As Long, ByVal 
     ReportPlace = sheetLabel & "!" & letters & Chr$(65 + ((c - 1) Mod 26)) & CStr(r)
 End Function
 
+' Copy exactly eight bytes in Excel. The layout check precedes every report.
+Private Sub ReportBits(ByVal value As Double, ByRef words As ReportWords)
+    Dim raw As ReportDouble
+    raw.amount = value
+    LSet words = raw
+End Sub
+
 ' Inspect both 32-bit words of the number without coercing its sign or writing a temporary file.
 Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRef zeros As Long, _
                               ByRef firstZero As String) As Double
-    Dim raw As ReportDouble
     Dim words As ReportWords
     Dim exponentBits As Long
     Dim fractionBits As Long
-    raw.amount = value
-    LSet words = raw
+    ReportBits value, words
     exponentBits = (words.highPart And 2146435072) \ 1048576
     fractionBits = words.highPart And 1048575
     If exponentBits = 2047 Then Refuse "Nonfinite result at " & place
@@ -747,10 +752,8 @@ Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
     Dim place As String
     Dim zeros As Long
     Dim firstZero As String
-    Dim raw As ReportDouble
     Dim words As ReportWords
-    raw.amount = 1#
-    LSet words = raw
+    ReportBits 1#, words
     If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
     EngineLedger_Base grid(), kinds()
     For k = 1 To 7

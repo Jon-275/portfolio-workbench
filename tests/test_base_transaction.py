@@ -74,3 +74,15 @@ class BaseTransaction(unittest.TestCase):
                 names[scope].add(name)
         self.assertIn('lookup', names['public'])
         self.assertFalse(names['public'] & names['private'], names['public'] & names['private'])
+
+    def test_only_the_byte_copy_changes_on_the_disposable_calc_host(self) -> None:
+        import calc_binary
+
+        self.assertEqual(self.writer.count('LSet '), 1)
+        self.assertEqual(self.writer.count(calc_binary.NATIVE), 1)
+        self.assertNotIn('CreateUnoService', self.writer)
+        self.assertEqual(calc_binary.translated(self.writer).replace(calc_binary.CALC, calc_binary.NATIVE), self.writer)
+        for mutant in (self.writer.replace('LSet words', 'LSet other'), self.writer + calc_binary.NATIVE,
+                       self.writer + '\n    LSet extra = value'):
+            with self.assertRaises(ValueError):
+                calc_binary.translated(mutant)
