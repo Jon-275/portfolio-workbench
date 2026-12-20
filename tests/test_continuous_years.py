@@ -136,6 +136,12 @@ class ContinuousContract(unittest.TestCase):
         self.assertIn('mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)', sources['EngineKernel'])
         self.assertIn('Already settled', sources['EngineFunding'])
         self.assertIn('Another pass is due', sources['EngineFunding'])
+        source = sources['EngineFunding']
+        revoke = source.split('Public Sub EngineFunding_ClearDetail()', 1)[1].split('End Sub', 1)[0]
+        self.assertIn('mCanSettle = False', revoke)
+        settle = source.split('Public Sub EngineFunding_Settle()', 1)[1].split('End Sub', 1)[0]
+        self.assertLess(settle.index('If Not mCanSettle'), settle.index('EngineFunding_ClearDetail'))
+        self.assertLess(settle.index('EngineFunding_ClearDetail'), settle.index('QuoteAt request'))
 
     def test_invalidate_before_any_failing_open(self) -> None:
         """Do not leave a selection, rate row or annual result available after a bad request."""
@@ -420,6 +426,8 @@ End Sub
 """
         for anchor, action, reason in (
                 ('            EngineSettle_Post planYear', 'InvalidOpen False', 'No matching year to post'),
+                ('            EngineSettle_Post planYear', 'InvalidOpen False\n            EngineFunding_Settle',
+                 'No pending settlement'),
                 ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True', 'Missing balance checks'),
                 ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True\n            code = EngineYear_Rate(1, 1)',
                  'No matching rate row')):

@@ -35,6 +35,7 @@ Private Const ALLOWANCE_COUNTER As Long = 12
 Private Const CASH_FIELDS As Long = 6
 
 Private mReady As Boolean
+Private mCanSettle As Boolean
 Private mKind As Long
 Private mSelectedDraw As Double
 Private mEarlier(1 To 15) As Long
@@ -195,6 +196,8 @@ Public Function EngineFunding_NextPass() As Boolean
     If ended <> WALK_END_SELECTED Then
         mEnd = ended
         mCode = EngineWalk_Code()
+    Else
+        mCanSettle = Not EngineFunding_PassDue()
     End If
     EngineFunding_NextPass = True
 End Function
@@ -248,8 +251,9 @@ Public Sub EngineFunding_Settle()
     Dim kind As Long
     If mReady Then Fault FUNDING_SETTLEMENT, "Already settled."
     If EngineFunding_PassDue() Then Fault FUNDING_SETTLEMENT, "Another pass is due."
-    EngineFunding_ClearDetail
     If mEnd <> FUNDING_END_POSTED Or mPasses = 0 Then Exit Sub
+    If Not mCanSettle Then Fault FUNDING_SETTLEMENT, "No pending settlement."
+    EngineFunding_ClearDetail
     request = EngineWalk_Selection(1)
     QuoteAt request
     For k = 1 To CASH_FIELDS
@@ -360,6 +364,7 @@ End Function
 ' Rule: only a completed settlement can supply the selected request and its counter history.
 ' Source: record:the-walk-in-vba
 Public Sub EngineFunding_ClearDetail()
+    mCanSettle = False
     mReady = False
     mKind = 0
 End Sub
