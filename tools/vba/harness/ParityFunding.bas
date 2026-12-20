@@ -741,7 +741,8 @@ End Sub
 ' Mode funding with count_years: check, load and solve every year of years.txt in steps, writing each pass's walk
 ' under its pass number and the year's own answer into actual.txt, then receipt.txt; returns how many were solved.
 ' First the constants every walk run checks by hex, under pass 0. A pass is written before the next one walks, and
-' the last after the settlement, which may move its allowance counter.
+' the last after the settlement, which may move its allowance counter. As in EngineFunding_Solve, the passes stop
+' only when EngineFunding_NextPass walks none, so a pass after a review or refusal is the module's, not the loop's.
 ' Rule: the years Python wrote are solved in order, each with its own facts, and their count is the manifest's.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As Long
@@ -804,14 +805,16 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
             code = EngineFunding_Begin(header(1) <> 0, limits, layers)
             If code <> 0 Then ended = END_FAULT
         End If
-        Do While ended = END_SELECTED
-            stepped = YearPass(code)
-            If stepped = 1 Then Exit Do
-            passes = passes + 1
-            If stepped = 2 Then
-                ended = END_FAULT
-                WriteWalk f, passes, n, END_FAULT, code, EngineFunding_Convert()
-            Else
+        If ended = END_SELECTED Then
+            Do
+                stepped = YearPass(code)
+                If stepped = 1 Then Exit Do
+                passes = passes + 1
+                If stepped = 2 Then
+                    ended = END_FAULT
+                    WriteWalk f, passes, n, END_FAULT, code, EngineFunding_Convert()
+                    Exit Do
+                End If
                 ended = EngineFunding_End()
                 code = EngineFunding_Code()
                 If ended <> END_SELECTED Or EngineFunding_PassDue() Then
@@ -822,8 +825,8 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
                     WriteWalk f, passes, n, END_SELECTED, 0, EngineFunding_Convert()
                     Exit Do
                 End If
-            End If
-        Loop
+            Loop
+        End If
         WriteYear f, n, ended, code, passes
     Next n
     Close #f
