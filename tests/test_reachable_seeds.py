@@ -17,6 +17,18 @@ import vba_seed_cases as stream
 
 PINS = json.loads((Path(__file__).parent / 'reference/vba_seeds.json').read_text('ascii'))
 
+# The strict payment oracle checks every probe. Posting allowances count only the selected request.
+PROBES = {
+    (0, 1): (2750831, 42),
+    (0, 2): (3678451, 49),
+    (0, 3): (3082647, 31),
+    (0, 4): (3561787, 30),
+    (10000, 1): (3216257, 41),
+    (10000, 2): (3625018, 49),
+    (10000, 3): (3179086, 35),
+    (10000, 4): (3973533, 41),
+}
+
 
 def verify_shard(part: tuple[int, int]) -> tuple[str, int, int, int]:
     """Enumerate every built recipe and compare exact source and outcome order with the independent scan."""
@@ -128,5 +140,6 @@ class Reachability(unittest.TestCase):
             for (start, i), (digest, built, swept, allowance) in zip(parts, pool.map(verify_shard, parts), strict=True):
                 expected = PINS[str(start)]['shards'][i]
                 self.assertEqual((digest, built), (expected['digest'], expected['built']))
+                self.assertEqual((swept, allowance), PROBES[start, i + 1])
                 print(f'Batch {start} shard {i + 1} built {built}, checked {swept} cents, '
                       f'{allowance} cases used the payment allowance', flush=True)
