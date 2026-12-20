@@ -9,10 +9,10 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+import argparse
 import json
 from pathlib import Path
 import subprocess
-import sys
 from typing import Any
 
 from package_macro import verify_engine_candidate
@@ -89,6 +89,47 @@ def compare_saved(cells: saved.Cells, expected: Mapping[base_population.Key, Any
         if encode_cell(held) != encode_cell(value):
             different.append((sheet, address, encode_cell(value), encode_cell(held)))
     return dict(total=len(expected), different=len(different), first=different[:10])
+
+
+def precision_status(trial: Trial, original: float) -> list[str]:
+    """Read status after edits without clicking Calculate. Restore the exact opening literal last."""
+    result = []
+    for action, expected in [('status', 'current'), ('=62', 'stale'), ('=62-2^-46', 'invalid'),
+                             ('=62+2^-46', 'invalid'), ('=62', 'stale'), ('restore', 'current')]:
+        status = trial.call('precision', ENTRIES['D26'], action, str(original))
+        if status != expected:
+            raise ValueError(f'{action} returned {status!r}, expected {expected!r}.')
+        result.append(status)
+    return result
+
+
+def check_input_guard(out: Path) -> None:
+    """Use a separate unsaved copy so status checks cannot depend on Excel file serialization."""
+    if subprocess.check_output(['git', 'status', '--porcelain'], cwd=candidate.ROOT):
+        raise ValueError('Commit the input checks first.')
+    source = candidate.candidate(build=False)
+    out.mkdir(parents=True, exist_ok=False)
+    before = native.digest(source)
+    book = excel_working_copy('input-check.xlsm')
+    copy_new(source, book)
+    verify_engine_candidate(book)
+    if native.digest(book) != before:
+        raise ValueError('The working copy changed.')
+    initial = load_plan_inputs(book).values[26]
+    if type(initial) not in (int, float) or initial != int(initial):
+        raise ValueError('Expected a whole-dollar balance.')
+    with session(native.Excel(), book) as trial:
+        build = native.excel_build(trial.opened)
+        trial.run(0, 0, 'done')
+        observed = precision_status(trial, int(initial))
+    if native.digest(book) != before or native.digest(source) != before:
+        raise ValueError('An unsaved input check changed a file.')
+    discard_working_copy(book)
+    evidence = dict(commit=native.commit(), source=before, build=build, statuses=observed,
+                    script=native.digest(native.SCRIPT), driver=native.digest(Path(__file__)))
+    with (out / 'precision.json').open('x') as file:
+        json.dump(evidence, file, indent=2)
+        file.write('\n')
 
 
 def capture(book: Path, out: Path) -> dict[str, Any]:
@@ -215,4 +256,9 @@ def main(out: Path) -> None:
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--precision', action='store_true', help='Check live input status on an unsaved copy.')
+    options = parser.parse_args()
+    operation = check_input_guard if options.precision else main
+    operation(options.folder.resolve())

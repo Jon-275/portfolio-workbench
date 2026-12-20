@@ -16,6 +16,24 @@ def location(name, offset=0):
 
 
 class DisposableRun(unittest.TestCase):
+    def test_precision_status_requires_both_directions_and_recovery(self) -> None:
+        """Matching the final status cannot conceal a single missed edit."""
+        expected = ['current', 'stale', 'invalid', 'invalid', 'stale', 'current']
+        for missed in [None, *range(len(expected))]:
+            trial = Mock()
+            observed = list(expected)
+            if missed is not None:
+                observed[missed] = 'invalid' if expected[missed] != 'invalid' else 'stale'
+            trial.call.side_effect = observed
+            if missed is None:
+                self.assertEqual(host.precision_status(trial, 100000), expected)
+                self.assertEqual([call.args[2] for call in trial.call.call_args_list],
+                                 ['status', '=62', '=62-2^-46', '=62+2^-46', '=62', 'restore'])
+            else:
+                with self.assertRaises(ValueError):
+                    host.precision_status(trial, 100000)
+                self.assertEqual(trial.call.call_count, missed + 1)
+
     def test_one_open_per_phase(self) -> None:
         """A failed open or process check must never start a second round of automation."""
         with TemporaryDirectory() as d:

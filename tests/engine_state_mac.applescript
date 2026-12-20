@@ -90,6 +90,20 @@ on run argv
                 run VB macro ("'" & expectedName & "'!" & macroName)
                 return (run VB macro ("'" & expectedName & "'!EngineRunner_LastOutcome")) as text
             end if
+            if actionName is "precision" then
+                if expectedName is not "input-check.xlsm" then error "Wrong precision test workbook."
+                set probeCell to range (item 4 of argv) of worksheet "Plan Inputs" of book
+                set probeAction to item 5 of argv
+                if probeAction is "restore" then
+                    set value of probeCell to ((item 6 of argv) as real)
+                else if probeAction is in {"=62", "=62-2^-46", "=62+2^-46"} then
+                    set formula of probeCell to probeAction
+                else if probeAction is not "status" then
+                    error "Unknown precision check."
+                end if
+                calculate
+                return (value of range "B2" of worksheet "Engine_State" of book) as text
+            end if
             if actionName is "edit" then
                 set value of range (item 5 of argv) of worksheet (item 4 of argv) of book to ((item 6 of argv) as real)
                 calculate
