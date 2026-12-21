@@ -602,6 +602,10 @@ the project's Python environment and LibreOffice available.
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python -m unittest test_engine_conversion_parity
 ```
 
+The structure job runs the offline controls and the comparison workbook checks. The full
+route adds the three host checks in `engine_base_calc`. Time the combined job on the
+release candidate before qualification.
+
 The local check builds 52 fictional base plans in VBA and compares 148 selections and
 5,390 requests with P-6. It checks the exact binary values and which cells are absent.
 For the twelve state cases and the Texas example it repeats the default prices in
