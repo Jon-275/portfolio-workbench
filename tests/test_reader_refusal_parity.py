@@ -57,10 +57,38 @@ class ReaderProofControls(unittest.TestCase):
             state = '61|stale|OK'
             if case.vba == live.INVALID:
                 state = '0|invalid|Extend or correct the plan'
+            if case.name == 'taxable':
+                state = '0|invalid|Check tax inputs'
             if case.route == 'market':
                 state = '61|current|' + ('Review risk assumptions' if case.vba == live.MARKET else 'OK')
             lines.extend((f'proof {case.name}|{state}', accepted, f'proof restore-{case.name}|61|current|OK'))
         return lines
+
+    def test_exact_calc_refusal_precedence_and_active_cap_address(self):
+        import reader_refusal_census_live as live
+
+        cases = {case.name: case for case in live.PROBES}
+        self.assertEqual(cases['cap'].edits, {'D22': 1000000000001})
+        self.assertTrue(cases['cap'].python.startswith('InputAboveCap: Inputs!D25 '))
+        for name, refusal, proof, wrong, bad_proof in (
+                ('logical', 'Enter a number at Risk_Settings!B5', '61|current|OK',
+                 'Check the market assumptions.', '61|current|Review risk assumptions'),
+                ('taxable', 'Check the active plan inputs.', '0|invalid|Check tax inputs',
+                 'Check taxable basis at Inputs!B25/B51.', '0|invalid|Extend or correct the plan'),
+                ('cap', 'InputAboveCap: Inputs!B25 is above the cap.', '61|stale|OK',
+                 'InputAboveCap: an Inputs money row is above the cap or not a number.', None)):
+            with self.subTest(case=name):
+                case = cases[name]
+                rows = self.samples([case])
+                prefix = 'run 101 0' if name == 'logical' else 'run 1 0'
+                rows[1] = f'{prefix} -> failed|Calculation stopped. {refusal}'
+                rows[2] = f'proof {name}|{proof}'
+                live.verify(rows, [case])
+                with self.assertRaises(ValueError):
+                    live.verify([rows[0], rows[1].replace(refusal, wrong), *rows[2:]], [case])
+                if bad_proof:
+                    with self.assertRaises(ValueError):
+                        live.verify([*rows[:2], f'proof {name}|{bad_proof}', *rows[3:]], [case])
 
     def test_every_dropped_check_and_wrong_failure_is_detected(self):
         import reader_refusal_census_live as live
