@@ -540,8 +540,10 @@ class CensusTests(TestCase):
         # (lead ruling of 2026-12-17, until unit K-5) adds 12: the cells its receipts and refusals print.
         # Schema 3 adds the 17 existing references to Conversion Detail now counted for the first time.
         # The transaction receipt also checks the warning above the retained comparison.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 138)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 154)
         self.assertEqual(sorted(pinned['raised']), sorted([
+            'tests/shown_verdict.py', 'tests/reader_refusal_census.json',
+            'tests/product_faults.py', 'tests/test_product_faults.py',
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/facts_reconciliation.json',
