@@ -87,6 +87,16 @@ class EngineCiWiringTests(unittest.TestCase):
             commands = [line.strip() for line in body.splitlines() if module in line]
             self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"])
 
+        structure = jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports']
+        commands = [line.strip() for line in structure.splitlines() if 'test_devloop_' in line]
+        counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20}
+        self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{name}.py'" for name in counts])
+        for module, total in counts.items():
+            loader = unittest.TestLoader()
+            suite = loader.loadTestsFromName(module)
+            self.assertEqual(loader.errors, [])
+            self.assertEqual(suite.countTestCases(), total)
+
     def test_the_product_matrix_has_one_owner_for_every_candidate_check(self) -> None:
         """Check exact grouping, in particular the long-running recovery and refusal witnesses."""
         body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
@@ -293,6 +303,7 @@ class EngineCiWiringTests(unittest.TestCase):
         text = WORKFLOW.read_text(encoding='utf-8')
         for job, module, selector in (
             ('structure_and_reports', 'test_base_transaction', 'BaseTransaction'),
+            ('structure_and_reports', 'test_base_transaction', 'CoupledCalculation'),
             ('engine_base_calc', 'test_base_transaction', 'LiveTransaction'),
             ('structure_and_reports', 'test_base_population', 'Population'),
             ('engine_base_calc', 'test_engine_base_plan_parity', 'BasePlanParity'),
@@ -305,6 +316,9 @@ class EngineCiWiringTests(unittest.TestCase):
         ):
             command = f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"
             self.assertEqual([line.strip() for line in jobs(text)[job].splitlines()].count(command), 1)
+        from test_base_transaction import CoupledCalculation
+        self.assertEqual(unittest.TestLoader().getTestCaseNames(CoupledCalculation),
+                         ['test_restore_coupled_mode_before_refresh'])
         self.assertIn('test_calc_binary', named(jobs(text)['published_workbook_calc']))
         self.assertNotIn('engine_base_calc', integration_jobs(text))
 
