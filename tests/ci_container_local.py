@@ -3,7 +3,7 @@
     python tests/ci_container_local.py --repo /path/to/main --out /path/to/new-output \
         --sha FULL_SHA --tree FULL_TREE --route full --step 'Exact name' structure_and_reports
 
-For a selected Node step, add --node-binary /external/path/to/node (v24.23.0 Linux x64).
+For a selected Node step, add --node-binary /external/path/to/node (v24.23.0 Linux arm64).
 Use --route full --two-routes instead of jobs for the structure engine step and package arm together.
 Use --probe instead of jobs to check only the isolated environment and clone.
 No image downloads, installs, pushes or hosted dispatches. A probe is never a job receipt.
@@ -30,8 +30,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ci_job_local import Instance
 
-IMAGE = 'sha256:9451bd33ebd16125c1ceee4250385ba1f5abb1546c48f581477aafa868568aa3'
-KEY = {'glibc': '2.39', 'machine': 'x86_64', 'python': '3.12.3', 'fma': True, 'avx2': True}
+IMAGE = 'sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9'
+KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
 YAML_VERSION = '6.0.4'
 YAML_DIGEST = '8eaa09ea804566aa7db23ecc93d929f94b2ac1d322821fe5c2fa437ed8cd41fd'
 PACKAGES = {
@@ -49,15 +49,27 @@ SCRIPT = 'ci_container_local.py'
 RUNNER = 'tests/ci_job_local.py'
 PYTHON = '/venv/bin/python'
 HOST = 'container-host.json'
+LOADER = '/lib/ld-linux-aarch64.so.1'
+TOOLCHAIN = {
+    '/lib/aarch64-linux-gnu/libc.so.6': '2544e7902ec1bd3a68b526b6af427c34d2a98e56b9dbf8395b4b498dd2112cd6',
+    '/lib/aarch64-linux-gnu/libm.so.6': '1bd8c762a2d70a2f6520469f5e014f3ac993bc0e924c7c6eb4cfdfd5e6acfc3b',
+    '/lib/ld-linux-aarch64.so.1': '124e3f166bdc0be365eaa6dc59e415b876b0841a40463edd1b0e084b518bb7cd',
+    '/usr/lib/libreoffice/program/soffice.bin': 'b21eaa509cba8becc51d0cd883fbfc4d923381364744c9fa367fd26393b9fc1f',
+    '/venv/bin/python': '77832184a9edb53ff4ad1610b22239791a593307586fce3594daaf748f74ad66',
+}
+CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13f926181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
+ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
+           kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
+           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')
 TWO_ROUTES = (
     ('structure_and_reports', 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'),
     ('engine_base_calc', 'package'),
 )
 Selection = str | tuple[tuple[str, str], ...] | None
-# Extracted executable, distinct from the published node-v24.23.0-linux-x64.tar.xz archive digest.
+# Extracted executable, distinct from the published node-v24.23.0-linux-arm64.tar.xz archive digest.
 NODE_PIN = {
-    'path': '/usr/local/bin/node', 'version': 'v24.23.0', 'platform': 'linux', 'arch': 'x64',
-    'sha256': '20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7',
+    'path': '/usr/local/bin/node', 'version': 'v24.23.0', 'platform': 'linux', 'arch': 'arm64',
+    'sha256': 'ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580',
 }
 
 
@@ -153,6 +165,15 @@ def stage(folder: Path) -> None:
     shutil.copyfile(__file__, folder / SCRIPT)
 
 
+def arm_elf(path: Path) -> None:
+    """Reject anything except a little-endian 64-bit AArch64 executable or shared object."""
+    with path.open('rb') as file:
+        header = file.read(20)
+    if (header[:7] != b'\x7fELF\x02\x01\x01' or header[16:18] not in (b'\x02\x00', b'\x03\x00')
+            or header[18:20] != b'\xb7\x00'):
+        raise ValueError(f'Expected an ARM64 ELF binary at {path}.')
+
+
 def stage_node(repo: Path, folder: Path, binary: Path) -> None:
     """Copy the reviewed executable from outside both checkouts. Never execute it on the host."""
     source = binary.resolve()
@@ -161,6 +182,7 @@ def stage_node(repo: Path, folder: Path, binary: Path) -> None:
         raise ValueError('Supply a regular Node binary outside the repository.')
     if digest(source) != NODE_PIN['sha256']:
         raise ValueError('Node source digest mismatch.')
+    arm_elf(source)
     staged = folder / 'node'
     shutil.copyfile(source, staged)
     if digest(staged) != NODE_PIN['sha256']:
@@ -179,6 +201,7 @@ def node_runtime() -> dict[str, str] | None:
     actual = digest(Path(path))
     if actual != expected:
         raise ValueError('Guest Node digest mismatch.')
+    arm_elf(Path(path))
     query = 'console.log(process.version, process.platform, process.arch)'
     info = subprocess.check_output([path, '-e', query], text=True).strip()
     if info != ' '.join(NODE_PIN[key] for key in ('version', 'platform', 'arch')):
@@ -195,15 +218,12 @@ def dependencies(repo: Path, packages: Mapping[str, str]) -> dict[str, str]:
 
 
 def isa(diagnostics: str) -> tuple[bool, bool]:
-    """Read glibc's active guest CPUID bits. Docker on arm64 exposes the VM's ARM /proc/cpuinfo."""
-    flags = []
-    for index, register, bit in [(0, 2, 12), (1, 1, 5)]:
-        label = f'x86.cpu_features.features[{index:#x}].active[{register:#x}]='
-        words = [line.removeprefix(label) for line in diagnostics.splitlines() if line.startswith(label)]
-        if len(words) != 1 or not re.fullmatch('0x[0-9a-f]+', words[0]) or not int(words[0], 16) & (1 << bit):
-            raise ValueError('Expected active FMA and AVX2 in the x86 glibc dispatch table.')
-        flags.append(True)
-    return flags[0], flags[1]
+    """Identify the reviewed ARM machine and FP/Advanced SIMD capabilities from glibc."""
+    lines = diagnostics.splitlines()
+    if lines != CPU:
+        raise ValueError('Unexpected ARM64 glibc hardware capabilities or machine.')
+    hwcap = int(lines[0].split('=')[1], 16)
+    return bool(hwcap & 1), bool(hwcap & 2)
 
 
 def check_key(key: dict[str, object]) -> None:
@@ -216,7 +236,7 @@ def command(repo: Path, out: Path, folder: Path, target: Sequence[str], *, node:
     """No shell interpolation. The source and dependency binds are read-only."""
     runtime = (['--mount', f"type=bind,src={folder}/node,dst={NODE_PIN['path']},readonly",
                 '--env', 'B4_NODE_SHA256=' + NODE_PIN['sha256']] if node else [])
-    return ['docker', 'run', '--rm', '--pull=never', '--platform=linux/amd64', '--network=none',
+    return ['docker', 'run', '--rm', '--pull=never', '--platform=linux/arm64', '--network=none',
             '--mount', f'type=bind,src={repo},dst=/src,readonly',
             '--mount', f'type=bind,src={folder},dst=/yaml,readonly',
             '--mount', f'type=bind,src={out},dst=/out', *runtime,
@@ -244,23 +264,45 @@ def isolation() -> None:
         raise ValueError('Expected isolated container mounts and no network.')
 
 
-def environment() -> dict[str, object]:
-    """Measure the guest, installed packages and the active floating-point dispatch features."""
+def check_arm(record: Mapping[str, object]) -> None:
+    """Validate the native guest identity on observation and replay, including boolean types."""
+    if render({name: record.get(name) for name in ARM}) != render(ARM):
+        raise ValueError('Unexpected local ARM64 toolchain or platform.')
+
+
+def arm_host() -> dict[str, object]:
+    """Authenticate the installed guest binaries before measuring their native runtime."""
     def read(*args: str) -> str:
+        """Read a single pinned guest property."""
         return subprocess.check_output(args, text=True).strip()
 
+    if not Path('/proc/self/exe').samefile(PYTHON):
+        raise ValueError('Expected the pinned guest interpreter.')
+    for path, pin in TOOLCHAIN.items():
+        arm_elf(Path(path))
+        if digest(Path(path)) != pin:
+            raise ValueError(f'Changed guest executable or library at {path}.')
     system = platform.freedesktop_os_release()
     libc, version = platform.libc_ver()
-    loader = '/lib64/ld-linux-x86-64.so.2'
-    info = read(loader, '--list-diagnostics', '/bin/true')
-    active = [s for s in info.splitlines() if '.active[' in s or 'x86.cpu_features.basic.' in s]
-    fma, avx2 = isa(info)
-    key = dict(glibc=version, machine=platform.machine(), python=platform.python_version(), fma=fma, avx2=avx2)
-    check_key(key)
-    calc = read('dpkg-query', '-W', '-f=${Version}', 'libreoffice-calc')
     if (libc != 'glibc' or (system['ID'], system['VERSION_ID']) != ('ubuntu', '24.04')
-            or calc != '4:24.2.7-0ubuntu0.24.04.7' or not shutil.which('soffice')):
-        raise ValueError('Unexpected guest OS, C library or installed Calc package.')
+            or read('dpkg', '--print-architecture') != 'arm64' or not shutil.which('soffice')):
+        raise ValueError('Unexpected guest OS, C library, architecture or Calc installation.')
+    info = read(LOADER, '--list-diagnostics', '/bin/true')
+    cpu = [s for s in info.splitlines() if re.match(r'^(?:dl_hwcap2?|dl_platform|uname[.]machine)\b', s)]
+    fp, asimd = isa('\n'.join(cpu))
+    key = dict(glibc=version, machine=platform.machine(), python=platform.python_version(), fp=fp, asimd=asimd)
+    check_key(key)
+    record = dict(image=IMAGE, host_key=key, os=system['PRETTY_NAME'], kernel=platform.release(),
+                  python=sys.version, glibc_package=read('dpkg-query', '-W', '-f=${Version}', 'libc6'),
+                  calc_package=read('dpkg-query', '-W', '-f=${Version}', 'libreoffice-calc'),
+                  cpu=cpu, hwcaps=[name for name in ('fp', 'asimd') if key[name]], git=read('git', '--version'))
+    check_arm(record)
+    return record
+
+
+def environment() -> dict[str, object]:
+    """Measure the guest, installed packages and the active floating-point dispatch features."""
+    host = arm_host()
     versions = [(re.sub('[-_.]+', '-', d.name.lower()), d.version) for d in metadata.distributions()]
     if len(versions) != len(dict(versions)):
         raise ValueError('Ambiguous installed package versions.')
@@ -271,12 +313,8 @@ def environment() -> dict[str, object]:
     if (Path(yaml.__file__) != YAML / 'yaml/__init__.py' or yaml.__version__ != YAML_VERSION
             or yaml.__with_libyaml__):
         raise ValueError('Unexpected YAML reader or binary extension.')
-    return dict(image=IMAGE, host_key=key, os=system['PRETTY_NAME'], kernel=platform.release(),
-                python=sys.version, glibc_package=read('dpkg-query', '-W', '-f=${Version}', 'libc6'),
-                calc_package=calc, node=node_runtime(),
-                cpu=active, hwcaps=[s.strip() for s in read(loader, '--help').splitlines() if 'supported, searched' in s],
-                locks=pins, installed=dict(versions), yaml_version=YAML_VERSION, yaml_sha256=YAML_DIGEST,
-                git=read('git', '--version'), wrapper=digest(YAML / SCRIPT))
+    return dict(**host, node=node_runtime(), locks=pins, installed=dict(versions),
+                yaml_version=YAML_VERSION, yaml_sha256=YAML_DIGEST, wrapper=digest(YAML / SCRIPT))
 
 
 def preflight(sha: str, tree: str, route: str, probe: bool) -> dict[str, object]:
@@ -369,6 +407,7 @@ def completed(out: Path, scope: Mapping[str, str], requested: list[str], target:
     if (not isinstance(host, dict) or host.get('probe') is not False or 'node' not in host
             or any(host.get(key) != value for key, value in scope.items())):
         raise ValueError('Expected a matching job preflight record.')
+    check_arm(host)
     runner.require_runtime(selected, host)
     jobs = out / 'local-jobs'
     names = [item.job + ('-' + item.part if item.part else '') for item in selected]
@@ -426,9 +465,11 @@ def launch(repo: Path, out: Path, target: list[str], node_binary: Path | None = 
         ['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], text=True).strip()
     if not endpoint.startswith('unix:///'):
         raise ValueError('Expected a local Docker socket.')
+    if subprocess.check_output(['docker', 'info', '--format', '{{.Architecture}}'], text=True).strip() != 'aarch64':
+        raise ValueError('Expected a native ARM64 Docker daemon.')
     image = subprocess.check_output(['docker', 'image', 'inspect', IMAGE, '--format',
                                      '{{.Id}} {{.Os}} {{.Architecture}}'], text=True).strip()
-    if image != IMAGE + ' linux amd64':
+    if image != IMAGE + ' linux arm64':
         raise ValueError('Local Docker image ID or platform mismatch.')
     with TemporaryDirectory(dir=out.parent, prefix='b4-reader-') as temp:
         if node_binary is not None:
