@@ -22,8 +22,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
-PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'recovery', 'reports',
+PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
+         'recovery', 'reports',
          'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
+# Pin the reviewed shell dispatcher including selectors and failure handling.
+# A case label and a unittest substring alone do not prove that its tests run.
+ENGINE_DISPATCH = '3e6504d88ddc60b303af2c83b5199620f24d695b2b9115340c1537f723e233b5'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
 JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
@@ -168,11 +172,13 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
             raise ValueError('Missing fresh workbook environment provider.')
     if job == ENGINE:
         body = selected[-1]['run']
-        branch = part.split('-')[0] + '-*' if '-' in part else part
+        required = {'PART': part, 'ENGINE_PARITY_REQUIRE_CALC': '1', 'ENGINE_MARKET_MUTANTS': '1'}
+        if selected[-1]['env'] != required or sha256(body.encode()).hexdigest() != ENGINE_DISPATCH:
+            raise ValueError(f'Unexpected candidate dispatcher or parity settings for {part}.')
+        branch = part.split('-')[0] + '-*' if part.startswith(('reader-', 'grid-')) else part
         blocks = re.findall(r'^ +([a-z-]+[*]?)\)\n(.*?)^ +;;', body, re.M | re.S)
         actions = [body for key, body in blocks if key == branch]
-        if (len(actions) != 1 or 'python -m unittest ' not in actions[0]
-                or selected[-1]['env'].get('PART') != part or '*) exit 2 ;;' not in body):
+        if len(actions) != 1 or 'python -m unittest ' not in actions[0]:
             raise ValueError(f'Missing candidate commands for {part}.')
     return selected, excluded
 

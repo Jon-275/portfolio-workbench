@@ -21,13 +21,36 @@ class JobTests(unittest.TestCase):
         self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
         matrix = local.plan(self.workflow, self.scope, ['engine_base_calc'])
         self.assertEqual([x.part for x in matrix[1:]], list(local.PARTS))
-        self.assertEqual(len(matrix), 16)
+        self.assertEqual(len(matrix), 18)
         narrow = local.plan(self.workflow, self.scope, ['engine_base_calc'], 'grid-3')
         self.assertEqual([x.part for x in narrow], ['', 'grid-3'])
         self.assertEqual(narrow[-1].steps[-1]['env']['PART'], 'grid-3')
         # Until the real cutover branch exists a targeted cutover run must fail.
         with self.assertRaises(ValueError):
             local.plan(self.workflow, self.scope, ['engine_base_calc'], 'cutover')
+
+    def test_exact_market_parts_require_calc_and_the_measured_dispatch(self) -> None:
+        """Hyphenated market names select exact arms. Only reader and grid dispatch by number."""
+        for part in ('market', 'market-kernel', 'market-paths'):
+            selected = local.plan(self.workflow, self.scope, [local.ENGINE], part)
+            self.assertEqual([s.part for s in selected], ['', part])
+            self.assertEqual(selected[-1].steps[-1]['env'], {
+                'PART': part, 'ENGINE_PARITY_REQUIRE_CALC': '1', 'ENGINE_MARKET_MUTANTS': '1'})
+
+        for before, after in (('market-kernel)', 'market-*)'), ('market-paths)', 'market-paths) exit 0'),
+                              ('test_market_rows.MarketRowsInCalc', 'test_engine_fixture'),
+                              ('market-kernel)', 'market-paths)')):
+            data = deepcopy(self.workflow)
+            step = data['jobs'][local.ENGINE]['steps'][-1]
+            self.assertIn(before, step['run'])
+            step['run'] = step['run'].replace(before, after)
+            with self.subTest(change=after), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [local.ENGINE], 'market-kernel')
+        for key in ('ENGINE_PARITY_REQUIRE_CALC', 'ENGINE_MARKET_MUTANTS'):
+            data = deepcopy(self.workflow)
+            data['jobs'][local.ENGINE]['steps'][-1]['env'][key] = '0'
+            with self.subTest(variable=key), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [local.ENGINE])
 
     def test_env_setup_steps_and_route_guards(self) -> None:
         jobs = local.plan(self.workflow, self.scope, ['structure_and_reports'],
