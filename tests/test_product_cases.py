@@ -13,6 +13,17 @@ class ProductChecks(TestCase):
         self.assertEqual(len(pc.CASES), len({action.name for action in pc.CASES}))
         self.assertEqual(len(pc.AREAS), 10)
 
+    def test_status_cross_product(self) -> None:
+        from collections import Counter
+        values = pc.precedence()
+        self.assertEqual(len(set(values)), 16)
+        self.assertEqual(Counter(row.split()[-1] for row in values),
+                         {'invalid': 8, 'none': 4, 'stale': 2, 'current': 1, 'review': 1})
+        self.assertEqual(pc.commands()[-1], 'precedence')
+        self.assertIn('CheckPrecedence', pc.instrument(pc.calc.DRIVER.read_text('ascii')))
+        with self.assertRaises(ValueError):
+            pc.instrument('')
+
     def test_order_and_outcomes_are_pinned(self) -> None:
         """A missing, extra, out of order, stale or wrong-reason result fails."""
         lines = []

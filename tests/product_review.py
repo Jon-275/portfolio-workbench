@@ -130,7 +130,11 @@ Private Sub ReviewGates(ByRef words() As String)
                 Case "zero"
                     valid = VarType(firstRow(0)) = 5 And firstRow(0) = 0
                 Case "banner"
-                    valid = firstRow(0) = "@BANNER@"
+                    If words(1) = "stale" Then
+                        valid = firstRow(0) = "Results are out of date. Calculate."
+                    Else
+                        valid = firstRow(0) = "@BANNER@"
+                    End If
                 Case Else
                     valid = False
             End Select
@@ -228,7 +232,11 @@ def commands(cells: dict[str, str]) -> list[str]:
         grouped[sheet.replace(' ', '~'), kind].append(address)
     steps = ['call CalculatePlan', ' '.join(('capture', 'prior', *AREAS)),
              'reports Conversion_Detail 5 59 1 22 prior-conversion.txt',
-             'arm', 'call CalculatePlan']
+             'plan 4 15 n ' + engine_fixture.encode(93), 'status edited']
+    for (sheet, kind), addresses in grouped.items():
+        for start in range(0, len(addresses), 48):
+            steps.append(' '.join(('gates', 'stale', kind, sheet, *addresses[start:start + 48])))
+    steps.extend(('plan 4 15 n ' + engine_fixture.encode(95), 'status restored', 'arm', 'call CalculatePlan'))
     for tag in ('live', 'reopened'):
         if tag == 'reopened':
             steps.extend(('save review.xlsx', 'reopen'))
@@ -303,18 +311,19 @@ def run(book: Path, folder: Path) -> dict[str, Any]:
     result = calc.run_commands(profile, book, capture, commands(cells), limit=1000)
     if sha256(book.read_bytes()).hexdigest() != original or sha256((capture / book.name).read_bytes()).hexdigest() != original:
         raise ValueError('The original or copied macro workbook changed.')
-    if (result.outcome.status != 'done' or len(result.results) != 3
+    if (result.outcome.status != 'done' or len(result.results) != 5
             or not result.results[0].startswith('call CalculatePlan -> done|')
-            or not result.results[1].startswith('call CalculatePlan -> review|The plan needs review.')
-            or 'The comparison was not run.' not in result.results[1]
-            or result.results[2] != 'save review.xlsx -> automatic calculation True'):
+            or list(result.results[1:3]) != ['status edited stale', 'status restored current']
+            or not result.results[3].startswith('call CalculatePlan -> review|The plan needs review.')
+            or 'The comparison was not run.' not in result.results[3]
+            or result.results[4] != 'save review.xlsx -> automatic calculation True'):
         raise ValueError(result)
     snapshot = capture / 'review.xlsx'
     with ZipFile(snapshot) as package:
         if any('vbaproject' in item.lower() for item in package.namelist()):
             raise ValueError('The review snapshot includes macros.')
     flags = read_state(capture, 'prior')
-    counts = {}
+    counts = {'stale': withheld((capture / 'stale-gates.txt').read_text('ascii').splitlines(), cells)}
     for tag in ('live', 'reopened'):
         if flags != read_state(capture, tag):
             raise ValueError(f'Changed protection after {tag} review.')

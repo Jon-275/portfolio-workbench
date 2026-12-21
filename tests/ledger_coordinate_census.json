@@ -128,6 +128,10 @@
    "count": 2,
    "reason": "The Texas signed-zero control must distinguish the saved Conversion Detail address from a wrong-address disclosure."
   },
+  "tests/product_context.py": {
+   "count": 1,
+   "reason": "The state test snapshots every comparison detail slot in addition to the seven base ledgers when refusing an input."
+  },
   "tests/shown_verdict.py": {
    "count": 7,
    "reason": "The independent displayed-verdict check follows saved shortfall amounts, years and flags and constructs the legacy one-cent age mutant."

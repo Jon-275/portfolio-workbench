@@ -12,6 +12,12 @@ import test_risk_conversion_grid as households
 
 
 class ReviewControls(unittest.TestCase):
+    def test_stale_before_review(self) -> None:
+        commands = review.commands({'Summary!B1': 'banner', 'Report_Data!Q2': 'zero'})
+        self.assertLess(commands.index('gates stale banner Summary B1'), commands.index('arm'))
+        self.assertEqual(len([c for c in commands if c.startswith('plan 4 15 ')]), 2)
+        self.assertIn('gates stale zero Report_Data Q2', commands)
+
     """Reject absent hooks, stale tails, missing withheld cells and fabricated review metadata."""
 
     def test_third_decision_is_unposted_after_two_real_years(self) -> None:

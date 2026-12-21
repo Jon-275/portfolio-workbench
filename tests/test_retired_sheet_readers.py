@@ -440,7 +440,7 @@ class CandidateWorkbookTest(unittest.TestCase):
                         listed[kind] = listed.get(kind, 0) + 1
         added = set(self.candidate.names) - set(self.release.names)
         required = {'Engine_' + name for name in (
-            'Version', 'BaseStatus', 'Banner', 'InputsReady', 'ChunkCount', 'ReviewYear', 'ReviewRule', 'YearCount',
+            'Version', 'BaseStatus', 'Banner', 'InputsReady', 'InputErrors', 'ChunkCount', 'ReviewYear', 'ReviewRule', 'YearCount',
             'FirstAge', 'LastAge', 'CapCheck', 'LiveContext', 'BaseContext', 'In_Plan', 'In_Law', 'In_Mix',
             'In_OneOffs', 'In_Rules', 'Out_Projection', 'Out_Cash_Flow', 'Out_Healthcare', 'Out_Roth_Access',
             'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail', 'LiveMarketContext', 'MarketContext',

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 import calc_binary
 import candidate_layout
@@ -54,8 +55,8 @@ CASES = (
         Action(f'recover{n}', 'current', BUSY, before=(end_age(93),), same='short'),
         Action(f'break{n}', 'none', ABANDON, n, 'failed', 'nothing was put back', before=(end_age(95),)))),
     Action('retry', 'current', 0, same='base'),
-    Action('invalid', 'invalid', 0, 0, 'failed', before=(end_age(30),), same='base'),
-    Action('cap', 'invalid', 0, 0, 'failed',
+    Action('invalid', 'invalid', 0, 0, 'failed', 'Check the active plan inputs.', before=(end_age(30),), same='base'),
+    Action('cap', 'invalid', 0, 0, 'failed', 'InputAboveCap: Inputs!B12 is above the cap.',
            before=(end_age(95), f'plan 4 18 n {fixture.encode(1000000000001)}'), same='base'),
     Action('normal', 'current', before=(f'plan 4 18 n {fixture.encode(95000)}',), same='base'),
 )
@@ -70,7 +71,33 @@ def commands() -> list[str]:
             rows.append(f'run {case.stage} {case.count}')
         rows.append(f'status {case.name}')
         rows.append(' '.join(('capture', case.name, *AREAS)))
+    return [*rows, 'precedence']
+
+
+def precedence() -> list[str]:
+    """Invalid inputs dominate an absent result, a differing identity and a review marker."""
+    rows = []
+    for mask in range(16):
+        status = 'current'
+        if mask & 1:
+            status = 'review'
+        if mask & 2:
+            status = 'stale'
+        if not mask & 4:
+            status = 'none'
+        if mask & 8:
+            status = 'invalid'
+        rows.append(f'precedence {mask} {status}')
     return rows
+
+
+def instrument(driver: str) -> str:
+    """Install an isolated final edit, after all product actions, in the disposable driver."""
+    mark = '        Case "run"'
+    if driver.count(mark) != 1:
+        raise ValueError('Unexpected state driver.')
+    return (driver.replace(mark, '        Case "precedence"\n            CheckPrecedence\n' + mark)
+            + '\n' + Path(__file__).with_name('product_status.bas').read_text('ascii'))
 
 
 def validate(lines: list[str]) -> None:
@@ -101,7 +128,10 @@ def unchanged(before: Snapshot, after: Snapshot) -> None:
 
 def verify(run: Path) -> dict[str, Snapshot]:
     """Verify restoration, inactive tails, shape and protection at every boundary."""
-    validate((run / 'results.txt').read_text(encoding='ascii').splitlines())
+    lines = (run / 'results.txt').read_text(encoding='ascii').splitlines()
+    if lines[-16:] != precedence():
+        raise ValueError(f'Wrong status precedence: {lines[-16:]}')
+    validate(lines[:-16])
     checked: dict[str, Snapshot] = {}
     for case in CASES:
         lines = (run / f'{case.name}.txt').read_text(encoding='ascii').splitlines()
@@ -140,7 +170,10 @@ def execute(book: Path, root: Path) -> dict[str, Snapshot]:
     host = parity.create_profile(profile)
     if host.status != 'done':
         raise RuntimeError(host)
-    calc_binary.install(profile, market=True)
+    driver = root / 'product.bas'
+    driver.write_text(instrument(calc.DRIVER.read_text('ascii')), encoding='ascii')
+    with patch.object(calc, 'DRIVER', driver):
+        calc_binary.install(profile, market=True)
     result = calc.run_commands(profile, book, run, commands(), limit=2400)
     if result.outcome.status != 'done' or sha256(book.read_bytes()).digest() != before:
         raise RuntimeError(result)

@@ -251,7 +251,7 @@ class CandidateContextTest(unittest.TestCase):
 
         graph = order.precedents(self.view)
         self.assertEqual(Counter(s for s, _ in graph), {
-            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007})
+            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007 + 683})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -279,7 +279,7 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        self.assertEqual(len(graph), 6504 + 2)
+        self.assertEqual(len(graph), 6504 + 2 + 683)
         self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
             'Market_Paths': {'Risk_Settings': 1},
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
