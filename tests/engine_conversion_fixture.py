@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import replace
 from decimal import Decimal
-from math import nextafter, inf
+from math import nextafter, inf, isfinite
 from pathlib import Path
 import time
 from typing import Any
@@ -171,9 +171,44 @@ class HostStopped(AssertionError):
         super().__init__(f'{outcome.status}: {outcome.detail}')
 
 
+def valid_time(value: float) -> bool:
+    """Only positive finite measured seconds can be compared to an allowance."""
+    return type(value) in (int, float) and isfinite(value) and value > 0
+
+
+def remaining_time(deadline: float, now: float) -> float:
+    """Never start another conversion step at or after the original cutoff."""
+    if type(deadline) not in (float, int) or not isfinite(deadline):
+        raise ValueError('Invalid conversion deadline.')
+    left = deadline - now
+    if not valid_time(left):
+        raise HostStopped(parity.Outcome('timeout', 0., 'Conversion time budget exhausted.'))
+    return left
+
+
+def within_limit(outcome: parity.Outcome, limit: float) -> parity.Outcome:
+    """Keep host failures and enforce the observed time even when a late marker looks successful."""
+    if outcome.status != 'done':
+        return outcome
+    if not valid_time(outcome.seconds):
+        return parity.Outcome('failed', 0., 'Invalid conversion host duration.')
+    if outcome.seconds > limit:
+        return parity.Outcome('timeout', outcome.seconds, f'Conversion host exceeded {limit:g} s.')
+    return outcome
+
+
+def create_profile(profile: Path, *, limit: float = parity.PROFILE_LIMIT) -> parity.Outcome:
+    """Apply the conversion clock to profile creation on every host entry route."""
+    if not valid_time(limit):
+        raise ValueError('Invalid conversion profile budget.')
+    return within_limit(parity.create_profile(profile, limit=limit), limit)
+
+
 def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int, *,
             limit: float = 950., deadline: float | None = None) -> Ledger:
     """Require a new receipt and compare the complete numeric ledger, including signed zeros."""
+    if not valid_time(limit):
+        raise ValueError('Invalid conversion host budget.')
     manifest = {'tools_tree': quote.tools_tree()}
     (folder / 'manifest.txt').write_text(f'{mode}\n{DIGEST}\n{count}\n{manifest["tools_tree"]}\n', encoding='ascii')
     test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
@@ -183,12 +218,10 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     target.unlink(missing_ok=True)
     # Request generation, profile changes and the manifest consume the same nightly budget.
     if deadline is not None:
-        left = deadline - time.monotonic()
-        if not left > 0:
-            raise HostStopped(parity.Outcome('timeout', 0., 'Conversion shard time budget exhausted.'))
-        limit = min(limit, left)
+        limit = min(limit, remaining_time(deadline, time.monotonic()))
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
                                done=folder / 'done.txt', started=folder / 'started.txt', limit=limit)
+    outcome = within_limit(outcome, limit)
     if outcome.status != 'done':
         raise HostStopped(outcome)
     test.assertEqual(outcome.detail, '')

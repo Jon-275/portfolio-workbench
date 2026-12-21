@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -566,7 +567,7 @@ class ConversionNightly(TestCase):
         import engine_conversion_fixture as fixture
 
         self.suite = next(s for s in nightly.REGISTRY if s.id == 'conversion')
-        self.create = self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)))
+        self.create = self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', .1)))
         self.enterContext(patch.object(parity, 'install_profile'))
         self.host = self.enterContext(patch.object(parity, 'run_macro', side_effect=AssertionError('unexpected host')))
         self.tree = self.enterContext(patch.object(fixture.quote, 'tools_tree', return_value='a' * 40))
@@ -622,10 +623,12 @@ class ConversionNightly(TestCase):
                 runner = replace(self.suite, run=lambda index, *_: runs[index - 1])
                 nightly.run_shard(runner, i, Path(scratch), registry=registry, named=NAMED, on=ON)
             rows = nightly.load(Path(scratch))
-            with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([1., 1801.001]).__next__)):
-                late = replace(self.suite, run=lambda *_: copy.deepcopy(runs[0]))
-                stopped = nightly.run_shard(late, 1, Path(scratch) / 'late', registry=registry, named=NAMED, on=ON)
-                self.assertEqual((stopped['seconds'], stopped['state']), (1800., 'timeout'))
+            for i in range(1, 6):
+                clock = iter([0., math.nextafter(1800., math.inf)])
+                with self.subTest(shard=i), patch.object(nightly, 'time', SimpleNamespace(monotonic=clock.__next__)):
+                    late = replace(self.suite, run=lambda index, *_: copy.deepcopy(runs[index - 1]))
+                    stopped = nightly.run_shard(late, i, Path(scratch) / 'late', registry=registry, named=NAMED, on=ON)
+                    self.assertEqual((stopped['seconds'], stopped['state']), (1800., 'timeout'))
         self.assertEqual(verdict_of(rows[::-1]), 'green')
         mac = dict(ON, os='macOS-15.2-arm64', arch='arm64', python='3.13.2', image='not named',
                    libreoffice='LibreOffice 26.8.3.1 ' + 'a' * 40)
@@ -708,6 +711,21 @@ class ConversionNightly(TestCase):
     def test_host_stops_do_not_credit_an_earlier_success(self):
         import engine_conversion_fixture as fixture
 
+        for bad in (True, 0., -1., math.nan, math.inf):
+            with self.subTest(limit=bad), self.assertRaises(ValueError):
+                self.suite.run(1, 5, bad)
+        self.create.assert_not_called()
+        for duration, expected in ((120., 'pass'), (math.nextafter(120., math.inf), 'timeout'),
+                                   (True, 'error'), (0., 'error'), (math.nan, 'error'), (math.inf, 'error')):
+            with self.subTest(duration=duration):
+                self.create.return_value = parity.Outcome('done', duration)
+                self.recorded.reset_mock()
+                self.assertEqual(self.suite.run(1, 5, 1800.).state, expected)
+                self.assertEqual(self.recorded.call_count, int(expected == 'pass'))
+        self.create.return_value = parity.Outcome('failed', 121., 'profile fault')
+        self.assertIn('profile fault', self.suite.run(1, 5, 1800.).detail)
+        self.create.return_value = parity.Outcome('done', .1)
+
         for status, state in (('timeout', 'timeout'), ('failed', 'error'), ('missing', 'missing-host')):
             self.challenge.side_effect = fixture.HostStopped(parity.Outcome(status, 1., 'challenge stopped'))
             measured = self.suite.run(5, 5, 1800.)
@@ -767,6 +785,7 @@ class ConversionNightly(TestCase):
             with self.subTest(shard=shard), patch.object(nightly, 'time', clock):
                 self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')
                 self.assertEqual(call.call_args.kwargs[key], 1793.)
+                self.assertEqual(call.call_args.kwargs['deadline'], 1803.)
         self.challenge.reset_mock()
         with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([17., 19., 26., 1817.]).__next__)):
             self.assertEqual(self.suite.run(5, 5, 1800.).state, 'timeout')
@@ -838,6 +857,8 @@ class ConversionNightly(TestCase):
 
         key = (1, 0, 53, 1)
 
+        seconds = 1.
+
         def substitute(profile, entry, env, *, done, started, limit):
             self.assertEqual((entry, limit), (fixture.ENTRY, 77.))
             if change != 'no start':
@@ -849,7 +870,7 @@ class ConversionNightly(TestCase):
                 (done.parent / 'manifest.txt').write_text('changed')
             if change != 'stale':
                 fixture.io.write_ledger(done.parent / 'actual.txt', {key: 0. if change == 'sign' else -0.})
-            return parity.Outcome('done', 1.)
+            return parity.Outcome('done', seconds)
 
         self.host.side_effect = substitute
         for change in ('ok', 'failed', 'no start', 'stale', 'error', 'manifest', 'sign'):
@@ -863,6 +884,20 @@ class ConversionNightly(TestCase):
                 else:
                     with self.assertRaises((AssertionError, FileNotFoundError)):
                         execute()
+
+        change = 'ok'
+        for seconds in (77., math.nextafter(77., math.inf), True, -1., 0., math.inf, math.nan):
+            with self.subTest(seconds=seconds), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if seconds == 77.:
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaises(fixture.HostStopped) as stopped:
+                        execute()
+                    state = 'timeout' if math.isfinite(seconds) and seconds > 77. else 'failed'
+                    self.assertEqual(stopped.exception.outcome.status, state)
 
 
 class PairNightly(TestCase):
