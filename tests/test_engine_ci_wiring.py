@@ -13,14 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
-UNTIL_K6C = 'until K-6c: needs the candidate artifact'
-# The engine modules no job runs yet, each with its reason (all of them K-6's).
-NOT_IN_CI: dict[str, str] = {
-    'test_engine_product_state': UNTIL_K6C,
-    'test_engine_report_equivalence': UNTIL_K6C,
-    'test_engine_shown_verdict': UNTIL_K6C,
-}
-CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state',
+# Every engine test now has a route. New modules must be wired before the check passes.
+NOT_IN_CI: dict[str, str] = {}
+CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state', 'test_product_reader_groups',
                                'test_engine_report_equivalence', 'test_engine_shown_verdict', 'test_engine_context',
                                'test_retired_sheet_readers'})
 # The Python-only modules K-6a wires into structure_and_reports' engine step.
@@ -80,6 +75,29 @@ def step(text: str, name: str) -> str:
 
 class EngineCiWiringTests(unittest.TestCase):
     """Every engine test module is wired or listed; candidate readers stay off the integration route."""
+
+    def test_the_product_matrix_has_one_owner_for_every_candidate_check(self) -> None:
+        """Check exact grouping, in particular the long-running recovery and refusal witnesses."""
+        body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
+        self.assertIn('fail-fast: false', body)
+        groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'recovery', 'reports',
+                  'reader-0', 'reader-1', 'reader-2', 'reader-3')
+        self.assertIn('part: [' + ', '.join(groups) + ']', body)
+        self.assertIn('case "$PART" in', body)
+        self.assertIn('PART: ${{ matrix.part }}', body)
+        owners = {'package': {'test_engine_context', 'test_retired_sheet_readers', 'test_engine_shown_verdict'},
+                  'base': {'test_engine_base_plan_parity', 'test_base_transaction'},
+                  'ledgers': {'test_engine_ledger_parity'},
+                  'conversion': {'test_engine_conversion_parity', 'test_conversion_matrix', 'test_conversion_transaction'},
+                  'market': {'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
+                             'test_live_market', 'test_live_view'},
+                  'recovery': {'test_engine_product_state'}, 'reports': {'test_engine_report_equivalence'},
+                  'reader-*': {'test_product_reader_groups'}}
+        for group, expected in owners.items():
+            section = body.split(f'              {group})\n', 1)[1].split(';;', 1)[0]
+            self.assertEqual(named(section), expected)
+        self.assertIn('ENGINE_READER_GROUP="${PART#reader-}"', body)
+        self.assertIn('*) exit 2', body)
 
     def test_every_engine_module_is_wired_or_listed(self) -> None:
         """Each ``tests/test_engine_*.py`` is run by a job or is on the not-in-CI list, never both."""
