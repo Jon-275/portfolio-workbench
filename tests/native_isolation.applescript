@@ -42,6 +42,19 @@ end settingsOfPlan
 on restoreSession(pidText, planPath, controlPath, oldSettings)
     my requireProcess(pidText)
     tell application "Microsoft Excel"
+        if oldSettings is not missing value then
+            my requirePath("isolation.xlsm", planPath)
+            if (count workbooks) > 1 then my requirePath("control.xlsx", controlPath)
+            if (count workbooks) > 2 then error "Session changed during cleanup."
+            if calculation is not calculation automatic then set calculation to calculation automatic
+            if (calculate before save) is not (item 1 of oldSettings) then set calculate before save to item 1 of oldSettings
+            if (enable events) is not (item 2 of oldSettings) then set enable events to item 2 of oldSettings
+            if (screen updating) is not (item 3 of oldSettings) then set screen updating to item 3 of oldSettings
+            if (display status bar) is not (item 4 of oldSettings) then set display status bar to item 4 of oldSettings
+            if (enable cancel key) is not (item 5 of oldSettings) then set enable cancel key to item 5 of oldSettings
+            if (automation security) is not (item 6 of oldSettings) then error "Automation security changed."
+            if calculation is not calculation automatic then error "Calculation mode was not restored."
+        end if
         repeat with itemPair in {{"control.xlsx", controlPath}, {"isolation.xlsm", planPath}}
             set bookName to item 1 of itemPair
             if exists workbook bookName then
@@ -50,14 +63,6 @@ on restoreSession(pidText, planPath, controlPath, oldSettings)
             end if
         end repeat
         if (count workbooks) is not 0 then error "Session changed. Other workbooks left open."
-        if calculation is not calculation automatic then set calculation to calculation automatic
-        if (calculate before save) is not (item 1 of oldSettings) then set calculate before save to item 1 of oldSettings
-        if (enable events) is not (item 2 of oldSettings) then set enable events to item 2 of oldSettings
-        if (screen updating) is not (item 3 of oldSettings) then set screen updating to item 3 of oldSettings
-        if (display status bar) is not (item 4 of oldSettings) then set display status bar to item 4 of oldSettings
-        if (enable cancel key) is not (item 5 of oldSettings) then set enable cancel key to item 5 of oldSettings
-        if (automation security) is not (item 6 of oldSettings) then error "Automation security changed."
-        if calculation is not calculation automatic then error "Calculation mode was not restored."
     end tell
 end restoreSession
 
@@ -74,14 +79,17 @@ on run argv
     with timeout of 600 seconds
         tell application "Microsoft Excel"
             if (count workbooks) is not 0 then error "An empty Excel session is required."
-            if calculation is not calculation automatic then error "Start with calculation Automatic."
-            set oldSettings to {calculate before save, enable events, screen updating, display status bar, enable cancel key, automation security}
+            set priorSecurity to automation security
+            set oldSettings to missing value
             set failureText to ""
             try
                 open workbook workbook file name planPath update links do not update links read only false ignore read only recommended true add to mru false
                 my requireProcess(pidText)
                 if (count workbooks) is not 1 then error "Unexpected workbook on open."
                 my requirePath("isolation.xlsm", planPath)
+                if automation security is not priorSecurity then error "Automation security changed on open."
+                if calculation is not calculation automatic then error "Expected Automatic after opening plan, observed " & (calculation as text)
+                set oldSettings to {calculate before save, enable events, screen updating, display status bar, enable cancel key, priorSecurity}
                 open workbook workbook file name controlPath update links do not update links read only false ignore read only recommended true add to mru false
                 my requirePair(pidText, planPath, controlPath)
                 if automation security is not (item 6 of oldSettings) then error "Automation security changed."
