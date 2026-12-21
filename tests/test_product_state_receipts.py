@@ -86,7 +86,7 @@ class ReceiptControls(unittest.TestCase):
             receipts.regenerate(path, name)
             return path
 
-        for name in ('base', 'market', 'comparison'):
+        for name in ('base', 'market', 'comparison', 'reader'):
             receipts.check_driver(install(name), name)
         with self.assertRaisesRegex(ValueError, 'driver'):
             receipts.check_driver(self.root / 'comparison', 'market')
@@ -130,3 +130,56 @@ class ReceiptControls(unittest.TestCase):
             for edit in [Cell(old.formula, 'other', old.kind), Cell(None if old.formula else 'A1', old.value, old.kind)]:
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     receipts.check_keys(cells | {key: edit}, expected)
+
+    def test_reopen_requires_same_household_and_different_comparison(self) -> None:
+        from unittest.mock import Mock
+
+        def saved(amount: float, altered: bool = False) -> Mock:
+            def cell(sheet: str, address: str) -> Cell:
+                self.assertEqual(sheet, 'Engine_State')
+                letter, row = address[0], int(address[1:])
+                value = 'engine-context-v2|sample' if letter == 'B' else letter
+                if altered and letter == 'G':
+                    value += 'changed'
+                if letter == 'H':
+                    value = ''.join(compare.segments((0., amount, 250000.)))
+                return Cell('A1' if row in (13, 104) else None, value, 's')
+            book = Mock()
+            book.cell.side_effect = cell
+            return book
+
+        receipts.native_keys(saved(0.), saved(1235.))
+        for bad in [saved(1235., True), saved(0.), saved(1234.)]:
+            with self.assertRaises(ValueError):
+                receipts.native_keys(saved(0.), bad)
+
+    def test_required_lanes_and_all_four_reader_groups(self) -> None:
+        source = self.root / candidate.NAME
+        source.write_bytes(b'source')
+        groups = [self.root / 'reader' / f'group-{i}' for i in range(4)]
+        for path in [self.root / name for name in receipts.inventory()] + groups[:3]:
+            path.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, 'Distinct'):
+            receipts.verify(source, self.root)
+        groups[3].symlink_to(groups[1])
+        with self.assertRaisesRegex(ValueError, 'Distinct'):
+            receipts.verify(source, self.root)
+        groups[3].unlink()
+        groups[3].mkdir()
+        for group in groups:
+            receipts.regenerate(group / 'profile', 'reader')
+        with patch.object(candidate, 'candidate', return_value=source), patch.object(
+                receipts, 'native_sessions') as native, patch.object(receipts, 'calc_sessions') as calc, patch.object(
+                receipts.readers, 'collect', return_value={'probes': 48, 'unmatched': 0}) as collect:
+            with self.assertRaisesRegex(ValueError, 'reader'):
+                receipts.verify(source, self.root)
+            collect.assert_called_once_with(source, groups)
+            calc.assert_not_called()
+            collect.return_value = {'probes': 49, 'unmatched': 0}
+            native.reset_mock()
+            receipts.verify(source, self.root)
+            native.assert_called_once_with(source, self.root)
+            calc.assert_called_once_with(source, self.root)
+            calc.side_effect = lambda *_: source.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                receipts.verify(source, self.root)
