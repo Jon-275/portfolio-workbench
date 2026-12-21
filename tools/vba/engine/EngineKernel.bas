@@ -456,7 +456,8 @@ End Function
 ' Rule: carry only conversions posted through the requested year.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineKernel_Close(ByVal k As Long, ByVal j As Long) As Double
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YS_TOTAL + 2 * k Then
+    If k < 1 Or k > EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid closing position."
+    If j < 1 Or j > YS_TOTAL + 2 * k Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid closing position."
     End If
     If j > YS_TOTAL Then

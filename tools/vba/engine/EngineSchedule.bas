@@ -422,6 +422,7 @@ Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anch
     Dim j As Long
     If mSchTotal >= SCHEDULE_LIMIT Or knotCount < 0 Then Fault "Invalid schedule count."
     ' The piece count includes one extra row per schedule and bounds the knot count.
+    If knotCount >= 2147483647 - mPieceTotal Then Fault "Invalid schedule count."
     needed = mPieceTotal + knotCount + 1
     If needed > mBandCapacity Then
         ReDim Preserve mKnot(1 To needed)

@@ -16,6 +16,7 @@ Option Explicit
 ' A separate binary estimate can decide a share only when its error cannot change the integer.
 
 Private Const DECIMAL_FAULT As Long = 20722
+Private Const PARITY_DIVISOR As Long = 2
 Private Const LIMB_BASE As Double = 10000000
 Private Const LIMB_LIMIT As Long = 200
 Private Const REGISTERS As Long = 16
@@ -482,7 +483,7 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     BCopy R_T, R_OWNER
     BMulSmall R_T, 200
     sumSign = SignedAdd(R_U, R_T, ownerSign, R_C, combinedSign)
-    If sumSign * combinedSign < 0 Then
+    If sumSign <> 0 And sumSign <> combinedSign Then
         EngineDecimal_OwnerPercent = 0
         Exit Function
     End If
@@ -559,7 +560,7 @@ Public Function EngineDecimal_Digits15(ByVal x As Double, ByRef exponent As Long
     Next k
     BMulSmall R_R, 2
     relation = BCmp(R_R, R_S)
-    If relation > 0 Or (relation = 0 And digit Mod 2 = 1) Then digits = digits + 1
+    If relation > 0 Or (relation = 0 And digit Mod PARITY_DIVISOR = 1) Then digits = digits + 1
     exponent = exponent - 14
     If digits = 100000000000000# * 10 Then
         digits = 100000000000000#

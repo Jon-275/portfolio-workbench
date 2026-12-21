@@ -109,6 +109,7 @@ End Function
 Public Function EngineFunding_Check(ByRef values() As Double) As Long
     Dim valid As Boolean
     EngineFunding_ClearDetail
+    If LBound(values) <> 1 Or UBound(values) < QF_TOTAL Then GoTo Checked
     valid = NonNegative(values(QF_TAXABLE_AVAILABLE)) And NonNegative(values(QF_TRADITIONAL_AVAILABLE)) _
             And NonNegative(values(QF_ROTH_AVAILABLE)) And NonNegative(values(QF_MANDATORY)) And NonNegative(values(QF_HEADROOM)) _
             And NonNegative(values(QF_OPENING_TRADITIONAL)) And NonNegative(values(QF_BASIS_RATIO)) _
@@ -127,6 +128,7 @@ Public Function EngineFunding_Check(ByRef values() As Double) As Long
         valid = (values(QF_MANDATORY) <= values(QF_TRADITIONAL_AVAILABLE)) _
                 And (values(QF_ORDER) = 1 Or values(QF_ORDER) = 2)
     End If
+Checked:
     mEnd = FUNDING_END_POSTED
     mCode = 0
     mPasses = 0
@@ -152,11 +154,6 @@ Public Function EngineFunding_Begin(ByVal exact As Boolean, ByRef limits() As Do
         mEarlier(k) = 0
     Next k
     mExact = exact
-    mLayers = layers
-    ReDim mLimits(1 To layers + 1)
-    For k = 1 To layers
-        mLimits(k) = limits(k)
-    Next k
     mEnd = FUNDING_END_POSTED
     mCode = 0
     mPasses = 0
@@ -164,11 +161,24 @@ Public Function EngineFunding_Begin(ByVal exact As Boolean, ByRef limits() As Do
     mFunded = False
     mRequested = 0
     mLower = 0
-    If Not Finite(EngineQuote_Allocation(QA_CAPACITY)) Then
-        mEnd = FUNDING_END_FAULT
+    If layers < 0 Or layers > LEGAL_LAYER_LIMIT Then
         mCode = FUNDING_INPUTS
+    ElseIf layers > 0 Then
+        If LBound(limits) <> 1 Or UBound(limits) < layers Then mCode = FUNDING_INPUTS
     End If
-    EngineFunding_Begin = mCode
+    If mCode = 0 Then
+        If Not Finite(EngineQuote_Allocation(QA_CAPACITY)) Then mCode = FUNDING_INPUTS
+    End If
+    If mCode <> 0 Then
+        mEnd = FUNDING_END_FAULT
+        EngineFunding_Begin = mCode
+        Exit Function
+    End If
+    mLayers = layers
+    ReDim mLimits(1 To layers + 1)
+    For k = 1 To layers
+        mLimits(k) = limits(k)
+    Next k
 End Function
 
 ' Walk the year's next pass when the pass rule asks for one; returns False when it does not. The first pass walks
@@ -334,10 +344,18 @@ Public Function EngineFunding_Passes() As Long
     EngineFunding_Passes = mPasses
 End Function
 
+' Report whether the last selection still has its checked settlement.
+' Rule: replacing a quote revokes the right to post the previous funding result.
+' Source: record:the-walk-in-vba
+Public Function EngineFunding_Settled() As Boolean
+    EngineFunding_Settled = mReady
+End Function
+
 ' Whether the posted request pays (Funded).
 ' Rule: the end record of a year is read only through its procedures.
 ' Source: record:the-walk-in-vba
 Public Function EngineFunding_Funded() As Boolean
+    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     EngineFunding_Funded = mFunded
 End Function
 
@@ -345,6 +363,7 @@ End Function
 ' Rule: the end record of a year is read only through its procedures.
 ' Source: record:the-walk-in-vba
 Public Function EngineFunding_Posted(ByVal which As Long) As Double
+    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     If which = 1 Then
         EngineFunding_Posted = mRequested
     ElseIf which = 2 Then

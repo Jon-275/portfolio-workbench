@@ -263,6 +263,7 @@ Public Const QO_TOTAL As Long = 40
 
 Private Const QUOTE_FAULT As Long = 20721
 Private Const BRACKET_LIMIT As Long = 16
+Private Const BREAKPOINT_WIDTH As Long = 4
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
 Private mF(1 To 112) As Double
@@ -350,6 +351,7 @@ End Function
 
 ' One fixed place of the year's facts.
 Public Function EngineQuote_Fact(ByVal place As Long) As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Fact = mF(place)
 End Function
 
@@ -358,6 +360,7 @@ End Function
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.allocation:allocation_facts
 Public Function EngineQuote_Allocation(ByVal which As Long) As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     If which = QA_MANDATORY Then
         EngineQuote_Allocation = mMandatory
     ElseIf which = QA_BROKER_LOW Then
@@ -383,11 +386,13 @@ End Function
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.quote:QuoteFacts.conversion
 Public Function EngineQuote_Conversion() As Boolean
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Conversion = mConversion
 End Function
 
 ' The state kind of the year: STATE_NONE, a ported state, or STATE_NOT_PORTED.
 Public Function EngineQuote_StateKind() As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_StateKind = mStateKind
 End Function
 
@@ -476,7 +481,7 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     End If
     ' Dense schedules need four fields per breakpoint before any optional anchors.
     If total - place < 4 Then Fault "A schedule does not fit the facts vector."
-    itemCount = WholeAt(values, place + 1, (total - place - 4) \ 4)
+    itemCount = WholeAt(values, place + 1, (total - place - 4) \ BREAKPOINT_WIDTH)
     at = place + 2
     If allowCa Then
         If total - place <> 4 * itemCount + 4 Then Fault "Wrong California exemption schedule length."
@@ -556,6 +561,8 @@ End Sub
 Private Sub AllocationFacts()
     Dim room As Double
     Dim preferred As Double
+    ' Funding owns the policy on integer order codes. Never round a fractional transport.
+    mOrder = WholeAt(mF, QF_ORDER, 2147483647)
     mTaxable = mF(QF_TAXABLE_AVAILABLE)
     mTraditional = mF(QF_TRADITIONAL_AVAILABLE)
     mRoth = mF(QF_ROTH_AVAILABLE)
@@ -563,7 +570,6 @@ Private Sub AllocationFacts()
     mHeadroom = mF(QF_HEADROOM)
     mOpeningTraditional = mF(QF_OPENING_TRADITIONAL)
     mRequested = mF(QF_REQUESTED_CONVERSION)
-    mOrder = CLng(mF(QF_ORDER))
     mCapacity = mTaxable + mTraditional + mRoth
     room = PyMax(0, mTraditional - mMandatory)
     If mOrder = 2 Then
@@ -622,7 +628,9 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     Dim itemCount As Long
     Dim caMarker As Double
     mLoaded = False
+    EngineFunding_ClearDetail
     If total < QF_TOTAL Then Fault "The facts vector is shorter than its fixed places."
+    If LBound(values) <> 1 Or UBound(values) <> total Then Fault "Wrong facts vector bounds."
     For k = 1 To QF_TOTAL
         mF(k) = values(k)
     Next k
@@ -1098,6 +1106,7 @@ End Function
 
 ' One output of the last plain quote, by its QO_ place.
 Public Function EngineQuote_Out(ByVal place As Long) As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Out = mOut(place)
 End Function
 
@@ -1511,11 +1520,13 @@ End Function
 
 ' The plain margin at the position of the last local quote. Python: LocalQuote.value.
 Public Function EngineQuote_LocalValue() As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalValue = mLocValue
 End Function
 
 ' One part of the piece of the last local quote: 1 value, 2 slope, 3 curvature. Python: LocalQuote.piece.
 Public Function EngineQuote_LocalPiece(ByVal part As Long) As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     If part = 1 Then
         EngineQuote_LocalPiece = mLocV
     ElseIf part = 2 Then
@@ -1527,35 +1538,42 @@ End Function
 
 ' The distance to the nearest change of the last local quote. Python: LocalQuote.distance.
 Public Function EngineQuote_LocalDistance() As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalDistance = mLocDistance
 End Function
 
 ' Whether the last local quote's piece is quadratic. Python: LocalQuote.quadratic.
 Public Function EngineQuote_LocalQuadratic() As Boolean
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalQuadratic = mLocQuadratic
 End Function
 
 ' The number of nearest changes of the last local quote. Python: len(LocalQuote.changes).
 Public Function EngineQuote_LocalChanges() As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalChanges = mLocChanges
 End Function
 
 ' The distance of nearest change k of the last local quote.
 Public Function EngineQuote_ChangeDistance(ByVal k As Long) As Double
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeDistance = mLocChDistance(k)
 End Function
 
 ' The rule code of nearest change k of the last local quote.
 Public Function EngineQuote_ChangeRule(ByVal k As Long) As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeRule = mLocChRule(k)
 End Function
 
 ' Whether nearest change k of the last local quote is a jump.
 Public Function EngineQuote_ChangeJump(ByVal k As Long) As Boolean
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeJump = mLocChJump(k)
 End Function
 
 ' The owner code of nearest change k of the last local quote.
 Public Function EngineQuote_ChangeOwner(ByVal k As Long) As Long
+    If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeOwner = mLocChOwner(k)
 End Function
