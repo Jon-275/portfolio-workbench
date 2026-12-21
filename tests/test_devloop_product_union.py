@@ -51,6 +51,25 @@ with patch('subprocess.Popen', side_effect=AssertionError('offline')):
         with patch.dict(union.PRODUCT, {'faults': union.PRODUCT['review']}), self.assertRaises(ValueError):
             union.plan()
 
+    def test_reader_partition_cannot_move_two_valid_edits_between_groups(self) -> None:
+        import devloop_union_replay as replay
+        import test_product_reader_groups as groups
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = []
+            for i in range(4):
+                path = root / f'group-{i}/cases/commands.txt'
+                path.parent.mkdir(parents=True)
+                path.write_text(''.join(f'proof {probe.name}\n' for probe in groups.probes(str(i))))
+                paths.append(path)
+            replay.reader_order(root)
+            first, second = [p.read_text().splitlines(keepends=True) for p in paths[:2]]
+            first[-1], second[-1] = second[-1], first[-1]
+            for path, lines in zip(paths[:2], (first, second), strict=True):
+                path.write_text(''.join(lines))
+            with self.assertRaisesRegex(ValueError, 'group'):
+                replay.reader_order(root)
+
     def test_offline_driver_requires_exact_disposable_instrumentation(self) -> None:
         import devloop_union_replay as replay
         for installer in (replay.context.install, replay.faults.install, replay.review.install):

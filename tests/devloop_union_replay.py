@@ -63,8 +63,20 @@ def check_review(book: Path, folder: Path, protected: str) -> None:
             'Wrong review prefix.')
 
 
+def reader_order(root: Path) -> None:
+    """Require the four registered edit orders in addition to the matrix's full multiset replay."""
+    from test_product_reader_groups import probes
+
+    for i, size in enumerate((13, 13, 13, 12)):
+        lines = (root / f'group-{i}/cases/commands.txt').read_text('ascii').splitlines()
+        names = [line[6:] for line in lines if line.startswith('proof ') and not line.startswith('proof restore-')]
+        require(len(names) == size and names == [case.name for case in probes(str(i))],
+                f'Wrong reader group {i} order or size.')
+
+
 def replay(book: Path, folder: Path) -> None:
     """Base, conversion, native and reader replay remain required from the original state matrix."""
+    reader_order(folder.parent / 'reader')
     with FormulaView(book) as sheets:
         protected = 'protected ' + '1' * len(sheets.sheetnames)
     for module, name in ((faults, 'faults'), (context, 'context')):
