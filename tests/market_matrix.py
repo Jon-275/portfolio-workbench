@@ -22,11 +22,13 @@ import engine_fixture as fixture
 import engine_market_export as export
 import engine_parity as parity
 import market_batch_probes as batch
+import market_full
 from market_order_probes import order
 from test_engine_market_parity import ENTRY, matrix
 
 MODES = {'normal': (True, True), 'no-reuse': (True, False), 'no-facts-reuse': (False, False)}
-OUTPUTS = ('trial.txt', 'path_audit.txt', 'matrix_tape.txt', 'matrix_counts.txt', 'answered.txt')
+OUTPUTS = ('numbers.txt', 'texts.txt', 'manifest.txt', 'answered.txt', 'done.txt')
+PROBES = ('matrix_tape.txt', 'matrix_counts.txt')
 TAPE_FIELDS = ('year', 'cpi', 'brokerage', 'traditional', 'roth', 'hsa')
 ROOT = Path(__file__).resolve().parents[1]
 Ledger = dict[fixture.Key, float]
@@ -122,7 +124,9 @@ End Sub
 
 def instrument(mode: str) -> dict[str, str]:
     """Observe real projected and copied legs. Never change the engine's decisions."""
-    sources = parity.loader_sources()
+    if tuple(MODES) != market_full.MODES or mode not in MODES:
+        raise ValueError('Unexpected strategy.')
+    sources = market_full.sources()
     sources['ParityMatrix'] = OBSERVER
     for module, mark, observe in (
         ('EnginePaths', '        MarketPath code\n', 'MatrixDraws = MatrixDraws + 1'),
@@ -136,16 +140,11 @@ def instrument(mode: str) -> dict[str, str]:
         if sources[module].count(mark) != 1:
             raise ValueError(f'Changed probe site in {module}: {mark}')
         sources[module] = sources[module].replace(mark, '    ' + observe + '\n' + mark)
-    paired, reuse = MODES[mode]
-    probe = batch.COMPLETE.replace('    EngineMarket_Start 2033',
-                                   f'    MatrixBegin folderName\n    EngineMarket_Start 2033, {paired}, {reuse}')
-    probe = probe.replace('    EngineMarket_Snapshot report, note',
-                          '    MatrixFinish folderName\n    EngineMarket_Snapshot report, note')
-    hook = '    ParityFunding_LoadRecord folderName'
-    if sources['ParityMarket'].count(hook) != 1:
-        raise ValueError('Missing batch probe site.')
-    sources['ParityMarket'] = sources['ParityMarket'].replace(
-        hook, hook + '\n    RunRecords = ProbeBatch(folderName)\n    Exit Function') + batch.COMMON + probe
+    for marker, hook in (('    EngineMarket_Start 2033, (strategy', 'MatrixBegin'),
+                         ('    EngineMarket_Snapshot report, note', 'MatrixFinish')):
+        if sources['ParityMarket'].count(marker) != 1:
+            raise ValueError('Changed full batch probe site: ' + marker)
+        sources['ParityMarket'] = sources['ParityMarket'].replace(marker, f'    {hook} folderName\n' + marker)
     return sources
 
 
@@ -158,10 +157,11 @@ def compare(path: Path, expected: Ledger, fields: Sequence[str]) -> int:
     return report.compared
 
 
-def identity(folder: Path, tree: str, mode: str, setting: str) -> dict[str, Any]:
+def identity(folder: Path, tree: str, mode: str, setting: str, control: bool = False) -> dict[str, Any]:
     """A completed run is reusable only with the same inputs, checkout and observed bytes."""
-    return dict(tree=tree, platform=platform.platform(), python=platform.python_version(), mode=mode, setting=setting,
-                outputs={name: sha256((folder / name).read_bytes()).hexdigest() for name in OUTPUTS})
+    outputs = OUTPUTS if control else OUTPUTS + PROBES
+    return dict(control=control, tree=tree, platform=platform.platform(), python=platform.python_version(), mode=mode, setting=setting,
+                outputs={name: sha256((folder / name).read_bytes()).hexdigest() for name in outputs})
 
 
 def oracle(plan: Any) -> tuple[dict[str, tuple[Ledger, Sequence[str]]], dict[str, Any]]:
@@ -174,8 +174,7 @@ def oracle(plan: Any) -> tuple[dict[str, tuple[Ledger, Sequence[str]]], dict[str
     if not all(plan.risk.guardrail[1:]) or any(y.core_spending == 0 or y.flexible_base == 0 for y in facts.years):
         raise ValueError('Matrix assumptions no longer rule out ambiguous zero cuts.')
     eligible = sum(trials[i, 0, 0, 9] == 0 for i in range(6, 11))
-    answers = {'trial.txt': (trials, batch.TRIAL_FIELDS), 'path_audit.txt': (audits, batch.AUDIT),
-               'matrix_tape.txt': (tapes, TAPE_FIELDS)}
+    answers = {'matrix_tape.txt': (tapes, TAPE_FIELDS)}
     return answers, dict(eligible=eligible, ranks=list(ranks), **tape.fingerprints(43))
 
 
@@ -186,16 +185,16 @@ def tree_id() -> str:
     return subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip()
 
 
-def run_host(folder: Path, plan: Any, mode: str, limit: int) -> None:
+def run_host(folder: Path, setting: export.DrawSetting, mode: str, limit: int, control: bool) -> None:
     """Use one new profile and one fresh fixture per execution. No skip path."""
-    from types import SimpleNamespace
-    batch.RecordInCalc.request(SimpleNamespace(folder=folder), plan, 1, (1,))
+    household = market_full.opening.run_household(setting.name.split()[0], setting.inputs)
+    market_full.write_request(folder, household, mode)
     with TemporaryDirectory(prefix='matrix-') as temp:
         profile = Path(temp).resolve() / 'profile'
         created = parity.create_profile(profile)
         if created.status != 'done':
             raise RuntimeError(created)
-        parity.install_profile(profile, instrument(mode))
+        parity.install_profile(profile, market_full.sources() if control else instrument(mode))
         done = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
                                 done=folder / 'done.txt', limit=limit, started=folder / 'started.txt')
         if done.status != 'done' or done.detail:
@@ -203,19 +202,26 @@ def run_host(folder: Path, plan: Any, mode: str, limit: int) -> None:
 
 
 def check(folder: Path, mode: str, answers: dict[str, tuple[Ledger, Sequence[str]]],
-          expected: dict[str, Any]) -> dict[str, Any]:
-    """An accepted execution must have completed the batch, replays, probes and comparisons."""
-    if (folder / 'answered.txt').read_text().strip() != '1':
-        raise AssertionError(f'{folder}: missing batch acknowledgement')
+          expected: dict[str, Any], plan: Any, control: bool) -> dict[str, Any]:
+    """Verify the mode and all seven outputs, plus actual paths when instrumented."""
+    manifest = fixture.read_manifest(folder, market_full.FULL_FIELDS)
+    if manifest.counts['strategy'] != market_full.MODES.index(mode):
+        raise ValueError(f'{folder}: wrong execution strategy.')
+    cells = market_full.read_answer(folder, plan)
+    numbers, _ = fixture.read_ledger(folder / 'numbers.txt', market_full.COLUMNS)
+    labels = len((folder / 'texts.txt').read_text().splitlines())
+    measured = dict(cells=cells, numbers=len(numbers), texts=labels, blanks=cells-len(numbers)-labels,
+                    negative_zeros=sum(v == 0 and fixture.bits(v) != 0 for v in numbers.values()),
+                    paths=43, audits=3, skipped=0, excluded=0, reviews=0, refusals=0)
+    if control:
+        return measured
     counts = list(map(int, (folder / 'matrix_counts.txt').read_text().splitlines()))
     want = counters(mode, expected['eligible'])
     if counts != want:
         raise AssertionError(f'{folder}: observed {counts}, expected {want}')
     observed = dict(zip(('plans', 'draws', 'prices', 'facts', 'posts', 'reused'), counts, strict=True))
     compared = {file: compare(folder / file, rows, fields) for file, (rows, fields) in answers.items()}
-    return dict(**expected, **observed, compared=compared, paths=43, audits=3, skipped=0, excluded=0,
-                reviews=0, refusals=0, negative_zeros=sum(v == 0 and fixture.bits(v) != 0
-                                                         for rows, _ in answers.values() for v in rows.values()))
+    return dict(**measured, **expected, **observed, compared=compared)
 
 
 def execute(args: argparse.Namespace) -> None:
@@ -235,12 +241,12 @@ def execute(args: argparse.Namespace) -> None:
         answers, expected = oracle(setting.inputs)
         print(f'{setting.name} oracle {time.monotonic() - started:.2f}s', flush=True)
         for mode in ([args.mode] if args.mode else MODES):
-            target = root / (setting.name.replace(' ', '-') + '-' + mode)
+            target = root / (setting.name.replace(' ', '-') + '-' + mode + ('-control' if args.control else ''))
             held = target.exists()
             if held:
                 folder = target
                 receipt = json.loads((folder / 'receipt.json').read_text())
-                if receipt['identity'] != identity(folder, tree, mode, setting.name):
+                if receipt['identity'] != identity(folder, tree, mode, setting.name, args.control):
                     raise AssertionError(f'{folder}: retained identity mismatch')
             else:
                 if args.verify_only:
@@ -248,10 +254,10 @@ def execute(args: argparse.Namespace) -> None:
                 folder = Path(mkdtemp(prefix=target.name + '.attempt-', dir=root))
                 print(f'Running {folder}', flush=True)
                 started = time.monotonic()
-                run_host(folder, setting.inputs, mode, args.limit)
+                run_host(folder, setting, mode, args.limit, args.control)
                 receipt = dict(seconds=round(time.monotonic() - started, 3),
-                               identity=identity(folder, tree, mode, setting.name))
-            measured = check(folder, mode, answers, expected)
+                               identity=identity(folder, tree, mode, setting.name, args.control))
+            measured = check(folder, mode, answers, expected, setting.inputs, args.control)
             if tree_id() != tree:
                 raise ValueError('Changed checkout.')
             if held:
@@ -279,6 +285,7 @@ def main() -> None:
     parser.add_argument('--slot', type=int, default=0)
     parser.add_argument('--slots', type=int, default=1)
     parser.add_argument('--limit', type=int, default=1200)
+    parser.add_argument('--control', action='store_true', help='Run the full harness without observer hooks.')
     parser.add_argument('--verify-only', action='store_true')
     args = parser.parse_args()
     if not 0 <= args.slot < args.slots <= 52 or args.limit <= 0:

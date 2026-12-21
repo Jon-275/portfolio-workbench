@@ -57,13 +57,13 @@ class Matrix(unittest.TestCase):
     def test_receipt_cannot_mask_changed_evidence_or_build(self) -> None:
         with TemporaryDirectory() as temp:
             folder = Path(temp)
-            for name in matrix.OUTPUTS:
+            for name in matrix.OUTPUTS + matrix.PROBES:
                 (folder / name).write_text('ok')
             held = matrix.identity(folder, 'tree', 'normal', 'texas')
             self.assertNotEqual(held, matrix.identity(folder, 'tree', 'normal', 'tx-single'))
             self.assertNotEqual(held, matrix.identity(folder, 'other', 'normal', 'texas'))
             self.assertNotEqual(held, matrix.identity(folder, 'tree', 'no-reuse', 'texas'))
-            (folder / 'trial.txt').write_text('bad')
+            (folder / 'numbers.txt').write_text('bad')
             self.assertNotEqual(held, matrix.identity(folder, 'tree', 'normal', 'texas'))
 
     def test_full_modes_use_the_actual_array_builder_and_harness(self) -> None:
