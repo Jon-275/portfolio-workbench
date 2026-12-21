@@ -38,7 +38,10 @@ def verify(mode: str, lines: list[str]) -> None:
         expected = 11 if mode == 'manual' else 21 + step
         if (index, float(before), float(after), state, float(count)) != (str(step), expected, expected, status, rows):
             raise ValueError(f'{mode} step {step} changed the sentinel or has wrong state or report length.')
-        if not outcome.startswith(prefix) or phrase not in outcome or 'Excel settings could not be restored' in outcome:
+        fault = {3: 'Injected fault: the context was written.',
+                 4: 'Injected fault: the write stopped after 3 sheets.'}.get(step, '')
+        if (not outcome.startswith(prefix) or phrase not in outcome or fault not in outcome
+                or 'Excel settings could not be restored' in outcome or 'Could not refresh the workbook' in outcome):
             raise ValueError(f'{mode} step {step}: {outcome}')
 
 

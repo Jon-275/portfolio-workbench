@@ -150,6 +150,7 @@ on run argv
                     end if
                     if stepIndex is 5 then
                         if storedChunks is firstContext then error "The new context was not published."
+                        if (value of range "C65" of worksheet "Projection" of planBook) is not missing value then error "An obsolete year remains after retry."
                         if (value of range "C63" of worksheet "Projection" of planBook) is not 93 then error "Retry did not shorten the projection."
                     end if
                 end repeat
