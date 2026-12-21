@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from dependency_inventory import compare, inventory, replay  # noqa: E402
+from dependency_inventory import compare, git, inventory, replay  # noqa: E402
 from holder_challenges import declared_holders, divergences, site_counts, wrapper_sites  # noqa: E402
 
 
@@ -40,6 +40,18 @@ def show(model):
         held = model.run(model.baseline_returns, audit=True)
         receipt = reconcile(model, held)
     return walk.years, old, previous, receipt
+"""
+
+
+PROFILE = """from workbook_cent_requests import cent_run
+from risk_engine.annual import first_yielding_sale, reconcile
+
+def verify_profile(model):
+    rollforward = model.run(model.baseline_returns, audit=True)
+    assert first_yielding_sale([y.audit['Projection'] for y in rollforward.years]) == 1
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
+    return receipt
 """
 
 
@@ -137,6 +149,35 @@ class Challenge(unittest.TestCase):
             with self.subTest(after=new), self.assertRaises(ValueError):
                 wrapper_sites(CENT.replace(old, new), expected, {'show': 'walk'})
 
+    def test_wrapper_must_execute_and_use_the_walk(self) -> None:
+        """An unused attribute, unreachable site or indirect call does not satisfy a holder."""
+        expected = [('show', 'reconcile', 'h2'), ('show', 'reconcile', 'cent')]
+        for old, new in [
+            ('        receipt =', '        receipt = {}\n        if False: receipt ='),
+            ('        receipt =', '        return None\n        receipt ='),
+            ('    return walk.years', '    unused = walk.years\n    return held.years'),
+            ('    return walk.years', '    if False: print(walk.years)\n    return held.years'),
+            ('    return walk.years', '    return held.years, walk.years'),
+            ('        receipt =', '        from risk_engine import annual as a\n'
+                                 '        other = a.reconcile\n        other(model, held)\n        receipt ='),
+            ('        receipt =', "        getattr(other, 'reconcile')(model, held)\n        receipt ="),
+            ('        receipt =', '        receipt = False and'),
+        ]:
+            with self.subTest(edit=new), self.assertRaises(ValueError):
+                wrapper_sites(CENT.replace(old, new), expected, {'show': 'walk'})
+
+    def test_single_profile_needs_an_independent_first_sale_check(self) -> None:
+        """The second year is position one. A receipt count cannot prove the displayed walk."""
+        expected = [('verify_profile', 'reconcile', 'cent')]
+        wrapper_sites(PROFILE, expected, {'verify_profile': 'rollforward'})
+        with self.assertRaises(ValueError):
+            wrapper_sites(PROFILE, expected, {})
+        for old, new in [('rollforward.years', 'held.years'), ('== 1', '== 2'), ('== 1', '== True'),
+                         ('assert first_', 'if False: assert first_'), ('assert first_', 'unused = first_'),
+                         ('first_yielding_sale, ', ''), ('Projection', 'Healthcare')]:
+            with self.subTest(edit=new), self.assertRaises(ValueError):
+                wrapper_sites(PROFILE.replace(old, new), expected, {'verify_profile': 'rollforward'})
+
     def test_delegated_reconciliation(self) -> None:
         sample = ("from workbook_cent_requests import cent_run\n"
                   "from multi_state_native_acceptance import reconcile_current\n"
@@ -181,6 +222,106 @@ class Challenge(unittest.TestCase):
             site_counts(tree, book, {}, [], 0, 0)
         with self.assertRaises(ValueError):
             site_counts(tree, book, {'0': expected['0']}, [rows[0]], 1, 1)
+
+
+class RouteReview(unittest.TestCase):
+    """Review actual declarations without importing or running their referenced modules."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Use working sources for mutation tests. Release capture separately requires a clean commit."""
+        root = Path(__file__).resolve().parents[2]
+        cls.sources = {path: (root / path).read_text() for path in git('ls-files', '--', 'tools', 'tests').splitlines()
+                       if path.endswith(('.py', '.bas', '.sh')) and not path.startswith('tests/cutover/')}
+        cls.raw = inventory(cls.sources)
+        cls.calls = cls.raw['unresolved']
+
+    def test_current_dynamic_and_command_routes(self) -> None:
+        """Keep possible command routes separate from imports, static reads and work by task."""
+        from dependency_routes import review_routes
+        report = review_routes(self.sources, self.calls)
+        self.assertEqual(len(self.calls), 10)
+        links = {(p, target) for p, _, target, _ in report['resolved']}
+        self.assertEqual((len(links), len({t for _, t in links})), (34, 18))
+        for collection, source, target in (
+                ('commands', 'tools/build_model.sh', 'tools/engine_candidate.py'),
+                ('commands', 'tests/desktop_benchmark.py', 'tools/package_model.py'),
+                ('commands', 'tests/test_state_table_required.py', 'tools/model_plan.py'),
+                ('commands', 'tests/six_state_release_matrix.py', 'tests/shared_state_verify.py'),
+                ('reads', 'tests/test_engine_sum_sites.py', 'tools/native_bootstrap.py'),
+                ('reads', 'tests/test_engine_market_refusals.py', 'tools/native_random.py'),
+                ('reads', 'tests/test_market_transaction.py', 'tools/vba/engine/EngineWriter.bas'),
+                ('selectors', 'tests/test_devloop_market.py', 'tests/test_engine_market_parity.py'),
+                ('selectors', 'tests/test_devloop_k6b_base.py', 'tests/test_engine_ledger_parity.py')):
+            self.assertIn((source, target), {(p, t) for p, _, t, _ in report[collection]})
+        self.assertEqual(report['bindings']['solver'][1], 'annual.solve_funding_recorded')
+        self.assertEqual(report['bindings']['rollforward'][1], 'receipt only')
+
+    def test_unlisted_and_aliased_holders(self) -> None:
+        """A new reconciliation cannot disappear just because the literal marker is missing."""
+        from dependency_inventory import reconciliation_sites
+        found = reconciliation_sites(self.raw)
+        self.assertEqual(sum(len(rows) for path, rows in found.items() if path.startswith('tests/')), 16)
+        self.assertEqual(sum(len(rows) for path, rows in found.items() if path.startswith('tools/')), 3)
+        for source in ('from risk_engine import annual as a\nother = a.reconcile\nother(m,b)',
+                       'from multi_state_native_acceptance import reconcile_current as other\nother(m,b)',
+                       'from risk_engine.annual import reconcile\nreconcile (m,b)'):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                reconciliation_sites(inventory({'tests/changed_reader.py': source}))
+
+    def test_effective_reach_and_openings(self) -> None:
+        """Protect the original import totals, then name added consumers by route kind."""
+        from collections import Counter
+        from dependency_inventory import supplemental
+        report = supplemental(self.sources, self.raw)
+        self.assertEqual(len(self.raw['reach']['native_bootstrap']['direct']), 27)
+        self.assertEqual(len(self.raw['reach']['native_bootstrap']['indirect']), 320)
+        self.assertEqual(len(self.raw['reach']['native_random']['direct']), 8)
+        for target in ('engine_market_layout', 'engine_view_layout', 'native_layout'):
+            self.assertIn('tools/build_model.sh', report['additional'][target])
+        self.assertIn('tests/test_devloop_market.py', report['additional']['market_batch_probes'])
+        self.assertNotIn('tests/test_engine_sum_sites.py', report['additional']['native_bootstrap'])
+        self.assertEqual(Counter(kind for _, _, kind, _ in report['openings']),
+                         {'bootstrap': 9, 'method': 19, 'test helper': 5, 'keyword': 13, 'string': 6})
+        self.assertIn('tests/shared_state_verify.py', report['bootstrap_callers'])
+        self.assertIn('tests/release_example_run.py', report['bootstrap_callers'])
+
+    def test_missing_or_retargeted_routes(self) -> None:
+        """Match declarations, live calls and counterpart bindings independently."""
+        from dependency_routes import review_routes
+        for file, old, new in [
+            ('tools/build_model.sh', 'engine_candidate.py', 'elsewhere.py'),
+            ('tests/test_audit_record_figures.py', "_load('cash')", "_load('law')"),
+            ('tests/test_audit_record_figures.py', "sys.modules['law'] = law", "sys.modules['law'] = wrong"),
+            ('tests/desktop_benchmark.py', "'package_model.py'", "'model_plan.py'"),
+            ('tests/test_state_table_required.py', 'tools/model_plan.py', 'tools/other.py'),
+            ('tests/six_state_release_matrix.py', "case['verify'], log", "case['other'], log"),
+            ('tests/devloop_partition_gate.py', 'test_devloop_k6b_base', 'test_devloop_k6b_rest'),
+            ('tests/devloop_selection.py', "('test_engine_market_parity',)", "('test_market_rows',)"),
+            ('tests/test_engine_ci_wiring.py', "'test_market_rows':", "'foreign':"),
+            ('tests/test_risk_input_cap.py', "counting('scenario')", "counting('plan_inputs')"),
+            ('tests/test_engine_sum_sites.py', "'native_bootstrap.py'", "'native_random.py'"),
+            ('tests/test_market_transaction.py', 'EngineWriter.bas', 'EngineWalk.bas'),
+            ('tests/test_engine_ci_wiring.py', "'test_devloop_partition': 20", "'test_engine_market_parity': 20"),
+            ('tests/test_engine_sum_sites.py', 'for name in FILES', 'for name in FILES[:1]'),
+            ('tests/devloop_selection.py', "name + '.ProductState'", "name + '.Other'"),
+            ('tests/devloop_partition.py', 'loader.loadTestsFromNames(MODULES[task])', 'loader.loadTestsFromNames([])'),
+            ('tests/test_risk_input_cap.py', 'check = module.refuse_entries_above_cap', 'check = other.value'),
+            ('tests/test_devloop_tasks.py', 'import_module(stage.wrapper)', 'import_module(other)'),
+            ('tests/test_devloop_partition.py', 'gates.ROUTES.items()', 'other.ROUTES.items()'),
+            ('tests/test_audit_record_figures.py', 'importlib.util.module_from_spec(spec)', 'other()'),
+            ('tools/risk_engine/annual.py', 'record = solve_funding_recorded(', 'record = solve_funding('),
+            ('tools/risk_engine/annual.py', "row['V'] > tolerance", "row['V'] >= tolerance"),
+            ('tests/funding_s3.py', "'solve_funding_recorded'", "'solve_funding'"),
+            ('tests/single_profile_acceptance.py', 'reconcile(model, rollforward)', 'reconcile(model, other)'),
+        ]:
+            self.assertIn(old, self.sources[file])
+            changed = {**self.sources, file: self.sources[file].replace(old, new)}
+            with self.subTest(file=file), self.assertRaises(ValueError):
+                review_routes(changed, self.calls)
+        for edits in ({}, {**self.calls, 'tests/new.py': [[1, '', 'load(x)']]}):
+            with self.assertRaises(ValueError):
+                review_routes(self.sources, edits)
 
 
 if __name__ == '__main__':

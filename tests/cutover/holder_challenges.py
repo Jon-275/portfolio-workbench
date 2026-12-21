@@ -77,6 +77,46 @@ def run(call: ast.expr, model: str) -> bool:
             and isinstance(call.keywords[0].value, ast.Constant) and call.keywords[0].value.value is True)
 
 
+def direct_site(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> tuple[ast.FunctionDef, list[ast.With]]:
+    """Accept a direct statement in a top-level wrapper with no conditional or earlier exit."""
+    statement = parents[call]
+    if not isinstance(statement, (ast.Assign, ast.Return, ast.Expr)) or statement.value is not call:
+        raise ValueError('Conditional or indirect reconciliation')
+    stack = []
+    while isinstance(owner := parents[statement], ast.With):
+        if any(not isinstance(n, ast.Assign) for n in owner.body[:owner.body.index(statement)]):
+            raise ValueError('Unexpected control flow before reconciliation')
+        stack.append(owner)
+        statement = owner
+    if not stack or not isinstance(owner, ast.FunctionDef):
+        raise ValueError('Unscoped reconciliation')
+    for n in owner.body[:owner.body.index(statement)]:
+        if any(isinstance(child, (ast.Return, ast.Raise, ast.Yield, ast.YieldFrom)) for child in ast.walk(n)):
+            raise ValueError('Early exit before reconciliation')
+    return owner, stack
+
+
+def check_walk(owner: ast.FunctionDef, wrapper: ast.With, walk: str, model: str, names: Counter[str]) -> None:
+    """Check the assumed return slot, or the explicit second-year sale in the profile fixture."""
+    before = owner.body[:owner.body.index(wrapper)]
+    assignments = [i for i, n in enumerate(before) if isinstance(n, ast.Assign) and len(n.targets) == 1
+                   and ast.unparse(n.targets[0]) == walk and run(n.value, model)]
+    if names[walk] != 1 or len(assignments) != 1:
+        raise ValueError('Missing separate walk')
+    if owner.name == 'verify_profile':
+        expected = f"assert first_yielding_sale([y.audit['Projection'] for y in {walk}.years]) == 1"
+        if names['first_yielding_sale'] != 1 or not any(
+                ast.unparse(n) == expected for n in before[assignments[0] + 1:]):
+            raise ValueError('Missing independent first yielding sale on the walk')
+        return
+    output = owner.body[-1]
+    if not isinstance(output, ast.Return) or output.value is None:
+        raise ValueError('Missing displayed output')
+    value = output.value.elts[0] if isinstance(output.value, ast.Tuple) and output.value.elts else output.value
+    if ast.unparse(value) != f'{walk}.years' or sum(isinstance(n, ast.Return) for n in ast.walk(owner)) != 1:
+        raise ValueError('The displayed years must come from the walk')
+
+
 def wrapper_sites(source: str, expected: list[tuple[str, str, str]], displayed: dict[str, str]) -> None:
     """Challenge a narrow proposed K5g shape independently of today's unwrapped product.
 
@@ -86,6 +126,7 @@ def wrapper_sites(source: str, expected: list[tuple[str, str, str]], displayed: 
     tree = ast.parse(source)
     parents = {item: n for n in ast.walk(tree) for item in ast.iter_child_nodes(n)}
     imports = {'cent_run': 'workbook_cent_requests', 'reconcile': 'risk_engine.annual',
+               'first_yielding_sale': 'risk_engine.annual',
                'reconcile_current': 'multi_state_native_acceptance', 'h2_undone': '', 'funding_s3': ''}
     nodes = sorted(ast.walk(tree), key=lambda n: (getattr(n, 'lineno', 0), getattr(n, 'col_offset', 0)))
     names = Counter(name for node in nodes for name in bindings(node))
@@ -105,6 +146,9 @@ def wrapper_sites(source: str, expected: list[tuple[str, str, str]], displayed: 
             if name == 'reconcile_current' and isinstance(node, ast.FunctionDef):
                 continue
             raise ValueError(f'Shadowed or foreign {name}')
+        if (isinstance(node, ast.Attribute) and node.attr in calls
+                or isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in calls):
+            raise ValueError('Attribute or string reconciliation alias')
         if isinstance(node, ast.Name) and node.id in calls and isinstance(node.ctx, ast.Load):
             parent = parents[node]
             if not isinstance(parent, ast.Call) or parent.func is not node:
@@ -122,14 +166,7 @@ def wrapper_sites(source: str, expected: list[tuple[str, str, str]], displayed: 
         kind = ast.unparse(node.func)
         if kind not in calls or names[kind] != 1 or names['cent_run'] != 1:
             raise ValueError('Unknown reconciliation or wrapper binding')
-        stack: list[ast.With] = []
-        owner: ast.AST = node
-        while not isinstance(owner, ast.FunctionDef):
-            if owner not in parents or isinstance(owner, (ast.Lambda, ast.GeneratorExp)):
-                raise ValueError('Unscoped reconciliation')
-            owner = parents[owner]
-            if isinstance(owner, ast.With):
-                stack.append(owner)
+        owner, stack = direct_site(node, parents)
         chain = [ast.unparse(item.context_expr) for block in reversed(stack) for item in block.items]
         if chain not in (['cent_run()'], ['cent_run()', 'h2_undone.undone()']):
             raise ValueError('Missing or inverted wrapper')
@@ -152,14 +189,10 @@ def wrapper_sites(source: str, expected: list[tuple[str, str, str]], displayed: 
             base = values[0]
         if not run(base, model):
             raise ValueError('Wrong model or unaudited base')
+        if owner.name == 'verify_profile' and owner.name not in displayed:
+            raise ValueError('The first-sale witness needs its own walk')
         if owner.name in displayed:
-            walk = displayed[owner.name]
-            if names[walk] != 1 or not any(isinstance(n, ast.Assign) and n.lineno < node.lineno
-                                           and len(n.targets) == 1 and ast.unparse(n.targets[0]) == walk
-                                           and run(n.value, model) for n in owner.body):
-                raise ValueError('Missing separate walk')
-            if not any(isinstance(n, ast.Attribute) and ast.unparse(n.value) == walk for n in ast.walk(owner)):
-                raise ValueError('Unused separate walk')
+            check_walk(owner, stack[-1], displayed[owner.name], model, names)
     if wrappers or not expected or seen != expected or not set(displayed) <= {entry[0] for entry in seen}:
         raise ValueError(f'Reconciliation site drift: {seen}')
 

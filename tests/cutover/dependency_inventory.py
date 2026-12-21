@@ -21,11 +21,12 @@ import tokenize
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dependency_routes import review_routes  # noqa: E402
 from holder_challenges import bindings, declared_holders, divergences  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW = {'tests/cutover/' + name for name in
-           ('dependency_inventory.py', 'holder_challenges.py', 'check_dependencies.py')}
+           ('dependency_inventory.py', 'dependency_routes.py', 'holder_challenges.py', 'check_dependencies.py')}
 MODULES = ('native_bootstrap', 'native_random', 'native_capture_layout', 'native_capture',
            'native_funding_paths', 'native_layout', 'native_results', 'engine_market_layout',
            'engine_view_layout', 'prepare_native_cache', 'market_batch_probes',
@@ -273,6 +274,72 @@ def inventory(sources: dict[str, str]) -> Report:
     return report
 
 
+def reconciliation_sites(report: Report) -> dict[str, list[int]]:
+    """Check executable non-unit calls against the separate literal holder census."""
+    sites: dict[str, list[int]] = {}
+    for path, rows in report['sites'].items():
+        if Path(path).name.startswith('test_'):
+            continue
+        for line, _, name, kind, *_ in rows:
+            if kind != 'call' or name in ('bootstrap', 'validate_trial', 'compare_h2_rows', 'cent_run'):
+                continue
+            if name not in ('reconcile', 'reconcile_current') or path not in report['holders']:
+                raise ValueError(f'Unlisted or indirect holder at {path}:{line} ({name})')
+            sites.setdefault(path, []).append(line)
+    return sites
+
+
+def supplemental(sources: dict[str, str], report: Report) -> Report:
+    """Record reviewed dependencies without reclassifying text readers as executable imports."""
+    routes = review_routes(sources, report['unresolved'])
+    reverse: dict[str, set[str]] = defaultdict(set)
+    for caller, targets in report['edges'].items():
+        for target in targets:
+            reverse[target].add(caller)
+    for kind in ('resolved', 'commands', 'selectors', 'siblings'):
+        for caller, _, target, _ in routes[kind]:
+            reverse[target].add(caller)
+    modules = {module(path): path for path in sources if path.endswith('.py')}
+    routes['additional'] = {
+        name: sorted(closure(modules[name], reverse) - set(group['direct']) - set(group['indirect']))
+        for name, group in report['reach'].items()
+    }
+    routes['reconciliations'] = reconciliation_sites(report)
+    routes['bootstrap_callers'] = {
+        path: [n for n, _, name, *_ in rows if name == 'bootstrap']
+        for path, rows in report['sites'].items() if any(r[2] == 'bootstrap' for r in rows)
+    }
+    openings = []
+    for path in sorted(report['mentions']['planned_openings']):
+        if not path.endswith('.py'):
+            continue
+        imported = {(line, name) for line, _, name, chain in report['uses'].get(path, [])
+                    if chain[-1] == 'native_bootstrap.planned_openings'}
+        for node in ast.walk(ast.parse(sources[path])):
+            if isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
+                target = ast.unparse(node.func)
+                if target.split('.')[-1] != 'planned_openings':
+                    continue
+                if (node.lineno, target) in imported or (path == 'tools/native_bootstrap.py'
+                                                         and target == 'planned_openings'):
+                    kind = 'bootstrap'
+                elif isinstance(node.func, ast.Attribute):
+                    kind = 'method'
+                elif path == 'tests/test_risk_market.py':
+                    kind = 'test helper'
+                else:
+                    raise ValueError(f'Unclassified opening at {path}:{node.lineno}')
+            elif isinstance(node, ast.keyword) and node.arg == 'planned_openings':
+                kind, target = 'keyword', ast.unparse(node.value)
+            elif isinstance(node, ast.Constant) and node.value == 'planned_openings':
+                kind, target = 'string', node.value
+            else:
+                continue
+            openings.append([path, node.lineno, kind, target])
+    routes['openings'] = sorted(openings)
+    return routes
+
+
 def compare(expected: Report, found: Report) -> None:
     """Refuse semantic substitutions before the final byte and commit identity check."""
     for key in ('shadow', 'imports', 'uses', 'sites', 'holders', 'reach', 'edges', 'registry', 'mentions', 'sha256'):
@@ -323,6 +390,7 @@ def source_report() -> Report:
     if not PREVIEW <= excluded.keys():
         raise ValueError('Incomplete preview')
     report = inventory(sources)
+    report['routes'] = supplemental(sources, report)
     census = sources['tests/test_risk_reconcile_walk_undone.py']
     report['declared'] = declared_holders(census)
     if report['declared'].keys() != report['holders'].keys():
@@ -354,7 +422,8 @@ def main() -> None:
         replay(args.path.read_bytes(), args.digest, report)
     print(report['kind'], report['head'], report['tree'], sha256(data).hexdigest())
     print(len(report['sha256']), 'sources,', len(report['holders']), 'holder files,',
-          len(report['unresolved']), 'files with unresolved dynamic routes requiring review')
+          len(report['unresolved']), 'dynamic callers reviewed,', len(report['routes']['resolved']), 'caller-target pairs')
+    print('Base graph only. Additional callers, ownership and static reads are listed separately under routes.')
     for target, group in report['reach'].items():
         print(target, len(report['mentions'][target]), 'literal files,',
               len(group['direct']), 'direct,', len(group['indirect']), 'indirect')
