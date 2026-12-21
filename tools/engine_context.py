@@ -195,7 +195,7 @@ def catalog_ready() -> str:
     return 'AND(' + ','.join(tests) + ')'
 
 
-INPUTS_READY = f'IFERROR(IF({catalog_ready()},{PLAN_SHEET}!$B$70,0),0)'
+INPUTS_READY = f'IFERROR(IF(AND({catalog_ready()},SUMPRODUCT(--(LEN(Engine_InputErrors)>0))=0),{PLAN_SHEET}!$B$70,0),0)'
 
 
 def column_index(letters: str) -> int:
@@ -284,7 +284,7 @@ def chunk_formulas(segments: Sequence[str], *, prefix: str = CONTEXT_PREFIX) -> 
 def status_formula(chunks: int) -> str:
     """The base status, ``invalid`` > ``none`` > ``stale`` > ``review`` > ``current``, any error giving ``invalid``."""
     live, stored = 'Engine_LiveContext', 'Engine_BaseContext'
-    return (f'IFERROR(IF(SUMPRODUCT(--ISERROR({live}))>0,"invalid",'
+    return (f'IFERROR(IF(OR(SUMPRODUCT(--ISERROR({live}))>0,SUMPRODUCT(--(LEN({live})>32767))>0),"invalid",'
             f'IF(NOT(AND(ISNUMBER(Engine_InputsReady),Engine_InputsReady>0)),"invalid",'
             f'IF(SUMPRODUCT(--(LEN({stored})>0))=0,"none",'
             f'IF(SUMPRODUCT(--EXACT({live},{stored}))<>{chunks},"stale",'
@@ -530,6 +530,20 @@ class StateLayout:
     segments: int
 
 
+def input_error(block: tuple[str, str], entries: Sequence[tuple[str, str]]) -> str:
+    """Name the actual error cells even where Value2 coerces a spreadsheet error to a number."""
+    def error(cell: tuple[str, str]) -> str:
+        return f'ISERROR({ref(*cell, local=STATE_SHEET)})'
+
+    label = '!'.join(block)
+    if not entries or tuple(entries) == (block,):
+        return f'IF({error(block)},"{label}","")'
+    failures = ','.join(map(error, entries))
+    sources = '&'.join(f'IF({error(cell)}," {"!".join(cell)}","")' for cell in entries)
+    return (f'IF(OR({failures}),"{label} fed by"&{sources},'
+            f'IF({error(block)},"{label} formula",""))')
+
+
 def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayout:
     """Lay out ``Engine_State`` for the workbook ``view`` reads.
 
@@ -554,6 +568,13 @@ def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayou
     cells[f'A{CAP_FIRST_ROW - 1}'] = 'Input cap tests'
     for offset, (label, formula) in enumerate(cap_cells()):
         cells[f'A{CAP_FIRST_ROW + offset}'], cells[f'B{CAP_FIRST_ROW + offset}'] = label, '=' + formula
+    # Evaluate errors before the macro reads the blocks or applies defaults to blank entries.
+    cells['M1'] = 'Input diagnostics'
+    diagnostics = [input_error(block, inputs) for block, inputs in found.feeds.items()]
+    diagnostics.extend(f'IF(B{CAP_FIRST_ROW + i},"InputAboveCap: {label} is above the cap.","")'
+                       for i, (label, _) in enumerate(cap_cells()))
+    for i, formula in enumerate(diagnostics, 2):
+        cells[f'M{i}'] = '=' + formula
     sources = [(STATE_SHEET, CELLS['Engine_Version']), *found.entries, (STATE_SHEET, CELLS['Engine_CapCheck'])]
     cells[f'{SEGMENT_SOURCE_COLUMN}{SEGMENT_FIRST_ROW - 1}'] = 'Context cell'
     cells[f'{SEGMENT_COLUMN}{SEGMENT_FIRST_ROW - 1}'] = 'Segment'
@@ -573,6 +594,7 @@ def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayou
     cells[CELLS['Engine_Banner']] = '=' + banner_formula()
     last = column_letter(1 + len(chunks))
     names = {name: f'{STATE_SHEET}!{absolute(address)}' for name, address in CELLS.items()}
+    names['Engine_InputErrors'] = f'{STATE_SHEET}!$M$2:$M${len(diagnostics) + 1}'
     names['Engine_LiveContext'] = f'{STATE_SHEET}!$B${LIVE_ROW}:${last}${LIVE_ROW}'
     names['Engine_BaseContext'] = f'{STATE_SHEET}!$B${STORED_ROW}:${last}${STORED_ROW}'
     names.update({f'Engine_In_{block}': area for block, area in block_areas().items()})

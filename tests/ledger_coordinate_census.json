@@ -124,6 +124,10 @@
    "count": 3,
    "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
   },
+  "tests/test_engine_report_equivalence.py": {
+   "count": 2,
+   "reason": "The Texas signed-zero control must distinguish the saved Conversion Detail address from a wrong-address disclosure."
+  },
   "tests/shown_verdict.py": {
    "count": 7,
    "reason": "The independent displayed-verdict check follows saved shortfall amounts, years and flags and constructs the legacy one-cent age mutant."

@@ -206,7 +206,7 @@ class Sources(TestCase):
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
         # word "context" as a piece, except the names the sheet reader reads.
-        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount', 'Engine_Inputs', 'engine-context-v2|',
+        reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_InputErrors', 'Engine_ChunkCount', 'Engine_Inputs', 'engine-context-v2|',
                  'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_ConversionStatus', 'Engine_Out_MarketTrials',
                  'Engine_Out_MarketIDs', 'Engine_Out_MarketHeader', 'Engine_Out_MarketDetails',
                  'Engine_Out_MarketPaths', 'Engine_Out_MarketPathIDs'}
@@ -430,7 +430,7 @@ class Sources(TestCase):
         named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader + self.engine['EngineViewRead'])) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
                          (set(STATE_CELLS) - {'Engine_Banner'}) | {
-                             'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_ChunkCount',
+                             'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_InputErrors', 'Engine_ChunkCount',
                              'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_ConversionStatus', 'Engine_ConversionContext',
                              'Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge',
                              'Engine_LastAge', 'Engine_ViewSelector', 'Engine_ViewContext', 'Engine_ViewStatus'})

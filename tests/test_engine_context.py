@@ -90,6 +90,17 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertTrue(formula.startswith('IFERROR(') and formula.endswith(',"invalid")'))
         self.assertIn('SUMPRODUCT(--EXACT(Engine_LiveContext,Engine_BaseContext))<>6', formula)
 
+    def test_live_error_diagnostics(self) -> None:
+        """Both the failed input and its consuming block have to survive Calc's numeric error coercion."""
+        direct = ('Tax_Tables', 'B6')
+        self.assertEqual(ec.input_error(direct, (direct,)), 'IF(ISERROR(Tax_Tables!$B$6),"Tax_Tables!B6","")')
+        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D22'), ('Plan Inputs', 'F22')))
+        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D22', 'Plan Inputs!F22',
+                      "ISERROR('Plan Inputs'!$D$22)", "ISERROR('Plan Inputs'!$F$22)"):
+            self.assertIn(token, formula)
+        self.assertIn('Engine_InputErrors', ec.INPUTS_READY)
+        self.assertIn('LEN(Engine_LiveContext)>32767', ec.status_formula(6))
+
     def test_banner_for_each_state(self) -> None:
         """Each state but current has its banner text; current shows none."""
         formula = ec.banner_formula()
@@ -456,6 +467,18 @@ class CandidateContextTest(unittest.TestCase):
             modules = dict(workbook.vba_modules())
         self.assertIn('EngineWalk', modules)
         assert_unarmed(modules)
+
+    def test_error_mapping_covers_block_inputs_and_caps(self) -> None:
+        layout = ec.state_layout(self.view)
+        guards = [value for address, value in layout.cells.items() if address.startswith('M') and address != 'M1']
+        self.assertEqual(len(guards), len(layout.closure.feeds) + len(cap_cells()))
+        self.assertEqual(layout.names['Engine_InputErrors'], f'Engine_State!$M$2:$M${len(guards) + 1}')
+        for index, (block, entries) in enumerate(layout.closure.feeds.items()):
+            self.assertEqual(guards[index], '=' + ec.input_error(block, entries))
+            for sheet, cell in (block, *entries):
+                self.assertIn(f'{sheet}!{cell}', guards[index])
+        self.assertLess(max(map(len, guards)), ec.MAX_FORMULA)
+        self.assertTrue(all('InputAboveCap' in value for value in guards[len(layout.closure.feeds):]))
 
     def test_state_sheet_matches_the_generator(self) -> None:
         """The candidate's Engine_State holds what the generator lays out for its own release."""
