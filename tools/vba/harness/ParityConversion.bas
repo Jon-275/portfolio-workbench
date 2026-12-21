@@ -4,6 +4,7 @@ Option Explicit
 Private Const CV_SCHEMA As String = "b709f11a591068a3d1ceb67354df8b429660c0803d0224318f34e5a303e44e9d"
 Private mExample As Long
 Private mComparable As Long
+Private mMatrix As Boolean
 
 ' Stop the run on a malformed or incomplete fixture.
 Private Sub Refuse(ByVal reason As String)
@@ -71,6 +72,7 @@ Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As
     Dim question() As Double
     Dim active() As Double
     Dim held() As Double
+    Dim savedOpening As String
     Dim cvRows() As Double
     Dim flags() As Boolean
     Dim stats() As Double
@@ -80,8 +82,13 @@ Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As
     Dim k As Long
     mExample = mExample + 1
     request = v(p + 3)
+    If mMatrix Then
+        If v(p + 7) <> 1 Then Refuse "Missing matrix replay."
+        If v(p + 6) <> 0 And v(p + 6) <> 1 Then Refuse "Invalid request source."
+    End If
     If v(p + 6) = 1 Then
         k = EnginePlan_Count(PyMax(EnginePlan_Number(8) + 1, EnginePlan_Number(10)) - EnginePlan_Number(8))
+        If mMatrix And v(p + 1) <> 0 Then k = EnginePlan_Count(v(p + 1) - EnginePlan_Number(8))
         EngineKernel_ConversionOpening k, question, active
         request = question(QF_REQUESTED_CONVERSION)
         question(QF_REQUESTED_CONVERSION) = -1
@@ -111,7 +118,9 @@ Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As
     If v(p + 6) = 1 Then CheckActive active, question, cvRows
     If v(p + 7) = 1 Then
         Replay f, 3, question, active, cvRows, flags, stats
-        If ParityCodec_ReadValues(folderName & "/opening.txt", held) <> CV_ACTIVE_TOTAL + UBound(question) Then
+        savedOpening = folderName & "/opening.txt"
+        If mMatrix Then savedOpening = folderName & "/opening" & CStr(mExample) & ".txt"
+        If ParityCodec_ReadValues(savedOpening, held) <> CV_ACTIVE_TOTAL + UBound(question) Then
             Refuse "Wrong isolated opening size."
         End If
         For j = 1 To UBound(active)
@@ -174,6 +183,7 @@ Public Sub ParityConversion_Run()
     folderName = Environ("ENGINE_PARITY_DIR")
     mExample = 0
     mComparable = 0
+    mMatrix = False
     Parity_WriteText folderName & "/started.txt", "started"
     If ParityCodec_ReadLines(folderName & "/manifest.txt", lines) <> 4 Then Refuse "Wrong manifest size."
     If lines(2) <> CV_SCHEMA Or Len(lines(4)) <> 40 Then Refuse "Wrong conversion schema or source."
@@ -184,6 +194,14 @@ Public Sub ParityConversion_Run()
     Open folderName & "/actual.txt" For Output As #f
     If lines(1) = "decimal" Then
         DecimalProbe folderName, f, counted
+    ElseIf lines(1) = "matrix" Then
+        If counted <> 13 Then Refuse "Missing matrix households."
+        mMatrix = True
+        For i = 1 To counted
+            Household f, folderName & "/" & CStr(i), i = 1
+        Next i
+        If mExample <> 234 Then Refuse "Wrong matrix request count."
+        If mComparable <> 9 Then Refuse "Wrong matrix active population."
     ElseIf lines(1) = "conversion" Then
         If counted <> 52 Then Refuse "Missing households."
         For i = 1 To counted
