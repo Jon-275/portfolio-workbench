@@ -253,3 +253,36 @@ class ReceiptControls(unittest.TestCase):
         (folder / 'extra.txt').touch()
         with self.assertRaises(ValueError):
             replay()
+
+    def test_comparison_caps_and_cleanup_diagnostics(self) -> None:
+        start = self.root / 'started.txt'
+        done = self.root / 'done.txt'
+        start.touch()
+        done.touch()
+        for seconds in (420, 421, 500, -1):
+            os.utime(start, (1000, 1000))
+            os.utime(done, (1000 + seconds, 1000 + seconds))
+            if seconds == 420:
+                receipts.comparison_clock(self.root, 420)
+            else:
+                with self.assertRaises(ValueError):
+                    receipts.comparison_clock(self.root, 420)
+        for reason in ('Excel settings could not be restored.', 'Sheets could not be restored.',
+                       'Could not refresh the workbook.', 'Base status could not be marked.'):
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                receipts.check_cleanup(f'{compare.PUBLIC} -> failed|{reason} The base plan was retained.')
+
+    def test_wrong_identity_at_all_four_rows_cannot_serve_as_its_own_oracle(self) -> None:
+        correct = ('engine-context-v2|household-a', 'two', 'three', 'four', 'five', 'six')
+        raw = {(receipts.STATE, col + row): val for row in ('13', '14', '104', '105')
+               for col, val in zip('BCDEFG', correct, strict=True)}
+        receipts.check_base_identity(raw, correct)
+        for key in raw:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                receipts.check_base_identity({**raw, key: 'foreign'}, correct)
+        for i in range(6):
+            broken = raw.copy()
+            for row in ('13', '14', '104', '105'):
+                broken[receipts.STATE, 'BCDEFG'[i] + row] += '-other'
+            with self.assertRaises(ValueError):
+                receipts.check_base_identity(broken, correct)

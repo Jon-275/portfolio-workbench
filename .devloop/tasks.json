@@ -246,7 +246,7 @@
         "changes/**",
         ".github/workflows/**"
       ],
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_sum_sites test_engine_market_refusals test_engine_market_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_sum_sites test_engine_market_refusals test_engine_market_parity",
       "depends_on": [
         "cp3-k4"
       ],

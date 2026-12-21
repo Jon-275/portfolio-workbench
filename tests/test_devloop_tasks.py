@@ -425,6 +425,11 @@ class FocusedCommands(unittest.TestCase):
             self.assertIn(name, log.getvalue())
         return ids
 
+    def test_generator_gate_enables_all_mutants_at_import(self) -> None:
+        command = load_tasks()["cp3-k7a"]["acceptance"]
+        self.assertIn("ENGINE_MARKET_MUTANTS=1", command.split(" -m unittest ")[0].split())
+        self.assertIn("ENGINE_PARITY_REQUIRE_CALC=1", command.split(" -m unittest ")[0].split())
+
     def test_market_selects_both_pair_paths_and_interruption(self) -> None:
         """Do not rerun K7a or silently skip the planted defects in the exhaustive lane."""
         market = "test_engine_market_parity."
@@ -592,6 +597,8 @@ class RefreshRulingTests(unittest.TestCase):
                 for module in modules:
                     self.assertRegex(module, r"^test_[a-z0-9_]+$")
                 flags = [REQUIRE_CALC] if key in CALC_TASKS else []
+                if key == "cp3-k7a":
+                    flags.append("ENGINE_MARKET_MUTANTS=1")
                 if key in {"cp3-k7", "cp3-k8b"}:
                     flags.append("FM_FOCUSED=1")
                 expected = [*flags, "PYTHONPATH=tools:tests", VENV_PYTHON, "-m", "unittest", *modules]

@@ -329,6 +329,54 @@ def comparison_folders(root: Path) -> dict[tuple[str, str], Path]:
     return result
 
 
+def comparison_clock(folder: Path, limit: int) -> float:
+    """Check the raw marker interval without the tolerance used to compare spreadsheet dates."""
+    elapsed = ((folder / 'done.txt').stat().st_mtime_ns - (folder / 'started.txt').stat().st_mtime_ns) / 1.e9
+    if not 0 <= elapsed <= limit:
+        raise ValueError(f'Invalid comparison duration {elapsed} s.')
+    return elapsed
+
+
+def check_cleanup(line: str) -> None:
+    """A valid refusal must also restore application state and update all freshness markers."""
+    if any(token in line.lower() for token in ('could not be restored', 'could not refresh', 'could not be marked')):
+        raise ValueError('Comparison cleanup or freshness failure.')
+
+
+def plan_identity(plan: Path) -> tuple[str, ...]:
+    """Rebuild all six chunks from the regenerated plan, independently of the live capture."""
+    ec = engine_context
+    markers = {}
+    with FormulaView(plan) as view:
+        for row in range(ec.SEGMENT_FIRST_ROW, ec.SEGMENT_FIRST_ROW + 838):
+            source = view.cell(STATE, f'{ec.SEGMENT_SOURCE_COLUMN}{row}').value
+            if not isinstance(source, str) or '!' not in source:
+                raise ValueError('Missing input identity source.')
+            sheet, address = source.rsplit('!', 1)
+            item = view.cell(sheet, address)
+            cap = (sheet, address) == (STATE, ec.CELLS['Engine_CapCheck'])
+            value = ec.segment(ec.CAP_OK if cap else item.value, formula=item.is_formula)
+            if value is None:
+                raise ValueError(f'Cannot encode {source}.')
+            markers[f'{ec.SEGMENT_COLUMN}{row}'] = value
+        if view.cell(STATE, f'{ec.SEGMENT_SOURCE_COLUMN}{row + 1}').value is not None:
+            raise ValueError('Unexpected extra input identity source.')
+    result = []
+    for formula in ec.chunk_formulas(tuple(markers)):
+        result.append(''.join(ec.CONTEXT_PREFIX if part == f'"{ec.CONTEXT_PREFIX}"' else markers[part]
+                              for part in formula.split('&')))
+    if len(result) != 6:
+        raise ValueError('Unexpected comparison chunk count.')
+    return tuple(result)
+
+
+def check_base_identity(cells: market.Cells, wanted: tuple[str, ...]) -> None:
+    """Reject even a consistent substitution across all four copies of the base context."""
+    if chunks(cells) != wanted or any(tuple(cells[STATE, col + row] for col in 'BCDEFG') != wanted
+                                      for row in ('13', '104', '105')):
+        raise ValueError('Comparison used another household.')
+
+
 def logical_excel(folder: Path, name: str, source: str, build: str) -> None:
     """Require the actual editor value, separate live and saved keys, and both leg statuses."""
     address, flag = logical.CASES[name]
@@ -342,6 +390,7 @@ def logical_excel(folder: Path, name: str, source: str, build: str) -> None:
     if (not build or not isinstance(result, str) or not result.startswith('done|')
             or 'could not be restored' in result or 'Could not refresh' in result):
         raise ValueError(f'Incomplete native comparison at {name}.')
+    check_cleanup(result)
 
 
 def logical_calc(folder: Path, name: str, plan: Path, source: str, protection: str) -> None:
@@ -354,7 +403,9 @@ def logical_calc(folder: Path, name: str, plan: Path, source: str, protection: s
                 'reports Conversion_Detail 5 59 1 22 detail.txt']
     results, _, _ = artifacts(folder, 'flags', plan, commands, protection)
     line, = results
+    check_cleanup(line)
     raw = folder / 'captured'
+    comparison_clock(raw, 420)
     _, cells = market.parse((raw / 'flag.txt').read_text('ascii').splitlines(), areas)
     logical.require_refusal(line, cells, address, flag)
     compare.check_detail(address, {}, (raw / 'detail.txt').read_text('ascii').splitlines())
@@ -373,15 +424,22 @@ def visible_calc(folder: Path, name: str, plan: Path, source: str, protection: s
         raise ValueError(f'{name}: selector coverage changed.')
     results, _, _ = artifacts(folder, 'visible', plan, visible.commands(answers), protection)
     raw = folder / 'captured'
+    elapsed = comparison_clock(raw, 420 * len(answers))
+    wanted = plan_identity(plan)
     for (tag, answer), line in zip(answers.items(), results, strict=True):
-        if not line.startswith(f'{compare.PUBLIC} -> done|') or any(token in line for token in (
-                'Could not refresh', 'could not be marked', 'could not be restored')):
+        check_cleanup(line)
+        if not line.startswith(f'{compare.PUBLIC} -> done|'):
             raise ValueError(f'{name} {tag}: {line}')
         visible.population.check_zero_notice(line, answer.zeros if tag == 'active' else [])
         _, cells = market.parse((raw / f'{tag}.txt').read_text('ascii').splitlines(), visible.AREAS)
+        check_base_identity(cells, wanted)
         visible.check(answer, cells, (raw / f'{tag}-detail.txt').read_text('ascii').splitlines())
-    native_base.read(folder / 'verified.json', dict(name=name, source=source, detail_slots=len(answers) * 1210,
-                     selectors={tag: list(answer.request) for tag, answer in answers.items()}))
+    witness = native_base.read(folder / 'verified.json', dict(
+        name=name, source=source, detail_slots=len(answers) * 1210,
+        selectors={tag: list(answer.request) for tag, answer in answers.items()}))
+    runtime = witness.get('elapsed')
+    if type(runtime) not in (int, float) or not 0 < runtime <= 420 * len(answers) or runtime + 1 < elapsed:
+        raise ValueError('Visible comparison duration disagrees with its budget or markers.')
     return len(answers)
 
 
