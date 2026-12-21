@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Run a development command against tracked edits in disposable native Linux."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+IMAGE = 'financial-model-dev:arm64'
+
+
+def output(*args: str) -> str:
+    """Read one local command result and fail before launch on any error."""
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def snapshot(folder: Path) -> None:
+    """Bring the current commit and tracked edits, without personal files or host Git configuration."""
+    head = output('git', 'rev-parse', 'HEAD')
+    subprocess.run(['git', 'clone', '--quiet', '--no-local', '--depth=1', '--no-tags', '--no-checkout',
+                    str(ROOT), str(folder)], check=True)
+    if output('git', '-C', str(folder), 'rev-parse', 'HEAD') != head:
+        raise SystemExit('The checkout changed during cloning. Retry from a stable revision.')
+    for command in (['remote', 'remove', 'origin'], ['read-tree', 'HEAD']):
+        subprocess.run(['git', *command], cwd=folder, check=True)
+    for raw in subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).split(b'\0'):
+        if not raw:
+            continue
+        name = Path(os.fsdecode(raw))
+        src = ROOT / name
+        if src.is_symlink() or src.resolve() != src or name.parts[0] == 'private':
+            raise SystemExit(f'Unsupported tracked path: {name}')
+        if src.is_file():
+            dst = folder / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            shutil.copymode(src, dst)
+    if head != output('git', 'rev-parse', 'HEAD'):
+        raise SystemExit('The checkout changed during staging. Retry from a stable revision.')
+
+
+def main() -> int:
+    """Require the local ARM engine and run entirely offline, with one writable guest copy."""
+    if os.environ.get('DOCKER_HOST') or not output('docker', 'context', 'inspect', '--format',
+                                                 '{{.Endpoints.docker.Host}}').startswith('unix:///'):
+        raise SystemExit('Select the local Rancher Desktop context and unset DOCKER_HOST.')
+    if output('docker', 'info', '--format', '{{.Architecture}}') != 'aarch64':
+        raise SystemExit('This command requires native ARM64 Linux.')
+    image, system, machine = output('docker', 'image', 'inspect', IMAGE, '--format',
+                                    '{{.Id}} {{.Os}} {{.Architecture}}').split()
+    if (system, machine) != ('linux', 'arm64'):
+        raise SystemExit('Rebuild the native image with dev/arm64/build.')
+    with TemporaryDirectory(prefix='fm-dev-') as tmp:
+        folder = Path(tmp).resolve() / 'src'
+        snapshot(folder)
+        if (folder / 'tools/requirements-test.txt').read_bytes() != (ROOT / 'tools/requirements-test.txt').read_bytes():
+            raise SystemExit('Dependencies changed during staging.')
+        tty = ['-t'] if sys.stdin.isatty() and sys.stdout.isatty() else []
+        start = ('cmp /src/tools/requirements-test.txt /opt/fm/requirements-test.txt || '
+                 '{ echo "Run dev/arm64/build to refresh dependencies." >&2; exit 1; }; '
+                 'cp -R /src/. /work/; exec "$@"')
+        return subprocess.call(['docker', 'run', '--rm', '-i', *tty, '--pull=never', '--platform=linux/arm64',
+                                '--network=none', '--mount', f'type=bind,src={folder},dst=/src,readonly',
+                                image, 'bash', '-ec', start, 'fm-dev', *(sys.argv[1:] or ['bash'])])
+
+
+if __name__ == '__main__':
+    sys.exit(main())
