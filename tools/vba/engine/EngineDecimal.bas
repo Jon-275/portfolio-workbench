@@ -12,8 +12,8 @@ Option Explicit
 ' exact tie, as Python's repr chooses. The whole numbers are held in registers of base 10^7
 ' limbs kept in Doubles: every limb product and carry stays below 2^53, so all of it is exact.
 '
-' Invariant: no step rounds. A register that would outgrow its limbs stops the kernel with an
-' internal fault, never a rounded answer.
+' The register arithmetic stays exact. A register that would outgrow its limbs stops the kernel.
+' A separate binary estimate can decide a share only when its error cannot change the integer.
 
 Private Const DECIMAL_FAULT As Long = 20722
 Private Const LIMB_BASE As Double = 10000000
@@ -439,6 +439,32 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     Dim quarterSum As Double
     Dim ratio As Double
     Dim p As Long
+    Dim boundUnit As Double
+    Dim boundLow As Double
+    Dim boundHigh As Double
+    Dim boundGuard As Double
+    ' Nonnegative normal amounts or zero, with no cancellation. Even after shortest-decimal
+    ' conversion the error in percentage points is below 7E-14 (see engine-architecture.md).
+    ' Keep a 2E-9 margin to the nearer half. Else read both original amounts exactly below.
+    boundUnit = 1
+    boundLow = boundUnit / 1000000
+    boundHigh = boundUnit * 1000000000
+    boundHigh = boundHigh * 1000000
+    boundGuard = boundUnit / 500000000
+    If owner = 0 Or (owner >= boundLow And owner <= boundHigh) Then
+        If spouse = 0 Or (spouse >= boundLow And spouse <= boundHigh) Then
+            If owner + spouse > 0 Then
+                ratio = (100 * owner) / (owner + spouse)
+                p = CLng(Int(ratio + 0.5))
+                If p >= 0 And p <= 100 Then
+                    If Abs(ratio - CDbl(p)) < 0.5 - boundGuard Then
+                        EngineDecimal_OwnerPercent = p
+                        Exit Function
+                    End If
+                End If
+            End If
+        End If
+    End If
     ownerPower = ReadAmount(owner, R_OWNER, ownerSign)
     spousePower = ReadAmount(spouse, R_SPOUSE, spouseSign)
     If ownerSign = 0 Then ownerPower = spousePower
