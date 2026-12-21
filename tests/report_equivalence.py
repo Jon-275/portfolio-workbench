@@ -118,6 +118,13 @@ def short(status: str, gap: float) -> int:
     return int(gap >= .01)
 
 
+def custom(result: Any) -> dict[str, Any]:
+    """Transfer the displayed custom outcome, whose labels differ from annual funding status."""
+    if result not in ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation', ''):
+        raise ValueError(f'Unexpected conversion status: {result}.')
+    return dict(C57=result or None, H58=4 if result else 1)
+
+
 def writes(saved: FormulaView, lines: Sequence[str]) -> dict[str, dict[str, Any]]:
     """Recreate publication inputs from release values, before save rounding of binary numbers."""
     cells: dict[str, dict[str, Any]] = {}
@@ -150,10 +157,7 @@ def writes(saved: FormulaView, lines: Sequence[str]) -> dict[str, dict[str, Any]
             cells[DETAIL][key + '59'] = summary[f'{col}{r}']
     for addr, key in zip(('B34', 'B35', 'B37'), 'DEF', strict=True):
         cells[DETAIL][key + '58'] = summary[addr]
-    result = saved.cell(TARGET, 'C31').value
-    if result not in ('Funded', 'Unfunded', ''):
-        raise ValueError(f'Unexpected conversion status: {result}.')
-    cells[DETAIL].update(C57=result or None, H58=4 if result else 1)
+    cells[DETAIL].update(custom(saved.cell(TARGET, 'C31').value))
     return cells
 
 

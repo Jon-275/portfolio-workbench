@@ -52,6 +52,13 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             reports.short('Review', 0.)
 
+    def test_custom_result_uses_the_release_status_labels(self) -> None:
+        for result in ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation'):
+            self.assertEqual(reports.custom(result), {'C57': result, 'H58': 4})
+        self.assertEqual(reports.custom(''), {'C57': None, 'H58': 1})
+        with self.assertRaises(ValueError):
+            reports.custom('Unfunded')
+
     def test_omitted_or_repeated_case_does_not_close_matrix(self) -> None:
         names = list(reports.cases())
         reports.require_full(names)
