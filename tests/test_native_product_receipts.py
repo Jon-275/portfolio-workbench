@@ -20,7 +20,61 @@ def probes() -> list[dict[str, str]]:
                  after=f'literal|{step}|invalid|#N/A|0', restored='current') for step in (-1, 1)]
 
 
+def logical_probes() -> dict[str, str]:
+    """Keep the same plan across literal TRUE, its text, an error and both recoveries."""
+    current = 'logical|vl1|current|61'
+    invalid = 'error|#N/A|invalid|0'
+    return dict(boolean='logical|vl1|stale|0', commit='done|', committed=current, text='text|vt4:TRUE|stale|0',
+                restored=current, error=invalid, after=invalid, retry=current,
+                refusal='failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E22')
+
+
 class NativeProducts(unittest.TestCase):
+    def test_logical_edit_uses_the_same_private_unsaved_workbook_and_preserves_the_commit(self) -> None:
+        trial = Mock(pid='321')
+        expected = logical_probes()
+        phases = ('boolean', 'committed', 'text', 'restored', 'error', 'after', 'retry')
+        trial.call.side_effect = [expected[k] for k in phases]
+        trial.run.side_effect = [expected['commit'], expected['refusal']]
+        self.assertEqual(base.logical_transfer(trial), expected)
+        self.assertEqual(trial.call.call_args_list, [call('logical-transfer', '321', k) for k in phases])
+        self.assertEqual(trial.run.call_args_list, [call(0, 0, 'done'), call(0, 0, 'failed', 'Plan Inputs!E22')])
+        self.assertIn('logical-value-replaced-by-its-text-turns-stale', receipts.CHECKS)
+        script = base.native.SCRIPT.read_text('ascii').split('if actionName is "logical-transfer" then')[1]
+        block = script.split('if actionName is "precision-transfer" then')[0]
+        for required in ['has formula', 'value2', 'class of', 'pgrep', 'input-check.xlsm', 'expectedPath',
+                         'calculation automatic', 'E22', 'K35', 'L35', 'Q2', 'B2', 'boolean', "'TRUE", '=NA()']:
+            self.assertIn(required, block)
+        for forbidden in ['clipboard', 'calculate\n', 'display alerts', 'run VB macro', 'set automation security',
+                          'save ', 'close ', 'activate', 'quit']:
+            self.assertNotIn(forbidden, block)
+
+    def test_logical_wrong_type_stops_before_commit(self) -> None:
+        trial = Mock(pid='321')
+        trial.call.return_value = 'logical|fl1|stale|0'
+        with self.assertRaises(ValueError):
+            base.logical_transfer(trial)
+        trial.run.assert_not_called()
+
+    def test_logical_replay_requires_every_transition_and_exact_refusal(self) -> None:
+        record = dict(statuses=['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current'], transfers=probes())
+        with self.assertRaises(ValueError):
+            receipts.precision(record)
+        expected = logical_probes()
+        receipts.precision(dict(record, logical=expected))
+        for field in expected:
+            bad = expected.copy()
+            del bad[field]
+            with self.subTest(missing=field), self.assertRaises(ValueError):
+                receipts.precision(dict(record, logical=bad))
+        for field, wrong in [('commit', 'failed|'), ('commit', 'done|Excel settings could not be restored.'),
+                             ('text', 'text|vt4:TRUE|current|61'), ('text', 'text|vt4:TRUE|stale|61'),
+                             ('committed', 'logical|fl1|current|61'), ('restored', 'logical|vl1|stale|0'),
+                             ('error', 'error|#N/A|stale|0'), ('after', 'error|#N/A|invalid|61'),
+                             ('refusal', expected['refusal'] + '0'), ('retry', 'logical|vl1|current|0')]:
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(ValueError):
+                receipts.precision(dict(record, logical={**expected, field: wrong}))
+
     def test_two_real_seventeen_digit_edits_without_copy_or_popups(self) -> None:
         trial = Mock(pid='321')
         observations = probes()
@@ -40,7 +94,8 @@ class NativeProducts(unittest.TestCase):
             self.assertNotIn(forbidden, block)
 
     def test_missing_or_mistyped_transfer_never_passes(self) -> None:
-        record = dict(statuses=['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current'], transfers=probes())
+        record = dict(statuses=['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current'], transfers=probes(),
+                      logical=logical_probes())
         receipts.precision(record)
         for field in ('statuses', 'transfers'):
             for i in range(len(record[field])):
