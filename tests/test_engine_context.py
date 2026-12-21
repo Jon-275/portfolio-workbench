@@ -131,6 +131,28 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertNotIn('Engine_In_Market', source)
         self.assertNotIn('Engine_In_Samples', source)
 
+    def test_product_market_reader(self) -> None:
+        """The sixth block follows the typed store, without view or sample data and without a reload."""
+        import engine_market_layout as layout
+
+        reader = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text('ascii')
+        self.assertIn(layout.reader_mapping(), reader)
+        self.assertEqual(layout.SETTING_ROWS, (*range(5, 10), *range(29, 37), *range(14, 27)))
+        prepare = reader.split('Public Function EngineSheetRead_PrepareMarket(', 1)[1].split('End Function', 1)[0]
+        self.assertLess(prepare.index('EngineSheetRead_PrepareBase()'), prepare.index('EngineInputs_AddBlock("Market"'))
+        self.assertIn('EngineInputs_PutFlag', prepare)
+        self.assertIn('EngineInputs_Clear', prepare.split('Discard:', 1)[1])
+        check = reader.split('Public Sub EngineSheetRead_CheckMarket(', 1)[1].split('End Sub', 1)[0]
+        self.assertIn('EngineSheetRead_RefreshMarket', check)
+        self.assertIn('EngineSheetRead_Matches', check)
+        self.assertIn('vbBinaryCompare', check)
+        self.assertIn('marketValues(k)', check)
+        self.assertNotIn('EngineInputs_', check)
+        self.assertNotIn('EnginePlan_', check)
+        self.assertIn('EngineSheetRead_Owns(area, sheetLabel)', reader)
+        self.assertIn('ThisWorkbook.Names(areaLabel).RefersTo', reader)
+        self.assertNotIn('"Engine_MarketContext"', reader)
+
     def test_profile_and_expense_sources(self) -> None:
         """The source of a literal is the ordered input sheet, before its authored relay."""
         from filing_profile import SINGLE_DORMANT_INPUTS
@@ -257,11 +279,60 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual({cell for sheet, cell in controls if sheet == 'Trial_Inputs'}, {'B136', 'B137'})
         stale = order.unresolved(controls, first + [name for name in later if name != 'Trial_Inputs'])
         self.assertIn(('Market_Paths', 'AL3'), stale)
-        self.assertLess(later.index('Market_Paths'), later.index('Risk_Data'))
+        self.assertLess(later.index('Market_Paths'), later.index('Risk_Trials'))
+        self.assertLess(later.index('Risk_Trials'), later.index('Risk_Data'))
+        self.assertLess(later.index('Risk_Data'), later.index('Risk_Settings', later.index('Risk_Data')))
+        self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
+        for cell in ('KA8', 'KB8', 'KA1007', 'KB1007'):
+            self.assertTrue(self.view.cell('Risk_Trials', cell).is_formula, cell)
         for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Targeting_Calc', 'Market_Paths'):
             with self.subTest(removed=removed):
                 missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])
                 self.assertTrue(any(s != removed for s, _ in missing))
+
+    def test_market_reader_names_and_snapshot(self) -> None:
+        """The live key and writable rectangles resolve to the original native capture layout."""
+        import engine_market_layout as layout
+
+        names = layout.names(self.view)
+        self.assertEqual(names, {
+            'Engine_Out_MarketTrials': 'Risk_Trials!$B$8:$JZ$2040',
+            'Engine_Out_MarketIDs': 'Risk_Trials!$A$8:$A$2040',
+            'Engine_Out_MarketHeader': 'Risk_Data!$Z$6:$Z$7',
+            'Engine_Out_MarketDetails': 'Risk_Data!$Z$9:$Z$11',
+            'Engine_Out_MarketPaths': 'Funding_Path_Data!$B$8:$GBH$10',
+            'Engine_Out_MarketPathIDs': 'Funding_Path_Data!$A$8:$A$10',
+            'Engine_LiveMarketContext': 'Market_Paths!$BB$3',
+            'Engine_MarketContext': 'Risk_Data!$Z$8',
+            'Engine_MarketStatus': 'Risk_Data!$Z$1',
+            'Engine_MarketReady': 'Market_Paths!$AL$3'})
+        self.assertEqual({k: self.view.names[k] for k in names}, names)
+        risk = load_plan_inputs(self.view.path).risk
+        expected = [risk.stress_years, *risk.guardrail, risk.return_basis, risk.pairs, risk.seed,
+                    risk.volatility, int(risk.vary_inflation), risk.inflation_sd, risk.persistence,
+                    risk.inflation_lower, risk.inflation_upper, *risk.stress_returns]
+        self.assertEqual([self.view.cell('Risk_Settings', f'B{r}').value for r in layout.SETTING_ROWS], expected)
+        with FormulaView(self.view.path) as mutated:
+            mutated.local_names['Risk_Trials', 'RiskTrialResults'] = 'Risk_Trials!$B$8:$KA$2040'
+            with self.assertRaises(ValueError):
+                layout.names(mutated)
+
+    def test_market_key_covers_every_setting(self) -> None:
+        """Drop each risk literal in turn. A key with missing market inputs must be refused."""
+        import engine_market_layout as layout
+
+        with FormulaView(self.view.path) as mutated:
+            formulas = mutated.sheet('Market_Paths')
+            for row in layout.SETTING_ROWS:
+                address, = [a for a, cell in formulas.items() if a.startswith('BB') and cell.formula
+                            and f'Risk_Settings!B{row})' in cell.formula]
+                old = formulas[address]
+                try:
+                    formulas[address] = Cell('0', None, 'f')
+                    with self.subTest(row=row), self.assertRaises(ValueError):
+                        layout.names(mutated)
+                finally:
+                    formulas[address] = old
 
     def test_order_rejects_an_unexpected_read_or_cycle(self) -> None:
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""
@@ -304,8 +375,11 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(len(found.entries), 836)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
-        self.assertEqual(source.count('    CheckEntryPrecision\n'), 1)
-        self.assertLess(source.index('    CheckEntryPrecision\n'), source.index('    ready = EngineSheetRead_Area('))
+        base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
+        market = source.split('Public Sub EngineSheetRead_CheckMarket(', 1)[1].split('End Sub', 1)[0]
+        self.assertEqual(source.count('    CheckEntryPrecision\n'), 2)
+        self.assertLess(base.index('    CheckEntryPrecision\n'), base.index('    ready = EngineSheetRead_Area('))
+        self.assertLess(market.index('    CheckEntryPrecision\n'), market.index('EngineSheetRead_Matches('))
 
     def test_issued_policy_catalog(self) -> None:
         """Confirm exact types and values of the policy markers on the ordered workbook."""

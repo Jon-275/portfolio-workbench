@@ -237,7 +237,8 @@ class CandidateWorkbookTest(unittest.TestCase):
         ends = dict(Projection='CH', Cash_Flow='AW', Healthcare='AF', Roth_Access='AP',
                     Checks='M', Year_Policy='EO', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
-                         {'Engine_Out_' + s for s in ends})
+                         {'Engine_Out_' + s for s in ends} | {
+                             'Engine_Out_Market' + s for s in ('Trials', 'IDs', 'Header', 'Details', 'Paths', 'PathIDs')})
         with ZipFile(self.candidate.path) as archive:
             for sheet, last in ends.items():
                 target = self.candidate.names['Engine_Out_' + sheet].replace("'", '')
@@ -365,7 +366,9 @@ class CandidateWorkbookTest(unittest.TestCase):
             'Version', 'BaseStatus', 'Banner', 'InputsReady', 'ChunkCount', 'ReviewYear', 'ReviewRule', 'YearCount',
             'FirstAge', 'LastAge', 'CapCheck', 'LiveContext', 'BaseContext', 'In_Plan', 'In_Law', 'In_Mix',
             'In_OneOffs', 'In_Rules', 'Out_Projection', 'Out_Cash_Flow', 'Out_Healthcare', 'Out_Roth_Access',
-            'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail')}
+            'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail', 'LiveMarketContext', 'MarketContext',
+            'MarketStatus', 'MarketReady', 'Out_MarketTrials', 'Out_MarketIDs', 'Out_MarketHeader',
+            'Out_MarketDetails', 'Out_MarketPaths', 'Out_MarketPathIDs')}
         self.assertEqual(added, required)
         self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
         self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')

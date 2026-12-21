@@ -37,6 +37,7 @@ from lxml import etree
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import engine_context
+import engine_market_layout
 import candidate_layout
 import native_package
 import report_census
@@ -403,6 +404,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         if set(additions.values()) & set(view.archive.namelist()):
             raise ValueError('A worksheet part already occupies a candidate destination.')
         names = dict(layout.names)
+        names.update(engine_market_layout.names(view))
         for sheet in candidate_layout.SHEETS:
             letters = columns[sheet]
             names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${candidate_layout.FIRST_ROW}:'
