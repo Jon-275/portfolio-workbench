@@ -7,6 +7,8 @@ class and an artifact class. Only the latter needs engine_base_calc.
 
 from __future__ import annotations
 
+from collections import Counter
+from importlib import import_module
 import re
 import unittest
 from pathlib import Path
@@ -88,7 +90,8 @@ class EngineCiWiringTests(unittest.TestCase):
         """Check exact grouping, in particular the long-running recovery and refusal witnesses."""
         body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
         self.assertIn('fail-fast: false', body)
-        groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'recovery', 'reports',
+        groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
+                  'recovery', 'reports',
                   'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
         self.assertIn('part: [' + ', '.join(groups) + ']', body)
         self.assertIn('case "$PART" in', body)
@@ -100,6 +103,8 @@ class EngineCiWiringTests(unittest.TestCase):
                   'grid-*': {'test_conversion_matrix'},
                   'market': {'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
+                  'market-kernel': {'test_engine_market_parity', 'test_engine_market_mac'},
+                  'market-paths': {'test_market_path_run', 'test_market_rows'},
                   'recovery': {'test_engine_product_state', 'test_california_schedule_capacity',
                                'test_california_forecast_year'},
                   'reports': {'test_engine_report_equivalence'},
@@ -114,6 +119,88 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertIn('ENGINE_READER_GROUP="${PART#reader-}"', body)
         self.assertIn('ENGINE_GRID_GROUP="${PART#grid-}"', body)
         self.assertIn('*) exit 2', body)
+
+    def assert_market_coverage(self, text: str) -> None:
+        """Check executed classes against every actual method without starting any Calc profiles."""
+        from test_engine_market_mac import RouteInLibreOffice
+        from test_engine_market_parity import MarketInLibreOffice
+
+        ownership = {'test_engine_market_parity': ('market-kernel', 7, 18),
+                     'test_engine_market_mac': ('market-kernel', 4, 1),
+                     'test_market_path_run': ('market-paths', 3, 16),
+                     'test_market_rows': ('market-paths', 3, 1),
+                     'test_market_transaction': ('', 6, 0)}
+        jobs_by_name = jobs(text)
+        offline = step(jobs_by_name['structure_and_reports'], ENGINE_STEP)
+        host = jobs_by_name['engine_base_calc']
+        required = step(host, "Check the candidate's context, census and retired-sheet readers")
+        self.assertIn("if: ${{ needs.scope.outputs.route == 'full' }}", host)
+        self.assertIn("run: bash .github/scripts/install-calc.sh", host)
+        for flag in ('ENGINE_PARITY_REQUIRE_CALC', 'ENGINE_MARKET_MUTANTS'):
+            self.assertEqual([line for line in required.splitlines() if flag in line], [f"          {flag}: '1'"])
+        self.assertNotIn('continue-on-error', host)
+        self.assertGreaterEqual(int(re.search(r'timeout-minutes: (\d+)', host)[1]), 150)
+        target = {'offline': offline}
+        for name in ('market-kernel', 'market-paths'):
+            marker = f'              {name})\n'
+            self.assertEqual(required.count(marker), 1)
+            target[name] = required.split(marker)[1].split(';;', 1)[0]
+            # A selector in a disabled conditional or following an early exit is not a test.
+            lines = target[name].replace('\\\n', ' ').splitlines()
+            self.assertTrue(all(not line.strip() or line.strip().startswith(('#', 'PYTHONPATH=tools:tests python '))
+                                for line in lines))
+        # Require explicit, unfiltered class selectors. No extra discovery or fallback elsewhere.
+        def commands(body: str) -> list[str]:
+            """Keep only executable invocations referring to any of these five modules."""
+            return [line.strip() for line in body.replace('\\\n', ' ').splitlines() if named(line) & ownership.keys()]
+
+        invocation = 'PYTHONPATH=tools:tests python -m unittest '
+        actual = []
+        for owner, body in target.items():
+            for command in commands(body):
+                self.assertTrue(command.startswith(invocation), command)
+                for selector in command.removeprefix(invocation).split():
+                    module, sep, cls = selector.partition('.')
+                    self.assertIn(module, ownership)
+                    self.assertEqual(sep, '.')
+                    actual.append((owner, module, cls))
+        self.assertCountEqual(commands(text), [cmd for body in target.values() for cmd in commands(body)])
+        expected = []
+        for name, (owner, offline_count, host_count) in ownership.items():
+            module = import_module(name)
+            counts = Counter()
+            for cls in vars(module).values():
+                if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase) and cls.__module__ == name):
+                    continue
+                methods = unittest.TestLoader().getTestCaseNames(cls)
+                if not methods:
+                    continue
+                live = issubclass(cls, (MarketInLibreOffice, RouteInLibreOffice))
+                counts[live] += len(methods)
+                expected.append((owner if live else 'offline', name, cls.__name__))
+                for item in [cls, *(getattr(cls, method) for method in methods)]:
+                    self.assertFalse(getattr(item, '__unittest_skip__', False), item)
+                    self.assertFalse(getattr(item, '__unittest_expecting_failure__', False), item)
+            self.assertEqual((counts[False], counts[True]), (offline_count, host_count), name)
+        self.assertCountEqual(actual, expected)
+
+    def test_market_methods_run_once_on_the_correct_route(self) -> None:
+        """Every generator, ranked batch, record, physical row and direct transaction test has one owner."""
+        self.assert_market_coverage(WORKFLOW.read_text())
+
+    def test_incomplete_or_optional_market_selectors_are_rejected(self) -> None:
+        """Reject a dropped draw group, duplicate work, swapped ownership or disabled host enforcement."""
+        text = WORKFLOW.read_text()
+        host = jobs(text)['engine_base_calc']
+        for before, after in [('test_engine_market_parity.MarketRuns', ''),
+                              ('market-kernel)\n', 'market-kernel)\n                exit 0\n'),
+                              ('test_market_path_run.RecordInCalc', 'test_market_path_run.PathInCalc'),
+                              ('test_market_rows.MarketRowsInCalc', 'test_market_rows.MarketRowsContract'),
+                              ("ENGINE_MARKET_MUTANTS: '1'", "ENGINE_MARKET_MUTANTS: '0'"),
+                              ("ENGINE_PARITY_REQUIRE_CALC: '1'", "ENGINE_PARITY_REQUIRE_CALC: '0'")]:
+            self.assertEqual(host.count(before), 1)
+            with self.subTest(before=before), self.assertRaises(AssertionError):
+                self.assert_market_coverage(text.replace(host, host.replace(before, after)))
 
     def test_the_three_kernel_checks_share_one_required_calc_run(self) -> None:
         workflow = jobs(WORKFLOW.read_text(encoding='utf-8'))

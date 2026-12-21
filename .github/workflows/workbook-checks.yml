@@ -209,14 +209,10 @@ jobs:
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
-        # Unit K-7a: test_engine_market_parity skips its sixteen Calc tests by name (host math, exact,
-        # words, draws, refusals, the two random-return tests, the ranks, ranked reruns and faults, batch order and outcomes, two reference runs, the end state and the planted defects),
-        # test_engine_market_mac its route test; the sum-site and refusal lints need no Calc. The
-        # market Calc tests run locally until unit K-7c adds the engine_market_calc job (not core).
-        # Unit K-6a: the written view against the v1.7.0 formulas, the engine CI wiring, the recorded
-        # funding solver, the reader refusal census, the product version and the v1.7.0 saved-ledger
-        # record need no Calc. K-6's Calc
-        # modules wait for K-6c's engine_base_calc job (full route; test_engine_ci_wiring lists them).
+        # Market classes are split explicitly. Python contracts run here. The market-kernel
+        # and market-paths parts of engine_base_calc require Calc for all host methods,
+        # including the Mac driver exercised in Calc. Actual Excel evidence stays separate.
+        # K-6 readers that require the built candidate run only in engine_base_calc.
         run: |
           python tools/vba_lint.py
           python tools/engine_fields.py --check
@@ -235,7 +231,10 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_funding_years.py'
           python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
           python -m unittest discover -s tests -p 'test_excel_equals.py'
-          python -m unittest discover -s tests -p 'test_engine_market_parity.py'
+          PYTHONPATH=tools:tests python -m unittest test_engine_market_parity.PythonSide test_engine_market_parity.PairWitness
+          PYTHONPATH=tools:tests python -m unittest test_market_path_run.Access test_market_path_run.MarketContract test_market_path_run.MarketCalendar
+          PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsContract
+          PYTHONPATH=tools:tests python -m unittest test_market_transaction.MarketTransaction test_market_transaction.MarketRun
           python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k Offline
           python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Offline
           python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Oracle
@@ -258,7 +257,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_product_review.py'
           python -m unittest discover -s tests -p 'test_market_matrix.py'
           python -m unittest discover -s tests -p 'test_engine_conversion_workbook.py'
-          python -m unittest discover -s tests -p 'test_engine_market_mac.py'
+          PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.Verify
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
@@ -537,7 +536,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, base, ledgers, conversion, market, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3]
+        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -558,6 +557,7 @@ jobs:
       - name: Check the candidate's context, census and retired-sheet readers
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
+          ENGINE_MARKET_MUTANTS: '1'
           PART: ${{ matrix.part }}
         run: |
           ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
@@ -585,6 +585,21 @@ jobs:
                 python -m unittest discover -s tests -p 'test_market_view.py'
                 python -m unittest discover -s tests -p 'test_live_market.py' -k LiveMarketTransaction
                 python -m unittest discover -s tests -p 'test_live_view.py' -k LiveViewTransaction
+                ;;
+              market-kernel)
+                # Keep MarketRuns together so its four draw checks use the same observed ledger.
+                PYTHONPATH=tools:tests python -m unittest \
+                  test_engine_market_parity.HostMathInLibreOffice test_engine_market_parity.MarketRuns \
+                  test_engine_market_parity.FixedRanking test_engine_market_parity.RankedAudit \
+                  test_engine_market_parity.BatchOrder test_engine_market_parity.BatchOutcomes \
+                  test_engine_market_parity.ReferenceBatch test_engine_market_parity.PairedBatch
+                PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.RouteInLibreOffice
+                ;;
+              market-paths)
+                PYTHONPATH=tools:tests python -m unittest \
+                  test_market_path_run.PathInCalc test_market_path_run.SpendingInCalc \
+                  test_market_path_run.ScenarioInCalc test_market_path_run.RecordInCalc
+                PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsInCalc
                 ;;
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'

@@ -56,9 +56,19 @@ merges the integration branch into `main` runs all 10: the six core jobs,
 `input_validation`, `inputs_and_healthcare`, `engine_funding` and `engine_base_calc`.
 `engine_base_calc` (K-6c) reads the engine candidate that `fresh_workbooks` builds on that route only
 (`tests/engine_candidate_workbook.py --build`, 103 seconds on a Mac, kept as the `engine-candidate`
-artifact with its tree hash). The full-route job has a 75-minute limit. It checks context, transaction
-recovery, ledger parity, publication and retired-sheet readers. LedgerParity includes the WrittenInCalc
-checks. Run `devloop tasks verify --task cp3-k6` for publication alone. Set `ENGINE_BASE_EVIDENCE`
+artifact with its tree hash). Each part of the full-route job has a 150-minute limit. It checks
+context, transaction recovery, ledger parity, publication and retired-sheet readers. LedgerParity
+includes the WrittenInCalc checks.
+
+The `market-kernel` part runs 18 Calc methods for the generator, rank selection and batch execution,
+plus the Mac driver route in Calc. The `market-paths` part runs 16 path methods and one physical
+row check. The existing `market` part covers workbook transactions and path views. The corresponding
+23 Python-only checks for the kernel, paths, rows, transaction rules and driver run in
+`structure_and_reports`. The class selectors keep all four draw assertions on one Calc run.
+The full route requires both `ENGINE_PARITY_REQUIRE_CALC=1` and `ENGINE_MARKET_MUTANTS=1`
+so the planted defects also run. Actual Excel evidence and the separate market matrix receipts are still required.
+
+Run `devloop tasks verify --task cp3-k6` for publication alone. Set `ENGINE_BASE_EVIDENCE`
 to a new directory outside the checkout to retain the full run. Each household gets a fresh candidate.
 The 13 reports cover 620 annual postings and 678,132 report positions including blank trailing cells.
 The check compares five input blocks to both the staged and recorded plans. It also verifies each
