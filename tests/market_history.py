@@ -18,6 +18,7 @@ import engine_state_calc as calc
 import input_order
 import market_transaction as market
 from package_macro import verify_engine_candidate
+from risk_engine.ledger import FIRST_ROW, HEALTHCARE_HEALTHCARE_STATUS as STATUS
 from risk_engine.ledger import HEALTHCARE_MEDICARE_INCOME_SURCHARGE as SURCHARGE
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, priced_model
@@ -25,7 +26,9 @@ from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from xlsx_values import write_values
 
 
-BASE = ('?Engine_State!B2', '?Report_Data!Q2', 'Healthcare!T6:T7')
+# Both displayed plans start with an opening balance, then one or two projected years.
+STATUS_CELLS = tuple(f'{STATUS.column}{FIRST_ROW + year}' for year in (1, 2))
+BASE = ('?Engine_State!B2', '?Report_Data!Q2', f"{STATUS.sheet}!{':'.join(STATUS_CELLS)}")
 AREAS = (*BASE, '?Risk_Data!Z1', '?Market_Paths!AL6', '?Path_Ledger!H3',
          'Path_Ledger!B3', '?Path_Ledger!E3', 'Path_Ledger!K3', 'Path_Ledger!A7:H131')
 ACTIONS = ('CalculatePlan', 'CalculateMarket', 'ViewPath')
@@ -97,7 +100,7 @@ def display(inputs: PlanInputs) -> market.Cells:
     years = len(plan_facts(inputs).years)
     cells: market.Cells = {('Report_Data', 'Q2'): float(years + 1)}
     for index in range(years):
-        cells['Healthcare', f'T{6 + index}'] = 'OK'
+        cells[STATUS.sheet, STATUS_CELLS[index]] = 'OK'
     return cells
 
 
@@ -106,7 +109,7 @@ def verify(candidate: Path, folder: Path) -> None:
     paths: list[market.Cells] = []
     protected, withheld = market.parse((folder / 'withheld.txt').read_text('ascii').splitlines(), BASE)
     market.identical('missing premium', {('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 0.,
-                                           ('Healthcare', 'T6'): 'Missing Medicare cost'}, withheld)
+                                           (STATUS.sheet, STATUS_CELLS[0]): 'Missing Medicare cost'}, withheld)
     flags = {protected}
     for age in (65, 66):
         inputs = load_plan_inputs(candidate, overrides=edits(age))

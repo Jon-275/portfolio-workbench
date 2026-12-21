@@ -88,8 +88,9 @@ class LongevityHistory(TestCase):
             self.assertEqual(proof.display(inputs), {
                 ('Report_Data', 'Q2'): float(years + 1), ('Healthcare', 'T6'): 'OK',
                 **({('Healthcare', 'T7'): 'OK'} if years == 2 else {})})
+        self.assertEqual(proof.STATUS_CELLS, ('T6', 'T7'))
         self.assertEqual(proof.commands()[:3], [
-            'call CalculatePlan', 'capture withheld ?Engine_State!B2 ?Report_Data!Q2 Healthcare!T6:T7',
+            'call CalculatePlan', f'capture withheld ?Engine_State!B2 ?Report_Data!Q2 {proof.STATUS.sheet}!T6:T7',
             f'plan 4 88 n {proof.fixture.encode(3000.)}'])
 
     def test_disposable_driver_checks_both_horizons(self) -> None:
