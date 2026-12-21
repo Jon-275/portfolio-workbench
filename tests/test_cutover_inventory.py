@@ -82,6 +82,6 @@ class Inventory(unittest.TestCase):
     def test_live_movement_inventory(self) -> None:
         """Preserve the oracle chain and the separate P6 comparison movement."""
         manifest = record.movement()
-        self.assertIn('python_ls/MANIFEST.json', manifest['files'])
-        self.assertIn('precision_moves/S1a.market.json.gz', manifest['files'])
+        self.assertIn('tests/golden/python_ls/MANIFEST.json', manifest['files'])
+        self.assertIn('tests/golden/precision_moves/S1a.market.json.gz', manifest['files'])
         self.assertEqual(manifest['comparison_moved']['statuses'], 33)
