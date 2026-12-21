@@ -1,0 +1,327 @@
+"""Offline controls for the five scoped workflow jobs. No Docker, network or workbook host."""
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+import shutil
+from unittest.mock import patch
+import json
+
+import ci_job_local as local
+from ci_container_local import NODE_PIN
+from test_ci_artifacts_local import examples
+
+
+class JobTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = local.read()
+        self.scope = local.Scope("a" * 40, "b" * 40, "full")
+
+    def test_real_three_job_chain_and_all_matrix_instances(self) -> None:
+        jobs = local.plan(self.workflow, self.scope, ['published_workbook_calc', 'release_workbook'])
+        self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
+        matrix = local.plan(self.workflow, self.scope, ['engine_base_calc'])
+        self.assertEqual([x.part for x in matrix[1:]], list(local.PARTS))
+        self.assertEqual(len(matrix), 18)
+        narrow = local.plan(self.workflow, self.scope, ['engine_base_calc'], 'grid-3')
+        self.assertEqual([x.part for x in narrow], ['', 'grid-3'])
+        self.assertEqual(narrow[-1].steps[-1]['env']['PART'], 'grid-3')
+        # Until the real cutover branch exists a targeted cutover run must fail.
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, self.scope, ['engine_base_calc'], 'cutover')
+
+    def test_exact_market_parts_require_calc_and_the_measured_dispatch(self) -> None:
+        """Hyphenated market names select exact arms. Only reader and grid dispatch by number."""
+        for part in ('market', 'market-kernel', 'market-paths'):
+            selected = local.plan(self.workflow, self.scope, [local.ENGINE], part)
+            self.assertEqual([s.part for s in selected], ['', part])
+            self.assertEqual(selected[-1].steps[-1]['env'], {
+                'PART': part, 'ENGINE_PARITY_REQUIRE_CALC': '1', 'ENGINE_MARKET_MUTANTS': '1'})
+
+        for before, after in (('market-kernel)', 'market-*)'), ('market-paths)', 'market-paths) exit 0'),
+                              ('test_market_rows.MarketRowsInCalc', 'test_engine_fixture'),
+                              ('market-kernel)', 'market-paths)')):
+            data = deepcopy(self.workflow)
+            step = data['jobs'][local.ENGINE]['steps'][-1]
+            self.assertIn(before, step['run'])
+            step['run'] = step['run'].replace(before, after)
+            with self.subTest(change=after), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [local.ENGINE], 'market-kernel')
+        for key in ('ENGINE_PARITY_REQUIRE_CALC', 'ENGINE_MARKET_MUTANTS'):
+            data = deepcopy(self.workflow)
+            data['jobs'][local.ENGINE]['steps'][-1]['env'][key] = '0'
+            with self.subTest(variable=key), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [local.ENGINE])
+
+    def test_selecting_node_requires_a_measured_runtime_before_the_job_chain(self) -> None:
+        """A missing runtime blocks its checks but leaves the targeted Python step available."""
+        full = local.plan(self.workflow, self.scope, ['structure_and_reports'])
+        with self.assertRaisesRegex(ValueError, 'Node'):
+            local.require_runtime(full, {'node': None})
+        for mismatch in ('v22.17.0', 'v24.23.0', NODE_PIN | {'arch': 'arm64'}, NODE_PIN | {'sha256': '0' * 64}):
+            with self.subTest(node=mismatch), self.assertRaisesRegex(ValueError, 'Node'):
+                local.require_runtime(full, {'node': mismatch})
+        local.require_runtime(full, {'node': NODE_PIN})
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'],
+                              'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
+        local.require_runtime(selected, {'node': None})
+
+    def test_early_node_target_keeps_the_required_upstream_job_only(self) -> None:
+        """The selected command precedes the structure download and environment setup."""
+        job, target = 'structure_and_reports', 'Test Gemini review outcomes'
+        for route in ('full', 'integration'):
+            scope = local.Scope(self.scope.sha, self.scope.tree, route)
+            with self.subTest(route=route):
+                plan = local.plan(self.workflow, scope, [job], target)
+                self.assertEqual([item.job for item in plan], [local.FRESH, job])
+                self.assertEqual(plan[0], local.plan(self.workflow, scope, [local.FRESH])[0])
+                self.assertEqual(list(map(local.title, plan[1].steps)), [local.CHECKOUT, local.PYTHON, target])
+                self.assertEqual(plan[1].steps[-1]['run'], 'node --test tests/gemini_review.test.mjs')
+                with self.assertRaisesRegex(ValueError, 'Node'):
+                    local.require_runtime(plan, {'node': None})
+                local.require_runtime(plan, {'node': NODE_PIN})
+
+    def test_downstream_structure_target_still_requires_download_and_exports(self) -> None:
+        """A broken prerequisite selection must fail independently of the pinned YAML."""
+        job, target = 'structure_and_reports', 'Test workbook content privacy'
+        steps = self.workflow['jobs'][job]['steps']
+        index = list(map(local.title, steps)).index(target)
+        required = local.prerequisites(job, steps, index)
+        download, = [i for i in required if steps[i].get('uses') == local.DOWNLOAD]
+        provider, = [i for i in required if 'GITHUB_ENV' in steps[i].get('run', '')]
+        for missing in (download, provider):
+            with self.subTest(missing=missing), patch.object(local, 'prerequisites', return_value=required - {missing}):
+                with self.assertRaisesRegex(ValueError, 'artifacts|environment provider'):
+                    local.plan(self.workflow, self.scope, [job], target)
+
+    def test_workflow_defaults_cannot_change_shell_or_directory(self) -> None:
+        """A job digest would miss inherited shell or working directory changes."""
+        target = 'Check the tracked workbook and its release receipt'
+        self.assertEqual(len(local.plan(self.workflow, self.scope, ['release_workbook'], target)), 1)
+        for run in ({'shell': 'sh'}, {'working-directory': 'tests'}):
+            changed = dict(self.workflow, defaults={'run': run})
+            with self.subTest(run=run), self.assertRaisesRegex(ValueError, 'workflow defaults'):
+                local.plan(changed, self.scope, ['release_workbook'], target)
+
+    def test_job_must_resolve_the_measured_node_before_execution(self) -> None:
+        """Never substitute a different Node executable in the actual job PATH."""
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'], 'Test Gemini review outcomes')[-1]
+        with (TemporaryDirectory() as tmp, patch.object(local, 'checkout'), patch.object(local, 'shell') as shell,
+              patch.object(local, 'without_calc', return_value='/other'),
+              patch('shutil.which', return_value='/other/node')):
+            with self.assertRaisesRegex(local.ChildError, 'Node'):
+                local.run_job(selected, self.scope, Path(tmp), {})
+            shell.assert_not_called()
+
+    def test_empty_node_transcript_fails_a_successful_child(self) -> None:
+        """No tests is not a successful Node check regardless of the child exit code."""
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'], 'Test Gemini review outcomes')[-1]
+        with (TemporaryDirectory() as tmp, patch.object(local, 'checkout'),
+              patch.object(local, 'without_calc', return_value='/usr/local/bin'),
+              patch('shutil.which', return_value=NODE_PIN['path']),
+              patch.object(local, 'shell', side_effect=lambda step, cwd, env, log, timeout: log.touch())):
+            with self.assertRaisesRegex(ValueError, 'Node'):
+                local.run_job(selected, self.scope, Path(tmp), {})
+            rows = json.loads((Path(tmp) / 'structure_and_reports/steps.json').read_text())
+            self.assertEqual(rows[-1]['status'], 'failed')
+
+    def test_structure_command_path_without_calc(self) -> None:
+        """Keep shell tools available in jobs that have no LibreOffice setup step."""
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tools = base / 'tools'
+            tools.mkdir()
+            for program in ('bash', 'git', 'soffice', 'libreoffice', 'python'):
+                file = tools / program
+                file.touch()
+                file.chmod(0o700)
+            path = local.without_calc(base / 'filtered', str(tools))
+            for name in ('bash', 'git', 'python'):
+                self.assertEqual(Path(shutil.which(name, path=path)).resolve(), (tools / name).resolve())
+            self.assertIsNone(shutil.which('soffice', path=path))
+            self.assertIsNone(shutil.which('libreoffice', path=path))
+
+    def test_env_setup_steps_and_route_guards(self) -> None:
+        jobs = local.plan(self.workflow, self.scope, ['structure_and_reports'],
+                          'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
+        names = [s.get('name') for s in jobs[-1].steps]
+        self.assertIn('Use the current workbook builds in the standalone risk tests', names)
+        self.assertNotIn('Test Gemini review outcomes', names)
+        self.assertNotIn('Run financial, report and runner tests', names)
+        self.assertEqual(len(jobs[-1].steps), 6)
+        scope = local.Scope(self.scope.sha, self.scope.tree, 'integration')
+        jobs = local.plan(self.workflow, scope, ['fresh_workbooks'])
+        self.assertEqual(len(jobs[0].excluded), 2)
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, scope, ['engine_base_calc'])
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, scope, ['fresh_workbooks'], 'Build the engine candidate')
+
+    def test_prerequisites_follow_the_requested_output(self) -> None:
+        """Use only prior setup and exact data producers, never a later unrelated step."""
+        for job, index, wanted in (
+                (local.FRESH, 5, [0, 1, 2, 3, 4, 5]),
+                (local.FRESH, 7, [0, 1, 2, 3, 7]),
+                ('release_workbook', 2, [0, 1, 2]),
+                ('release_workbook', 6, [0, 1, 4, 6]),
+                ('release_workbook', 10, [0, 1, 4, 8, 9, 10]),
+                ('release_workbook', 17, [0, 1, 4, 8, 17]),
+                ('release_workbook', 18, [0, 1, 4, 8, 9, 18])):
+            labels = list(map(local.title, self.workflow['jobs'][job]['steps']))
+            with self.subTest(job=job, index=index):
+                plan = local.plan(self.workflow, self.scope, [job], labels[index])
+                self.assertEqual([labels.index(local.title(s)) for s in plan[-1].steps], wanted)
+        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 8)):
+            target = local.title(self.workflow['jobs'][job]['steps'][index])
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                local.plan(self.workflow, self.scope, [job], target)
+
+    def test_job_substitutions_and_lost_setup_cannot_earn_a_pass(self) -> None:
+        """Reject command loss, switched dependency locks, missing exports and environment injection."""
+        for job, index, command in (
+                ('release_workbook', 3, 'true'), (local.FRESH, 5, 'echo no-op'),
+                ('release_workbook', 4, 'python -m pip install --require-hashes -r tools/requirements.txt'),
+                ('structure_and_reports', 10, "python -m unittest discover -s tests -p 'test_missing.py'"),
+                ('published_workbook_calc', 5, None)):
+            data = deepcopy(self.workflow)
+            steps = data['jobs'][job]['steps']
+            if command is None:
+                steps.pop(index)
+            else:
+                steps[index]['run'] = command
+            with self.subTest(job=job, index=index), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [job])
+        data = deepcopy(self.workflow)
+        data['env']['PATH'] = 'different'
+        with self.assertRaises(ValueError):
+            local.plan(data, self.scope, ['release_workbook'])
+
+    def test_changed_workflow_refuses(self) -> None:
+        for defect in ('guard', 'action', 'unknown', 'omission', 'transfer', 'duplicate', 'wrong-pin'):
+            data = deepcopy(self.workflow)
+            job = data['jobs']['engine_base_calc']
+            steps = job['steps']
+            if defect == 'guard':
+                job['if'] = '${{ always() }}'
+            if defect == 'action':
+                steps[0]['uses'] = 'other/checkout@v1'
+            if defect == 'unknown':
+                steps[-1]['run'] += '\necho ${{ env.UNKNOWN }}'
+            if defect == 'omission':
+                job['strategy']['matrix']['part'].pop()
+            if defect == 'transfer':
+                data['jobs']['fresh_workbooks']['steps'].pop()
+            if defect == 'duplicate':
+                steps.append(steps[-1])
+            if defect == 'wrong-pin':
+                steps[0]['with']['ref'] = 'main'
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                local.plan(data, self.scope, ['engine_base_calc'])
+
+    def test_child_env_status_and_bash_pipefail(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            updates = root / 'updates'
+            env = {'GITHUB_ENV': str(updates), 'JOB': 'ready', 'STEP': 'yes'}
+            local.shell({'run': 'echo "RELEASE_RUN=$JOB-$STEP" >> "$GITHUB_ENV"'}, root, env, root / 'one', 10)
+            self.assertEqual(local.additions(updates), {'RELEASE_RUN': 'ready-yes'})
+            for step in ({'run': 'exit 23'}, {'run': 'false | true', 'shell': 'bash'}):
+                with self.assertRaises(local.ChildError):
+                    local.shell(step, root, env, root / 'two', 10)
+            updates.write_text('PATH=/tmp\n')
+            with self.assertRaises(ValueError):
+                local.additions(updates)
+
+    def test_artifact_transfer_and_tampering(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original, sent = root / 'source', root / 'sent'
+            original.mkdir()
+            with self.assertRaises(ValueError):
+                local.transfer(original, sent)
+            (original / 'part').write_bytes(b'payload')
+            hashes = local.transfer(original, sent)
+            self.assertEqual(local.transfer(sent, root / 'received', hashes), hashes)
+            (sent / 'part').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                local.transfer(sent, root / 'wrong', hashes)
+            (sent / 'link').symlink_to(original)
+            with self.assertRaises(ValueError):
+                local.transfer(sent, root / 'links')
+
+    def test_an_incomplete_original_cannot_seed_a_matching_manifest(self) -> None:
+        """An upload must fail before a partial artifact can become the reference."""
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            for key in ('engine-candidate', 'fresh-workbooks'):
+                step = next(a for a in self.workflow['jobs'][local.FRESH]['steps']
+                            if a.get('with', {}).get('name') == key)
+                dest = 'scratch/engine-candidate' if key == 'engine-candidate' else '$RUNNER_TEMP/fresh-workbooks'
+                job = local.Instance(key, '', 15, {}, [
+                    {'name': 'incomplete', 'env': {}, 'run': f'mkdir -p "{dest}" && echo partial > "{dest}/part"'},
+                    dict(step, env={})], [])
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    local.run_job(job, self.scope, root, {})
+                self.assertFalse((root / 'artifacts' / key).exists())
+
+    def test_local_steps_share_only_exports_and_approved_artifacts(self) -> None:
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            actions = self.workflow['jobs']['fresh_workbooks']['steps']
+            upload = next(a for a in actions if a.get('with', {}).get('name') == 'fresh-workbooks')
+            download = next(a for a in self.workflow['jobs']['published_workbook_calc']['steps']
+                            if a.get('uses') == local.DOWNLOAD)
+            fresh, _ = examples(root / 'mock', local.ROOT)
+            publisher = local.Instance('fresh', '', 10, {'JOB': 'one', 'BOOKS': str(fresh)}, [
+                {'name': 'publish', 'env': {'STEP': 'two'}, 'run':
+                 'cp -R "$BOOKS" "$RUNNER_TEMP/fresh-workbooks"\ntouch sentinel\n'
+                 'echo "RELEASE_RUN=$JOB-$STEP" >> "$GITHUB_ENV"'},
+                {'name': 'carry', 'env': {}, 'run':
+                 'test -z "$STEP" && test "$RELEASE_RUN" = one-two\n'
+                 'test "$RELEASE_RUN" = one-two'},
+                dict(upload, env={})], [])
+            receiver = local.Instance('second', '', 10, {}, [
+                dict(download, env={}),
+                {'name': 'check', 'env': {}, 'run':
+                 'test ! -e sentinel\ntest -z "$RELEASE_RUN"\n'
+                 'test -s "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"'},
+                {'name': 'fail', 'env': {}, 'run': 'exit 37'},
+                {'name': 'never', 'env': {}, 'run': 'exit 0'}], [])
+            artifacts = {}
+            local.run_job(publisher, self.scope, root, artifacts)
+            with self.assertRaisesRegex(local.ChildError, '37'):
+                local.run_job(receiver, self.scope, root, artifacts)
+            data = json.loads((root / 'second/steps.json').read_text())
+            self.assertEqual([r['status'] for r in data], ['transferred', 'passed', 'failed'])
+            self.assertEqual(data[1]['results']['kind'], 'shell')
+            self.assertEqual(data[1]['results']['ran'], 0)
+            self.assertEqual(data[1]['results']['log_sha256'], data[1]['log_sha256'])
+
+    def test_successful_shell_requires_a_real_test_result(self) -> None:
+        """A return code of zero cannot stand in for the registered matrix tests."""
+        selected = local.plan(self.workflow, self.scope, [local.ENGINE], 'market-kernel')[-1]
+        selected.steps = [selected.steps[-1]]
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            def noop(step: dict, cwd: Path, env: dict, log: Path, timeout: float) -> None:
+                """Simulate a skipped suite with a successful shell exit."""
+                log.write_text('s\nRan 1 test in 0.100s\n\nOK (skipped=1)\n')
+            with patch.object(local, 'shell', side_effect=noop), self.assertRaises(ValueError):
+                local.run_job(selected, self.scope, root, {})
+            data = json.loads((root / 'engine_base_calc-market-kernel/steps.json').read_text())
+            self.assertEqual(data[0]['status'], 'failed')
+
+    def test_missing_required_branch_and_env_setup_rejected(self) -> None:
+        for name, fragment in (('engine_base_calc', '              grid-*)'),
+                               ('structure_and_reports', 'Use the current workbook builds')):
+            doc = deepcopy(self.workflow)
+            obj = doc['jobs'][name]
+            for step in obj['steps']:
+                if name == 'engine_base_calc' and fragment.strip() in step.get('run', ''):
+                    step['run'] = step['run'].replace(fragment.strip(), 'missing-*)')
+                elif step.get('name', '').startswith(fragment):
+                    obj['steps'].remove(step)
+            with self.subTest(job=name), self.assertRaises(ValueError):
+                local.plan(doc, self.scope, [name])
