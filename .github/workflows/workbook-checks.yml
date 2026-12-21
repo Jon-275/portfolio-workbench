@@ -237,6 +237,17 @@ jobs:
           python -m unittest discover -s tests -p 'test_excel_equals.py'
           python -m unittest discover -s tests -p 'test_engine_market_parity.py'
           python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Oracle
+          python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k ConversionControls
+          python -m unittest discover -s tests -p 'test_live_market.py' -k MarketControls
+          python -m unittest discover -s tests -p 'test_live_view.py' -k ViewControls
+          python -m unittest discover -s tests -p 'test_full_market.py'
+          python -m unittest discover -s tests -p 'test_plan_guards.py'
+          python -m unittest discover -s tests -p 'test_product_cases.py'
+          python -m unittest discover -s tests -p 'test_product_faults.py' -k Controls
+          python -m unittest discover -s tests -p 'test_product_review.py'
+          python -m unittest discover -s tests -p 'test_market_matrix.py'
           python -m unittest discover -s tests -p 'test_engine_conversion_workbook.py'
           python -m unittest discover -s tests -p 'test_engine_market_mac.py'
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
@@ -507,7 +518,11 @@ jobs:
     if: ${{ needs.scope.outputs.route == 'full' }}
     name: Engine candidate checks in Calc
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [package, base, ledgers, conversion, market, recovery, reports, reader-0, reader-1, reader-2, reader-3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -528,18 +543,47 @@ jobs:
       - name: Check the candidate's context, census and retired-sheet readers
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
+          PART: ${{ matrix.part }}
         run: |
           ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
           export ENGINE_CANDIDATE
-          python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
-          python -m unittest discover -s tests -p 'test_engine_view_layout.py'
-          python -m unittest discover -s tests -p 'test_view_transaction.py'
-          python -m unittest discover -s tests -p 'test_market_view.py'
-          python -m unittest discover -s tests -p 'test_base_transaction.py' -k LiveTransaction
-          python -m unittest discover -s tests -p 'test_engine_base_plan_parity.py' -k BasePlanParity
-          python -m unittest discover -s tests -p 'test_engine_ledger_parity.py' -k LedgerParity
-          python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k ConversionInCalc
-          python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
+          case "$PART" in
+              package)
+                python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
+                python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
+                python -m unittest discover -s tests -p 'test_engine_shown_verdict.py'
+                ;;
+              base)
+                python -m unittest discover -s tests -p 'test_base_transaction.py' -k LiveTransaction
+                python -m unittest discover -s tests -p 'test_engine_base_plan_parity.py' -k BasePlanParity
+                ;;
+              ledgers)
+                python -m unittest discover -s tests -p 'test_engine_ledger_parity.py' -k LedgerParity
+                ;;
+              conversion)
+                python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k ConversionInCalc
+                python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k LiveMatrix
+                python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k LiveConversionTransaction
+                ;;
+              market)
+                python -m unittest discover -s tests -p 'test_engine_view_layout.py'
+                python -m unittest discover -s tests -p 'test_view_transaction.py'
+                python -m unittest discover -s tests -p 'test_market_view.py'
+                python -m unittest discover -s tests -p 'test_live_market.py' -k LiveMarketTransaction
+                python -m unittest discover -s tests -p 'test_live_view.py' -k LiveViewTransaction
+                ;;
+              recovery)
+                python -m unittest discover -s tests -p 'test_engine_product_state.py'
+                ;;
+              reports)
+                python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'
+                ;;
+              reader-*)
+                export ENGINE_READER_GROUP="${PART#reader-}"
+                python -m unittest discover -s tests -p 'test_product_reader_groups.py'
+                ;;
+              *) exit 2 ;;
+          esac
 
   input_validation:
     needs: [scope, fresh_workbooks]
