@@ -45,3 +45,25 @@ def unresolved(graph: Dependencies, visits: Sequence[str]) -> set[CellKey]:
             if node[0] == sheet and graph[node] <= ready:
                 ready.add(node)
     return set(graph) - ready
+
+
+def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[CellKey]]]:
+    """Check consumers of legacy sheet results. Their internal scheduling needs separate host checks."""
+    import report_census as census
+
+    sources = ('Market_Paths', 'Risk_Data', 'Targeting_Calc')
+    users: dict[str, set[CellKey]] = {sheet: set() for sheet in sources}
+    sheets = (*census.INPUT_SHEETS, ec.STATE_SHEET, *census.RESULT_SHEETS, *census.REPORT_SHEETS)
+    formulas = {(s, a): c.formula for s in sheets for a, c in view.sheet(s).items() if c.formula}
+    graph: Dependencies = {(sheet, '*'): set() for sheet in sources}
+    for node, formula in formulas.items():
+        graph[node] = set()
+        for area in references(formula, node[0], view):
+            if area.sheet in users:
+                users[area.sheet].add(node)
+                graph[node].add((area.sheet, '*'))
+            elif area.sheet not in sheets or area.size > 20_000:
+                raise FormulaError(f'Unexpected formula source {area!r} for {node}.')
+            else:
+                graph[node].update((area.sheet, a) for a in area.cells() if (area.sheet, a) in formulas)
+    return graph, users
