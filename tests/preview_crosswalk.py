@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 from contextlib import redirect_stdout
 from hashlib import sha256
+from importlib import import_module
 from io import StringIO
 import json
 import os
@@ -28,20 +29,24 @@ from unittest.mock import patch
 
 import ci_job_local as jobs
 import ci_results_local as results
+import devloop_partition as partition
+import devloop_partition_gate as gate
 import devloop_selection as selection
+from test_devloop_tasks import ORIGINAL_MODULES, STAGES, ordered_digest
 
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = ('cp2-boundaries', 'cp3-k6a', 'cp3-k6b', 'cp3-k6c', 'cp3-k6d', 'cp3-k6',
-         'cp3-k7a', 'cp3-k7b', 'cp3-k7', 'cp3-k8a', 'cp3-k8b', 'cp3-market-matrix', 'cp3-state-matrix')
+TASKS = ('cp2-boundaries', 'cp3-k6a', *STAGES, 'cp3-k6c', 'cp3-k6d', 'cp3-k6',
+         'cp3-k7b', 'cp3-k7', 'cp3-k8a', 'cp3-k8b', 'cp3-market-matrix', 'cp3-state-matrix')
 WRAPPERS = {'cp3-k7': 'test_devloop_market', 'cp3-k8b': 'test_devloop_comparison'}
+LAUNCHERS = {*WRAPPERS.values(), *(stage.wrapper for stage in STAGES.values())}
 STATE = 'test_engine_product_state'
 KERNEL = 'test_engine_kernel_parity'
 RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
             'test_product_state_receipts.ProductStateReceipts.test_reconcile')
-REGISTER = 'a7e373d648783eb1d109be0b36695e4c69fc549e3fdebb3be6cb4588a6aa35f9'
+REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
 RISK = '879e404073cbddeaa53aa8a714286be2886a5ce2f4ef550205bd649b84cad9bd'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = 'a464698b33c580a118192b0824616633d70e6fe8ee62da7d93d204ab58ae267e'
+OWNER_PIN = '4d5e518592b3fd37f22fee5965c6a8151092b6a6ea3718dbfeb88a68b3746038'
 Row = dict[str, Any]
 
 
@@ -73,7 +78,7 @@ class Catalog(unittest.TestLoader):
 
     def loadTestsFromModule(self, module: ModuleType, *, pattern: str | None = None) -> unittest.TestSuite:
         """Reserve alias expansion for the named task and retain ordinary module fixtures."""
-        if module.__name__ in WRAPPERS.values():
+        if module.__name__ in LAUNCHERS:
             if any(isinstance(t, type) and issubclass(t, unittest.TestCase) for t in vars(module).values()):
                 raise ValueError('An alias module gained independent cases.')
             return unittest.TestSuite()
@@ -143,6 +148,44 @@ def alias(task: str, cases: dict[str, unittest.TestCase]) -> Row:
     return views
 
 
+def stages(ids: list[str], modules: dict[str, list[str]]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Resolve the seven worker routes against one catalog. Cold imports remain a separate gate."""
+    routes = {(s.parent, s.part): (key, s.wrapper) for key, s in STAGES.items()}
+    if (gate.ROUTES != routes or partition.MODULES != ORIGINAL_MODULES or
+            partition.GROUPS.keys() != ORIGINAL_MODULES.keys()):
+        raise ValueError('Unreviewed worker routes or modules.')
+    selected, chains = {}, {}
+    for parent, original in ORIGINAL_MODULES.items():
+        keys = [key for key, stage in STAGES.items() if stage.parent == parent]
+        groups = partition.GROUPS[parent]
+        if list(groups) != [STAGES[key].part for key in keys]:
+            raise ValueError(f'Changed worker order for {parent}.')
+        for key in keys:
+            stage = STAGES[key]
+            wrapper = import_module(stage.wrapper)
+            if (modules[key] != [stage.wrapper] or (wrapper.TASK, wrapper.PART) != (parent, stage.part)
+                    or Path(wrapper.__file__).resolve() != ROOT / 'tests' / (stage.wrapper + '.py')):
+                raise ValueError(f'Changed wrapper for {key}.')
+            loader = unittest.TestLoader()
+            env = dict(ENGINE_PARITY_REQUIRE_CALC='1', ENGINE_PARTITION_TASK=key, FM_FOCUSED='0',
+                       ENGINE_MARKET_MUTANTS=str(int(parent == 'cp3-k7a')))
+            with patch.dict(os.environ, env):
+                suite = loader.loadTestsFromModule(wrapper)
+            cases = list(selection.cases(suite))
+            if (loader.errors or not isinstance(suite, partition.RequiredSuite) or len(cases) != 1
+                    or not isinstance(cases[0], unittest.FunctionTestCase)
+                    or cases[0].shortDescription() != stage.wrapper):
+                raise ValueError(f'Wrong worker entry for {key}.')
+            names = list(groups[stage.part])
+            if len(names) != stage.count or ordered_digest(names) != stage.digest:
+                raise ValueError(f'Unexpected worker cases for {key}.')
+            selected[key] = names
+        if [name for key in keys for name in selected[key]] != resolve(ids, list(original)):
+            raise ValueError(f'Incomplete worker chain for {parent}.')
+        chains[parent] = keys
+    return selected, chains
+
+
 def commands(workflow: Row) -> dict[str, list[tuple[str, int]]]:
     """Use the B4 planner and its reviewed shell bodies, with no shell or guest execution."""
     scope = jobs.Scope('1' * 40, '2' * 40, 'full')  # structural expansion only, never a checkout or pin
@@ -189,7 +232,7 @@ def ownership(ids: list[str], tasks: dict[str, list[str]], native: list[str]) ->
     covered = [name for names in matrix.values() for name in names]
     wanted = {name.split('.')[0] for names in tasks.values() for name in names}
     wanted.update(name.split('.')[0] for name in covered)
-    wanted.add(KERNEL)
+    wanted.update((KERNEL, 'test_devloop_tasks', 'test_devloop_partition'))
     primary = resolve(ids, sorted(wanted))
     offline = [name for cmd, count in selected[results.STRUCTURE]
                if any(m in wanted for m in re.findall(r'\btest_\w+', cmd)) for name in expand(cmd, count, visible)]
@@ -202,6 +245,8 @@ def ownership(ids: list[str], tasks: dict[str, list[str]], native: list[str]) ->
             set(repeated) != {i for i in matrix['reader-0'] + matrix['grid-1']}):
         raise ValueError(f'Unexpected repeat owners: {repeated}')
     gaps = sorted(set(primary) - counts.keys() - set(native) - set(RECEIPTS))
+    if gaps:
+        raise ValueError(f'Missing CI coverage: {gaps}')
     return dict(matrix=matrix, partitions=partitions, kernel=kernel, offline=offline, risk=risk, ci_gaps=gaps)
 
 
@@ -241,13 +286,15 @@ def inventory() -> Row:
         cases, native = discover()
         ids = list(cases)
         aliases = {key: alias(key, cases) for key in WRAPPERS}
-        tasks = {key: aliases[key]['focused'] if key in aliases else resolve(ids, names)
-                 for key, names in modules.items()}
+        tasks, chains = stages(ids, modules)
+        for key, names in modules.items():
+            if key not in tasks:
+                tasks[key] = aliases[key]['focused'] if key in aliases else resolve(ids, names)
         if any(not suite.built or suite.known_failures for suite in REGISTRY):
             raise ValueError('Pending or red nightly adapter.')
         nightly = [suite.id for suite in REGISTRY]
         data = dict(acceptance=False, ids=ids, tasks=tasks, aliases=aliases, native=native, nightly=nightly,
-                    **ownership(ids, tasks, native))
+                    chains=chains, **ownership(ids, tasks, native))
     check(data)
     for name in owned(data):
         case = cases[name]

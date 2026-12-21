@@ -54,7 +54,7 @@ JOB_PINS = {
     FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
     'release_workbook': '130f7939cbb1fb384b47945afba1c74a3febad524589951e82ab8f0e2b9d8894',
     'published_workbook_calc': '0b118f66d39a91a6794a792f3adb3ec73e4a1fd14aef99b5eda446365f114cb7',
-    'structure_and_reports': '51e02063797de354bbb695b538980dfcd409f9dd6e238bd2b3fb8534d27733a5',
+    'structure_and_reports': '4a2849211e582deccfef230c17c590415bff812cf7ee4fdf16e5c2ded1f97d0a',
     ENGINE: 'f7beaa80f9f752fb38c550fa7753786f4f48ac9b65ab8a1f9cbc3e53aa9e2255',
 }
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'

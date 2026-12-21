@@ -226,16 +226,30 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs))
             result = check_results(job, part, step, self.log)
             records.append(result)
+            for selector, count in (('test_devloop_partition.py', 20), ('-k CoupledCalculation', 1)):
+                if selector not in step['run']:
+                    continue
+                self.assertEqual(job, 'structure_and_reports')
+                index, = [i for i, line in enumerate(calls) if selector in line]
+                self.assertEqual(outputs[index], summary(count))
+                for bad in ('', summary(count, (1,)), summary(count) * 2):
+                    self.log.write_text(''.join([*outputs[:index], bad, *outputs[index + 1:]]))
+                    with self.assertRaises(ValueError):
+                        check_results(job, part, step, self.log)
+                self.log.write_text(''.join(outputs))
+                changed = step['run'].replace(selector, 'other')
+                with self.assertRaises(ValueError):
+                    check_results(job, part, dict(step, run=changed), self.log)
             totals[job][0] += len(result['commands'])
             totals[job][1] += result['ran']
             totals[job][2] += result['skipped']
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 143)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2022, 1962, 60])
+        self.assertEqual(sum(len(r['commands']) for r in records), 145)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2043, 1983, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [94, 1590, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [96, 1611, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
 
     def test_all_direct_commands_require_evidence_and_shell_gets_no_credit(self) -> None:
@@ -258,7 +272,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': 'bc0a7e6801fd289e6d3ae27f9c76e5dd936f399076bd3159d589ef4ebd79c035',
+            'structure_and_reports': 'f97aa47921427baca35b05efb950d91db31d6bc638eee66aeb592c79d2d2e60f',
             'engine_base_calc': 'ac7aa355591f5b5c5163626342eaccfed84d28830c6e58e4f3ed1eaff4710e94',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

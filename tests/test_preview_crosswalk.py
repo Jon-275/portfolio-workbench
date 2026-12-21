@@ -24,10 +24,55 @@ class Crosswalk(unittest.TestCase):
         self.assertGreater(len(data['ids']), 3000)
         self.assertFalse(any(name.startswith(('test_devloop_market.', 'test_devloop_comparison.'))
                              for name in data['ids']))
-        self.assertEqual([len(data['tasks'][task]) for task in ('cp3-k6b', 'cp3-k7a', 'cp3-k8a')], [14, 34, 8])
+        self.assertEqual(len(data['tasks']['cp3-k8a']), 8)
         self.assertEqual(len(data['nightly']), 16)
-        self.assertEqual(data['ci_gaps'], ['test_base_transaction.CoupledCalculation.test_restore_coupled_mode_before_refresh'])
+        self.assertEqual(data['ci_gaps'], [])
+        self.assertEqual(data['offline'].count(
+            'test_base_transaction.CoupledCalculation.test_restore_coupled_mode_before_refresh'), 1)
+        for module, count in [('test_devloop_tasks', 25), ('test_devloop_partition', 20)]:
+            cases = [name for name in data['ids'] if name.startswith(module + '.')]
+            self.assertEqual(len(cases), count)
+            self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (239, 475))
         self.assertEqual(len(data['kernel']), 12)
+
+    def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
+        commands = preview.commands(preview.jobs.read())
+        key = preview.results.STRUCTURE
+        for selector in ('-k CoupledCalculation', 'test_devloop_partition.py', 'test_devloop_tasks.py'):
+            changed = [pair for pair in commands[key] if selector not in pair[0]]
+            self.assertEqual(len(changed), len(commands[key]) - 1)
+            with patch.object(preview, 'commands', return_value={**commands, key: changed}), \
+                    self.assertRaisesRegex(ValueError, 'Missing CI coverage'):
+                preview.ownership(self.data['ids'], self.data['tasks'], self.data['native'])
+
+    def test_cold_stage_chains_partition_the_original_invocations(self) -> None:
+        """Count original cases in their true order, never the worker launchers."""
+        for parent, chain, sizes, modules in (
+            ('cp3-k6b', ['cp3-k6b-base', 'cp3-k6b-audit', 'cp3-k6b'], [1, 1, 12], ['test_engine_ledger_parity']),
+            ('cp3-k7a', ['cp3-k7a-generator', 'cp3-k7a-mutants', 'cp3-k7a-paths', 'cp3-k7a'], [13, 1, 7, 13],
+             ['test_engine_sum_sites', 'test_engine_market_refusals', 'test_engine_market_parity']),
+        ):
+            self.assertEqual(self.data['chains'][parent], chain)
+            rows = [self.data['tasks'][key] for key in chain]
+            self.assertEqual(list(map(len, rows)), sizes)
+            self.assertEqual([i for row in rows for i in row], preview.resolve(self.data['ids'], modules))
+        self.assertFalse(any(i.startswith(('test_devloop_k6b_', 'test_devloop_k7a_')) for i in self.data['ids']))
+
+    def test_worker_alias_or_population_drift_fails_closed(self) -> None:
+        import devloop_partition as partition
+        import devloop_partition_gate as gate
+        import test_devloop_k6b_base as wrapper
+
+        ledger = partition.GROUPS['cp3-k6b']
+        modules = preview.task_modules(preview.register())
+        for change in (patch.dict(ledger, first=ledger['audit'], audit=ledger['first']),
+                       patch.dict(ledger, audit=ledger['first']), patch.dict(ledger, first=()),
+                       patch.dict(gate.ROUTES, {('cp3-k6b', 'audit'): gate.ROUTES['cp3-k6b', 'first']}),
+                       patch.object(wrapper, 'PART', 'audit'),
+                       patch.object(wrapper, 'load_tests', return_value=unittest.TestSuite())):
+            with change, self.assertRaises(ValueError):
+                preview.stages(self.data['ids'], modules)
 
     def test_wrappers_preserve_exact_order_and_complement(self) -> None:
         for task, sizes in (('cp3-k7', [25, 4, 21]), ('cp3-k8b', [53, 13, 40])):
@@ -63,7 +108,7 @@ class Crosswalk(unittest.TestCase):
         for address in (('tasks', 'cp3-k7a'), ('matrix', 'market-kernel'), ('matrix', 'recovery'),
                         ('partitions', 'reader-1'), ('partitions', 'grid-0'), ('aliases', 'cp3-k8b', 'full'),
                         ('aliases', 'cp3-k7', 'deferred'), ('aliases', 'cp3-k7', 'focused'),
-                        ('kernel',), ('native',), ('nightly',)):
+                        ('kernel',), ('native',), ('nightly',), ('offline',), ('chains', 'cp3-k7a')):
             for mutation in ('swap', 'duplicate', 'substitute', 'missing'):
                 changed = deepcopy(self.data)
                 rows = changed
