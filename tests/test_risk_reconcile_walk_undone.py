@@ -741,6 +741,19 @@ class OnlyCallerTests(TestCase):
                       'native_bootstrap; this test module and the walk pins of the Calc tests')
 
 
+# The current VBA engine and its candidate hold their own outputs to S directly. This is distinct
+# from the old formula workbook W, which remains held to U. Name both the reference and the
+# comparison call for each route, including the kernel transfer that runs without a worksheet.
+ENGINE = 'VBA against the walk'
+ENGINE_ROUTES = {
+    'tests/base_population.py': ('ledger_view.written_view', 'rectangle'),
+    'tests/kernel_review.py': ('ledger_view.kernel_values', 'parity.compare_values'),
+    'tests/market_history.py': ('priced_model', 'market.identical'),
+    'tests/native_transactions.py': ('path_model', 'check_cell'),
+    'tests/product_review.py': ('ledger_view.written_view', 'base_population.rectangle'),
+    'tests/view_transaction.py': ('path_model', 'market.identical'),
+}
+
 # Every file outside the unit tests that runs the engine with audited rows, or calls one of the holders:
 # what it holds a workbook to. RECONCILE: through ``annual.reconcile`` (the cent run held, the walk counted).
 # SHEET: the trial sheets or worksheet rows to the engine with the cent search put back, the walk counted
@@ -749,6 +762,7 @@ class OnlyCallerTests(TestCase):
 # asks cents and the reference walks, so it waits for unit K-5 (named in the pull request, not verified here).
 RECONCILE, SHEET, NONE, WAITS = 'reconcile', 'sheet to the cent run', 'none', 'waits for K-5'
 HOLDERS = {
+    **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
     'tests/brokerage_reference_check.py': (NONE,),
     'tests/california_policy_parity.py': (RECONCILE, SHEET),
@@ -793,7 +807,7 @@ class HolderCensusTests(TestCase):
     """Every place that compares workbook cells with an engine run is listed with the run it holds."""
 
     def test_every_holder_is_listed_and_names_its_route_to_the_cent_run(self) -> None:
-        """A file that runs audited rows or calls a holder must be in ``HOLDERS``; each kind names its route."""
+        """A file that runs audited rows or calls a holder must be in ``HOLDERS`` with its comparison route."""
         found = sorted(
             str(path.relative_to(ROOT)) for folder in ('tests', 'tools', 'tools/risk_engine')
             for path in (ROOT / folder).glob('*.py')
@@ -801,6 +815,17 @@ class HolderCensusTests(TestCase):
         self.assertEqual(found, sorted(HOLDERS))
         for name, kinds in HOLDERS.items():
             text = (ROOT / name).read_text()
+            if ENGINE in kinds:
+                calls = [n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call)]
+                names = {ast.unparse(call.func) for call in calls}
+                self.assertTrue(any(isinstance(call.func, ast.Attribute) and call.func.attr == 'run'
+                                    and any(kw.arg == 'audit' and isinstance(kw.value, ast.Constant)
+                                            and kw.value.value is True for kw in call.keywords)
+                                    for call in calls), name)
+                self.assertFalse(names.intersection({'funding_s3.undone', 'h2_undone.undone',
+                                                     'workbook_cent_requests.run'}), name)
+                for required in ENGINE_ROUTES[name]:
+                    self.assertIn(required, names, name)
             for kind in kinds:
                 if kind in ROUTES:
                     self.assertTrue(any(route in text for route in ROUTES[kind]), (name, kind))
@@ -820,5 +845,6 @@ class HolderCensusTests(TestCase):
         waiting = sorted(name for name, kinds in HOLDERS.items() if WAITS in kinds)
         REPORT.append(f'holder census: {len(HOLDERS)} files outside the unit tests run audited rows or call a holder: '
                       f'{counts[RECONCILE]} hold through reconcile, {counts[SHEET]} hold sheets to the cent run, '
+                      f'{counts[ENGINE]} compare VBA against the walk, '
                       f'{counts[NONE]} hold no workbook cell a request rule can move, and {counts[WAITS]} compare a Mac '
                       f'Excel capture with the Python reference and wait for K-5 ({", ".join(waiting)})')
