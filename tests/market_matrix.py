@@ -130,7 +130,7 @@ def instrument(mode: str) -> dict[str, str]:
     sources = market_full.sources()
     sources['ParityMatrix'] = OBSERVER
     for module, mark, observe in (
-        ('EnginePaths', '        MarketPath code\n', 'MatrixDraws = MatrixDraws + 1'),
+        ('EnginePaths', '    mDrawYears = mYears', 'MatrixDraws = MatrixDraws + 1'),
         ('EngineFacts', '    Calendar onSamples, customPath, lastAge, prices', 'MatrixFacts = MatrixFacts + 1'),
         ('EngineKernel', '    EngineFacts_PricePath EnginePaths_EndAge(), prices', 'MatrixPricing = MatrixPricing + 1'),
         ('EngineKernel', '    EngineKernel_Planned = EngineKernel_Project(', 'MatrixPlans = MatrixPlans + 1'),

@@ -26,6 +26,10 @@ class Matrix(unittest.TestCase):
         self.assertEqual(matrix.counters('no-facts-reuse', 2), [18, 13, 46, 93, 46, 0])
         for mode in matrix.MODES:
             sources = matrix.instrument(mode)
+            # Fixed and flexible unpaired paths use different calls to the same draw routine.
+            draw = sources['EnginePaths'].split('Private Sub MarketPath(', 1)[1].split('End Sub', 1)[0]
+            self.assertEqual(draw.count('MatrixDraws = MatrixDraws + 1'), 1)
+            self.assertEqual(sources['EnginePaths'].count('MatrixDraws = MatrixDraws + 1'), 1)
             self.assertIn('MatrixTape rates', sources['EngineKernel'])
             self.assertIn('MatrixTape mRates', sources['EngineMarket'])
             self.assertIn('MatrixFacts = MatrixFacts + 1', sources['EngineFacts'])
