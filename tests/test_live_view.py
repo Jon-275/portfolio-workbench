@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import engine_candidate_workbook
 import engine_fixture as fixture
@@ -34,7 +35,7 @@ class ViewControls(unittest.TestCase):
     def test_commands_and_exact_outcomes(self) -> None:
         commands = view.commands()
         for command in ('call CalculatePlan', 'run 203 1', 'run 201 0', 'run 204 1', 'run 202 1', 'run 205 0',
-                        'run 205 1', 'run 205 2', 'run 206 1', 'run 207 1', 'run 208 2'):
+                        'run 209 0', 'run 205 3', 'run 205 1', 'run 205 2', 'run 206 1', 'run 207 1', 'run 208 2'):
             self.assertEqual(commands.count(command), 1)
         self.assertEqual(commands.count('call CalculateMarket'), 2)
         self.assertEqual(commands.count('call ViewPath'), 2)
@@ -50,6 +51,20 @@ class ViewControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             view.outcomes(lines[:-1])
 
+    def test_saved_copy_comparison_rejects_changes_outside_the_view(self) -> None:
+        samples = {tag: {('Risk_Data', 'Z8'): ('batch', None), ('Risk_Trials', 'G8'): (10., None),
+                         (view.SHEET, 'H3'): ('stale', 'formula')} for tag in view.SAVES}
+        with patch.object(view.saved, 'read_protection', return_value={view.SHEET: {'sheet': '1'}}), patch.object(
+                view.saved, 'read_cells', side_effect=lambda path: samples[path.stem]):
+            self.assertEqual(view.verify_saved(Path('unused')), 15)
+            for tag, key, value in [('fixed', ('Risk_Trials', 'G8'), (11., None)),
+                                    ('rollback', (view.SHEET, 'D7'), (0., None)),
+                                    ('lost', ('Risk_Data', 'Z8'), ('other', None)),
+                                    ('stress', (view.SHEET, 'H3'), ('current', 'changed')),
+                                    ('final', (view.SHEET, 'A8'), (0., None))]:
+                with self.subTest(tag=tag), self.assertRaises(ValueError), patch.dict(samples[tag], {key: value}):
+                    view.verify_saved(Path('unused'))
+
     def test_replay_and_failure_oracle_with_fictional_inputs(self) -> None:
         household = fixture.changed_plan(opening.opening_households()['tx-joint'], 'tx-joint',
                                          {8: 124, 9: 123, 10: 124, 53: 125, 54: 125})
@@ -63,6 +78,8 @@ class ViewControls(unittest.TestCase):
         receipts = {tag: (protection, cells) for tag, cells in expected.items()}
         view.verify(inputs, receipts, 46123., 46124.)
         self.assertNotEqual(expected['fixed'][view.SHEET, 'D7'], expected['lost'][view.SHEET, 'D7'])
+        self.assertEqual(expected['selected'][view.SHEET, 'H3'], 'current')
+        self.assertEqual(expected['selected'][view.SHEET, 'E3'], 1.)
         self.assertEqual(expected['rollback'][view.SHEET, 'E3'], 1.)
         self.assertEqual(expected['rollback'][view.SHEET, 'B3'], 2001.)
         self.assertNotIn((view.SHEET, 'K3'), expected['lost'])
