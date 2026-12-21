@@ -317,6 +317,10 @@ def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[
                 or int(omitted or '0') != len(skips) or len(skips) >= count):
             raise ValueError(f'{command}: expected {count} tests, {len(skips)} skipped, saw {match.group().strip()}')
         output = text[start:match.start()]
+        if part == 'cutover':
+            # The paired comparison flushes its result immediately before unittest prints the dot.
+            if output.split('\n')[-3:] != [*report['witnesses'], '.', ''] or match.end() != len(text):
+                raise ValueError('Expected the Kansas comparison on its own line, one dot and the final footer.')
         # Calc methods can flush their own stdout between the progress dots.
         # Mixed structure suites have a single sequence with reviewed skip positions.
         if skips:

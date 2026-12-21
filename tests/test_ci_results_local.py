@@ -48,8 +48,8 @@ def arm(part: str) -> str:
     """Include the lane-specific prints that accompany a real command."""
     raw = ''.join(map(summary, MATRIX[part]))
     if part == 'cutover':
-        return raw + ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
-                      '3 replays, 595823 positions per leg, ordered tape verified.\n')
+        return ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
+                '3 replays, 595823 positions per leg, ordered tape verified.\n') + raw
     if part == 'conversion':
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
@@ -92,10 +92,14 @@ class Results(unittest.TestCase):
         self.assertEqual(self.engine('cutover', proof)['commands'][0]['reviewed_cases'],
                          ['test_cutover_market_preview.CandidateInCalc.test_original_and_observed_match'])
         self.assertRaises(ValueError, self.engine, 'grid-1', proof)
-        for bad in (summary(1), proof + proof.splitlines()[-1] + '\n',
+        witness = proof.splitlines(keepends=True)[0]
+        self.engine('cutover', 'setup warning\n' + proof)
+        for bad in (summary(1), witness + proof, 'REJECTED: ' + proof, proof + 'later failure\n',
+                    summary(1) + witness, '.' + witness + summary(1)[2:],
+                    proof.replace('\n.\n', '\n. more text\n'),
                     proof.replace('43 outcomes', '42 outcomes'), proof.replace('2 legs', '1 leg'),
                     proof.replace('vary on', 'vary off'), proof.replace('ordered tape verified.', '')):
-            with self.assertRaises(ValueError):
+            with self.subTest(transcript=bad), self.assertRaises(ValueError):
                 self.engine('cutover', bad)
         for part, counts in MATRIX.items():
             raw = arm(part)
