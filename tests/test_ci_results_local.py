@@ -51,7 +51,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 421fb1ebf635110f1b9a482fa72116b41c1775df probe '
+        result = ('K8a isolation 50cfff4fb1f34dd9fc7ebdf8f906feddba494bd7 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (239, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -150,8 +150,19 @@ class Results(unittest.TestCase):
         self.assertEqual(self.engine('recovery', arm('recovery'))['excluded'], EXCEL.split())
 
     def test_identical_conversion_footers_need_independent_numerical_witnesses(self) -> None:
+        import conversion_isolation as isolation
+
         raw = arm('conversion')
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '421fb1eb', 'bab54111',
+        # Check the printed tree and probe independently, without executing the host fixture.
+        tree = isolation.fixture.quote.tools_tree()
+        modules = isolation.parity.loader_sources()
+        patched = isolation.sources(modules)
+        isolation.conversion_state.check_fresh(patched)
+        probe = hashlib.sha256(patched['ParityConversion'].encode()).hexdigest()
+        self.assertIn(f'K8a isolation {tree} probe {probe} census {isolation.conversion_state.check(modules)}.', raw)
+        with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, '421fb1ebf635110f1b9a482fa72116b41c1775df'))
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '50cfff4f', 'bab54111',
                          '239, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -251,6 +262,17 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs))
             result = check_results(job, part, step, self.log)
             records.append(result)
+            if 'test_engine_funding_parity.py' in step['run']:
+                index, = [i for i, line in enumerate(calls) if 'test_engine_funding_parity.py' in line]
+                skipped = tuple(range(1, 15))
+                self.assertEqual((job, index, outputs[index]), (results.STRUCTURE, 12, summary(43, skipped)))
+                self.assertEqual(result['commands'][index]['passed'], 29)
+                for bad in (summary(42, skipped), summary(43), summary(43, tuple(range(2, 16))),
+                            summary(43, (*skipped, 26))):
+                    self.log.write_text(''.join([*outputs[:index], bad, *outputs[index + 1:]]))
+                    with self.assertRaises(ValueError):
+                        check_results(job, part, step, self.log)
+                self.log.write_text(''.join(outputs))
             for selector, count in (('test_devloop_partition.py', 20), ('-k CoupledCalculation', 1),
                                     ('test_devloop_product_union.py', 14), ('test_conversion_isolation.py', 4)):
                 if selector not in step['run']:
@@ -273,9 +295,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 148)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2063, 2003, 60])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2064, 2004, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [98, 1629, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [98, 1630, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -312,7 +334,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': '723a47cc2a4ad08d19e82eae2bbe9ae7fac23e949997cf32cb6fe1242aeaa490',
+            'structure_and_reports': 'be00232491805db0a8b4d02e9aeb3a0d768785a5f37c2b000efb8cd199d3daf1',
             'engine_base_calc': '7d25ceb41ddc0458acc5302eb4d15c4655dd545f0a0184cf49e7d391123bc638',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
@@ -327,6 +349,11 @@ class Results(unittest.TestCase):
                     ids = self.discovery(command)
                     self.assertEqual(len(ids), count, command)
                     self.assertEqual(len(set(ids)), count, command)
+                    if 'test_engine_funding_parity.py' in command:
+                        self.assertEqual([i for i, case in enumerate(ids, 1) if '.FundingInLibreOffice.' in case],
+                                         list(range(1, 15)))
+                        self.assertEqual(ids[25], 'test_engine_funding_parity.ProbeSet.'
+                                         'test_machine_constants_and_high_exponent_rounding')
                     by_job[job].append((part, command, ids))
                     cases = results.reviewed_cases(part or job, command)
                     if cases:

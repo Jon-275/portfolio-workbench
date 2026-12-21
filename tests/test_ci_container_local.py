@@ -534,7 +534,7 @@ class ReceiptCompletion(unittest.TestCase):
             self.assertEqual(len(set(workspaces)), 3)
             self.requested, self.target = [job for job, step in local.TWO_ROUTES], local.TWO_ROUTES
             self.verify()
-            for name, total in (('structure_and_reports', 720), ('engine_base_calc-package', 43)):
+            for name, total in (('structure_and_reports', 721), ('engine_base_calc-package', 43)):
                 folder = self.base / name
                 ledger = folder / 'steps.json'
                 saved = ledger.read_bytes()

@@ -61,7 +61,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 14, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         '60426eb7844844811e9bfc1f4033785d90e2631a24b6e275664da714fbe66850',
-        (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 42, 21, 9, 3, 7, 3, 3, 6, 5,
+        (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
          37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 42, 6, 9, 7, 13, 10), {}),
 }
@@ -188,7 +188,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 421fb1ebf635110f1b9a482fa72116b41c1775df probe '
+        re.escape('K8a isolation 50cfff4fb1f34dd9fc7ebdf8f906feddba494bd7 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (239, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
