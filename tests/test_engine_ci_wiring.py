@@ -89,7 +89,7 @@ class EngineCiWiringTests(unittest.TestCase):
 
         structure = jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports']
         commands = [line.strip() for line in structure.splitlines() if 'test_devloop_' in line]
-        counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20}
+        counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}
         self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{name}.py'" for name in counts])
         for module, total in counts.items():
             loader = unittest.TestLoader()
