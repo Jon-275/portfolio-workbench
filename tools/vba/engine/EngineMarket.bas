@@ -15,19 +15,19 @@ Public Function EngineMarket_Code(ByVal pairs As Long, ByVal ordinal As Long) As
     Dim two As Long
     CheckPairs pairs
     two = 2
-    If ordinal < 1 Or ordinal > two * pairs + two * PATH_RETURN_STRESSES + PATH_FIXED_STRESSES Then
+    If ordinal < 1 Or ordinal > pairs + pairs + PATH_RETURN_STRESSES + PATH_RETURN_STRESSES + PATH_FIXED_STRESSES Then
         Err.Raise ENGINE_ERROR, "EngineMarket", "Path outside the batch."
     End If
-    offset = ordinal - two * pairs - 1
+    offset = ordinal - pairs - pairs - 1
     If offset < 0 Then
         EngineMarket_Code = (ordinal + 1) \ two
         If ordinal Mod two = 0 Then EngineMarket_Code = EngineMarket_Code + PATH_FLEXIBLE
     ElseIf offset < PATH_RETURN_STRESSES Then
         EngineMarket_Code = PATH_RETURN_STRESS + offset
-    ElseIf offset < two * PATH_RETURN_STRESSES Then
+    ElseIf offset < PATH_RETURN_STRESSES + PATH_RETURN_STRESSES Then
         EngineMarket_Code = PATH_FLEXIBLE_STRESS + offset - PATH_RETURN_STRESSES
     Else
-        EngineMarket_Code = PATH_FIXED_STRESS + offset - two * PATH_RETURN_STRESSES
+        EngineMarket_Code = PATH_FIXED_STRESS + offset - PATH_RETURN_STRESSES - PATH_RETURN_STRESSES
     End If
 End Function
 
@@ -41,11 +41,11 @@ Public Function EngineMarket_Position(ByVal pairs As Long, ByVal code As Long) A
     ElseIf code > PATH_FLEXIBLE And code <= PATH_FLEXIBLE + pairs Then
         EngineMarket_Position = pairs + code - PATH_FLEXIBLE
     ElseIf code >= PATH_RETURN_STRESS And code < PATH_RETURN_STRESS + PATH_RETURN_STRESSES Then
-        EngineMarket_Position = 2 * pairs + 1 + code - PATH_RETURN_STRESS
+        EngineMarket_Position = pairs + pairs + 1 + code - PATH_RETURN_STRESS
     ElseIf code >= PATH_FLEXIBLE_STRESS And code < PATH_FLEXIBLE_STRESS + PATH_RETURN_STRESSES Then
-        EngineMarket_Position = 2 * pairs + PATH_RETURN_STRESSES + 1 + code - PATH_FLEXIBLE_STRESS
+        EngineMarket_Position = pairs + pairs + PATH_RETURN_STRESSES + 1 + code - PATH_FLEXIBLE_STRESS
     ElseIf code >= PATH_FIXED_STRESS And code < PATH_FIXED_STRESS + PATH_FIXED_STRESSES Then
-        EngineMarket_Position = 2 * pairs + 2 * PATH_RETURN_STRESSES + 1 + code - PATH_FIXED_STRESS
+        EngineMarket_Position = pairs + pairs + PATH_RETURN_STRESSES + PATH_RETURN_STRESSES + 1 + code - PATH_FIXED_STRESS
     Else
         Err.Raise ENGINE_ERROR, "EngineMarket", "Code outside the batch."
     End If
