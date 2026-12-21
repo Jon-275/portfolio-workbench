@@ -69,7 +69,7 @@ class Offline(unittest.TestCase):
 
 
 class LiveMatrix(unittest.TestCase):
-    """One independent Calc call per display limit, using the source harness."""
+    """One independent Calc call per household and limit, using the source harness."""
 
     def test_chained_matrix(self) -> None:
         """Compare the entire sparse ledger, exact active snapshots and both replay legs."""
@@ -132,7 +132,7 @@ class OfflineSlices(unittest.TestCase):
         self.assertEqual([n for _, span in spans for n in span], list(range(1, 235)))
         self.assertEqual([(plans[name]['last'], span.start, span.stop - 1) for name, span in spans[7:11]],
                          [(68, 127, 138), (68, 139, 150), (98, 151, 174), (98, 175, 198)])
-        self.assertEqual(matrix.owners(1, 1), list(range(1, 14)))
+        self.assertEqual(matrix.owners(0, 1), list(range(1, 14)))
         self.assertEqual(sorted(n for i in range(3) for n in matrix.owners(i, 3)), list(range(1, 14)))
         for slot, slots in ((-1, 3), (3, 3), (0, 0), (0, 14)):
             with self.assertRaises(ValueError):
