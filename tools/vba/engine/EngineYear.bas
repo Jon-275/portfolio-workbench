@@ -57,7 +57,7 @@ Public Const YO_TOTAL As Long = 8
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
-Private Const ACCESS_LAYER_COUNT As Long = 4
+Public Const ACCESS_LAYER_COUNT As Long = 4
 Private Const OWNER_COUNT As Long = 2
 Private Const MIDPOINT_DIVISOR As Long = 2
 
@@ -774,12 +774,8 @@ End Function
 Public Function EngineYear_Select() As Long
     mSelected = 0
     mPosting = 0
-    If EngineYear_Load() <> 0 Then
-        EngineYear_Select = EngineFunding_End()
-    Else
-        EngineYear_Select = EngineFunding_Solve(False, mAccess, ACCESS_LAYER_COUNT)
-        If EngineFunding_End() = 0 Then mSelected = mYear
-    End If
+    EngineYear_Select = EngineFunding_SelectAnnual()
+    If EngineFunding_AnnualSelected() Then mSelected = mYear
 End Function
 
 ' Rule: current spending excludes unpaid obligations carried in from a prior year.
@@ -788,7 +784,7 @@ End Function
 Public Function EngineYear_BeginPost(ByVal k As Long) As Double
     If k < 1 Or k <> mSelected Or k <> mHistoryCount + 1 Then Fault "No matching year to post."
     mSelected = 0
-    If Not EngineFunding_Settled() Then Fault "No matching year to post."
+    If Not EngineFunding_AnnualSelected() Then Fault "No matching year to post."
     mPosting = k
     EngineYear_BeginPost = mCurrentRequired
 End Function
@@ -799,6 +795,10 @@ End Function
 Public Sub EngineYear_Commit(ByVal k As Long, ByRef closing() As Double, ByRef converted() As Double)
     Dim j As Long
     If k <> mYear Or k <> mPosting Or k <> mHistoryCount + 1 Then Fault "Invalid posting order."
+    If Not EngineFunding_AnnualSelected() Then
+        mPosting = 0
+        Fault "The selected settlement changed during posting."
+    End If
     If LBound(closing) <> 1 Or UBound(closing) <> YS_TOTAL Or LBound(converted) <> 1 Or UBound(converted) <> OWNER_COUNT Then
         mStateReady = False
         EngineKernel_Invalidate

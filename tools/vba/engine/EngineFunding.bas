@@ -34,7 +34,12 @@ Private Const ALLOWANCE_COUNTER As Long = 12
 ' compares.
 Private Const CASH_FIELDS As Long = 6
 
-Private mReady As Boolean
+' A checked standalone result can be read but cannot authorize an annual post.
+Private Const SETTLEMENT_NONE As Long = 0
+Private Const SETTLEMENT_CHECKED As Long = 1
+Private Const SETTLEMENT_ANNUAL As Long = 2
+
+Private mSettlement As Long
 Private mCanSettle As Boolean
 Private mKind As Long
 Private mSelectedDraw As Double
@@ -259,7 +264,7 @@ Public Sub EngineFunding_Settle()
     Dim request As Double
     Dim mandatory As Double
     Dim kind As Long
-    If mReady Then Fault FUNDING_SETTLEMENT, "Already settled."
+    If mSettlement <> SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "Already settled."
     If EngineFunding_PassDue() Then Fault FUNDING_SETTLEMENT, "Another pass is due."
     If mEnd <> FUNDING_END_POSTED Or mPasses = 0 Then Exit Sub
     If Not mCanSettle Then Fault FUNDING_SETTLEMENT, "No pending settlement."
@@ -306,7 +311,7 @@ Public Sub EngineFunding_Settle()
     Next k
     mSelectedDraw = request
     mKind = kind
-    mReady = True
+    mSettlement = SETTLEMENT_CHECKED
 End Sub
 
 ' Solve the year EngineQuote_Load loaded: the passes, then the settlement. Returns how the year ended (0 posted, 1
@@ -344,18 +349,35 @@ Public Function EngineFunding_Passes() As Long
     EngineFunding_Passes = mPasses
 End Function
 
-' Report whether the last selection still has its checked settlement.
-' Rule: replacing a quote revokes the right to post the previous funding result.
+' Use only the open year's facts and access limits to authorize an annual post.
+' Rule: an independent solve can supply checked detail but cannot restore a retired selection.
 ' Source: record:the-walk-in-vba
-Public Function EngineFunding_Settled() As Boolean
-    EngineFunding_Settled = mReady
+Public Function EngineFunding_SelectAnnual() As Long
+    Dim limits(1 To ACCESS_LAYER_COUNT) As Double
+    Dim j As Long
+    If EngineYear_Load() <> 0 Then
+        EngineFunding_SelectAnnual = mEnd
+        Exit Function
+    End If
+    For j = 1 To ACCESS_LAYER_COUNT
+        limits(j) = EngineYear_Access(j)
+    Next j
+    EngineFunding_SelectAnnual = EngineFunding_Solve(False, limits, ACCESS_LAYER_COUNT)
+    If mEnd = FUNDING_END_POSTED And mSettlement = SETTLEMENT_CHECKED Then mSettlement = SETTLEMENT_ANNUAL
+End Function
+
+' Report whether the annual selection still owns the current settlement.
+' Rule: replacing a quote or starting any new solve revokes annual posting authority.
+' Source: record:the-walk-in-vba
+Public Function EngineFunding_AnnualSelected() As Boolean
+    EngineFunding_AnnualSelected = (mSettlement = SETTLEMENT_ANNUAL)
 End Function
 
 ' Whether the posted request pays (Funded).
 ' Rule: the end record of a year is read only through its procedures.
 ' Source: record:the-walk-in-vba
 Public Function EngineFunding_Funded() As Boolean
-    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     EngineFunding_Funded = mFunded
 End Function
 
@@ -363,7 +385,7 @@ End Function
 ' Rule: the end record of a year is read only through its procedures.
 ' Source: record:the-walk-in-vba
 Public Function EngineFunding_Posted(ByVal which As Long) As Double
-    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     If which = 1 Then
         EngineFunding_Posted = mRequested
     ElseIf which = 2 Then
@@ -384,7 +406,7 @@ End Function
 ' Source: record:the-walk-in-vba
 Public Sub EngineFunding_ClearDetail()
     mCanSettle = False
-    mReady = False
+    mSettlement = SETTLEMENT_NONE
     mKind = 0
 End Sub
 
@@ -420,7 +442,7 @@ End Function
 ' Source: record:legal-requests-and-the-selection-rule
 ' Python: risk_engine.funding:legal_kind
 Public Function EngineFunding_LegalKind() As Long
-    If Not mReady Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     EngineFunding_LegalKind = mKind
 End Function
 
@@ -428,7 +450,7 @@ End Function
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.ledger_view:_funding_row
 Public Function EngineFunding_Counter(ByVal j As Long, ByVal allPasses As Boolean) As Long
-    If Not mReady Or j < 1 Or j > 15 Then Fault FUNDING_SETTLEMENT, "No such funding counter."
+    If mSettlement = SETTLEMENT_NONE Or j < 1 Or j > 15 Then Fault FUNDING_SETTLEMENT, "No such funding counter."
     EngineFunding_Counter = mLast(j)
     If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)
 End Function
@@ -437,6 +459,6 @@ End Function
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.funding:solve_funding_recorded
 Public Function EngineFunding_Selected() As Double
-    If Not mReady Then Fault FUNDING_SETTLEMENT, "No selected draw."
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No selected draw."
     EngineFunding_Selected = mSelectedDraw
 End Function

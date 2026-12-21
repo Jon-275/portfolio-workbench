@@ -51,22 +51,17 @@ Public Sub SetProbeHorizon(ByVal years As Long)
     mYearTotal = years
 End Sub
 '''
-            if name == 'EngineFunding':
-                text += '''
-Public Sub SetSettlementProbe()
-    mReady = True
-End Sub
-'''
             if name == 'EngineYear':
                 text += '''
-Public Sub SetPostingProbe()
+Public Sub SetOpeningProbe(ByRef v() As Double)
+    Dim i As Long
+    mVectorTotal = UBound(v)
+    ReDim mVector(1 To mVectorTotal)
+    For i = 1 To mVectorTotal
+        mVector(i) = v(i)
+    Next i
     mYear = 1
-    mPosting = 1
-End Sub
-
-Public Sub SetSelectionProbe()
-    mYear = 1
-    mSelected = 1
+    mRateYear = 1
 End Sub
 '''
             cls.vm.add_module(text, name=name)
@@ -115,6 +110,16 @@ End Sub
 
             self.assertEqual([run('EngineYear_History', [j + 1]) for j in range(len(history))], history)
 
+    def select_opening(self) -> None:
+        """Seed only the opening and call the ordinary annual selector and solver."""
+        run = self.vm.run
+        run('EngineLegal_SetConstants', [1.e-9])
+        v = question(1.)
+        v[62] = 5.  # Required spending. Both orders pay, from distinct accounts.
+        run('SetOpeningProbe', [vector(v)])
+        self.assertEqual(run('EngineYear_Select'), 0)
+        self.assertEqual([run('EngineQuote_Out', [i]) for i in (7, 8)], [5., 0.])
+
     def test_constants_and_close_width(self) -> None:
         """Bad offsets and missing closing amounts must fail before the first unsafe read."""
         run = self.vm.run
@@ -129,13 +134,15 @@ End Sub
         for width, deposits in ((29, 2), (30, 1), (31, 2), (30, 3)):
             with self.subTest(width=width, deposits=deposits):
                 run('EngineYear_SetState', [start, 30])
-                run('SetPostingProbe')
+                self.select_opening()
+                run('EngineYear_BeginPost', [1])
                 with self.assertRaisesRegex(VBARuntimeError, '20733'):
                     run('EngineYear_Commit', [1, vector([33.] * width), vector([9.] * deposits)])
                 with self.assertRaisesRegex(VBARuntimeError, '20733'):
                     run('EngineYear_State', [1])
         run('EngineYear_SetState', [start, 30])
-        run('SetPostingProbe')
+        self.select_opening()
+        run('EngineYear_BeginPost', [1])
         run('EngineYear_Commit', [1, vector([33.] * 30), vector([7., 8.])])
         self.assertEqual(run('EngineYear_State', [1]), 33.)
         self.assertEqual(run('EngineYear_History', [2]), 8.)
@@ -171,9 +178,7 @@ End Sub
         run = self.vm.run
         run('SetProbeHorizon', [2])
         run('EngineYear_SetState', [vector([8.] + [0.] * 29), 30])
-        run('EngineQuote_Load', [vector(question(1.)), 121])
-        run('SetSelectionProbe')
-        run('SetSettlementProbe')
+        self.select_opening()
         run('EngineFunding_Posted', [1])
         with self.assertRaisesRegex(VBARuntimeError, '20721'):
             run('EngineQuote_Load', [vector(question(1.5)), 121])
@@ -181,6 +186,39 @@ End Sub
             run('EngineYear_BeginPost', [1])
         with self.assertRaisesRegex(VBARuntimeError, '20730'):
             run('EngineFunding_Posted', [1])
+
+    def test_independent_recovery_cannot_post(self) -> None:
+        """A standalone solve cannot authorize an old annual selection or finish its post."""
+        run = self.vm.run
+        run('SetProbeHorizon', [2])
+        for reject_first, started, exact in ((True, False, True), (False, False, False), (True, True, True)):
+            with self.subTest(reject_first=reject_first, started=started, exact=exact):
+                run('EngineYear_SetState', [vector([8.] + [0.] * 29), 30])
+                self.select_opening()
+                if started:
+                    run('EngineYear_BeginPost', [1])
+                if reject_first:
+                    with self.assertRaisesRegex(VBARuntimeError, '20721'):
+                        run('EngineQuote_Load', [vector(question(1.5)), 121])
+                q = question(2.)
+                q[62] = 5.
+                self.assertEqual(run('EngineFunding_Check', [vector(q)]), 0)
+                run('EngineQuote_Load', [vector(q), 121])
+                self.assertEqual(run('EngineFunding_Solve', [exact, vector([0.] * 4), 4]), 0)
+                self.assertEqual(run('EngineFunding_Posted', [1]), 5.)
+                self.assertEqual([run('EngineQuote_Out', [i]) for i in (7, 8)], [0., 5.])
+                self.assertEqual(run('EngineYear_Vector', [74]), 1.)
+                with self.assertRaisesRegex(VBARuntimeError, '20733'):
+                    if started:
+                        run('EngineYear_Commit', [1, vector([33.] * 30), vector([9., 10.])])
+                    else:
+                        run('EngineYear_BeginPost', [1])
+                self.assertEqual(run('EngineYear_State', [1]), 8.)
+                self.assertEqual(run('EngineYear_Select'), 0)
+                self.assertEqual([run('EngineQuote_Out', [i]) for i in (7, 8)], [5., 0.])
+                run('EngineYear_BeginPost', [1])
+                run('EngineYear_Commit', [1, vector([33.] * 30), vector([7., 8.])])
+                self.assertEqual(run('EngineYear_History', [2]), 8.)
 
     def test_short_layer_span(self) -> None:
         """Reject an impossible span before allocation. Real harnesses may pass scratch capacity."""
@@ -267,6 +305,7 @@ End Function
 
 Private Sub PortProbe(ByVal folderName As String)
     Dim top(1 To 32) As Double
+    Dim accessLimits(1 To 4) As Double
     Dim q() As Double
     Dim rates(0 To 0, 1 To 4) As Double
     Dim k As Long
@@ -306,6 +345,20 @@ Private Sub PortProbe(ByVal folderName As String)
     If PortError(8, q, n) <> 20721 Then Refuse "Stale local quote."
     If PortError(12, q, n) <> 20733 Then Refuse "Posted a rejected quote."
     If PortError(9, q, n) <> 20730 Then Refuse "Stale settlement."
+    If EngineYear_Select() <> 0 Then Refuse "Missing annual selection."
+    If PortError(6, q, n) <> 20721 Then Refuse "Second rounded order."
+    For k = 1 To 4
+        accessLimits(k) = EngineYear_Access(k)
+    Next k
+    q(QF_ORDER) = 3 - EngineYear_Vector(QF_ORDER)
+    If EngineFunding_Check(q) <> 0 Then Refuse "Independent check."
+    EngineQuote_Load q, n
+    If EngineFunding_Solve(True, accessLimits, 4) <> 0 Then Refuse "Independent solve."
+    If EngineQuote_Fact(QF_ORDER) = EngineYear_Vector(QF_ORDER) Then Refuse "Order unchanged."
+    If PortError(12, q, n) <> 20733 Then Refuse "Independent solve revived selection."
+    If EngineYear_Select() <> 0 Then Refuse "Annual reselection."
+    EngineSettle_Post 1
+    If EngineYear_State(YS_TAXABLE) <> original Then Refuse "Recovered close changed."
     q(QF_ORDER) = 3
     If EngineFunding_Check(q) <> 20729 Then Refuse "Wrong order fault."
     q(QF_ORDER) = 2
