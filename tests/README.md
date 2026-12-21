@@ -609,7 +609,7 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 450 sites in the 32 modules today (371 in the twenty-five engine
+  lists each place a reviewer must read: 454 sites in the 32 modules today (375 in the twenty-five engine
   modules, 79 in the seven harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are

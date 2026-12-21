@@ -44,6 +44,7 @@ Private Const PRIOR_LEFT As Long = 3
 Private mAreas(1 To 11) As Object
 Private mStored As Object
 Private mProduct As Boolean
+Private mMarket As Boolean
 Private mPriorState As Variant
 Private mOpen As Boolean
 Private mRunKind As Long
@@ -65,6 +66,10 @@ End Sub
 
 ' The name of one ledger's result range.
 Private Function LedgerLabel(ByVal ledgerIndex As Long) As String
+    If mMarket Then
+        LedgerLabel = MarketLabel(ledgerIndex)
+        Exit Function
+    End If
     Select Case ledgerIndex
         Case 1
             LedgerLabel = "Engine_Out_Projection"
@@ -108,6 +113,8 @@ Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
         If mProduct Then RequireDirectContext
         Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")
+    ElseIf mMarket Then
+        Set NamedContext = EngineSheetRead_DirectArea("Engine_MarketContext", "Risk_Data", "$Z$8")
     Else
         Set NamedContext = EngineSheetRead_Area("Engine_MarketContext")
     End If
@@ -141,6 +148,16 @@ Private Sub RequireDestinations()
     Dim offset As Long
     Dim width As Long
     If Not mProduct Then Exit Sub
+    If mMarket Then
+        If Not EngineSheetRead_Owns(ContextArea(), "Risk_Data") Then Refuse "The stored market context changed sheets."
+        If NamedContext().Address <> mStored.Address Then Refuse "The stored market context moved."
+        For k = mFirst To mLast
+            If Not EngineSheetRead_Owns(LedgerArea(k), MarketSheet(k)) Then Refuse "A market range changed sheets."
+            Set area = EngineSheetRead_MarketArea(LedgerLabel(k))
+            If area.Address <> LedgerArea(k).Address Then Refuse "A market range moved."
+        Next k
+        Exit Sub
+    End If
     RequireStateNames
     EngineSheetRead_ValidateContext NamedContext(), 14
     If NamedContext().Address <> mStored.Address Then Refuse "The stored context moved."
@@ -179,6 +196,11 @@ Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
     Dim r As Long
     Dim c As Long
     held = area.Formula
+    If Not IsArray(held) Then
+        If IsError(held) Then Refuse "Invalid stored context."
+        If Mid$(held, 1, 1) = "=" Then Refuse "A formula occupies the stored context."
+        Exit Sub
+    End If
     For r = 1 To UBound(held, 1)
         For c = 1 To UBound(held, 2)
             If Mid$(held(r, c), 1, 1) = "=" Then
@@ -197,6 +219,7 @@ Public Sub EngineWriter_Close()
     Next k
     Set mStored = Nothing
     mProduct = False
+    mMarket = False
     mPriorState = Empty
     mPriorContext = Empty
     mRunKind = 0
@@ -257,7 +280,8 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     Dim held As Variant
     EngineWriter_Close
     mProduct = product
-    If mProduct Then
+    mMarket = (product And runKind = ENGINE_RUN_MARKET)
+    If mProduct And Not mMarket Then
         If runKind <> ENGINE_RUN_BASE Then Refuse "Only a base write is available."
         RequireStateNames
         RequireValuesOnly StateArea(), "plan summary"
@@ -269,8 +293,13 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
             mLast = ENGINE_BASE_LAST
             If Not mProduct Then mLast = ENGINE_FIXTURE_LAST
         Case ENGINE_RUN_MARKET
-            mFirst = ENGINE_MARKET_RESULTS
-            mLast = ENGINE_MARKET_PATHS
+            If mMarket Then
+                mFirst = 1
+                mLast = 6
+            Else
+                mFirst = ENGINE_MARKET_RESULTS
+                mLast = ENGINE_MARKET_PATHS
+            End If
         Case ENGINE_RUN_VIEW
             mFirst = ENGINE_VIEW_LEDGER
             mLast = ENGINE_VIEW_LEDGER
@@ -279,7 +308,11 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     End Select
     mRunKind = runKind
     For k = mFirst To mLast
-        Set mAreas(k) = EngineSheetRead_Area(LedgerLabel(k))
+        If mMarket Then
+            Set mAreas(k) = EngineSheetRead_MarketArea(LedgerLabel(k))
+        Else
+            Set mAreas(k) = EngineSheetRead_Area(LedgerLabel(k))
+        End If
         held = ReportSnapshot(LedgerArea(k))
         If Not IsArray(held) Then Refuse "The result area " & LedgerLabel(k) & " must hold more than one cell."
         mRowTotal(k) = UBound(held, 1)
@@ -290,7 +323,8 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     If HasContext() Then
         Set mStored = NamedContext()
         mPriorContext = ContextArea().Value2
-        If mProduct And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
+        If mMarket Then RequireValuesOnly ContextArea(), "stored market context"
+        If mProduct And Not mMarket And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
         If IsArray(mPriorContext) Then
             EngineSheetRead_ValidateContext ContextArea(), 14
             RequireValuesOnly ContextArea(), "stored context"
@@ -468,7 +502,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         LedgerArea(k).ClearContents
         LedgerArea(k).Value2 = mPrior(k)
     Next k
-    If mProduct Then
+    If mProduct And Not mMarket Then
         StateArea().ClearContents
         StateArea().Value2 = mPriorState
     End If
@@ -476,12 +510,16 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         RequireDestinations
         If Not IsEmpty(mPriorContext) Then ContextArea().Value2 = mPriorContext
     End If
-    EngineSheetRead_Refresh mProduct, True
+    If mMarket Then
+        EngineSheetRead_RefreshMarket
+    Else
+        EngineSheetRead_Refresh mProduct, True
+    End If
     For k = mFirst To mLast
         RequirePrior k
     Next k
     RequireDestinations
-    If mProduct Then RequireBlock StateArea(), mPriorState
+    If mProduct And Not mMarket Then RequireBlock StateArea(), mPriorState
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
     End If
@@ -497,8 +535,16 @@ Cleared:
         RestorePrior = PRIOR_LEFT
         Err.Clear
     End If
-    EngineSheetRead_Refresh mProduct, True
-    If mProduct Then
+    If mMarket Then
+        EngineSheetRead_RefreshMarket
+    Else
+        EngineSheetRead_Refresh mProduct, True
+    End If
+    If mMarket Then
+        RequireMarketCleared
+        If Err.Number <> 0 Then RestorePrior = PRIOR_LEFT
+        Err.Clear
+    ElseIf mProduct Then
         RequireDirectContext
         clearedStatus = EngineSheetRead_Status(mRunKind)
         If Err.Number <> 0 Or (clearedStatus <> "none" And clearedStatus <> "invalid") Then RestorePrior = PRIOR_LEFT
@@ -540,9 +586,17 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     Dim began As Boolean
     Dim metadata As Variant
     Dim expected As String
+    Dim marketNote As String
     If Not mOpen Then Refuse "No write is open."
     If runKind <> mRunKind Then Refuse "The open write belongs to another run, so nothing was changed."
     EngineSheetRead_RequireChunks context
+    If mMarket Then
+        If IsArray(context) Then Refuse "The market context must be text."
+        If Not EngineSheetRead_Matches(EngineSheetRead_MarketArea("Engine_LiveMarketContext").Value2, context) Then
+            Refuse "Market inputs changed before writing."
+        End If
+        If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan is no longer current."
+    End If
     If HasContext() Then
         If IsArray(mPriorContext) <> IsArray(context) Then Refuse "Mismatched context shape."
         If IsArray(context) Then
@@ -554,9 +608,13 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         If Not IsArray(ledgers(k)) Then Refuse "A result of this run is missing, so nothing was changed."
     Next k
     expected = "current"
-    If mProduct Then
+    If mProduct And Not mMarket Then
         metadata = ReportMetadata(ledgers)
         If Not IsEmpty(metadata(1, 1)) Then expected = "review"
+    End If
+    If mMarket Then
+        marketNote = EngineWriter_MarketBlocks(ledgers)
+        RequireDestinations
     End If
     On Error GoTo Failed
     PrepareSheets
@@ -570,7 +628,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         written = written + 1
     Next k
     If stops And written = faultCount Then Refuse "Injected fault: the write stopped after " & CStr(written) & " sheets."
-    If mProduct Then
+    If mProduct And Not mMarket Then
         StateArea().ClearContents
         StateArea().Value2 = metadata
         RequireBlock StateArea(), metadata
@@ -578,13 +636,21 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     End If
     RequireDestinations
     If HasContext() Then ContextArea().Value2 = context
-    EngineSheetRead_Refresh mProduct, True
+    If mMarket Then
+        EngineSheetRead_RefreshMarket
+    Else
+        EngineSheetRead_Refresh mProduct, True
+    End If
     RequireDestinations
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
         If mProduct Then
-            If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The plan changed during writing."
-            If stops And written + 2 = faultCount Then
+            If mMarket Then
+                RequireCurrentMarket context
+            Else
+                If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The plan changed during writing."
+            End If
+            If stops And ((mMarket And written + 1 = faultCount) Or (Not mMarket And written + 2 = faultCount)) Then
                 If faultStage = ENGINE_FAULT_ABANDON Then ClearContext
                 Refuse "Injected fault: the context was written."
             End If
@@ -595,6 +661,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     End If
     On Error GoTo 0
     EngineWriter_Commit = RestoreSheets()
+    If marketNote <> "" Then EngineWriter_Commit = Trim$(EngineWriter_Commit & " " & marketNote)
     EngineWriter_Close
     Exit Function
 Failed:
@@ -851,4 +918,113 @@ Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
         CheckReport k, ledgers(k), grid, kinds
     Next k
     EngineWriter_BaseBlocks = ZeroNotice(zeros, zeroPlaces)
+End Function
+
+' The six market blocks use local slots. The stored identity is always separate.
+Private Function MarketLabel(ByVal slot As Long) As String
+    Select Case slot
+        Case 1
+            MarketLabel = "Engine_Out_MarketTrials"
+        Case 2
+            MarketLabel = "Engine_Out_MarketIDs"
+        Case 3
+            MarketLabel = "Engine_Out_MarketHeader"
+        Case 4
+            MarketLabel = "Engine_Out_MarketDetails"
+        Case 5
+            MarketLabel = "Engine_Out_MarketPaths"
+        Case 6
+            MarketLabel = "Engine_Out_MarketPathIDs"
+        Case Else
+            Refuse "Unknown market destination."
+    End Select
+End Function
+
+' The final status also checks all three ranked IDs and the completeness formula.
+Private Sub RequireCurrentMarket(ByVal context As Variant)
+    If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan changed."
+    If Not EngineSheetRead_Matches(EngineSheetRead_MarketArea("Engine_LiveMarketContext").Value2, context) Then
+        Refuse "Market inputs changed during writing."
+    End If
+    If EngineSheetRead_MarketArea("Engine_MarketStatus").Value2 <> "current" Then Refuse "The batch is incomplete."
+End Sub
+
+' A failed restoration is safe only if the actual stored cell is empty and its status is no longer current.
+Private Sub RequireMarketCleared()
+    Dim status As String
+    If Not IsEmpty(NamedContext().Value2) Then Refuse "The market context could not be cleared."
+    status = EngineSheetRead_MarketArea("Engine_MarketStatus").Value2
+    If status <> "missing" And status <> "stale" And status <> "invalid" Then Refuse "Unconfirmed market status."
+End Sub
+
+' Ownership is checked for both the saved and freshly resolved references.
+Private Function MarketSheet(ByVal k As Long) As String
+    Select Case k
+        Case 1, 2
+            MarketSheet = "Risk_Trials"
+        Case 3, 4
+            MarketSheet = "Risk_Data"
+        Case 5, 6
+            MarketSheet = "Funding_Path_Data"
+        Case Else
+            Refuse "Unknown market sheet."
+    End Select
+End Function
+
+' Label exceptional numbers by their actual worksheet address, including columns past ZZ.
+Private Function MarketPlace(ByVal k As Long, ByVal r As Long, ByVal c As Long) As String
+    MarketPlace = MarketSheet(k) & "!" & LedgerArea(k).Cells(r, c).Address(False, False)
+End Function
+
+' Before the write validate typed rectangles and remove the sign only from actual zeros.
+Private Function EngineWriter_MarketBlocks(ByRef ledgers() As Variant) As String
+    Dim exponentBits As Long
+    Dim block As Variant
+    Dim k As Long
+    Dim r As Long
+    Dim c As Long
+    Dim zeros As Long
+    Dim zeroPlaces As String
+    Dim place As String
+    Dim words As ReportWords
+    If Not mMarket Or Not mOpen Then Refuse "No market write is open."
+    ReportBits 1#, words
+    If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
+    For k = mFirst To mLast
+        block = ledgers(k)
+        If Not IsArray(block) Then Refuse "Missing market block."
+        If LBound(block, 1) <> 1 Or LBound(block, 2) <> 1 Then Refuse "Invalid market block origin."
+        If UBound(block, 1) <> mRowTotal(k) Or UBound(block, 2) <> mColumnTotal(k) Then Refuse "Wrong market block size."
+        For r = 1 To mRowTotal(k)
+            For c = 1 To mColumnTotal(k)
+                Select Case VarType(block(r, c))
+                    Case vbEmpty
+                        ' Unused rows and unavailable values remain empty.
+                    Case vbDouble
+                        ReportBits block(r, c), words
+                        exponentBits = (words.highPart And 2146435072) \ 1048576
+                        If exponentBits = 2047 Or exponentBits = 0 Then
+                            place = ""
+                            If words.highPart <> 0 Or words.lowPart <> 0 Then place = MarketPlace(k, r, c)
+                            block(r, c) = ReportNumber(block(r, c), place, zeros, zeroPlaces)
+                        End If
+                    Case vbString
+                        If Len(block(r, c)) = 0 Or Mid$(block(r, c), 1, 1) = "=" Then Refuse "Invalid market label."
+                    Case Else
+                        Refuse "Unexpected market value at " & MarketPlace(k, r, c)
+                End Select
+            Next c
+        Next r
+        ledgers(k) = block
+    Next k
+    EngineWriter_MarketBlocks = ZeroNotice(zeros, zeroPlaces)
+End Function
+
+' Use the same host number checks in the independent conversion report.
+Public Function EngineWriter_Number(ByVal value As Double, ByVal place As String, ByRef zeros As Long, _
+                                    ByRef zeroPlaces As String) As Double
+    Dim words As ReportWords
+    ReportBits 1#, words
+    If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
+    EngineWriter_Number = ReportNumber(value, place, zeros, zeroPlaces)
 End Function
