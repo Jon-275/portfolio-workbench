@@ -375,8 +375,11 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(len(found.entries), 836)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
-        self.assertEqual(source.count('    CheckEntryPrecision\n'), 1)
-        self.assertLess(source.index('    CheckEntryPrecision\n'), source.index('    ready = EngineSheetRead_Area('))
+        base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
+        market = source.split('Public Sub EngineSheetRead_CheckMarket(', 1)[1].split('End Sub', 1)[0]
+        self.assertEqual(source.count('    CheckEntryPrecision\n'), 2)
+        self.assertLess(base.index('    CheckEntryPrecision\n'), base.index('    ready = EngineSheetRead_Area('))
+        self.assertLess(market.index('    CheckEntryPrecision\n'), market.index('EngineSheetRead_Matches('))
 
     def test_issued_policy_catalog(self) -> None:
         """Confirm exact types and values of the policy markers on the ordered workbook."""
