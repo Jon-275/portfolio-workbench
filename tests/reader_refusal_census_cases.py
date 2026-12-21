@@ -18,6 +18,7 @@ PLAN = input_order.SHEET
 MIX = 'Asset_Allocation'
 RISK = 'Risk_Settings'
 INVALID = 'Check the active plan inputs.'
+SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
 CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
 VALID = 'accepted'
@@ -37,7 +38,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba == INVALID else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -66,7 +67,7 @@ PROBES = (
     Probe('pairs-text', RISK, {'B29': 'bad'}, f'Risk_Settings!B29: {NUMBER}', MARKET),
     Probe('pair-count', RISK, {'B29': 1000001}, f'Risk_Settings!B29: {INTEGER}', MARKET),
     Probe('seed', RISK, {'B30': -1}, f'Risk_Settings!B30: {INTEGER}', MARKET),
-    plan('selector', {'B4': 4}, f'Inputs!B4: {INTEGER}'),
+    plan('selector', {'B4': 4}, f'Inputs!B4: {INTEGER}', SELECTOR),
     plan('jurisdiction', {'D136': 'ZZ'}, 'Inputs!D136: unsupported or missing state tax jurisdiction.'),
     plan('filing', {'D137': 'Other'}, 'Inputs!D137: expected Joint or Single.'),
     plan('age', {'D8': 126}, f'Inputs!D8: {INTEGER}'),

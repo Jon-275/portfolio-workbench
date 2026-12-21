@@ -49,6 +49,12 @@ def instrument(driver: str) -> str:
     # Avoid a global calculation between every cell of a multi-cell edit. The real runner
     # refreshes all its dependencies on entry and on exit, before the proof below.
     driver = driver.replace('    mDocument.calculateAll()', '')
+    # Range clear can leave the protected overflow sentinel populated. An empty
+    # string through UNO's cell API must still read back as EMPTY in VerifyEdit.
+    clear = 'cell.clearContents(1 + 2 + 4 + 16)'
+    if driver.count(clear) != 1:
+        raise ValueError('State driver clear command changed.')
+    driver = driver.replace(clear, 'cell.setString("")')
     driver = driver.replace('            SetCell words', '''            SetCell words
             VerifyEdit words''')
     driver = driver.replace('            SetFormula words', '''            SetFormula words
@@ -133,8 +139,10 @@ def verify(lines: Sequence[str], cases: Sequence[Probe] = PROBES) -> None:
             elif case.route == 'market':
                 ok &= rows == '61' and status == 'current'
                 ok &= gate == ('Review risk assumptions' if case.vba == MARKET else 'OK')
-            elif case.vba == INVALID:
+            elif case.mapping == 'invalid':
                 ok &= rows == '0' and status == 'invalid'
+                if case.name == 'selector':
+                    ok &= gate == 'Check Medicare return history inputs'
                 if case.name == 'taxable':
                     ok &= gate == 'Check tax inputs'
             elif accepted:

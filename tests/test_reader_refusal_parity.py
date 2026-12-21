@@ -57,6 +57,8 @@ class ReaderProofControls(unittest.TestCase):
             state = '61|stale|OK'
             if case.vba == live.INVALID:
                 state = '0|invalid|Extend or correct the plan'
+            if case.name == 'selector':
+                state = '0|invalid|Check Medicare return history inputs'
             if case.name == 'taxable':
                 state = '0|invalid|Check tax inputs'
             if case.route == 'market':
@@ -73,6 +75,8 @@ class ReaderProofControls(unittest.TestCase):
         for name, refusal, proof, wrong, bad_proof in (
                 ('logical', 'Enter a number at Risk_Settings!B5', '61|current|OK',
                  'Check the market assumptions.', '61|current|Review risk assumptions'),
+                ('selector', 'Calculation error at Inputs!B7 formula', '0|invalid|Check Medicare return history inputs',
+                 'Check the active plan inputs.', '0|invalid|OK'),
                 ('taxable', 'Check the active plan inputs.', '0|invalid|Check tax inputs',
                  'Check taxable basis at Inputs!B25/B51.', '0|invalid|Extend or correct the plan'),
                 ('cap', 'InputAboveCap: Inputs!B25 is above the cap.', '61|stale|OK',
