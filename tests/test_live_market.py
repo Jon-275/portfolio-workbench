@@ -5,6 +5,7 @@ write can leave trial data but cannot leave a current key. No market action
 may replace the base plan, its live status, or unrelated workbook data.
 """
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -21,8 +22,14 @@ class LiveMarketTransaction(unittest.TestCase):
         """Use the real product macros, including hooks on both sides of the write boundary."""
         if not parity.calc_required():
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
-        with TemporaryDirectory() as tmp:
-            print(market.run(engine_candidate_workbook.candidate(), Path(tmp).resolve()))
+        book = engine_candidate_workbook.candidate()
+        if target := os.environ.get('MARKET_TRANSACTION_DIR'):
+            root = Path(target).resolve()
+            root.mkdir(parents=True, exist_ok=False)
+            print(market.run(book, root))
+        else:
+            with TemporaryDirectory() as tmp:
+                print(market.run(book, Path(tmp).resolve()))
 
 
 class MarketControls(unittest.TestCase):
@@ -49,8 +56,9 @@ class MarketControls(unittest.TestCase):
             self.assertEqual(commands.count(command), 1)
         self.assertEqual(commands.count('call CalculateMarket'), 3)
         lines = [f'{s.action} -> {s.outcome}|' + ' '.join(s.required) for s in market.STEPS if s.outcome]
+        lines += [f'yields {tag} 1' for tag in ('first', 'last', 'retry', 'final')]
         market.outcomes(lines)
-        for old, new in [('run 103 39', 'run 103 2'), ('after path 1.', 'before the first path.'),
+        for old, new in [('yields last 1', 'yields last 0'), ('run 103 39', 'run 103 2'), ('after path 1.', 'before the first path.'),
                          ('Injected fault before market path 1001.', 'Bad type.'),
                          ('the context was written.', 'the write stopped after 6 sheets.'),
                          ('done|', 'done|Could not refresh the workbook.')]:
