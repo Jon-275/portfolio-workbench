@@ -232,6 +232,23 @@ class JobTests(unittest.TestCase):
                 local.run_job(receiver, self.scope, root, artifacts)
             data = json.loads((root / 'second/steps.json').read_text())
             self.assertEqual([r['status'] for r in data], ['transferred', 'passed', 'failed'])
+            self.assertEqual(data[1]['results']['kind'], 'shell')
+            self.assertEqual(data[1]['results']['ran'], 0)
+            self.assertEqual(data[1]['results']['log_sha256'], data[1]['log_sha256'])
+
+    def test_successful_shell_requires_a_real_test_result(self) -> None:
+        """A return code of zero cannot stand in for the registered matrix tests."""
+        selected = local.plan(self.workflow, self.scope, [local.ENGINE], 'market-kernel')[-1]
+        selected.steps = [selected.steps[-1]]
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            def noop(step: dict, cwd: Path, env: dict, log: Path, timeout: float) -> None:
+                """Simulate a skipped suite with a successful shell exit."""
+                log.write_text('s\nRan 1 test in 0.100s\n\nOK (skipped=1)\n')
+            with patch.object(local, 'shell', side_effect=noop), self.assertRaises(ValueError):
+                local.run_job(selected, self.scope, root, {})
+            data = json.loads((root / 'engine_base_calc-market-kernel/steps.json').read_text())
+            self.assertEqual(data[0]['status'], 'failed')
 
     def test_missing_required_branch_and_env_setup_rejected(self) -> None:
         for name, fragment in (('engine_base_calc', '              grid-*)'),

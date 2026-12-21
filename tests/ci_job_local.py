@@ -21,6 +21,7 @@ from typing import Any
 import yaml
 
 import ci_artifacts_local
+from ci_results_local import check_results
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
@@ -403,11 +404,13 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
                     if re.search(r'(?m)^\s*node\s', step['run']) and not shutil.which('node', path=current['PATH']):
                         raise ChildError(f'Node unavailable for {title(step)}')
                     remaining = instance.timeout - (time.monotonic() - start)
-                    shell(step, repo, current, folder / f'{index:02}.log', remaining)
+                    log = folder / f'{index:02}.log'
+                    shell(step, repo, current, log, remaining)
+                    results = check_results(instance.job, instance.part, step, log)
                     updates = additions(envfile)
                     env.update(updates)
                     row.update(status='passed', exports=sorted(updates),
-                               log_sha256=sha256((folder / f'{index:02}.log').read_bytes()).hexdigest())
+                               log_sha256=sha256(log.read_bytes()).hexdigest(), results=results)
             except Exception as exc:
                 row['error'] = str(exc)
                 raise
