@@ -162,10 +162,12 @@ Private Function RunCases(ByVal folderName As String) As Long
         mCase = ParityCodec_Whole(tokens(1))
         mRequest = 0
         count = ParityCodec_Whole(tokens(2))
-        If at + count + 1 > total Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "A case ends early."
+        If count < 1 Or count > total - at - 1 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "A case ends early."
+        If mChained And count < QF_TOTAL Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Short chained vector."
         ReDim values(1 To count)
         For k = 1 To count
             tokens = Split(lines(at + k), " ")
+            If UBound(tokens) <> 3 Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not one case value."
             values(k) = ParityCodec_FromTokens(tokens, 0)
         Next k
         at = at + count + 1
@@ -183,7 +185,7 @@ Private Function RunCases(ByVal folderName As String) As Long
             Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "Not a requests line: " & lines(at)
         End If
         requests = ParityCodec_Whole(tokens(1))
-        If at + requests > total Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "A case's requests end early."
+        If requests < 0 Or requests > total - at Then Err.Raise PARITY_QUOTE_REFUSED, "ParityQuote", "A case's requests end early."
         For k = 1 To requests
             mRequest = k
             tokens = Split(lines(at + k), " ")
@@ -201,6 +203,7 @@ Private Function RunCases(ByVal folderName As String) As Long
         Else
             Print #fPure, CStr(mCase) & " 0"
         End If
+        If requests = total - at Then Exit Do
         at = at + requests + 1
     Loop
     If mChained Then Close #fVector
@@ -484,6 +487,14 @@ Cleanup:
     On Error Resume Next
     mChained = False
     Reset
+    Kill folderName & "/answered.txt"
+    If modeName = "quote" Then
+        Kill folderName & "/actual.txt"
+        Kill folderName & "/again.txt"
+        Kill folderName & "/purity.txt"
+        Kill folderName & "/percents_actual.txt"
+        Kill folderName & "/digits_actual.txt"
+    End If
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
     Parity_WriteText folderName & "/done.txt", "failed"

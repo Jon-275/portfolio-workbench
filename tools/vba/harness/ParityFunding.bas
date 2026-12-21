@@ -192,6 +192,15 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_FUNDING_REFUSED, "ParityFunding", reason
 End Sub
 
+' Decode a signed structural field without rounding it into another request.
+' Rule: whole engine fault probes pass through. A fractional or out-of-range selector fails the fixture.
+' Source: record:vba-port-rules
+Private Function ProbeLong(ByVal x As Double) As Long
+    If Not (x >= -2147483648# And x <= 2147483647) Then Refuse "A selector is outside the Long range."
+    If x <> Fix(x) Then Refuse "A selector must be whole."
+    ProbeLong = CLng(x)
+End Function
+
 ' The mode the manifest names. Mode legal must carry the probe list's digest and count its probes (count_probes),
 ' returned in probes; modes table and funding, when they count their walks (count_walks, returned in walks), the walk
 ' list's digest; mode funding, when it counts its years (count_years, returned in years), the year list's digest;
@@ -290,8 +299,20 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     Dim kind As Long
     Dim found As Boolean
     Dim value As Double
+    Const queryWidth As Long = 2
+    If count < 3 Then Refuse "Missing legal operands."
+    adds = ProbeLong(operands(3))
+    If adds < 0 Or adds > count - 3 Then Refuse "Invalid legal addition count."
+    If (count - 3 - adds) Mod queryWidth <> 0 Then Refuse "Incomplete legal query."
+    ' Validate every selector before a domain fault can end this probe with a ledger status.
+    For k = 4 + adds To count - 1 Step queryWidth
+        kind = ProbeLong(operands(k))
+        If kind <> QUERY_NEXT And kind <> QUERY_BELOW And kind <> QUERY_NEXT_ABOVE And _
+           kind <> QUERY_AT_OR_BELOW And kind <> QUERY_FIRST_ABOVE Then
+            Refuse "Not a legal-set query: " & CStr(kind)
+        End If
+    Next k
     EngineLegal_Reset operands(1), operands(2)
-    adds = CLng(operands(3))
     For k = 4 To 3 + adds
         EngineLegal_Add operands(k)
     Next k
@@ -299,21 +320,18 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     For k = 1 To EngineLegal_PointCount()
         Emit EngineLegal_Point(k)
     Next k
-    For k = 4 + adds To count - 1 Step 2
-        kind = CLng(operands(k))
+    For k = 4 + adds To count - 1 Step queryWidth
         found = True
-        If kind = QUERY_NEXT Then
+        If operands(k) = QUERY_NEXT Then
             value = EngineLegal_Next(operands(k + 1), found)
-        ElseIf kind = QUERY_BELOW Then
+        ElseIf operands(k) = QUERY_BELOW Then
             value = EngineLegal_Below(operands(k + 1), found)
-        ElseIf kind = QUERY_NEXT_ABOVE Then
+        ElseIf operands(k) = QUERY_NEXT_ABOVE Then
             value = EngineLegal_NextAbove(operands(k + 1), found)
-        ElseIf kind = QUERY_AT_OR_BELOW Then
+        ElseIf operands(k) = QUERY_AT_OR_BELOW Then
             value = EngineLegal_AtOrBelow(operands(k + 1), found)
-        ElseIf kind = QUERY_FIRST_ABOVE Then
-            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         Else
-            Refuse "Not a legal-set query: " & CStr(kind)
+            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         End If
         Emit ProbeFlag(found)
         Emit value
@@ -405,9 +423,10 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
             Emit EngineLegal_Constant(k)
         Next k
     ElseIf op = OP_FIRSTROOT Then
+        If count <> 5 Then Refuse "Wrong selector operand count."
         ' Operand 5 is the quote's status before the call; the status after it is the fourth value.
         EngineSchedule_Reset 1
-        EngineSchedule_Refuse CLng(operands(5))
+        EngineSchedule_Refuse ProbeLong(operands(5))
         p = EngineSchedule_FirstRootAfter(operands(1), operands(2), operands(3), operands(4), found, signedZero)
         Emit ProbeFlag(found)
         Emit p
@@ -418,13 +437,15 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
     ElseIf op = OP_THRESHOLD Then
         Emit EngineWalk_RepriceThreshold(operands(1), operands(2))
     ElseIf op = OP_STATUSCLASS Then
-        Emit CDbl(EngineSchedule_StatusClass(CLng(operands(1))))
+        If count <> 1 Then Refuse "Wrong selector operand count."
+        Emit CDbl(EngineSchedule_StatusClass(ProbeLong(operands(1))))
     ElseIf op = OP_WALKCONSTANTS Then
         For k = 1 To WALK_CONSTANTS
             Emit EngineWalk_Constant(k)
         Next k
     ElseIf op = OP_WALKCONSTANT Then
-        Emit EngineWalk_Constant(CLng(operands(1)))
+        If count <> 1 Then Refuse "Wrong selector operand count."
+        Emit EngineWalk_Constant(ProbeLong(operands(1)))
     Else
         Refuse "Not a probe operation: " & CStr(op)
     End If
@@ -471,7 +492,7 @@ Private Function RunLegal(ByVal folderName As String, ByVal expected As Long) As
     Dim f As Integer
     total = ParityCodec_ReadLines(folderName & "/probes.txt", lines)
     If total < 1 Then Refuse "probes.txt is empty."
-    If lines(1) <> "count " & CStr(expected) Or total <> expected + 1 Then
+    If lines(1) <> "count " & CStr(expected) Or total - 1 <> expected Then
         Refuse "probes.txt does not hold the probes the manifest counts."
     End If
     f = FreeFile
@@ -481,7 +502,7 @@ Private Function RunLegal(ByVal folderName As String, ByVal expected As Long) As
         tokens = Split(lines(n + 1), " ")
         If UBound(tokens) < 1 Then Refuse "Not a probe: " & lines(n + 1)
         count = ParityCodec_Whole(tokens(1))
-        If UBound(tokens) <> 1 + 4 * count Then Refuse "A probe's operands are not its count: " & lines(n + 1)
+        If count < 0 Or UBound(tokens) - 1 <> 4 * CDbl(count) Then Refuse "A probe's operands are not its count: " & lines(n + 1)
         If count > 0 Then
             ReDim operands(1 To count)
             For k = 1 To count
@@ -508,7 +529,7 @@ Private Function WalkLine(ByVal text As String, ByVal tag As String, ByRef value
     If UBound(tokens) < 1 Then Refuse "Not a line of walks.txt: " & text
     If tokens(0) <> tag Then Refuse "walks.txt holds " & tokens(0) & " where a " & tag & " line belongs."
     count = ParityCodec_Whole(tokens(1))
-    If UBound(tokens) <> 1 + 4 * count Then Refuse "A line's numbers are not its count: " & text
+    If count < 0 Or UBound(tokens) - 1 <> 4 * CDbl(count) Then Refuse "A line's numbers are not its count: " & text
     If count > 0 Then
         ReDim values(1 To count)
     Else
@@ -628,6 +649,7 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
     Dim headerCount As Long
     Dim layers As Long
     Dim first As Long
+    Dim side As Long
     Dim ended As Long
     Dim code As Long
     Dim convert As Boolean
@@ -685,7 +707,9 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
                 ElseIf tag = "status" Then
                     count = WalkLine(lines(at), tag, values)
                     If count <> 3 Then Refuse "A status line holds a side, a draw and a status."
-                    EngineWalk_TableEntry values(2), CLng(values(1)), CLng(values(3)), values, 1, 0
+                    side = ProbeLong(values(1))
+                    If side <> 0 And side <> 1 Then Refuse "Invalid table side."
+                    EngineWalk_TableEntry values(2), side, ProbeLong(values(3)), values, 1, 0
                 Else
                     Exit Do
                 End If
@@ -891,7 +915,7 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     at = 3
     For n = 1 To expected
         mProbe = n
-        If at + 1 > total Then Refuse "years.txt ends before year " & CStr(n) & "."
+        If at >= total Then Refuse "years.txt ends before year " & CStr(n) & "."
         headerCount = WalkLine(lines(at), "year", header)
         If headerCount < 1 Then Refuse "A year line holds its exact flag first."
         layers = headerCount - 1
@@ -1373,7 +1397,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         ReDim rates(0 To years, 1 To 4)
         If supplied Then
             For k = 1 To years
-                If at + 1 > total Then Refuse "Missing rates."
+                If at >= total Then Refuse "Missing rates."
                 If WalkLine(lines(at), "year", values) <> 2 Then Refuse "Missing rate identity."
                 If values(1) <> EngineFacts_Year(k, FACT_YEAR) Or values(2) <> k Then Refuse "Wrong rate year."
                 If WalkLine(lines(at + 1), "rates", values) <> 4 Then Refuse "Expected four rates."
