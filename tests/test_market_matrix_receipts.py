@@ -76,8 +76,8 @@ class Controls(unittest.TestCase):
                 review.require_source()
 
     def test_single_approved_clean_source_and_loader(self) -> None:
-        self.assertEqual(review.COMMIT, '75e59338aaef2765e056f2ecb8c288bfbf128775')
-        self.assertEqual(review.TREE, '35ec00a5ad75a4d6438742252ffdf5f116549a52')
+        self.assertEqual(review.COMMIT, 'a661d731ae778a5be4b3845236745572fa736eb6')
+        self.assertEqual(review.TREE, 'd6457f46b5bbad3f9499d40566accb139f6ab210')
         old = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
         with patch.dict(os.environ, {'ENGINE_MARKET_COMMIT': old, 'ENGINE_MARKET_TREE': '0' * 40}):
             self.assertEqual(review.binding(1)['commit'], review.COMMIT)
@@ -290,7 +290,7 @@ class Controls(unittest.TestCase):
                 self.assertTrue(checked.call_args.kwargs['replay'])
                 for changed in (dict(host='LibreOffice other'), dict(binding=review.binding(20)),
                                 dict(status='running'), dict(macro_s=21601.), dict(total_s=5.),
-                                dict(attempt=1), dict(counts={**review.FULL, 'cells': 595819})):
+                                dict(attempt=1), dict(counts={**review.FULL, 'cells': 595822})):
                     receipt.write_text(json.dumps({**good, **changed}))
                     with self.assertRaises(ValueError):
                         review.session(path, None, None)

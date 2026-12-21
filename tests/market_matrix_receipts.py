@@ -24,14 +24,14 @@ import market_matrix as matrix
 import market_thousand as runs
 
 # The only accepted producer checkout. Never infer these from HEAD, a receipt or an environment setting.
-COMMIT = '75e59338aaef2765e056f2ecb8c288bfbf128775'
-TREE = '35ec00a5ad75a4d6438742252ffdf5f116549a52'
-LOADER = '581dafc83e36ec53ac5e68ba6cddb9ad63043cface5945a1d2daf1e4b4a55edd'
-OBSERVER = 'a8e6be1a33d2f23cafc44c2bdd55b0e92c43a355cf6d8bcc07f5c44c1cccba98'
+COMMIT = 'a661d731ae778a5be4b3845236745572fa736eb6'
+TREE = 'd6457f46b5bbad3f9499d40566accb139f6ab210'
+LOADER = 'e06ed24e7a9ab32f645ea5458a1aed061ab35efaa492193de4f911c2443dcf63'
+OBSERVER = '9601c9fbd69498228f160532f12ed971754a093b6a91c936ddb107f32557732c'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
-FULL = dict(cells=595820, numbers=281601, texts=4075, blanks=310144, negative_zeros=0, pairs=1000, stresses=33,
+FULL = dict(cells=595823, numbers=281604, texts=4075, blanks=310144, negative_zeros=0, pairs=1000, stresses=33,
             paths=2033, audits=3, skipped=0, reviews=0, refusals=0)
 # Test modules reachable from the two pinned drivers, including function-local imports
 # and importlib's funding controls. Changes outside these modules do not invalidate a run.
@@ -246,7 +246,7 @@ def small_batches(root: Path) -> Record:
         print(f'Repriced {len(seen)}/156 market batches.', flush=True)
     if seen != expected_names():
         raise ValueError('Incomplete five-pair market settings.')
-    same(dict(totals), dict(numbers=544058 * 3, texts=4940 * 3, blanks=30433642 * 3, negative_zeros=0, reused=129,
+    same(dict(totals), dict(numbers=544214 * 3, texts=4940 * 3, blanks=30433642 * 3, negative_zeros=0, reused=129,
                             tape=695736 * 3, paths=43 * 156, audits=3 * 156, skipped=0, reviews=0, refusals=0),
          'aggregate market results')
     return dict(batches=len(seen), seconds=elapsed, counts=dict(totals))
