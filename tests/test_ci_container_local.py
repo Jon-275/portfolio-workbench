@@ -1,8 +1,12 @@
 """Offline tests for the B4 wrapper. No Docker daemon, Calc or external repository required."""
 from __future__ import annotations
 
+from argparse import Namespace
+from dataclasses import asdict
+import json
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -135,21 +139,16 @@ class LocalContainer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'container'):
             local.require_preflight(self.out, '0' * 40, '1' * 40, 'full')
 
-    def test_missing_or_wrong_summary_cannot_succeed(self) -> None:
-        scope = dict(sha='0' * 40, tree='1' * 40, route='full')
-        jobs = self.root / 'local-jobs'
-        jobs.mkdir()
-        (jobs / 'plan.json').write_text(local.render(dict(scope=scope, jobs=[{'job': 'job'}])))
-        with self.assertRaises(FileNotFoundError):
-            local.completed(self.root, scope)
-        valid = dict(scope=scope, jobs=1, cutover_accepted=False)
-        summary = jobs / 'finished.json'
-        for bad in [dict(scope={}), dict(jobs=0), dict(jobs=True), dict(cutover_accepted=True)]:
-            summary.write_text(local.render(valid | bad))
-            with self.assertRaises(ValueError):
-                local.completed(self.root, scope)
-        summary.write_text(local.render(valid))
-        local.completed(self.root, scope)
+    def test_standalone_probe_does_not_load_the_workflow_or_claim_results(self) -> None:
+        self.out.mkdir()
+        args = Namespace(sha='a' * 40, tree='b' * 40, route='full', probe=True)
+        with (patch.object(local, 'isolation'), patch.object(local, 'clone'), patch.object(local, 'WORK', self.work),
+              patch.object(local, 'OUT', self.out), patch.object(local, 'preflight', return_value={'probe': True}),
+              patch('os.chdir'), patch('sys.path', []), patch('builtins.print'), patch('subprocess.run') as child,
+              patch.dict('sys.modules', ci_job_local=None, ci_results_local=None, ci_artifacts_local=None)):
+            self.assertEqual(local.inside(args, []), 0)
+        child.assert_not_called()
+        self.assertEqual(list(self.out.iterdir()), [self.out / local.HOST])
 
     def test_bootstrap_rejects_lock_change_and_probe_as_job(self) -> None:
         with patch.object(local, 'digest', return_value='changed'):
@@ -161,3 +160,145 @@ class LocalContainer(unittest.TestCase):
                     local.main(['--sha', 'a' * 40, '--tree', 'b' * 40, '--route', 'full', '--repo', '/a',
                                 '--out', '/b', *invalid])
             launch.assert_not_called()
+
+
+class ReceiptCompletion(unittest.TestCase):
+    """Recompute the real workflow against disposable step and package evidence."""
+
+    def setUp(self) -> None:
+        import ci_job_local as jobs
+        self.jobs = jobs
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name)
+        self.base = self.out / 'local-jobs'
+        self.base.mkdir()
+        self.scope = jobs.Scope('a' * 40, 'b' * 40, 'full')
+        self.enterContext(patch.object(local, 'WORK', jobs.ROOT))
+        self.clean = self.enterContext(patch.object(local, 'clean'))
+        self.enterContext(patch.dict('sys.modules', ci_results_local=SimpleNamespace(check_results=self.results)))
+
+    @staticmethod
+    def results(job: str, part: str, step: dict, log: Path) -> dict:
+        """Stand in for the separate results checker, keyed to every argument."""
+        return {'job': job, 'part': part, 'command': step['run'], 'log_sha256': local.digest(log)}
+
+    def write(self, requested: list[str], target: str | None = None) -> None:
+        """Synthesize records without running any workflow command or workbook program."""
+        from test_ci_artifacts_local import examples
+        jobs = self.jobs
+        self.requested, self.target = requested, target
+        items = jobs.plan(jobs.read(), self.scope, requested, target)
+        jobs.evidence(self.base / 'plan.json', dict(scope=asdict(self.scope), requested=requested, target=target,
+                      workflow=local.digest(jobs.WORKFLOW), jobs=[asdict(item) for item in items]))
+        artifacts = {}
+        if jobs.ENGINE in requested:
+            for folder in examples(self.base / 'artifacts', jobs.ROOT):
+                artifacts[folder.name] = jobs.manifest(folder)
+        for item in items:
+            path = self.base / (item.job + ('-' + item.part if item.part else ''))
+            path.mkdir()
+            rows = []
+            for index, step in enumerate(item.steps):
+                row = dict(step=jobs.title(step), index=index, seconds=0.5)
+                action = step.get('uses')
+                if action in (jobs.UPLOAD, jobs.DOWNLOAD):
+                    row.update(status='transferred', manifest=artifacts[step['with']['name']])
+                elif action or step['run'] in jobs.SETUP:
+                    row.update(status='supplied by container', substitute=action or step['run'])
+                else:
+                    log = path / f'{index:02}.log'
+                    log.write_text('synthetic observed output')
+                    exports = []
+                    if 'GITHUB_ENV' in step['run']:
+                        exports = ['RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN', 'RISK_FRESH_WORKBOOK']
+                    row.update(status='passed', exports=exports, log_sha256=local.digest(log),
+                               results=self.results(item.job, item.part, step, log))
+                rows.append(row)
+            jobs.evidence(path / 'steps.json', rows)
+        jobs.evidence(self.base / 'finished.json', dict(scope=asdict(self.scope), jobs=len(items),
+                                                       artifacts=artifacts, cutover_accepted=False))
+
+    def verify(self) -> None:
+        """Require the outer arguments independently of what the child recorded."""
+        local.completed(self.out, asdict(self.scope), self.requested, self.target)
+
+    def test_one_requested_command_and_forged_summary(self) -> None:
+        self.write(['release_workbook'], 'Check the tracked workbook and its release receipt')
+        self.verify()
+        self.clean.assert_called_with(self.jobs.ROOT, self.scope.sha, self.scope.tree)
+        with self.assertRaises(ValueError):
+            local.completed(self.out, asdict(self.scope), self.requested, None)
+        for filename, field, bad in [
+            ('plan', 'workflow', 'f'*64), ('plan', 'target', None), ('plan', 'requested', []),
+            ('plan', 'jobs', [{}]), ('finished', 'jobs', True), ('finished', 'cutover_accepted', True),
+            ('finished', 'scope', {}), ('finished', 'artifacts', {'bogus': {}}),
+        ]:
+            with self.subTest(filename=filename, field=field):
+                path = self.base / (filename + '.json')
+                original = path.read_text()
+                self.jobs.evidence(path, json.loads(original) | {field: bad})
+                with self.assertRaises(ValueError):
+                    self.verify()
+                path.write_text(original)
+        (self.base / 'finished.json').unlink()
+        with self.assertRaises((OSError, ValueError)):
+            self.verify()
+
+    def test_missing_tampered_or_incomplete_records(self) -> None:
+        self.write(['release_workbook'], 'Check the tracked workbook and its release receipt')
+        folder = self.base / 'release_workbook'
+        path = folder / 'steps.json'
+        original = path.read_text()
+        rows = json.loads(original)
+        index = next(row['index'] for row in rows if row['status'] == 'passed')
+        for key, bad in [('status', 'failed'), ('step', 'a different command'), ('index', 0), ('seconds', -1),
+                         ('seconds', True), ('seconds', float('nan')), ('log_sha256', 'b'*64),
+                         ('results', {}), ('exports', ['RELEASE_RUN'])]:
+            with self.subTest(key=key, bad=bad):
+                records = json.loads(original)
+                records[index][key] = bad
+                self.jobs.evidence(path, records)
+                with self.assertRaises(ValueError):
+                    self.verify()
+        self.jobs.evidence(path, rows[:-1])
+        with self.assertRaises(ValueError):
+            self.verify()
+        path.write_text(original)
+        log = folder / f'{index:02}.log'
+        log.write_text('after')
+        with self.assertRaises(ValueError):
+            self.verify()
+        saved = log.rename(self.out / 'elsewhere')
+        log.symlink_to(saved)
+        with self.assertRaises(ValueError):
+            self.verify()
+        log.unlink()
+        with self.assertRaises((ValueError, OSError)):
+            self.verify()
+
+    def test_every_matrix_part_both_transfers_and_final_payload(self) -> None:
+        self.write(['published_workbook_calc', 'engine_base_calc'])
+        self.verify()
+        for job in ('fresh_workbooks', 'published_workbook_calc', 'engine_base_calc-market-paths'):
+            with self.subTest(job=job):
+                path = self.base / job / 'steps.json'
+                original = path.read_text()
+                rows = json.loads(original)
+                next(row for row in rows if row['status'] == 'transferred')['manifest'] = {}
+                self.jobs.evidence(path, rows)
+                with self.assertRaises(ValueError):
+                    self.verify()
+                path.write_text(original)
+        name = self.base / 'engine_base_calc-market-kernel'
+        name.rename(self.out / 'omitted')
+        with self.assertRaises((ValueError, OSError)):
+            self.verify()
+        (self.out / 'omitted').rename(name)
+        for member in ('fresh-workbooks/ordered/retirement-model.xlsm', 'engine-candidate/*/release-example.xlsx'):
+            path, = (self.base / 'artifacts').glob(member)
+            saved = path.read_bytes()
+            path.write_bytes(saved + b'changed')
+            with self.assertRaises(ValueError):
+                self.verify()
+            path.write_bytes(saved)
