@@ -131,6 +131,35 @@ def python_probe(book: Any, probe: Probe) -> tuple[str, set[tuple[str, int, int]
     return VALID, set()
 
 
+def check_protected(path: Path, book: Any) -> None:
+    """Prove that the layout and policy metadata excluded from plan edits are actually locked."""
+    from openpyxl.utils.cell import coordinate_to_tuple
+    from engine_fixture_workbook import read_protection
+    from risk_engine import scenario as reader
+
+    controls = {
+        'Inputs': ('A129', 'A13', 'A136', 'B136', 'B128', 'B133', 'A137', 'A142', 'B142', input_order.MARKER,
+                   *(f'B{r}' for r in reader.irmaa_history.HISTORY_ENTRY_ROWS),
+                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS), *input_order.ENTRIES),
+        'Tax_Tables': ('A230', reader.WORKBOOK_FILING_SCHEMA_LABEL_CELL, reader.WORKBOOK_FILING_SCHEMA_CELL,
+                       *(r for r, _ in reader._multi_state_markers(True))),
+        'Projection': ('CG4', 'CF4', 'CH4'),
+        'Market_Paths': ('AL3', 'AL4', 'AL5', 'AL6', 'BB3'),
+        'Risk_Data': ('Z2',),
+        MIX: ('B99',),
+    }
+    settings = read_protection(path)
+    for sheet, cells in controls.items():
+        if settings[sheet].get('sheet') != '1':
+            raise ValueError(f'{sheet} must be protected.')
+        rows, columns = zip(*(coordinate_to_tuple(address) for address in cells), strict=True)
+        saved = book[sheet].iter_rows(max_row=max(rows), max_col=max(columns))
+        locked = {cell.coordinate for row in saved for cell in row
+                  if hasattr(cell, 'coordinate') and cell.protection.locked}
+        if missing := set(cells) - locked:
+            raise ValueError(f'Editable schema entries on {sheet} require a fresh refusal mapping: {sorted(missing)}')
+
+
 def prove_python(book: Path) -> dict[str, set[str]]:
     """Check the reason and the actual call site, including where two guards share a message or a line."""
     import reader_refusal_census as census
@@ -139,6 +168,7 @@ def prove_python(book: Path) -> dict[str, set[str]]:
     source = load_workbook(book, read_only=True, keep_links=False)
     try:
         plan_inputs.read_plan_inputs(source)
+        check_protected(book, source)
         result = {}
         for probe in PROBES:
             reason, calls = python_probe(source, probe)

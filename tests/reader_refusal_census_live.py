@@ -173,3 +173,38 @@ def exercise(book: Path, folder: Path, *, cases: Sequence[Probe] = PROBES) -> No
     if found.outcome.status != 'done':
         raise RuntimeError(found.outcome)
     verify(found.results, cases)
+
+
+def validate_groups(book: Path, groups: Sequence[Path]) -> None:
+    """Recheck raw execution files from separate profiles. Only an exact partition can pass."""
+    from collections import Counter
+    from tempfile import TemporaryDirectory
+
+    by_name = {probe.name: probe for probe in PROBES}
+    seen = []
+    for group in groups:
+        root = group / 'cases'
+        script = (root / 'commands.txt').read_text('ascii').splitlines()
+        names = [line[6:] for line in script if line.startswith('proof ') and not line.startswith('proof restore-')]
+        if not names or not set(names) <= by_name.keys():
+            raise ValueError(f'{group}: missing or unknown probes.')
+        cases = [by_name[name] for name in names]
+        if (script != [book.name, *commands(book, cases)] or
+                (group / 'state.bas').read_text('ascii') != instrument(calc.DRIVER.read_text('ascii'))):
+            raise ValueError(f'{group}: reader driver or edit commands changed.')
+        with TemporaryDirectory() as temp:
+            expected = book
+            if PROBES[0] in cases:
+                if cases[0] is not PROBES[0]:
+                    raise ValueError('Logical case out of order.')
+                expected = Path(temp) / book.name
+                logical_copy(book, expected)
+            if (root / book.name).read_bytes() != expected.read_bytes():
+                raise ValueError(f'{group}: another candidate was used.')
+        if ((root / 'error.txt').exists() or (root / 'started.txt').read_text('ascii').strip() != 'started'
+                or (root / 'done.txt').read_text('ascii').strip() != 'done'):
+            raise ValueError(f'{group}: incomplete execution.')
+        verify((root / 'results.txt').read_text('ascii').splitlines(), cases)
+        seen.extend(names)
+    if Counter(seen) != Counter(by_name.keys()):
+        raise ValueError('Each reader probe must appear exactly once.')

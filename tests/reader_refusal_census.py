@@ -91,7 +91,10 @@ def sites() -> list[str]:
 
 def census() -> dict[str, dict[str, str]]:
     """Return the committed census: each site's count, mapping and reason."""
-    return json.loads(CENSUS.read_text(encoding='utf-8'))['sites']
+    data = json.loads(CENSUS.read_text(encoding='utf-8'))
+    if data['schema'] != 2 or tuple(data['modules']) != MODULES:
+        raise ValueError('Unexpected reader census schema or source list.')
+    return data['sites']
 
 
 def tally(mapped: dict[str, dict[str, str]]) -> Counter[str]:
@@ -104,13 +107,16 @@ def check(book: Path) -> dict[str, int]:
     from reader_refusal_census_cases import PROBES, prove_python
 
     mapped = census()
-    if {key: item['count'] for key, item in mapped.items()} != Counter(sites()):
+    source = sites()
+    if len(source) != len(set(source)) or {key: item['count'] for key, item in mapped.items()} != Counter(source):
         raise ValueError('The reader refusal inventory changed.')
     unmatched = [key for key, item in mapped.items() if item['mapping'] not in MAPPINGS - {'unmatched'}]
     if unmatched:
         raise ValueError(f'{len(unmatched)} unmatched reader refusals: {unmatched}')
     witnessed = prove_python(book)
     cases = {case.name: case for case in PROBES}
+    if len(cases) != len(PROBES):
+        raise ValueError('Duplicate reader probe names.')
     for site, item in mapped.items():
         if item['mapping'] == 'unreachable':
             if not item['reason'].strip() or 'case' in item:
@@ -132,6 +138,15 @@ def run(book: Path, folder: Path) -> dict[str, int]:
     return counts
 
 
+def collect(book: Path, groups: Sequence[Path]) -> dict[str, int]:
+    """Verify a partitioned host run against the same package and Python guards as the serial run."""
+    from reader_refusal_census_live import validate_groups
+
+    counts = check(book)
+    validate_groups(book, groups)
+    return counts
+
+
 def main(arguments: Sequence[str]) -> int:
     """Print the census, or with ``--write`` keep the committed mappings and add new sites as unmatched."""
     found = Counter(sites())
@@ -146,8 +161,10 @@ def main(arguments: Sequence[str]) -> int:
                                      sort_keys=False) + '\n', encoding='utf-8')
     for site, count in found.items():
         print(count, site)
-    print(f'{sum(found.values())} refusal sites, {len(found)} distinct')
-    return 0
+    mapped = census()
+    unmatched = [site for site in found if site not in mapped or mapped[site]['mapping'] == 'unmatched']
+    print(f'{len(found)} sites, {dict(tally(mapped))}. Unmatched ({len(unmatched)}): {unmatched}')
+    return int(bool(unmatched or set(mapped) != set(found)))
 
 
 if __name__ == '__main__':
