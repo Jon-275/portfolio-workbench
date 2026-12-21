@@ -21,8 +21,8 @@ class Matrix(unittest.TestCase):
         self.assertCountEqual(split, [job.name for job in jobs])
 
     def test_counters_count_three_replays_and_both_facts_routes(self) -> None:
-        self.assertEqual(matrix.counters('normal', 2), [1, 8, 41, 42, 44, 2])
-        self.assertEqual(matrix.counters('no-reuse', 2), [1, 8, 41, 42, 46, 0])
+        self.assertEqual(matrix.counters('normal', 2), [1, 8, 41, 45, 44, 2])
+        self.assertEqual(matrix.counters('no-reuse', 2), [1, 8, 41, 45, 46, 0])
         self.assertEqual(matrix.counters('no-facts-reuse', 2), [18, 13, 46, 93, 46, 0])
         for mode in matrix.MODES:
             sources = matrix.instrument(mode)

@@ -70,10 +70,11 @@ class Tape(batch.bootstrap.MarketTapeReceipt):
 def counters(mode: str, eligible: int) -> list[int]:
     """Include one initial build and all three audit replays, each with fresh facts."""
     paired, reuse = MODES[mode]
-    # Unpaired: every scenario first builds the base, and flexible paths project it.
+    # Ranked audits call Scenario even with pairing. It builds the base before pricing.
+    # Without pairing all 43 paths also take this route.
     prices = 41 if paired else 46
     saved = eligible if reuse else 0
-    return [1 if paired else 18, 8 if paired else 13, prices, 1 + prices + (0 if paired else 46), 46 - saved, saved]
+    return [1 if paired else 18, 8 if paired else 13, prices, 1 + prices + (3 if paired else 46), 46 - saved, saved]
 
 
 OBSERVER = """
