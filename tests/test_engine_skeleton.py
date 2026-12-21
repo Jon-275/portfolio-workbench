@@ -202,7 +202,7 @@ class Sources(TestCase):
                  for path in (*(ROOT / 'tools' / 'vba').rglob('*.bas'), *(ROOT / 'tools' / 'vba').rglob('*.fragment'),
                               *(ROOT / 'tests').glob('*.bas'), *(ROOT / 'tests').glob('*.applescript'))}
         self.assertGreaterEqual(len(texts), 10)
-        for stored in STORED_CONTEXTS:
+        for stored in (*STORED_CONTEXTS, 'Engine_ViewContext'):
             named = sorted(path.name for path, text in texts.items() if stored.lower() in text.lower())
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
@@ -348,7 +348,8 @@ class Sources(TestCase):
         self.assertEqual(released[released.index('CleanExit'):],
                          ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close',
                           'If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset', 'If saved Then',
-                          'Err . Clear', 'EngineSheetRead_Refresh product , True', 'If Err . Number <> 0 Then',
+                          'Err . Clear', 'EngineSheetRead_Refresh product , True',
+                          'If product And Err . Number = 0 Then EngineViewRead_Refresh', 'If Err . Number <> 0 Then',
                           'mOutcome = ENGINE_OUTCOME_FAILED',
                           'mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."',
                           'Err . Clear', 'End If', 'unrestored = RestoreExcelState ( )', 'If unrestored > 0 Then',
@@ -366,11 +367,12 @@ class Sources(TestCase):
                           if 'enginetest_run' in identifiers(source)], ['EngineRunner'])
         for entry in ('CalculatePlan', 'CalculateMarket', 'CancelCalculate', 'ViewPath'):
             self.assertIn(f'\nPublic Sub {entry}()\n', runner)
-        # The Writer's fault parameters come from the seam's own, at both calls, and are never assigned.
+        # The Writer's fault parameters come from the seam's own, at all three calls, and are never assigned.
         calls = [text_of(statement) for name, source in self.engine.items() for statement in _statements(source)
                  if 'enginewriter_commit' in {_name(token) for token in statement} and name != 'EngineWriter']
         self.assertEqual(calls, ['note = EngineWriter_Commit ( mRequest , ledgers , context , faultStage , faultCount )',
-                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )'])
+                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )',
+                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_VIEW , ledgers , key , faultStage , faultCount )'])
         for name in ('EngineRunner', 'EngineWriter'):
             self.assertEqual([text_of(statement) for statement in _statements(self.engine[name])
                               if statement[0].lower in ('faultstage', 'faultcount')], [], name)
@@ -525,7 +527,7 @@ class FixtureWorkbook(TestCase):
                 self.assertEqual(set(book.defined_names),
                                  {*STATE_CELLS, *(ledger.name for ledger in LEDGERS), *(f'Engine_In_{name}' for name in BLOCKS)})
                 self.assertTrue(all(sheet.protection.sheet for sheet in book.worksheets))
-                for stored in STORED_CONTEXTS:
+                for stored in (*STORED_CONTEXTS, 'Engine_ViewContext'):
                     self.assertIsNone(book[STATE_SHEET][STATE_CELLS[stored]].value)
             finally:
                 book.close()

@@ -35,7 +35,7 @@ class MarketTransaction(unittest.TestCase):
         """One clear, all six readbacks, then one commit or a verified recovery."""
         for name in ('RestorePrior', 'EngineWriter_Commit'):
             body = self.section(name)
-            self.assertIn('If mProduct And Not mMarket Then\n        StateArea().ClearContents', body)
+            self.assertIn('If mProduct And Not mMarket And Not mView Then\n        StateArea().ClearContents', body)
             self.assertLess(body.index('ClearContext'), body.index('LedgerArea(k).Value2 ='))
             self.assertLess(body.index('LedgerArea(k).Value2 ='), body.index('ContextArea().Value2 ='))
             self.assertLess(body.index('ContextArea().Value2 ='), body.index('EngineSheetRead_RefreshMarket'))
