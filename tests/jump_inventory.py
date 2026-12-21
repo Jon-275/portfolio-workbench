@@ -237,7 +237,8 @@ def knot_inventory(facts: QuoteFacts) -> tuple[tuple[str, float], ...]:
     jump_rules = {'CaliforniaExemptionSteps', 'OregonCapTier', 'OregonExemptionCutoff', 'MissouriFederalDeductionTier',
                   'MissouriOwnerShare', 'MissouriChartPrimary', 'MissouriChartSpouse',
                   *(('OregonChart',) if oregon.CHART_ROUNDED else ())}
-    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax) if sch.rule not in jump_rules
+    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax)
+                 if isinstance(sch, Schedule) and sch.rule not in jump_rules
                  for knot in sch.knots)
 
 

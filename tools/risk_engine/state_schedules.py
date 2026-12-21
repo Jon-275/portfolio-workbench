@@ -172,7 +172,7 @@ class _Ops:
         """Return the smaller of two values under a named switch."""
         return schedule.min2(self.tr, rule, a, b) if self.tr is not None else _const(min(a[0], b[0]))
 
-    def lookup(self, sch: Schedule, x: Local) -> Local:
+    def lookup(self, sch: Schedule | schedule.ForecastCredit, x: Local) -> Local:
         """Return a schedule's value on a measure."""
         return schedule.lookup(self.tr, sch, x) if self.tr is not None else _const(sch.value_at(x[0]))
 
@@ -273,7 +273,7 @@ def _formula_credit(state: CaliforniaQuote, federal_agi: float) -> float:
 
 
 @lru_cache(maxsize=_KEPT)
-def california_schedules(state: CaliforniaQuote) -> tuple[Schedule, ...]:
+def california_schedules(state: CaliforniaQuote) -> tuple[Schedule | schedule.ForecastCredit, ...]:
     """Return California's chart and, unless the credit phases out continuously, its credit staircase.
 
     The staircase is on federal AGI. Step ``k`` starts at the threshold plus ``k`` intervals
@@ -293,7 +293,12 @@ def california_schedules(state: CaliforniaQuote) -> tuple[Schedule, ...]:
         if first != floor(first) or interval != floor(interval) or interval <= 0 or reduction < 0:
             raise NeedsReview('CaliforniaExemptionSteps: the credit steps need a whole-dollar threshold and '
                               'interval and a reduction that is not negative.')
-        count = ceil(state.credit / reduction) if reduction > 0 and state.credit > 0 else 0
+        quotient = state.credit / reduction if reduction > 0 and state.credit > 0 else 0.
+        if not isfinite(quotient):
+            raise ValueError('California forecast step count is not finite.')
+        count = ceil(quotient)
+        if count > schedule.DENSE_CREDIT_STEPS:
+            return chart, schedule.ForecastCredit(count, first, interval, state.credit, reduction, state.credit_count)
         values = tuple(state.credit_count * max(0.0, state.credit - reduction * step) for step in range(count + 1))
     knots = tuple(first + step * interval + 0.5 for step in range(count))
     steps = Schedule('CaliforniaExemptionSteps', 'federal_agi', knots, tuple((value, 0.0) for value in values),
@@ -371,7 +376,7 @@ def missouri_schedules(state: SharedStateQuote) -> tuple[Schedule, Schedule, Sch
     return tiers, share, primary, spouse
 
 
-def year_schedules(tax: YearTax) -> tuple[Schedule, ...]:
+def year_schedules(tax: YearTax) -> tuple[Schedule | schedule.ForecastCredit, ...]:
     """Return every schedule the year's state tax reads; none for a state with no income tax."""
     state = tax.state
     if isinstance(state, NoStateIncomeTax):
