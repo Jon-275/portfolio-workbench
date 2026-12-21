@@ -215,6 +215,7 @@ End Sub
 ' Kansas year (2026 or 2027) then prices the federal amounts at a factor of 1.
 ' Python: "fed_factor = 1.0" of TaxTables.for_year when the Kansas year is not projected.
 Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
+    EngineMarket_InputsChanged
     EnginePolicy_Reset
     mKansas = kansas
 End Sub

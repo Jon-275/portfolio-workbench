@@ -1461,3 +1461,16 @@ Private Sub ExportAudit(ByVal f As Integer, ByVal h As Long, ByVal n As Long)
         Next j
     Next k
 End Sub
+
+' Rule: one fixed fixture directory, without nesting harness entry points or codec sessions.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub ParityFunding_LoadRecord(ByVal folderName As String)
+    SetupProjection folderName
+    LoadProjection folderName, "record", False
+End Sub
+
+' Rule: compare the same forty amounts as the independent path audit.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub ParityFunding_RecordAudit(ByVal f As Integer, ByVal h As Long, ByVal years As Long)
+    ExportAudit f, h, years
+End Sub

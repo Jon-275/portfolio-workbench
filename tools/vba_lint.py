@@ -44,7 +44,7 @@ ASSIGNING_WORDS = frozenset({'let', 'set', 'for'})
 # other name that no module of the installed set declares.
 VBA_WORDS = frozenset({
     'and', 'append', 'as', 'binary', 'boolean', 'byref', 'byval', 'call', 'case', 'close', 'const', 'dim', 'do', 'double',
-    'each', 'else', 'elseif', 'end', 'enum', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
+    'each', 'else', 'elseif', 'end', 'enum', 'erase', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
     'goto', 'if', 'in', 'input', 'integer', 'is', 'let', 'line', 'long', 'loop', 'mod', 'next', 'not', 'on', 'open',
     'option', 'optional', 'or', 'output', 'preserve', 'print', 'private', 'public', 'put', 'redim', 'reset', 'resume',
     'select', 'set', 'static', 'step', 'string', 'sub', 'then', 'to', 'true', 'type', 'until', 'wend', 'while',

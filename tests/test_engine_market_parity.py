@@ -53,7 +53,7 @@ import engine_fixture
 import engine_market_export as export
 import engine_parity as parity
 from engine_fixture import Key, bits, read_ledger
-from parity_fields import DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
+from parity_fields import RECORD_FIELDS, DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
 from risk_engine import market
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -415,7 +415,8 @@ class PythonSide(TestCase):
         held = held_constants(r'\w+_FIELDS_DIGEST')
         self.assertEqual({name: value.strip('"') for name, value in held.items()}, {
             'HOST_FIELDS_DIGEST': fields_digest(HOST_FIELDS), 'EXACT_FIELDS_DIGEST': fields_digest(EXACT_FIELDS),
-            'DRAWS_FIELDS_DIGEST': fields_digest(DRAWS_FIELDS), 'WORDS_FIELDS_DIGEST': fields_digest(WORDS_FIELDS)})
+            'DRAWS_FIELDS_DIGEST': fields_digest(DRAWS_FIELDS), 'WORDS_FIELDS_DIGEST': fields_digest(WORDS_FIELDS),
+            'RECORD_FIELDS_DIGEST': fields_digest(RECORD_FIELDS)})
         self.assertEqual({name: int(value) for name, value in held_constants(r'HOST_\w+').items()
                           if not name.endswith('DIGEST')},
                          {f'HOST_{op.upper()}': code for op, code in export.HOST_OPS.items()})
@@ -603,3 +604,89 @@ EQUIVALENT: dict[str, str] = {
         'a * (b / 2^32) round once and alike: the mutant cannot differ'),
 }
 MUTANT_COUNT = 18
+
+
+class FixedRanking(MarketInLibreOffice):
+    def test_fixed_codes_match_python_at_all_three_positions(self) -> None:
+        """Run the actual rank helper on fixed records and sweep every supported batch size."""
+        import market_rank_probes as ranks
+
+        sources = parity.loader_sources()
+        self.assertIn('Public Sub EngineKernel_Rank(', sources['EngineKernel'])
+        expected = ranks.write(self.folder)
+        ranks.instrument(sources)
+        parity.install_profile(self.profile, sources)
+        self.ran(limit=300)
+        self.assertEqual((self.folder / 'chosen.txt').read_text().splitlines(), expected)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(len(expected) - 1000))
+        print(f'{len(expected) - 1000} fixed populations and 3,000 rank positions matched.')
+
+
+class RankedAudit(MarketInLibreOffice):
+    def test_fresh_ranked_funding_rows(self):
+        """Check the fixed records and the three separate 38-field reruns against Python."""
+        import market_rerun_probes
+
+        market_rerun_probes.run(self)
+
+    def test_ranked_audit_failure_recovery(self):
+        """Preserve review, refusal and fault details and discard every incomplete result."""
+        import market_rerun_probes
+
+        market_rerun_probes.failures(self)
+
+
+class BatchOrder(MarketInLibreOffice):
+    def test_execution_order_and_storage_positions(self):
+        """Resolve every active code and reject invalid counts, steps and inactive codes."""
+        import market_order_probes
+
+        market_order_probes.run(self)
+
+
+class BatchOutcomes(MarketInLibreOffice):
+    def test_review_precedence_and_invalid_transitions(self):
+        """An incomplete or interrupted batch cannot be published, even after a prior success."""
+        import market_outcome_probes
+
+        market_outcome_probes.run(self)
+
+
+class ReferenceBatch(MarketInLibreOffice):
+    def test_actual_run_and_reruns_without_reuse(self):
+        """Pair and stress rows, blanks, and three funding ledgers match independent release captures."""
+        import market_batch_probes
+
+        market_batch_probes.run(self)
+
+    def test_batch_diagnostics_and_reloads(self):
+        """Discard reads across mixed households and retain both first review and later stop."""
+        import market_batch_probes
+
+        market_batch_probes.failures(self)
+
+
+class PairWitness(TestCase):
+    def test_optimized_batch_has_both_guardrail_branches(self) -> None:
+        """Verify the disposable probe anchors and the independent reference population without Calc."""
+        import market_pair_probes as paired
+
+        paired.instrument(self)
+        trials, audits = paired.batch.expected(paired.plan())
+        self.assertEqual([trials[h, 0, 0, 9] for h in (3, 4)], [0., 7.])
+        self.assertEqual({h for h, *_ in trials}, set(range(1, 38)))
+        self.assertEqual(len(audits), 3 * 13 * 38)
+
+
+class PairedBatch(MarketInLibreOffice):
+    def test_independent_full_batches_with_and_without_substitution(self) -> None:
+        """One draw per pair with both guardrail branches, 33 stresses and three fresh audits."""
+        import market_pair_probes as paired
+
+        paired.run(self)
+
+    def test_preflight_and_between_legs(self) -> None:
+        """Keep failures, abandon incomplete runs and reject stale or mismatched inputs."""
+        import market_pair_probes as paired
+
+        paired.failures(self)

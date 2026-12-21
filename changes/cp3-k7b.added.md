@@ -1,0 +1,1 @@
+Added local checks of fixed and flexible market scenarios against Python. They cover the medical reserve, shortfalls, stress cases and the final year through age 125. These checks run on a test copy. The published workbook is unchanged.

@@ -387,6 +387,12 @@ class ProjectTests(unittest.TestCase):
 
 
 class UndeclaredNameTests(unittest.TestCase):
+    def test_erase_is_a_statement_and_still_checks_the_array(self) -> None:
+        code = at_top("Private Sub ClearRows()\n    Dim rows() As Long\n    Erase rows\nEnd Sub")
+        self.assertEqual(undeclared_names({'First': code}), [])
+        bad = code.replace('Erase rows', 'Erase rowz')
+        self.assertEqual([item.message.split()[0] for item in undeclared_names({'First': bad})], ['rowz'])
+
     def test_a_name_is_known_only_when_the_installed_set_declares_it(self) -> None:
         first = at_top(
             'Public Const SAMPLE_LIMIT As Long = 3\nPrivate Const SAMPLE_HIDDEN As Long = 4\nPrivate sampleTotal As Double\n'
@@ -566,7 +572,7 @@ class RepositorySourceTests(unittest.TestCase):
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
         words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
-                 18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five'}
+                 18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)
@@ -583,6 +589,8 @@ class RepositorySourceTests(unittest.TestCase):
                       f'modules, {modules} in all: 0 findings and {engine_sites + harness_sites} review sites '
                       f'({engine_sites} in the engine modules, {harness_sites} in the harness).', record)
         self.assertIn(f'| The port-rule lint on {modules} modules |', record)
+        kernel_sites = sum(len(review_sites(m, src)) for m, src in engine if m.name == 'EngineKernel')
+        self.assertIn(f'The {engine_sites + harness_sites} sites include {kernel_sites} in `EngineKernel`', record)
         self.assertNotIn('nine engine modules', record)
 
     def test_the_record_says_what_rule_21_checks_today_and_counts_the_headers(self) -> None:

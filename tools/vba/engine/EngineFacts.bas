@@ -11,7 +11,7 @@ Private mSavedCells() As Double
 ' The facts are one Double grid, plan year by field, indexed by the constants of
 ' EngineFactFields: a whole number, a flag (0 or 1) and a code are whole values. The opening
 ' facts and the assumptions are one row each. Text is a code: household, filing status,
-' phase and coverage. Arrays hold one path: the one EngineFacts_Build last computed.
+' phase and coverage. Arrays hold one path: the latest successful build, including any custom price path.
 '
 ' Arithmetic follows the rules both engines share (docs/decisions/engine-architecture.md):
 '   a price index is Compound(base, n): start at 1 and multiply by base n times, in order;
@@ -24,8 +24,8 @@ Private mSavedCells() As Double
 '   and a row Python never reads may be blank here as there.
 '
 ' What is not ported: saved_rows (no fact), the portfolio returns of input_rows (rows 23
-' and 24, which no fact reads), the end_age argument of plan_facts (the longevity stresses,
-' K-4) and scenario_inputs (the older-layout reader, which runs in Python).
+' and 24, which no fact reads) and scenario_inputs (the older-layout reader, which runs in Python).
+' EngineFacts_PricePath supplies the end_age override for longevity stresses.
 '
 ' Refused here and in Python with one reason each: an entered inflation rate or a rate of
 ' the Samples path that is not finite or not above -100%; a Samples path that is not one
@@ -221,7 +221,8 @@ End Function
 
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
-Private Sub Calendar(ByVal onSamples As Boolean)
+Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
+                     ByRef prices() As Double)
     Dim openingAge As Double
     Dim endingAge As Double
     Dim openingYear As Double
@@ -245,7 +246,11 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     Dim stepAt As Long
     Dim k As Long
     openingAge = Entered(8)
-    endingAge = Entered(53)
+    If customPath Then
+        endingAge = lastAge
+    Else
+        endingAge = Entered(53)
+    End If
     If openingAge < 0 Or openingAge > 125 Or endingAge < 0 Or endingAge > 125 Then
         Refuse "Projection ages must be whole numbers from 0 to 125."
     End If
@@ -267,7 +272,11 @@ Private Sub Calendar(ByVal onSamples As Boolean)
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
-    If onSamples Then
+    If customPath Then
+        If years < 1 Then Refuse "The last age must be later than the opening age."
+        If LBound(prices) <> 1 Then Refuse "Market prices must start at the first plan year."
+        rateTotal = UBound(prices)
+    ElseIf onSamples Then
         rateTotal = EnginePlan_SampleTotal()
     ElseIf years > 0 Then
         rateTotal = EnginePlan_Count(years)
@@ -278,7 +287,9 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     ReDim rates(0 To rateTotal)
     constant = True
     For k = 1 To rateTotal
-        If onSamples Then
+        If customPath Then
+            rates(k) = prices(k)
+        ElseIf onSamples Then
             rates(k) = EnginePlan_Sample(k)
         Else
             rates(k) = baseRate
@@ -1055,11 +1066,27 @@ End Sub
 ' plan year has the entered inflation rate; with it True each has its rate in the Samples
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
+    Dim unused(0 To 0) As Double
+    PrepareFacts onSamples, False, 0, unused
+End Sub
+
+' Rule: an in-memory path replaces both prices and the end age without modifying the plan or Samples.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.market:priced_model
+Public Sub EngineFacts_PricePath(ByVal lastAge As Double, ByRef prices() As Double)
+    PrepareFacts False, True, lastAge, prices
+End Sub
+
+' Rule: a new calendar invalidates every older quote and annual result, including when the build fails.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:plan_facts
+Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
+                         ByRef prices() As Double)
     Dim k As Long
     Dim j As Long
     EngineFacts_Reset
     EnginePolicy_LawCells
-    Calendar onSamples
+    Calendar onSamples, customPath, lastAge, prices
     InputRows
     Assumptions
     OpeningPosition

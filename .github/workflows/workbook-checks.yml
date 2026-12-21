@@ -209,8 +209,8 @@ jobs:
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
-        # Unit K-7a: test_engine_market_parity skips its nine Calc tests by name (host math, exact,
-        # words, draws, refusals, the two random-return tests, the end state and the planted defects),
+        # Unit K-7a: test_engine_market_parity skips its sixteen Calc tests by name (host math, exact,
+        # words, draws, refusals, the two random-return tests, the ranks, ranked reruns and faults, batch order and outcomes, two reference runs, the end state and the planted defects),
         # test_engine_market_mac its route test; the sum-site and refusal lints need no Calc. The
         # market Calc tests run locally until unit K-7c adds the engine_market_calc job (not core).
         # Unit K-6a: the written view against the v1.7.0 formulas, the engine CI wiring, the recorded

@@ -12,7 +12,7 @@ Option Explicit
 ' EngineYear_SetConstants with the facts vector's transport constants. For each plan year k in order: the state at
 ' the top of the year (EngineYear_Start's for k = 1; the posted state of year k - 1 once K-5f posts, or a state the
 ' caller sets with EngineYear_SetState), then EngineYear_Open k, then EngineYear_Select. Each path uses
-' baseline or supplied returns and a guardrail cut of zero.
+' baseline or supplied returns, with optional market spending cuts and medical reserve.
 
 ' The year's state cannot be opened: a state vector of the wrong length, owned brokerage, a state policy that does
 ' not price the year, or a plan year out of range.
@@ -193,6 +193,7 @@ End Function
 ' Source: record:vba-port-rules
 Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long)
     Dim k As Long
+    EngineMarket_InputsChanged
     EngineKernel_Invalidate
     InvalidateOpening
     mConstantsSet = False
@@ -528,7 +529,11 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel.run
 Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, ByVal traditionalRate As Double, _
-                                ByVal rothRate As Double, ByVal hsaRate As Double)
+                                ByVal rothRate As Double, ByVal hsaRate As Double, _
+                                Optional ByVal flexible As Boolean = False, Optional ByVal reduction As Double = 0, _
+                                Optional ByVal medicalFloor As Double = 0)
+    Dim targetCare As Double
+    Dim extraCare As Double
     Dim v() As Double
     Dim j As Long
     Dim offset As Long
@@ -583,6 +588,12 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     surchargeAmount = YearSurcharge(k)
     mOpened(YO_SURCHARGE) = surchargeAmount
     healthcare = EngineFacts_Year(k, FACT_MEDICAL)
+    If Not working And medicalFloor > 0 Then
+        targetCare = medicalFloor * EngineFacts_Year(k, FACT_MEDICAL_INDEX)
+        If EngineFacts_Year(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * Row(57)
+        extraCare = PyMax(0, targetCare - (healthcare + surchargeAmount - EngineFacts_Year(k, FACT_LONG_TERM_CARE)))
+        healthcare = healthcare + extraCare
+    End If
     If detailed Or Not working Then
         healthcare = healthcare + surchargeAmount
     Else
@@ -594,8 +605,9 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
         qualified = PyMin(healthcare, EngineFacts_Year(k, FACT_QUALIFIED_MEDICAL) + 0)
     End If
     hsaPaid = PyMin(mState(YS_HSA), qualified)
-    ' Path 0 has no guardrail: Python's cut is the integer 0, and adding -0 (an integer) turns a -0.0 into +0.0.
+    ' A fixed path adds integer zero. A flexible path subtracts the nominal reduction, including signed zero.
     cut = 0
+    If flexible Then cut = -reduction
     currentRequired = EngineFacts_Year(k, FACT_CORE_SPENDING) + cut
     currentRequired = currentRequired + EngineFacts_Year(k, FACT_ONE_OFF)
     currentRequired = currentRequired + healthcare
@@ -792,6 +804,12 @@ Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Doubl
     If k < 1 Or k <> mRateYear Or account < 1 Or account > 4 Then Fault "No matching rate row."
     EngineYear_Rate = mRates(account)
 End Function
+
+' Rule: discard the pending year and last checked settlement before validating a replacement transaction.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineYear_Cancel()
+    InvalidateOpening
+End Sub
 
 ' Rule: a rejected opening must revoke the previous selection and its checked results.
 ' Source: record:the-year-opening-in-vba
