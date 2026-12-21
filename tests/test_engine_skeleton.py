@@ -420,13 +420,13 @@ class Sources(TestCase):
         reader = self.engine['EngineSheetRead']
         self.assertEqual(re.findall(r'BlockTitle = "(\w+)"', reader), list(BLOCKS))
         self.assertEqual(int(declared['ENGINE_BLOCK_TOTAL']), len(BLOCKS))
-        named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader)) - {'Engine_In_', 'Engine_Out_'}
+        named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader + self.engine['EngineViewRead'])) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
                          (set(STATE_CELLS) - {'Engine_Banner'}) | {
                              'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_ChunkCount',
                              'Engine_LiveMarketContext', 'Engine_MarketReady',
                              'Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge',
-                             'Engine_LastAge'})
+                             'Engine_LastAge', 'Engine_ViewSelector', 'Engine_ViewContext', 'Engine_ViewStatus'})
 
     def test_each_kind_of_cell_the_reader_loads_has_its_own_branch_of_the_context_formula(self) -> None:
         kinds = {name for name in constants(self.engine['EngineTypes']) if name.startswith('ENGINE_CELL_')}

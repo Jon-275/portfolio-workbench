@@ -354,3 +354,65 @@ Failed:
     If badYear <> 0 Then reason = reason & " Year " & CStr(badYear) & "."
     Err.Raise failure, "EngineMarketRows", reason
 End Sub
+
+' Rule: bind a proposed display to its retained trial, including annual balances, the last age and blank tail.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:_trial_row
+Public Sub EngineMarketRows_ValidateView(ByVal requested As Variant, ByVal at As Long, ByVal metadata As Variant, _
+        ByVal original As Variant, ByVal key As Variant, ByVal block As Variant)
+    Dim code As Long
+    Dim pairs As Long
+    Dim seed As Double
+    Dim age As Double
+    Dim calendarYear As Double
+    Dim n As Long
+    Dim k As Long
+    Dim j As Long
+    Dim saved As Double
+    Dim shortFlag As Double
+    Dim prior As Double
+    Dim biggest As Double
+    Dim smallest As Double
+    ViewIdentity requested, at, key(1, 2), metadata, original, code, pairs, seed
+    If code <> ViewNumber(key(1, 1)) Or pairs <> ViewNumber(key(1, 3)) Or seed <> ViewNumber(key(1, 4)) Then
+        Err.Raise ENGINE_ERROR, "EngineMarketRows", "Path key no longer matches its trial."
+    End If
+    If pairs <> EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PAIRS, 1) Or _
+            seed <> EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_SEED, 1) Then
+        Err.Raise ENGINE_ERROR, "EngineMarketRows", "The market settings changed."
+    End If
+    age = EnginePlan_Number(8)
+    calendarYear = 2026
+    If EnginePlan_Has(130) Then calendarYear = EnginePlan_Whole(EnginePlan_Number(130))
+    n = EnginePlan_Count(ViewNumber(original(1, 33)) - age)
+    If n < 1 Or n > 125 Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid path horizon."
+    biggest = EngineMath_LargestDouble()
+    smallest = 1
+    For j = 1 To 1022
+        smallest = smallest * 0.5
+    Next j
+    saved = MarketAmount(ViewNumber(original(1, 160)), smallest, biggest, "Risk_Trials", at, 160)
+    prior = ViewNumber(block(1, 3))
+    If Not SameSavedAmount(prior, saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong path opening."
+    For k = 1 To n
+        If ViewNumber(block(k, 1)) <> age + k Or ViewNumber(block(k, 2)) <> calendarYear + k Then
+            Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong path calendar."
+        End If
+        If ViewNumber(block(k, 3)) <> prior Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong prior close."
+        saved = MarketAmount(ViewNumber(original(1, 34 + k)), smallest, biggest, "Risk_Trials", at, 34 + k)
+        If Not SameSavedAmount(ViewNumber(block(k, 4)), saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong real close."
+        prior = ViewNumber(block(k, 5))
+        saved = MarketAmount(ViewNumber(original(1, 160 + k)), smallest, biggest, "Risk_Trials", at, 160 + k)
+        If Not SameSavedAmount(prior, saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong nominal close."
+        If ViewNumber(block(k, 6)) < 0 Or ViewNumber(block(k, 7)) < 0 Then
+            Err.Raise ENGINE_ERROR, "EngineMarketRows", "Negative path shortfall or spending cut."
+        End If
+        shortFlag = ViewNumber(block(k, 8))
+        If shortFlag <> 0 And shortFlag <> 1 Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid short flag."
+    Next k
+    For k = n + 1 To 125
+        For j = 1 To 8
+            If Not IsEmpty(block(k, j)) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Unexpected trailing year."
+        Next j
+    Next k
+End Sub

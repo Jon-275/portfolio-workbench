@@ -210,6 +210,47 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
     End If
 End Sub
 
+Private Sub InvalidDisplay(ByVal changed As Long, ByVal meta As Variant, ByVal trial As Variant, _
+        ByVal ident As Variant, ByVal grid As Variant)
+    Dim proposed(1 To 125, 1 To 8) As Variant
+    Dim candidate(1 To 1, 1 To 4) As Variant
+    Dim r As Long
+    Dim c As Long
+    Dim caught As Long
+    For r = 1 To 125
+        For c = 1 To 8
+            proposed(r, c) = grid(r, c)
+        Next c
+    Next r
+    For c = 1 To 4
+        candidate(1, c) = ident(1, c)
+    Next c
+    Select Case changed
+        Case 1: candidate(1, 1) = 2#
+        Case 2: candidate(1, 2) = LCase$(ident(1, 2))
+        Case 3: candidate(1, 3) = 3#
+        Case 4: candidate(1, 4) = 0#
+        Case 5: proposed(1, 1) = 62#
+        Case 6: proposed(1, 2) = 2028#
+        Case 7: proposed(2, 3) = 0#
+        Case 8: proposed(1, 4) = 0#
+        Case 9: proposed(1, 5) = 0#
+        Case 10: proposed(1, 6) = -1#
+        Case 11: proposed(1, 7) = Empty
+        Case 12: proposed(1, 8) = 2#
+        Case 13: proposed(1, 8) = False
+        Case 14: proposed(125, 8) = 0#
+    End Select
+    On Error GoTo Rejected
+    EngineMarketRows_ValidateView trial(1, 1), 1, meta, trial, candidate, proposed
+    On Error GoTo 0
+    Refuse "Accepted view mutation " & CStr(changed)
+Rejected:
+    caught = Err.Number
+    On Error GoTo 0
+    If caught <> ENGINE_ERROR Then Refuse "Unexpected display fault " & CStr(caught)
+End Sub
+
 Private Function ProbeBatch(ByVal folderName As String) As Long
     Dim vals() As Double
     Dim vec() As Double
@@ -260,6 +301,12 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
             Next j
         End If
         EngineMarketRows_View trial(1, 1), idx, "current", "current", "KEY_TEXT", meta, trial, grid, ident
+        EngineMarketRows_ValidateView trial(1, 1), idx, meta, trial, ident, grid
+        If idx = 1 And vec(PS_PAIRS) = 2 And IsEmpty(trial(1, 5)) Then
+            For j = 1 To 14
+                InvalidDisplay j, meta, trial, ident, grid
+            Next j
+        End If
         EngineMarket_Snapshot status, note
         If status(MB_STAGE) <> MB_IDLE Then Refuse "Replaced batch state."
         If LBound(ident, 1) <> 1 Or LBound(ident, 2) <> 1 Or UBound(ident, 1) <> 1 Or UBound(ident, 2) <> 4 Then Refuse "Key size."
