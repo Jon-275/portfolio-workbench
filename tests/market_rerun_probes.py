@@ -48,13 +48,29 @@ def expected(plan):
     return records, audits
 
 
+def instrument_records(source: str, call: str) -> str:
+    """Divert the single-record loader after settings, leaving the full export intact."""
+    signature = ('Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, '
+                 'ByVal first As Long) As Long\n')
+    if source.count(signature) != 1 or call not in ('ProbeFailures(vec)', 'ProbeReruns(folderName, vec)'):
+        raise ValueError('Unexpected ranked probe or RunRecords signature')
+    prefix, _, rest = source.partition(signature)
+    body, end, suffix = rest.partition('\nEnd Function')
+    settings = '    EngineMarket_Settings vec'
+    setup = '    EnginePaths_Setup vec, UBound(vec)'
+    steps = ('    mKind = "path"', '    ParityFunding_LoadRecord folderName', settings, setup)
+    hook = '\n'.join(steps) + '\n'
+    if (not end or hook not in body or any(body.count(step) != 1 for step in steps)
+            or 'RunRecords = Probe' in body or '\nPrivate Function ' in body):
+        raise ValueError('Ambiguous RunRecords setup')
+    replacement = hook.replace(setup, f'    RunRecords = {call}\n    Exit Function\n' + setup)
+    return prefix + signature + body.replace(hook, replacement) + end + suffix
+
+
 def run(case):
     sources = parity.loader_sources()
     case.assertIn('Public Function EngineKernel_RankedAudit(', sources['EngineKernel'])
-    hook = '    EngineMarket_Settings vec'
-    case.assertEqual(sources['ParityMarket'].count(hook), 1)
-    sources['ParityMarket'] = sources['ParityMarket'].replace(
-        hook, hook + '\n    RunRecords = ProbeReruns(folderName, vec)\n    Exit Function') + PROBE
+    sources['ParityMarket'] = instrument_records(sources['ParityMarket'], 'ProbeReruns(folderName, vec)') + PROBE
     scenario = '    PrepareScenario code, settings, False, planned, rates, baselineEnd, activePeriod'
     case.assertEqual(sources['EngineKernel'].count(scenario), 1)
     sources['EngineKernel'] = sources['EngineKernel'].replace(
@@ -162,9 +178,7 @@ def failures(case):
         case.assertEqual(sources[module].count(anchor), 1)
         sources[module] = sources[module].replace(anchor, code)
 
-    setup = '    EngineMarket_Settings vec'
-    patch('ParityMarket', setup, setup + '\n    RunRecords = ProbeFailures(vec)\n    Exit Function')
-    sources['ParityMarket'] += NEGATIVE
+    sources['ParityMarket'] = instrument_records(sources['ParityMarket'], 'ProbeFailures(vec)') + NEGATIVE
     patch('EngineKernel', 'Private mScenario As Long', 'Public ProbeCase As Long\nPrivate mScenario As Long')
     arm = '    If mTestReviewYear > 0 And Not mTable Then'
     patch('EngineWalk', arm, """    If ProbeCase = 8 And Not mTable Then

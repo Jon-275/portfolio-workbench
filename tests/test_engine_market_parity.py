@@ -377,6 +377,28 @@ class PythonSide(TestCase):
         self.assertEqual((3000 - len(differing), differing), (3000, []))
 
     def test_the_harness_holds_the_field_digests_and_codes(self) -> None:
+        import market_rerun_probes as probes
+
+        source = parity.loader_sources()['ParityMarket']
+        full = 'Private Function RunFull('
+        hook = '    EngineMarket_Settings vec'
+        self.assertEqual(source.count(hook), 2)
+        self.assertEqual(DRAWS_LIMIT, 1080.)
+        for call in ('ProbeFailures(vec)', 'ProbeReruns(folderName, vec)'):
+            result = probes.instrument_records(source, call)
+            self.assertEqual(result.split(full)[1], source.split(full)[1])
+            self.assertEqual(result.count('RunRecords = ' + call), 1)
+            for line in ('    mKind = "path"', '    ParityFunding_LoadRecord folderName', hook,
+                         '    EnginePaths_Setup vec, UBound(vec)'):
+                at = source.index(line, source.index('Private Function RunRecords('))
+                for change in ('', line + '\n' + line):
+                    with self.subTest(line=line, change=change), self.assertRaises(ValueError):
+                        probes.instrument_records(source[:at] + change + source[at + len(line):], call)
+            for broken in (source.replace('Private Function RunRecords(', 'Private Function Other('), result):
+                with self.assertRaises(ValueError):
+                    probes.instrument_records(broken, call)
+        with self.assertRaises(ValueError):
+            probes.instrument_records(source, 'Other(vec)')
         held = held_constants(r'\w+_FIELDS_DIGEST')
         self.assertEqual({name: value.strip('"') for name, value in held.items()}, {
             'HOST_FIELDS_DIGEST': fields_digest(HOST_FIELDS), 'EXACT_FIELDS_DIGEST': fields_digest(EXACT_FIELDS),
@@ -475,8 +497,8 @@ WORDS_LIMIT = 60.0
 # and the 1,000-pair subset.
 DRAW_COUNTS = (109, 1_044_977, 121_856)
 REFUSALS = 35
-# The draws run measured 203.6 s on a quiet Mac and 301.1 s loaded; x 1.7 hosted, plus 50%, rounded up.
-DRAWS_LIMIT = 800.0
+# The loaded Mac took 719.3 s for 109 settings. Allow 50% headroom, rounded up.
+DRAWS_LIMIT = 1080.0
 MUTANT_LIMIT = 120.0
 EXACT_SENTINEL = 200
 SETTING_PLACES = {'PS_PAIRS': 1, 'PS_SEED': 2, 'PS_VOLATILITY': 3, 'PS_BASIS': 4, 'PS_VARY': 5, 'PS_DEVIATION': 6,
