@@ -36,6 +36,11 @@ def outcomes():
 
 def run(case):
     sources = parity.loader_sources()
+    # Only the disposable profile may drive these transitions directly.
+    for entry in ('Begin', 'Ranks', 'Accept'):
+        name = 'Private Sub EngineMarket_' + entry
+        case.assertEqual(sources['EngineMarket'].count(name), 1)
+        sources['EngineMarket'] = sources['EngineMarket'].replace(name, 'Public Sub EngineMarket_' + entry)
     hook = '        answered = RunWords(folderName, counted)'
     case.assertEqual(sources['ParityMarket'].count(hook), 1)
     sources['ParityMarket'] = sources['ParityMarket'].replace(
@@ -49,7 +54,7 @@ def run(case):
     for i, (want, got) in enumerate(zip(expected, actual, strict=True), 1):
         case.assertEqual(got, want, f'Snapshot {i}')
     case.assertEqual((case.folder / 'answered.txt').read_text().strip(), str(len(actual)))
-    print(f'{len(actual)} batch snapshots matched. Eleven malformed transitions refused.')
+    print(f'{len(actual)} batch snapshots matched. Twelve malformed transitions refused.')
 
 
 PROBE = """
@@ -116,7 +121,7 @@ Private Sub InvalidProbe(ByVal which As Long)
         ReadyProbe
         PostClean 3
     End If
-    If which = 11 Then ReviewPath 1, 2030, 13
+    If which >= 11 Then ReviewPath 1, 2030, 13
     On Error GoTo Rejected
     Select Case which
         Case 1
@@ -141,6 +146,13 @@ Private Sub InvalidProbe(ByVal which As Long)
             ReviewPath 1, 2030, -1
         Case 11
             ReviewPath 1001, 2032, 1.25
+        Case 12
+            ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
+            review(FUNDING_DETAIL_YEAR) = 2032
+            review(FUNDING_DETAIL_STATUS) = 3
+            review(FUNDING_DETAIL_REVIEW_RULE) = 2
+            review(FUNDING_DETAIL_REVIEW_DETAIL) = 1
+            EngineMarket_Accept 1001, 1, 2032, 2, review
     End Select
     On Error GoTo 0
     Refuse "Accepted a malformed transition " & CStr(which)
@@ -216,7 +228,7 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     PostClean 1
     EngineMarket_Accept 1, 3, 2031, 20810, review, "Unreconciled"
     SnapshotProbe f, n
-    For j = 2 To 11
+    For j = 2 To 12
         InvalidProbe j
     Next j
     EngineMarket_Reset

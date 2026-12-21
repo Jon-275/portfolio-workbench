@@ -51,7 +51,7 @@ def expected(plan):
 def run(case):
     sources = parity.loader_sources()
     case.assertIn('Public Function EngineKernel_RankedAudit(', sources['EngineKernel'])
-    hook = '    RecordSettings vec'
+    hook = '    EngineMarket_Settings vec'
     case.assertEqual(sources['ParityMarket'].count(hook), 1)
     sources['ParityMarket'] = sources['ParityMarket'].replace(
         hook, hook + '\n    RunRecords = ProbeReruns(folderName, vec)\n    Exit Function') + PROBE
@@ -162,7 +162,7 @@ def failures(case):
         case.assertEqual(sources[module].count(anchor), 1)
         sources[module] = sources[module].replace(anchor, code)
 
-    setup = '    RecordSettings vec'
+    setup = '    EngineMarket_Settings vec'
     patch('ParityMarket', setup, setup + '\n    RunRecords = ProbeFailures(vec)\n    Exit Function')
     sources['ParityMarket'] += NEGATIVE
     patch('EngineKernel', 'Private mScenario As Long', 'Public ProbeCase As Long\nPrivate mScenario As Long')

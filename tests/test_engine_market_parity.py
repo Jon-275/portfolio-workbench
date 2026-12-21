@@ -650,3 +650,17 @@ class BatchOutcomes(MarketInLibreOffice):
         import market_outcome_probes
 
         market_outcome_probes.run(self)
+
+
+class ReferenceBatch(MarketInLibreOffice):
+    def test_actual_run_and_reruns_without_reuse(self):
+        """Pair and stress rows, blanks, and three funding ledgers match independent release captures."""
+        import market_batch_probes
+
+        market_batch_probes.run(self)
+
+    def test_batch_diagnostics_and_reloads(self):
+        """Discard reads across mixed households and retain both first review and later stop."""
+        import market_batch_probes
+
+        market_batch_probes.failures(self)
