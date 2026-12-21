@@ -452,12 +452,17 @@ class WorkbookCiMigrationTests(TestCase):
                      "ENGINE_PARITY_REQUIRE_CALC: '1'", 'run: bash .github/scripts/install-calc.sh',
                      "python -m unittest discover -s tests -p 'test_engine_funding_parity.py'",
                      "PYTHONPATH=tools:tests python -m unittest test_engine_opening",
-                     "PYTHONPATH=tools:tests python -m unittest test_continuous_years",
                      '-k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
                      '-k test_the_vba_years_on_every_price_path',
                      'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):
             with self.subTest(line=line):
                 self.assertIn(line, funding)
+        years = funding.partition('            years)\n')[2].partition('            paths)\n')[0]
+        modules = ('test_continuous_years', 'test_port_state', 'test_port_paths', 'test_port_transport')
+        self.assertIn('              PYTHONPATH=tools:tests python -m unittest ' + ' '.join(modules) + ' ;;',
+                      years.splitlines())
+        for module in modules:
+            self.assertEqual(workflow.count(module), 1, module)
         command = '              PYTHONPATH=tools:tests python -m unittest test_reachable_seeds'
         self.assertIn(command, funding.splitlines())
         self.assertEqual(workflow.count(command), 1)
