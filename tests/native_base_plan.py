@@ -135,6 +135,31 @@ def precision_status(trial: Trial, original: float) -> list[str]:
     return result
 
 
+def transfers(trial: Trial, original: float) -> list[dict[str, str]]:
+    """Re-enter both immediate binary neighbours by Value2, retaining the user's clipboard."""
+    if original != 20000 or ENTRIES['D26'] != 'D23':
+        raise ValueError('Expected the original pre-tax opening balance at Plan Inputs!D23.')
+    records = []
+    for direction in ('-1', '1'):
+        value = original + int(direction) * 1. / 274877906944.
+        if float(f'{value:.16g}') == value or float(f'{value:.17g}') != value:
+            raise ValueError('The witness no longer needs 17 digits.')
+        record = {}
+        for phase in ('formula', 'literal', 'after'):
+            if phase == 'after':
+                record['outcome'] = trial.run(0, 0, 'failed', 'Plan Inputs!D23')
+            line = trial.call('precision-transfer', trial.pid, phase, direction)
+            kind = 'formula' if phase == 'formula' else 'literal'
+            if line != f'{kind}|{direction}|invalid|#N/A|0':
+                raise ValueError(f'Wrong live {phase} precision witness: {line}.')
+            record[phase] = line
+        record['restored'] = trial.call('precision', 'D23', 'restore', '20000')
+        if record['restored'] != 'current':
+            raise ValueError('The original literal did not recover its prior results.')
+        records.append(record)
+    return records
+
+
 def probe_sources() -> dict[str, str]:
     """Bind both ends of the live test to a clean checkout and the same automation code."""
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=candidate.ROOT):
@@ -156,16 +181,18 @@ def check_input_guard(out: Path) -> None:
     initial = load_plan_inputs(book).values[26]
     if type(initial) not in (int, float) or initial != int(initial):
         raise ValueError('Expected a whole-dollar balance.')
-    with session(native.Excel(), book) as trial:
+    with session(native.Excel(), book, pinned=before) as trial:
         build = native.excel_build(trial.opened)
         trial.run(0, 0, 'done')
         observed = precision_status(trial, int(initial))
+        evidence_rows = transfers(trial, initial)
     if native.digest(book) != before or native.digest(source) != before:
         raise ValueError('An unsaved input check changed a file.')
     discard_working_copy(book)
     if sources != probe_sources():
         raise ValueError('The checkout or test driver changed during the input check.')
-    evidence = dict(**sources, source=before, build=build, statuses=observed)
+    evidence = dict(**sources, source=before, build=build, statuses=observed, transfers=evidence_rows,
+                    macos=native.macos_build())
     with (out / 'precision.json').open('x') as file:
         json.dump(evidence, file, indent=2)
         file.write('\n')

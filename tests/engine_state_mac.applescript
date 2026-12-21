@@ -103,6 +103,44 @@ on run argv
                 run VB macro ("'" & expectedName & "'!" & macroName)
                 return (run VB macro ("'" & expectedName & "'!EngineRunner_LastOutcome")) as text
             end if
+            if actionName is "precision-transfer" then
+                if expectedName is not "input-check.xlsm" then error "Unexpected precision workbook."
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected precision path."
+                end considering
+                if calculation is not calculation automatic then error "Expected Automatic calculation."
+                set probeAction to item 5 of argv
+                set directionText to item 6 of argv
+                if directionText is not in {"-1", "1"} then error "Unexpected input direction."
+                set probeCell to range "D23" of worksheet "Plan Inputs" of book
+                set statusSheet to worksheet "Engine_State" of book
+                if (value of range "K39" of statusSheet) is not "Plan Inputs!D23" then error "Precision entry moved."
+                set observedKind to "literal"
+                if probeAction is "formula" then
+                    if (has formula of probeCell) or (value2 of probeCell) is not 20000 then error "Unexpected original balance."
+                    if directionText is "-1" then
+                        set formula of probeCell to "=20000-2^-38"
+                    else
+                        set formula of probeCell to "=20000+2^-38"
+                    end if
+                    set observedKind to "formula"
+                else if probeAction is "literal" then
+                    if not (has formula of probeCell) then error "Missing transfer source."
+                    set sourceValue to value2 of probeCell
+                    set value2 of probeCell to sourceValue
+                else if probeAction is not "after" then
+                    error "Unexpected transfer stage."
+                end if
+                if (has formula of probeCell) is not (observedKind is "formula") then error "Unexpected input type."
+                set ticks to ((value2 of probeCell) - 20000.0) * 274877906944.0
+                if ticks is not (directionText as integer) then error "Input digits changed."
+                set observedError to string value of range "L39" of statusSheet
+                set planStatus to value of range "B2" of statusSheet
+                set reportCount to value of range "Q2" of worksheet "Report_Data" of book
+                if reportCount is not 0 then error "Stale figures still available."
+                return observedKind & "|" & directionText & "|" & planStatus & "|" & observedError & "|0"
+            end if
             if actionName is "precision" then
                 if expectedName is not "input-check.xlsm" then error "Wrong precision test workbook."
                 set probeCell to range (item 4 of argv) of worksheet "Plan Inputs" of book
