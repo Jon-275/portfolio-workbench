@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from hashlib import sha256
 import importlib.metadata as metadata
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -21,6 +23,10 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ci_job_local import Instance
 
 IMAGE = 'sha256:9451bd33ebd16125c1ceee4250385ba1f5abb1546c48f581477aafa868568aa3'
 KEY = {'glibc': '2.39', 'machine': 'x86_64', 'python': '3.12.3', 'fma': True, 'avx2': True}
@@ -246,15 +252,88 @@ def render(record: Mapping[str, object]) -> str:
     return json.dumps(record, sort_keys=True, indent=2) + '\n'
 
 
-def completed(out: Path, scope: Mapping[str, str]) -> None:
-    """A zero exit without a matching, nonempty workflow summary cannot count as success."""
+def _inventory(folder: Path, names: set[str]) -> None:
+    """Require the exact immediate children and reject links before following any path."""
+    if (folder.is_symlink() or not folder.is_dir() or {p.name for p in folder.iterdir()} != names
+            or any((folder / name).is_symlink() for name in names)):
+        raise ValueError(f'Missing, extra or linked local evidence in {folder}.')
+
+
+def _matches(path: Path, expected: object) -> None:
+    """Compare the writer's exact encoding, including JSON types, order of rows and duplicate keys."""
+    text = json.dumps(expected, indent=2, sort_keys=True, allow_nan=False) + '\n'
+    if not path.is_file() or path.read_bytes() != text.encode('utf-8'):
+        raise ValueError(f'Inconsistent local evidence in {path}.')
+
+
+def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, str]]) -> None:
+    """Verify the ordered action ledger, retained child transcripts and their parsed results."""
+    import ci_job_local as runner
+    from ci_results_local import check_results
+
+    path = folder / 'steps.json'
+    if not folder.is_dir() or path.is_symlink() or not path.is_file():
+        raise ValueError(f'Missing step evidence in {folder}.')
+    rows = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(rows, list) or len(rows) != len(instance.steps):
+        raise ValueError(f'Expected one row per selected step in {folder}.')
+    files = {path.name}
+    checked = []
+    for index, (step, row) in enumerate(zip(instance.steps, rows, strict=True)):
+        seconds = row.get('seconds') if isinstance(row, dict) else None
+        if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+            raise ValueError(f'Invalid timing for {folder} step {index}.')
+        result = dict(step=runner.title(step), index=index, seconds=seconds)
+        action = step.get('uses')
+        if action in (runner.UPLOAD, runner.DOWNLOAD):
+            key = step['with']['name']
+            result.update(status='transferred', manifest=artifacts[key])
+        elif action or step['run'] in runner.SETUP:
+            result.update(status='supplied by container', substitute=action or step['run'])
+        else:
+            log = folder / f'{index:02}.log'
+            if log.is_symlink() or not log.is_file():
+                raise ValueError(f'Missing or linked command transcript {log}.')
+            files.add(log.name)
+            exports = []
+            if 'GITHUB_ENV' in step['run']:
+                exports = sorted(re.findall(r'(RISK_FRESH_\w+|RELEASE_RUN(?:_H2_UNDONE)?)=', step['run']))
+            result.update(status='passed', exports=exports, log_sha256=digest(log),
+                          results=check_results(instance.job, instance.part, step, log))
+        checked.append(result)
+    _inventory(folder, files)
+    _matches(path, checked)
+
+
+def completed(out: Path, scope: Mapping[str, str], requested: list[str], target: str | None) -> None:
+    """Reconstruct this invocation from the clean source, without trusting the child's selected jobs."""
+    clean(WORK, scope['sha'], scope['tree'])
+    import ci_job_local as runner
+    from ci_artifacts_local import required
+
+    if runner.ROOT != WORK:
+        raise ValueError('The workflow planner must come from the detached checkout.')
+    selected = runner.plan(runner.read(), runner.Scope(**scope), requested, target)
     jobs = out / 'local-jobs'
-    plan = json.loads((jobs / 'plan.json').read_text())
-    finished = json.loads((jobs / 'finished.json').read_text())
-    if (plan['scope'] != scope or finished['scope'] != scope or type(finished['jobs']) is not int
-            or not isinstance(plan['jobs'], list) or not plan['jobs'] or len(plan['jobs']) != finished['jobs']
-            or finished['cutover_accepted'] is not False):
-        raise ValueError('Missing or inconsistent local preview summary.')
+    names = [item.job + ('-' + item.part if item.part else '') for item in selected]
+    keys = {step['with']['name'] for item in selected for step in item.steps if step.get('uses') == runner.UPLOAD}
+    entries = {'plan.json', 'finished.json', *names}
+    if keys:
+        entries.add('artifacts')
+    _inventory(jobs, entries)
+    _matches(jobs / 'plan.json', dict(scope=scope, requested=requested, target=target,
+                                     workflow=digest(runner.WORKFLOW), jobs=[asdict(x) for x in selected]))
+    manifests = {}
+    if keys:
+        _inventory(jobs / 'artifacts', keys)
+        for key in sorted(keys):
+            folder = jobs / 'artifacts' / key
+            required(key, folder, WORK)
+            manifests[key] = runner.manifest(folder)
+    _matches(jobs / 'finished.json', dict(scope=scope, jobs=len(selected), artifacts=manifests,
+                                         cutover_accepted=False))
+    for name, item in zip(names, selected, strict=True):
+        _job_steps(jobs / name, item, manifests)
 
 
 def inside(args: argparse.Namespace, target: list[str]) -> int:
@@ -273,7 +352,9 @@ def inside(args: argparse.Namespace, target: list[str]) -> int:
         return 0
     result = subprocess.run([PYTHON, RUNNER, '--out', str(OUT), *target])
     if result.returncode == 0:
-        completed(OUT, dict(sha=args.sha, tree=args.tree, route=args.route))
+        # Python -I isolates the wrapper. Import only the checked-out verifier modules after the probe.
+        sys.path.insert(1, str(WORK / 'tests'))
+        completed(OUT, dict(sha=args.sha, tree=args.tree, route=args.route), args.jobs, args.step)
         if (OUT / HOST).read_text() != render(record):
             raise ValueError('Host preflight changed during the run.')
         clean(WORK, args.sha, args.tree)
