@@ -744,6 +744,8 @@ Public Sub EngineKernel_Rank(ByRef data() As Double, ByRef present() As Boolean,
     Dim j As Long
     Dim code As Long
     Dim age As Double
+    Dim largest As Double
+    Dim maximumEnding As Double
     Dim low As Long
     Dim high As Long
     Dim pivot As Long
@@ -760,6 +762,8 @@ Public Sub EngineKernel_Rank(ByRef data() As Double, ByRef present() As Boolean,
     ReDim used(1 To fixedCount)
     ReDim ids(1 To fixedCount)
     rankDivisor = 2
+    largest = EngineMath_LargestDouble()
+    maximumEnding = largest / 100
     For k = 1 To fixedCount
         If Not present(k, 1) Or Not present(k, 3) Or Not present(k, 4) Or Not present(k, 6) Or Not present(k, 7) Then
             Err.Raise ENGINE_ERROR, "EngineKernel", "Missing fixed path result."
@@ -767,14 +771,14 @@ Public Sub EngineKernel_Rank(ByRef data() As Double, ByRef present() As Boolean,
         If data(k, 3) <> 1 Or Not (data(k, 1) >= 1 And data(k, 1) <= fixedCount) Then
             Err.Raise ENGINE_ERROR, "EngineKernel", "Expected a completed fixed trial."
         End If
+        If Int(data(k, 1)) <> data(k, 1) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Fractional trial ID."
         code = CLng(data(k, 1))
-        If data(k, 1) <> code Or used(code) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid fixed trial ID."
+        If used(code) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid fixed trial ID."
         used(code) = True
-        If Not EngineMath_Finite(data(k, 7)) Or data(k, 7) < 0 Or Not EngineMath_Finite(data(k, 6)) Or data(k, 6) < 0 Then
+        If Not (data(k, 7) >= 0 And data(k, 7) <= maximumEnding And data(k, 6) >= 0 And data(k, 6) <= largest) Then
             Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid ending or unpaid amount."
         End If
         keys(code, 1) = Int(data(k, 7) * 100 + 0.5)
-        If Not EngineMath_Finite(keys(code, 1)) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Ending cents overflow."
         If present(k, 5) Then
             age = data(k, 5)
             If data(k, 4) <> 0 Or Not (age >= 1 And age <= 125) Then

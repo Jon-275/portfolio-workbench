@@ -65,23 +65,23 @@ def instrument(sources: dict[str, str]) -> None:
 
 
 PROBE = """
-Private Sub ProbeRefusal(ByRef data() As Double, ByRef mask() As Boolean, ByVal n As Long, ByRef selected() As Long)
+Private Sub ProbeRefusal(ByRef data() As Double, ByRef mask() As Boolean, ByVal n As Long, ByRef probeCodes() As Long)
     Dim code As Long
     On Error GoTo Caught
-    EngineKernel_Rank data, mask, n, selected
+    EngineKernel_Rank data, mask, n, probeCodes
     On Error GoTo 0
     Err.Raise ENGINE_ERROR, "Probe", "Accepted a malformed batch."
 Caught:
     code = Err.Number
     On Error GoTo 0
     If code <> ENGINE_ERROR Then Err.Raise ENGINE_ERROR, "Probe", "Unexpected refusal."
-    ProbeEmpty selected
+    ProbeEmpty probeCodes
 End Sub
 
-Private Sub ProbeEmpty(ByRef selected() As Long)
+Private Sub ProbeEmpty(ByRef probeCodes() As Long)
     Dim old As Long
     On Error GoTo Cleared
-    old = selected(1)
+    old = probeCodes(1)
     On Error GoTo 0
     Err.Raise ENGINE_ERROR, "Probe", "Stale rank."
 Cleared:
@@ -92,7 +92,7 @@ Public Function ProbeRanks(ByVal folderName As String) As Long
     Dim v() As Double
     Dim data() As Double
     Dim mask() As Boolean
-    Dim selected() As Long
+    Dim probeCodes() As Long
     Dim n As Long
     Dim t As Long
     Dim k As Long
@@ -101,6 +101,10 @@ Public Function ProbeRanks(ByVal folderName As String) As Long
     Dim total As Long
     Dim f As Integer
     Dim firstCode As Double
+    Dim heldGap As Double
+    Dim hugeEnding As Double
+    Dim tooShort() As Double
+    Dim missingFlags() As Boolean
     total = ParityCodec_ReadValues(folderName & "/ranks.txt", v)
     f = FreeFile
     Open folderName & "/chosen.txt" For Output As #f
@@ -120,34 +124,56 @@ Public Function ProbeRanks(ByVal folderName As String) As Long
             mask(k, 5) = (v(place) = 1)
         Next k
         firstCode = data(1, 1)
-        EngineKernel_Rank data, mask, n, selected
+        EngineKernel_Rank data, mask, n, probeCodes
         If firstCode <> data(1, 1) Then Err.Raise ENGINE_ERROR, "Probe", "Reordered inputs."
         If t = 3 Then
             data(1, 1) = data(2, 1)
-            ProbeRefusal data, mask, n, selected
+            ProbeRefusal data, mask, n, probeCodes
             data(1, 1) = 1001
-            ProbeRefusal data, mask, n, selected
+            ProbeRefusal data, mask, n, probeCodes
             data(1, 1) = 1.25
-            ProbeRefusal data, mask, n, selected
+            ProbeRefusal data, mask, n, probeCodes
             data(1, 1) = firstCode
             For j = 1 To 7
                 If j <> 2 Then
                     mask(1, j) = False
-                    ProbeRefusal data, mask, n, selected
+                    ProbeRefusal data, mask, n, probeCodes
                     mask(1, j) = True
                 End If
             Next j
             data(1, 5) = 126
-            ProbeRefusal data, mask, n, selected
+            ProbeRefusal data, mask, n, probeCodes
+            data(1, 5) = 70.5
+            ProbeRefusal data, mask, n, probeCodes
             data(1, 5) = 70
+            data(1, 4) = 1
+            ProbeRefusal data, mask, n, probeCodes
+            data(1, 4) = 0
             data(1, 3) = 0
-            ProbeRefusal data, mask, n, selected
+            ProbeRefusal data, mask, n, probeCodes
             data(1, 3) = 1
-            ProbeRefusal data, mask, 0, selected
-            ProbeRefusal data, mask, 1001, selected
-            EngineKernel_Rank data, mask, n, selected
+            heldGap = data(2, 6)
+            data(2, 6) = -1
+            ProbeRefusal data, mask, n, probeCodes
+            data(2, 6) = heldGap
+            data(2, 7) = -1
+            ProbeRefusal data, mask, n, probeCodes
+            hugeEnding = 1
+            For j = 1 To 1020
+                hugeEnding = hugeEnding * 2
+            Next j
+            data(2, 7) = hugeEnding
+            ProbeRefusal data, mask, n, probeCodes
+            data(2, 7) = 0
+            ReDim tooShort(1 To n, 1 To 6)
+            ReDim missingFlags(1 To n - 1, 1 To 8)
+            ProbeRefusal tooShort, mask, n, probeCodes
+            ProbeRefusal data, missingFlags, n, probeCodes
+            ProbeRefusal data, mask, 0, probeCodes
+            ProbeRefusal data, mask, 1001, probeCodes
+            EngineKernel_Rank data, mask, n, probeCodes
         End If
-        Print #f, CStr(selected(1)) & " " & CStr(selected(2)) & " " & CStr(selected(3))
+        Print #f, CStr(probeCodes(1)) & " " & CStr(probeCodes(2)) & " " & CStr(probeCodes(3))
     Next t
     If place <> total Then Err.Raise ENGINE_ERROR, "Probe", "Partial rank input."
     For n = 1 To 1000

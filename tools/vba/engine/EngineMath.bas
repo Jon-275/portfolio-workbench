@@ -37,20 +37,20 @@ End Function
 ' The largest finite double, (2 - 2^-52) * 2^1023, by exact doubling.
 ' Rule: a constant that is not a short whole number is built from whole numbers by exact steps.
 ' Source: record:vba-port-rules
-Private Function LargestDouble() As Double
+Public Function EngineMath_LargestDouble() As Double
     Dim top As Double
     Dim k As Long
     top = 1
     For k = 1 To TOP_EXPONENT
         top = top * 2
     Next k
-    LargestDouble = top * (2 - UnitRoundoff())
+    EngineMath_LargestDouble = top * (2 - UnitRoundoff())
 End Function
 
 ' Rule: a posting with a nonfinite balance may never advance a path.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineMath_Finite(ByVal value As Double) As Boolean
-    EngineMath_Finite = (Abs(value) <= LargestDouble())
+    EngineMath_Finite = (Abs(value) <= EngineMath_LargestDouble())
 End Function
 
 ' The unit in the last place of x, for every finite x of at least 1: 2^(e - 52) when 2^e <= x < 2^(e+1),
@@ -61,7 +61,7 @@ End Function
 Public Function EngineMath_Ulp(ByVal x As Double) As Double
     Dim p As Double
     If Not (x >= 1) Then Fault "UlpDomain: Ulp needs a number of at least 1."
-    If x > LargestDouble() Then Fault "UlpDomain: Ulp needs a finite number."
+    If x > EngineMath_LargestDouble() Then Fault "UlpDomain: Ulp needs a finite number."
     p = 1
     Do While p <= x * 0.5
         p = p * 2
@@ -184,7 +184,7 @@ Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, B
         If n > 0 Then
             If (lo < 0 And partials(n - 1) < 0) Or (lo > 0 And partials(n - 1) > 0) Then
                 y = lo * 2
-                halfTop = LargestDouble() * 0.5
+                halfTop = EngineMath_LargestDouble() * 0.5
                 If Abs(hi) <= halfTop Then
                     x = hi + y
                     yr = x - hi
