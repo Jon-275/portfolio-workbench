@@ -485,6 +485,8 @@ class Checker(unittest.TestCase):
             for power in (28, 29, 30):
                 delta = sign * 2. ** -power
                 check(2.5 + delta, 97.5 - delta, power == 28)
+        # Exactly on the binary guard boundary, the shortest-decimal path must still run.
+        check(0.499999998, 99.500000002, False)
         check(0.14500000002, 0.85499999998, False)
         check(0.14500000003, 0.85499999997, True)
         for x, y in ((2.500000001, 97.499999999), (0.145, 0.855), (99.5, 0.5000000000000001),
