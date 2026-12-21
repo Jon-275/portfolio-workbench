@@ -163,7 +163,7 @@ def check_full(folder: Path, plan: Any) -> dict[str, int]:
     rows, repeated = fixture.read_ledger(folder / 'numbers.txt', market_full.COLUMNS)
     texts = len((folder / 'texts.txt').read_text('ascii').splitlines())
     ranks = tuple(rows[6, i, 0, 1] for i in (1, 2, 3))
-    if repeated or ranks != RANKS or (cells, len(rows), texts) != (595820, 281601, 4075):
+    if repeated or ranks != RANKS or (cells, len(rows), texts) != (595823, 281604, 4075):
         raise ValueError(f'Changed full population or ranks: {cells}, {len(rows)}, {texts}, {ranks}.')
     return dict(cells=cells, numbers=len(rows), texts=texts, blanks=cells-len(rows)-texts,
                 negative_zeros=sum(v.hex() == (-0.).hex() for v in rows.values()),

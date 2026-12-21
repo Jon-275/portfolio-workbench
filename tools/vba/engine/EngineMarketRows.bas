@@ -112,12 +112,16 @@ End Sub
 ' Python: native_bootstrap:build_captures
 Private Sub MarketMetadata(ByVal pairs As Long, ByVal seed As Double, ByVal stamp As Double, ByRef blocks() As Variant)
     Dim header(1 To 2, 1 To 1) As Variant
-    Dim details(1 To 3, 1 To 1) As Variant
+    Dim details(1 To 6, 1 To 1) As Variant
+    Dim k As Long
     header(1, 1) = "complete"
     header(2, 1) = stamp
     details(1, 1) = BatchCaption(pairs)
     details(2, 1) = CDbl(pairs)
     details(3, 1) = seed
+    For k = 1 To 3
+        details(k + 3, 1) = CDbl(EngineMarket_RankedID(k))
+    Next k
     blocks(3) = header
     blocks(4) = details
 End Sub
@@ -231,16 +235,18 @@ Private Sub CheckText(ByVal held As Variant, ByVal expected As String)
     If StrComp(held, expected, 0) <> 0 Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Market record changed."
 End Sub
 
-' Rule: read the complete Z6:Z11 stamp and the selected A:JZ row, even immediately after a successful batch.
+' Rule: read the complete Z6:Z14 stamp and the selected A:JZ row, even immediately after a successful batch.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
 Private Sub ViewIdentity(ByVal requested As Variant, ByVal at As Long, ByVal liveContext As String, _
         ByVal metadata As Variant, ByVal original As Variant, ByRef code As Long, ByRef pairs As Long, ByRef seed As Double)
     Dim stamp As Double
+    Dim k As Long
+    Dim rankID As Long
     If Len(liveContext) > 32767 Or Mid$(liveContext, 1, 12) <> "native-risk-" Then
         Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid market identity."
     End If
-    If LBound(metadata, 1) <> 1 Or UBound(metadata, 1) <> 6 Or LBound(metadata, 2) <> 1 Or UBound(metadata, 2) <> 1 Then
+    If LBound(metadata, 1) <> 1 Or UBound(metadata, 1) <> 9 Or LBound(metadata, 2) <> 1 Or UBound(metadata, 2) <> 1 Then
         Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid market header."
     End If
     If LBound(original, 1) <> 1 Or UBound(original, 1) <> 1 Or LBound(original, 2) <> 1 Or UBound(original, 2) <> 286 Then
@@ -251,6 +257,10 @@ Private Sub ViewIdentity(ByVal requested As Variant, ByVal at As Long, ByVal liv
     If Not (stamp >= 1 And stamp < 2958466) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid market timestamp."
     CheckText metadata(3, 1), liveContext
     pairs = EnginePlan_Count(ViewNumber(metadata(5, 1)))
+    For k = 7 To 9
+        rankID = EnginePlan_Count(ViewNumber(metadata(k, 1)))
+        If rankID < 1 Or rankID > pairs Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong fixed trial ID."
+    Next k
     seed = ViewNumber(metadata(6, 1))
     If Not (seed >= 0 And seed <= 4294967295# And seed = Fix(seed)) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid seed."
     code = EnginePlan_Count(ViewNumber(requested))

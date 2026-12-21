@@ -277,7 +277,7 @@ class MarketRuns(MarketInLibreOffice):
             parity.install_profile(self.profile, market_full.sources())
             market_full.write_request(self.folder, household)
             self.ran(limit=900)
-            self.assertEqual(market_full.read_answer(self.folder, plan), 595820)
+            self.assertEqual(market_full.read_answer(self.folder, plan), 595823)
             for bad in ('count_strategy 3', 'count_strategy 0\ncount_strategy 0', 'count_bad 0'):
                 with self.subTest(bad=bad):
                     request = self.folder / 'manifest.txt'

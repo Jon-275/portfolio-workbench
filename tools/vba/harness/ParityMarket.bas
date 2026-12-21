@@ -29,7 +29,7 @@ Option Explicit
 '   full      writes six typed worksheet blocks and the identity for one complete ranked batch.
 
 Private Const PARITY_MARKET_REFUSED As Long = 20709
-Private Const FULL_FIELDS_DIGEST As String = "5e2c7d474272d2eef9909b9f53d9c231667d6f30c09c4be0675ca2f967dc5447"
+Private Const FULL_FIELDS_DIGEST As String = "89452aaab059fd3d00f1878c074aab648cc37ae02e4cfa7ce42f37da6db37e8f"
 ' The digests of tests/parity_fields.HOST_FIELDS, EXACT_FIELDS, DRAWS_FIELDS and WORDS_FIELDS; a test holds them equal.
 Private Const RECORD_FIELDS_DIGEST As String = "6043a280ff33ba631d2dae18a92b2433035a61e2b99d91538a5292ef5d879f1b"
 Private Const HOST_FIELDS_DIGEST As String = "7cce5eaff9597be316f851a2bc6ee7da3b374cb4bb32ff0c1fd9fec0272c3c9c"
@@ -643,7 +643,7 @@ Private Function RunFull(ByVal folderName As String, ByVal pairs As Long, ByVal 
     FullBlock 1, blocks(1), 2033, 285, f, g
     FullBlock 2, blocks(2), 2033, 1, f, g
     FullBlock 3, blocks(3), 2, 1, f, g
-    FullBlock 4, blocks(4), 3, 1, f, g
+    FullBlock 4, blocks(4), 6, 1, f, g
     FullBlock 5, blocks(5), 3, 4791, f, g
     FullBlock 6, blocks(6), 3, 1, f, g
     Print #g, "7 1 1 " & stored

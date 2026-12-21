@@ -78,7 +78,7 @@ AREAS = (
     '?Risk_Data!Z1', '?Risk_Data!Z5', 'Risk_Settings!B29:B30',
     '?Engine_State!B13:G13', 'Engine_State!B14:G14', 'Engine_State!B6:B10',
     *(f'{sheet}!A5:{cols[-1][0]}130' for sheet, cols in candidate_layout.headers().items()),
-    'Risk_Data!Z6:Z11', 'Risk_Trials!A8:JZ42', '-Risk_Trials!A43:JZ2040', 'Funding_Path_Data!A8:GBH10',
+    'Risk_Data!Z6:Z14', 'Risk_Trials!A8:JZ42', '-Risk_Trials!A43:JZ2040', 'Funding_Path_Data!A8:GBH10',
 )
 
 
@@ -171,6 +171,8 @@ def reference(inputs: PlanInputs, seed: int, context: str, stamp: float) -> Cell
                                   risk.persistence, risk.inflation_lower, risk.inflation_upper)
     calendar = native.NativeAnnualModel.from_facts(inputs, plan_facts(inputs))
     captures = native.build_captures(calendar, settings, 125, context, stamp, progress=None)
+    from market_full import rank_cells
+    captures['Risk_Data'].update(rank_cells(captures))
     numbers = CellNumbers()
     return {(sheet, address): value if isinstance(value, str) else numbers.cell(f'{sheet}!{address}', float(value))
             for sheet, data in captures.items() for address, value in data.items()}
@@ -218,7 +220,7 @@ def verify_live(inputs: PlanInputs, folder: Path, earliest: float, latest: float
             if tag == 'lost':
                 # The hook stops after Trials, IDs and Header. Funding and Details are still old.
                 current.update({k: v for k, v in prior.items() if k[0] == 'Funding_Path_Data'
-                                or (k[0] == 'Risk_Data' and k[1] in ('Z9', 'Z10', 'Z11'))})
+                                or (k[0] == 'Risk_Data' and k[1] in ('Z9', 'Z10', 'Z11', 'Z12', 'Z13', 'Z14'))})
             if tag in ('lost', 'abandon'):
                 del current[KEY]
             prior = current

@@ -11,7 +11,8 @@ import engine_year_opening as opening
 from parity_fields import FULL_FIELDS, fields_digest
 
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
-SIZE = 2033 * 286 + 5 + 3 * 4792 + 1
+ORIGINAL_SIZE = 2033 * 286 + 5 + 3 * 4792 + 1
+SIZE = ORIGINAL_SIZE + 3
 COLUMNS = tuple(str(index) for index in range(1, 4792))
 RESULTS = ('started', 'done', 'error', 'answered', 'numbers', 'texts')
 
@@ -35,6 +36,11 @@ def write_request(folder: Path, household: opening.Household, mode: str = 'norma
     (folder / 'returns.txt').unlink()
     fixture.write_manifest(folder, fixture.Manifest('full', fields_digest(FULL_FIELDS),
                                                     {'pairs': int(pairs), 'strategy': MODES.index(mode)}))
+
+
+def rank_cells(captures: dict) -> dict[str, float]:
+    """Take IDs from the independent Python replays before serializing any balance."""
+    return {f'Z{i+12}': float(captures['Funding_Path_Data'][f'A{i+8}']) for i in range(3)}
 
 
 def _expected(plan: Any) -> tuple[dict[fixture.Key, float], dict[fixture.Key, str]]:

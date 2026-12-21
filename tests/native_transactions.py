@@ -153,6 +153,8 @@ def market_cells(plan: PlanInputs, live: str, stamp: float) -> dict[Coord, str |
                                      risk.persistence, risk.inflation_lower, risk.inflation_upper)
     calendar = bootstrap.NativeAnnualModel.from_facts(plan, plan_facts(plan))
     captures = bootstrap.build_captures(calendar, settings, calendar.ages[-1], live, stamp, progress=None)
+    from market_full import rank_cells
+    captures['Risk_Data'].update(rank_cells(captures))
     numbers = CellNumbers()
     return {(sheet, address): value if isinstance(value, str) else numbers.cell(f'{sheet}!{address}', float(value))
             for sheet, data in captures.items() for address, value in data.items()}
@@ -203,6 +205,8 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
                                      ('Risk_Data', 'Z1'): 'current', ('Risk_Data', 'Z5'): 'current',
                                      ('Market_Paths', 'AL3'): 'OK', (SHEET, 'E3'): 1001., (SHEET, 'H3'): 'current',
                                      (SHEET, 'A4'): BANNERS['current'], (SHEET, 'K4'): 1.}
+    for i in range(3):
+        formulas['Risk_Data', f'AX{i + 5}'] = batch['Funding_Path_Data', f'A{i + 8}']
     for letter in 'BCDEFG':
         chunk = book.cell(STATE, letter + '13')
         if not chunk.is_formula or not isinstance(chunk.value, str) or not chunk.value:
@@ -228,9 +232,12 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
                 key = sheet, get_column_letter(col) + str(row)
                 check_cell(key, book.cell(*key), batch.pop(key, None))
                 slots += 1
+    for address in ('Z12', 'Z13', 'Z14'):
+        key = 'Risk_Data', address
+        check_cell(key, book.cell(*key), batch.pop(key))
     if batch:
         raise ValueError(f'Market reference overflow: {next(iter(batch))}.')
-    return dict(literals=len(literals), reports=len(formulas), market_slots=slots, years=view.rows)
+    return dict(literals=len(literals), reports=len(formulas), market_slots=slots, rank_ids=3, years=view.rows)
 
 
 class Guarded(native.Excel):

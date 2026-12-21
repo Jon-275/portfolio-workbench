@@ -750,7 +750,7 @@ class MarketNightly(TestCase):
         names = tuple(h.name for h in baseline.households() if h.kind in ('state', 'example'))
         self.assertEqual(nightly.MARKET_CASES, names)
         self.assertEqual((len(set(names)), self.suite.shards, self.suite.limit_s), (13, 13, 900))
-        self.assertEqual(self.suite.pins, {'compared': 13 * 595820, 'pairs': 65, 'paths': 13 * 43,
+        self.assertEqual(self.suite.pins, {'compared': 13 * 595823, 'rank_ids': 39, 'pairs': 65, 'paths': 13 * 43,
                                           **{name: 1 for name in names}})
         pairs = next(s for s in nightly.REGISTRY if s.id == 'pairs')
         self.assertTrue(pairs.built)
@@ -786,7 +786,7 @@ class MarketNightly(TestCase):
             self.assertEqual((folder / 'done.txt').read_text(), 'done')
             if fault == 'difference':
                 raise ValueError('changed market text')
-            return 595819 if fault == 'short' else 595820
+            return 595820 if fault == 'short' else 595823
 
         def run(profile, entry, env, *, done, limit, started):
             self.assertEqual((entry, limit), ('Standard.ParityMarket.ParityMarket_Run', 900))

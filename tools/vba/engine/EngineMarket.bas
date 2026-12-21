@@ -36,6 +36,7 @@ Public Const MB_STOP_CANCEL As Long = 4
 
 Private mBatch(1 To MB_REASON) As Long
 Private mRanked(1 To 3) As Long
+Private mAuditedCode(1 To 3) As Long
 Private mFailureText As String
 Private mSettings() As Double
 Private mRunContext As String
@@ -121,6 +122,7 @@ Public Sub EngineMarket_Reset()
     Next j
     For j = 1 To 3
         mRanked(j) = 0
+        mAuditedCode(j) = 0
     Next j
     RetirePair
     mPaired = False
@@ -553,6 +555,7 @@ Private Sub AuditRank(ByVal code As Long, ByRef badYear As Long)
     If ended = ENGINE_PATH_POSTED Then
         If UBound(results, 1) <> mLength Or UBound(results, 2) <> 38 Then InvalidBatch "Wrong audit dimensions."
         at = mBatch(MB_AUDITED) + 1
+        mAuditedCode(at) = code
         For k = 0 To mLength
             For j = 1 To 38
                 mAudits(at, k, j) = results(k, j)
@@ -626,6 +629,17 @@ Public Sub EngineMarket_Record(ByVal at As Long, ByRef fields() As Double, ByRef
     CopyRecord at, fields, present
 End Sub
 
+' Rule: preserve the selected IDs before the audit reruns. Never rank saved balances a second time.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: risk_engine.report:_representative_trials
+Public Function EngineMarket_RankedID(ByVal rankIndex As Long) As Long
+    If mBatch(MB_STAGE) <> MB_COMPLETE Or rankIndex < 1 Or rankIndex > 3 Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market rank unavailable."
+    End If
+    If mRanked(rankIndex) <> mAuditedCode(rankIndex) Then InvalidBatch "Wrong ranked audit."
+    EngineMarket_RankedID = mRanked(rankIndex)
+End Function
+
 ' Rule: an audit is one independent ranked rerun, including the opening row.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef results() As Double)
@@ -642,7 +656,7 @@ Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef
             results(k, j) = mAudits(rankIndex, k, j)
         Next j
     Next k
-    code = mRanked(rankIndex)
+    code = mAuditedCode(rankIndex)
 End Sub
 
 ' Rule: reprice the selected path from current inputs without using or replacing any batch records.

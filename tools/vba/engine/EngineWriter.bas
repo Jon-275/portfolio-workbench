@@ -1068,6 +1068,17 @@ Private Function MarketPlace(ByVal k As Long, ByVal r As Long, ByVal c As Long) 
     MarketPlace = MarketSheet(k) & "!" & LedgerArea(k).Cells(r, c).Address(False, False)
 End Function
 
+' The context covers both the original selection and its three separately rerun funding ledgers.
+Private Sub RequireRankIDs(ByVal details As Variant, ByVal audits As Variant)
+    Dim k As Long
+    Dim rankID As Long
+    For k = 1 To 3
+        rankID = EngineMarket_RankedID(k)
+        If VarType(details(k + 3, 1)) <> vbDouble Or VarType(audits(k, 1)) <> vbDouble Then Refuse "Missing market rank."
+        If details(k + 3, 1) <> rankID Or audits(k, 1) <> rankID Then Refuse "Changed market rank."
+    Next k
+End Sub
+
 ' Before the write validate typed rectangles and remove the sign only from actual zeros.
 Private Function EngineWriter_MarketBlocks(ByRef ledgers() As Variant) As String
     Dim exponentBits As Long
@@ -1109,6 +1120,7 @@ Private Function EngineWriter_MarketBlocks(ByRef ledgers() As Variant) As String
         Next r
         ledgers(k) = block
     Next k
+    RequireRankIDs ledgers(4), ledgers(6)
     EngineWriter_MarketBlocks = ZeroNotice(zeros, zeroPlaces)
 End Function
 
