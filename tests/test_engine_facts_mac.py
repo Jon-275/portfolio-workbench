@@ -120,6 +120,17 @@ class Packaging(TestCase):
     """The workbook and the fixture the route sends to Excel."""
 
     def test_the_workbook_holds_every_module_as_written(self) -> None:
+        header = 'Attribute VB_Name = "Probe"\n'
+        body = "Option Explicit\n\n' Attribute VB_Name in a comment\n"
+        for text in (body, header + body):
+            with self.subTest(text=text), patch('vba_modules.sources', return_value={'Probe': text}):
+                self.assertEqual(mac.harness_texts(), {'Probe': header + body})
+        for text in (header * 2 + body, '\n' + header + body, body + header, header + body + header.lower(),
+                     ' ' + header + body, 'attribute\tVB_Name="Probe"\n' + body, header.replace('Probe', 'Other') + body):
+            with self.subTest(text=text), patch('vba_modules.sources', return_value={'Probe': text}):
+                with self.assertRaisesRegex(ValueError, 'Probe'):
+                    mac.harness_texts()
+
         packaged = mac.packaged_sources(Run.out / mac.WORKBOOK)
         names = [module.name for module in (*ENGINE, *HARNESS)]
         self.assertEqual({name: packaged[name] for name in names}, mac.expected_sources())
