@@ -1277,6 +1277,9 @@ class Mutants(TestCase):
             (refusals / 'expected.txt').write_text(''.join(answers), encoding='ascii')
             key, year = (0, 0, 0, 1), (0, 0, 2029, 2)
             expected = {key: 1., year: 2.}
+            oregon = 'x-or-single-loss-late-open'
+            later = (0, 0, 2031, 2)
+            fixture.write_ledger(folder / oregon / 'expected_facts.txt', {key: 1., later: 2.})
             for name in (*mutants.HOUSEHOLDS, *mutants.PAYROLL_HOUSEHOLDS):
                 fixture.write_ledger(folder / name / 'expected_facts.txt', expected)
 
@@ -1287,6 +1290,8 @@ class Mutants(TestCase):
                 if change.startswith('keys'):
                     label, = mutants.MISKEYED
                 ordered = list(names)
+                if stage == 'whole':
+                    ordered.append(oregon)
                 if change == 'order':
                     ordered.reverse()
                 (folder / 'households.txt').write_text(''.join(name + '\n' for name in ordered), encoding='ascii')
@@ -1316,7 +1321,7 @@ class Mutants(TestCase):
                         fixture.write_manifest(folder, replace(original, counts={'refusals': len(cases) + 1}))
                     if change != 'stale':
                         actual.write_text(''.join(lines), encoding='ascii')
-                    for i, name in enumerate(names):
+                    for i, name in enumerate(ordered):
                         path = folder / name / 'actual_facts.txt'
                         rows = expected.copy()
                         if i == 0 and change not in ('passes', 'answers'):
@@ -1327,6 +1332,8 @@ class Mutants(TestCase):
                                 rows[key] = 5e-324
                         if name == mutants.LATE_OPEN and change.startswith('keys'):
                             rows[(0, 0, 2028 if change == 'keys year' else 2027, 2)] = rows.pop(year)
+                        if name == oregon:
+                            rows = {key: 1., (0, 0, 2027, 2) if change == 'keys' else later: 2.}
                         if i == 1 and change == 'keys empty':
                             rows.clear()
                         if i == 1 and change == 'keys short':
@@ -1342,7 +1349,7 @@ class Mutants(TestCase):
                     return parity.Outcome('done', 0.1)
 
                 with patch.object(parity, 'install_profile'), patch.object(parity, 'run_macro', side_effect=host):
-                    return mutants.run_mutant(root / 'profile', folder, len(names) * 2,
+                    return mutants.run_mutant(root / 'profile', folder, len(ordered) * 2,
                                               mutants.BY_LABEL[label], stage)
 
             for name, status in (('changed', 'field'), ('answers', 'answers'), ('passes', 'passes'), ('keys', 'keys')):
@@ -1350,6 +1357,9 @@ class Mutants(TestCase):
             self.assertEqual(execute('changed', 'payroll').status, 'field')
             with self.assertRaises(ValueError):
                 execute('keys', 'payroll')
+            self.assertEqual(execute('keys', 'whole').status, 'keys')
+            with self.assertRaises(ValueError):
+                execute('keys Texas only', 'whole')
             for defect in ('keys other', 'keys year', 'keys empty', 'keys short',
                            'repeated', 'unlisted', 'absent', 'order',
                            'subnormal', 'stale', 'short', 'duplicate',

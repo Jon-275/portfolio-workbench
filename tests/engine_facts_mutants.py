@@ -686,15 +686,21 @@ def _check_report(folder: Path, total: int, label: str, stage: str, report: pari
     # distinct from a field move, even when some of the remaining common values differ.
     shifted = (stage in ('pinned', 'whole') and label in MISKEYED and report.count('missing') > 0
                and report.count('differing') > 0)
+    shifts = {LATE_OPEN: 2}
+    if stage == 'whole':
+        shifts['x-or-single-loss-late-open'] = 4
+    if shifted and not shifts.keys() <= report.households.keys():
+        raise ValueError(f'{stage}/{label}: a late opening household is missing.')
     if report.expected_total != total or report.count('compared') + report.count('missing') != total:
         raise ValueError(f'{stage}/{label}: wrong number of facts. {report.summary()}')
     for name, one in report.households.items():
-        if shifted and name == LATE_OPEN:
-            # Ignoring row 130 shifts the only late opening from 2028 to 2026.
+        if shifted and name in shifts:
+            # Ignoring row 130 resets the late openings in Texas and Oregon to 2026.
             # Opening facts retain their zero year. Only the annual keys move.
             expected, _ = fixture.read_ledger(folder / name / 'expected_facts.txt', FACT_FIELDS)
             actual, _ = fixture.read_ledger(folder / name / 'actual_facts.txt', FACT_FIELDS)
-            if set(actual) != {(t, k, y - 2 if y else 0, i) for t, k, y, i in expected}:
+            shifted_keys = {(t, k, y - shifts[name] if y else 0, i) for t, k, y, i in expected}
+            if not one.missing or set(actual) != shifted_keys:
                 raise ValueError(f'{stage}/{label}: unexpected shifted keys for {name}.')
         elif not one.complete:
             raise ValueError(f'{stage}/{label}: incomplete facts for {name}. {one.summary()}')
