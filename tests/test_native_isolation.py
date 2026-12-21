@@ -20,8 +20,8 @@ def observations(mode: str) -> list[str]:
     for index, observed in enumerate((
         'current|61|done|',
         'stale|0|cancelled|The prior results are unchanged.',
-        'stale|0|failed|The prior results were restored.',
-        'none|0|failed|The results are marked as not current.',
+        'stale|0|failed|The prior results were restored. Injected fault: the context was written.',
+        'none|0|failed|The results are marked as not current. Injected fault: the write stopped after 3 sheets.',
         'current|59|done|',
     ), 1):
         held = 11 if mode == 'manual' else index + 21
@@ -63,6 +63,19 @@ class Isolation(unittest.TestCase):
             good[1] += '1 Excel settings could not be restored.'
             with self.assertRaises(ValueError):
                 probe.verify(mode, good)
+
+    def test_expected_failure_cannot_hide_another_error(self) -> None:
+        """A matching rollback status alone cannot certify a different or interrupted write."""
+        for mode in ('manual', 'automatic'):
+            for index in (3, 4):
+                for suffix in ('', ' Could not refresh the workbook. Recalculate before using the results.'):
+                    bad = observations(mode)
+                    if suffix:
+                        bad[index] += suffix
+                    else:
+                        bad[index] = bad[index].split(' Injected fault:')[0]
+                    with self.subTest(mode=mode, index=index, suffix=suffix), self.assertRaises(ValueError):
+                        probe.verify(mode, bad)
 
     def test_fault_sequence(self) -> None:
         """Exercise the product fault stages in the same order expected by the receipt."""
