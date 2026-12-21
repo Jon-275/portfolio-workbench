@@ -38,6 +38,7 @@ Private mBatch(1 To MB_REASON) As Long
 Private mRanked(1 To 3) As Long
 Private mFailureText As String
 Private mSettings() As Double
+Private mRunContext As String
 Private mGuard(1 To 3) As Double
 Private mRecords() As Double
 Private mFlags() As Boolean
@@ -125,6 +126,7 @@ Public Sub EngineMarket_Reset()
     mPaired = False
     mAllowReuse = False
     mFailureText = ""
+    mRunContext = ""
     Erase mRecords
     Erase mFlags
     Erase mAudits
@@ -364,7 +366,7 @@ End Sub
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
 Public Sub EngineMarket_Start(ByVal capacity As Long, Optional ByVal paired As Boolean = False, _
-                              Optional ByVal allowReuse As Boolean = True)
+                              Optional ByVal allowReuse As Boolean = True, Optional ByVal runContext As String = "")
     Dim vec() As Double
     Dim j As Long
     Dim total As Long
@@ -391,6 +393,7 @@ Public Sub EngineMarket_Start(ByVal capacity As Long, Optional ByVal paired As B
     ReDim mFlags(1 To total, 1 To 285)
     ReDim mAudits(1 To 3, 0 To mLength, 1 To 38)
     EnginePaths_Reset
+    mRunContext = runContext
     mPaired = paired
     mAllowReuse = allowReuse
     If paired Then PreflightPlan
@@ -406,6 +409,22 @@ Failed:
     EnginePaths_Reset
     Err.Raise failure, "EngineMarket", reason
 End Sub
+
+' Rule: only a complete batch with its original assumption record, pair count and seed can supply write blocks.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:build_captures
+Public Function EngineMarket_RequireCurrent(ByVal liveContext As String, ByVal pairs As Long, ByVal seed As Double) As Long
+    If mBatch(MB_STAGE) <> MB_COMPLETE Or mBatch(MB_VISITED) <> mBatch(MB_TOTAL) Or mBatch(MB_AUDITED) <> 3 Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "The market batch is incomplete."
+    End If
+    If Len(liveContext) = 0 Or Len(liveContext) > 32767 Or StrComp(liveContext, mRunContext, 0) <> 0 Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market assumptions changed."
+    End If
+    If pairs <> mBatch(MB_PAIRS) Or pairs <> mSettings(PS_PAIRS) Or seed <> mSettings(PS_SEED) Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market run settings changed."
+    End If
+    EngineMarket_RequireCurrent = mLength
+End Function
 
 ' Rule: only an uninterrupted run can read any output. Padded years stay absent from the trial mask.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9

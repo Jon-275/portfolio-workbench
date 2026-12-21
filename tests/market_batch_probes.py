@@ -32,7 +32,7 @@ def expected(plan):
     table = captures(plan, 'market', 12345)
     trials, audits = {}, {}
     rows = table[bootstrap.trial.SHEET]
-    for h, code in enumerate(export.run_codes(risk.pairs), 1):
+    for h, code in enumerate(export.run_codes(plan.risk.pairs), 1):
         row = bootstrap.trial.FIRST + h - 1
         assert rows[f'A{row}'] == code
         for j in range(1, 286):

@@ -70,6 +70,25 @@ class MarketRowsContract(unittest.TestCase):
         self.assertIn('EngineMarket_RequireCurrent', source)
         self.assertIn('    mRunContext = runContext', sources()['EngineMarket'])
 
+    def test_caption_and_numeric_boundary_without_a_workbook(self) -> None:
+        """Exercise the VBA helpers with the offline interpreter, including cell-only normalization cases."""
+        import sys
+        from pyopenvba.interpreter import Interpreter, VBARuntimeError
+
+        machine = Interpreter()
+        machine.add_module((SOURCE.parent / 'EngineTypes.bas').read_text('ascii'), name='EngineTypes')
+        machine.add_module(SOURCE.read_text('ascii'), name='EngineMarketRows')
+        for n in (1, 2, 999, 1000):
+            caption = machine.run('BatchCaption', [n], module='EngineMarketRows')
+            self.assertEqual(caption, f'Updated {n:,} paired {"path" if n == 1 else "paths"} and 33 stress cases.')
+        limits = [sys.float_info.min, sys.float_info.max, trial.SHEET, 1, 22]
+        for amount in (-0., 0., 1.0000000000000002, sys.float_info.min):
+            result = machine.run('MarketAmount', [amount, *limits], module='EngineMarketRows')
+            self.assertEqual(result.hex(), amount.hex())
+        for amount in (5e-324, -5e-324, float('inf')):
+            with self.assertRaisesRegex(VBARuntimeError, 'Risk_Trials at row 8 column 22'):
+                machine.run('MarketAmount', [amount, *limits], module='EngineMarketRows')
+
     def test_oracle_keeps_blank_padding_and_separate_context(self) -> None:
         """Check the oracle on the 12-year household with three independently selected audits."""
         numbers, texts = expected(batch.captures(paired.plan(), KEY, STAMP))
