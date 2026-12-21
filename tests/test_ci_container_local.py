@@ -51,6 +51,29 @@ class LocalContainer(unittest.TestCase):
         (self.source / 'tracked').write_text('dirty')
         (self.source / 'private').write_text('not tracked')
 
+    def test_two_routes_is_a_single_full_route_request(self) -> None:
+        """Validate the same selector at both boundaries without invoking a guest."""
+        prefix = ['--repo', str(self.source), '--out', str(self.out)]
+        flags = ['--sha', 'a' * 40, '--tree', 'b' * 40, '--route', 'full']
+        target = [*flags, '--two-routes']
+        with patch.object(local, 'launch', return_value=0) as launch:
+            self.assertEqual(local.main([*prefix, *target]), 0)
+            launch.assert_called_once_with(self.source, self.out, target, None)
+        with patch.object(local, 'inside', return_value=0) as inside:
+            self.assertEqual(local.main(['--inside', *target]), 0)
+            args, selected = inside.call_args.args
+            self.assertEqual(selected, target)
+            self.assertEqual(args.step, local.TWO_ROUTES)
+            self.assertEqual(args.jobs, ['structure_and_reports', 'engine_base_calc'])
+        for invalid in (['--probe'], ['--two-routes'], ['--step', 'package'], ['engine_base_calc'],
+                        ['structure_and_reports', 'engine_base_calc'], ['--route', 'integration']):
+            for entry in (prefix, ['--inside']):
+                with (self.subTest(args=invalid, entry=entry), patch('sys.stderr'), patch.object(local, 'launch') as launch,
+                      patch.object(local, 'inside') as inside, self.assertRaises(SystemExit)):
+                    local.main([*entry, *target, *invalid])
+                launch.assert_not_called()
+                inside.assert_not_called()
+
     def test_exact_disconnected_clone_and_nested_clone(self) -> None:
         self.prepare()
         local.clone(self.source, self.work, self.sha, self.tree)
@@ -274,7 +297,7 @@ class ReceiptCompletion(unittest.TestCase):
         """Stand in for the separate results checker, keyed to every argument."""
         return {'job': job, 'part': part, 'command': step['run'], 'log_sha256': local.digest(log)}
 
-    def write(self, requested: list[str], target: str | None = None) -> None:
+    def write(self, requested: list[str], target: local.Selection = None) -> None:
         """Synthesize records without running any workflow command or workbook program."""
         from test_ci_artifacts_local import examples
         jobs = self.jobs
@@ -407,6 +430,132 @@ class ReceiptCompletion(unittest.TestCase):
         log.unlink()
         with self.assertRaises((ValueError, OSError)):
             self.verify()
+
+    def test_both_consumers_require_the_same_complete_producer(self) -> None:
+        """A single-target receipt, partial dependency or another job's manifest cannot stand in."""
+        requested = ['structure_and_reports', 'engine_base_calc']
+        self.write(requested, local.TWO_ROUTES)
+        self.verify()
+        for name, step in local.TWO_ROUTES:
+            with self.subTest(job=name), self.assertRaises(ValueError):
+                local.completed(self.out, asdict(self.scope), [name], step)
+        for field, wrong in [('target', local.TWO_ROUTES[::-1]), ('target', local.TWO_ROUTES[:1]),
+                             ('requested', requested[:1]), ('workflow', 'a' * 64)]:
+            plan = self.base / 'plan.json'
+            original = plan.read_bytes()
+            self.jobs.evidence(plan, json.loads(original) | {field: wrong})
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.verify()
+            plan.write_bytes(original)
+        manifests = json.loads((self.base / 'finished.json').read_text())['artifacts']
+        for job in ('fresh_workbooks', 'structure_and_reports', 'engine_base_calc-package'):
+            path = self.base / job / 'steps.json'
+            original = path.read_bytes()
+            for row in json.loads(original):
+                if row['status'] == 'transferred':
+                    row['manifest'] = next(v for v in manifests.values() if v != row['manifest'])
+                elif row['status'] == 'passed':
+                    row['status'] = 'failed'
+                else:
+                    continue
+                rows = json.loads(original)
+                rows[row['index']] = row
+                self.jobs.evidence(path, rows)
+                with self.subTest(job=job, index=row['index']), self.assertRaises(ValueError):
+                    self.verify()
+            path.write_bytes(original)
+            moved = path.parent.rename(self.out / 'missing')
+            with self.assertRaises(ValueError):
+                self.verify()
+            moved.rename(path.parent)
+        self.verify()
+
+    def test_pair_replays_actual_transfers_and_both_result_parsers(self) -> None:
+        """Simulate only the checkout and commands. Run the transfer, result and completion checks."""
+        from test_ci_artifacts_local import examples
+        with patch.dict('sys.modules', ci_results_local=results):
+            from test_ci_results_local import arm, summary
+
+        jobs = self.jobs
+        self.base.rmdir()
+        workspaces = []
+        host = dict(asdict(self.scope), probe=False, node=None)
+        jobs.evidence(self.out / local.HOST, host)
+
+        def checkout(repo: Path, scope: object) -> None:
+            self.assertEqual(scope, self.scope)
+            self.assertFalse(any(previous.exists() for previous in workspaces))
+            repo.mkdir()
+            workspaces.append(repo)
+
+        def command(step: dict, repo: Path, env: dict, log: Path, timeout: float) -> None:
+            self.assertGreater(timeout, 0.)
+            self.assertEqual(repo, workspaces[-1])
+            temp = Path(env['RUNNER_TEMP'])
+            fresh = temp / 'fresh-workbooks'
+            engine = repo / 'scratch' / 'engine-candidate'
+            if 'plain and ordered' in step['name']:
+                _, candidate = examples(temp, jobs.ROOT)
+                engine.parent.mkdir()
+                candidate.rename(engine)
+            elif 'GITHUB_ENV' in step['run']:
+                self.assertTrue(fresh.is_dir())
+                self.assertFalse(engine.exists())
+                Path(env['GITHUB_ENV']).write_text(
+                    f'RISK_FRESH_WORKBOOK={fresh}/plain/retirement-model.xlsm\n'
+                    f'RISK_FRESH_ORDERED_WORKBOOK={fresh}/ordered/retirement-model.xlsm\n'
+                    f'RISK_FRESH_RUN={fresh}/plain/release-run.xlsx\n')
+            elif step['name'] == local.TWO_ROUTES[0][1]:
+                self.assertTrue(all(Path(env[k]).is_file() for k in
+                                    ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN')))
+                lines = [s for s in step['run'].splitlines() if 'unittest' in s or 'python tests/test_' in s]
+                counts = results.STEPS[local.TWO_ROUTES[0]][1]
+                log.write_text(''.join(summary(n, next((positions for module, (positions, _) in results.SKIPS.items()
+                                                        if f"'{module}'" in line), ()))
+                                       for line, n in zip(lines, counts, strict=True)))
+                return
+            elif step['name'] == results.DISPATCH:
+                self.assertTrue(engine.is_dir())
+                self.assertFalse(fresh.exists())
+                self.assertNotIn('RISK_FRESH_WORKBOOK', env)
+                self.assertEqual(env['PART'], 'package')
+                log.write_text(arm('package'))
+                return
+            log.write_text('simulated shell output')
+
+        argv = ['ci_job_local.py', '--out', str(self.out), '--sha', self.scope.sha,
+                '--tree', self.scope.tree, '--route', 'full', '--two-routes']
+        candidate = jobs.ci_artifacts_local.candidate
+        with (patch('sys.argv', argv), patch.object(jobs, 'checkout', side_effect=checkout),
+              patch.object(jobs, 'shell', side_effect=command), patch.dict('sys.modules', ci_results_local=results),
+              patch.object(jobs.ci_container_local, 'require_preflight', return_value=host),
+              patch.object(candidate, 'tree_hash', return_value=candidate.tree_hash(jobs.ROOT))):
+            jobs.main()
+            self.assertEqual(len(set(workspaces)), 3)
+            self.requested, self.target = [job for job, step in local.TWO_ROUTES], local.TWO_ROUTES
+            self.verify()
+            for name, total in (('structure_and_reports', 720), ('engine_base_calc-package', 43)):
+                folder = self.base / name
+                ledger = folder / 'steps.json'
+                saved = ledger.read_bytes()
+                rows = json.loads(saved)
+                self.assertEqual(rows[-1]['results']['ran'], total)
+                log = folder / f"{rows[-1]['index']:02}.log"
+                transcript = log.read_bytes()
+                log.write_text(summary(0))
+                rows[-1]['log_sha256'] = rows[-1]['results']['log_sha256'] = local.digest(log)
+                jobs.evidence(ledger, rows)
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    self.verify()
+                log.write_bytes(transcript)
+                ledger.write_bytes(saved)
+
+    def test_stale_single_target_cannot_complete_pair(self) -> None:
+        """A successful package-only plan remains a different request, even with both uploads."""
+        self.write(['engine_base_calc'], 'package')
+        self.verify()
+        with self.assertRaises(ValueError):
+            local.completed(self.out, asdict(self.scope), ['structure_and_reports', 'engine_base_calc'], local.TWO_ROUTES)
 
     def test_every_matrix_part_both_transfers_and_final_payload(self) -> None:
         self.write(['published_workbook_calc', 'engine_base_calc'])

@@ -57,6 +57,9 @@ JOB_PINS = {
     'structure_and_reports': '76dbb3a049e7f6115ddaed70325c21b7f73c2eb51c634dc6899c729c127fb33d',
     ENGINE: '014b668a9010f65f2605df579822255356863a09762f3be9d4f765b14aba412e',
 }
+# Digest of the two reviewed --step plans after removing exactly one identical
+# producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
+PAIR_PIN = '7352b15605dfb6c6e492f5f36a1d021630c9182b9560be3c30b46118e3a5d622'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '2aa50efc042b58bffb560e6383dc5438584e4cb46a8bd3ff42b798c5323891a0'
 
@@ -214,8 +217,20 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
     return selected, excluded
 
 
-def plan(workflow: Step, scope: Scope, names: list[str], target: str | None = None) -> list[Instance]:
+def plan(workflow: Step, scope: Scope, names: list[str],
+         target: ci_container_local.Selection = None) -> list[Instance]:
     """Resolve the dependency graph, route, matrix and artifact transfers before execution."""
+    if target is not None and not isinstance(target, str):
+        pair = ci_container_local.TWO_ROUTES
+        if scope.route != 'full' or target != pair or names != [job for job, _ in pair]:
+            raise ValueError('Expected the complete reviewed pair of full-route selectors.')
+        # Resolve each ordinary request independently, including its prerequisite.
+        (first, structure), (second, package) = [plan(workflow, scope, [job], step) for job, step in pair]
+        selected = [first, structure, package]
+        body = json.dumps([asdict(item) for item in selected], sort_keys=True, separators=(',', ':'))
+        if first != second or sha256(body.encode()).hexdigest() != PAIR_PIN:
+            raise ValueError('Changed paired commands or inconsistent fresh_workbooks prerequisites.')
+        return selected
     if not names or len(set(names)) != len(names) or set(names) - JOBS.keys() or (target and len(names) != 1):
         raise ValueError('Expected distinct supported jobs, or one job with --step.')
     if 'defaults' in workflow:
@@ -428,13 +443,18 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
 
 def main() -> None:
     """Only the offline wrapper can run children. Record the explicit scope and complete step plan."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--out', type=Path, required=True)
     for name in ('sha', 'tree', 'route'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--step')
-    parser.add_argument('jobs', nargs='+')
+    parser.add_argument('--two-routes', action='count', default=0)
+    parser.add_argument('jobs', nargs='*')
     args = parser.parse_args()
+    if args.two_routes:
+        ci_container_local.paired_request(parser, args)
+    elif not args.jobs:
+        parser.error('choose named jobs or --two-routes')
     host = ci_container_local.require_preflight(args.out, args.sha, args.tree, args.route)
     scope = Scope(args.sha, args.tree, args.route)
     jobs = plan(read(), scope, args.jobs, args.step)

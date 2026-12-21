@@ -4,6 +4,7 @@
         --sha FULL_SHA --tree FULL_TREE --route full --step 'Exact name' structure_and_reports
 
 For a selected Node step, add --node-binary /external/path/to/node (v24.23.0 Linux x64).
+Use --route full --two-routes instead of jobs for the structure engine step and package arm together.
 Use --probe instead of jobs to check only the isolated environment and clone.
 No image downloads, installs, pushes or hosted dispatches. A probe is never a job receipt.
 """
@@ -48,6 +49,11 @@ SCRIPT = 'ci_container_local.py'
 RUNNER = 'tests/ci_job_local.py'
 PYTHON = '/venv/bin/python'
 HOST = 'container-host.json'
+TWO_ROUTES = (
+    ('structure_and_reports', 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'),
+    ('engine_base_calc', 'package'),
+)
+Selection = str | tuple[tuple[str, str], ...] | None
 # Extracted executable, distinct from the published node-v24.23.0-linux-x64.tar.xz archive digest.
 NODE_PIN = {
     'path': '/usr/local/bin/node', 'version': 'v24.23.0', 'platform': 'linux', 'arch': 'x64',
@@ -350,7 +356,7 @@ def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, 
     _matches(path, checked)
 
 
-def completed(out: Path, scope: Mapping[str, str], requested: list[str], target: str | None) -> None:
+def completed(out: Path, scope: Mapping[str, str], requested: list[str], target: Selection) -> None:
     """Reconstruct this invocation from the clean source, without trusting the child's selected jobs."""
     clean(WORK, scope['sha'], scope['tree'])
     import ci_job_local as runner
@@ -435,6 +441,14 @@ def launch(repo: Path, out: Path, target: list[str], node_binary: Path | None = 
     return proc.returncode
 
 
+def paired_request(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Bind both sides of the wrapper and the checked-out runner to one ordered request."""
+    if args.two_routes != 1 or args.route != 'full' or args.step is not None or args.jobs or getattr(args, 'probe', False):
+        parser.error('use --two-routes once with --route full and no other selection')
+    args.jobs = [job for job, _ in TWO_ROUTES]
+    args.step = TWO_ROUTES
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--repo', type=Path)
@@ -445,6 +459,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--tree', required=True)
     parser.add_argument('--route', required=True, choices=['full', 'integration'])
     parser.add_argument('--step')
+    parser.add_argument('--two-routes', action='count', default=0)
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('jobs', nargs='*')
     args = parser.parse_args(argv)
@@ -455,12 +470,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error('--node-binary is a launcher option only')
     if len(set(args.jobs)) != len(args.jobs) or any(not re.fullmatch('[A-Za-z_][A-Za-z0-9_-]*', job) for job in args.jobs):
         parser.error('use distinct job names')
-    if args.probe == bool(args.jobs) or args.step is not None and (not args.step.strip() or len(args.jobs) != 1):
+    if not args.two_routes and (args.probe == bool(args.jobs) or args.step is not None
+                                and (not args.step.strip() or len(args.jobs) != 1)):
         parser.error('choose --probe or named jobs, with --step only for one job')
     target = ['--sha', args.sha, '--tree', args.tree, '--route', args.route]
-    if args.step:
-        target.extend(['--step', args.step])
-    target.extend(['--probe'] if args.probe else args.jobs)
+    if args.two_routes:
+        paired_request(parser, args)
+        target.append('--two-routes')
+    else:
+        if args.step:
+            target.extend(['--step', args.step])
+        target.extend(['--probe'] if args.probe else args.jobs)
     return inside(args, target) if args.inside else launch(args.repo, args.out, target, args.node_binary)
 
 

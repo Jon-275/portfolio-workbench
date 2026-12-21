@@ -19,6 +19,70 @@ class JobTests(unittest.TestCase):
         self.workflow = local.read()
         self.scope = local.Scope("a" * 40, "b" * 40, "full")
 
+    def test_exact_pair_and_rejections(self) -> None:
+        """Retain all six run bodies, setup, transfers, clocks and exclusions from the two individual plans."""
+        pair = (
+            ('structure_and_reports', 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'),
+            ('engine_base_calc', 'package'),
+        )
+        jobs = [j for j, _ in pair]
+        result = local.plan(self.workflow, self.scope, jobs, pair)
+        first, second = [local.plan(self.workflow, self.scope, [job], step) for job, step in pair]
+        self.assertEqual(first[0], second[0])
+        self.assertEqual(result, [*first, second[1]])
+        self.assertEqual([(x.job, x.part, x.timeout, len(x.steps)) for x in result], [
+            ('fresh_workbooks', '', 2700, 9), ('structure_and_reports', '', 5400, 6),
+            ('engine_base_calc', 'package', 9000, 6)])
+        self.assertEqual([(s['uses'], s['with']['name']) for x in result for s in x.steps
+                          if s.get('uses') in (local.UPLOAD, local.DOWNLOAD)],
+                         [(local.UPLOAD, 'fresh-workbooks'), (local.UPLOAD, 'engine-candidate'),
+                          (local.DOWNLOAD, 'fresh-workbooks'), (local.DOWNLOAD, 'engine-candidate')])
+        local.require_runtime(result, {'node': None})
+        for wrong in (pair[:1], pair[::-1], pair + pair, pair[:1] * 2,
+                      (local.EARLY_NODE, pair[1]), (pair[0], (local.ENGINE, 'base'))):
+            with self.subTest(target=wrong), self.assertRaises(ValueError):
+                local.plan(self.workflow, self.scope, jobs, wrong)
+        for wrong in (jobs[:1], jobs[::-1], jobs + jobs, [local.FRESH, *jobs]):
+            with self.subTest(jobs=wrong), self.assertRaises(ValueError):
+                local.plan(self.workflow, self.scope, wrong, pair)
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, local.Scope('a' * 40, 'b' * 40, 'integration'), jobs, pair)
+
+        # A changed second prerequisite can never be discarded in favor of a matching first plan.
+        good = [first, second]
+        second[0].steps[4]['run'] += ' false'
+        plan_pair = local.plan
+        with patch.object(local, 'plan', side_effect=good), self.assertRaisesRegex(ValueError, 'prerequisite'):
+            plan_pair(self.workflow, self.scope, jobs, pair)
+
+        # Re-pinning an ordinary job alone must not silently reapprove the paired subset.
+        for name in (local.FRESH, *jobs):
+            data = deepcopy(self.workflow)
+            job = data['jobs'][name]
+            command = next(s for s in reversed(job['steps']) if 'run' in s)
+            command['run'] += '  '
+            digest = local.sha256(json.dumps(job, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            with (self.subTest(job=name), patch.dict(local.JOB_PINS, {name: digest}),
+                  patch.object(local, 'ENGINE_DISPATCH', local.sha256(command['run'].encode()).hexdigest()
+                               if name == local.ENGINE else local.ENGINE_DISPATCH), self.assertRaises(ValueError)):
+                local.plan(data, self.scope, jobs, pair)
+
+    def test_pair_failed_build_stops_consumers(self) -> None:
+        """A failed producer cannot leave a completion record or start either consumer."""
+        with TemporaryDirectory() as tmp:
+            argv = ['ci_job_local.py', '--out', tmp, '--sha', self.scope.sha, '--tree', self.scope.tree,
+                    '--route', 'full', '--two-routes']
+            with (patch('sys.argv', argv), patch.object(local.ci_container_local, 'require_preflight', return_value={}),
+                  patch.object(local, 'run_job', side_effect=local.ChildError('incomplete')) as run,
+                  self.assertRaises(local.ChildError)):
+                local.main()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0].job, local.FRESH)
+            root = Path(tmp) / 'local-jobs'
+            self.assertFalse((root / 'finished.json').exists())
+            plan = json.loads((root / 'plan.json').read_text())
+            self.assertEqual(plan['target'], [list(row) for row in local.ci_container_local.TWO_ROUTES])
+
     def test_real_three_job_chain_and_all_matrix_instances(self) -> None:
         jobs = local.plan(self.workflow, self.scope, ['published_workbook_calc', 'release_workbook'])
         self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
