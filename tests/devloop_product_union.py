@@ -294,10 +294,17 @@ def record(data: Record, elapsed_ns: int) -> Record:
                 submitted=sent.stat().st_mtime_ns, finished=after, outputs=outputs)
 
 
-def run(role: str) -> str:
+def full_clock(worker_ns: int, wrapper_ns: int) -> Record:
+    """Do not publish an otherwise successful worker after the wrapper exhausted its budget."""
+    require(type(wrapper_ns) is int and 0 < worker_ns <= wrapper_ns, 'Bad wrapper duration.')
+    return dict(wrapper_ns=wrapper_ns, required_s=focus_budget(wrapper_ns))
+
+
+def run(role: str, *, wrapper_start: int | None = None) -> str:
     """Claim a fresh slot, run its single cold process, then persist one externally pinnable result."""
     require(role in ROLES and os.environ.get('ENGINE_PARITY_REQUIRE_CALC') == '1'
             and os.environ.get('FM_FOCUSED', '0') == str(int(role == 'focus')), 'Wrong product flags.')
+    require((role == 'focus') == (wrapper_start is not None), 'Wrong product clock.')
     start = session()
     data = request(role)
     folder = root() / 'union' / role
@@ -317,6 +324,9 @@ def run(role: str) -> str:
     require(code == 0, f'Worker failed ({code}).')
     require(start == session() and data == request(role), 'Worker inputs changed.')
     receipt = record(data, elapsed)
+    if wrapper_start is not None:
+        receipt.update(full_clock(elapsed, time.monotonic_ns() - wrapper_start))
+        print(f"cp3-k8b elapsed_ns={receipt['wrapper_ns']} required_s={receipt['required_s']}", flush=True)
     with (folder / 'receipt.json').open('xb') as out:
         out.write(encode(receipt))
     return token(receipt)
@@ -335,7 +345,10 @@ def aggregate(pins: dict[str, str], sealed: bool) -> Record:
         dp.inventory(part / 'product', {Path(name).name for name in OUTPUTS[role] if name.startswith('union/')})
         data = (part / 'receipt.json').read_bytes()
         require(sha256(data).hexdigest() == pins[role], f'Wrong {role} hash.')
-        receipt = record(request(role), json.loads(data)['elapsed_ns'])
+        saved = json.loads(data)
+        receipt = record(request(role), saved['elapsed_ns'])
+        if role == 'focus':
+            receipt.update(full_clock(receipt['elapsed_ns'], saved['wrapper_ns']))
         require(encode(receipt) == data, f'Different worker, request or raw evidence for {role}.')
         passed.extend(receipt['request']['ids'])
     ordered = [case.id() for case in inventory()]

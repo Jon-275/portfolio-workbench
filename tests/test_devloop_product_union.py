@@ -165,7 +165,7 @@ class Round(unittest.TestCase):
     def collect(self) -> None:
         for role in union.ROLES:
             os.environ['FM_FOCUSED'] = str(int(role == 'focus'))
-            self.pins[role] = union.run(role)
+            self.pins[role] = union.run(role, wrapper_start=time.monotonic_ns() if role == 'focus' else None)
         os.environ.pop('FM_FOCUSED')
 
     def finish(self) -> None:
@@ -183,10 +183,14 @@ class Round(unittest.TestCase):
                     (self.root / 'comparison/raw').write_text('changed')
 
     def test_stale_or_interrupted_evidence_cannot_restart(self) -> None:
+        with self.assertRaises(ValueError):
+            union.full_clock(1_500_000_000, 2_400_000_000_001)
+        with self.assertRaises(ValueError):
+            union.full_clock(10, 9)
         (self.root / 'base').mkdir()
         os.environ['FM_FOCUSED'] = '1'
         with self.assertRaises(ValueError):
-            union.run('focus')
+            union.run('focus', wrapper_start=time.monotonic_ns())
         with self.assertRaises(FileExistsError):
             union.initialize()
         os.environ.pop('FM_FOCUSED')
@@ -254,3 +258,8 @@ class Round(unittest.TestCase):
         (self.root / 'native-base/raw').unlink()
         with self.assertRaises(ValueError):
             union.run('native')
+        os.environ['FM_FOCUSED'] = '1'
+        with self.assertRaisesRegex(ValueError, 'with headroom'):
+            union.run('focus', wrapper_start=time.monotonic_ns() - 2401 * 10**9)
+        self.assertIn('@case complete 22', (self.root / 'union/focus/raw.log').read_text())
+        self.assertFalse((self.root / 'union/focus/receipt.json').exists())

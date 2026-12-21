@@ -11,9 +11,7 @@ import devloop_selection
 
 def run_focused() -> None:
     """Print the worker receipt for independent retention alongside the task log."""
-    pin = union.run('focus')
-    elapsed = time.monotonic_ns() - START
-    print(f'cp3-k8b elapsed_ns={elapsed} required_s={union.focus_budget(elapsed)}')
+    pin = union.run('focus', wrapper_start=START)
     print('focus=' + pin, flush=True)
 
 
