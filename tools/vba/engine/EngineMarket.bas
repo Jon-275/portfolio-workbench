@@ -37,6 +37,13 @@ Public Const MB_STOP_CANCEL As Long = 4
 Private mBatch(1 To MB_REASON) As Long
 Private mRanked(1 To 3) As Long
 Private mFailureText As String
+Private mSettings() As Double
+Private mGuard(1 To 3) As Double
+Private mRecords() As Double
+Private mFlags() As Boolean
+Private mAudits() As Double
+Private mLength As Long
+Private mExecuting As Boolean
 
 ' Rule: check the pair count before any arithmetic on the caller's count or index.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
@@ -99,6 +106,11 @@ Public Sub EngineMarket_Reset()
         mRanked(j) = 0
     Next j
     mFailureText = ""
+    Erase mRecords
+    Erase mFlags
+    Erase mAudits
+    Erase mSettings
+    mLength = 0
 End Sub
 
 ' Rule: a caller protocol error makes a previously completed run unusable too.
@@ -111,7 +123,7 @@ End Sub
 ' Rule: reserve all fixed, flexible and stress rows or reject the run before its first path.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
-Public Sub EngineMarket_Begin(ByVal pairs As Long, ByVal capacity As Long)
+Private Sub EngineMarket_Begin(ByVal pairs As Long, ByVal capacity As Long)
     Dim total As Long
     EngineMarket_Reset
     mBatch(MB_STAGE) = MB_INVALID
@@ -137,7 +149,7 @@ End Function
 ' Rule: the three fixed IDs are supplied only after the last clean stress. Repeat selections are executed again.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: risk_engine.report:_representative_trials
-Public Sub EngineMarket_Ranks(ByRef codes() As Long)
+Private Sub EngineMarket_Ranks(ByRef codes() As Long)
     Dim j As Long
     If mBatch(MB_STAGE) <> MB_RANKING Then InvalidBatch "Not ready for ranks."
     mBatch(MB_STAGE) = MB_INVALID
@@ -173,6 +185,10 @@ Private Sub NoteReview(ByVal code As Long, ByVal calendarYear As Long, ByVal why
     piece = ReviewNumber(review(FUNDING_DETAIL_REVIEW_PIECE), 0, 2147483647)
     conversion = ReviewNumber(review(FUNDING_DETAIL_CONVERSION_PASS), 0, 1)
     detail = ReviewNumber(review(FUNDING_DETAIL_REVIEW_DETAIL), 1, 9)
+    If (ruleCode = 1 And detail > 4) Or (ruleCode = 2 And detail <> 7) Or _
+        (ruleCode = 3 And (detail < 5 Or detail > 6)) Or (ruleCode = 4 And detail < 8) Then
+        InvalidBatch "Review rule and detail do not match."
+    End If
     If mBatch(MB_REVIEWS) = 0 Then
         mBatch(MB_FIRST_CODE) = code
         mBatch(MB_FIRST_YEAR) = calendarYear
@@ -186,7 +202,7 @@ End Sub
 
 ' Rule: record paths in execution order. A review allows counting further reviews but precludes publication.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Public Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal calendarYear As Long, _
+Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal calendarYear As Long, _
         ByVal whyCode As Long, ByRef review() As Double, Optional ByVal note As String = "")
     Dim stage As Long
     Dim stopKind As Long
@@ -257,4 +273,250 @@ Public Sub EngineMarket_Snapshot(ByRef report() As Long, ByRef note As String)
         report(j) = mBatch(j)
     Next j
     note = mFailureText
+End Sub
+
+' Rule: read the one typed household, never a second portfolio or a supplied price path.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub EngineMarket_Settings(ByRef vec() As Double)
+    Dim n As Long
+    Dim place As Long
+    Dim k As Long
+    Dim j As Long
+    If EngineInputs_ColumnTotal(BLOCK_MARKET) <> 1 Or _
+            EngineInputs_RowTotal(BLOCK_MARKET) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Wrong market block size."
+    End If
+    n = EnginePlan_AssetTotal()
+    place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
+    ReDim vec(1 To place + CDbl(n) * (10 + n) + 8)
+    vec(PS_PAIRS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PAIRS, 1)
+    vec(PS_SEED) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_SEED, 1)
+    vec(PS_VOLATILITY) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_VOLATILITY, 1)
+    vec(PS_BASIS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_RETURN_BASIS, 1)
+    If EngineInputs_Flag(BLOCK_MARKET, MARKET_ROW_VARY_INFLATION, 1) Then vec(PS_VARY) = 1
+    vec(PS_DEVIATION) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_SD, 1)
+    vec(PS_PERSISTENCE) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PERSISTENCE, 1)
+    vec(PS_LOWER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_LOWER, 1)
+    vec(PS_UPPER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_UPPER, 1)
+    vec(PS_INFLATION) = EnginePlan_Number(14)
+    vec(PS_RETIREMENT) = EnginePlan_Number(10)
+    vec(PS_OPENING) = EnginePlan_Number(8)
+    vec(PS_LAST) = EnginePlan_Number(53)
+    vec(PS_SHOCK_YEARS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_STRESS_YEARS, 1)
+    vec(PS_STRESS_COUNT) = PATH_RETURN_STRESSES
+    For k = 1 To PATH_RETURN_STRESSES
+        vec(PS_STRESS_COUNT + k) = EngineInputs_Number(BLOCK_MARKET, MARKET_FIXED_ROWS + k, 1)
+    Next k
+    vec(place) = n
+    For k = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
+        If k <> MIX_ROW_ORDINARY_YIELDS And k <> MIX_ROW_QUALIFIED_YIELDS Then
+            For j = 1 To n
+                place = place + 1
+                vec(place) = EnginePlan_Mix(k, j)
+            Next j
+        End If
+    Next k
+    For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
+        place = place + 1
+        vec(place) = EngineFacts_Assume(j)
+    Next j
+    If place <> UBound(vec) Then Err.Raise ENGINE_ERROR, "EngineMarket", "Wrong setting width."
+End Sub
+
+' Rule: a plan or jurisdiction change retires even a finished batch. Rebuilding computed law cells is internal.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineMarket_InputsChanged(Optional ByVal computedLaw As Boolean = False)
+    If computedLaw And mExecuting Then Exit Sub
+    If mBatch(MB_STAGE) <> MB_IDLE Then EngineMarket_Reset
+End Sub
+
+' Rule: freeze the one validated market vector and reserve only the active summaries and three ranked ledgers.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:build_captures
+Public Sub EngineMarket_Start(ByVal capacity As Long)
+    Dim vec() As Double
+    Dim j As Long
+    Dim total As Long
+    Dim failure As Long
+    Dim reason As String
+    EngineMarket_Reset
+    On Error GoTo Failed
+    EngineMarket_Settings vec
+    EnginePaths_Setup vec, UBound(vec)
+    EngineMarket_Begin EnginePlan_Count(vec(PS_PAIRS)), capacity
+    For j = 1 To 3
+        mGuard(j) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1 + j - 1, 1)
+        If Not (mGuard(j) >= 0 And mGuard(j) <= 1) Then InvalidBatch "Invalid guardrail."
+    Next j
+    ReDim mSettings(1 To UBound(vec))
+    For j = 1 To UBound(vec)
+        mSettings(j) = vec(j)
+    Next j
+    total = mBatch(MB_TOTAL)
+    mLength = EnginePlan_Count(vec(PS_LAST) - vec(PS_OPENING))
+    If mLength < 1 Or mLength > 125 Then InvalidBatch "Wrong market horizon."
+    ReDim mRecords(1 To total, 1 To 285)
+    ReDim mFlags(1 To total, 1 To 285)
+    ReDim mAudits(1 To 3, 0 To mLength, 1 To 38)
+    EnginePaths_Reset
+    EngineFacts_Reset
+    Exit Sub
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    On Error GoTo 0
+    EngineMarket_Reset
+    EngineFacts_Reset
+    EnginePaths_Reset
+    Err.Raise failure, "EngineMarket", reason
+End Sub
+
+' Rule: only an uninterrupted run can read any output. Padded years stay absent from the trial mask.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub CopyRecord(ByVal at As Long, ByRef fields() As Double, ByRef present() As Boolean)
+    Dim j As Long
+    ReDim fields(1 To 285)
+    ReDim present(1 To 285)
+    For j = 1 To 285
+        fields(j) = mRecords(at, j)
+        present(j) = mFlags(at, j)
+    Next j
+End Sub
+
+' Rule: preserve the incomplete year's diagnostics before retiring its facts and prices.
+' Source: record:the-year-opening-in-vba
+Private Sub RecordPath(ByVal code As Long, ByRef activePeriod As Long, ByRef badYear As Long)
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim review() As Double
+    Dim ended As Long
+    Dim whyCode As Long
+    Dim at As Long
+    Dim j As Long
+    Dim value As Double
+    ended = EngineKernel_Scenario(code, mSettings, mGuard(1), mGuard(2), mGuard(3), activePeriod)
+    If ended = ENGINE_PATH_POSTED Then
+        EngineKernel_Trial fields, present, badYear
+        If Not present(1) Or fields(1) <> code Or Not present(3) Or fields(3) <> 1 Then InvalidBatch "Wrong trial."
+        at = EngineMarket_Position(mBatch(MB_PAIRS), code)
+        For j = 1 To 285
+            mRecords(at, j) = fields(j)
+            mFlags(at, j) = present(j)
+        Next j
+    Else
+        whyCode = EngineFunding_Code()
+        badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+        If ended = ENGINE_PATH_REVIEW Then
+            ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
+            For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
+                If EngineKernel_Detail(activePeriod, j, value) Then review(j) = value
+            Next j
+        End If
+    End If
+    EngineMarket_Accept code, ended, badYear, whyCode, review
+End Sub
+
+' Rule: every selected position is freshly audited against its own fixed record, even for repeated IDs.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:_funding_row
+Private Sub AuditRank(ByVal code As Long, ByRef badYear As Long)
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim review() As Double
+    Dim results() As Double
+    Dim ended As Long
+    Dim whyCode As Long
+    Dim j As Long
+    Dim k As Long
+    Dim at As Long
+    CopyRecord code, fields, present
+    ended = EngineKernel_RankedAudit(code, mSettings, mGuard(1), mGuard(2), mGuard(3), fields, present, _
+                                    results, badYear, whyCode, review)
+    If ended = ENGINE_PATH_POSTED Then
+        If UBound(results, 1) <> mLength Or UBound(results, 2) <> 38 Then InvalidBatch "Wrong audit dimensions."
+        at = mBatch(MB_AUDITED) + 1
+        For k = 0 To mLength
+            For j = 1 To 38
+                mAudits(at, k, j) = results(k, j)
+            Next j
+        Next k
+    End If
+    EngineMarket_Accept code, ended, badYear, whyCode, review
+End Sub
+
+' Rule: advance exactly one path between cancellation checks. This reference mode never reuses prior prices.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:build_captures
+Public Function EngineMarket_Advance() As Long
+    Dim code As Long
+    Dim activePeriod As Long
+    Dim badYear As Long
+    Dim failure As Long
+    Dim reason As String
+    Dim review() As Double
+    Dim codes() As Long
+    code = EngineMarket_Next()
+    If code = 0 Or mExecuting Then InvalidBatch "No pending path."
+    mExecuting = True
+    On Error GoTo Failed
+    If mBatch(MB_STAGE) = MB_PATHS Then
+        RecordPath code, activePeriod, badYear
+    Else
+        AuditRank code, badYear
+    End If
+    If mBatch(MB_STAGE) = MB_RANKING Then
+        EngineKernel_Rank mRecords, mFlags, mBatch(MB_PAIRS), codes
+        EngineMarket_Ranks codes
+    End If
+    GoTo RetirePath
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    Resume RetirePath
+RetirePath:
+    On Error GoTo 0
+    mExecuting = False
+    If failure <> 0 And activePeriod > 0 And EngineFacts_Ready() Then
+        badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+    End If
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If failure <> 0 Then
+        If code <> EngineMarket_Next() Then
+            mBatch(MB_STAGE) = MB_INVALID
+            Err.Raise failure, "EngineMarket", reason
+        End If
+        EngineMarket_Accept code, MB_FAULT, badYear, failure, review, reason
+    End If
+    EngineMarket_Advance = mBatch(MB_STAGE)
+End Function
+
+' Rule: an incomplete result has no readable rows. The caller receives its own copy, never engine storage.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub EngineMarket_Record(ByVal at As Long, ByRef fields() As Double, ByRef present() As Boolean)
+    Erase fields
+    Erase present
+    If mBatch(MB_STAGE) <> MB_COMPLETE Or at < 1 Or at > mBatch(MB_TOTAL) Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market record unavailable."
+    End If
+    CopyRecord at, fields, present
+End Sub
+
+' Rule: an audit is one independent ranked rerun, including the opening row.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef results() As Double)
+    Dim k As Long
+    Dim j As Long
+    code = 0
+    Erase results
+    If mBatch(MB_STAGE) <> MB_COMPLETE Or rankIndex < 1 Or rankIndex > 3 Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market audit unavailable."
+    End If
+    ReDim results(0 To mLength, 1 To 38)
+    For k = 0 To mLength
+        For j = 1 To 38
+            results(k, j) = mAudits(rankIndex, k, j)
+        Next j
+    Next k
+    code = mRanked(rankIndex)
 End Sub

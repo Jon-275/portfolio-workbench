@@ -472,54 +472,6 @@ Private Function RunWords(ByVal folderName As String, ByVal expected As Long) As
     RunWords = expected
 End Function
 
-' Rule: read the one typed household, never a second portfolio or a supplied price path.
-' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Sub RecordSettings(ByRef vec() As Double)
-    Dim n As Long
-    Dim place As Long
-    Dim k As Long
-    Dim j As Long
-    If EngineInputs_ColumnTotal(BLOCK_MARKET) <> 1 Or _
-            EngineInputs_RowTotal(BLOCK_MARKET) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES Then
-        Refuse "Wrong market block size."
-    End If
-    n = EnginePlan_AssetTotal()
-    place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
-    ReDim vec(1 To place + n * (10 + n) + 8)
-    vec(PS_PAIRS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PAIRS, 1)
-    vec(PS_SEED) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_SEED, 1)
-    vec(PS_VOLATILITY) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_VOLATILITY, 1)
-    vec(PS_BASIS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_RETURN_BASIS, 1)
-    If EngineInputs_Flag(BLOCK_MARKET, MARKET_ROW_VARY_INFLATION, 1) Then vec(PS_VARY) = 1
-    vec(PS_DEVIATION) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_SD, 1)
-    vec(PS_PERSISTENCE) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PERSISTENCE, 1)
-    vec(PS_LOWER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_LOWER, 1)
-    vec(PS_UPPER) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_INFLATION_UPPER, 1)
-    vec(PS_INFLATION) = EnginePlan_Number(14)
-    vec(PS_RETIREMENT) = EnginePlan_Number(10)
-    vec(PS_OPENING) = EnginePlan_Number(8)
-    vec(PS_LAST) = EnginePlan_Number(53)
-    vec(PS_SHOCK_YEARS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_STRESS_YEARS, 1)
-    vec(PS_STRESS_COUNT) = PATH_RETURN_STRESSES
-    For k = 1 To PATH_RETURN_STRESSES
-        vec(PS_STRESS_COUNT + k) = EngineInputs_Number(BLOCK_MARKET, MARKET_FIXED_ROWS + k, 1)
-    Next k
-    vec(place) = n
-    For k = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
-        If k <> MIX_ROW_ORDINARY_YIELDS And k <> MIX_ROW_QUALIFIED_YIELDS Then
-            For j = 1 To n
-                place = place + 1
-                vec(place) = EnginePlan_Mix(k, j)
-            Next j
-        End If
-    Next k
-    For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
-        place = place + 1
-        vec(place) = EngineFacts_Assume(j)
-    Next j
-    If place <> UBound(vec) Then Refuse "Wrong setting width."
-End Sub
-
 ' Rule: export the two captured legs in request order only after both succeed.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Long, ByVal f As Integer, ByVal fAudit As Integer)
@@ -574,7 +526,7 @@ Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, 
     Dim ended As Long
     mKind = "path"
     ParityFunding_LoadRecord folderName
-    RecordSettings vec
+    EngineMarket_Settings vec
     EnginePaths_Setup vec, UBound(vec)
     If ParityCodec_ReadLines(folderName & "/codes.txt", codes) <> expected Then Refuse "Wrong path count."
     For h = 1 To expected

@@ -260,6 +260,7 @@ End Function
 ' Select the plan's state policy before its federal policy is priced: the Kansas candidate sets
 ' the federal factor of its confirmed years to 1 (EnginePolicy_SelectKansas).
 Public Sub EngineStatePolicy_Select(ByVal code As Long)
+    EngineMarket_InputsChanged
     EngineFacts_Reset
     If code < SP_NONE Or code > SP_KANSAS_PLANNING Then Fault "No such state policy."
     mCode = code
@@ -275,6 +276,7 @@ End Sub
 ' Set the state law constants from the exact transport, in STATE_LAW order.
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
+    EngineMarket_InputsChanged
     EngineStatePolicy_Reset
     mLawSet = False
     If total <> SL_TOTAL Then Fault "The state law vector does not hold its 90 numbers."

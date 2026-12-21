@@ -528,9 +528,10 @@ End Sub
 ' Rule: include an opening and up to 125 annual balances in each series. The caller owns context and time.
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:_trial_row
-Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boolean)
+Public Sub EngineKernel_Trial(ByRef fields() As Double, ByRef present() As Boolean, Optional ByRef unreconciledYear As Long = 0)
     Dim audit() As Double
-    CaptureTrial fields, present, audit
+    unreconciledYear = 0
+    CaptureTrial fields, present, audit, unreconciledYear
 End Sub
 
 ' Rule: capture the annual audit once so summary and annual outputs belong to the same run.

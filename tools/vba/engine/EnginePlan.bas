@@ -289,6 +289,7 @@ End Sub
 
 ' Invalidate the prior projection before even the first product range is read.
 Public Sub EnginePlan_Reset()
+    EngineMarket_InputsChanged
     EngineFacts_Reset
     mLoaded = False
     mBaseOnly = False
@@ -380,6 +381,7 @@ End Function
 
 ' Put a computed law cell in place: facts.law_cells writes the 44 formula cells this way.
 Public Sub EnginePlan_SetLaw(ByVal r As Long, ByVal c As Long, ByVal x As Double)
+    EngineMarket_InputsChanged True
     NeedLoaded
     EngineFacts_Reset
     mLawHeld(r, c) = True
