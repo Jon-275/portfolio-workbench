@@ -21,21 +21,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-import conversion_transaction as compare
-import engine_candidate_workbook as candidate
-import engine_fixture as fixture
-import engine_parity as parity
-import engine_quote_fixture as quote
-import engine_state_calc as calc
-import market_transaction as market
 import nightly_base_plan
-import product_cases as base
-import product_state_receipts as proof
-import reader_refusal_census_live as live
-import test_engine_product_state as contract
-import test_product_reader_groups as groups
-import view_transaction as view
-from workbook_formulas import FormulaView
 
 if TYPE_CHECKING:
     from nightly_parity import Measured
@@ -59,7 +45,26 @@ METHODS = {
                  'packager_refuses_both_runners candidate_never_reaches_release shown_verdict_and_age_from_engine').split(),
     'reader': ['reader_refusal_parity'],
 }
-TRANSACTIONS = {'market': market, 'comparison': compare, 'view': view}
+# The verification job has only the standard library. The workers check these receipt keys
+# against the live producers before executing any scenario.
+TAGS = {
+    'base': 'fresh base risk law undo edited read compute cancel write0 write1 write3 write6 write7 '
+            'write8 write9 short restore recover1 break1 recover7 break7 recover9 break9 retry invalid '
+            'cap normal',
+    'market': 'base first edit undo between last compute change slots rollback lost retry return abandon '
+              'final',
+    'comparison': 'refused initial market edit changed read pricing grid commit limit write rollback lost retry '
+                  'mixed abandon recover again undo explicit text error-age error-limit above bad-limit zero',
+    'view': 'base missing first fixed badcode badtype selected read cancel compute review invalidstage '
+            'invalidboundary clear grid rollback lost stress abandon recover edit stale rebatch final '
+            'tamper',
+}
+PROBES = ('logical guard-text stress-years guard-fraction stress-text stress-order basis pairs-text pair-count seed '
+          'selector jurisdiction filing age age-formula title blank-pay care survivor year fee medical fee-range '
+          'history history-income history-year end pay fraction inflation outside roth taxable single cap '
+          'extra-expense missing-year expense-year expense-text expense asset-text duplicate return order '
+          'asymmetric diagonal profile weights matched-labels').split()
+TRANSACTIONS = ('market', 'comparison', 'view')
 SESSIONS = {'base': ['base'], 'controls': ['faults', 'context', 'review', 'shown'],
             'reader': [f'group-{i}' for i in range(4)], **{role: [role] for role in TRANSACTIONS}}
 JOINS = {'base': ('full', 'short'), 'controls': (), 'reader': (), 'market': ('one', 'first', 'retry'),
@@ -68,20 +73,21 @@ JOINS = {'base': ('full', 'short'), 'controls': (), 'reader': (), 'market': ('on
 
 def refusals(side: str) -> dict[str, int]:
     """Count refusal witnesses by identity, after the producer verified the exact site and text."""
+    import reader_refusal_census_live as live
     return {case.name: 1 for case in live.PROBES if getattr(case, side) != live.VALID}
 
 
 def cases(role: str) -> list[str]:
     """The base checkpoint sequence is already owned by the base tests."""
-    return METHODS[role] if role in METHODS else proof.TAGS[role].split()
+    return METHODS[role] if role in METHODS else TAGS[role].split()
 
 
 def fields(role: str) -> dict[str, int]:
     """One comparison per completed contract, state, reader edit and restoration."""
     result = {f'ProductState.{name}': 1 for name in METHODS.get(role, [])}
-    result.update({f'{role}.{tag}': 1 for tag in proof.TAGS.get(role, '').split()})
+    result.update({f'{role}.{tag}': 1 for tag in TAGS.get(role, '').split()})
     if role == 'reader':
-        result.update({f'reader.{step}.{p.name}': 1 for p in live.PROBES for step in ('edit', 'restore')})
+        result.update({f'reader.{step}.{name}': 1 for name in PROBES for step in ('edit', 'restore')})
     return result
 
 
@@ -89,7 +95,7 @@ def expected(role: str) -> dict[str, int]:
     """Each fresh session dumps the five base blocks. Three also dump Market, with a fourth dump on ViewPath."""
     sessions = len(SESSIONS[role])
     market_reads = {'market': 1, 'comparison': 1, 'view': 2}.get(role, 0)
-    return dict(cases=len(cases(role)), checkpoints=len(proof.TAGS.get(role, '').split()),
+    return dict(cases=len(cases(role)), checkpoints=len(TAGS.get(role, '').split()),
                 reader_probes=49 if role == 'reader' else 0, sessions=sessions,
                 read=2357 * sessions + 2383 * market_reads, changed_on_read=int(role == 'controls'),
                 compared=len(fields(role)))
@@ -97,12 +103,19 @@ def expected(role: str) -> dict[str, int]:
 
 def inventory() -> None:
     """Refuse missing, duplicated, newly added or silently reassigned cases."""
+    import product_state_receipts as proof
+    import reader_refusal_census_live as live
+    import test_engine_product_state as contract
+
     proof.inventory()
+    if (any(proof.TAGS[role] != tags for role, tags in TAGS.items())
+            or [p.name for p in live.PROBES] != PROBES):
+        raise ValueError('Product checkpoint or reader partition changed.')
     methods = [f'test_{name}' for names in METHODS.values() for name in names]
     methods.extend('test_' + name.replace('-', '_') for name in NATIVE)
     if contract.NATIVE != NATIVE or sorted(methods) != unittest.TestLoader().getTestCaseNames(contract.ProductState):
         raise ValueError('ProductState membership changed.')
-    if (len(live.PROBES) != 49 or len(refusals('python')) != 48 or refusals('python') != refusals('vba')
+    if (len(live.PROBES) != 49 or set(refusals('python')) != set(PROBES) - {'matched-labels'} or refusals('python') != refusals('vba')
             or sum((Counter(expected(role)) for role in ROLES), Counter()) != PINS):
         raise ValueError('Product state coverage changed.')
 
@@ -137,13 +150,12 @@ def _verify(receipts: Sequence[Mapping[str, Any]]) -> None:
     """A green shard must carry both its independently balanced counters and its own case list."""
     from nightly_parity import shard_state
 
-    inventory()
     if sorted(r['shard'] for r in receipts) != list(range(1, SHARDS + 1)):
         raise ValueError('Missing or duplicated product shards.')
     shared: dict[str, str] = {}
     for row in receipts:
         role = ROLES[row['shard'] - 1]
-        refused = refusals('python') if role == 'reader' else {}
+        refused = {name: 1 for name in PROBES if name != 'matched-labels'} if role == 'reader' else {}
         if (row['suite'] != 'product-states' or row['of'] != SHARDS or row['state'] != 'pass'
                 or shard_state(dict(row))[0] != 'pass' or row['failures'] or row['counts'] != expected(role)
                 or row['compared_by_field'] != fields(role)
@@ -195,6 +207,9 @@ def script(name: str, commands: Sequence[str]) -> list[str]:
 
 def measure_inputs(found: Measured, name: str, plan: Path, folder: Path) -> int:
     """Recreate the input expectations from the opening sheet, independent of VBA results."""
+    import engine_fixture as fixture
+    import market_transaction as market
+
     inputs = market.load_plan_inputs(plan)
     blocks = fixture.base_blocks(inputs)
     if name not in TRANSACTIONS:
@@ -209,6 +224,9 @@ def measure_inputs(found: Measured, name: str, plan: Path, folder: Path) -> int:
 @contextmanager
 def witnesses(found: Measured, role: str, book: Path, deadline: float) -> Iterator[None]:
     """Bound all subprocesses and require a matched fresh run, original input and transcript per profile."""
+    import engine_parity as parity
+    import engine_state_calc as calc
+    import product_state_receipts as proof
     from nightly_parity import from_outcome
 
     setup, execute = parity.create_profile, calc.run_commands
@@ -272,6 +290,10 @@ def witnesses(found: Measured, role: str, book: Path, deadline: float) -> Iterat
 
 def reader_groups(book: Path, root: Path) -> None:
     """Run all 49 real edits and restorations. A mapping-only census cannot satisfy this lane."""
+    import product_state_receipts as proof
+    import reader_refusal_census_live as live
+    import test_product_reader_groups as groups
+
     for i in range(4):
         group = root / f'group-{i}'
         live.exercise(book, group, cases=groups.probes(str(i)))
@@ -280,6 +302,11 @@ def reader_groups(book: Path, root: Path) -> None:
 
 def product_cases(book: Path, root: Path, role: str) -> None:
     """Run the original tests by name on this candidate, failing on skips or abbreviated runs."""
+    import engine_candidate_workbook as candidate
+    import product_state_receipts as proof
+    import reader_refusal_census_live as live
+    import test_engine_product_state as contract
+
     reader = root / 'readers'
     commands = live.commands
 
@@ -315,8 +342,16 @@ def digest(values: Sequence[str]) -> str:
 
 def checkpoints(book: Path, root: Path, role: str) -> dict[str, str]:
     """Check original scripts, driver, source, protection and saved markers, then bind the inter-worker joins."""
-    if role not in proof.TAGS:
+    import conversion_transaction as compare
+    import market_transaction as market
+    import product_cases as base
+    import product_state_receipts as proof
+    import view_transaction as view
+    from workbook_formulas import FormulaView
+
+    if role not in TAGS:
         return {}
+    lane = market if role == 'market' else view
     path = root / 'product/states' if role == 'base' else root
     folder = path / 'captured'
     with FormulaView(book) as sheets:
@@ -328,13 +363,12 @@ def checkpoints(book: Path, root: Path, role: str) -> dict[str, str]:
     with TemporaryDirectory() as scratch:
         plan = Path(scratch) / 'plan.xlsm'
         market.plan_copy(book, plan)
-        commands = compare.commands(market.AREAS) if role == 'comparison' else TRANSACTIONS[role].commands()
+        commands = compare.commands(market.AREAS) if role == 'comparison' else lane.commands()
         proof.artifacts(path, role, plan, script(role, commands), flags)
     if role == 'comparison':
         step = next(s for s in compare.STEPS if s.tag == 'market')
         first = proof.snapshot(folder, 'market', compare.areas(step, market.AREAS))[1]
     else:
-        lane = TRANSACTIONS[role]
         first = proof.snapshot(folder, 'first', lane.AREAS)[1]
         for tag in lane.SAVES:
             proof.saved(folder, tag, proof.snapshot(folder, tag, lane.AREAS)[1], path=role == 'view')
@@ -342,7 +376,7 @@ def checkpoints(book: Path, root: Path, role: str) -> dict[str, str]:
     joined = {'one': digest(proof.chunks(first)), 'first': digest([str(first[market.LIVE])])}
     if role != 'comparison':
         tag = 'retry' if role == 'market' else 'rebatch'
-        retry = proof.snapshot(folder, tag, TRANSACTIONS[role].AREAS)[1]
+        retry = proof.snapshot(folder, tag, lane.AREAS)[1]
         proof.agree(retry, retry)
         if proof.chunks(first) != proof.chunks(retry):
             raise ValueError('A seed edit changed the committed base identity.')
@@ -352,6 +386,11 @@ def checkpoints(book: Path, root: Path, role: str) -> dict[str, str]:
 
 def run(shard: int, of: int, limit: float) -> Measured:
     """Exercise one bounded partition. Keep read diagnostics even when a subsequent assertion fails."""
+    import conversion_transaction as compare
+    import engine_candidate_workbook as candidate
+    import engine_quote_fixture as quote
+    import market_transaction as market
+    import view_transaction as view
     from nightly_parity import Measured
 
     if of != SHARDS or not 1 <= shard <= SHARDS:
@@ -375,7 +414,8 @@ def run(shard: int, of: int, limit: float) -> Measured:
                 if role in METHODS:
                     product_cases(book, root, role)
                 else:
-                    TRANSACTIONS[role].run(book, root)
+                    producers = {'market': market, 'comparison': compare, 'view': view}
+                    producers[role].run(book, root)
             joins = checkpoints(book, root, role)
         if ((tree, tools) != (candidate.tree_hash(), quote.tools_tree())
                 or sha256(book.read_bytes()).hexdigest() != identity['archive']):
@@ -386,8 +426,8 @@ def run(shard: int, of: int, limit: float) -> Measured:
         found.compared_by_field = fields(role)
         found.compared = sum(found.compared_by_field.values())
         found.counts.update(cases=len(cases(role)), compared=found.compared,
-                            checkpoints=len(proof.TAGS.get(role, '').split()),
-                            reader_probes=len(live.PROBES) if role == 'reader' else 0)
+                            checkpoints=len(TAGS.get(role, '').split()),
+                            reader_probes=len(PROBES) if role == 'reader' else 0)
         if found.counts['read'] != expected(role)['read']:
             raise ValueError(f'{role}: wrong number of typed inputs.')
         if time.monotonic() > deadline:

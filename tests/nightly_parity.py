@@ -70,6 +70,8 @@ from tempfile import TemporaryDirectory
 from typing import Any, TypeVar
 
 import nightly_base_plan
+import nightly_product_states
+import nightly_reports
 import nightly_seeded_python
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -832,11 +834,12 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet',
           run=nightly_base_plan.run, pins=nightly_base_plan.PINS, limit_s=1800.0),
     Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
-          shards=2, limit_s=3600.0),
+          run=nightly_product_states.run, shards=nightly_product_states.SHARDS, pins=nightly_product_states.PINS,
+          read_changes=nightly_product_states.READ_CHANGES, measures=frozenset({'refusals'}), limit_s=3600.0),
     Suite('report-equivalence', 'cp3-k6', 'every report cell of the candidate equal to the release in Calc', 'sheet',
-          limit_s=900.0),
+          run=nightly_reports.equivalence, pins=nightly_reports.REPORT_PINS, limit_s=3600.0),
     Suite('shown-verdict', 'cp3-k6', "the shown verdict and shortfall age from the engine's Short flag", 'sheet',
-          limit_s=900.0),
+          run=nightly_reports.verdict, pins=nightly_reports.VERDICT_PINS, limit_s=1800.0),
     # The per-shard limit remains provisional until timed with the full matrix.
     Suite('full', 'cp3-k7', '5 pairs and 33 stresses on each of 13 recorded plans', 'transport',
           run=market_full_batch, shards=13, limit_s=900.0,
@@ -948,6 +951,11 @@ def verify(receipts: Sequence[Receipt], registry: Sequence[Suite] = REGISTRY, *,
         shards = sorted(receipt['shard'] for receipt in mine if receipt['of'] == suite.shards)
         if shards == list(range(1, suite.shards + 1)) and len(mine) == suite.shards:
             suites[name] = suite_state(suite, mine)
+            if name == 'product-states' and suites[name][0] == 'pass':
+                try:
+                    nightly_product_states.verify_receipts(mine)
+                except ValueError as exc:
+                    suites[name] = ('differ', [f'Product evidence: {exc}'])
             continue
         gaps.append(f'{name}: shards {shards or "none"} of {suite.shards} arrived, {len(mine)} receipts')
         stopped = [shard_state(receipt) for receipt in mine]

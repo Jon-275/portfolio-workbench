@@ -11,10 +11,16 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
+import conversion_transaction as compare
 import engine_fixture
 import engine_parity
+import engine_state_calc as calc
+import market_transaction as market
 import nightly_parity as nightly
 import nightly_product_states as states
+import product_state_receipts as proof
+import test_engine_product_state as contract
+import view_transaction as view
 
 
 class ProductShards(unittest.TestCase):
@@ -23,6 +29,11 @@ class ProductShards(unittest.TestCase):
         self.assertEqual(states.SHARDS, 6)
         self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 49, 'sessions': 12,
                                        'read': 37816, 'changed_on_read': 1, 'compared': 224})
+        with patch.dict(states.TAGS, {'market': states.TAGS['market'].replace('retry', 'missing')}):
+            with self.assertRaises(ValueError):
+                states.inventory()
+        with patch.object(states, 'PROBES', states.PROBES[::-1]), self.assertRaises(ValueError):
+            states.inventory()
         with patch.object(states, 'NATIVE', ()), self.assertRaises(ValueError):
             states.inventory()
         with patch.object(states, 'METHODS', {**states.METHODS, 'reader': states.METHODS['base'][:1]}):
@@ -149,15 +160,15 @@ class ProductShards(unittest.TestCase):
                 book = folder / 'product.xlsm'
                 book.write_bytes(b'product')
                 profile = folder / 'profile'
-                states.proof.regenerate(profile, 'base')
+                proof.regenerate(profile, 'base')
                 found = nightly.Measured()
                 log = 'run 0 0 -> done|'
 
                 def execute(driver: Path, source: Path, capture: Path, commands: list[str], *,
-                            limit: float) -> states.calc.StateRun:
+                            limit: float) -> calc.StateRun:
                     self.assertEqual(driver, profile)
                     self.assertEqual(source, book)
-                    self.assertLessEqual(limit, states.calc.RUN_LIMIT)
+                    self.assertLessEqual(limit, calc.RUN_LIMIT)
                     self.assertEqual(commands, ['run 0 0', 'inputs loaded.txt'])
                     capture.mkdir()
                     (capture / book.name).write_bytes(b'wrong' if omit == 'source' else book.read_bytes())
@@ -167,15 +178,15 @@ class ProductShards(unittest.TestCase):
                     if omit != 'inputs':
                         engine_fixture.write_blocks(capture / 'loaded.txt', {'Plan': [[1.]]})
                     (capture / 'done.txt').write_text('failed\n' if omit == 'done' else 'done\n')
-                    return states.calc.StateRun(done, (log,))
+                    return calc.StateRun(done, (log,))
 
                 with (patch.object(engine_parity, 'create_profile', return_value=done),
-                      patch.object(states.calc, 'run_commands', execute),
-                      patch.object(states.market, 'load_plan_inputs', return_value=object()),
+                      patch.object(calc, 'run_commands', execute),
+                      patch.object(market, 'load_plan_inputs', return_value=object()),
                       patch.object(engine_fixture, 'base_blocks', return_value={'Plan': [[1.]]}),
                       states.witnesses(found, 'base', book, float('inf'))):
                     engine_parity.create_profile(profile)
-                    states.calc.run_commands(profile, book, folder / 'receipt', ['run 0 0'])
+                    calc.run_commands(profile, book, folder / 'receipt', ['run 0 0'])
                 return found
 
         self.assertEqual(simulate().counts, {'sessions': 1, 'read': 1})
@@ -184,17 +195,17 @@ class ProductShards(unittest.TestCase):
                 simulate(omit=omit)
 
     def test_actual_scripts_are_ordered_and_keep_existing_reads(self) -> None:
-        compare = states.compare.commands(states.market.AREAS)
-        with_reads = states.script('comparison', compare)
-        self.assertEqual(compare, [line for line in with_reads if not line.startswith('inputs ')])
+        original = compare.commands(market.AREAS)
+        with_reads = states.script('comparison', original)
+        self.assertEqual(original, [line for line in with_reads if not line.startswith('inputs ')])
         self.assertEqual(with_reads[with_reads.index('phases initial') + 1], 'inputs base-loaded.txt')
         self.assertEqual(with_reads[with_reads.index('call CalculateMarket') + 1], 'inputs first-loaded.txt')
-        for name, module in (('market', states.market), ('view', states.view)):
+        for name, module in (('market', market), ('view', view)):
             commands = module.commands()
             self.assertEqual(commands, states.script(name, commands))
         with self.assertRaises(ValueError):
             states.script('comparison', ['call CalculateMarket'])
-        context = states.contract.product_context.commands()
+        context = contract.product_context.commands()
         self.assertEqual(states.script('context', context), context)
         context.remove('plan 4 52 n 1 0 0 0')
         with self.assertRaises(ValueError):
@@ -213,8 +224,8 @@ class ProductShards(unittest.TestCase):
             book = Path(temp) / 'book'
             book.touch()
             with (patch.dict(states.METHODS, {'base': ['base_success']}),
-                  patch.object(states.contract.ProductState, 'test_base_success', unittest.skip('no evidence')(lambda _: None)),
-                  patch.object(states.contract.ProductState, 'states', side_effect=AssertionError('blocked')) as block,
+                  patch.object(contract.ProductState, 'test_base_success', unittest.skip('no evidence')(lambda _: None)),
+                  patch.object(contract.ProductState, 'states', side_effect=AssertionError('blocked')) as block,
                   self.assertRaises(ValueError)):
                 states.product_cases(book, Path(temp), 'base')
             block.assert_not_called()
