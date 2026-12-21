@@ -877,6 +877,7 @@ End Sub
 
 ' Resolve indicators before their consumers. The plan and conversion summaries read detail back.
 Private Sub RefreshReports(ByVal refresh As Boolean)
+    EngineViewRead_Refresh False
     RefreshSheet "Projection", refresh
     RefreshSheet "Cash_Flow", refresh
     RefreshSheet "Roth_Access", refresh

@@ -18,6 +18,46 @@ import view_transaction as view
 
 
 class LiveViewTransaction(unittest.TestCase):
+    def test_preflight_refuses_coupled_manual_and_missing_marker(self) -> None:
+        """Calc couples sheet flags to document mode. Only native Excel can prove initially manual success."""
+        if not parity.calc_required():
+            self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
+        import calc_binary
+        import engine_state_calc as calc
+
+        book = engine_candidate_workbook.candidate()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            profile, run = root / 'profile', root / 'run'
+            self.assertEqual(parity.create_profile(profile).status, 'done')
+            source = calc.DRIVER.read_text(encoding='ascii')
+            marker = '        Case "run"'
+            self.assertEqual(source.count(marker), 1)
+            driver = root / 'mode.bas'
+            driver.write_text(source.replace(marker, """        Case "automatic"
+            mDocument.enableAutomaticCalculation(CBool(CLng(words(1))))
+        Case "mode"
+            LogLine textLine & " " & CStr(mDocument.isAutomaticCalculationEnabled())
+""" + marker), encoding='ascii')
+            with patch.object(calc, 'DRIVER', driver):
+                calc_binary.install(profile)
+            capture = 'reports Engine_State 14 14 2 7 '
+            commands = [capture + 'initial.txt', 'automatic 0', 'mode before', 'call CalculatePlan', 'mode refused',
+                        capture + 'manual.txt', 'automatic 1', 'call CalculatePlan', 'mode recovered',
+                        capture + 'current.txt', 'set Path_Ledger 8 3 b', 'call CalculatePlan', 'mode missing',
+                        capture + 'missing.txt']
+            result = calc.run_commands(profile, book, run, commands, limit=420)
+            self.assertEqual(result.outcome.status, 'done', result)
+            self.assertEqual([line for line in result.results if line.startswith('mode ')],
+                             ['mode before False', 'mode refused False', 'mode recovered True', 'mode missing True'])
+            manual, recovered, missing = [line.split(' -> ')[1] for line in result.results if line.startswith('call ')]
+            self.assertTrue(manual.startswith('failed|') and 'Calculation is disabled on Inputs.' in manual, result)
+            self.assertTrue(recovered.startswith('done|'), result)
+            self.assertTrue(missing.startswith('failed|') and 'Missing path status formula.' in missing, result)
+            self.assertEqual((run / 'manual.txt').read_bytes(), (run / 'initial.txt').read_bytes())
+            self.assertNotEqual((run / 'current.txt').read_bytes(), (run / 'initial.txt').read_bytes())
+            self.assertEqual((run / 'missing.txt').read_bytes(), (run / 'current.txt').read_bytes())
+
     def test_selected_ledger_and_recovery(self) -> None:
         if not parity.calc_required():
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')

@@ -21,11 +21,12 @@ Public Function EngineViewRead_Area(ByVal areaLabel As String) As Range
 End Function
 
 ' The displayed code and status depend on the committed row, not on the next selector value.
-Public Sub EngineViewRead_Refresh()
+Public Sub EngineViewRead_Refresh(Optional ByVal refresh As Boolean = True)
     Dim area As Range
     Set area = EngineViewRead_Area("Engine_ViewStatus")
     If Not area.Worksheet.EnableCalculation Then Refuse "Calculation is disabled on Path_Ledger."
-    area.Worksheet.Calculate
+    If Not IsExpression(area.Formula) Then Refuse "Missing path status formula."
+    If refresh Then area.Worksheet.Calculate
 End Sub
 
 ' Reject a missing marker or a literal masquerading as a calculated status.
