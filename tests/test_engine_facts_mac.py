@@ -32,6 +32,7 @@ import sys
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from subprocess import TimeoutExpired
 from shutil import copytree
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -342,7 +343,7 @@ class Evidence(TestCase):
 class FakeExcel:
     """Excel's launcher, recorded: each call and the process id it reports."""
 
-    def __init__(self, fail: str = '', pids: tuple[str, ...] = ('101', '101')) -> None:
+    def __init__(self, fail: str = '', pids: tuple[str | None, ...] = ('101',) * 4) -> None:
         self.calls: list[tuple[str, ...]] = []
         self.fail = fail
         self.pids = list(pids)
@@ -351,12 +352,19 @@ class FakeExcel:
         """The next process id."""
         return self.pids.pop(0)
 
-    def call(self, action: str, workbook: Path, *arguments: str) -> str:
+    def call(self, action: str, workbook: Path, *arguments: str, timeout: float | None = None) -> str:
         """Record one call; fail on the named action."""
         self.calls.append((action, workbook.name, *arguments))
+        if timeout != (1860 if action == 'facts' else 660):
+            raise AssertionError(f'Wrong wait for {action}: {timeout}')
+        if self.fail == 'timeout-' + action:
+            raise TimeoutExpired(action, timeout)
+        if self.fail == 'bad-' + action:
+            return 'unexpected'
         if action == self.fail:
             raise ValueError(f'{action} failed')
-        return 'policy-unchanged|/Applications/Microsoft Excel.app/' if action == 'open' else 'ok'
+        return 'policy-unchanged|/Applications/Microsoft Excel.app/' if action == 'open' else (
+            'closed' if action == 'close' else 'ran')
 
 
 class ExcelSteps(TestCase):
@@ -366,7 +374,8 @@ class ExcelSteps(TestCase):
         """Run the Excel host on the stand-in run's workbook with a recorded launcher."""
         with patch('engine_state_mac.Excel', return_value=excel), \
                 patch('engine_state_mac.excel_build', return_value='16.0 (test)'):
-            return mac.ExcelHost().run(Run.out / mac.WORKBOOK, Path('/container/fixture'))
+            self.host = mac.ExcelHost()
+            return self.host.run(Run.out / mac.WORKBOOK, Path('/container/fixture'))
 
     def test_the_exact_file_is_opened_run_and_closed(self) -> None:
         excel = FakeExcel()
@@ -375,11 +384,31 @@ class ExcelSteps(TestCase):
                                        ('facts', mac.WORKBOOK, '/container/fixture'), ('close', mac.WORKBOOK)])
 
     def test_the_workbook_is_closed_when_the_run_fails_or_excel_changes(self) -> None:
-        for excel, message in ((FakeExcel(fail='facts'), 'facts failed'),
-                               (FakeExcel(pids=('101', '202')), 'The run changed Excel processes.')):
-            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
-                self.run_with(excel)
-            self.assertEqual(excel.calls[-1], ('close', mac.WORKBOOK))
+        same = ('101',) * 4
+        cases = (
+            ('', (None,), [], True),
+            ('open', same, ['open'], False),
+            ('bad-open', same, ['open'], False),
+            ('', ('101', None), ['open'], False),
+            ('', ('101', '202'), ['open'], False),
+            ('', ('101', '101', '202'), ['open', 'facts'], False),
+            ('', ('101', '101', '101', '202'), ['open', 'facts', 'close'], False),
+            ('facts', same, ['open', 'facts', 'close'], True),
+            ('bad-facts', same, ['open', 'facts', 'close'], True),
+            ('timeout-facts', same, ['open', 'facts'], False),
+            ('close', same, ['open', 'facts', 'close'], False),
+            ('bad-close', same, ['open', 'facts', 'close'], False),
+        )
+        for fault, owners, actions, safe in cases:
+            excel = FakeExcel(fail=fault, pids=owners)
+            with self.subTest(fault=fault, owners=owners):
+                with self.assertRaises((ValueError, TimeoutExpired)):
+                    self.run_with(excel)
+                self.assertEqual([call[0] for call in excel.calls], actions)
+                self.assertIs(self.host.safe_to_discard, safe)
+                with patch('mac_funding_proof_driver.discard_working_copy') as discard, patch('sys.stderr'):
+                    self.host.discard(Run.out)
+                    self.assertEqual(discard.call_count, int(safe))
 
     def test_the_launcher_knows_the_facts_action(self) -> None:
         script = mac.engine_state_mac.SCRIPT.read_text(encoding='utf-8')

@@ -14,6 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from unittest import TestCase
+from unittest.mock import patch
 
 import engine_market_mac as driver
 import engine_parity as parity
@@ -61,6 +62,21 @@ class Verify(TestCase):
         found['probes'] = {**found['probes'], 'compared': driver.PROBES - 1}
         self.assertEqual(len(driver.verify(found, fixture=lambda: 'F')), 1)
 
+        with TemporaryDirectory() as root:
+            folder = Path(root)
+            classes = ['first'] * 20 + ['late'] * 3
+            expected = {(0, 1, n, 1): 0.0 for n in range(1, len(classes) + 1)}
+            actual = {(0, 1, n, 1): -0.0 for n in range(1, len(classes))}
+            actual[(0, 1, 24, 1)] = 0.0
+            driver.engine_fixture.write_ledger(folder / 'expected.txt', expected)
+            driver.engine_fixture.write_ledger(folder / 'actual.txt', actual)
+            with (folder / 'actual.txt').open('a', encoding='ascii') as out:
+                out.write(driver.engine_fixture.ledger_line((0, 1, 21, 1), 0.0))
+            result = driver.counts(folder, classes)
+            self.assertEqual((result['missing'], result['extra'], result['repeated']), (1, 1, 1))
+            self.assertEqual((result['differing'], len(result['differences'])), (22, 20))
+            self.assertEqual(result['differing_by_class'], {'first': 20, 'late': 2})
+
     def test_the_pinned_count_is_the_parity_test_s(self) -> None:
         import test_engine_market_parity
 
@@ -70,6 +86,22 @@ class Verify(TestCase):
         script = (Path(driver.__file__).parent / 'engine_state_mac.applescript').read_text(encoding='utf-8')
         self.assertIn('if actionName is "market" then', script)
         self.assertEqual(script.count("!ParityMarket_RunIn\") arg1 (item 4 of argv)"), 1)
+        book = Path(__file__)
+        for pid in (None, '71'):
+            with self.subTest(pid=pid), patch('engine_state_mac.Excel') as cls, patch('engine_state_mac.excel_build'):
+                excel = cls.return_value
+                excel.pid.return_value = pid
+                excel.call.side_effect = ['policy-unchanged|/Excel.app/', 'ran', 'closed']
+                host = driver.ExcelHost()
+                if pid is None:
+                    with self.assertRaises(ValueError):
+                        host.run(book, book.parent)
+                    excel.call.assert_not_called()
+                else:
+                    host.run(book, book.parent)
+                    excel.call.assert_any_call('market', book, str(book.parent), timeout=1860)
+                    excel.call.assert_called_with('close', book, timeout=660)
+                    self.assertTrue(host.safe_to_discard)
 
 
 class RouteInLibreOffice(TestCase):
