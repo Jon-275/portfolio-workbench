@@ -1,6 +1,9 @@
 Attribute VB_Name = "EngineKernel"
 Option Explicit
 
+Private mBaseline As Boolean
+Private mQuestions() As Double
+Private mActive() As Double
 Private mScenario As Long
 Private mPosted As Long
 Private mReview As Boolean
@@ -346,6 +349,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
             End If
             Exit Function
         End If
+        If Not supplied And EngineFacts_BasePrices() Then SaveOpening k, years
         If flexible Then mExtras(k, 24) = reduction / EngineFacts_Year(k, FACT_CPI)
         mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
         mExtras(k, 19) = EngineYear_Opened(YO_SEASONED_2)
@@ -372,6 +376,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         mPosted = k
         activePeriod = 0
     Next k
+    mBaseline = Not supplied And EngineFacts_BasePrices()
     mAvailable = True
 End Function
 
@@ -474,6 +479,9 @@ End Function
 ' Rule: replacing the inputs, pricing or initial state retires the preceding projection.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineKernel_Invalidate()
+    mBaseline = False
+    Erase mQuestions
+    Erase mActive
     mScenario = 0
     EngineYear_Cancel
     mAvailable = False
@@ -936,3 +944,60 @@ AuditDone:
     If failure <> 0 Then Err.Raise failure, "EngineKernel", reason
     EngineKernel_RankedAudit = ended
 End Function
+
+' Rule: freeze the question the base actually asked, before its settlement changes account balances.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.conversion:opening_of
+Private Sub SaveOpening(ByVal k As Long, ByVal years As Long)
+    Dim j As Long
+    Dim total As Long
+    total = EngineYear_VectorTotal()
+    If k = 1 Then
+        ReDim mQuestions(1 To years, 0 To total)
+        ReDim mActive(1 To years, 1 To CV_ACTIVE_TOTAL)
+    ElseIf total > UBound(mQuestions, 2) Then
+        ReDim Preserve mQuestions(1 To years, 0 To total)
+    End If
+    mQuestions(k, 0) = total
+    For j = 1 To total
+        mQuestions(k, j) = EngineYear_Vector(j)
+    Next j
+    mActive(k, CV_YEAR) = EngineFacts_Year(k, FACT_YEAR)
+    mActive(k, CV_AGE) = EngineFacts_Year(k, FACT_AGE)
+    mActive(k, CV_WORKING) = EngineFacts_Year(k, FACT_WORKING)
+    mActive(k, CV_SEPP) = EngineYear_Opened(YO_SEPP)
+    mActive(k, CV_GROSS) = EngineYear_Opened(YO_HEALTHCARE)
+    If EngineFunding_Funded() Then mActive(k, CV_PAID) = 1
+    mActive(k, CV_CONVERTED) = EngineQuote_Out(QO_CONVERSION)
+    mActive(k, CV_TAX) = EngineQuote_Out(QO_TOTAL_TAX)
+    mActive(k, CV_CREDIT) = EngineQuote_Out(QO_PREMIUM_CREDIT)
+    mActive(k, CV_MARGIN) = EngineQuote_Out(QO_MARGIN)
+    mActive(k, CV_PASSES) = EngineFunding_Passes()
+    For j = 0 To 2
+        mActive(k, CV_DRAW + j) = EngineQuote_Out(QO_TAXABLE_DRAW + j)
+    Next j
+    For j = 1 To EngineYear_Layers()
+        mActive(k, CV_PASSES + j) = EngineYear_Access(j)
+    Next j
+End Sub
+
+' Rule: a complete baseline owns its openings. Callers get copies, never the mutable year workspace.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.conversion:opening_of
+Public Sub EngineKernel_ConversionOpening(ByVal k As Long, ByRef question() As Double, ByRef active() As Double)
+    Dim j As Long
+    Erase question
+    Erase active
+    If Not mBaseline Or Not mAvailable Or mReview Or k < 0 Or k > mPosted Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "No complete base opening."
+    End If
+    If k = 0 Then Exit Sub
+    ReDim question(1 To EnginePlan_Count(mQuestions(k, 0)))
+    ReDim active(1 To CV_ACTIVE_TOTAL)
+    For j = 1 To UBound(question)
+        question(j) = mQuestions(k, j)
+    Next j
+    For j = 1 To CV_ACTIVE_TOTAL
+        active(j) = mActive(k, j)
+    Next j
+End Sub

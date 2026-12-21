@@ -35,13 +35,13 @@ class Offline(unittest.TestCase):
         """A supplied path, a review or changed raw inputs must retire any previous opening."""
         sources = parity.loader_sources()
         kernel = sources['EngineKernel']
-        self.assertIn('If Not supplied Then SaveOpening k, years', kernel)
+        self.assertIn('If Not supplied And EngineFacts_BasePrices() Then SaveOpening k, years', kernel)
         self.assertIn('mBaseline = Not supplied', kernel)
         self.assertIn('mBaseline = False', kernel.split('Public Sub EngineKernel_Invalidate()', 1)[1].split('End Sub')[0])
         inputs = sources['EngineInputs']
         for name in ('Clear', 'AddBlock', 'PutNumber', 'PutText', 'PutFlag'):
             self.assertIn('InputsChanged', inputs.split(' EngineInputs_' + name + '(', 1)[1].split('End ')[0])
-        self.assertIn('EngineKernel_Invalidate', inputs)
+        self.assertIn('EnginePlan_Reset', inputs)
 
 
 class ConversionInCalc(unittest.TestCase):

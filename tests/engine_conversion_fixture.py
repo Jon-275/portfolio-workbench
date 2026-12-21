@@ -107,6 +107,7 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False) -> t
         if reverse:
             values[19:21] = [None, None]
             emit(3, index, values)
+            emit(4, index, values)
     return cells, [*active, *vector]
 
 
@@ -150,13 +151,16 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     """Require a new receipt and compare the complete numeric ledger, including signed zeros."""
     manifest = {'tools_tree': quote.tools_tree()}
     (folder / 'manifest.txt').write_text(f'{mode}\n{DIGEST}\n{count}\n{manifest["tools_tree"]}\n', encoding='ascii')
+    test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+    receipt = (folder / 'manifest.txt').read_bytes()
     quote.check_tree(manifest)
     target = folder / 'actual.txt'
     target.unlink(missing_ok=True)
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
                                done=folder / 'done.txt', started=folder / 'started.txt', limit=950)
     test.assertEqual((outcome.status, outcome.detail), ('done', ''))
-    quote.check_tree({'tools_tree': (folder / 'manifest.txt').read_text().splitlines()[3]})
+    quote.check_tree(manifest)
+    test.assertEqual(receipt, (folder / 'manifest.txt').read_bytes())
     actual, duplicates = io.read_ledger(target, FIELDS)
     test.assertFalse(duplicates)
     report = parity.compare_values(expected_cells, actual, FIELDS)
@@ -186,6 +190,8 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
             h += 1
             reverse = pos <= 13 and i == 0
             values, held = expected(h, model, request, reverse=reverse)
+            if reverse:
+                io.write_values(path / "opening.txt", held)
             ledger.update(values)
             data.extend([x for value in request for x in typed(value)])
             data.extend([int(i == 1), int(reverse)])

@@ -59,6 +59,7 @@ ENGINE: tuple[VbaModule, ...] = (
     VbaModule('EngineRandom', VBA / 'engine' / 'EngineRandom.bas', 'kernel'),
     VbaModule('EnginePaths', VBA / 'engine' / 'EnginePaths.bas', 'kernel'),
     VbaModule('EngineMarket', VBA / 'engine' / 'EngineMarket.bas', 'kernel'),
+    VbaModule('EngineConversion', VBA / 'engine' / 'EngineConversion.bas', 'kernel'),
     VbaModule('EngineSheetRead', VBA / 'engine' / 'EngineSheetRead.bas', 'excel'),
     VbaModule('EngineRunner', VBA / 'engine' / 'EngineRunner.bas', 'excel'),
     VbaModule('EngineWriter', VBA / 'engine' / 'EngineWriter.bas', 'excel'),
@@ -71,6 +72,7 @@ HARNESS: tuple[VbaModule, ...] = (
     VbaModule('ParityQuote', VBA / 'harness' / 'ParityQuote.bas', 'harness', needs_engine=True),
     VbaModule('ParityFunding', VBA / 'harness' / 'ParityFunding.bas', 'harness', needs_engine=True),
     VbaModule('ParityMarket', VBA / 'harness' / 'ParityMarket.bas', 'harness', needs_engine=True),
+    VbaModule('ParityConversion', VBA / 'harness' / 'ParityConversion.bas', 'harness', needs_engine=True),
 )
 
 
