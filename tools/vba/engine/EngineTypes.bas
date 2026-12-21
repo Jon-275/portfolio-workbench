@@ -15,6 +15,7 @@ Public Const ENGINE_CANCELLED As Long = 18
 Public Const ENGINE_RUN_BASE As Long = 1
 Public Const ENGINE_RUN_MARKET As Long = 2
 Public Const ENGINE_RUN_VIEW As Long = 3
+Public Const ENGINE_RUN_COMPARE As Long = 4
 
 ' How a run ended.
 Public Const ENGINE_OUTCOME_REVIEW As String = "review"

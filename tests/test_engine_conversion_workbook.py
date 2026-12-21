@@ -71,13 +71,53 @@ class ComparisonContext(unittest.TestCase):
 
 
 class ComparisonBlock(unittest.TestCase):
+    def test_the_runner_can_stop_between_rows_without_exposing_a_partial_block(self) -> None:
+        """Both callers run the same setup, single step and finalization with only the product yielding."""
+        modules = sources(ENGINE)
+        kernel = modules['EngineConversion']
+        self.assertNotRegex(kernel, r'(?i)EngineRunner_|EngineCompare_|DoEvents|Application[.]|ThisWorkbook')
+        product = modules['EngineCompare'].split('Public Function EngineCompare_Block(', 1)[1].split('End Function')[0]
+        pure = kernel.split('Public Sub EngineConversion_Run(', 1)[1].split('End Sub')[0]
+        for caller in (product, pure):
+            for operation in ('EngineConversion_Prepare', 'EngineConversion_PriceRow', 'EngineConversion_Finish'):
+                self.assertEqual(caller.count(operation), 1)
+            self.assertLess(caller.index('EngineConversion_Prepare'), caller.index('For r = 1 To gridCount'))
+            self.assertLess(caller.index('For r = 1 To gridCount'), caller.index('EngineConversion_PriceRow'))
+            self.assertLess(caller.index('EngineConversion_PriceRow'), caller.index('Next r'))
+            self.assertLess(caller.index('Next r'), caller.index('EngineConversion_Finish'))
+        self.assertEqual(modules['EngineCompare'].count('EngineRunner_CompareCheckpoint'), 1)
+        self.assertLess(product.index('ledgers(8) = Empty'), product.index('EngineConversion_Prepare'))
+        self.assertLess(product.index('EngineConversion_PriceRow'), product.index('EngineRunner_CompareCheckpoint r'))
+        self.assertLess(product.index('EngineRunner_CompareCheckpoint r'), product.index('EngineConversion_RequireOpening'))
+        self.assertLess(product.index('EngineConversion_RequireOpening'), product.index('Next r'))
+        self.assertLess(product.index('EngineConversion_Finish'), product.index('ledgers(8) = block'))
+        self.assertEqual(product.count('ledgers(8) ='), 2)
+        self.assertNotIn('On Error Resume Next', product)
+        for output in ('results', 'present', 'costs'):
+            self.assertLess(pure.index('Erase ' + output), pure.index('EngineConversion_Prepare'))
+            self.assertLess(pure.index('EngineConversion_Finish'), pure.index(output + ' = '))
+
+    def test_base_invalidation_is_detected_after_the_last_yield_too(self) -> None:
+        kernel = sources(ENGINE)['EngineConversion']
+        guard = kernel.split('Public Sub EngineConversion_RequireOpening(', 1)[1].split('End Sub')[0]
+        self.assertIn('EngineKernel_ConversionOpening', guard)
+        self.assertIn('question(j) <>', guard)
+        self.assertIn('active(j) <>', guard)
+        setup = kernel.split('Public Function EngineConversion_Prepare(', 1)[1].split('End Function')[0]
+        self.assertIn('request, CV_CUSTOM', setup)
+        self.assertIn('UBound(requests) + 1', setup)
+        row = kernel.split('Public Sub EngineConversion_PriceRow(', 1)[1].split('End Sub')[0]
+        self.assertIn('requests(r - 1), r, cvRows, flags, stats', row)
+        self.assertLess(row.index('EngineConversion_SolveOne'), row.index('Derive r'))
+        self.assertNotIn('CV_CUSTOM', row)
+
     def test_no_store_mutation_or_stored_context_name_in_the_excel_reader(self) -> None:
         """The reader may use only the current base and three independent inputs."""
         module = sources(ENGINE)['EngineCompare']
         self.assertEqual([m.kind for m in ENGINE if m.name == 'EngineCompare'], ['excel'])
         for token in ('EngineCompare_Read', 'EngineCompare_Block', 'EngineCompare_Destination',
                       'EngineCompare_RequireCurrent', 'EngineCompare_Stored', 'EngineSheetRead_RequireChunks',
-                      'EngineSheetRead_Matches', 'EngineWriter_Number', 'EngineConversion_Run', '.RefersTo',
+                      'EngineSheetRead_Matches', 'EngineWriter_Number', 'EngineConversion_Prepare', '.RefersTo',
                       'EngineSheetRead_Owns', '$A$5:$V$59', '$B$104:$H$104', '$B$105:$H$105'):
             self.assertIn(token, module)
         for token in ('EngineInputs_', 'EngineKernel_Project', 'EnginePlan_Load', 'Engine_ConversionContext',
@@ -85,7 +125,7 @@ class ComparisonBlock(unittest.TestCase):
             self.assertNotIn(token, module)
         for kind in ('BLANK', 'TEXT', 'NUMBER', 'FLAG'):
             self.assertIn('ENGINE_CELL_' + kind, module)
-        self.assertLess(module.index('EngineConversion_Run'), module.index('ledgers(8) = block'))
+        self.assertLess(module.index('EngineConversion_Prepare'), module.index('ledgers(8) = block'))
         for word in ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation'):
             self.assertIn('"' + word + '"', module)
 

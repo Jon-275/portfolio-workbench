@@ -142,6 +142,10 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:compare
 Public Function EngineCompare_Block(ByRef kinds() As Long, ByRef values() As Double, ByRef ledgers() As Variant) As String
+    Dim question() As Double
+    Dim active() As Double
+    Dim requests() As Double
+    Dim gridCount As Long
     Dim cvRows() As Double
     Dim flags() As Boolean
     Dim stats() As Double
@@ -152,7 +156,14 @@ Public Function EngineCompare_Block(ByRef kinds() As Long, ByRef values() As Dou
     Dim zeroPlaces As String
     Dim place As String
     ledgers(8) = Empty
-    EngineConversion_Run kinds(1), values(1), kinds(2), values(2), kinds(3), values(3), cvRows, flags, stats
+    gridCount = EngineConversion_Prepare(kinds(1), values(1), kinds(2), values(2), kinds(3), values(3), _
+            question, active, requests, cvRows, flags, stats)
+    For r = 1 To gridCount
+        EngineConversion_PriceRow r, question, active, requests, cvRows, flags, stats
+        EngineRunner_CompareCheckpoint r
+        EngineConversion_RequireOpening question, active, cvRows
+    Next r
+    EngineConversion_Finish requests, active, cvRows, flags
     ReDim block(1 To 55, 1 To 22)
     For r = 1 To 55
         For c = 1 To 22

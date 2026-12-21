@@ -270,24 +270,17 @@ Private Sub ConversionSummary(ByRef active() As Double, ByRef cvRows() As Double
     Next j
 End Sub
 
-' Rule: reject the grid and custom independently. Publish copies only after the complete calculation.
+' Rule: prepare the selected year and independent custom price. Return only the number of grid rows.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:compare
-Public Sub EngineConversion_Run(ByVal ageKind As Long, ByVal age As Double, _
+Public Function EngineConversion_Prepare(ByVal ageKind As Long, ByVal age As Double, _
         ByVal requestKind As Long, ByVal request As Double, ByVal limitKind As Long, ByVal displayLimit As Double, _
-        ByRef results() As Double, ByRef present() As Boolean, ByRef costs() As Double)
-    Dim question() As Double
-    Dim active() As Double
-    Dim cvRows() As Double
-    Dim flags() As Boolean
-    Dim stats() As Double
-    Dim requests() As Double
+        ByRef question() As Double, ByRef active() As Double, ByRef requests() As Double, _
+        ByRef cvRows() As Double, ByRef flags() As Boolean, ByRef stats() As Double) As Long
     Dim k As Long
     Dim j As Long
     Dim s As Long
-    Erase results
-    Erase present
-    Erase costs
+    Erase requests
     k = SelectPeriod(ageKind, age)
     EngineKernel_ConversionOpening k, question, active
     ReDim cvRows(1 To CV_SUMMARY, 1 To 22)
@@ -313,13 +306,87 @@ Public Sub EngineConversion_Run(ByVal ageKind As Long, ByVal age As Double, _
             EngineConversion_Grid cvRows(s, 4), displayLimit, cvRows(s, 5), cvRows(s, 6), requests
             flags(s, 5) = True
             flags(s, 6) = True
-            For j = 0 To UBound(requests)
-                EngineConversion_SolveOne question, active, requests(j), j + 1, cvRows, flags, stats
-                Derive j + 1, cvRows, flags
-            Next j
+            EngineConversion_Prepare = UBound(requests) + 1
         End If
-        ConversionSummary active, cvRows, flags
     End If
+End Function
+
+' Rule: only compare a grid row to a completed predecessor. The custom price is outside this loop.
+' Source: record:the-walk-in-vba
+' Python: risk_engine.conversion:_derived
+Public Sub EngineConversion_PriceRow(ByVal r As Long, ByRef question() As Double, ByRef active() As Double, _
+        ByRef requests() As Double, ByRef cvRows() As Double, ByRef flags() As Boolean, ByRef stats() As Double)
+    If r < 1 Or r > 51 Or r > UBound(requests) + 1 Then Err.Raise ENGINE_ERROR, "EngineConversion", "Invalid grid row."
+    If flags(r, 1) Then Err.Raise ENGINE_ERROR, "EngineConversion", "Repeated grid row."
+    If r > 1 Then
+        If Not flags(r - 1, 1) Then Err.Raise ENGINE_ERROR, "EngineConversion", "Missing grid row."
+    End If
+    EngineConversion_SolveOne question, active, requests(r - 1), r, cvRows, flags, stats
+    Derive r, cvRows, flags
+End Sub
+
+' Rule: after yielding, require the same complete baseline and selected year's unmodified facts.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.conversion:opening_of
+Public Sub EngineConversion_RequireOpening(ByRef question() As Double, ByRef active() As Double, ByRef cvRows() As Double)
+    Dim heldQuestion() As Double
+    Dim heldActive() As Double
+    Dim j As Long
+    Dim k As Long
+    k = EnginePlan_Count(cvRows(CV_SETUP, 1)) - 5
+    EngineKernel_ConversionOpening k, heldQuestion, heldActive
+    If UBound(question) <> UBound(heldQuestion) Or UBound(active) <> UBound(heldActive) Then GoTo Changed
+    For j = 1 To UBound(question)
+        If question(j) <> heldQuestion(j) Then GoTo Changed
+    Next j
+    For j = 1 To UBound(active)
+        If active(j) <> heldActive(j) Then GoTo Changed
+    Next j
+    Exit Sub
+Changed:
+    Err.Raise ENGINE_ERROR, "EngineConversion", "The base opening changed."
+End Sub
+
+' Rule: only summarize a selected year with every requested grid row accounted for.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.conversion:_summary
+Public Sub EngineConversion_Finish(ByRef requests() As Double, ByRef active() As Double, _
+        ByRef cvRows() As Double, ByRef flags() As Boolean)
+    Dim r As Long
+    If Not flags(CV_SETUP, 1) Then Exit Sub
+    If cvRows(CV_SETUP, 7) = CV_ADMITTED Then
+        For r = 1 To UBound(requests) + 1
+            If Not flags(r, 1) Or Not flags(r, 3) Or cvRows(r, 1) <> requests(r - 1) Then
+                Err.Raise ENGINE_ERROR, "EngineConversion", "Incomplete comparison grid."
+            End If
+        Next r
+    End If
+    ConversionSummary active, cvRows, flags
+End Sub
+
+' Rule: reject the grid and custom independently. Publish copies only after the complete calculation.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.conversion:compare
+Public Sub EngineConversion_Run(ByVal ageKind As Long, ByVal age As Double, _
+        ByVal requestKind As Long, ByVal request As Double, ByVal limitKind As Long, ByVal displayLimit As Double, _
+        ByRef results() As Double, ByRef present() As Boolean, ByRef costs() As Double)
+    Dim question() As Double
+    Dim active() As Double
+    Dim cvRows() As Double
+    Dim flags() As Boolean
+    Dim stats() As Double
+    Dim requests() As Double
+    Dim gridCount As Long
+    Dim r As Long
+    Erase results
+    Erase present
+    Erase costs
+    gridCount = EngineConversion_Prepare(ageKind, age, requestKind, request, limitKind, displayLimit, _
+            question, active, requests, cvRows, flags, stats)
+    For r = 1 To gridCount
+        EngineConversion_PriceRow r, question, active, requests, cvRows, flags, stats
+    Next r
+    EngineConversion_Finish requests, active, cvRows, flags
     results = cvRows
     present = flags
     costs = stats

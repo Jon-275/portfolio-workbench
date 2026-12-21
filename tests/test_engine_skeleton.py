@@ -207,7 +207,7 @@ class Sources(TestCase):
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
         # word "context" as a piece, except the names the sheet reader reads.
         reads = {'Engine_LiveContext', 'Engine_BaseStatus', 'Engine_MarketStatus', 'Engine_Version', 'Engine_In_', 'Engine_State', 'Engine_InputsReady', 'Engine_ChunkCount', 'Engine_Inputs', 'engine-context-v2|',
-                 'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_Out_MarketTrials',
+                 'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_ConversionStatus', 'Engine_Out_MarketTrials',
                  'Engine_Out_MarketIDs', 'Engine_Out_MarketHeader', 'Engine_Out_MarketDetails',
                  'Engine_Out_MarketPaths', 'Engine_Out_MarketPathIDs'}
         for name, source in self.engine.items():
@@ -341,10 +341,11 @@ class Sources(TestCase):
         for entry, kind in (('CalculatePlan', 'ENGINE_RUN_BASE'), ('CalculateMarket', 'ENGINE_RUN_MARKET'),
                             ('ViewPath', 'ENGINE_RUN_VIEW')):
             self.assertEqual([text_of(statement) for statement, _ in procedures(runner)[entry]],
-                             [f'If Claim ( {kind} ) Then RunEngine 0 , 0', 'Announce'])
+                             [f'If Claim ( {kind} ) Then RunEngine 0 , 0 , 0 , 0', 'Announce'])
         released = [text_of(statement) for statement, _ in procedures(runner)['RunEngine']]
         self.assertEqual(released[released.index('CleanExit'):],
                          ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close',
+                          'mCancelGridRow = 0', 'mComparing = False',
                           'If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset', 'If saved Then',
                           'Err . Clear', 'EngineSheetRead_Refresh product , True', 'If Err . Number <> 0 Then',
                           'mOutcome = ENGINE_OUTCOME_FAILED',
@@ -356,23 +357,24 @@ class Sources(TestCase):
     def test_a_fault_reaches_the_seam_only_from_the_test_entry_point(self) -> None:
         runner = self.engine['EngineRunner']
         self.assertEqual((FAULT_SEAM, FAULT_SEAM_TEST_ENTRY), ('RunEngine', 'EngineTest_Run'))
-        self.assertIn('\nPrivate Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)\n', runner)
-        self.assertEqual(runner.count('RunEngine 0, 0\n'), 3)
+        self.assertIn('\nPrivate Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long, ByVal faultCompare As Long, ByVal faultRows As Long)\n', runner)
+        self.assertEqual(runner.count('RunEngine 0, 0, 0, 0\n'), 3)
         self.assertEqual([name for name, source in self.engine.items() if 'runengine' in identifiers(source)],
                          ['EngineRunner'])
         self.assertEqual([name for name, source in {**self.engine, **sources(HARNESS)}.items()
                           if 'enginetest_run' in identifiers(source)], ['EngineRunner'])
         for entry in ('CalculatePlan', 'CalculateMarket', 'CancelCalculate', 'ViewPath'):
             self.assertIn(f'\nPublic Sub {entry}()\n', runner)
-        # The Writer's fault parameters come from the seam's own, at both calls, and are never assigned.
+        # The Writer's fault parameters come from the seam's own, at all three calls, and are never assigned.
         calls = [text_of(statement) for name, source in self.engine.items() for statement in _statements(source)
                  if 'enginewriter_commit' in {_name(token) for token in statement} and name != 'EngineWriter']
         self.assertEqual(calls, ['note = EngineWriter_Commit ( mRequest , ledgers , context , faultStage , faultCount )',
-                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )'])
+                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )',
+                                 'writeNote = EngineWriter_Commit ( ENGINE_RUN_COMPARE , ledgers , context , faultStage , faultCount )'])
         for name in ('EngineRunner', 'EngineWriter'):
             self.assertEqual([text_of(statement) for statement in _statements(self.engine[name])
                               if statement[0].lower in ('faultstage', 'faultcount')], [], name)
-        faulty = runner.replace('RunEngine 0, 0\n', 'RunEngine 5, 1\n', 1)
+        faulty = runner.replace('RunEngine 0, 0, 0, 0\n', 'RunEngine 5, 1, 0, 0\n', 1)
         found = lint_project({**self.engine, 'EngineRunner': faulty})
         self.assertEqual([(finding.module, finding.rule) for finding in found], [('EngineRunner', 'fault-seam')])
         caller = self.engine['EngineWriter'] + "\n' Call the test entry.\nPublic Sub Sneak()\n    EngineTest_Run 5, 1\nEnd Sub\n"
@@ -420,7 +422,7 @@ class Sources(TestCase):
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
                          (set(STATE_CELLS) - {'Engine_Banner'}) | {
                              'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_ChunkCount',
-                             'Engine_LiveMarketContext', 'Engine_MarketReady',
+                             'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_ConversionStatus', 'Engine_ConversionContext',
                              'Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge',
                              'Engine_LastAge'})
 

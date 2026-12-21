@@ -45,6 +45,8 @@ Private mAreas(1 To 11) As Object
 Private mStored As Object
 Private mProduct As Boolean
 Private mMarket As Boolean
+Private mCompare As Boolean
+Private mBaseWrite As Boolean
 Private mPriorState As Variant
 Private mOpen As Boolean
 Private mRunKind As Long
@@ -105,7 +107,7 @@ End Function
 
 ' True when the open write has a stored context: a path view has none.
 Private Function HasContext() As Boolean
-    HasContext = (mRunKind = ENGINE_RUN_BASE Or mRunKind = ENGINE_RUN_MARKET)
+    HasContext = (mRunKind = ENGINE_RUN_BASE Or mRunKind = ENGINE_RUN_MARKET Or mCompare)
 End Function
 
 ' The stored context of the open write. These two names appear nowhere else.
@@ -113,6 +115,8 @@ Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
         If mProduct Then RequireDirectContext
         Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")
+    ElseIf mCompare Then
+        Set NamedContext = EngineCompare_Stored("Engine_ConversionContext")
     ElseIf mMarket Then
         Set NamedContext = EngineSheetRead_DirectArea("Engine_MarketContext", "Risk_Data", "$Z$8")
     Else
@@ -148,6 +152,13 @@ Private Sub RequireDestinations()
     Dim offset As Long
     Dim width As Long
     If Not mProduct Then Exit Sub
+    If mCompare Then
+        If Not EngineSheetRead_Owns(ContextArea(), "Engine_State") Then Refuse "The comparison context moved."
+        If Not EngineSheetRead_Owns(LedgerArea(8), "Conversion Detail") Then Refuse "The comparison moved."
+        If NamedContext().Address <> mStored.Address Then Refuse "The comparison context changed."
+        If EngineCompare_Destination().Address <> LedgerArea(8).Address Then Refuse "The comparison destination changed."
+        Exit Sub
+    End If
     If mMarket Then
         If Not EngineSheetRead_Owns(ContextArea(), "Risk_Data") Then Refuse "The stored market context changed sheets."
         If NamedContext().Address <> mStored.Address Then Refuse "The stored market context moved."
@@ -220,6 +231,8 @@ Public Sub EngineWriter_Close()
     Set mStored = Nothing
     mProduct = False
     mMarket = False
+    mCompare = False
+    mBaseWrite = False
     mPriorState = Empty
     mPriorContext = Empty
     mRunKind = 0
@@ -281,8 +294,10 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     EngineWriter_Close
     mProduct = product
     mMarket = (product And runKind = ENGINE_RUN_MARKET)
-    If mProduct And Not mMarket Then
-        If runKind <> ENGINE_RUN_BASE Then Refuse "Only a base write is available."
+    mCompare = (product And runKind = ENGINE_RUN_COMPARE)
+    mBaseWrite = (product And runKind = ENGINE_RUN_BASE)
+    If product And Not (mMarket Or mCompare Or mBaseWrite) Then Refuse "No product destination."
+    If mBaseWrite Then
         RequireStateNames
         RequireValuesOnly StateArea(), "plan summary"
         mPriorState = StateArea().Value2
@@ -300,6 +315,10 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
                 mFirst = ENGINE_MARKET_RESULTS
                 mLast = ENGINE_MARKET_PATHS
             End If
+        Case ENGINE_RUN_COMPARE
+            If Not mCompare Then Refuse "No comparison in this fixture."
+            mFirst = 8
+            mLast = 8
         Case ENGINE_RUN_VIEW
             mFirst = ENGINE_VIEW_LEDGER
             mLast = ENGINE_VIEW_LEDGER
@@ -308,7 +327,9 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     End Select
     mRunKind = runKind
     For k = mFirst To mLast
-        If mMarket Then
+        If mCompare Then
+            Set mAreas(k) = EngineCompare_Destination()
+        ElseIf mMarket Then
             Set mAreas(k) = EngineSheetRead_MarketArea(LedgerLabel(k))
         Else
             Set mAreas(k) = EngineSheetRead_Area(LedgerLabel(k))
@@ -326,7 +347,7 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
         If mMarket Then RequireValuesOnly ContextArea(), "stored market context"
         If mProduct And Not mMarket And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
         If IsArray(mPriorContext) Then
-            EngineSheetRead_ValidateContext ContextArea(), 14
+            If Not mCompare Then EngineSheetRead_ValidateContext ContextArea(), 14
             RequireValuesOnly ContextArea(), "stored context"
         End If
         If Not EngineSheetRead_Matches(mPriorContext, mPriorContext) Then Refuse "Invalid prior context."
@@ -502,7 +523,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         LedgerArea(k).ClearContents
         LedgerArea(k).Value2 = mPrior(k)
     Next k
-    If mProduct And Not mMarket Then
+    If mBaseWrite Then
         StateArea().ClearContents
         StateArea().Value2 = mPriorState
     End If
@@ -519,7 +540,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         RequirePrior k
     Next k
     RequireDestinations
-    If mProduct And Not mMarket Then RequireBlock StateArea(), mPriorState
+    If mBaseWrite Then RequireBlock StateArea(), mPriorState
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
     End If
@@ -543,6 +564,11 @@ Cleared:
     If mMarket Then
         RequireMarketCleared
         If Err.Number <> 0 Then RestorePrior = PRIOR_LEFT
+        Err.Clear
+    ElseIf mCompare Then
+        RequireDestinations
+        clearedStatus = EngineSheetRead_Status(ENGINE_RUN_COMPARE)
+        If Err.Number <> 0 Or (clearedStatus <> "none" And clearedStatus <> "invalid") Then RestorePrior = PRIOR_LEFT
         Err.Clear
     ElseIf mProduct Then
         RequireDirectContext
@@ -608,9 +634,13 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         If Not IsArray(ledgers(k)) Then Refuse "A result of this run is missing, so nothing was changed."
     Next k
     expected = "current"
-    If mProduct And Not mMarket Then
+    If mBaseWrite Then
         metadata = ReportMetadata(ledgers)
         If Not IsEmpty(metadata(1, 1)) Then expected = "review"
+    End If
+    If mCompare Then
+        RequireDestinations
+        If UBound(ledgers(8), 1) <> 55 Or UBound(ledgers(8), 2) <> 22 Then Refuse "Wrong comparison size."
     End If
     If mMarket Then
         marketNote = EngineWriter_MarketBlocks(ledgers)
@@ -628,7 +658,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         written = written + 1
     Next k
     If stops And written = faultCount Then Refuse "Injected fault: the write stopped after " & CStr(written) & " sheets."
-    If mProduct And Not mMarket Then
+    If mBaseWrite Then
         StateArea().ClearContents
         StateArea().Value2 = metadata
         RequireBlock StateArea(), metadata
@@ -645,12 +675,14 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
         If mProduct Then
-            If mMarket Then
+            If mCompare Then
+                If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan is no longer current."
+            ElseIf mMarket Then
                 RequireCurrentMarket context
             Else
                 If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The plan changed during writing."
             End If
-            If stops And ((mMarket And written + 1 = faultCount) Or (Not mMarket And written + 2 = faultCount)) Then
+            If stops And ((Not mBaseWrite And written + 1 = faultCount) Or (mBaseWrite And written + 2 = faultCount)) Then
                 If faultStage = ENGINE_FAULT_ABANDON Then ClearContext
                 Refuse "Injected fault: the context was written."
             End If
@@ -1027,4 +1059,11 @@ Public Function EngineWriter_Number(ByVal value As Double, ByVal place As String
     ReportBits 1#, words
     If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
     EngineWriter_Number = ReportNumber(value, place, zeros, zeroPlaces)
+End Function
+
+' A matching stored identity is required even when the formula reports a current base.
+Public Function EngineWriter_BaseCurrent(ByVal context As Variant) As Boolean
+    If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Exit Function
+    RequireDirectContext
+    EngineWriter_BaseCurrent = EngineSheetRead_Matches(EngineSheetRead_Area("Engine_BaseContext").Value2, context)
 End Function

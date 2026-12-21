@@ -18,6 +18,12 @@ Private mRunning As Boolean
 Private mCancelRequested As Boolean
 Private mMarketYields As Long
 Private mYieldSeconds As Double
+Private mBasePhase As String
+Private mComparePhase As String
+Private mGridRows As Long
+Private mCancelGridRow As Long
+Private mComparing As Boolean
+Private mCompareTick As Double
 Private mRequest As Long
 Private mOutcome As String
 Private mMessage As String
@@ -50,19 +56,19 @@ End Function
 
 ' Calculate the base plan. The Calculate button runs this.
 Public Sub CalculatePlan()
-    If Claim(ENGINE_RUN_BASE) Then RunEngine 0, 0
+    If Claim(ENGINE_RUN_BASE) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
 ' Calculate the market batch for the current base plan.
 Public Sub CalculateMarket()
-    If Claim(ENGINE_RUN_MARKET) Then RunEngine 0, 0
+    If Claim(ENGINE_RUN_MARKET) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
 ' Show one market path of the current batch in the path ledger.
 Public Sub ViewPath()
-    If Claim(ENGINE_RUN_VIEW) Then RunEngine 0, 0
+    If Claim(ENGINE_RUN_VIEW) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
@@ -74,7 +80,17 @@ End Sub
 ' Test entry point: run with a fault at one stage, and show no dialog. The stage is a
 ' fault stage of EngineTypes, plus 100 for a market run or 200 for a path view.
 Public Sub EngineTest_Run(ByVal stage As Long, ByVal faultCount As Long)
-    If Claim(ENGINE_RUN_BASE + stage \ ENGINE_FAULT_RUN_STEP) Then RunEngine stage Mod ENGINE_FAULT_RUN_STEP, faultCount
+    If stage < 0 Then Refuse "Unknown test stage."
+    Select Case stage \ ENGINE_FAULT_RUN_STEP
+        Case 0, 1, 2
+            If Claim(ENGINE_RUN_BASE + stage \ ENGINE_FAULT_RUN_STEP) Then RunEngine stage Mod ENGINE_FAULT_RUN_STEP, faultCount, 0, 0
+        Case 3
+            If Claim(ENGINE_RUN_BASE) Then
+                RunEngine 0, 0, stage Mod ENGINE_FAULT_RUN_STEP, faultCount
+            End If
+        Case Else
+            Refuse "Unknown test stage."
+    End Select
 End Sub
 
 ' How the last run ended: the outcome, a bar, and the message for the user.
@@ -276,7 +292,7 @@ End Sub
 ' Run the request that Claim took. A fault stage other than zero comes only from the test
 ' entry point. Sets the outcome and the message, shows no dialog, and always gives the
 ' run back, so the next request can be claimed.
-Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
+Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long, ByVal faultCompare As Long, ByVal faultRows As Long)
     Dim ledgers(1 To 11) As Variant
     Dim context As Variant
     Dim note As String
@@ -292,6 +308,11 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     mOutcome = ENGINE_OUTCOME_FAILED
     mMessage = ""
     On Error GoTo RunFailed
+    If mRequest = ENGINE_RUN_BASE Then
+        mBasePhase = "not run"
+        mComparePhase = "not run"
+        mGridRows = 0
+    End If
     If mRequest < ENGINE_RUN_BASE Then Refuse "No such run."
     If mRequest > ENGINE_RUN_VIEW Then Refuse "No such run."
     SaveExcelState
@@ -353,13 +374,23 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     ' cell is written.
     EngineSheetRead_Refresh product, False
     If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The inputs changed during the run. Calculate again."
-    note = EngineWriter_Commit(mRequest, ledgers, context, faultStage, faultCount)
+    If product And ended = 0 And faultStage = ENGINE_FAULT_NONE Then
+        If EngineWriter_BaseCurrent(context) Then mBasePhase = "skipped"
+    End If
+    If Not product Or mBasePhase <> "skipped" Then
+        note = EngineWriter_Commit(mRequest, ledgers, context, faultStage, faultCount)
+        If product Then mBasePhase = ENGINE_OUTCOME_DONE
+    End If
     mOutcome = ENGINE_OUTCOME_DONE
     mMessage = note
-    If Len(reportNote) > 0 Then mMessage = Trim$(reportNote & " " & mMessage)
+    If Len(reportNote) > 0 And mBasePhase <> "skipped" Then mMessage = Trim$(reportNote & " " & mMessage)
     If ended = 1 Then
         mOutcome = ENGINE_OUTCOME_REVIEW
-        mMessage = Trim$("The plan needs review. See Funding Detail for the first affected year. " & mMessage)
+        mBasePhase = mOutcome
+        mComparePhase = "refused"
+        mMessage = Trim$("The plan needs review. See Funding Detail for the first affected year. The comparison was not run. " & mMessage)
+    ElseIf product Then
+        RunComparison context, faultCompare, faultRows
     End If
     GoTo CleanExit
 RunFailed:
@@ -370,10 +401,13 @@ RunFailed:
         mOutcome = ENGINE_OUTCOME_FAILED
         mMessage = "Calculation stopped. " & Err.Description
     End If
+    If mRequest = ENGINE_RUN_BASE Then mBasePhase = mOutcome
     Resume CleanExit
 CleanExit:
     On Error Resume Next
     EngineWriter_Close
+    mCancelGridRow = 0
+    mComparing = False
     If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset
     If saved Then
         Err.Clear
@@ -498,4 +532,86 @@ Private Sub HoldCalculation()
             mModeChanged = False
         End If
     End If
+End Sub
+
+' The most recent base claim owns two independently reportable results.
+Public Function EngineRunner_LastPhases() As String
+    EngineRunner_LastPhases = "base=" & mBasePhase & ";compare=" & mComparePhase
+End Function
+
+' Grid prices completed during the last plan calculation, separate from the custom price.
+Public Function EngineRunner_ComparisonRows() As Long
+    EngineRunner_ComparisonRows = mGridRows
+End Function
+
+' A comparison has no sheet writes between rows. Any pending cancellation ends the phase.
+Public Sub EngineRunner_CompareCheckpoint(ByVal rowNumber As Long)
+    If Not mComparing Or rowNumber <> mGridRows + 1 Or rowNumber > 51 Then Refuse "Unexpected comparison row."
+    mGridRows = rowNumber
+    If mCancelGridRow = rowNumber Then CancelCalculate
+    If EngineMarketNotice_YieldDue(mCompareTick, Timer) Then
+        Application.StatusBar = "Comparing conversions. Use Cancel to stop."
+        DoEvents
+        mCompareTick = Timer
+    End If
+    CheckCancelled
+End Sub
+
+' Compare only against the in-memory projection just calculated from this base context.
+Private Sub RunComparison(ByVal baseContext As Variant, ByVal faultStage As Long, ByVal faultCount As Long)
+    Dim ledgers(1 To 11) As Variant
+    Dim context As Variant
+    Dim kinds() As Long
+    Dim values() As Double
+    Dim reason As String
+    Dim note As String
+    Dim writeNote As String
+    Dim priorNote As String
+    Dim reading As Boolean
+    priorNote = mMessage
+    On Error GoTo Failed
+    EngineWriter_Close
+    If mModeChanged Then
+        Application.Calculation = mCalculation
+        mModeChanged = False
+    End If
+    EngineSheetRead_Refresh True, True
+    If faultStage = ENGINE_FAULT_READ Then Refuse "Injected fault while reading comparison inputs."
+    reading = True
+    If Not EngineWriter_BaseCurrent(baseContext) Then Refuse "Calculate the plan before comparing conversions."
+    context = EngineCompare_Read(kinds, values)
+    reading = False
+    If faultStage = ENGINE_FAULT_COMPUTE Then Refuse "Injected fault during comparison pricing."
+    If faultStage = ENGINE_FAULT_CANCEL Then mCancelGridRow = faultCount
+    mComparing = True
+    mCompareTick = Timer
+    note = EngineCompare_Block(kinds, values, ledgers)
+    mComparing = False
+    DoEvents
+    If faultStage = ENGINE_FAULT_CANCEL And faultCount = 0 Then CancelCalculate
+    CheckCancelled
+    HoldCalculation
+    EngineSheetRead_Refresh True, True
+    EngineCompare_RequireCurrent context, baseContext
+    If Not EngineWriter_BaseCurrent(baseContext) Then Refuse "The base plan changed during comparison."
+    EngineWriter_Open ENGINE_RUN_COMPARE, True
+    writeNote = EngineWriter_Commit(ENGINE_RUN_COMPARE, ledgers, context, faultStage, faultCount)
+    mOutcome = ENGINE_OUTCOME_DONE
+    mComparePhase = mOutcome
+    mMessage = Trim$(priorNote & " " & note & " " & writeNote)
+    Exit Sub
+Failed:
+    reason = Err.Description
+    mComparing = False
+    If Err.Number = ENGINE_CANCELLED Then
+        mOutcome = ENGINE_OUTCOME_CANCELLED
+        mComparePhase = mOutcome
+        reason = "Comparison cancelled."
+    Else
+        mOutcome = ENGINE_OUTCOME_FAILED
+        mComparePhase = mOutcome
+        If reading Then mComparePhase = "refused"
+        reason = "Comparison stopped. " & reason
+    End If
+    mMessage = Trim$(priorNote & " The base plan was retained. " & reason)
 End Sub

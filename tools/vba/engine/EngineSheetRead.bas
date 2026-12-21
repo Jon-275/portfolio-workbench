@@ -112,6 +112,8 @@ End Function
 Public Function EngineSheetRead_Status(ByVal runKind As Long) As String
     If runKind = ENGINE_RUN_BASE Then
         EngineSheetRead_Status = EngineSheetRead_Text("Engine_BaseStatus")
+    ElseIf runKind = ENGINE_RUN_COMPARE Then
+        EngineSheetRead_Status = EngineSheetRead_DirectArea("Engine_ConversionStatus", "Engine_State", "$B$101").Value2
     Else
         EngineSheetRead_Status = EngineSheetRead_Text("Engine_MarketStatus")
     End If
@@ -1074,6 +1076,7 @@ Public Function EngineSheetRead_PrepareMarket(ByRef baseKey As Variant, ByRef ma
             EngineInputs_PutNumber b, k, 1, marketValues(k)
         End If
     Next k
+    EnginePlan_LoadMarket
     EngineSheetRead_PrepareMarket = years
     Exit Function
 Rejected:
