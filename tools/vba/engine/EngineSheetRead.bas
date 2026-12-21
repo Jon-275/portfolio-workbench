@@ -1114,3 +1114,8 @@ Public Function EngineSheetRead_MarketStamp() As Double
     EngineSheetRead_MarketStamp = CDbl(Now)
     If ThisWorkbook.Date1904 Then EngineSheetRead_MarketStamp = EngineSheetRead_MarketStamp - 1462
 End Function
+
+' Some hosts make a worksheet's flag mirror the application mode. Never change the flag directly.
+Public Function EngineSheetRead_StateEnabled() As Boolean
+    EngineSheetRead_StateEnabled = ThisWorkbook.Worksheets("Engine_State").EnableCalculation
+End Function

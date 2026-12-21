@@ -271,3 +271,16 @@ class LiveTransaction(unittest.TestCase):
                 cells = (run / f'short-{sheet}.txt').read_text().splitlines()
                 self.assertNotEqual(cells[(count - 1) * len(columns)], 'b', sheet)
                 self.assertEqual(set(cells[count * len(columns):]), {'b'}, sheet)
+
+
+class CoupledCalculation(unittest.TestCase):
+    def test_restore_coupled_mode_before_refresh(self) -> None:
+        """Calc reports EnableCalculation=False for every sheet in manual mode. Never force the sheet on."""
+        reader = (ENGINE / 'EngineSheetRead.bas').read_text()
+        runner = (ENGINE / 'EngineRunner.bas').read_text()
+        self.assertIn('EngineSheetRead_StateEnabled = ThisWorkbook.Worksheets("Engine_State").EnableCalculation', reader)
+        self.assertNotIn('.EnableCalculation = True', reader)
+        body = runner.split('Private Sub HoldCalculation()', 1)[1].split('End Sub', 1)[0]
+        self.assertLess(body.index('If Not EngineSheetRead_StateEnabled()'), body.index('Application.Calculation = mCalculation'))
+        self.assertLess(body.index('Application.Calculation = mCalculation'), body.index('mModeChanged = False'))
+        self.assertIn('If Not .EnableCalculation Then Refuse', reader)
