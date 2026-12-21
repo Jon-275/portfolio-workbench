@@ -161,12 +161,13 @@ CALC_TASKS = (
     "cp5-h1-4", "cp5-h1-5", "cp5-m1", "audit-close", "cp6-freshness",
 )
 
+# Successful cold invocations including process setup and cleanup, in milliseconds.
+MEASURED_MS = {"cp3-k6": 1_490_000}
+
 # Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
 # maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
 # replaces its figure with its measured acceptance time times 1.5 and drops it here.
 PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
-    "cp3-k6": (3510, "design-k6 end-state 8, end-state 1: 13 plans at design-k6's assumed 130 to 180 s per "
-                     "candidate case (stated for end-state 3), 2,340 s upper, x 1.5"),
     **{key: (3600, "provisional ceiling pending cold measurement of this complete part") for key in STAGES},
     "cp3-k7": (3600, "design-k7 L5: n = 5 matrix 0.7 to 1.8 hours on four slots, above devloop's 3,600 s maximum"),
     "cp3-k8a": (1500, "combined local parity check about 953 s after excluding the matrix timeout, x 1.5 rounded up"),
@@ -787,6 +788,11 @@ class RefreshRulingTests(unittest.TestCase):
     def test_provisional_timeouts_are_written_and_named(self) -> None:
         """Each provisional timeout is the task's own figure, at most devloop's 3,600 s; print each source."""
         tasks = load_tasks()
+        self.assertFalse(MEASURED_MS.keys() & PROVISIONAL_TIMEOUTS.keys())
+        for key, elapsed in MEASURED_MS.items():
+            required = (3 * elapsed + 1999) // 2000
+            self.assertIn(required, range(1, 3601))
+            self.assertEqual(tasks[key]["timeout"], required, key)
         found = {task_id: tasks[task_id].get("timeout") for task_id in PROVISIONAL_TIMEOUTS}
         self.assertEqual(found, {task_id: seconds for task_id, (seconds, _) in PROVISIONAL_TIMEOUTS.items()})
         self.assertTrue(all(seconds <= 3600 for seconds, _ in PROVISIONAL_TIMEOUTS.values()))

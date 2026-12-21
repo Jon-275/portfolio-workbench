@@ -618,7 +618,7 @@
         "cp3-k6d",
         "audit-witness"
       ],
-      "timeout": 3510
+      "timeout": 2235
     },
     {
       "id": "cp3-k7b",
