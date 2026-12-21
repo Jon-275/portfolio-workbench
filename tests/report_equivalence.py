@@ -1,0 +1,303 @@
+"""Compare the candidate's retained report formulas on the companion release's own results.
+
+An isolated Calc profile runs only the test driver. No published runner, Python pricing
+model or stored result cache supplies either set of calculations.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Mapping, Sequence
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from typing import Any
+
+from lxml import etree
+
+from base_population import cases
+import candidate_layout
+import engine_candidate_workbook as candidate
+import engine_context
+import engine_fixture
+import engine_parity as parity
+import report_census
+from workbook_formulas import FormulaView, X, area
+from xlsx_values import write_values
+
+ROOT = Path(__file__).resolve().parents[1]
+Cell = tuple[str, str]
+Saved = tuple[str, str] | None
+COUNTS = {
+    'Start Here': 0, 'Plan Inputs': 100, 'Inputs': 523, 'Summary': 265, 'Planning Metrics': 40,
+    'Asset_Allocation': 107, 'Income_Targeting': 44, 'Risk_Settings': 4, 'Tax_Tables': 215,
+    'Appendix': 0, 'Annual Detail': 1136, 'Risk Results': 768, 'Conversion Detail': 1123,
+    'Report_Data': 2281, 'Risk_Data': 2120, 'Funding_Paths': 15121, 'Funding_Path_Data': 4791,
+    'Market_Paths': 5973,
+}
+RETIRED = {name for names, _ in report_census.RETIRED.values() for name in names}
+DETAIL = 'Conversion Detail'
+TARGET = 'Income_Targeting'
+STATE = 'Engine_State'
+GRID = {(DETAIL, addr) for addr in area('A5:V55', DETAIL).cells()}
+BANNERS = {(s, 'B1') for s in ('Summary', 'Plan Inputs', 'Annual Detail', 'Planning Metrics')}
+CAPTIONS = {(DETAIL, 'A2'), (TARGET, 'A2')}
+GUIDE = {('Appendix', 'B24'), ('Appendix', 'E24')}
+BLOCKS = [(s, f'A5:{candidate_layout.headers()[s][-1][0]}130') for s in candidate_layout.RELEASE_SHEETS]
+BLOCKS += [(DETAIL, 'A5:V55'), (TARGET, 'B24:D29'), (TARGET, 'B34'), (TARGET, 'B35'), (TARGET, 'B37')]
+SHORT = json.loads((Path(__file__).parent / 'reference' / 'short.json').read_text())['metrics']
+
+
+def scope(view: FormulaView, *, engine: bool = False) -> dict[Cell, str]:
+    """Pin formula populations on both sides, including all replaced conversion literals."""
+    expected = set(COUNTS) | RETIRED | set(candidate_layout.RELEASE_SHEETS)
+    if engine:
+        expected.remove('Funding_Calc')
+        expected.update((*candidate_layout.ENGINE_SHEETS, STATE, 'Path_Ledger'))
+    if set(view.sheetnames) != expected:
+        raise ValueError(f'Changed sheet scope: {expected.symmetric_difference(view.sheetnames)}')
+    result = {}
+    for sheet, count in COUNTS.items():
+        formulas = {(sheet, addr): cell.formula for addr, cell in view.sheet(sheet).items() if cell.is_formula}
+        if engine:
+            count += sum(s == sheet for s, _ in BANNERS | CAPTIONS)
+            count -= len(GRID) if sheet == DETAIL else 0
+        if len(formulas) != count:
+            raise ValueError(f'{sheet}: {len(formulas)} formulas, expected {count}.')
+        result.update(formulas)
+    return result
+
+
+def census(reference: Path, engine: Path, out: Path) -> tuple[set[Cell], set[Cell]]:
+    """Record changed formula text once. A changed formula is never a value exemption."""
+    with FormulaView(reference) as left, FormulaView(engine) as right:
+        before, after = scope(left), scope(right, engine=True)
+        if before.keys() - after.keys() != GRID or after.keys() - before.keys() != BANNERS | CAPTIONS:
+            raise ValueError('Unexpected formula additions or removals.')
+        for addr, pair in SHORT.items():
+            if [table['Planning Metrics', addr] for table in (before, after)] != pair:
+                raise ValueError(f'Unexpected verdict or amount formula at Planning Metrics!{addr}.')
+        for sheet, addr in GUIDE:
+            if not left.cell(sheet, addr).value or right.cell(sheet, addr).value is not None:
+                raise ValueError(f'Unexpected removed guide location {sheet}!{addr}.')
+        changes = {f'{s}!{a}': [before.get((s, a)), after.get((s, a))] for s, a in sorted(before.keys() | after.keys())
+                   if before.get((s, a)) != after.get((s, a))}
+        (out / 'formula-changes.json').write_text(json.dumps(changes, indent=2) + '\n')
+    return set(before), set(after)
+
+
+def prefix() -> str:
+    """The version is the first segment of the first stored context chunk."""
+    return engine_context.CONTEXT_PREFIX + str(engine_context.segment(engine_context.engine_version()))
+
+
+def require_current(state: Mapping[str, Any]) -> None:
+    """Require both live identities, their exact copies and no withheld report."""
+    for status, banner in (('B2', 'B3'), ('B101', 'B102')):
+        if state.get(status) != 'current' or state.get(banner) != '':
+            raise ValueError(f'State is not current at {status}: {state.get(status)} {state.get(banner)}')
+    if state.get('B1') != engine_context.engine_version() or not str(state.get('B13')).startswith(prefix()):
+        raise ValueError('Missing version segment.')
+    for col in 'BCDEFGH':
+        live = state.get(col + '104')
+        if not isinstance(live, str) or not live or state.get(col + '105') != live:
+            raise ValueError(f'Stale comparison context in {col}.')
+        if col != 'H' and (state.get(col + '13') != live or state.get(col + '14') != live):
+            raise ValueError(f'Stale base context in {col}.')
+
+
+def short(status: str, gap: float) -> int:
+    """A sub-cent Unfunded year belongs to the separate changed-verdict control."""
+    if status not in ('Funded', 'Unfunded') or gap < 0:
+        raise ValueError(f'Unreconciled year: {status}, {gap}.')
+    if status == 'Unfunded' and 0 < gap < .01:
+        raise ValueError(f'Unexpected sub-cent Unfunded year: {gap}.')
+    return int(gap >= .01)
+
+
+def writes(saved: FormulaView, lines: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Recreate publication inputs from release values, before save rounding of binary numbers."""
+    cells: dict[str, dict[str, Any]] = {}
+    keys = [(sheet, addr) for sheet, block in BLOCKS for addr in area(block, sheet).cells()]
+    for (sheet, addr), line in zip(keys, lines, strict=True):
+        source = saved.cell(sheet, addr)
+        if not source.is_formula:
+            raise ValueError(f'Missing release formula at {sheet}!{addr}.')
+        if line == 'text':
+            if not isinstance(source.value, str):
+                raise ValueError(f'Expected release text at {sheet}!{addr}.')
+            value = source.value or None
+        else:
+            if type(source.value) not in (float, int):
+                raise ValueError(f'Expected release number at {sheet}!{addr}.')
+            value = engine_fixture.decode(line.split())
+        cells.setdefault(sheet, {})[addr] = value
+    count, first, last = (saved.cell('Inputs', key).value for key in ('B70', 'B8', 'B53'))
+    if any(type(n) is not int for n in (count, first, last)) or not 2 <= count <= 126 or last - first + 1 != count:
+        raise ValueError(f'Invalid shape: {count}, {first}, {last}.')
+    cells[STATE] = dict(B6=None, B7=None, B8=count, B9=first, B10=last)
+    cells['Funding_Detail'] = details = {}
+    for row in range(6, count + 5):
+        details[f'A{row-1}'] = cells['Projection'][f'B{row}']
+        details[f'M{row-1}'] = short(cells['Cash_Flow'][f'L{row}'], cells['Projection'][f'BR{row}'])
+    # K8 reads its summary from row 59 and the three grid controls from row 58.
+    summary = cells.pop(TARGET)
+    for col, keys in zip('BCD', ('ABCDEF', 'GHIJKL', 'MNOPQR'), strict=True):
+        for r, key in enumerate(keys, 24):
+            cells[DETAIL][key + '59'] = summary[f'{col}{r}']
+    for addr, key in zip(('B34', 'B35', 'B37'), 'DEF', strict=True):
+        cells[DETAIL][key + '58'] = summary[addr]
+    result = saved.cell(TARGET, 'C31').value
+    if result not in ('Funded', 'Unfunded', ''):
+        raise ValueError(f'Unexpected conversion status: {result}.')
+    cells[DETAIL].update(C57=result or None, H58=4 if result else 1)
+    return cells
+
+
+def values(view: FormulaView, wanted: set[Cell]) -> dict[Cell, Saved]:
+    """Read raw numeric cache strings. A missing cache cannot pass as a computed blank."""
+    observed: dict[Cell, Saved] = {}
+    for sheet in COUNTS:
+        root = etree.fromstring(view.archive.read(view.parts[sheet]), etree.XMLParser(resolve_entities=False))
+        for node in root.iter(X + 'c'):
+            key = (sheet, node.get('r'))
+            if key not in wanted and key not in GRID and key not in GUIDE | CAPTIONS | BANNERS:
+                continue
+            formula = node.find(X + 'f') is not None
+            if formula != (key in wanted) or key in observed:
+                raise ValueError(f'Unexpected formula identity at {key}.')
+            value, kind = node.findtext(X + 'v'), node.get('t', 'n')
+            if kind == 'e' or (formula and value is None):
+                raise ValueError(f'Error or missing cache at {key}: {value}.')
+            if kind in ('s', 'inlineStr'):
+                value, kind = view.cell(*key).value, 'str'
+            observed[key] = None if value is None else (kind, value)
+    if wanted - observed.keys():
+        raise ValueError(f'Missing saved formulas: {sorted(wanted-observed.keys())[:10]}')
+    return observed
+
+
+def differences(left: Mapping[Cell, Saved], right: Mapping[Cell, Saved]) -> dict[str, list[Saved]]:
+    """Only a committed conversion literal may represent a formula's empty string by absence."""
+    changed = {}
+    for key in sorted(left.keys() | right.keys()):
+        before, after = left.get(key), right.get(key)
+        if before != after and not (key in GRID and before == ('str', '') and after is None):
+            changed['!'.join(key)] = [before, after]
+    return changed
+
+
+def driver() -> str:
+    """Build the standalone observer from the same ordered source ranges the decoder uses."""
+    text = Path(__file__).with_suffix('.bas').read_text(encoding='ascii')
+    calls = '\n'.join(f'    ExportBlock f, "{sheet}", "{block}"' for sheet, block in BLOCKS)
+    return text.replace("    ' EXPORT_BLOCKS", calls).replace('EXPECTED_VERSION', engine_context.engine_version())
+
+
+def calculate(source: Path, profile: Path) -> float:
+    """Calculate all cells with workbook macros disabled, writing a separate saved copy."""
+    folder = source.parent
+    outcome = parity.run_macro(profile, 'Standard.ReportDriver.RunReports',
+                               {'B13_FOLDER': str(folder), 'B13_INPUT': source.name},
+                               done=folder / 'done.txt', limit=600, started=folder / 'started.txt')
+    if outcome.status != 'done' or outcome.detail or not (folder / 'saved.xlsx').is_file():
+        raise ValueError(f'{folder}: {outcome}')
+    return round(outcome.seconds, 3)
+
+
+def compare_saved(release: Path, result: Path, formulas: tuple[set[Cell], set[Cell]],
+                  shape: Mapping[str, Any], receipt: Path) -> dict[str, Any]:
+    """Require live statuses before comparing reports. Record every allowed and unexpected difference."""
+    with FormulaView(release) as original, FormulaView(result) as changed:
+        state = {addr: cell.value for addr, cell in changed.sheet(STATE).items()}
+        require_current(state)
+        if any(state.get(addr) != expected for addr, expected in shape.items()):
+            raise ValueError('Stored shape or review changed.')
+        left, right = values(original, formulas[0]), values(changed, formulas[1])
+    for key in BANNERS:
+        if right.get(key) != ('str', '') or left.get(key) is not None:
+            raise ValueError(f'Unexpected base banner: {key}.')
+    for key in CAPTIONS:
+        if right.get(key) is None or not right[key][1] or right[key][0] != 'str':
+            raise ValueError(f'Missing conversion caption: {key}.')
+    for key in GUIDE:
+        if left.get(key) is None or right.get(key) is not None:
+            raise ValueError(f'Unexpected guide entry: {key}.')
+    permitted = BANNERS | CAPTIONS | GUIDE
+    detail = {'named': {'!'.join(key): [left.get(key), right.get(key)] for key in sorted(permitted)},
+              'unexpected': differences({k: left[k] for k in formulas[0]}, {k: right.get(k) for k in formulas[0]}),
+              'grid_empty_text_as_blank': ['!'.join(key) for key in sorted(GRID)
+                                           if left[key] == ('str', '') and right.get(key) is None]}
+    receipt.write_text(json.dumps(detail, indent=2) + '\n')
+    if detail['unexpected']:
+        raise AssertionError(f"{len(detail['unexpected'])} unlisted report differences: {receipt}")
+    return dict(formulas=len(formulas[0]), converted=len(GRID), blank_grid=len(detail['grid_empty_text_as_blank']),
+                exceptions=len(permitted), differences=0, subcent_unfunded=0)
+
+
+def run_one(name: str, engine: Path, release: Path, formulas: tuple[set[Cell], set[Cell]], out: Path) -> dict[str, Any]:
+    """Start with fresh copies of both books. Preserve any non-equivalence as evidence."""
+    started = time.monotonic()
+    overrides = cases()[name]
+    with TemporaryDirectory(prefix='reports-') as scratch:
+        root = Path(scratch).resolve()
+        profile = root / 'profile'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            raise ValueError(created)
+        parity.install_profile(profile, {'ReportDriver': driver(), 'ParityCodec': parity.harness_sources()['ParityCodec']})
+        source = root / 'release' / 'release.xlsx'
+        target = root / 'candidate' / 'candidate.xlsm'
+        write_values(release, source, overrides)
+        first = calculate(source, profile)
+        saved = source.with_name('saved.xlsx')
+        with FormulaView(saved) as view:
+            cells = writes(view, source.with_name('values.txt').read_text(encoding='ascii').splitlines())
+        if overrides.keys() & cells.keys():
+            raise ValueError('Release-ledger writes overlap the input overrides.')
+        numbers = write_values(engine, target, {**overrides, **cells})
+        second = calculate(target, profile)
+        extra = int(target.with_name('binding-ms.txt').read_text()) / 1000
+        report = compare_saved(saved, target.with_name('saved.xlsx'), formulas, cells[STATE], out / f'{name}.json')
+        report.update(plan=name, release_s=first, candidate_s=second, extra_recalculation_s=extra,
+                      seconds=round(time.monotonic() - started, 3), normalized=numbers.negative_zeros)
+        print(json.dumps(report), flush=True)
+        return report
+
+
+def require_full(names: Sequence[str]) -> None:
+    """A smoke run never qualifies as the full product matrix."""
+    if sorted(names) != sorted(cases()) or len(names) != 13:
+        raise ValueError(f'Incomplete B13 case list: {names}.')
+
+
+def run(selected: Sequence[str] = ()) -> list[str]:
+    """Use a single verified candidate and release pair across the selected cases."""
+    names = list(selected or cases())
+    engine = candidate.candidate()
+    release = engine.with_name('release-example.xlsx')
+    if not release.is_file():
+        raise ValueError('Missing companion release-example.xlsx.')
+    with TemporaryDirectory(prefix='report-log-') as temp:
+        out = Path(os.environ.get('ENGINE_REPORT_EVIDENCE', Path(temp) / 'evidence')).resolve()
+        if out.exists() or engine_fixture.in_repository(out):
+            raise ValueError('Use a fresh evidence folder outside the repository.')
+        out.mkdir(parents=True)
+        formulas = census(release, engine, out)
+        results = [run_one(name, engine, release, formulas, out) for name in names]
+        receipt = dict(build=candidate.tree_hash(), host=parity.SOFFICE,
+                       engine=sha256(engine.read_bytes()).hexdigest(), release=sha256(release.read_bytes()).hexdigest(),
+                       counts=COUNTS, formulas=sum(item['formulas'] for item in results), results=results)
+        (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+        print(f"B13 compared {receipt['formulas']} formulas on {len(names)} plan(s). No unexpected differences.")
+        return names
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--case', choices=sorted(cases()))
+    args = parser.parse_args()
+    run([args.case] if args.case else [])

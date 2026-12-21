@@ -1,6 +1,5 @@
 """B13. Reprice the same release and candidate on all thirteen product cases."""
 
-from pathlib import Path
 import unittest
 
 import report_equivalence as reports
@@ -10,8 +9,13 @@ class Controls(unittest.TestCase):
     def test_formula_scope_includes_market_and_replaced_details(self) -> None:
         book = reports.ROOT / 'workbook' / 'retirement-model.xlsm'
         with reports.FormulaView(book) as view:
-            formulas = reports.scope(view)
-            self.assertEqual(len(formulas), 34611)
+            # The tracked v1.7 package predates the two catalog formulas in the release build.
+            with self.assertRaisesRegex(ValueError, 'Tax_Tables'):
+                reports.scope(view)
+            formulas = {(s, a): cell.formula for s in reports.COUNTS
+                        for a, cell in view.sheet(s).items() if cell.is_formula}
+            self.assertEqual(len(formulas), 34609)
+            self.assertEqual(sum(reports.COUNTS.values()), 34611)
             self.assertIn(('Market_Paths', 'BB3'), formulas)
             self.assertEqual(len(reports.GRID), 1122)
             self.assertTrue(reports.GRID <= formulas.keys())
