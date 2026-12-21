@@ -1,0 +1,41 @@
+#!/bin/bash
+# Stage only public tools. No workspace, Docker credentials or plans enter the build context.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+for path in dev dev/arm64 dev/arm64/Dockerfile tools tools/requirements-test.txt tests tests/ci_container_local.py; do
+    if [[ -L "$path" ]]; then echo "Refusing linked build input $path" >&2; exit 2; fi
+done
+test -z "${DOCKER_HOST:-}"
+[[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix:///* ]]
+test "$(docker info --format '{{.Architecture}}')" = aarch64
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cp dev/arm64/Dockerfile tools/requirements-test.txt "$dir/"
+"${PYTHON:-python3}" -IB - "$dir" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path('tests').resolve()))
+import ci_container_local as ci
+folder = Path(sys.argv[1])
+ci.stage(folder)
+(folder / ci.SCRIPT).unlink()
+PY
+cache=${FM_NODE_CACHE:-"$HOME/Library/Caches/financial-model/node"}
+archive=node-v24.23.0-linux-arm64.tar.xz
+mkdir -p "$cache"
+if ! test -f "$cache/$archive"; then
+    curl -fsSL --proto '=https' --retry 2 "https://nodejs.org/dist/v24.23.0/$archive" -o "$dir/download"
+    echo "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b  $dir/download" | shasum -a256 -c -
+    mv "$dir/download" "$cache/$archive"
+fi
+echo "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b  $cache/$archive" | shasum -a256 -c -
+tar -xOf "$cache/$archive" node-v24.23.0-linux-arm64/bin/node >"$dir/node"
+echo "ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580  $dir/node" | shasum -a256 -c -
+# Reuse the local qualification layer only if both its image ID and dependency lock match.
+args=(--platform=linux/arm64 --tag financial-model-dev:arm64)
+base=fm18-local-arm64-419f21d0-arm01:latest
+if [[ "$(docker image inspect "$base" --format '{{.Id}}' 2>/dev/null || true)" = sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9 &&
+      "$(shasum -a256 "$dir/requirements-test.txt" | cut -d' ' -f1)" = 6cae86a2ded209b54c351fb6eeb3af2bff85cf1b7461e21a9a1ecab1cdd74286 ]]; then
+    args+=(--build-arg "BASE=$base" --network=none)
+fi
+docker build "${args[@]}" "$dir"
