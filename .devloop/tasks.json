@@ -667,7 +667,7 @@
         "cp2-log1p-stage",
         "cp3-k7b"
       ],
-      "timeout": 3600
+      "timeout": 1103
     },
     {
       "id": "cp3-k8a",

@@ -162,14 +162,13 @@ CALC_TASKS = (
 )
 
 # Successful cold invocations including process setup and cleanup, in milliseconds.
-MEASURED_MS = {"cp3-k6": 1_490_000}
+MEASURED_MS = {"cp3-k6": 1_490_000, "cp3-k7": 735_000}
 
 # Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
 # maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
 # replaces its figure with its measured acceptance time times 1.5 and drops it here.
 PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
     **{key: (3600, "provisional ceiling pending cold measurement of this complete part") for key in STAGES},
-    "cp3-k7": (3600, "design-k7 L5: n = 5 matrix 0.7 to 1.8 hours on four slots, above devloop's 3,600 s maximum"),
     "cp3-k8a": (1500, "combined local parity check about 953 s after excluding the matrix timeout, x 1.5 rounded up"),
     "cp3-market-matrix": (3600, "independent reprice of 156 settings and 20 blocks plus full run, pending cold replay"),
     "cp3-k8b": (3600, "design-k6 end-state 8: test_engine_product_state (K-6 end-state 3) about 40 cases x 130 "
@@ -180,7 +179,7 @@ PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
 
 # Tasks whose design estimate is above devloop's maximum: the timeout is the maximum, and the
 # unit that measures it must shard the run or narrow the acceptance command (open item).
-OVER_MAXIMUM = ("cp3-k7", "cp3-k8b")
+OVER_MAXIMUM = ("cp3-k8b",)
 
 # Reviewed release graph. Keep direct edges even if another path reaches the same gate.
 # These are prerequisites, never a source of task status or reviewer approval.
