@@ -108,3 +108,23 @@ End Sub'''
                                               f'2 negative zeros written as zero at {primary}, {cash}.'])
             self.assertEqual(len(classified), 4)
             self.assertIn(f'Subnormal result at {detail}', classified[3])
+
+
+class MarketDateBridge(unittest.TestCase):
+    def test_only_workbook_epoch_is_supplied_by_calc(self) -> None:
+        """Calc lacks ThisWorkbook.Date1904. Keep the real clock and Excel's exact adjustment."""
+        from unittest.mock import patch
+
+        with patch.object(parity, 'install_profile') as install:
+            calc_binary.install(Path('profile'), market=True)
+        driver = install.call_args.args[1]['EngineStateDriver']
+        self.assertIn('mDocument.getNumberFormatSettings().getPropertyValue("NullDate")', driver)
+        self.assertIn('DateSerial(1904, 1, 1)', driver)
+        self.assertIn('DateSerial(1899, 12, 30)', driver)
+        self.assertIn('Unexpected date system.', driver)
+        self.assertIn('Replace(reader, "ThisWorkbook.Date1904", epochFlag)', driver)
+        self.assertNotIn('Replace(reader, "Now"', driver)
+        source = (Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineSheetRead.bas').read_text('ascii')
+        self.assertEqual(source.count('ThisWorkbook.Date1904'), 1)
+        self.assertIn('If ThisWorkbook.Date1904 Then EngineSheetRead_MarketStamp = EngineSheetRead_MarketStamp - 1462',
+                      source)

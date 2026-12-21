@@ -162,5 +162,25 @@ def install(profile: Path, *, product: bool = True, market: bool = False) -> Non
 {_assignments()}
 '''
     code += '    library.replaceByName("EngineWriter", writer)'
+    if market:
+        # Only the loaded copy in the disposable profile gets the host's actual date origin.
+        code += '''
+    Dim reader As String
+    Dim epochFlag As String
+    Dim originDate As Variant
+    Dim dateValueHeld As Date
+    originDate = mDocument.getNumberFormatSettings().getPropertyValue("NullDate")
+    dateValueHeld = DateSerial(originDate.Year, originDate.Month, originDate.Day)
+    If dateValueHeld = DateSerial(1904, 1, 1) Then
+        epochFlag = "True"
+    ElseIf dateValueHeld = DateSerial(1899, 12, 30) Then
+        epochFlag = "False"
+    Else
+        Err.Raise 20820, "Calc", "Unexpected date system."
+    End If
+    reader = library.getByName("EngineSheetRead")
+    If UBound(Split(reader, "ThisWorkbook.Date1904")) <> 1 Then Err.Raise 20820, "Calc", "Unexpected date count."
+    library.replaceByName("EngineSheetRead", Replace(reader, "ThisWorkbook.Date1904", epochFlag))
+'''
     parity.install_profile(profile, {'ParityCodec': parity.harness_sources()['ParityCodec'],
                                      'EngineStateDriver': driver.replace(anchor, code + '\n' + anchor)})
