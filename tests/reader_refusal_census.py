@@ -1,16 +1,16 @@
 """The census of the product reader's refusals (unit K-6a; design r3/design-k6.md, B7b, scope item 6).
 
-Every place ``plan_inputs`` and ``scenario`` refuse a plan: each ``raise``, and each call of
+The census covers each raise in ``plan_inputs`` and ``scenario``, both money checks and each call of
 ``scenario``'s refusal helpers (``_invalid``, ``_integer``, ``_number``). A site is named by
 its module, its enclosing function, its kind and the first words of its message, never by
-its line, so the census moves only when a refusal is added, removed or reworded.
+its line. Repeated keys have a source-order suffix to preserve individual coverage.
 
 Each site is mapped in ``tests/reader_refusal_census.json`` to exactly one of:
 
 - ``invalid``: the candidate's ``Inputs!B70 = 0`` (the existing validation formulas);
 - ``vba``: a named VBA refusal in ``EngineSheetRead`` or ``EnginePlan_LoadBase``, with its cell;
 - ``unreachable``: cannot be reached on the candidate, with the reason;
-- ``unmatched``: not mapped yet, counted and named (K-6d maps them with ``EngineSheetRead``).
+- ``unmatched``: counted and named until mapped. Unmatched sites fail the gate.
 
     python tests/reader_refusal_census.py            prints the census
     python tests/reader_refusal_census.py --write    writes new sites into the JSON as unmatched
@@ -48,9 +48,9 @@ def _words(node: ast.AST | None) -> str:
     return ' '.join(text.split()[:WORDS])
 
 
-def sites() -> list[str]:
-    """Return every refusal site of the reader modules as ``module:function:kind:words``, in source order."""
-    found: list[str] = []
+def locations() -> dict[str, tuple[str, int, int]]:
+    """Keep unambiguous line and column ranges for matching the actual Python traceback."""
+    found: list[tuple[str, str, ast.AST]] = []
     for module in MODULES:
         tree = ast.parse((ROOT / module).read_text(encoding='utf-8'))
         name = Path(module).stem
@@ -63,16 +63,30 @@ def sites() -> list[str]:
                     exc = child.exc
                     kind = exc.func.id if isinstance(exc, ast.Call) and isinstance(exc.func, ast.Name) else 'reraise'
                     message = exc.args[0] if isinstance(exc, ast.Call) and exc.args else None
-                    found.append(f'{name}:{function}:{kind}:{_words(message)}')
-                elif (isinstance(child, ast.Call) and isinstance(child.func, ast.Name) and child.func.id in HELPERS
-                      and function not in HELPERS):
-                    message = child.args[1] if child.func.id == '_invalid' and len(child.args) > 1 else (
-                        child.args[1] if len(child.args) > 1 else None)
-                    found.append(f'{name}:{function}:{child.func.id}:{_words(message)}')
+                    found.append((f'{name}:{function}:{kind}:{_words(message)}', name, child))
+                elif isinstance(child, ast.Call):
+                    target = child.func
+                    method = target.id if isinstance(target, ast.Name) else (
+                        target.attr if isinstance(target, ast.Attribute) else '')
+                    if method in HELPERS or method in ('check_fields', 'refuse_entries_above_cap'):
+                        message = child.args[1] if len(child.args) > 1 else None
+                        found.append((f'{name}:{function}:{method}:{_words(message)}', name, child))
                 visit(child, inner)
 
         visit(tree, '<module>')
-    return found
+    totals = Counter(key for key, _, _ in found)
+    seen: Counter[str] = Counter()
+    result = {}
+    for key, name, node in found:
+        seen[key] += 1
+        unique = key if totals[key] == 1 else f'{key} [{seen[key]}]'
+        result[unique] = (name, node.lineno, node.col_offset)
+    return result
+
+
+def sites() -> list[str]:
+    """Return one key per raise or call, in source order."""
+    return list(locations())
 
 
 def census() -> dict[str, dict[str, str]]:
@@ -85,6 +99,39 @@ def tally(mapped: dict[str, dict[str, str]]) -> Counter[str]:
     return Counter(entry['mapping'] for entry in mapped.values())
 
 
+def check(book: Path) -> dict[str, int]:
+    """Require the complete registry and a Python witness for each reachable site."""
+    from reader_refusal_census_cases import PROBES, prove_python
+
+    mapped = census()
+    if {key: item['count'] for key, item in mapped.items()} != Counter(sites()):
+        raise ValueError('The reader refusal inventory changed.')
+    unmatched = [key for key, item in mapped.items() if item['mapping'] not in MAPPINGS - {'unmatched'}]
+    if unmatched:
+        raise ValueError(f'{len(unmatched)} unmatched reader refusals: {unmatched}')
+    witnessed = prove_python(book)
+    cases = {case.name: case for case in PROBES}
+    for site, item in mapped.items():
+        if item['mapping'] == 'unreachable':
+            if not item['reason'].strip() or 'case' in item:
+                raise ValueError(f'Unexplained exclusion: {site}')
+            continue
+        name = item['case']
+        if site not in witnessed[name] or item['mapping'] != cases[name].mapping:
+            raise ValueError(f'{name} did not prove {site}.')
+    return {'sites': len(mapped), **tally(mapped), 'unmatched': 0, 'probes': len(PROBES)}
+
+
+def run(book: Path, folder: Path) -> dict[str, int]:
+    """Strict gate for the product state suite. Partial pilot runs cannot create this receipt."""
+    from reader_refusal_census_live import exercise
+
+    counts = check(book)
+    exercise(book, folder)
+    (folder / 'reader.json').write_text(json.dumps(counts, indent=2) + '\n', encoding='ascii')
+    return counts
+
+
 def main(arguments: Sequence[str]) -> int:
     """Print the census, or with ``--write`` keep the committed mappings and add new sites as unmatched."""
     found = Counter(sites())
@@ -94,8 +141,8 @@ def main(arguments: Sequence[str]) -> int:
                    for site, count in found.items()}
         for entry in written.values():
             entry.setdefault('mapping', 'unmatched')
-            entry.setdefault('reason', 'mapped by K-6d with EngineSheetRead')
-        CENSUS.write_text(json.dumps({'schema': 1, 'modules': list(MODULES), 'sites': written}, indent=1,
+            entry.setdefault('reason', 'Requires a B7b witness or a specific exclusion.')
+        CENSUS.write_text(json.dumps({'schema': 2, 'modules': list(MODULES), 'sites': written}, indent=1,
                                      sort_keys=False) + '\n', encoding='utf-8')
     for site, count in found.items():
         print(count, site)

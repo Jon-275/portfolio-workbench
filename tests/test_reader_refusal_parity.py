@@ -1,40 +1,43 @@
-"""B7b, Python side (unit K-6a): the census of the product reader's refusals is complete and every site is mapped once.
+"""B7b. Map every call site and prove each reachable refusal against the Python reader."""
 
-The census is regenerated from the source on every run, so a refusal added to ``plan_inputs``
-or ``scenario`` without a census entry fails here. Each site carries exactly one mapping of
-``reader_refusal_census.MAPPINGS``; an ``unmatched`` site is counted and named in the output,
-never dropped. The tests that set a plan both ways for each mapped site need the candidate's
-``EngineSheetRead`` (unit K-6d); until then every site is ``unmatched`` and the count says so.
-"""
-
-from __future__ import annotations
-
-import unittest
 from collections import Counter
+from pathlib import Path
+import unittest
 
 import reader_refusal_census as census
 
 
 class ReaderRefusalCensusTests(unittest.TestCase):
-    """The committed census against the source, and its mappings."""
+    def test_census_is_the_source(self):
+        sites = census.sites()
+        self.assertEqual(len(set(sites)), len(sites))
+        self.assertEqual(Counter(sites), {site: entry['count'] for site, entry in census.census().items()})
+        self.assertEqual(sum(site.startswith('plan_inputs:_entered:') for site in sites), 13)
+        self.assertEqual(sum(site.startswith('scenario:_risk_inputs:_number:') for site in sites), 3)
 
-    def test_census_is_the_source(self) -> None:
-        """Every refusal site of the reader modules is in the census with its count, and nothing else is."""
-        found = Counter(census.sites())
-        self.assertEqual({site: entry['count'] for site, entry in census.census().items()}, dict(found))
-
-    def test_each_site_has_one_mapping_with_a_reason(self) -> None:
-        """Each site names one known mapping and a reason; the unmatched ones are counted and named."""
+    def test_every_site_has_a_witness_or_a_specific_reason(self):
+        from reader_refusal_census_cases import PROBES
         mapped = census.census()
-        for site, entry in mapped.items():
+        names = {case.name for case in PROBES}
+        self.assertEqual(len(names), len(PROBES))
+        self.assertFalse([k for k, v in mapped.items() if v['mapping'] == 'unmatched'])
+        for site, item in mapped.items():
             with self.subTest(site=site):
-                self.assertIn(entry['mapping'], census.MAPPINGS)
-                self.assertTrue(entry['reason'].strip())
-        tally = census.tally(mapped)
-        unmatched = sorted(site for site, entry in mapped.items() if entry['mapping'] == 'unmatched')
-        print(f'\nreader refusal census: {sum(entry["count"] for entry in mapped.values())} sites, {len(mapped)} '
-              f'distinct, by mapping {dict(sorted(tally.items()))}; unmatched ({len(unmatched)}), mapped by K-6d: '
-              f'{unmatched}')
+                self.assertIn(item['mapping'], census.MAPPINGS)
+                self.assertGreater(len(item['reason']), 18)
+                if item['mapping'] == 'unreachable':
+                    self.assertNotIn('case', item)
+                else:
+                    self.assertIn(item['case'], names)
+        print('Reader guard sites', census.tally(mapped))
+
+    def test_python_reader_reaches_each_mapped_site(self):
+        from reader_refusal_census_cases import PROBES, prove_python
+        found = prove_python(census.ROOT / 'workbook' / 'retirement-model.xlsm')
+        self.assertEqual(set(found), {case.name for case in PROBES})
+        for site, item in census.census().items():
+            if 'case' in item:
+                self.assertIn(site, found[item['case']], site)
 
 
 if __name__ == '__main__':
