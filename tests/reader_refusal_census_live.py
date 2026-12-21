@@ -49,12 +49,19 @@ def instrument(driver: str) -> str:
     # Avoid a global calculation between every cell of a multi-cell edit. The real runner
     # refreshes all its dependencies on entry and on exit, before the proof below.
     driver = driver.replace('    mDocument.calculateAll()', '')
-    # Range clear can leave the protected overflow sentinel populated. An empty
-    # string through UNO's cell API must still read back as EMPTY in VerifyEdit.
+    # The protected overflow sentinel accepts a number through UNO but refuses
+    # both range clear and empty text. Restore only the temporary copy between runs.
     clear = 'cell.clearContents(1 + 2 + 4 + 16)'
     if driver.count(clear) != 1:
         raise ValueError('State driver clear command changed.')
-    driver = driver.replace(clear, 'cell.setString("")')
+    driver = driver.replace(clear, '''Dim sheet As Object
+            Dim wasProtected As Boolean
+            sheet = mDocument.Sheets.getByName(words(1))
+            wasProtected = sheet.isProtected()
+            If wasProtected Then sheet.unprotect("")
+            cell.clearContents(23)
+            If wasProtected Then sheet.protect("")
+            If sheet.isProtected() <> wasProtected Then Err.Raise 20820, "B7b", "Changed sheet protection."''')
     driver = driver.replace('            SetCell words', '''            SetCell words
             VerifyEdit words''')
     driver = driver.replace('            SetFormula words', '''            SetFormula words

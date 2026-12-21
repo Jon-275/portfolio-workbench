@@ -66,6 +66,19 @@ class ReaderProofControls(unittest.TestCase):
             lines.extend((f'proof {case.name}|{state}', accepted, f'proof restore-{case.name}|61|current|OK'))
         return lines
 
+    def test_blank_restoration_reprotects_before_the_next_read(self) -> None:
+        """A protected overflow row needs explicit clearing and a fresh read of its empty type."""
+        import reader_refusal_census_live as live
+
+        code = live.instrument(live.calc.DRIVER.read_text('ascii'))
+        body = code.split('Private Sub SetCell', 1)[1].split('End Sub', 1)[0]
+        sequence = ['wasProtected = sheet.isProtected()', 'If wasProtected Then sheet.unprotect("")',
+                    'cell.clearContents(23)', 'If wasProtected Then sheet.protect("")',
+                    'If sheet.isProtected() <> wasProtected Then Err.Raise']
+        self.assertEqual([body.index(item) for item in sequence], sorted(body.index(item) for item in sequence))
+        self.assertIn('valid = cell.getType() = 0', code)
+        self.assertIn('SetCell words\n            VerifyEdit words', code)
+
     def test_exact_calc_refusal_precedence_and_active_cap_address(self):
         import reader_refusal_census_live as live
 
