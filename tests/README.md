@@ -132,16 +132,15 @@ A Mac build then measures 154,544,300 bytes of worksheet XML, 1,650,688 formula 
 154,550,000 bytes (5,620 above the CI build), 1,650,688 formula cells and 48,046,755 formula
 characters (both exact). The tracked ceilings stay at the v1.7.0 values.
 
-The separate `engine_candidate` profile measures the intermediate K-6c workbook.
-Using the same freshly calculated draft, adding Year_Policy and Funding_Detail
-takes the sheet count from 34 to 36. The sheets add 16,654 and 6,028 bytes
-respectively, including one Engine_Banner formula each. The remaining net
-1,958 bytes cover packaging, the stale display rules and the two Planning
-Metrics formulas. XML grows from 99,985,585 to 100,010,225 bytes on Mac.
-The ceiling includes the 80-byte host difference observed above. Formula
-cells increase from 995,813 to 995,815. The shorter verdict formulas bring
-the total down to 34,978,761 characters. This profile still includes the
-trial and targeting sheets awaiting replacement.
+The `engine_candidate` budget includes the protected annual path display and
+the conversion grid. The K-6c candidate had 36 sheets, 995,815 formula cells
+and 34,978,761 formula characters. With conversion values replacing formulas,
+the four Summary actions and one more sheet, the new limits are 37 sheets,
+994,711 formulas and 34,830,343 characters. The path status formula checks
+the saved identity, the actual trial horizon and every displayed row. It
+accounts for the one additional formula over 500 characters (7,399 total).
+The XML ceiling of 99,873,387 bytes includes the same 80-byte host difference.
+Tracked and release workbook ceilings are unchanged.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
