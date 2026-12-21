@@ -19,21 +19,22 @@ import input_order
 import market_transaction as market
 from package_macro import verify_engine_candidate
 from risk_engine.ledger import HEALTHCARE_MEDICARE_INCOME_SURCHARGE as SURCHARGE
-from risk_engine.facts import assumptions
+from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, priced_model
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from xlsx_values import write_values
 
 
-AREAS = ('?Engine_State!B2', '?Report_Data!Q2', '?Risk_Data!Z1', '?Market_Paths!AL6', '?Path_Ledger!H3',
+BASE = ('?Engine_State!B2', '?Report_Data!Q2', 'Healthcare!T6:T7')
+AREAS = (*BASE, '?Risk_Data!Z1', '?Market_Paths!AL6', '?Path_Ledger!H3',
          'Path_Ledger!B3', '?Path_Ledger!E3', 'Path_Ledger!K3', 'Path_Ledger!A7:H131')
 ACTIONS = ('CalculatePlan', 'CalculateMarket', 'ViewPath')
 
 
-def edits(end: int) -> dict[str, dict[str, object]]:
+def edits(end: int, premium: int = 3000) -> dict[str, dict[str, object]]:
     """A funded active plan with enough taxable assets for the missed charge to change the path."""
     entries = input_order.fixture_entries({
-        'D8': 64, 'D53': end, 'D101': 1, 'D104': 65, 'D25': 1000000, 'D51': 1000000,
+        'D8': 64, 'D53': end, 'D101': 1, 'D104': 65, 'D108': premium, 'D25': 1000000, 'D51': 1000000,
         'D138': 'Single', 'D122': 0, 'D140': 2025, 'D139': 'Single', 'D123': 500000, 'D141': 2026})
     return {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': 137, 'B32': 0},
             'Path_Ledger': {'B3': 2204}}
@@ -41,7 +42,7 @@ def edits(end: int) -> dict[str, dict[str, object]]:
 
 def commands() -> list[str]:
     """Read the same selected stress on either side of an edit, then clear the stress-only date."""
-    result = []
+    result = ['call CalculatePlan', 'capture withheld ' + ' '.join(BASE), f'plan 4 88 n {fixture.encode(3000.)}']
     for age in (65, 66):
         if age == 66:
             result.append(f'plan 4 15 n {fixture.encode(66.)}')
@@ -54,7 +55,7 @@ def commands() -> list[str]:
 
 def outcomes(lines: Sequence[str]) -> None:
     """Check each product outcome including the intended refusal boundary."""
-    stages = (*ACTIONS, *ACTIONS, *ACTIONS[:2])
+    stages = ('CalculatePlan', *ACTIONS, *ACTIONS, *ACTIONS[:2])
     for index, (action, result) in enumerate(zip(stages, lines, strict=True), 1):
         expected = 'failed' if index == len(stages) else 'done'
         if (not result.startswith(f'call {action} -> {expected}|') or 'could not be restored' in result
@@ -91,10 +92,22 @@ def compare(short: market.Cells, long: market.Cells) -> None:
     market.identical('age 65 versus age 66', short, long)
 
 
+def display(inputs: PlanInputs) -> market.Cells:
+    """Expect only projected years on the base report, excluding opening balances."""
+    years = len(plan_facts(inputs).years)
+    cells: market.Cells = {('Report_Data', 'Q2'): float(years)}
+    for index in range(years):
+        cells['Healthcare', f'T{6 + index}'] = 'OK'
+    return cells
+
+
 def verify(candidate: Path, folder: Path) -> None:
     """Check post-action inputs, path values, stale markers, previous display and sheet protection."""
     paths: list[market.Cells] = []
-    flags = set()
+    protected, withheld = market.parse((folder / 'withheld.txt').read_text('ascii').splitlines(), BASE)
+    market.identical('missing premium', {('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 0.,
+                                           ('Healthcare', 'T6'): 'Missing Medicare cost'}, withheld)
+    flags = {protected}
     for age in (65, 66):
         inputs = load_plan_inputs(candidate, overrides=edits(age))
         for tag in ('base', 'market'):
@@ -107,18 +120,20 @@ def verify(candidate: Path, folder: Path) -> None:
                 raise ValueError(f'Incorrect {tag} typed inputs for age {age}.')
         protected, cells = market.parse((folder / f'age{age}.txt').read_text('ascii').splitlines(), AREAS)
         flags.add(protected)
-        controls = {('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): float(age - 63),
+        controls: market.Cells = {('Engine_State', 'B2'): 'current', **display(inputs),
                     ('Risk_Data', 'Z1'): 'current', ('Market_Paths', 'AL6'): 'OK', ('Path_Ledger', 'H3'): 'current',
                     ('Path_Ledger', 'B3'): 2204., ('Path_Ledger', 'E3'): 2204., ('Path_Ledger', 'K3'): 2204.}
+        if age == 65:
+            short_controls = controls.copy()
         market.identical(f'age {age}', controls | reference(inputs), cells)
         paths.append({k: v for k, v in cells.items() if k not in controls})
     compare(*paths)
     protected, cells = market.parse((folder / 'missing.txt').read_text('ascii').splitlines(), AREAS)
     if flags != {protected}:
         raise ValueError('Sheet protection changed.')
-    controls.update({('Report_Data', 'Q2'): 2., ('Risk_Data', 'Z1'): 'invalid', ('Path_Ledger', 'H3'): 'stale',
+    short_controls.update({('Risk_Data', 'Z1'): 'invalid', ('Path_Ledger', 'H3'): 'stale',
                      ('Market_Paths', 'AL6'): 'Enter the matching tax year for the opening-year return'})
-    market.identical('missing date', controls | paths[0], cells)
+    market.identical('missing date', short_controls | paths[0], cells)
 
 
 def run(candidate: Path, root: Path) -> None:
@@ -127,7 +142,7 @@ def run(candidate: Path, root: Path) -> None:
     verify_engine_candidate(candidate)
     root.mkdir(parents=True)
     profile, plan, folder = root / 'profile', root / 'plan.xlsm', root / 'captured'
-    write_values(candidate, plan, edits(65))
+    write_values(candidate, plan, edits(65, premium=0))
     verify_engine_candidate(plan)
     created = parity.create_profile(profile)
     if created.status != 'done':
@@ -138,7 +153,7 @@ def run(candidate: Path, root: Path) -> None:
         raise ValueError(result)
     outcomes(result.results)
     verify(candidate, folder)
-    print('Age-105 stress verified across two base horizons and one missing-date refusal.')
+    print('Age-105 stress verified across missing cost, both base horizons and a missing date.')
 
 
 if __name__ == '__main__':

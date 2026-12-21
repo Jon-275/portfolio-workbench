@@ -77,12 +77,28 @@ class LongevityHistory(TestCase):
         self.assertIn('If ReturnUsed(held, k, historyAge) Then', reader)
         self.assertIn(f'Const LONGER_LIFE As Long = {MAX_STRESS_END_AGE}', (source / 'EnginePaths.bas').read_text('ascii'))
 
+    def test_displayed_base_rows_require_medicare_cost(self) -> None:
+        """Compare only funded, complete one- and two-year plans after a withheld display."""
+        import market_history as proof
+
+        for age, years in ((65, 1), (66, 2)):
+            inputs = load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': proof.edits(age)['Plan Inputs']})
+            self.assertEqual(inputs.values[108], 3000)
+            self.assertEqual(len(plan_facts(inputs).years), years)
+            self.assertEqual(proof.display(inputs), {
+                ('Report_Data', 'Q2'): float(years), ('Healthcare', 'T6'): 'OK',
+                **({('Healthcare', 'T7'): 'OK'} if years == 2 else {})})
+        self.assertEqual(proof.commands()[:3], [
+            'call CalculatePlan', 'capture withheld ?Engine_State!B2 ?Report_Data!Q2 Healthcare!T6:T7',
+            f'plan 4 88 n {proof.fixture.encode(3000.)}'])
+
     def test_disposable_driver_checks_both_horizons(self) -> None:
         """A saved context or code cannot substitute for an actual path read or its exact results."""
         import market_history as proof
 
         outcomes = [f'call {action} -> done|' for _ in range(2)
                     for action in ('CalculatePlan', 'CalculateMarket', 'ViewPath')]
+        outcomes.insert(0, 'call CalculatePlan -> done|')
         outcomes.extend(['call CalculatePlan -> done|', 'call CalculateMarket -> failed|Check the market assumptions.'])
         proof.outcomes(outcomes)
         for missing in range(len(outcomes)):
