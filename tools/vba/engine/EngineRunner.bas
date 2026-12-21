@@ -493,5 +493,9 @@ Private Sub HoldCalculation()
     If EngineSheetRead_Alone() And mCalculation <> xlCalculationManual Then
         mModeChanged = True
         Application.Calculation = xlCalculationManual
+        If Not EngineSheetRead_StateEnabled() Then
+            Application.Calculation = mCalculation
+            mModeChanged = False
+        End If
     End If
 End Sub
