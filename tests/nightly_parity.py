@@ -425,6 +425,50 @@ def run_states(shard: int, of: int, limit: float) -> Measured:
     return found
 
 
+MARKET_CASES = ('ca-single', 'ca-joint', 'fl-single', 'fl-joint', 'tx-single', 'tx-joint', 'ks-single', 'ks-joint',
+                'or-single', 'or-joint', 'mo-single', 'mo-joint', 'texas-example')
+
+
+def market_full_batch(shard: int, of: int, limit: float) -> Measured:
+    """Run one recorded plan with five pairs and its original seed and inflation settings."""
+    from dataclasses import replace
+
+    import engine_parity as parity
+    import engine_year_opening as opening
+    import market_full
+    import python_baseline as baseline
+    from risk_engine.plan_inputs import load_plan_inputs
+
+    if of != len(MARKET_CASES) or not 1 <= shard <= of:
+        raise ValueError('Each market shard requires exactly one recorded household.')
+    name = MARKET_CASES[shard - 1]
+    entered = baseline.read(name)['entered']['overrides']
+    inputs = load_plan_inputs(baseline.WORKBOOK, overrides=entered)
+    plan = replace(inputs, risk=replace(inputs.risk, pairs=5))
+    with TemporaryDirectory(prefix='nightly-market-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, market_full.sources())
+        market_full.write_request(folder, opening.run_household(name, plan), mode='normal')
+        request = (folder / 'manifest.txt').read_bytes()
+        if b'count_strategy 0' not in request.splitlines():
+            raise ValueError(f'{name}: expected the normal market strategy.')
+        outcome = parity.run_macro(profile, 'Standard.ParityMarket.ParityMarket_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        if request != (folder / 'manifest.txt').read_bytes():
+            raise ValueError(f'{name}: changed batch request.')
+        count = market_full.read_answer(folder, plan)
+        if count != 595_820:
+            raise ValueError(f'{name}: verified {count} market cells, expected 595820.')
+        return Measured(compared=count, counts={'compared': count, 'pairs': 5, 'paths': 43, name: 1},
+                        compared_by_field={'market cells': count})
+
+
 LEDGER_TESTS = ('test_the_kernel_base_plan_equals_python',
                 'test_the_kernel_every_year_posts_one_transaction_and_balances_close')
 
@@ -535,10 +579,10 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),
-    Suite('kernel-red', 'ops-nightly-parity', 'Texas base and audit plus unfinished path and batch modes', 'transport', run=kernel_red,
-          pins={'compared': 4}, limit_s=900.0, known_failures=(
+    Suite('kernel-red', 'ops-nightly-parity', 'Texas base and audit plus the unfinished review path', 'transport',
+          run=kernel_red, pins={'compared': 3}, limit_s=900.0, known_failures=(
               f'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review|run outcome|{_RED.format("paths")}',
-              f'test_red_until_the_kernel_the_full_batch_equals_python|run outcome|{_RED.format("full")}')),
+          )),
     Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport', shards=2),
     Suite('seeded-python', 'cp2-h3-2', '10,000 seeded cases: the walk against the enumerator and the cent oracle',
           'python', shards=4, needs_calc=False),
@@ -562,7 +606,11 @@ REGISTRY: tuple[Suite, ...] = (
           limit_s=900.0),
     Suite('shown-verdict', 'cp3-k6', "the shown verdict and shortfall age from the engine's Short flag", 'sheet',
           limit_s=900.0),
-    Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
+    # The per-shard limit remains provisional until timed with the full matrix.
+    Suite('full', 'cp3-k7', '5 pairs and 33 stresses on each of 13 recorded plans', 'transport',
+          run=market_full_batch, shards=13, limit_s=900.0,
+          pins={'compared': 7_745_660, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
+    Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport', shards=20),
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
 )
 

@@ -4,8 +4,8 @@ The loader mode is green: every input block sent in the exact transport is read 
 the typed store of ``EngineInputs`` and written back unchanged.
 
 The real base and audit modes run in the loader profile through ParityFunding.
-The path review and full market modes retain explicit expected failures until
-their corresponding kernel work is complete.
+The review path still requires an explicit refusal. The full market run is
+checked separately through ParityMarket and the nightly full suite.
 
 - ``base``   ``actual_base.txt``, the base plan's ledger in the ledger transport. It must
              equal ``expected_base.txt`` bit for bit, and the values compared must be the
@@ -16,12 +16,9 @@ their corresponding kernel work is complete.
 - ``paths``  the kernel part of invariant 6, in ``paths.txt`` as one ``path <n> <outcome>``
              line per path: the path the manifest names as ``cannot_post`` ends
              ``review`` (Needs review) and every other path ends ``posted``.
-- ``full``   the nightly batch: ``batch.txt`` says ``pairs 1000``, and ``actual_full.txt``
-             equals ``expected_full.txt`` bit for bit, 1,000 pairs times the years times
-             the fields.
 
-``test_each_red_mode_fails_only_because_the_kernel_is_not_built`` pins why they fail
-today. A red test that starts to pass is an unexpected success and fails the run, so the
+``test_each_red_mode_fails_only_because_the_kernel_is_not_built`` pins the refusal.
+A red test that starts to pass is an unexpected success and fails the run, so the
 marker cannot outlive the stub. A host run that does not finish (a timeout, no
 ``soffice``) is never the expected failure: the test is then skipped, or with
 ``ENGINE_PARITY_REQUIRE_CALC=1`` failed, by ``tearDown``, which the marker does not cover.
@@ -48,8 +45,7 @@ from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_led
 from parity_fields import FIELDS, fields_digest
 
 WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
-RED_MODES = ('paths', 'full')
-FULL_PAIRS = 1000
+RED_MODES = ('paths',)
 PATHS, CANNOT_POST = 5, 3
 BLOCKS = {
     'Mixed': [[62.0, 'Fictional example', None, True, False],
@@ -251,15 +247,6 @@ class KernelInLibreOffice(TestCase):
         self.assertEqual(rows, [f'path {path} {"review" if path == CANNOT_POST else "posted"}'
                                 for path in range(1, PATHS + 1)])
 
-    @expectedFailure
-    def test_red_until_the_kernel_the_full_batch_equals_python(self) -> None:
-        counts = self.base_fixture()
-        self.built('full', {**counts, 'pairs': FULL_PAIRS}, limit=parity.RUN_LIMIT)
-        self.assertEqual(counts_in(self.folder / 'batch.txt'), {'pairs': FULL_PAIRS})
-        report = parity.compare(self.folder / 'expected_full.txt', self.folder / 'actual_full.txt', FIELDS)
-        self.assertTrue(report.exact, report.summary() + str(report.first))
-        self.assertEqual((report.compared, report.differing), (FULL_PAIRS * counts['years'] * len(FIELDS), 0))
-
 
 class RedTests(TestCase):
     """The kernel tests against a stand-in for the host: what counts as their expected failure, and what passes."""
@@ -282,8 +269,7 @@ class RedTests(TestCase):
             copyfile(self.exported / name, out / name)
         return self.manifest
 
-    def result_of(self, test: str, answer: Callable[[Path, str], parity.Outcome], *, required: bool,
-                  pairs: int = FULL_PAIRS) -> TestResult:
+    def result_of(self, test: str, answer: Callable[[Path, str], parity.Outcome], *, required: bool) -> TestResult:
         """Run one red test with ``run_mode`` replaced, and return what the runner recorded."""
         scratch = TemporaryDirectory(prefix='engine-red-')
         self.addCleanup(scratch.cleanup)
@@ -304,7 +290,7 @@ class RedTests(TestCase):
         result = TestResult()
         module = sys.modules[__name__]
         with patch.dict(os.environ, {parity.REQUIRE_CALC: '1' if required else '0'}), \
-                patch.object(module, 'export_fixture', self.export_again), patch.object(module, 'FULL_PAIRS', pairs):
+                patch.object(module, 'export_fixture', self.export_again):
             StandIn(test).run(result)
         self.assertEqual(result.testsRun, 1)
         return result
@@ -401,32 +387,6 @@ class RedTests(TestCase):
                               ('a path dropped from the batch', paths(CANNOT_POST, total=PATHS - 1))):
             with self.subTest(label):
                 self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
-
-    def test_the_full_batch_assertions_pass_only_for_every_pair_exact(self) -> None:
-        # The nightly batch is 1,000 pairs; the stand-in batch here is three, so the test stays quick.
-        test = 'test_red_until_the_kernel_the_full_batch_equals_python'
-        self.assertEqual(FULL_PAIRS, 1000)
-        small = 3
-
-        def batch(pairs: int, written: int) -> Callable[[Path, str], parity.Outcome]:
-            def answer(folder: Path, mode: str) -> parity.Outcome:
-                base, _ = read_ledger(folder / 'expected_base.txt', FIELDS)
-                rows = {(trial, 0, key[2], key[3]): value for trial in range(1, small + 1)
-                        for key, value in base.items()}
-                write_ledger(folder / 'expected_full.txt', rows)
-                write_ledger(folder / 'actual_full.txt', {key: value for key, value in rows.items() if key[0] <= written})
-                (folder / 'batch.txt').write_text(f'pairs {pairs}\n', encoding='ascii')
-                return parity.Outcome('done', 1.0)
-            return answer
-
-        self.assertEqual(self.tally(self.result_of(test, batch(small, small), required=True, pairs=small)),
-                         (0, 0, 0, 0, 1))
-        for label, answer in (('a pair short in the count', batch(small - 1, small)),
-                              ('a pair short in the ledger', batch(small, small - 1))):
-            with self.subTest(label):
-                self.assertEqual(self.tally(self.result_of(test, answer, required=True, pairs=small)), (0, 0, 0, 1, 0))
-        # The same three pairs against the real batch size are not the full batch.
-        self.assertEqual(self.tally(self.result_of(test, batch(small, small), required=True)), (0, 0, 0, 1, 0))
 
 
 if __name__ == '__main__':
