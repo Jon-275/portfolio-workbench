@@ -16,9 +16,16 @@ import ci_container_local as local
 import ci_results_local as results
 
 
+IMAGE = 'sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9'
+KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
+CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13f926181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
+ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
+           kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
+           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')
+ELF = bytes.fromhex('7f454c460201010300000000000000000200b700')
 NODE = {
-    'version': 'v24.23.0', 'platform': 'linux', 'arch': 'x64', 'path': '/usr/local/bin/node',
-    'sha256': '20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7',
+    'version': 'v24.23.0', 'platform': 'linux', 'arch': 'arm64', 'path': '/usr/local/bin/node',
+    'sha256': 'ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580',
 }
 
 
@@ -133,14 +140,38 @@ class LocalContainer(unittest.TestCase):
     def test_image_network_mounts_and_step_selector(self) -> None:
         target = ['--sha', 'a' * 40, '--tree', 'b' * 40, '--route', 'full', '--step', 'Check a step', 'job']
         command = local.command(self.source, self.out, self.work, target)
-        for flag in ('--platform=linux/amd64', '--pull=never', '--network=none', '--rm'):
+        for flag in ('--platform=linux/arm64', '--pull=never', '--network=none', '--rm'):
             self.assertIn(flag, command)
         self.assertIn(f'type=bind,src={self.source},dst=/src,readonly', command)
         self.assertIn(f'type=bind,src={self.work},dst=/yaml,readonly', command)
         self.assertIn(f'type=bind,src={self.out},dst=/out', command)
+        self.assertEqual(local.IMAGE, IMAGE)
+        self.assertEqual([v for v in command if v.startswith('--platform=')], ['--platform=linux/arm64'])
+        self.assertEqual(command.count(IMAGE), 1)
         self.assertRegex(local.IMAGE, '^sha256:[0-9a-f]{64}$')
         self.assertIn(local.IMAGE, command)
         self.assertEqual(command[-len(target):], target)
+
+        old = 'sha256:9451bd33ebd16125c1ceee4250385ba1f5abb1546c48f581477aafa868568aa3'
+        for daemon, image in [('x86_64', IMAGE + ' linux arm64'), ('aarch64', old + ' linux amd64'),
+                              ('aarch64', old + ' linux arm64'), ('aarch64', IMAGE + ' linux amd64'),
+                              ('aarch64', IMAGE + ' darwin arm64'), ('aarch64', IMAGE + ' linux arm64')]:
+            with (self.subTest(daemon=daemon, image=image), patch.dict(os.environ, {}, clear=True),
+                  patch.object(local, 'paths', return_value=(self.source, self.out)),
+                  patch.object(local, 'stage'), patch('subprocess.run') as start,
+                  patch('subprocess.check_output', side_effect=['unix:///test.sock', daemon, image]) as probe):
+                if daemon == 'aarch64' and image == IMAGE + ' linux arm64':
+                    start.return_value.returncode = 0
+                    self.assertEqual(local.launch(self.source, self.out, target), 0)
+                    self.assertEqual(probe.call_args_list[1].args[0],
+                                     ['docker', 'info', '--format', '{{.Architecture}}'])
+                    self.assertEqual(probe.call_args.args[0][3], IMAGE)
+                    start.assert_called_once()
+                else:
+                    with self.assertRaises(ValueError):
+                        local.launch(self.source, self.out, target)
+                    start.assert_not_called()
+                    self.assertFalse(self.out.exists())
 
     def test_external_node_is_an_independent_read_only_copy(self) -> None:
         """Reject repository files, aliases, changed bytes and unreviewed packages before use."""
@@ -148,13 +179,19 @@ class LocalContainer(unittest.TestCase):
         self.source.mkdir()
         self.work.mkdir()
         binary = self.root / 'test fixture'
-        binary.write_bytes(b'not a runtime')
+        binary.write_bytes(ELF + b'not a runtime')
         linked = self.root / 'linked'
         linked.symlink_to(binary)
         tracked = self.source / 'node'
         tracked.write_bytes(binary.read_bytes())
         with self.assertRaisesRegex(ValueError, 'digest'):
             local.stage_node(self.source, self.work, binary)
+        for bad in (ELF[:18] + b'\x3e\x00', ELF[:4] + b'\x01' + ELF[5:], ELF[:5] + b'\x02' + ELF[6:], b''):
+            binary.write_bytes(bad)
+            with (self.subTest(header=bad), patch.dict(local.NODE_PIN, sha256=local.digest(binary)),
+                  self.assertRaisesRegex(ValueError, 'ELF')):
+                local.stage_node(self.source, self.work, binary)
+        binary.write_bytes(ELF + b'not a runtime')
         with patch.dict(local.NODE_PIN, sha256=local.digest(binary)):
             for bad in (linked, tracked, self.root, self.root / 'absent'):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -168,7 +205,7 @@ class LocalContainer(unittest.TestCase):
         self.assertFalse(staged.samefile(binary))
         self.assertEqual(staged.stat().st_mode & 0o777, 0o555)
         binary.write_bytes(b'later change')
-        self.assertEqual(staged.read_bytes(), b'not a runtime')
+        self.assertEqual(staged.read_bytes(), ELF + b'not a runtime')
 
     def test_optional_external_node_is_bound_without_forwarding_the_local_path(self) -> None:
         """Only the launcher accepts the external filename. Never forward it to the job."""
@@ -203,11 +240,15 @@ class LocalContainer(unittest.TestCase):
                     local.node_runtime()
             probe.assert_not_called()
             digest.return_value = NODE['sha256']
-            for text in ('v24.22.0 linux x64', 'v24.23.0 darwin x64', 'v24.23.0 linux arm64'):
+            with patch.object(local, 'arm_elf', side_effect=ValueError('ELF')), self.assertRaises(ValueError):
+                local.node_runtime()
+            probe.assert_not_called()
+            self.enterContext(patch.object(local, 'arm_elf'))
+            for text in ('v24.22.0 linux arm64', 'v24.23.0 darwin arm64', 'v24.23.0 linux x64'):
                 probe.return_value = text
                 with self.subTest(reported=text), self.assertRaises(ValueError):
                     local.node_runtime()
-            probe.return_value = 'v24.23.0 linux x64\n'
+            probe.return_value = 'v24.23.0 linux arm64\n'
             self.assertEqual(local.node_runtime(), NODE)
             self.assertEqual(probe.call_args.args[0][0], NODE['path'])
             self.assertEqual(digest.call_args.args[0], Path(NODE['path']))
@@ -226,19 +267,58 @@ class LocalContainer(unittest.TestCase):
             local.isolation()
 
     def test_bad_isa_or_python_patch_refused(self) -> None:
-        # x86 CPUID leaf 1 ECX bit 12, extended features leaf 7 EBX bit 5.
-        diagnostics = ('x86.cpu_features.features[0x0].active[0x2]=0x1000\n'
-                       'x86.cpu_features.features[0x1].active[0x1]=0x20\n')
+        """Require the four measured glibc fields and a native, mutually consistent toolchain."""
+        x86 = ('x86.cpu_features.features[0x0].active[0x2]=0x1000\n'
+               'x86.cpu_features.features[0x1].active[0x1]=0x20\n')
+        diagnostics = '\n'.join(CPU)
+        self.assertEqual(local.KEY, KEY)
         self.assertEqual(local.isa(diagnostics), (True, True))
-        for bad in ('', diagnostics.replace('active', 'cpuid'), diagnostics.replace('0x1000', '0x0'),
-                    diagnostics.replace('0x20', '0x0')):
-            with self.assertRaises(ValueError):
+        for bad in ('', x86, diagnostics.replace('0xefb3ffff', '0xefb3fffe'),
+                    diagnostics.replace('0x7e13f926181', '0x7e13f926182'), diagnostics.replace('aarch64', 'x86_64'),
+                    '\n'.join(reversed(CPU)), *('\n'.join(CPU + [line]) for line in CPU),
+                    *('\n'.join(row for row in CPU if row != line) for line in CPU)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
                 local.isa(bad)
-        for field in local.KEY:
+        for field in KEY:
             with self.subTest(field=field), self.assertRaises(ValueError):
-                local.check_key(local.KEY | {field: 'different'})
+                local.check_key(KEY | {field: 'different'})
         with self.assertRaises(ValueError):
-            local.check_key(local.KEY | {'fma': 1})
+            local.check_key(KEY | {'fp': 1})
+        values = {'git': ARM['git'], 'libc6': ARM['glibc_package'], 'libreoffice-calc': ARM['calc_package'],
+                  'dpkg': 'arm64', 'loader': diagnostics}
+
+        def read(cmd: tuple[str, ...], **_: object) -> str:
+            """Supply checked guest diagnostics without running a subprocess."""
+            if cmd[0] == 'dpkg-query':
+                return values[cmd[-1]]
+            if cmd[0] == '/lib/ld-linux-aarch64.so.1':
+                self.assertEqual(cmd[1:], ('--list-diagnostics', '/bin/true'))
+                return values['loader']
+            return values[cmd[0]]
+
+        with (patch('subprocess.check_output', side_effect=read), patch.object(local, 'arm_elf') as elf,
+              patch.object(local, 'digest', side_effect=lambda p: local.TOOLCHAIN[str(p)]),
+              patch.object(Path, 'samefile', return_value=True),
+              patch('platform.machine', return_value='aarch64'), patch('platform.python_version', return_value='3.12.3'),
+              patch('platform.release', return_value=ARM['kernel']), patch('sys.version', ARM['python']),
+              patch('platform.freedesktop_os_release', return_value=dict(ID='ubuntu', VERSION_ID='24.04',
+                                                                       PRETTY_NAME=ARM['os'])),
+              patch('platform.libc_ver', return_value=('glibc', '2.39')),
+              patch('shutil.which', return_value='/bin/soffice')):
+            self.assertEqual(local.arm_host(), ARM)
+            self.assertEqual({str(call.args[0]) for call in elf.call_args_list}, {
+                '/lib/ld-linux-aarch64.so.1', '/lib/aarch64-linux-gnu/libc.so.6', '/lib/aarch64-linux-gnu/libm.so.6',
+                '/usr/lib/libreoffice/program/soffice.bin', '/venv/bin/python'})
+            for field, bad in [('dpkg', 'amd64'), ('loader', x86), ('libc6', '2.39'), ('git', 'unknown'),
+                               ('libreoffice-calc', 'unreviewed')]:
+                with self.subTest(field=field), patch.dict(values, {field: bad}), self.assertRaises(ValueError):
+                    local.arm_host()
+            with patch('platform.machine', return_value='x86_64'), self.assertRaises(ValueError):
+                local.arm_host()
+            with patch.object(Path, 'samefile', return_value=False), self.assertRaises(ValueError):
+                local.arm_host()
+            with patch.object(local, 'digest', return_value='0' * 64), self.assertRaises(ValueError):
+                local.arm_host()
 
     def test_no_wrong_digest_or_changed_locks(self) -> None:
         pins = local.dependencies(Path(__file__).resolve().parents[1], local.PACKAGES)
@@ -306,7 +386,7 @@ class ReceiptCompletion(unittest.TestCase):
         jobs.evidence(self.base / 'plan.json', dict(scope=asdict(self.scope), requested=requested, target=target,
                       workflow=local.digest(jobs.WORKFLOW), jobs=[asdict(item) for item in items]))
         artifacts = {}
-        jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), probe=False, node=None))
+        jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), **ARM, probe=False, node=None))
         if any(item.job == jobs.FRESH for item in items):
             for folder in examples(self.base / 'artifacts', jobs.ROOT):
                 artifacts[folder.name] = jobs.manifest(folder)
@@ -342,10 +422,11 @@ class ReceiptCompletion(unittest.TestCase):
         """Replaying an early target must verify the measured Node runtime."""
         self.write(['structure_and_reports'], 'Test Gemini review outcomes')
         path = self.out / local.HOST
-        host = dict(asdict(self.scope), probe=False, node=NODE)
+        host = dict(asdict(self.scope), **ARM, probe=False, node=NODE)
         self.jobs.evidence(path, host)
         self.verify()
-        for fault in ({'probe': True}, {'tree': 'f' * 40}, {'node': None}, {'node': NODE['version']},
+        for fault in (*({key: 'different'} for key in ARM), {'host_key': KEY | {'fp': 1}}, {'probe': True},
+                      {'tree': 'f' * 40}, {'node': None}, {'node': NODE['version']},
                       *({'node': NODE | {field: 'mismatch'}} for field in NODE)):
             self.jobs.evidence(path, host | fault)
             with self.subTest(fault=fault), self.assertRaises(ValueError):
@@ -359,7 +440,7 @@ class ReceiptCompletion(unittest.TestCase):
         with patch.dict('sys.modules', ci_results_local=results):
             from test_ci_results_local import node_output
             self.write(['structure_and_reports'], 'Test Gemini review outcomes')
-            self.jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), probe=False, node=NODE))
+            self.jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), **ARM, probe=False, node=NODE))
             for item in self.jobs.plan(self.jobs.read(), self.scope, self.requested, self.target):
                 path = self.base / item.job / 'steps.json'
                 rows = json.loads(path.read_text())
@@ -479,7 +560,7 @@ class ReceiptCompletion(unittest.TestCase):
         jobs = self.jobs
         self.base.rmdir()
         workspaces = []
-        host = dict(asdict(self.scope), probe=False, node=None)
+        host = dict(asdict(self.scope), **ARM, probe=False, node=None)
         jobs.evidence(self.out / local.HOST, host)
 
         def checkout(repo: Path, scope: object) -> None:

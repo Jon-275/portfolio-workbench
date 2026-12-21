@@ -128,7 +128,7 @@ class JobTests(unittest.TestCase):
         full = local.plan(self.workflow, self.scope, ['structure_and_reports'])
         with self.assertRaisesRegex(ValueError, 'Node'):
             local.require_runtime(full, {'node': None})
-        for mismatch in ('v22.17.0', 'v24.23.0', NODE_PIN | {'arch': 'arm64'}, NODE_PIN | {'sha256': '0' * 64}):
+        for mismatch in ('v22.17.0', 'v24.23.0', NODE_PIN | {'arch': 'x64'}, NODE_PIN | {'sha256': '0' * 64}):
             with self.subTest(node=mismatch), self.assertRaisesRegex(ValueError, 'Node'):
                 local.require_runtime(full, {'node': mismatch})
         local.require_runtime(full, {'node': NODE_PIN})
