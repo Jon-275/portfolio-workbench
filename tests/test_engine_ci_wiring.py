@@ -81,14 +81,15 @@ class EngineCiWiringTests(unittest.TestCase):
         body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
         self.assertIn('fail-fast: false', body)
         groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'recovery', 'reports',
-                  'reader-0', 'reader-1', 'reader-2', 'reader-3')
+                  'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
         self.assertIn('part: [' + ', '.join(groups) + ']', body)
         self.assertIn('case "$PART" in', body)
         self.assertIn('PART: ${{ matrix.part }}', body)
         owners = {'package': {'test_engine_context', 'test_retired_sheet_readers', 'test_engine_shown_verdict'},
                   'base': {'test_engine_base_plan_parity', 'test_base_transaction'},
                   'ledgers': {'test_engine_ledger_parity'},
-                  'conversion': {'test_engine_conversion_parity', 'test_conversion_matrix', 'test_conversion_transaction'},
+                  'conversion': {'test_engine_conversion_parity', 'test_conversion_transaction'},
+                  'grid-*': {'test_conversion_matrix'},
                   'market': {'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
                   'recovery': {'test_engine_product_state', 'test_california_schedule_capacity'}, 'reports': {'test_engine_report_equivalence'},
@@ -96,7 +97,12 @@ class EngineCiWiringTests(unittest.TestCase):
         for group, expected in owners.items():
             section = body.split(f'              {group})\n', 1)[1].split(';;', 1)[0]
             self.assertEqual(named(section), expected)
+            if group == 'grid-*':
+                self.assertEqual(section.count("-k 'test_chained_matrix'"), 1)
+                self.assertIn('if [ "$ENGINE_GRID_GROUP" = 0 ]; then', section)
+                self.assertEqual(section.count("-k 'test_positive_active_request'"), 1)
         self.assertIn('ENGINE_READER_GROUP="${PART#reader-}"', body)
+        self.assertIn('ENGINE_GRID_GROUP="${PART#grid-}"', body)
         self.assertIn('*) exit 2', body)
 
     def test_every_engine_module_is_wired_or_listed(self) -> None:

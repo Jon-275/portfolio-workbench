@@ -128,7 +128,8 @@ PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
                      "candidate case (stated for end-state 3), 2,340 s upper, x 1.5"),
     "cp3-k7a": (1440, "design-k7 L3: focused tests and 3 short batches, 8 to 16 minutes, 960 s upper, x 1.5"),
     "cp3-k7": (3600, "design-k7 L5: n = 5 matrix 0.7 to 1.8 hours on four slots, above devloop's 3,600 s maximum"),
-    "cp3-k8a": (1110, "design-k8 6.1: PR run about 740 s, x 1.5"),
+    "cp3-k8a": (1500, "combined local parity check about 953 s after excluding the matrix timeout, x 1.5 rounded up"),
+    "cp3-market-matrix": (3600, "independent reprice of 156 settings and 20 blocks plus full run, pending cold replay"),
     "cp3-k8b": (3600, "design-k6 end-state 8: test_engine_product_state (K-6 end-state 3) about 40 cases x 130 "
                       "to 180 s, 87 to 120 minutes, above devloop's 3,600 s maximum"),
     "cp3-k9-1": (3600, "design-k9 gives no estimate for K9-1: devloop's maximum"),

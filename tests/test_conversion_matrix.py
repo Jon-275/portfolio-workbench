@@ -1,5 +1,6 @@
 """K8 full conversion population and independent controls for the chained active-request comparison."""
 from collections import Counter
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,8 +10,26 @@ import engine_conversion_fixture as fixture
 import engine_parity as parity
 
 
+def worker(value: str | None) -> tuple[int, int]:
+    """An unpartitioned local run owns the whole population."""
+    if value is None:
+        return 0, 1
+    if value not in ('0', '1', '2', '3'):
+        raise ValueError('Invalid conversion matrix group.')
+    return int(value), 4
+
+
 class Offline(unittest.TestCase):
     """Exercise populations and I9f even on machines without Calc."""
+
+    def test_grid_partitions_retain_every_request(self) -> None:
+        owners = [matrix.owners(*worker(str(i))) for i in range(4)]
+        self.assertCountEqual([n for group in owners for n in group], list(range(1, 14)))
+        self.assertEqual(worker(None), (0, 1))
+        self.assertEqual(sum(map(len, owners)), 13)
+        for value in ('', '-1', '4', '00', '0/4'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                worker(value)
 
     def test_selectors_and_cross_product(self) -> None:
         """Retain two Oregon Marketplace years independently of premiums and subsidy eligibility."""
@@ -97,7 +116,8 @@ class LiveMatrix(unittest.TestCase):
             folder = Path(temp).resolve()
             profile = folder / 'profile'
             self.install(profile)
-            matrix.run(self, profile, folder)
+            slot, slots = worker(os.environ.get('ENGINE_GRID_GROUP'))
+            matrix.run(self, profile, folder, slot=slot, slots=slots)
 
 
 class Oracle(unittest.TestCase):

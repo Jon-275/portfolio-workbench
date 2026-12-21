@@ -246,6 +246,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_plan_guards.py'
           python -m unittest discover -s tests -p 'test_product_cases.py'
           python -m unittest discover -s tests -p 'test_product_context.py'
+          python -m unittest discover -s tests -p 'test_conversion_transaction_flags.py'
+          python -m unittest discover -s tests -p 'test_conversion_transaction_visible.py'
           python -m unittest discover -s tests -p 'test_native_product_receipts.py'
           python -m unittest discover -s tests -p 'test_native_transactions.py'
           python -m unittest discover -s tests -p 'test_risk_market_history.py'
@@ -527,7 +529,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, base, ledgers, conversion, market, recovery, reports, reader-0, reader-1, reader-2, reader-3]
+        part: [package, base, ledgers, conversion, market, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -567,7 +569,6 @@ jobs:
                 ;;
               conversion)
                 python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k ConversionInCalc
-                python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k LiveMatrix
                 python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k LiveConversionTransaction
                 ;;
               market)
@@ -583,6 +584,13 @@ jobs:
                 ;;
               reports)
                 python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'
+                ;;
+              grid-*)
+                export ENGINE_GRID_GROUP="${PART#grid-}"
+                python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k 'test_chained_matrix'
+                if [ "$ENGINE_GRID_GROUP" = 0 ]; then
+                  python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k 'test_positive_active_request'
+                fi
                 ;;
               reader-*)
                 export ENGINE_READER_GROUP="${PART#reader-}"

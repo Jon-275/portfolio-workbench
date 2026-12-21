@@ -581,7 +581,7 @@
         "cp2-p6b",
         "cp2-p6c"
       ],
-      "timeout": 1110
+      "timeout": 1500
     },
     {
       "id": "cp3-k8b",
@@ -618,7 +618,7 @@
         "changes/cp3-market-matrix.*.md"
       ],
       "tier": 1,
-      "timeout": 300,
+      "timeout": 3600,
       "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_market_matrix_receipts"
     },
     {
