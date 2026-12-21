@@ -200,6 +200,11 @@ class OfflineSlices(unittest.TestCase):
         from unittest.mock import patch
         import conversion_capture as capture
 
+        for plan in matrix.population():
+            for display in matrix.LIMITS:
+                with self.subTest(plan=plan, display=display):
+                    expected_s = 2484 if (plan, display) == ('mo-joint', 250000.) else 950
+                    self.assertEqual(capture.host_limit(plan, display), expected_s)
         with TemporaryDirectory() as root, patch.object(fixture.quote, 'tools_tree', return_value='a' * 40):
             target = Path(root) / 'texas-example'
             expected = {(1, 0, 53, 1): -0., (2, 3, 1, 2): 12345.67}
@@ -246,6 +251,13 @@ class OfflineSlices(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     run()
                 path.write_bytes(prior)
+            receipt = target / 'receipt.json'
+            saved = receipt.read_bytes()
+            for bad in (None, -1, 0, True, '1', 950.01, float('inf'), float('nan')):
+                receipt.write_text(json.dumps(dict(json.loads(saved), seconds=bad)))
+                with self.subTest(seconds=bad), self.assertRaises(ValueError):
+                    run()
+            receipt.write_bytes(saved)
             (target / 'error.txt').touch()
             with self.assertRaises(ValueError):
                 run()

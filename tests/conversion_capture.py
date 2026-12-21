@@ -1,6 +1,7 @@
 """Retain and independently recompare a K8 comparison household, including both reverse replays."""
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -9,6 +10,17 @@ from unittest import TestCase
 
 import engine_conversion_fixture as fixture
 import engine_parity as parity
+
+
+def host_limit(plan: str, display: float) -> float:
+    """Allow 1.5 times the measured 1,655.900 seconds for the 72,324-field Missouri joint grid."""
+    return 2484. if (plan, display) == ('mo-joint', 250000.) else 950.
+
+
+def check_time(seconds: float, budget: float) -> None:
+    """Reject missing, invalid or excessive elapsed times on both capture and replay."""
+    if type(seconds) not in (float, int) or not math.isfinite(seconds) or not 0 < seconds <= budget:
+        raise ValueError('Invalid or over-budget conversion measurement.')
 
 
 def _files(folder: Path) -> dict[str, str]:
@@ -36,9 +48,11 @@ def capture(test: TestCase, profile: Path | None, target: Path, inputs: Path, ex
     fixture.quote.check_tree({'tools_tree': tree})
     identity = dict(tools_tree=tree, ordinal=inputs.name, name=target.name, display=limit.hex(),
                     inputs=_files(inputs), cells=len(expected))
+    ceiling = host_limit(target.name, limit)
     if target.exists():
         _validate(target, identity)
         prior = json.loads((target / 'receipt.json').read_text('ascii'))
+        check_time(prior.get('seconds'), ceiling)
         if prior['identity'] != identity:
             raise ValueError(f'Matrix receipt identity differs at {target}.')
         actual, duplicates = fixture.io.read_ledger(target / 'actual.txt', fixture.FIELDS)
@@ -56,12 +70,13 @@ def capture(test: TestCase, profile: Path | None, target: Path, inputs: Path, ex
         folder = Path(temp) / 'capture'
         copytree(inputs, folder / inputs.name)
         started = time.monotonic()
-        budget = 950. if deadline is None else min(950., deadline - started)
+        budget = ceiling if deadline is None else min(ceiling, deadline - started)
         if budget <= 0:
             raise fixture.HostStopped(parity.Outcome('timeout', 0., 'Matrix time budget exhausted.'))
         print(f'Starting {target.name} at {limit:g}.', flush=True)
         actual = fixture.execute(test, profile, folder, expected, 'matrix-slice', int(inputs.name), limit=budget)
         seconds = time.monotonic() - started
+        check_time(seconds, budget)
         _validate(folder, identity)
         fixture.quote.check_tree(identity)
         (folder / 'receipt.json').write_text(json.dumps(dict(identity=identity, seconds=seconds), sort_keys=True))
