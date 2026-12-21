@@ -47,18 +47,18 @@ sys.path[:0] = ['tests', 'tools']
 import devloop_partition as dp
 import devloop_selection as ds
 for key, modules, sizes in [
-    ('cp3-k6b', ['test_engine_ledger_parity'], [1,13]),
-    ('cp3-k7a', ['test_engine_sum_sites','test_engine_market_refusals','test_engine_market_parity'], [21,13])
+    ('cp3-k6b', ['test_engine_ledger_parity'], [1,1,12]),
+    ('cp3-k7a', ['test_engine_sum_sites','test_engine_market_refusals','test_engine_market_parity'], [13,1,7,13])
 ]:
-    parts = [[c.id() for c in dp.select(key, part)] for part in ('first', 'rest')]
+    parts = [[c.id() for c in dp.select(key, part)] for part in dp.GROUPS[key]]
     full = [c.id() for c in ds.cases(unittest.TestLoader().loadTestsFromNames(modules))]
-    assert [len(p) for p in parts] == sizes and parts[0] + parts[1] == full
+    assert [len(p) for p in parts] == sizes and sum(parts, []) == full
     assert len(full) == len(set(full))
     if key == 'cp3-k6b':
         assert parts[0] == ['test_engine_ledger_parity.LedgerParity.test_all_base_ledgers']
     else:
-        assert sum('.MarketRuns.' in n for n in parts[0]) == 8
-        assert sum('.MarketRuns.' in n for n in parts[1]) == 0
+        assert [sum('.MarketRuns.' in n for n in p) for p in parts] == [0,1,7,0]
+        assert parts[1][0].endswith('test_each_planted_defect_ends_as_the_table_says')
         assert set(ds.FOCUS['cp3-k7']) < set(full)
         assert sys.modules[modules[-1]].MUTANTS_WANTED
 """
@@ -116,7 +116,7 @@ class Coverage(unittest.TestCase):
         self.folder = Path(temp.name).resolve() / 'round'
         self.identity = dict(tree='sample', commit='recorded', producer='mock', host='fixture')
         self.outcome = 'pass'
-        self.version = 'LibreOffice 0.0.0.1 synthetic'
+        self.version = 'LibreOffice 26.8.3.1 ' + 'a' * 40
         self.log: list[str] = []
         self.enterContext(patch.object(dp, 'identity', side_effect=lambda: dict(self.identity)))
         self.enterContext(patch.object(dp, 'launch', side_effect=self.fake))
@@ -162,16 +162,16 @@ class Coverage(unittest.TestCase):
             dp.worker(request)
         return 0
 
-    def pair(self, task: str = K6) -> None:
-        dp.run(task, self.folder, 'first')
-        dp.run(task, self.folder, 'rest')
+    def series(self, task: str = K6) -> None:
+        for part in dp.GROUPS[task]:
+            dp.run(task, self.folder, part)
 
     def test_complete_runs_keep_order_and_class_fixtures(self) -> None:
         for task, count in ((K6, 14), (K7, 34)):
             self.folder = self.folder.parent / task
             self.log.clear()
-            self.pair(task)
-            self.assertEqual(self.log, [x for p in ('first', 'rest')
+            self.series(task)
+            self.assertEqual(self.log, [x for p in dp.GROUPS[task]
                                        for x in ('setup', *dp.GROUPS[task][p], 'cleanup')])
             with patch.object(dp.parity, 'soffice_version', side_effect=AssertionError('host started')):
                 self.assertEqual(dp.verify(task, self.folder)['tests'], count)
@@ -181,10 +181,10 @@ class Coverage(unittest.TestCase):
                 dp.run(task, self.folder, 'rest')
 
     def test_excess_runtime_is_reported_without_capping(self) -> None:
-        with patch.object(dp.time, 'monotonic_ns', side_effect=[0, 2400 * 10**9, 0, 2400 * 10**9 + 1]):
-            self.pair()
+        with patch.object(dp.time, 'monotonic_ns', side_effect=[0, 2400 * 10**9, 0, 1000000000, 0, 2400 * 10**9 + 1]):
+            self.series()
         result = dp.verify(K6, self.folder)
-        self.assertEqual(result['timeout_s'], [3600, 3601])
+        self.assertEqual(result['timeout_s'], [3600, 2, 3601])
         self.assertTrue(result['split_again'])
         self.assertFalse(result['acceptance'])
 
@@ -207,6 +207,9 @@ class Coverage(unittest.TestCase):
         dp.run(K6, self.folder, 'first')
         with self.assertRaises(ValueError):
             dp.verify(K6, self.folder)
+        with self.assertRaises(ValueError):
+            dp.run(K6, self.folder, 'rest')
+        dp.run(K6, self.folder, 'audit')
         for field in self.identity:
             with patch.dict(self.identity, {field: 'changed'}), self.assertRaises(ValueError):
                 dp.run(K6, self.folder, 'rest')
@@ -219,9 +222,9 @@ class Coverage(unittest.TestCase):
 
     def test_cross_round_splice_and_host_drift(self) -> None:
         first = self.folder
-        self.pair()
+        self.series()
         self.folder = first.parent / 'other'
-        self.pair()
+        self.series()
         (first / 'rest').rename(first / 'held')
         (self.folder / 'rest').rename(first / 'rest')
         (first / 'held').rename(self.folder / 'rest')
@@ -229,12 +232,13 @@ class Coverage(unittest.TestCase):
             dp.verify(K6, first)
         self.folder = first.parent / 'drift'
         dp.run(K6, self.folder, 'first')
-        self.version = 'LibreOffice 0.0.0.2 synthetic'
+        dp.run(K6, self.folder, 'audit')
+        self.version = 'LibreOffice 26.8.3.2 ' + 'b' * 40
         with self.assertRaises(ValueError):
             dp.run(K6, self.folder, 'rest')
 
     def test_missing_duplicate_swapped_events_even_with_updated_hash(self) -> None:
-        self.pair()
+        self.series()
         raw = self.folder / 'rest' / 'raw.log'
         receipt = raw.with_name('receipt.json')
         record = json.loads(receipt.read_bytes())
@@ -260,3 +264,34 @@ class Coverage(unittest.TestCase):
         raw.symlink_to(outside)
         with self.assertRaises(ValueError):
             dp.verify(K6, self.folder)
+
+    def test_host_and_summary_are_required_even_with_rehashed_raw_output(self) -> None:
+        self.series()
+        raw = self.folder / 'rest' / 'raw.log'
+        receipt = raw.with_name('receipt.json')
+        saved = json.loads(receipt.read_bytes())
+        data = raw.read_bytes()
+        host = self.version.encode()
+        for original, replacement in ((host, b'LibreOffice fake'), (host, host[:-1]),
+                                      (b'Ran 12 tests', b'Ran 11 tests'),
+                                      (b'Ran 12 tests', b'Ran 1 test in 0.001s\nRan 12 tests'),
+                                      (b'OK\n', b'FAILED (failures=1)\nOK\n'),
+                                      (b'OK\n', b'OK (skipped=1)\nOK\n')):
+            with self.subTest(replacement=replacement):
+                changed = data.replace(original, replacement)
+                self.assertNotEqual(data, changed)
+                raw.write_bytes(changed)
+                receipt.write_bytes(dp.encode(dict(saved, raw=sha256(changed).hexdigest())))
+                with self.assertRaises(ValueError):
+                    dp.check_log(changed, saved['request'], saved['elapsed_ns'])
+                with self.assertRaises(ValueError):
+                    dp.verify(K6, self.folder)
+
+    def test_earlier_evidence_rechecked_before_later_worker(self) -> None:
+        dp.run(K7, self.folder, 'first')
+        dp.run(K7, self.folder, 'mutants')
+        dp.run(K7, self.folder, 'paths')
+        (self.folder / 'first' / 'raw.log').write_bytes(b'changed')
+        with patch.object(dp, 'launch', side_effect=AssertionError('worker started')):
+            with self.assertRaises(ValueError):
+                dp.run(K7, self.folder, 'rest')

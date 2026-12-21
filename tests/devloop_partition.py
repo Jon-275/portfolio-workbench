@@ -1,14 +1,15 @@
-"""Preflight for two cold Devloop partitions. Never read or write Devloop records.
+"""Preflight for cold Devloop partitions. Never read or write Devloop records.
 
 From the repository root, set ENGINE_PARITY_REQUIRE_CALC=1 and (for K7a)
 ENGINE_MARKET_MUTANTS=1. Use the main venv and a new external round directory.
 
     python -I -B tests/devloop_partition.py run cp3-k6b DIR first
+    python -I -B tests/devloop_partition.py run cp3-k6b DIR audit
     python -I -B tests/devloop_partition.py run cp3-k6b DIR rest
     python -I -B tests/devloop_partition.py verify cp3-k6b DIR
 
 Each part runs cold in one isolated interpreter. First claims the directory.
-Rest requires the completed first receipt. An interrupted or failed attempt
+Each later part requires all earlier receipts. An interrupted or failed attempt
 leaves its files for inspection and requires a fresh round. Offline verification
 checks host files without launching Calc. Keep the printed hashes independently.
 """
@@ -48,8 +49,10 @@ GROUPS = {
         'first': (
             'test_engine_ledger_parity.LedgerParity.test_all_base_ledgers',
         ),
-        'rest': (
+        'audit': (
             'test_engine_ledger_parity.LedgerParity.test_audit_path_inputs',
+        ),
+        'rest': (
             'test_engine_ledger_parity.LedgerParity.test_closed_window_table',
             'test_engine_ledger_parity.LedgerParity.test_context_vectors',
             'test_engine_ledger_parity.LedgerParity.test_injected_report_reasons',
@@ -79,7 +82,11 @@ GROUPS = {
             'test_engine_market_parity.BatchOutcomes.test_review_precedence_and_invalid_transitions',
             'test_engine_market_parity.FixedRanking.test_fixed_codes_match_python_at_all_three_positions',
             'test_engine_market_parity.HostMathInLibreOffice.test_every_host_math_class_equals_python',
+        ),
+        'mutants': (
             'test_engine_market_parity.MarketRuns.test_each_planted_defect_ends_as_the_table_says',
+        ),
+        'paths': (
             'test_engine_market_parity.MarketRuns.test_every_refusal_equals_python',
             'test_engine_market_parity.MarketRuns.test_fsum_and_every_constant_equal_python',
             'test_engine_market_parity.MarketRuns.test_market_batch_equals_python_end_state',
@@ -114,7 +121,7 @@ def require(condition: bool, message: str) -> None:
 
 
 def flags(task: str, part: str) -> None:
-    """Allow only the complete parent population and one of its two fixed parts."""
+    """Allow only the complete parent population and one of its fixed parts."""
     require(task in GROUPS and part in GROUPS[task], 'Unknown task or part.')
     require(parity.calc_required() and os.environ.get('FM_FOCUSED', '0') == '0',
             'Require Calc with no focus selector.')
@@ -132,10 +139,11 @@ def select(task: str, part: str) -> RequiredSuite:
         import test_engine_market_parity as market
         require(market.MUTANTS_WANTED and len(market.MUTANTS) == 18, 'Wrong market mutation inventory.')
     groups = GROUPS[task]
-    require(tuple(case.id() for case in inventory) == groups['first'] + groups['rest'],
+    require(tuple(case.id() for case in inventory) == sum(groups.values(), ()),
             'The full unittest inventory changed.')
     selected, omitted = choose(inventory, groups[part])
-    require(tuple(omitted) == groups['rest' if part == 'first' else 'first'], 'Wrong complement.')
+    complement = tuple(name for key, names in groups.items() if key != part for name in names)
+    require(tuple(omitted) == complement, 'Wrong complement.')
     return RequiredSuite(selected)
 
 
@@ -243,12 +251,20 @@ def check_log(data: bytes, request: Record, elapsed_ns: int) -> str:
     events = [line for line in lines if line.startswith('@case ')]
     expected = GROUPS[request['task']][request['part']]
     prefix = '@case run ' + sha256(encode(request)).hexdigest() + ' '
-    require(bool(events) and events[0].startswith(prefix + 'LibreOffice '), 'Wrong request or host.')
+    require(bool(events) and events[0].startswith(prefix), 'Wrong request.')
+    host = events[0][len(prefix):]
+    require(re.fullmatch(r'LibreOffice [0-9]+(?:\.[0-9]+){3} [0-9a-f]{40}', host) is not None,
+            'Missing or malformed Calc build.')
+    noun = 'test' if len(expected) == 1 else 'tests'
+    summaries = [line for line in lines if line.startswith(('Ran ', 'OK', 'FAILED', 'ERROR:', 'FAIL:'))]
+    require(len(summaries) == 2 and summaries[-1] == 'OK' and
+            re.fullmatch(rf'Ran {len(expected)} {noun} in [0-9]+\.[0-9]{{3}}s', summaries[0]) is not None,
+            'Unexpected unittest summary.')
     transitions = [f'@case {event} {name}' for name in expected for event in ('start', 'success', 'stop')]
     trailer = [f'@case complete {len(expected)}', f'@case exit 0 elapsed_ns {elapsed_ns}']
-    require(events[1:] == transitions + trailer and lines[-3:] == ['OK', *trailer],
+    require(events[1:] == transitions + trailer and lines[-5:] == [summaries[0], '', 'OK', *trailer],
             'Incomplete, reordered or duplicate test results.')
-    return events[0][len(prefix):]
+    return host
 
 
 def inventory(folder: Path, names: set[str]) -> None:
@@ -260,9 +276,9 @@ def inventory(folder: Path, names: set[str]) -> None:
 
 
 def request_for(task: str, part: str, source: Record, token: str, prior: str) -> Record:
-    """Bind each part to a unique round and the second to its first receipt."""
+    """Bind each part to a unique round and its immediate predecessor."""
     require(isinstance(token, str) and re.fullmatch('[0-9a-f]{32}', token) is not None, 'Bad round ID.')
-    return dict(task=task, part=part, identity=source, token=token, prior=prior, schema=1)
+    return dict(task=task, part=part, identity=source, token=token, prior=prior, schema=2)
 
 
 def receipt(path: Path, request: Record, elapsed_ns: int) -> Record:
@@ -276,19 +292,24 @@ def receipt(path: Path, request: Record, elapsed_ns: int) -> Record:
                 ids=GROUPS[request['task']][request['part']], exit=0)
 
 
-def read(folder: Path, task: str, source: Record, first: Record | None = None) -> Record:
-    """Reject stale, recombined, incomplete and noncanonical captures."""
-    part = 'rest' if first else 'first'
-    path = folder / part
-    inventory(path, {'raw.log', 'receipt.json'})
-    data = (path / 'receipt.json').read_bytes()
-    saved = json.loads(data)
-    token = first['request']['token'] if first else saved['request']['token']
-    prior = sha256(encode(first)).hexdigest() if first else ''
-    rebuilt = receipt(path, request_for(task, part, source, token, prior), saved['elapsed_ns'])
-    require(encode(rebuilt) == data, 'Receipt or raw transcript changed.')
-    require(first is None or first['host'] == rebuilt['host'], 'Changed Calc version.')
-    return rebuilt
+def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...]) -> list[Record]:
+    """Reconstruct an entire ordered prefix, enforcing exact provenance and file sets."""
+    inventory(folder, set(parts))
+    previous = ''
+    records: list[Record] = []
+    for part in parts:
+        path = folder / part
+        inventory(path, {'raw.log', 'receipt.json'})
+        data = (path / 'receipt.json').read_bytes()
+        saved = json.loads(data)
+        token = (records[0] if records else saved)['request']['token']
+        request = request_for(task, part, source, token, previous)
+        rebuilt = receipt(path, request, saved['elapsed_ns'])
+        require(encode(rebuilt) == data, 'Receipt or raw transcript changed.')
+        require(not records or records[0]['host'] == rebuilt['host'], 'Changed Calc version.')
+        records.append(rebuilt)
+        previous = sha256(data).hexdigest()
+    return records
 
 
 def run(task: str, folder: Path, part: str) -> Record:
@@ -298,14 +319,13 @@ def run(task: str, folder: Path, part: str) -> Record:
             'Choose an absolute directory outside the checkout.')
     start = time.monotonic_ns()
     source = identity()
-    first = None
-    if part == 'first':
+    parts = tuple(GROUPS[task])
+    prefix = parts[:parts.index(part)]
+    if not prefix:
         folder.mkdir()
-        token, prior = uuid.uuid4().hex, ''
-    else:
-        inventory(folder, {'first'})
-        first = read(folder, task, source)
-        token, prior = first['request']['token'], sha256(encode(first)).hexdigest()
+    records = replay(folder, task, source, prefix)
+    token = records[0]['request']['token'] if records else uuid.uuid4().hex
+    prior = sha256(encode(records[-1])).hexdigest() if records else ''
     request = request_for(task, part, source, token, prior)
     path = folder / part
     path.mkdir()
@@ -320,29 +340,28 @@ def run(task: str, folder: Path, part: str) -> Record:
         raw.flush()
         os.fsync(raw.fileno())
     recorded = receipt(path, request, elapsed)
-    require(first is None or first['host'] == recorded['host'], 'Changed Calc version.')
+    require(not records or records[0]['host'] == recorded['host'], 'Changed Calc version.')
     with (path / 'receipt.json').open('xb') as dst:
         dst.write(encode(recorded))
         dst.flush()
         os.fsync(dst.fileno())
+    replay(folder, task, source, (*prefix, part))
     return dict(part=part, tests=len(recorded['ids']), receipt=sha256(encode(recorded)).hexdigest(),
                 elapsed_ns=elapsed, acceptance=False)
 
 
 def verify(task: str, folder: Path) -> Record:
-    """Check exact ordered coverage against both receipts. Never start or retry a host."""
+    """Check exact ordered coverage against the complete round. Never start or retry a host."""
     require(task in GROUPS, 'Unknown task.')
     source = identity()
-    inventory(folder, {'first', 'rest'})
-    first = read(folder, task, source)
-    rest = read(folder, task, source, first)
-    ids = first['ids'] + rest['ids']
+    records = replay(folder, task, source, tuple(GROUPS[task]))
+    ids = [name for record in records for name in record['ids']]
     require(len(set(ids)) == len(ids) == (14 if task == 'cp3-k6b' else 34), 'Incomplete coverage.')
     require(identity() == source, 'Changed checkout or runner.')
-    seconds = [(3 * r['elapsed_ns'] + 1_999_999_999) // 2_000_000_000 for r in (first, rest)]
+    seconds = [(3 * r['elapsed_ns'] + 1_999_999_999) // 2_000_000_000 for r in records]
     return dict(task=task, commit=source['commit'], tests=len(ids), timeout_s=seconds,
-                split_again=max(seconds) > 3600, host=first['host'], acceptance=False,
-                receipts=[sha256(encode(r)).hexdigest() for r in (first, rest)])
+                split_again=max(seconds) > 3600, host=records[0]['host'], acceptance=False,
+                receipts=[sha256(encode(r)).hexdigest() for r in records])
 
 
 def main() -> None:
@@ -355,7 +374,7 @@ def main() -> None:
     parser.add_argument('action', choices=('run', 'verify'))
     parser.add_argument('task', choices=tuple(GROUPS))
     parser.add_argument('folder', type=Path)
-    parser.add_argument('part', nargs='?', choices=('first', 'rest'))
+    parser.add_argument('part', nargs='?', choices=sorted({p for parts in GROUPS.values() for p in parts}))
     args = parser.parse_args()
     if (args.action == 'run') != bool(args.part):
         parser.error('Only run requires a part.')
