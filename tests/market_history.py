@@ -93,9 +93,9 @@ def compare(short: market.Cells, long: market.Cells) -> None:
 
 
 def display(inputs: PlanInputs) -> market.Cells:
-    """Expect only projected years on the base report, excluding opening balances."""
+    """Count the opening balance on the report and only projected years in healthcare."""
     years = len(plan_facts(inputs).years)
-    cells: market.Cells = {('Report_Data', 'Q2'): float(years)}
+    cells: market.Cells = {('Report_Data', 'Q2'): float(years + 1)}
     for index in range(years):
         cells['Healthcare', f'T{6 + index}'] = 'OK'
     return cells
@@ -120,9 +120,10 @@ def verify(candidate: Path, folder: Path) -> None:
                 raise ValueError(f'Incorrect {tag} typed inputs for age {age}.')
         protected, cells = market.parse((folder / f'age{age}.txt').read_text('ascii').splitlines(), AREAS)
         flags.add(protected)
-        controls: market.Cells = {('Engine_State', 'B2'): 'current', **display(inputs),
-                    ('Risk_Data', 'Z1'): 'current', ('Market_Paths', 'AL6'): 'OK', ('Path_Ledger', 'H3'): 'current',
-                    ('Path_Ledger', 'B3'): 2204., ('Path_Ledger', 'E3'): 2204., ('Path_Ledger', 'K3'): 2204.}
+        controls: market.Cells = {
+            ('Engine_State', 'B2'): 'current', **display(inputs),
+            ('Risk_Data', 'Z1'): 'current', ('Market_Paths', 'AL6'): 'OK', ('Path_Ledger', 'H3'): 'current',
+            ('Path_Ledger', 'B3'): 2204., ('Path_Ledger', 'E3'): 2204., ('Path_Ledger', 'K3'): 2204.}
         if age == 65:
             short_controls = controls.copy()
         market.identical(f'age {age}', controls | reference(inputs), cells)

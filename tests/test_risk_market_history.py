@@ -86,7 +86,7 @@ class LongevityHistory(TestCase):
             self.assertEqual(inputs.values[108], 3000)
             self.assertEqual(len(plan_facts(inputs).years), years)
             self.assertEqual(proof.display(inputs), {
-                ('Report_Data', 'Q2'): float(years), ('Healthcare', 'T6'): 'OK',
+                ('Report_Data', 'Q2'): float(years + 1), ('Healthcare', 'T6'): 'OK',
                 **({('Healthcare', 'T7'): 'OK'} if years == 2 else {})})
         self.assertEqual(proof.commands()[:3], [
             'call CalculatePlan', 'capture withheld ?Engine_State!B2 ?Report_Data!Q2 Healthcare!T6:T7',
