@@ -245,6 +245,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_full_market.py'
           python -m unittest discover -s tests -p 'test_plan_guards.py'
           python -m unittest discover -s tests -p 'test_product_cases.py'
+          python -m unittest discover -s tests -p 'test_market_matrix_receipts.py' -k Controls
+          python -m unittest discover -s tests -p 'test_product_state_receipts.py' -k ReceiptControls
           python -m unittest discover -s tests -p 'test_product_context.py'
           python -m unittest discover -s tests -p 'test_conversion_transaction_flags.py'
           python -m unittest discover -s tests -p 'test_conversion_transaction_visible.py'

@@ -76,6 +76,14 @@ def step(text: str, name: str) -> str:
 class EngineCiWiringTests(unittest.TestCase):
     """Every engine test module is wired or listed; candidate readers stay off the integration route."""
 
+    def test_receipt_controls_run_without_requiring_private_host_evidence(self) -> None:
+        """Exercise falsifiers on CI. Reprice the retained captures locally under Devloop."""
+        body = step(jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports'], ENGINE_STEP)
+        for module, selector in [('test_market_matrix_receipts', 'Controls'),
+                                 ('test_product_state_receipts', 'ReceiptControls')]:
+            commands = [line.strip() for line in body.splitlines() if module in line]
+            self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"])
+
     def test_the_product_matrix_has_one_owner_for_every_candidate_check(self) -> None:
         """Check exact grouping, in particular the long-running recovery and refusal witnesses."""
         body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
