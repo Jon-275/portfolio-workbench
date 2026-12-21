@@ -232,6 +232,37 @@ class CandidateContextTest(unittest.TestCase):
             with self.subTest(omit=i):
                 self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i + 1:]))
 
+    def test_scoped_report_order(self) -> None:
+        """Trace the VBA visits, counting reads of the three legacy calculation sheets separately."""
+        from collections import Counter
+        from pathlib import Path
+        import base_calculation_order as order
+
+        source = (Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineSheetRead.bas').read_text('ascii')
+        body = source.split('Public Sub EngineSheetRead_Refresh(', 1)[1].split('End Sub', 1)[0]
+        reports = source.split('Private Sub RefreshReports(', 1)[1].split('End Sub', 1)[0]
+        self.assertIn('RefreshReports reports', body)
+        first = re.findall(r'^    RefreshSheet "([^"]+)"$', body, re.M)
+        later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
+        self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
+        graph, readers = order.report_precedents(self.view)
+        self.assertEqual(len(graph), 7612 + 3)
+        self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
+            'Market_Paths': {'Risk_Settings': 1},
+            'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2},
+            'Targeting_Calc': {'Income_Targeting': 7, 'Conversion Detail': 816}})
+        self.assertFalse(order.unresolved(graph, first + later))
+        controls = order.market_controls(self.view)
+        self.assertFalse(order.unresolved(controls, first + later))
+        self.assertEqual({cell for sheet, cell in controls if sheet == 'Trial_Inputs'}, {'B136', 'B137'})
+        stale = order.unresolved(controls, first + [name for name in later if name != 'Trial_Inputs'])
+        self.assertIn(('Market_Paths', 'AL3'), stale)
+        self.assertLess(later.index('Market_Paths'), later.index('Risk_Data'))
+        for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Targeting_Calc', 'Market_Paths'):
+            with self.subTest(removed=removed):
+                missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])
+                self.assertTrue(any(s != removed for s, _ in missing))
+
     def test_order_rejects_an_unexpected_read_or_cycle(self) -> None:
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""
         import base_calculation_order as order

@@ -36,7 +36,10 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(reader, 'Public Function EngineSheetRead_Alone()', 'For Each memberBook In Workbooks',
                      'memberBook.FullName', 'ThisWorkbook.FullName', 'Exit Function', 'seenBooks = 1')
         self.ordered(reader, 'Public Sub EngineSheetRead_Refresh(', 'If EngineSheetRead_Alone() Then',
-                     'Application.Calculate', 'Exit Sub', 'End If', 'If Not product Then',
+                     'RefreshSheet "Inputs", False', 'RefreshSheet "Asset_Allocation", False',
+                     'RefreshSheet "Tax_Tables", False', 'RefreshReports False',
+                     'RefreshSheet "Engine_State", False', 'Application.Calculate', 'Exit Sub', 'End If',
+                     'If Not product Then',
                      'RefreshSheet "Engine_Inputs"', 'RefreshSheet "Engine_State"', 'Exit Sub',
                      'RefreshSheet "Inputs"', 'RefreshSheet "Asset_Allocation"', 'RefreshSheet "Tax_Tables"',
                      'RefreshSheet "Inputs"', 'RefreshSheet "Engine_State"', 'RefreshReports')
