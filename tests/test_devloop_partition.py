@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from contextlib import redirect_stdout
 from hashlib import sha256
-from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -66,6 +65,13 @@ else:
     raise AssertionError('Accepted the disabled mutant table')
 """)
 
+    def test_cli_refuses_arbitrary_task_or_method(self) -> None:
+        for args in (('run', K7, 'first', '-k', 'test_paths'),
+                     ('run', K6, 'test_all_base_ledgers'), ('verify', K7, 'first')):
+            result = subprocess.run([sys.executable, '-I', '-B', dp.__file__, args[0], args[1], '/no-output',
+                                     *args[2:]], cwd=dp.ROOT, capture_output=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+
     def test_no_filters_injected_or_missing(self) -> None:
         for args in ((K6, 'test_all_base_ledgers'), ('cp3-k7', 'first'), (K6, '../first')):
             with self.assertRaises(ValueError):
@@ -111,6 +117,8 @@ class Coverage(unittest.TestCase):
                 if owner.outcome == 'cleanup':
                     raise ValueError('broken teardown')
 
+            name: str
+
             def id(self) -> str:
                 return self.name
 
@@ -151,6 +159,20 @@ class Coverage(unittest.TestCase):
                 dp.run(task, self.folder, 'first')
             with self.assertRaises((FileExistsError, ValueError)):
                 dp.run(task, self.folder, 'rest')
+
+    def test_excess_runtime_is_reported_without_capping(self) -> None:
+        with patch.object(dp.time, 'monotonic_ns', side_effect=[0, 2400 * 10**9, 0, 2400 * 10**9 + 1]):
+            self.pair()
+        result = dp.verify(K6, self.folder)
+        self.assertEqual(result['timeout_s'], [3600, 3601])
+        self.assertTrue(result['split_again'])
+        self.assertFalse(result['acceptance'])
+
+    def test_nonterminal_checkout_changes_reject_publication(self) -> None:
+        with patch.object(dp, 'identity', side_effect=[self.identity, self.identity, {'tree': 'changed'}]):
+            with self.assertRaises(ValueError):
+                dp.run(K6, self.folder, 'first')
+        self.assertFalse((self.folder / 'first' / 'receipt.json').exists())
 
     def test_failures_cannot_publish(self) -> None:
         for self.outcome in ('skip', 'failure', 'cleanup'):
@@ -206,11 +228,15 @@ class Coverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dp.verify(K6, self.folder)
         raw.write_bytes(original)
-        receipt.write_bytes(dp.encode(dict(record, seconds=True)))
+        receipt.write_bytes(dp.encode(dict(record, elapsed_ns=record['elapsed_ns'] + 1)))
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+        receipt.write_bytes(dp.encode(dict(record, elapsed_ns=True)))
         with self.assertRaises(ValueError):
             dp.verify(K6, self.folder)
         receipt.write_bytes(dp.encode(record))
-        raw.rename(raw.with_name('outside'))
-        raw.symlink_to(raw.with_name('outside'))
+        outside = self.folder.parent / 'outside'
+        raw.rename(outside)
+        raw.symlink_to(outside)
         with self.assertRaises(ValueError):
             dp.verify(K6, self.folder)
