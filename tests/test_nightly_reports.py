@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 import engine_candidate_workbook as candidate
 import engine_parity as parity
+import ledger_fields
+from risk_engine import ledger as annual_ledger
 import nightly_parity as nightly
 import nightly_reports as reports
 import report_equivalence as b13
@@ -159,23 +161,31 @@ class Equivalence(unittest.TestCase):
         found = nightly.Measured()
         self.detail['unexpected']['Summary!B8'] = [['str', 'YES'], ['str', 'NO']]
         ledger = self.detail['ledger']
-        ledger['unexpected']['Conversion Detail!A59'] = {'transfer': 'b', 'live': 'n 0 0 0 0'}
-        ledger['writer_normalizations'] = ['Conversion Detail!R22']
-        ledger['source_review']['Conversion Detail!R35'] = {'scalar': '0 0 0 0', 'transfer': 'n 0 0 0 0',
-                                                          'raw': [['n', '-0'], ['n', '0']]}
+        fields = {f.name: f for f in ledger_fields.comparison_fields()}
+        active = fields['conversion_detail.active_modeled']
+        short = fields['conversion_detail.shortfall']
+        active_cell = f'{b13.DETAIL}!{active.column}{active.row}'
+        written = f'{b13.DETAIL}!{short.column}22'
+        reviewed = f'{b13.DETAIL}!{short.column}35'
+        ledger['unexpected'][active_cell] = {'transfer': 'b', 'live': 'n 0 0 0 0'}
+        ledger['writer_normalizations'] = [written]
+        ledger['source_review'][reviewed] = {'scalar': '0 0 0 0', 'transfer': 'n 0 0 0 0',
+                                             'raw': [['n', '-0'], ['n', '0']]}
         reports._report(found, 'ca-single', self.counts, self.detail, None)
         self.assertEqual(found.differing, 2)
         self.assertEqual(sum(found.by_impact.values()), 2)
-        self.assertTrue(any('R22' in line for line in found.named))
+        self.assertTrue(any(written in line for line in found.named))
         self.assertEqual(len(found.changed_on_read), 1)
-        self.assertIn('ca-single Conversion Detail!R35', found.changed_on_read[0])
+        self.assertIn(f'ca-single {reviewed}', found.changed_on_read[0])
 
     def test_other_writer_zeros_are_named_and_never_exempt_read_changes(self) -> None:
         """Keep the addresses for writer changes outside conversion detail."""
         found = nightly.Measured()
-        summary = dict(self.summary, plan='ca-single', normalized=['Checks!D6'])
+        error = annual_ledger.CHECKS_TAX_BALANCE_ERROR
+        changed = f'{error.sheet}!{error.column}{annual_ledger.FIRST_ROW + 1}'
+        summary = dict(self.summary, plan='ca-single', normalized=[changed])
         reports._report(found, 'ca-single', self.counts, self.detail, summary)
-        self.assertTrue(any('Checks!D6' in line for line in found.named))
+        self.assertTrue(any(changed in line for line in found.named))
         self.assertFalse(found.changed_on_read)
         self.assertEqual(found.by_impact, {})
 
