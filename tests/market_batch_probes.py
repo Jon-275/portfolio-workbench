@@ -58,13 +58,18 @@ def run(case):
         trials, audits = expected(plan)
         case.ran(limit=600)
         case.assertEqual((case.folder / 'answered.txt').read_text().strip(), '1')
-        for name, fields, wanted in [('trial.txt', TRIAL_FIELDS, trials), ('path_audit.txt', AUDIT, audits)]:
-            actual, repeated = fixture.read_ledger(case.folder / name, fields)
-            case.assertFalse(repeated)
-            report = parity.compare_values(wanted, actual, fields)
-            case.assertTrue(report.exact, report.summary() + str(report.first))
-            case.assertEqual(report.compared, len(wanted))
-            print(f'{count} pairs, 33 stresses, {name} matched all {report.compared} values.')
+        compare(case, count, trials, audits)
+
+
+def compare(case, count, trials, audits):
+    """Require one copy of every trial and audit field, with identical presence and value."""
+    for name, fields, wanted in [('trial.txt', TRIAL_FIELDS, trials), ('path_audit.txt', AUDIT, audits)]:
+        actual, repeated = fixture.read_ledger(case.folder / name, fields)
+        case.assertFalse(repeated)
+        report = parity.compare_values(wanted, actual, fields)
+        case.assertTrue(report.exact, report.summary() + str(report.first))
+        case.assertEqual(report.compared, len(wanted))
+        print(f'{count} pairs, 33 stresses, {name} matched all {report.compared} values.')
 
 
 COMMON = """
@@ -178,8 +183,8 @@ End Function
 """
 
 
-def failures(case):
-    """Exercise the real walk, then reset or abandon before a single output becomes available."""
+def fault_sources(case):
+    """Inject faults only into the disposable profile used by the batch probes."""
     import review_seam
 
     sources = review_seam.host_sources(parity.loader_sources(), {})
@@ -204,7 +209,12 @@ def failures(case):
     case.assertEqual(sources['EngineKernel'].count(hook), 1)
     sources['EngineKernel'] = sources['EngineKernel'].replace(
         hook, '        If ProbeStop = 2 And k = 3 Then Err.Raise 6, "Probe", "Late fault."\n' + hook)
-    install(case, sources, FAILURES)
+    return sources
+
+
+def failures(case):
+    """Exercise the real walk, then reset or abandon before a single output becomes available."""
+    install(case, fault_sources(case), FAILURES)
     raw = trial_inputs()[0]
     plan = fixture.changed_plan(raw, 'tx-joint', {53: 64, 54: 64})
     RecordInCalc.request(case, export.run_inputs(plan, pairs=1, seed=137, vary=True), 1, (1,))

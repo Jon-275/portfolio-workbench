@@ -664,3 +664,29 @@ class ReferenceBatch(MarketInLibreOffice):
         import market_batch_probes
 
         market_batch_probes.failures(self)
+
+
+class PairWitness(TestCase):
+    def test_optimized_batch_has_both_guardrail_branches(self) -> None:
+        """Verify the disposable probe anchors and the independent reference population without Calc."""
+        import market_pair_probes as paired
+
+        paired.instrument(self)
+        trials, audits = paired.batch.expected(paired.plan())
+        self.assertEqual([trials[h, 0, 0, 9] for h in (3, 4)], [0., 7.])
+        self.assertEqual({h for h, *_ in trials}, set(range(1, 38)))
+        self.assertEqual(len(audits), 3 * 13 * 38)
+
+
+class PairedBatch(MarketInLibreOffice):
+    def test_independent_full_batches_with_and_without_substitution(self) -> None:
+        """One draw per pair with both guardrail branches, 33 stresses and three fresh audits."""
+        import market_pair_probes as paired
+
+        paired.run(self)
+
+    def test_preflight_and_between_legs(self) -> None:
+        """Keep failures, abandon incomplete runs and reject stale or mismatched inputs."""
+        import market_pair_probes as paired
+
+        paired.failures(self)

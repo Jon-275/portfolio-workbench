@@ -339,8 +339,9 @@ class MarketCalendar(unittest.TestCase):
         for name in ('Scenario', 'Pair'):
             entry = kernel.split('Public Function EngineKernel_' + name + '(', 1)[1].split('End Function', 1)[0]
             self.assertLess(entry.index('PrepareScenario '), entry.index('EngineKernel_Market('))
+        body += kernel.split('Private Sub PriceScenario(', 1)[1].split('End Sub', 1)[0]
         marks = ['EngineFacts_Reset', 'EnginePaths_Reset', 'LBound(settings)', 'EnginePaths_Setup',
-                 'EnginePaths_Spec', 'EngineFacts_PricePath',
+                 'EnginePaths_Spec', 'PriceScenario rates', 'EngineFacts_PricePath',
                  'EnginePolicy_Build', 'EngineStatePolicy_Build']
         indices = [body.rindex(mark) for mark in marks]
         self.assertEqual(indices, sorted(indices))
