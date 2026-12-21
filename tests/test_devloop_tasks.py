@@ -162,13 +162,18 @@ CALC_TASKS = (
 )
 
 # Successful cold invocations including process setup and cleanup, in milliseconds.
-MEASURED_MS = {"cp3-k6": 1_490_000, "cp3-k7": 735_000, "cp3-k8a": 1_759_000, "cp3-k8b": 1_991_671}
+MEASURED_MS = {
+    "cp3-k6": 1_490_000, "cp3-k7": 735_000, "cp3-k8a": 1_759_000, "cp3-k8b": 1_991_671,
+    "cp3-k6b-base": 2_068_424,
+    "cp3-k6b-audit": 1_250_187,
+    "cp3-k6b": 303_506,
+}
 
 # Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
 # maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
 # replaces its figure with its measured acceptance time times 1.5 and drops it here.
 PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
-    **{key: (3600, "provisional ceiling pending cold measurement of this complete part") for key in STAGES},
+    **{key: (3600, "provisional ceiling pending cold measurement of this complete part") for key in MARKET_STAGES},
     "cp3-market-matrix": (3600, "independent reprice of 156 settings and 20 blocks plus full run, pending cold replay"),
     "cp3-k9-1": (3600, "design-k9 gives no estimate for K9-1: devloop's maximum"),
     "cp3-k5g": (3600, "design-k5 section 7 gives no estimate: devloop's maximum"),

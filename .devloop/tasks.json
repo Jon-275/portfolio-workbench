@@ -516,7 +516,7 @@
         "changes/cp3-k6b.*.md"
       ],
       "tier": 1,
-      "timeout": 3600,
+      "timeout": 3103,
       "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_base"
     },
     {
@@ -542,7 +542,7 @@
         "changes/cp3-k6b.*.md"
       ],
       "tier": 1,
-      "timeout": 3600,
+      "timeout": 1876,
       "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_audit"
     },
     {
@@ -568,7 +568,7 @@
         "changes/cp3-k6b.*.md"
       ],
       "tier": 1,
-      "timeout": 3600,
+      "timeout": 456,
       "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_rest"
     },
     {
