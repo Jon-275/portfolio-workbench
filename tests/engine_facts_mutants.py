@@ -673,6 +673,42 @@ def sub_fixture(source: Path, folder: Path, names: Sequence[str]) -> int:
     return total
 
 
+def _check_report(folder: Path, total: int, label: str, stage: str, report: parity.FactsReport) -> None:
+    """Do not credit a field change if the run also lost household, ledger or refusal evidence."""
+    listed = tuple((folder / 'households.txt').read_text(encoding='ascii').splitlines())
+    assigned = {'pinned': HOUSEHOLDS, 'payroll': PAYROLL_HOUSEHOLDS,
+                'refusals': (fixture.REFUSAL_HOUSEHOLD,)}.get(stage, listed)
+    if (not listed or listed != assigned or len(set(listed)) != len(listed)
+            or tuple(report.households) != listed or report.absent or report.unlisted):
+        raise ValueError(f'{stage}/{label}: wrong household population or order. {report.summary()}')
+    # The full review deliberately includes a shifted opening year. Keep that keys verdict
+    # distinct from a field move, even when some of the remaining common values differ.
+    shifted = label in MISKEYED and report.count('missing') > 0 and report.count('extra') > 0
+    if report.expected_total != total or report.count('compared') + report.count('missing') != total:
+        raise ValueError(f'{stage}/{label}: wrong number of facts. {report.summary()}')
+    for name, one in report.households.items():
+        if ((not shifted and not one.complete) or one.repeated
+                or (one.subnormal and name not in parity.SUBNORMAL_HOUSEHOLDS)
+                or not 0 <= one.differing <= one.compared or sum(one.by_field.values()) != one.differing
+                or any(count <= 0 for count in one.by_field.values())):
+            raise ValueError(f'{stage}/{label}: incomplete facts for {name}. {one.summary()}')
+
+    # run_facts deletes old answers before launching the host. A mutation can legitimately
+    # change an answer, but must still supply one answer for every current case, in order.
+    refusals = folder / fixture.REFUSALS
+    cases = fixture.REFUSAL_CASES
+    if (report.refusal_cases != len(cases)
+            or (refusals / 'cases.txt').read_text(encoding='ascii').splitlines() != [case.line() for case in cases]):
+        raise ValueError(f'{stage}/{label}: wrong refusal inputs or count.')
+    for filename in ('expected.txt', 'actual.txt'):
+        path = refusals / filename
+        lines = path.read_text(encoding='ascii').splitlines() if path.is_file() else []
+        answers = [line.partition(': ') for line in lines]
+        labels = [key for key, _, answer in answers if answer.strip()]
+        if len(lines) != len(cases) or labels != [case.label for case in cases]:
+            raise ValueError(f'{stage}/{label}: missing, extra or out-of-order refusal answers in {filename}.')
+
+
 def run_mutant(profile: Path, folder: Path, total: int, mutant: Mutant | None, stage: str) -> Run:
     """Install the modules with one change (or none), run the facts on a fixture and say how it ended."""
     sources = parity.loader_sources()
@@ -683,6 +719,7 @@ def run_mutant(profile: Path, folder: Path, total: int, mutant: Mutant | None, s
         stopped = outcome.status == 'failed' and 'households stopped with an error' in outcome.detail
         return Run(label, stage, 'refusal' if stopped else outcome.status, detail=outcome.detail,
                    seconds=round(outcome.seconds, 1))
+    _check_report(folder, total, label, stage, report)
     moved = {name: sorted(one.by_field) for name, one in report.households.items() if one.by_field}
     complete = (report.count('compared'), report.count('missing'), report.count('extra')) == (total, 0, 0)
     status = ('answers' if report.refusals else 'passes') if report.values_pass else (

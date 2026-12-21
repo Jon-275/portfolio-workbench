@@ -903,6 +903,13 @@ carried values either side stand for it. Four cases check negative, fractional a
 projection ages. Both engines must refuse them before building a calendar. The opening is a balance
 snapshot. From age zero through age 125, at most 125 annual returns and postings are possible.
 
+The 31 pinned and 13 payroll field checks use one Calc process at a time by default. On a local
+machine you can reserve two, three or four independent Calc slots for the entire command and set
+`ENGINE_FACTS_WORKERS` to that number. Reserve them together before starting the timer and release
+them only after all processes have exited. Each worker uses a private profile and a separate copy
+of every input, including the refusal cases. The pinned checks finish before payroll starts.
+The two full household checks, refusal checks and separate review below still run serially.
+
 Every seeded mutant is in `tests/engine_facts_mutants.py` with what it must end as. The review run
 takes them all, first on the 16 households the pinned mutants need and then, for each one that passes
 there, on the whole fixture:

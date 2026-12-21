@@ -62,6 +62,7 @@ import sys
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, fields, replace
 from hashlib import sha256
@@ -71,7 +72,7 @@ from shutil import copyfile, copytree
 from tempfile import TemporaryDirectory
 from types import CodeType, MappingProxyType, ModuleType
 from typing import Any
-from unittest import TestCase, TestResult, main
+from unittest import SkipTest, TestCase, TestResult, main
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1138,6 +1139,55 @@ class Refusals(TestCase):
             self.assertEqual(fixture.compare_refusals(folder / 'none', 0), (0, []))
 
 
+def _stage_runs(profile: Path, folder: Path, total: int, labels: tuple[str, ...], stage: str) -> Iterator[mutants.Run]:
+    """Run one cohort in order, using only the number of Calc slots reserved before the test."""
+    setting = os.environ.get('ENGINE_FACTS_WORKERS', '1')
+    if setting not in ('1', '2', '3', '4'):
+        raise ValueError('ENGINE_FACTS_WORKERS must be 1, 2, 3 or 4')
+    count = int(setting)
+    if len(set(labels)) != len(labels):
+        raise ValueError('duplicate mutant label')
+
+    def evaluate(home: Path, data: Path, label: str) -> mutants.Run:
+        """Bind each response to its request before accepting any moved fields."""
+        result = mutants.run_mutant(home, data, total, mutants.BY_LABEL[label], stage)
+        if (result.label, result.stage) != (label, stage):
+            raise RuntimeError(f'expected {stage}/{label}, received {result.stage}/{result.label}')
+        return result
+
+    if count == 1:
+        for label in labels:
+            yield evaluate(profile, folder, label)
+        return
+
+    with TemporaryDirectory(prefix='facts-workers-') as scratch:
+        def worker(index: int) -> list[mutants.Run]:
+            """Own one disposable profile and a complete private copy including refusal inputs."""
+            lane = Path(scratch).resolve() / f'lane-{index:02d}'
+            home = lane / 'profile'
+            data = copytree(folder, lane / 'fixture')
+            ready = parity.create_profile(home)
+            if ready.status != 'done':
+                raise RuntimeError(f'{home}: {ready.status} {ready.detail}')
+            results = []
+            for label in labels[index::count]:
+                result = evaluate(home, data, label)
+                if result.status != 'field':
+                    raise RuntimeError(f'{stage}/{label}: {result.status} {result.detail}')
+                results.append(result)
+            return results
+
+        try:
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                lanes = list(pool.map(worker, range(count)))
+        except SkipTest as exc:
+            raise RuntimeError('reserved Calc worker skipped') from exc
+        if sum(map(len, lanes)) != len(labels):
+            raise RuntimeError('wrong number of mutant results')
+    for i in range(len(labels)):
+        yield lanes[i % count][i // count]
+
+
 class Mutants(TestCase):
     """The seeded mutants are defined against today's modules, and the review's verdict fails for each wrong ending."""
 
@@ -1195,6 +1245,177 @@ class Mutants(TestCase):
                          & {*mutants.EQUIVALENT, *mutants.GAPS, *mutants.REFUSED, *mutants.MISKEYED, *mutants.PINNED})
         cases = {case.label for case in fixture.REFUSAL_CASES}
         self.assertTrue(all(named and set(named) <= cases for _, named in mutants.REFUSAL_MUTANTS))
+
+        self._check_mutant_workers()
+        self._check_mutant_classifier()
+
+    def _check_mutant_classifier(self) -> None:
+        """A real ledger mismatch must not mask an incomplete household or refusal report."""
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            folder = root / 'fixture'
+            cases = fixture.REFUSAL_CASES
+            fixture.write_manifest(folder, fixture.Manifest('facts', fixture.fields_digest(parity_fields.FACT_FIELDS),
+                                                            {'refusals': len(cases)}))
+            refusals = folder / fixture.REFUSALS
+            refusals.mkdir()
+            (refusals / 'cases.txt').write_text(''.join(case.line() + '\n' for case in cases), encoding='ascii')
+            answers = [f'{case.label}: none\n' for case in cases]
+            (refusals / 'expected.txt').write_text(''.join(answers), encoding='ascii')
+            key, year = (0, 0, 0, 1), (0, 0, 2027, 2)
+            expected = {key: 1., year: 2.}
+            for name in (*mutants.HOUSEHOLDS, *mutants.PAYROLL_HOUSEHOLDS):
+                fixture.write_ledger(folder / name / 'expected_facts.txt', expected)
+
+            def execute(change: str, stage: str = 'pinned') -> mutants.Run:
+                """Only replace the host. Run the actual stale cleanup, decoder and classifier."""
+                names = mutants.PAYROLL_HOUSEHOLDS if stage == 'payroll' else mutants.HOUSEHOLDS
+                label = next(iter(mutants.PAYROLL_PINNED if stage == 'payroll' else mutants.PINNED))
+                if change == 'keys':
+                    label, = mutants.MISKEYED
+                ordered = list(names)
+                if change == 'order':
+                    ordered.reverse()
+                (folder / 'households.txt').write_text(''.join(name + '\n' for name in ordered), encoding='ascii')
+                actual = refusals / 'actual.txt'
+                actual.write_text(''.join(answers), encoding='ascii')
+
+                def host(*args: Any, **kwargs: Any) -> parity.Outcome:
+                    """Supply current answer files only, under the copied fixture root."""
+                    self.assertFalse(actual.exists())
+                    lines = answers.copy()
+                    if change in ('changed', 'answers'):
+                        lines[0] = f'{cases[0].label}: Error 20810: Different answer.\n'
+                    if change == 'duplicate':
+                        lines[-1] = lines[0]
+                    if change == 'order of answers':
+                        lines.reverse()
+                    if change == 'short':
+                        lines.pop()
+                    if change == 'empty':
+                        lines[-1] = f'{cases[-1].label}: \n'
+                    if change != 'stale':
+                        actual.write_text(''.join(lines), encoding='ascii')
+                    for i, name in enumerate(names):
+                        path = folder / name / 'actual_facts.txt'
+                        rows = expected.copy()
+                        if i == 0 and change not in ('passes', 'answers'):
+                            rows[key] = 3.
+                            if change == 'keys':
+                                rows[(0, 0, 2028, 2)] = rows.pop(year)
+                            if change == 'subnormal':
+                                rows[key] = 5e-324
+                        if i == 1 and change == 'absent':
+                            continue
+                        fixture.write_ledger(path, rows)
+                        if i == 1 and change == 'repeated':
+                            with path.open('a', encoding='ascii') as stream:
+                                stream.write(path.read_text(encoding='ascii').splitlines()[0] + '\n')
+                    if change == 'unlisted':
+                        fixture.write_ledger(folder / 'stray' / 'actual_facts.txt', expected)
+                    return parity.Outcome('done', 0.1)
+
+                with patch.object(parity, 'install_profile'), patch.object(parity, 'run_macro', side_effect=host):
+                    return mutants.run_mutant(root / 'profile', folder, len(names) * 2,
+                                              mutants.BY_LABEL[label], stage)
+
+            for name, status in (('changed', 'field'), ('answers', 'answers'), ('passes', 'passes'), ('keys', 'keys')):
+                self.assertEqual(execute(name).status, status)
+            self.assertEqual(execute('changed', 'payroll').status, 'field')
+            for defect in ('repeated', 'unlisted', 'absent', 'order', 'subnormal', 'stale', 'short', 'duplicate',
+                           'order of answers', 'empty'):
+                with self.subTest(defect=defect), self.assertRaises(ValueError):
+                    execute(defect)
+
+    def _check_mutant_workers(self) -> None:
+        """Workers have independent profiles, preserve refusal inputs and deliver each label once."""
+        from threading import Barrier
+
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            folder = root / 'fixture'
+            folder.mkdir()
+            (folder / 'refusals').mkdir()
+            (folder / 'refusals' / 'cases').write_text('unchanged')
+            profile = root / 'serial'
+            labels = (*mutants.PINNED, mutants.SHORT_INDEX)
+            paths: dict[str, tuple[Path, Path]] = {}
+            ready = Barrier(4, timeout=10)
+
+            def record(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                """Mark each private output. Overlapping workers would see the same directory."""
+                if home != profile and change.label in labels[:ready.parties]:
+                    (data / 'owner').write_text(change.label)
+                    ready.wait()
+                    if (data / 'owner').read_text() != change.label:
+                        raise ValueError('shared output directory')
+                paths[change.label] = home, data
+                if (data / 'refusals' / 'cases').read_text() != 'unchanged' or total != 17:
+                    raise ValueError('worker changed its fixture')
+                return mutants.Run(change.label, stage, 'field')
+
+            def runs() -> list[mutants.Run]:
+                """Exercise the same population and collector as the live call."""
+                return list(_stage_runs(profile, folder, 17, labels, 'pinned'))
+
+            with patch.object(mutants, 'run_mutant', side_effect=record), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('done', 0.)) as create:
+                with patch.dict(os.environ):
+                    os.environ.pop('ENGINE_FACTS_WORKERS', None)
+                    serial = runs()
+                    os.environ['ENGINE_FACTS_WORKERS'] = '1'
+                    self.assertEqual(runs(), serial)
+                create.assert_not_called()
+                self.assertEqual(set(paths.values()), {(profile, folder)})
+                for count in (2, 3, 4):
+                    ready = Barrier(count, timeout=10)
+                    create.reset_mock()
+                    paths.clear()
+                    with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': str(count)}):
+                        self.assertEqual(runs(), serial)
+                    self.assertEqual(len(set(paths.values())), count)
+                    self.assertEqual(create.call_count, count)
+                    for i, label in enumerate(labels):
+                        home, data = paths[label]
+                        self.assertEqual(paths[labels[i % count]], (home, data))
+                        self.assertEqual(home.parent, data.parent)
+                        self.assertNotIn(home, (profile, data))
+                        self.assertFalse(home.exists() or data.exists())
+                        self.assertFalse(any(home.as_uri() in other.as_uri()
+                                             for other, _ in paths.values() if other != home))
+                self.assertFalse((folder / 'owner').exists())
+                for value in ('', '0', '-1', '1.5', 'True', ' 2', '5'):
+                    with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': value}), self.assertRaises(ValueError):
+                        runs()
+            with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': '3'}), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('timeout', 60.)), patch.object(
+                    mutants, 'run_mutant') as runner, self.assertRaisesRegex(RuntimeError, 'timeout'):
+                runs()
+            runner.assert_not_called()
+            with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': '4'}), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('done', 0.)):
+                for fault in ('swap', 'stage', 'missing', 'timeout', 'skip', 'exception'):
+                    def broken(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                        """Break the last result in one lane after its earlier results succeeded."""
+                        if change.label != labels[-1]:
+                            return mutants.Run(change.label, stage, 'field')
+                        if fault == 'skip':
+                            raise SkipTest()
+                        if fault == 'exception':
+                            raise RuntimeError('worker failed')
+                        if fault in ('timeout', 'missing'):
+                            return mutants.Run(change.label, stage, fault)
+                        if fault == 'swap':
+                            return mutants.Run(labels[0], stage, 'field')
+                        return mutants.Run(change.label, 'payroll', 'field')
+
+                    with self.subTest(fault=fault), patch.object(mutants, 'run_mutant', side_effect=broken):
+                        with self.assertRaises(RuntimeError):
+                            runs()
+                        self.assertEqual(list(root.iterdir()), [folder])
+                with self.assertRaises(ValueError):
+                    list(_stage_runs(profile, folder, 17, (*labels, labels[0]), 'pinned'))
+            self.assertEqual(list(root.iterdir()), [folder])
 
     def test_the_review_fails_for_each_mutant_that_ends_another_way(self) -> None:
         def ended(label: str) -> mutants.Run:
@@ -1314,8 +1535,9 @@ class FactsInLibreOffice(TestCase):
         moved: dict[str, dict[str, list[str]]] = {}
         # The next test needs the modules as written, whatever this one ends with.
         self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
-        for label in (*mutants.PINNED, mutants.SHORT_INDEX):
-            run = mutants.run_mutant(self.profile, folder, total, mutants.BY_LABEL[label], 'pinned')
+        labels = (*mutants.PINNED, mutants.SHORT_INDEX)
+        runs = _stage_runs(self.profile, folder, total, labels, 'pinned')
+        for label, run in zip(labels, runs, strict=True):
             if run.status in ('timeout', 'missing'):
                 self.settled(parity.Outcome(run.status, run.seconds, run.detail))
             self.assertEqual(run.status, 'field', (label, run.detail))
@@ -1332,8 +1554,10 @@ class FactsInLibreOffice(TestCase):
         paid = folder.parent / 'payroll'
         total = mutants.sub_fixture(Fixture.folder, paid, mutants.PAYROLL_HOUSEHOLDS)
         self.assertEqual(total, sum(len(Fixture.rows[name]) for name in mutants.PAYROLL_HOUSEHOLDS))
-        for label, expected in mutants.PAYROLL_PINNED.items():
-            run = mutants.run_mutant(self.profile, paid, total, mutants.BY_LABEL[label], 'payroll')
+        labels = tuple(mutants.PAYROLL_PINNED)
+        runs = _stage_runs(self.profile, paid, total, labels, 'payroll')
+        for label, run in zip(labels, runs, strict=True):
+            expected = mutants.PAYROLL_PINNED[label]
             if run.status in ('timeout', 'missing'):
                 self.settled(parity.Outcome(run.status, run.seconds, run.detail))
             self.assertEqual(run.status, 'field', (label, run.detail))
