@@ -414,6 +414,39 @@ Private Function ReadChart(ByRef values() As Double, ByVal total As Long, ByVal 
     ReadChart = place + 3 * itemCount + 1
 End Function
 
+' The count is already bound to the formula facts. Verify the remaining fields as we load them.
+' Python: state_schedules.california_schedules, formula credit only.
+Private Sub ReadDenseCredit(ByRef values() As Double, ByVal at As Long, ByVal itemCount As Long)
+    Dim sch As Long
+    Dim k As Long
+    Dim pieceAt As Long
+    Dim slopeAt As Long
+    Dim ownerAt As Long
+    Dim knotValue As Double
+    Dim amount As Double
+    pieceAt = at + itemCount
+    slopeAt = pieceAt + itemCount + 1
+    ownerAt = slopeAt + itemCount + 1
+    If values(ownerAt + itemCount) <> 0 Then Fault "Expected an unanchored California exemption schedule."
+    sch = SchBegin(RULE_CALIFORNIA_EXEMPTION_STEPS, itemCount, False)
+    For k = 0 To itemCount - 1
+        knotValue = mF(QF_CA_CREDIT_THRESHOLD) + k * mF(QF_CA_CREDIT_STEP) + 0.5
+        If values(at + k) <> knotValue Or values(ownerAt + k) <> OWNER_RIGHT Then
+            Fault "Wrong California exemption breakpoint or owner."
+        End If
+        SchKnot sch, k + 1, knotValue, OWNER_RIGHT
+    Next k
+    For k = 0 To itemCount
+        amount = mF(QF_CA_CREDIT) - mF(QF_CA_CREDIT_REDUCTION) * k
+        If amount <= 0 Then amount = 0
+        amount = mF(QF_CA_CREDIT_COUNT) * amount
+        If values(pieceAt + k) <> amount Or values(slopeAt + k) <> 0 Then
+            Fault "Wrong California exemption height or slope."
+        End If
+        SchPiece sch, k, amount, 0
+    Next k
+End Sub
+
 ' Read one schedule from the vector at place into EngineSchedule; return the place after it.
 Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByVal place As Long, _
                               Optional ByVal allowCa As Boolean = False) As Long
@@ -445,6 +478,12 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     If total - place < 4 Then Fault "A schedule does not fit the facts vector."
     itemCount = WholeAt(values, place + 1, (total - place - 4) \ 4)
     at = place + 2
+    If allowCa Then
+        If total - place <> 4 * itemCount + 4 Then Fault "Wrong California exemption schedule length."
+        ReadDenseCredit values, at, itemCount
+        ReadSchedule = total + 1
+        Exit Function
+    End If
     If at + itemCount + 2 * (itemCount + 1) + itemCount > total Then Fault "A schedule does not fit the facts vector."
     anchored = (values(at + itemCount + 2 * (itemCount + 1) + itemCount) = 1)
     sch = SchBegin(rule, itemCount, anchored)
@@ -615,7 +654,7 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
                 Fault "Wrong California exemption schedule for these facts."
             End If
         End If
-        place = ReadSchedule(values, total, place, (k = 2 And caMarker = -1))
+        place = ReadSchedule(values, total, place, (k = 2 And mStateKind = STATE_CALIFORNIA))
     Next k
     If place <> total + 1 Then Fault "The facts vector holds numbers after its last schedule."
     EngineState_Bind itemCount

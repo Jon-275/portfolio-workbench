@@ -263,6 +263,88 @@ class CompactCalifornia(unittest.TestCase):
         self.load(valid)
         self.assertEqual(self.call('SchValueAt', [2, 0.]), 49164.)
 
+    @staticmethod
+    def forecast_facts() -> Any:
+        """Use a one-year plan with enough income to expose a substituted initial exemption."""
+        from dataclasses import replace
+        import python_baseline as baseline
+        from risk_engine.annual import AnnualModel
+        from risk_engine.facts import plan_facts
+        from risk_engine.funding import quote_facts
+        from risk_engine.plan_inputs import load_plan_inputs
+
+        inputs = baseline.read('ca-single')['entered']['overrides']['Plan Inputs']
+        plan = load_plan_inputs(baseline.WORKBOOK, overrides={
+            'Plan Inputs': {**inputs, 'B8': 2026, 'F14': 36, 'F15': 36}})
+        model = AnnualModel.from_facts(plan, plan_facts(plan))
+        _, period, income, cash, _ = model.asked_in(2027, model.baseline_returns)
+        return quote_facts(period.year_tax, replace(income, ordinary_income=100000.), cash)
+
+    def test_dense_forecast_rejects_same_count_replacements(self) -> None:
+        """The 2027 California quote must reject substitutions before sealing any local price."""
+        from pyopenvba.exceptions import VBARuntimeError
+        from engine_quote_fixture import flatten
+
+        vector = list(map(float, flatten(self.forecast_facts())))
+        n = 27
+        header = len(vector) - (4 * n + 5)
+        knots = header + 2
+        pieces = knots + n
+        slopes = pieces + n + 1
+        owners = slopes + n + 1
+        self.assertEqual(vector[header:knots], [42., n])
+        self.assertEqual(vector[pieces], 162.)
+        self.load(vector)
+        self.assertEqual(self.call('EngineQuote_Local', [0., False, 1]), 0)
+        before = self.call('EngineQuote_LocalPiece', [1])
+        self.assertEqual(self.call('EngineQuote_SelfCheck', [0., False, 1]), 0)
+        for index in (pieces, pieces + n, knots, knots + n - 1, slopes, slopes + n,
+                      owners, owners + n - 1, -1):
+            changed = vector.copy()
+            changed[index] += 99999. if index == pieces else -1.
+            with self.subTest(index=index):
+                with self.assertRaises(VBARuntimeError):
+                    self.load(changed)
+                self.assertFalse(self.call('EngineQuote_Pure'))
+        with self.assertRaises(VBARuntimeError):
+            self.load(vector[:-1] + [1.] + [0.] * (n + 1))
+        self.load(vector)
+        self.assertTrue(self.call('EngineQuote_Pure'))
+        self.assertEqual(self.call('EngineQuote_Local', [0., False, 1]), 0)
+        self.assertEqual(self.call('EngineQuote_LocalPiece', [1]).hex(), before.hex())
+
+    def test_nonforecast_price_statuses(self) -> None:
+        """Continuous, off-dollar and dated credits keep their existing plain and local statuses."""
+        from dataclasses import replace
+        from engine_quote_fixture import flatten
+        from risk_engine.california_exemption import CaliforniaExemptionPolicy
+        from state_policy import CALIFORNIA_POLICY_V1
+
+        facts = self.forecast_facts()
+        tax = facts.tax
+        dated = CaliforniaExemptionPolicy(2026, 'Single', 1, senior=1, dependents=2)
+        for other, plain, local in (
+            (replace(tax, state=replace(tax.state, policy=CALIFORNIA_POLICY_V1)), 0, 0),
+            (replace(tax, state=replace(tax.state, credit_threshold=12345.6)), 0, 13),
+            (replace(tax, state=replace(tax.state, exemption=dated), tax_year=2026, filing_status='Single'), 17, 17),
+        ):
+            with self.subTest(plain=plain, local=local):
+                self.load(list(map(float, flatten(replace(facts, tax=other)))))
+                self.assertTrue(self.call('EngineQuote_Pure'))
+                self.assertEqual(self.call('EngineQuote_Plain', [0., False]), plain)
+                self.assertEqual(self.call('EngineQuote_Local', [0., False, 1]), local)
+
+    def test_dense_constant_partial_and_coincident_steps(self) -> None:
+        """Accept the writer's exact constants, last partial reduction and duplicate boundaries."""
+        for credit, reduction in ((0., 6.), (24., 0.), (17., 6.)):
+            with self.subTest(credit=credit, reduction=reduction):
+                first = 2.**64
+                vector = self.vector(first=first, step=1.)[:-8]
+                vector[83], vector[86] = credit, reduction
+                self.load(vector + self.rows(credit, first, 1., reduction))
+                self.assertEqual(self.call('SchValueAt', [2, 0.]), 2. * credit)
+                self.assertEqual(self.call('SchValueAt', [2, first]), 0. if reduction else 2. * credit)
+
     def test_seal_and_reload(self) -> None:
         """Changing any descriptor field is detectable and dense reuse retains no stale fields."""
         vector = self.vector()
