@@ -24,7 +24,15 @@ def isolated() -> BytesIO:
     for cell, value in {'A1': 'current', 'Z1': 'current', 'Z6': 'complete', 'Z8': KEY, 'Z10': 2, 'Z11': 137}.items():
         risk[cell] = value
     book.create_sheet('Market_Paths')['BB3'] = KEY
+    risk['A2'] = 123
+    trials = book.create_sheet('Risk_Trials')
+    for row, code in enumerate((1, 1002, 2101, 2207, 2001), 8):
+        trials[f'A{row}'] = code
+        trials[f'AG{row}'] = 125 if code == 2001 else 124
     for name, area in (view.names() | {'Engine_BaseStatus': 'Risk_Data!$A$1', 'Engine_MarketStatus': 'Risk_Data!$Z$1',
+                                       'Engine_FirstAge': 'Risk_Data!$A$2',
+                                       'Engine_Out_MarketIDs': 'Risk_Trials!$A$8:$A$12',
+                                       'Engine_Out_MarketTrials': 'Risk_Trials!$B$8:$AG$12',
                                        'Engine_LiveMarketContext': 'Market_Paths!$BB$3'}).items():
         book.defined_names.add(DefinedName(name, attr_text=area))
     before, after = BytesIO(), BytesIO()
@@ -95,6 +103,10 @@ class ViewPackage(unittest.TestCase):
                         'SIGN($N$3-Risk_Data!$Z$11)', 'SIGN($K$3-INT($K$3))', 'COUNTA($A$7:$H$131)',
                         '2001', '2013', '2101', '2113', '2201', '2207'):
             self.assertIn(literal, formula)
+        end_age = 'INDEX(Engine_Out_MarketTrials,MATCH($K$3,Engine_Out_MarketIDs,0),32)'
+        self.assertIn(f'ISNUMBER({end_age})', formula)
+        self.assertIn(f'SIGN({end_age}-Engine_FirstAge-COUNT($A$7:$A$131))=0', formula)
+        self.assertIn('SIGN(INDEX($A$7:$A$131,MAX(1,COUNT($A$7:$A$131)))-Engine_FirstAge-COUNT($A$7:$A$131))=0', formula)
         self.assertNotIn('$B$3', formula)
         self.assertLess(len(formula), 8192)
 
@@ -117,12 +129,16 @@ class ViewStatusInCalc(status.CalcTestCase):
         """Evaluate copies of the generated marker on a single disposable sheet per variant."""
         book = load_workbook(isolated())
         base = book['Path_Ledger']
+        # A stress can outlive the ordinary trial. A complete but shortened prefix is still stale.
+        extra_year = {f'{col}8': 1 for col in 'BCDEFGH'} | {'A8': 125}
         cases = [
             ('none', {}), ('stale', {'A7': 1}), ('current', {'B3': 1002}), ('current', {'K3': 1002}),
             ('current', {'K3': 2101}), ('current', {'K3': 2207}), ('stale', {'K3': 3}), ('stale', {'K3': 1003}),
             ('stale', {'K3': 2014}), ('stale', {'K3': 1.5}), ('stale', {'K3': '1'}), ('stale', {'K3': None}),
             ('stale', {'L3': KEY.lower()}), ('stale', {'M3': 1}), ('stale', {'N3': 0}), ('stale', {'H7': None}),
             ('stale', {'A9': 99}), ('stale', {'L3': None}),
+            ('stale', {'K3': 2001}), ('current', {'K3': 2001, **extra_year}),
+            ('stale', extra_year), ('stale', {'A7': 125}), ('stale', {'K3': 2002}),
         ]
         for i, (expected, changes) in enumerate(cases):
             copy = book.copy_worksheet(base)
@@ -131,7 +147,7 @@ class ViewStatusInCalc(status.CalcTestCase):
                 for col, value in zip('KLMN', [1, KEY, 2, 137], strict=True):
                     copy[f'{col}3'] = value
                 for col in 'ABCDEFGH':
-                    copy[f'{col}7'] = 1
+                    copy[f'{col}7'] = 124 if col == 'A' else 1
             for address, value in changes.items():
                 copy[address] = value
         path = self.scratch / 'markers.xlsx'

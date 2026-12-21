@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lxml import etree
 
-from native_capture_layout import ANNUAL_CAPACITY
+from native_capture_layout import ANNUAL_CAPACITY, TRIAL_ANNUAL_FIRST
 from risk_engine import market
 from state_catalog import NATIVE_CONTEXT
 from workbook_formulas import X
@@ -50,7 +50,10 @@ def _active(code: str, pairs: str) -> str:
 
 def status_formula() -> str:
     """A blank key after a partial write is stale. A subsequent request never relabels an earlier display."""
-    n = f'COUNT($A${FIRST}:$A${LAST})'
+    ages = f'$A${FIRST}:$A${LAST}'
+    n = f'COUNT({ages})'
+    # Column AG precedes the annual balances. The B:JZ block excludes the trial ID.
+    end_age = f'INDEX(Engine_Out_MarketTrials,MATCH($K$3,Engine_Out_MarketIDs,0),{TRIAL_ANNUAL_FIRST - 2})'
     checks = [
         'EXACT(Engine_BaseStatus,"current")', 'EXACT(Engine_MarketStatus,"current")', 'EXACT(Risk_Data!$Z$6,"complete")',
         'ISTEXT($L$3)', f'EXACT(LEFT($L$3,{len(NATIVE_CONTEXT)}),"{NATIVE_CONTEXT}")',
@@ -61,6 +64,9 @@ def status_formula() -> str:
         *(f'AND(ISNUMBER(${c}$3),SIGN(${c}$3-INT(${c}$3))=0)' for c in 'KMN'),
         _active('$K$3', '$M$3'), f'{n}>0', f'COUNTA({GRID})=8*{n}',
         f'COUNT($A${FIRST}:INDEX({GRID},MAX(1,{n}),8))=8*{n}',
+        f'ISNUMBER({end_age})', 'ISNUMBER(Engine_FirstAge)', f'{end_age}<=125',
+        f'SIGN({end_age}-Engine_FirstAge-{n})=0', f'SIGN($A${FIRST}-Engine_FirstAge-1)=0',
+        f'SIGN(INDEX({ages},MAX(1,{n}))-Engine_FirstAge-{n})=0',
     ]
     return (f'IFERROR(IF(COUNTA({CONTEXT},{GRID})=0,"none",'
             f'IF(AND({",".join(checks)}),"current","stale")),"stale")')

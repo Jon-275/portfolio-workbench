@@ -79,3 +79,22 @@ class ViewTransaction(unittest.TestCase):
                      'If mCompare Then', 'EngineCompare_Destination()', 'Exit Sub',
                      'If mView Then', 'EngineViewRead_Area(', 'Exit Sub',
                      'If mMarket Then', 'Exit Sub', 'RequireStateNames')
+
+    def test_disabled_path_sheet_refuses_before_any_transaction(self):
+        """Check the path dependencies even on the shared manual and single-workbook preflight routes."""
+        reader = procedure('EngineSheetRead', 'EngineSheetRead_Refresh')
+        self.ordered(reader, 'If EngineSheetRead_Alone()', 'If product Then', 'RefreshReports False',
+                     'Application.Calculate', 'Exit Sub', 'If Not product Then', 'Exit Sub', 'RefreshReports reports')
+        report = procedure('EngineSheetRead', 'RefreshReports')
+        self.assertIn('EngineViewRead_Refresh False', report)
+        view = procedure('EngineViewRead', 'EngineViewRead_Refresh')
+        self.ordered(view, 'Optional ByVal refresh As Boolean = True', 'EngineViewRead_Area("Engine_ViewStatus")',
+                     'If Not area.Worksheet.EnableCalculation Then Refuse',
+                     'If Not IsExpression(area.Formula) Then Refuse', 'If refresh Then area.Worksheet.Calculate')
+        self.assertNotIn('On Error Resume Next', report + view)
+        self.assertNotIn('.EnableCalculation =', report + view)
+        self.ordered(procedure('EngineRunner', 'RunEngine'), 'EngineSheetRead_Refresh product, False',
+                     'EngineWriter_Open mRequest', 'EngineWriter_Commit(')
+        self.ordered(procedure('EngineSheetRead', 'EngineSheetRead_PrepareMarket'), 'EngineSheetRead_RefreshMarket',
+                     'ReadMarketValues')
+        self.assertIn('EngineSheetRead_Refresh True, True', procedure('EngineSheetRead', 'EngineSheetRead_RefreshMarket'))
