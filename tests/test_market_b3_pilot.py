@@ -414,9 +414,12 @@ class EvidenceControls(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Changed pilot evidence'):
                     pilot.main()
                 session.reset_mock()
-                for flags in [['--write-p1', 'old'], ['--against-p1', 'old', '--p1-sha256', '0' * 64]]:
-                    with patch.object(sys, 'argv', args + flags), self.assertRaises(SystemExit):
+                for flags in (['--write-p1', 'old'], ['--against-p1', 'old', '--p1-sha256', '0' * 64,
+                                                       '--p6-commit', '2' * 40]):
+                    with (patch.object(sys, 'argv', args + flags + ['--p1-commit', '1' * 40]),
+                          redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit)):
                         pilot.main()
+                    self.assertIn('unfiltered', error.getvalue())
                 session.assert_not_called()
 
     def test_approved_phases(self) -> None:
@@ -428,7 +431,7 @@ class EvidenceControls(unittest.TestCase):
                     ('rev-parse', first + '^{tree}'): old, ('rev-parse', last + '^{tree}'): new,
                     ('cat-file', '-t', old): 'tree', ('cat-file', '-t', new): 'tree',
                     ('merge-base', '--is-ancestor', first, last): '',
-                    ('status', '--porcelain'): '', ('rev-parse', 'HEAD'): last}
+                    ('status', '--porcelain', '--untracked-files=all'): '', ('rev-parse', 'HEAD'): last}
         answers = expected.copy()
 
         def lookup(*args: str) -> str:
@@ -492,6 +495,35 @@ class EvidenceControls(unittest.TestCase):
             self.assertEqual(check.call_args.args[-1], source)
             self.assertFalse(path.exists())
 
+    def test_changed_p1_at_final_read(self) -> None:
+        """The completed comparison must still refer to the approved P1 record and P6 source."""
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import sys
+
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as log:
+            root = Path(tmp) / 'captures'
+            for case in pilot.CASES:
+                for leg in pilot.LEGS:
+                    (root / case / leg).mkdir(parents=True)
+            path = Path(tmp) / 'P1.json'
+            first, last = '1' * 40, '2' * 40
+            source = {'commit': last, 'tree': '4' * 40}
+            digest = pilot.write_pin(path, {'source': dict(commit=first, tree='3' * 40)})
+            argv = ['pilot', str(root), '--verify-only', '--against-p1', str(path), '--p1-sha256', digest,
+                    '--p1-commit', first, '--p6-commit', last]
+            with (patch.object(sys, 'argv', argv), patch.object(pilot, 'plan_for'),
+                  patch.object(pilot, 'session', return_value={}), patch.object(pilot, 'check_pair'),
+                  patch.object(pilot, 'aggregate', return_value={'source': source}),
+                  patch.object(pilot, 'phase_pin', return_value={'source': source}),
+                  patch.object(pilot, 'check_pin', side_effect=lambda *args: path.write_text('{}')) as compare,
+                  patch.object(pilot, 'phase_git', side_effect=[
+                      'commit', '3' * 40, 'tree', 'commit', '4' * 40, 'tree', '', last, ''] * 2),
+                  self.assertRaisesRegex(ValueError, 'P1 receipt')):
+                pilot.main()
+            compare.assert_called_once_with(path, digest, {'source': source})
+            self.assertNotIn('compared_p1_sha256', log.getvalue())
+
     def test_phase_arguments(self) -> None:
         """Require exactly one external approval per phase, before touching any session."""
         from contextlib import redirect_stderr
@@ -519,11 +551,21 @@ class EvidenceControls(unittest.TestCase):
 
         with TemporaryDirectory() as tmp, redirect_stderr(StringIO()), patch.object(pilot, 'session') as replay:
             inside = str(Path(tmp) / 'P1.json')
-            for flags in (['--write-p1', inside], ['--against-p1', inside, '--p1-sha256', '0' * 64],
-                          ['--p1-sha256', ''], ['--against-p1', 'old', '--p1-sha256', 'x']):
-                with (self.subTest(flags=flags), self.assertRaises(SystemExit),
-                      patch.object(sys, 'argv', ['pilot', tmp, '--verify-only', *flags])):
+            outside = Path(tmp) / 'external'
+            outside.touch()
+            for flags, message in (
+                    (['--write-p1', inside], 'outside the capture'),
+                    (['--against-p1', inside, '--p1-sha256', '0' * 64, '--p6-commit', '2' * 40], 'outside the capture'),
+                    (['--write-p1', str(Path(__file__).with_name('P1.json'))], 'external'),
+                    (['--write-p1', str(outside)], 'unused'),
+                    (['--p1-sha256', '', '--against-p1', 'old', '--p6-commit', '2' * 40], 'sha256')):
+                argv = ['pilot', str(Path(tmp) / 'captures'), '--verify-only', '--p1-commit', '1' * 40, *flags]
+                if message == 'outside the capture':
+                    argv[1] = tmp
+                with (self.subTest(flags=flags), patch.object(sys, 'argv', argv),
+                      redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit)):
                     pilot.main()
+                self.assertIn(message, error.getvalue())
             replay.assert_not_called()
 
     def test_replay_never_requests_a_host(self) -> None:

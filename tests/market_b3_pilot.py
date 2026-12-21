@@ -506,7 +506,7 @@ def authorize(first: str, last: str | None, path: Path | None, digest: str | Non
                 raise ValueError('Missing approved tree.')
             trees[commit] = tree
         active = last or first
-        if phase_git('status', '--porcelain') or phase_git('rev-parse', 'HEAD') != active:
+        if phase_git('status', '--porcelain', '--untracked-files=all') or phase_git('rev-parse', 'HEAD') != active:
             raise ValueError('Use the clean approved checkout.')
         if source is not None and (source.get('commit'), source.get('tree')) != (active, trees[active]):
             raise ValueError('Replayed source differs from approved checkout.')
@@ -579,6 +579,11 @@ def main() -> None:
             parser.error('Phase pins require unfiltered --verify-only.')
         if (args.write_p1 or args.against_p1).resolve().is_relative_to(root):
             parser.error('Keep phase pins outside the capture directory.')
+        if args.write_p1:
+            if fixture.in_repository(args.write_p1):
+                parser.error('Use an external path for the P1 record.')
+            if args.write_p1.is_symlink() or args.write_p1.exists() or not args.write_p1.parent.is_dir():
+                parser.error('Choose an unused P1 path in an existing directory.')
         authorize(args.p1_commit, args.p6_commit, args.against_p1, args.p1_sha256, None)
     selected = [(n, l) for n in CASES for l in LEGS if (not args.case or args.case == n)
                 and (not args.leg or args.leg == l)]
