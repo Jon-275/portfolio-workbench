@@ -293,13 +293,15 @@ def native_sessions(book: Path, root: Path) -> None:
     if counts['market_slots'] != 595820 or counts['years'] != 60:
         raise ValueError('Incomplete combined native run.')
     with FormulaView(original / 'matrix/original.xlsm') as before, FormulaView(combined / book.name) as after:
-        native_keys(before, after)
+        native_keys(before, after, plan_identity(book))
 
 
-def native_keys(before: FormulaView, after: FormulaView) -> None:
+def native_keys(before: FormulaView, after: FormulaView, expected: tuple[str, ...]) -> None:
     """The Excel examples have one household and different comparison requests."""
     identity = {(STATE, c + '14'): before.cell(STATE, c + '14').value for c in 'BCDEFG'}
-    for col, part in zip('BCDEFG', chunks(identity), strict=True):
+    if chunks(identity) != expected:
+        raise ValueError('Excel plan identity differs from the candidate inputs.')
+    for col, part in zip('BCDEFG', expected, strict=True):
         for row in (13, 14, 104, 105):
             key = STATE, f'{col}{row}'
             for source in (before, after):

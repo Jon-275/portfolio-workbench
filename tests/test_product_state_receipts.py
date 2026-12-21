@@ -173,10 +173,13 @@ class ReceiptControls(unittest.TestCase):
             book.cell.side_effect = cell
             return book
 
-        receipts.native_keys(saved(0.), saved(1235.))
+        expected = ('engine-context-v2|sample', 'C', 'D', 'E', 'F', 'G')
+        with self.assertRaisesRegex(ValueError, 'candidate inputs'):
+            receipts.native_keys(saved(0., True), saved(1235., True), expected)
+        receipts.native_keys(saved(0.), saved(1235.), expected)
         for bad in [saved(1235., True), saved(0.), saved(1234.)]:
             with self.assertRaises(ValueError):
-                receipts.native_keys(saved(0.), bad)
+                receipts.native_keys(saved(0.), bad, expected)
 
     def test_required_lanes_and_all_four_reader_groups(self) -> None:
         source = self.root / candidate.NAME
