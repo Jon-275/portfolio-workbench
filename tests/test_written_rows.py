@@ -651,10 +651,12 @@ Private Sub ExercisePlan()
         rawIn(9, 1) = 65#
         rawIn(10, 1) = 64#
         rawIn(14, 1) = 0.03
+        rawIn(41, 1) = 0.04
         rawIn(44, 1) = 500#
         rawIn(53, 1) = 95#
         rawIn(54, 1) = 90#
         rawIn(55, 1) = 100#
+        rawIn(62, 1) = 40000#
         rawIn(101, 1) = 1#
         rawIn(104, 1) = 65#
         rawIn(105, 1) = 65#
