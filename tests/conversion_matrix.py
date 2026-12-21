@@ -19,6 +19,7 @@ import engine_conversion_fixture as fixture
 import engine_fixture as io
 import engine_year_opening as opening
 from risk_engine import conversion as cv, facts
+from risk_engine.annual import AnnualModel
 from risk_engine.money_cap import MONEY_CAP
 
 LIMITS = (cv.DISPLAY_LIMIT, .49, 0.)
@@ -61,24 +62,50 @@ def export(folder: Path, limit: float, plans: dict[str, dict[str, int]]) -> fixt
         path = folder / str(pos)
         model = fixture.controls.household(name)
         plan = opening.run_household(name, tables[name])
-        opening.write_supplied(path, replace(plan, name='record'), (None,))
-        data = [float(len(years) * 6)]
-        for age in years.values():
-            base = cv.opening_of(model, age=age)
-            for index, request in enumerate(requests(base)):
-                example += 1
-                values, held = fixture.expected(example, model, (age, request, limit), reverse=True, selected=base)
-                io.write_values(path / f'opening{example}.txt', held)
-                expected.update(values)
-                # A refused sentinel makes any missed copy of the actual VBA request observable.
-                active = index == 5
-                for value in (age, -1. if active else request, limit):
-                    data.extend(fixture.typed(value))
-                data.extend((float(active), 1.))
-        io.write_values(path / 'requests.txt', data)
+        example = write_plan(path, limit, years, model, plan, example, expected)
     if example != 234:
         raise ValueError(f'Expected 234 cases, got {example}')
     return expected
+
+
+def write_plan(path: Path, limit: float, years: dict[str, int], model: AnnualModel, plan: opening.Household,
+               example: int, expected: fixture.Ledger) -> int:
+    """Number every request consecutively across the selected plans."""
+    opening.write_supplied(path, replace(plan, name='record'), (None,))
+    data = [float(len(years) * 6)]
+    for age in years.values():
+        base = cv.opening_of(model, age=age)
+        for index, request in enumerate(requests(base)):
+            example += 1
+            values, held = fixture.expected(example, model, (age, request, limit), reverse=True, selected=base)
+            io.write_values(path / f'opening{example}.txt', held)
+            expected.update(values)
+            # A refused sentinel makes any missed copy of the actual VBA request observable.
+            active = index == 5
+            for value in (age, -1. if active else request, limit):
+                data.extend(fixture.typed(value))
+            data.extend((float(active), 1.))
+    io.write_values(path / 'requests.txt', data)
+    return example
+
+
+def positive(test: TestCase, folder: Path, profile: Path | None) -> fixture.Ledger:
+    """Use a nonzero active request through the real Texas slot, outside the 702 recorded cases."""
+    name = 'texas-example'
+    original = fixture.controls.household(name).plan_inputs
+    inputs = io.changed_plan(original, 'positive-active', {14: 0., 47: 10000.})
+    model = AnnualModel.from_facts(inputs, facts.plan_facts(inputs))
+    plan = opening.run_household(name, inputs)
+    years = {'default': 0, 'mandatory': 75, 'last': 95}
+    expected: fixture.Ledger = {}
+    test.assertEqual(write_plan(folder / '1', 0., years, model, plan, 0, expected), 18)
+    active = expected if profile is None else fixture.execute(test, profile, folder, expected, 'matrix-slice', 1)
+    for n in (6, 12, 18):
+        test.assertEqual(active[n, 1, fixture.REQUEST, 1], 10000.)
+        test.assertEqual(fixture.classify(active, n), 'matched' if n == 6 else 'allowance differs')
+    test.assertEqual(active[6, 0, 53, 2], 10000.)
+    test.assertEqual(active[6, 0, 53, 3], 1.)
+    return active
 
 
 # Per limit: complete values, openings, solve counters, reverse chained and reverse isolated.
