@@ -465,12 +465,12 @@
   "scenario:_read_irmaa_history:_invalid:{}": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records twice in plan_inputs._history."
+   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
   },
   "scenario:_read_irmaa_history:_invalid:Medicare return history has not passed validation": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records twice in plan_inputs._history."
+   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
   },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,

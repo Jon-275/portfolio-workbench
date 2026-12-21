@@ -67,7 +67,12 @@ Private Sub ContextEdit(ByVal tag As String)
             target.clearContents(23)
             If target.getType() <> 0 Then Err.Raise 20820, "Context", "Formula was not removed"
             resultSheet.protect("")
+        Case "space"
+            mTitle = plan.getCellRangeByName("D11").getString()
+            plan.getCellRangeByName("D11").setString(Chr(160))
+            If Asc(plan.getCellRangeByName("D11").getString()) <> 160 Then Err.Raise 20820, "Context", "Missing space"
         Case "joint"
+            plan.getCellRangeByName("D11").setString(mTitle)
             plan.getCellRangeByName("D10").setFormula("=""Joint""")
             mDocument.calculateAll()
             If helper.getCellRangeByName("L126").getString() <> "ft5:Joint|" Then Err.Raise 20820, "Context", "Missing formula marker"

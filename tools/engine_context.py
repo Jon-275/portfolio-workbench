@@ -195,7 +195,20 @@ def catalog_ready() -> str:
     return 'AND(' + ','.join(tests) + ')'
 
 
-INPUTS_READY = f'IFERROR(IF(AND({catalog_ready()},SUMPRODUCT(--(LEN(Engine_InputErrors)>0))=0),{PLAN_SHEET}!$B$70,0),0)'
+NAME_WHITESPACE = '\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680' + ''.join(chr(i) for i in range(8192, 8203)) + '\u2028\u2029\u202f\u205f\u3000'
+
+
+def name_ready() -> str:
+    """Match str.strip() on a scenario name. Excel TRIM alone leaves nonbreaking spaces."""
+    expression = f'{PLAN_SHEET}!$B$7'
+    for char in NAME_WHITESPACE:
+        token = f'CHAR({ord(char)})' if ord(char) < 32 else f'"{char}"'
+        expression = f'SUBSTITUTE({expression},{token},"")'
+    return f'LEN({expression})>0'
+
+
+INPUTS_READY = (f'IFERROR(IF(AND({catalog_ready()},{name_ready()},'
+                f'SUMPRODUCT(--(LEN(Engine_InputErrors)>0))=0),{PLAN_SHEET}!$B$70,0),0)')
 
 
 def column_index(letters: str) -> int:
@@ -530,18 +543,22 @@ class StateLayout:
     segments: int
 
 
-def input_error(block: tuple[str, str], entries: Sequence[tuple[str, str]]) -> str:
-    """Name the actual error cells even where Value2 coerces a spreadsheet error to a number."""
-    def error(cell: tuple[str, str]) -> str:
-        return f'ISERROR({ref(*cell, local=STATE_SHEET)})'
+def _error(cell: tuple[str, str]) -> str:
+    return f'ISERROR({ref(*cell, local=STATE_SHEET)})'
 
+
+def _error_sources(entries: Sequence[tuple[str, str]]) -> str:
+    return '&'.join(f'IF({_error(cell)}," {"!".join(cell)}","")' for cell in entries)
+
+
+def input_error(block: tuple[str, str], entries: Sequence[tuple[str, str]], helper: str = '') -> str:
+    """Name error cells even where Value2 coerces a spreadsheet error to a number."""
     label = '!'.join(block)
     if not entries or tuple(entries) == (block,):
-        return f'IF({error(block)},"{label}","")'
-    failures = ','.join(map(error, entries))
-    sources = '&'.join(f'IF({error(cell)}," {"!".join(cell)}","")' for cell in entries)
-    return (f'IF(OR({failures}),"{label} fed by"&{sources},'
-            f'IF({error(block)},"{label} formula",""))')
+        return f'IF({_error(block)},"{label}","")'
+    faults = f'LEN({helper})>0' if helper else 'OR(' + ','.join(map(_error, entries)) + ')'
+    return (f'IF({faults},"{label} fed by"&{helper or _error_sources(entries)},'
+            f'IF({_error(block)},"{label} formula",""))')
 
 
 def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayout:
@@ -570,7 +587,16 @@ def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayou
         cells[f'A{CAP_FIRST_ROW + offset}'], cells[f'B{CAP_FIRST_ROW + offset}'] = label, '=' + formula
     # Evaluate errors before the macro reads the blocks or applies defaults to blank entries.
     cells['M1'] = 'Input diagnostics'
-    diagnostics = [input_error(block, inputs) for block, inputs in found.feeds.items()]
+    diagnostics = []
+    for index, (block, inputs) in enumerate(found.feeds.items(), 2):
+        formula = input_error(block, inputs)
+        if len(formula) > 500:
+            helper = f'N{index}'
+            cells[helper] = '=' + _error_sources(inputs)
+            formula = input_error(block, inputs, helper)
+        diagnostics.append(formula)
+    # The reader consumes the jurisdiction selector and four locked rules separately.
+    diagnostics.extend(input_error(block, ()) for block in (*found.constants, (PLAN_SHEET, 'B136')))
     diagnostics.extend(f'IF(B{CAP_FIRST_ROW + i},"InputAboveCap: {label} is above the cap.","")'
                        for i, (label, _) in enumerate(cap_cells()))
     for i, formula in enumerate(diagnostics, 2):
