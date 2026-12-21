@@ -961,7 +961,7 @@ Private Sub CheckPurity(ByRef beforeWalk() As Double)
     For j = 1 To QO_TOTAL
         original(j) = EngineQuote_Out(j)
     Next j
-    If EngineQuote_Plain(EngineFunding_Posted(1), EngineFunding_Convert()) <> QS_PRICED Then
+    If EngineFunding_RepriceAnnual() <> QS_PRICED Then
         Refuse "S10: the posted request cannot be repriced."
     End If
     For j = 1 To QO_TOTAL
@@ -1262,6 +1262,7 @@ Failed:
     Resume Cleanup
 Cleanup:
     On Error Resume Next
+    EngineFunding_RevokeAnnual
     Reset
     ClearResults folderName
     ParityCodec_End

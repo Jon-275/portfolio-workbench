@@ -1045,6 +1045,7 @@ End Function
 
 ' Price one draw with the plain quote. Returns the status; EngineQuote_Out reads the fields.
 Public Function EngineQuote_Plain(ByVal draw As Double, ByVal convert As Boolean) As Long
+    EngineFunding_RevokeAnnual
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineSchedule_Reset 1
     EngineQuote_Plain = PlainQuote(draw, convert)
@@ -1497,6 +1498,7 @@ End Function
 ' Describe the cash margin near one draw. Returns the status; the EngineQuote_Local* readers give
 ' the result. Python: quote_local.local_quote.
 Public Function EngineQuote_Local(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
+    EngineFunding_RevokeAnnual
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineSchedule_Reset 1
     mLocChanges = 0

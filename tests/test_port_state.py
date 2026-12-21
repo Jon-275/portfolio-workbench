@@ -220,6 +220,63 @@ End Sub
                 run('EngineYear_Commit', [1, vector([33.] * 30), vector([7., 8.])])
                 self.assertEqual(run('EngineYear_History', [2]), 8.)
 
+    def test_quote_replacement_cannot_change_a_pending_conversion(self) -> None:
+        """The same draw with a different conversion must never change a selected close."""
+        run = self.vm.run
+        run('SetProbeHorizon', [2])
+        run('EngineLegal_SetConstants', [1.e-9])
+        facts = question(1.)
+        facts[62], facts[70], facts[72], facts[74] = 5., 10., 2., 1.
+        for method, args in (('Plain', [5., False]), ('Local', [5., False, 1]), ('Local', [5., False, 0])):
+            for during in (False, True):
+                with self.subTest(method=method, args=args, during=during):
+                    run('EngineYear_SetState', [vector([20., 0., 10.] + [0.] * 27), 30])
+                    run('SetOpeningProbe', [vector(facts)])
+                    self.assertEqual(run('EngineYear_Select'), 0)
+                    self.assertEqual(run('EngineFunding_Posted', [1]), 5.)
+                    self.assertEqual(run('EngineQuote_Out', [10]), 2.)
+                    if during:
+                        run('EngineYear_BeginPost', [1])
+                    status = run('EngineQuote_' + method, args)
+                    if method == 'Plain':
+                        self.assertEqual(status, 0)
+                        self.assertEqual(run('EngineQuote_Out', [10]), 0.)
+                    self.assertFalse(run('EngineFunding_AnnualSelected'))
+                    self.assertTrue(run('EngineFunding_Convert'))
+                    self.assertEqual(run('EngineQuote_Plain', [5., True]), 0)
+                    with self.assertRaisesRegex(VBARuntimeError, '20730'):
+                        run('EngineFunding_RepriceAnnual')
+                    with self.assertRaisesRegex(VBARuntimeError, '20733'):
+                        if during:
+                            run('EngineYear_Commit', [1, vector([0.] * 30), vector([0., 0.])])
+                        else:
+                            run('EngineYear_BeginPost', [1])
+                    self.assertEqual(run('EngineYear_Select'), 0)
+                    self.assertEqual(run('EngineFunding_RepriceAnnual'), 0)
+                    self.assertEqual(run('EngineQuote_Out', [10]), 2.)
+                    run('EngineYear_BeginPost', [1])
+                    run('EngineYear_Commit', [1, vector([15., 0., 8., 0., 2.] + [0.] * 25), vector([2., 0.])])
+                    self.assertEqual(run('EngineYear_History', [1]), 2.)
+
+        # A changed California schedule must not turn a pre-approved reprice into a different tax.
+        facts[0] = facts[87] = facts[89] = facts[120] = 1.
+        facts.extend([39., 0., 0., 0., 0.])
+        for reseal in (False, True):
+            with self.subTest(reseal=reseal):
+                run('EngineYear_SetState', [vector([20., 0., 10.] + [0.] * 27), 30])
+                run('SetOpeningProbe', [vector(facts)])
+                self.assertEqual(run('EngineYear_Select'), 0)
+                self.assertTrue(run('EngineQuote_Pure'))
+                run('SchPiece', [1, 0, 1., 0.])
+                self.assertFalse(run('EngineQuote_Pure'))
+                if reseal:
+                    run('EngineSchedule_Seal')
+                    self.assertTrue(run('EngineQuote_Pure'))
+                with self.assertRaisesRegex(VBARuntimeError, '20730'):
+                    run('EngineFunding_RepriceAnnual')
+                with self.assertRaisesRegex(VBARuntimeError, '20733'):
+                    run('EngineYear_BeginPost', [1])
+
     def test_short_layer_span(self) -> None:
         """Reject an impossible span before allocation. Real harnesses may pass scratch capacity."""
         run = self.vm.run
@@ -356,6 +413,12 @@ Private Sub PortProbe(ByVal folderName As String)
     If EngineFunding_Solve(True, accessLimits, 4) <> 0 Then Refuse "Independent solve."
     If EngineQuote_Fact(QF_ORDER) = EngineYear_Vector(QF_ORDER) Then Refuse "Order unchanged."
     If PortError(12, q, n) <> 20733 Then Refuse "Independent solve revived selection."
+    If EngineYear_Select() <> 0 Then Refuse "Missing quote control."
+    If EngineQuote_Plain(EngineFunding_Posted(1), Not EngineFunding_Convert()) <> QS_PRICED Then Refuse "Plain."
+    If PortError(12, q, n) <> 20733 Then Refuse "Raw quote still authorized."
+    If EngineYear_Select() <> 0 Then Refuse "Missing local control."
+    If EngineQuote_Local(0, False, 0) = QS_PRICED Then Refuse "Invalid side accepted."
+    If PortError(12, q, n) <> 20733 Then Refuse "Local quote still authorized."
     If EngineYear_Select() <> 0 Then Refuse "Annual reselection."
     EngineSettle_Post 1
     If EngineYear_State(YS_TAXABLE) <> original Then Refuse "Recovered close changed."

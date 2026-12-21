@@ -366,6 +366,34 @@ Public Function EngineFunding_SelectAnnual() As Long
     If mEnd = FUNDING_END_POSTED And mSettlement = SETTLEMENT_CHECKED Then mSettlement = SETTLEMENT_ANNUAL
 End Function
 
+' A standalone quote can replace the outputs that annual posting reads.
+' Rule: preserve checked funding detail, but revoke permission to post before any quote can fail.
+' Source: record:the-walk-in-vba
+Public Sub EngineFunding_RevokeAnnual()
+    If mSettlement = SETTLEMENT_ANNUAL Then mSettlement = SETTLEMENT_CHECKED
+End Sub
+
+' Reprice only the selected year's posted request, preserving its sign and conversion mode.
+' Rule: only a successful replay from an authorized settlement can retain posting permission.
+' Source: record:the-walk-in-vba
+Public Function EngineFunding_RepriceAnnual() As Long
+    Dim original(1 To QO_TOTAL) As Double
+    Dim k As Long
+    If mSettlement <> SETTLEMENT_ANNUAL Then Fault FUNDING_SETTLEMENT, "No annual selection to reprice."
+    mSettlement = SETTLEMENT_CHECKED
+    If Not EngineQuote_Pure() Then Fault FUNDING_SETTLEMENT, "Annual quote inputs changed."
+    For k = 1 To QO_TOTAL
+        original(k) = EngineQuote_Out(k)
+    Next k
+    EngineFunding_RepriceAnnual = EngineQuote_Plain(mRequested, mConvert)
+    If EngineFunding_RepriceAnnual <> QS_PRICED Then Exit Function
+    If Not EngineQuote_Pure() Then Fault FUNDING_SETTLEMENT, "Annual repricing changed inputs."
+    For k = 1 To QO_TOTAL
+        If original(k) <> EngineQuote_Out(k) Then Fault FUNDING_SETTLEMENT, "Annual repricing changed the quote."
+    Next k
+    mSettlement = SETTLEMENT_ANNUAL
+End Function
+
 ' Report whether the annual selection still owns the current settlement.
 ' Rule: replacing a quote or starting any new solve revokes annual posting authority.
 ' Source: record:the-walk-in-vba

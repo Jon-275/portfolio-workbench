@@ -124,7 +124,10 @@ class ContinuousContract(unittest.TestCase):
             self.assertIn('"S8"', settle[start:settle.index('closing(YS_HSA) = PyMax', start)])
         with self.subTest('purity'):
             self.assertIn('EngineQuote_Pure()', harness)
-            self.assertIn('EngineQuote_Plain(EngineFunding_Posted(1)', harness)
+            self.assertIn('If EngineFunding_RepriceAnnual() <> QS_PRICED Then', harness)
+            self.assertIn('EngineFunding_RepriceAnnual = EngineQuote_Plain(mRequested, mConvert)', src['EngineFunding'])
+            cleanup = harness.split('Public Sub ParityFunding_RunIn(', 1)[1].split('Cleanup:', 1)[1]
+            self.assertIn('EngineFunding_RevokeAnnual', cleanup.split('    Reset', 1)[0])
 
     def test_packaged_settlement(self) -> None:
         """A callable module must survive packaging and be used on the chained route."""
