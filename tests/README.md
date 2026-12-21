@@ -696,7 +696,7 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_engine_market_mac` | The Mac driver of the market modes (`engine_market_mac.py`, mode `hostmath`): a receipt passes only from Excel for Mac, this commit, its modules, driver files and fixture, with the run done and all 1,040,318 probes compared and none differing, missing, extra or repeated, each fault named; the pinned count is the parity test's; the launcher script runs `ParityMarket_RunIn` in one place. The whole route with LibreOffice in Excel's place packages the workbook, runs the probes and writes a receipt the saved evidence gives again (1 test in Calc; 4 that need no Calc). | Python; Calc for 1 |
 | `test_engine_sum_sites` | Every `sum` and `fsum` call (by `ast` name) in the files the market batch runs has its VBA port or owner named in a committed map (18 sites: 4 `EngineMath_FSum` sites of K-7a, 3 of K-7b, 7 of K-5's year loop, 4 not on the batch, each with the reason); the analysis report's 6 sites are counted outside the map; a planted site is found and a textual `decimal_sum` is not a site. | Python |
 | `test_engine_market_refusals` | Every `raise` of the path and settings code (`paths.py`, `native_paths.py`, `market.py`, `native_random.py`: 40) has an owner. K-7a covers 23 with constructed settings and two with direct checks because the age checks run first. K-7b owns five. Ten cannot reach the VBA engine. Each has a reason. The refused settings beyond one a raise are named; a planted raise is found. | Python |
-| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. The review path and full batch retain their failure markers. | Python and Calc |
+| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. Only the review path retains its expected failure marker. | Python and Calc |
 | `test_excel_digits` | The 17-digit measurement up to the host: the 136,001 fictional test doubles are pinned by class and digest; the five line-end files hold their stated bytes; the test workbook holds the shortest exact text of every double and both modules, and values are written last; on a stand-in host an exact run passes `--verify` on every channel and class; a moved bit, a dropped, repeated or extra line, a refused value and a lost negative zero are each counted in their channel and class; cent and dollar flips are counted; `verify` refuses a gated channel that moved, recomputes every count from the saved files, takes the phases and their budgets from the host's table and not from the receipt, and for Excel requires both macros to have read precision as displayed as off; a file that ends a line with CR alone and is not split is a named limit, not a gate; a receipt of an earlier commit verifies only when the host ran the files of this one; the summary counts every moved value by kind; `ParityCodec.bas`, the decision record and the parity tests say what the measurement found: `Line Input` ends a piece at LF and keeps a CR before it (21 tests). | Python |
 | `test_excel_digits_mac` | The two hosts of the measurement. Behind a fake launcher, the Excel host sends its steps in order, each under its limit, and closes the workbook after a failure; a second Excel process, an open workbook, an evidence folder that exists or lies in the repository, and a changed Excel process, also at the last close, are refused; a run started while Excel is already open verifies; a timeout in any phase writes `timeout.json`, closes and removes nothing, and blocks the next run until `--clear-stale`; `tests/ExcelDigits.bas` passes the port-rule lint and the script never quits Excel; the workbook code name LibreOffice's save drops is written back with no cell changed (14 tests that need no Calc). With `EXCEL_DIGITS_CALC=1`, the workbook's own module runs in headless LibreOffice: the whole route on 2,001 doubles with the figures of LibreOffice 26.8.3 pinned, and the macro's refusal of precision as displayed (2 tests, skipped by name otherwise). Excel is not started. | Python; Calc for 2, opt-in |
 | `test_excel_digits_record` | `docs/development/excel-digits.md` equals its evidence figure for figure, names or counts every moved value and states one consequence for each measured channel; the figures of the run in Excel for Mac 16.118 are pinned, the line-end gate and its named limit are stated, the record is stale by test once a file the host ran or the scoring changes; it says plainly that the run failed the designed M6 gate and that the gate was narrowed after it, names the design amendment and the two cell rules, cites the kept receipt with its SHA-256 and pins the evidence's; `--verify` runs on the kept receipt when this machine has it (in `private/`, or the main checkout's `private/` from a worktree) and the record must say whether it verifies here (9 tests; 4 are skipped by name for a record that says "not measured", and the receipt test is skipped by name where the kept receipt is absent). | Python |
@@ -732,9 +732,9 @@ them (run 49994636277). On a quiet Mac the 62
 households of the fixture before took 61 seconds and its 23 mutants on 10 households about 9 seconds each.
 Without `soffice` the 13 Calc tests of `test_engine_parity` are skipped and each skip names its
 reason. One test of `test_engine_fixture` is also skipped on a file system that tells casings apart,
-such as the CI runner's. The fourth line is a step of `published_workbook_calc`: 94 tests, 4 of them
-expected failures. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
-It took about 70 seconds on a Mac. The fifth line prints the timings and the comparison for a larger
+such as the CI runner's. The fourth line covers the parity checks in `published_workbook_calc`.
+The kernel suite requires one expected refusal for the review path. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
+The fifth line prints the timings and the comparison for a larger
 sample. Run one LibreOffice process at a time. The quote parity (K-4) and the state policy parity (K-4a) run in
 `engine_facts_calc` as a step of their own after the facts: `test_engine_quote_parity` and
 `test_engine_state_policy` with `ENGINE_PARITY_REQUIRE_CALC=1`, their mutants and the end-state run left out
@@ -921,14 +921,9 @@ Tests that supply 126 years require rejection before a path is generated.
 Checks include years with no payroll field and years
 with a reported zero. The trajectory includes every conversion-history pair.
 
-The two pending kernel modes remain explicit expected failures.
-
-- `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
-- `test_red_until_the_kernel_the_full_batch_equals_python`
-
 No workbook household in the measured populations has produced the required
-review path. A host timeout cannot satisfy either marker. The full market
-batch waits for K-7.
+review path. `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
+requires the exact refusal for `paths`. A host timeout fails the gate.
 
 ### The nightly parity run
 
@@ -937,14 +932,18 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Six suites are built: `codec` (100,000 doubles through the transport and the stub kernel), `facts`
-(every value of every fixture household, and the refusal cases), `run-states` (the run-state cases, and the sample numbers
-read through the sheet), `kernel-red` (the Texas base and audit checks must pass, and both unfinished
-modes must fail for the reasons listed above), `seeded-vba` (the second 10,000 logical slots in four shards with 9,689 built,
-311 with no aim point and zero refusals expected) and `words` (the generator's 32-bit words against the committed
-reference, K-7a). Five are listed as not built, each
-with the plan unit that builds it. A suite that is not
-built is counted in the summary and is never a pass.
+Seven suites have runners. The first six are `codec` (100,000 doubles through the transport and
+stub kernel), `facts` (all households and refusals), `run-states` (run states and sheet reads),
+`kernel-red` (Texas base, audit and the exact review-path refusal), `seeded-vba` (the second 10,000
+logical slots, including 9,689 built and 311 with no aim point), and `words` (32-bit generator words).
+
+The seventh suite, `full`, compares all 595,820 market cells per household, including text,
+the context and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
+state cases and the Texas Example. Each shard keeps the recorded seed and inflation settings.
+The 900-second limit is provisional. Verification stops at the first invalid batch and records
+the reason as an error. The ten suites awaiting runners include `pairs`, which will check the
+Texas Example at 1,000 pairs in path blocks. This larger run and the separate local 1,000-pair
+end-to-end run still need evidence.
 
 ```sh
 PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts

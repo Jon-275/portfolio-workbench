@@ -19,7 +19,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -361,8 +361,8 @@ class Workflow(TestCase):
                 self.assertEqual(suite.run.__code__.co_varnames[:suite.run.__code__.co_argcount], ('shard', 'of', 'limit'))
         self.assertEqual(sorted(path.name for path in (ROOT / 'tests').rglob('expected*.txt')), [])
         routes = {suite.id: suite.input_route for suite in nightly.REGISTRY}
-        self.assertEqual({name: routes[name] for name in ('quote', 'kernel', 'seeded-vba', 'conversion', 'full')},
-                         dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full'), 'transport'))
+        self.assertEqual({name: routes[name] for name in ('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs')},
+                         dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs'), 'transport'))
         self.assertEqual({route for route in routes.values()}, {'transport', 'sheet', 'python'})
         sheet_suites = [suite for suite in nightly.REGISTRY if suite.input_route == 'sheet']
         self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 0), ('report-equivalence', 0),
@@ -421,7 +421,7 @@ class Registry(TestCase):
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(
             [replace(suites['codec'], pins={**suites['codec'].pins, 'compared': 362_744}), *nightly.REGISTRY[1:]]))
 
-    def test_kernel_requires_both_ledgers_and_two_specific_unfinished_modes(self) -> None:
+    def test_kernel_requires_both_ledgers_and_the_specific_unfinished_path_mode(self) -> None:
         import test_engine_kernel_parity as kernel
         from unittest import expectedFailure, SkipTest
 
@@ -449,16 +449,11 @@ class Registry(TestCase):
                         raise kernel.ModeNotBuilt('wrong' if defect == 'wrong' else
                                                   'Error 20702: Parity mode paths is not built yet.')
 
-                @expectedFailure
-                def test_red_until_the_kernel_the_full_batch_equals_python(self):
-                    visited.append('full')
-                    raise kernel.ModeNotBuilt('Error 20702: Parity mode full is not built yet.')
-
             with self.subTest(defect=defect), patch.object(kernel, 'KernelInLibreOffice', StandIn), \
                     patch.object(parity, 'SOFFICE', 'stand-in'), TemporaryDirectory() as temp:
                 receipt = nightly.run_shard(suite, 1, Path(temp), named=NAMED, on=ON)
-                self.assertCountEqual(visited, ['base', 'audit', 'paths', 'full'])
-                self.assertEqual(receipt['counts'], {'compared': 4})
+                self.assertCountEqual(visited, ['base', 'audit', 'paths'])
+                self.assertEqual(receipt['counts'], {'compared': 3})
                 self.assertEqual(receipt['state'], {'none': 'pass', 'wrong': 'differ', 'skip': 'timeout'}.get(
                     defect, 'error'), receipt['reasons'])
 
@@ -468,11 +463,11 @@ class Registry(TestCase):
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
             ('ledger', 'cp3-k6', 1), ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
             ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1),
-            ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8b', 1)])
+            ('pairs', 'cp3-k7', 20), ('conversion', 'cp3-k8b', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 10 suites, 27 planned shards\n', text)
+        self.assertIn('## Not built: 10 suites, 34 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -484,6 +479,97 @@ class Registry(TestCase):
 
     def test_the_commands_that_need_no_calc_start_without_the_engine_modules(self) -> None:
         self.assertNotRegex(Path(nightly.__file__).read_text(encoding='utf-8'), r'(?m)^(import|from) (engine|test)_')
+
+
+class MarketNightly(TestCase):
+    """Only a complete normal five-pair run can satisfy one recorded household."""
+
+    def setUp(self):
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'full')
+
+    def test_distinct_recorded_households_and_separate_unbuilt_large_batch(self):
+        import python_baseline as baseline
+        import test_engine_kernel_parity as kernel
+
+        self.assertEqual(kernel.RED_MODES, ('paths',))
+        names = tuple(h.name for h in baseline.households() if h.kind in ('state', 'example'))
+        self.assertEqual(nightly.MARKET_CASES, names)
+        self.assertEqual((len(set(names)), self.suite.shards, self.suite.limit_s), (13, 13, 900))
+        self.assertEqual(self.suite.pins, {'compared': 13 * 595820, 'pairs': 65, 'paths': 13 * 43,
+                                          **{name: 1 for name in names}})
+        pairs = next(s for s in nightly.REGISTRY if s.id == 'pairs')
+        self.assertFalse(pairs.built)
+        self.assertIn('1,000', pairs.what)
+
+    def test_market_carries_plan_identity_and_counts_only_after_verification(self):
+        import engine_year_opening as opening
+        import python_baseline as baseline
+        from risk_engine import plan_inputs
+
+        @dataclass
+        class Risk:
+            seed: int
+            vary_inflation: bool
+            pairs: int = 1000
+
+        @dataclass
+        class Plan:
+            risk: Risk
+
+        seen = []
+        ok = parity.Outcome('done', 1.)
+
+        def write(folder, household, mode='normal'):
+            name, plan = household
+            self.assertEqual(mode, 'normal')
+            seen.append((name, plan))
+            folder.mkdir()
+            (folder / 'manifest.txt').write_bytes(b'count_strategy 1' if fault == 'strategy' else b'count_strategy 0')
+
+        def read(folder, plan):
+            self.assertEqual(plan, seen[-1][1])
+            self.assertEqual((folder / 'done.txt').read_text(), 'done')
+            if fault == 'difference':
+                raise ValueError('changed market text')
+            return 595819 if fault == 'short' else 595820
+
+        def run(profile, entry, env, *, done, limit, started):
+            self.assertEqual((entry, limit), ('Standard.ParityMarket.ParityMarket_Run', 900))
+            self.assertEqual((done.parent, started), (Path(env[parity.FOLDER_VARIABLE]), done.parent / 'started.txt'))
+            if fault == 'changed':
+                (done.parent / 'manifest.txt').write_bytes(b'other')
+            done.write_text('done')
+            return parity.Outcome('timeout', 1.) if fault == 'timeout' else ok
+
+        fake = SimpleNamespace(sources=lambda: {'EngineMarketRows': 'source'}, write_request=write, read_answer=read)
+
+        def load(book, *, overrides):
+            self.assertEqual(book, baseline.WORKBOOK)
+            index = nightly.MARKET_CASES.index(overrides['name'])
+            return Plan(Risk(100 + index, bool(index % 2)))
+
+        def recorded(name):
+            return {'entered': {'overrides': {'name': name}}}
+
+        with TemporaryDirectory() as tmp, patch.dict(sys.modules, market_full=fake), \
+                patch.object(parity, 'SOFFICE', 'stand-in'), patch.object(parity, 'create_profile', return_value=ok), \
+                patch.object(parity, 'install_profile') as install, patch.object(parity, 'run_macro', run), \
+                patch.object(opening, 'run_household', lambda name, plan: (name, plan)), \
+                patch.object(baseline, 'read', recorded), patch.object(plan_inputs, 'load_plan_inputs', load):
+            fault = ''
+            receipts = [nightly.run_shard(self.suite, i, Path(tmp), named=NAMED, on=ON) for i in range(1, 14)]
+            self.assertEqual(nightly.suite_state(self.suite, receipts), ('pass', []))
+            self.assertEqual(seen, [(name, Plan(Risk(100 + i, bool(i % 2), 5)))
+                                    for i, name in enumerate(nightly.MARKET_CASES)])
+            self.assertEqual([call.args[1] for call in install.call_args_list], [fake.sources()] * 13)
+            self.assertEqual(nightly.suite_state(self.suite, receipts[:-1] + receipts[:1])[0], 'differ')
+            for fault in ('timeout', 'difference', 'short', 'changed', 'strategy'):
+                with self.subTest(fault=fault):
+                    receipt = nightly.run_shard(self.suite, 1, Path(tmp), named=NAMED, on=ON)
+                    self.assertEqual(receipt['state'], 'timeout' if fault == 'timeout' else 'error')
+                    self.assertEqual(receipt['compared'], 0)
+            with self.assertRaises(ValueError):
+                self.suite.run(1, 12, 900)
 
 
 class Summary(TestCase):
