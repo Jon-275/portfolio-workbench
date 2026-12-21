@@ -31,6 +31,20 @@ class Offline(unittest.TestCase):
 
         cv.verify_controls(self)
 
+    def test_challenge_receipt_and_injected_seam(self) -> None:
+        """Verify the independent review and recovery answers and that the hook stays test-only."""
+        import conversion_challenge
+        import engine_conversion_fixture as fixture
+        import review_seam
+
+        sources = parity.loader_sources()
+        review_seam.assert_unarmed(sources)
+        self.assertIn(fixture.DIGEST, sources['ParityConversion'])
+        self.assertIn('EngineWalk_TestReview 9999', conversion_challenge.sources()['ParityConversion'])
+        self.assertEqual(len(conversion_challenge.expected(self)), 943)
+        self.assertIn('If EngineYear_Layers() <> 4 Then', sources['EngineKernel'])
+        self.assertIn('question(QF_OWNED) <> 0 Or question(QF_MISSOURI_AT_PAR) <> 0', sources['EngineConversion'])
+
     def test_capture_is_gated_and_invalidation_is_wired(self) -> None:
         """A supplied path, a review or changed raw inputs must retire any previous opening."""
         sources = parity.loader_sources()
@@ -71,3 +85,9 @@ class ConversionInCalc(unittest.TestCase):
         import engine_conversion_fixture as cv
 
         cv.probes(self, self.profile, self.folder / 'probes')
+
+    def test_reviews_and_recovery(self) -> None:
+        """Exercise refused, unselected, reviewed and expired openings and recover in the same process."""
+        import conversion_challenge
+
+        conversion_challenge.run(self, self.profile, self.folder / 'challenge')
