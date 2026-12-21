@@ -159,7 +159,8 @@ class CompactCalifornia(unittest.TestCase):
         self.enterContext(patch.object(VBAArray, '__init__', bounded))
         self.vm = Interpreter()
         for name, source in parity.kernel_sources().items():
-            if name in ('EngineSchedule', 'EngineStatePolicy', 'EngineQuote', 'EngineState', 'EngineLegal', 'EngineMath'):
+            if name in ('EngineSchedule', 'EngineStatePolicy', 'EngineQuote', 'EngineState', 'EngineLegal',
+                        'EngineMath', 'EngineFunding'):
                 self.vm.add_module(source, name=name)
         self.vm.initialise()
         self.call = self.vm.run

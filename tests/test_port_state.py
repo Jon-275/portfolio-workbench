@@ -277,6 +277,28 @@ End Sub
                 with self.assertRaisesRegex(VBARuntimeError, '20733'):
                     run('EngineYear_BeginPost', [1])
 
+        # Kansas with a single flat band. A sign-only rewrite compares equal numerically.
+        facts = question(1.)
+        facts[62], facts[70], facts[72], facts[74] = 5., 10., 2., 1.
+        facts[0], facts[51], facts[120] = 2., 1., 1.
+        facts.extend([45., 0., 0., 0., 0.])
+        for method, args in (('SchPiece', [1, 0, -0., -0.]), ('SchAnchor', [1, 0, -0.]),
+                             ('SchKnot', [1, 1, 1., 1]),
+                             ('EngineSchedule_Seal', []), ('EngineSchedule_ClearSchedules', []),
+                             ('SchBegin', [1, 1, False]), ('EngineSchedule_SetConstants', [1., 1., 1., 1.])):
+            with self.subTest(writer=method):
+                run('EngineYear_SetState', [vector([20., 0., 10.] + [0.] * 27), 30])
+                chart = facts[:-5] + [45., 1., 1., 0., 0., 0., 0., 1., 0.] if method == 'SchKnot' else facts
+                run('SetOpeningProbe', [vector(chart)])
+                self.assertEqual(run('EngineYear_Select'), 0)
+                self.assertTrue(run('EngineFunding_AnnualSelected'))
+                run(method, args)
+                self.assertFalse(run('EngineFunding_AnnualSelected'))
+                with self.assertRaisesRegex(VBARuntimeError, '20730'):
+                    run('EngineFunding_RepriceAnnual')
+                with self.assertRaisesRegex(VBARuntimeError, '20733'):
+                    run('EngineYear_BeginPost', [1])
+
     def test_short_layer_span(self) -> None:
         """Reject an impossible span before allocation. Real harnesses may pass scratch capacity."""
         run = self.vm.run

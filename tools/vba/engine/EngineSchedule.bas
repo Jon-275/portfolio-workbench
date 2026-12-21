@@ -115,6 +115,7 @@ End Sub
 ' Set the four constants of the walk. Python: schedule.BIG, T0, JUMP and NEAR.
 Public Sub EngineSchedule_SetConstants(ByVal big As Double, ByVal t0 As Double, ByVal jump As Double, _
                                        ByVal near As Double)
+    EngineFunding_RevokeAnnual
     mBig = big
     mT0 = t0
     mJump = jump
@@ -411,6 +412,9 @@ End Function
 
 ' Forget every schedule. Called once a year, before its schedules are built.
 Public Sub EngineSchedule_ClearSchedules()
+    EngineFunding_RevokeAnnual
+    ' No sealed quote owns the store while the next set of schedules is being constructed.
+    mSealSchTotal = -1
     mSchTotal = 0
     mKnotTotal = 0
     mPieceTotal = 0
@@ -420,6 +424,7 @@ End Sub
 Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anchored As Boolean) As Long
     Dim needed As Long
     Dim j As Long
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     If mSchTotal >= SCHEDULE_LIMIT Or knotCount < 0 Then Fault "Invalid schedule count."
     ' The piece count includes one extra row per schedule and bounds the knot count.
     If knotCount >= 2147483647 - mPieceTotal Then Fault "Invalid schedule count."
@@ -448,18 +453,22 @@ End Function
 
 ' Set knot k (1-based) of a schedule and the piece that owns it.
 Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal owner As Long)
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mKnot(mSchKnotFirst(sch) + k - 1) = x
     mKnotOwner(mSchKnotFirst(sch) + k - 1) = owner
 End Sub
 
 ' Set piece p (0-based, as in Python) of a schedule: a + b * (measure - anchor).
 Public Sub SchPiece(ByVal sch As Long, ByVal p As Long, ByVal a As Double, ByVal b As Double)
+    ' Even a sign change at zero can alter a later quote while comparing equal.
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mPieceA(mSchPieceFirst(sch) + p) = a
     mPieceB(mSchPieceFirst(sch) + p) = b
 End Sub
 
 ' Set the anchor of piece p (0-based) of an anchored schedule.
 Public Sub SchAnchor(ByVal sch As Long, ByVal p As Long, ByVal x As Double)
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mAnchor(mSchPieceFirst(sch) + p) = x
 End Sub
 
@@ -749,6 +758,7 @@ End Function
 Public Sub EngineSchedule_Seal()
     Dim k As Long
     Dim j As Long
+    EngineFunding_RevokeAnnual
     If mPieceTotal > mSealCapacity Then
         ReDim mSealKnot(1 To mPieceTotal, 1 To 2)
         ReDim mSealPiece(1 To mPieceTotal, 1 To 3)
