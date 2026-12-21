@@ -76,8 +76,8 @@ class Controls(unittest.TestCase):
                 review.require_source()
 
     def test_single_approved_clean_source_and_loader(self) -> None:
-        self.assertEqual(review.COMMIT, 'd97774b8341c44608a63d1413a46edf43e26882d')
-        self.assertEqual(review.TREE, '7861ac85239c652f02ec3e0852e313f57cff46e7')
+        self.assertEqual(review.COMMIT, '50bec5be20d2903425a0bff0b24daa2c16f9ea5f')
+        self.assertEqual(review.TREE, '7ab512b0e9875cd251e6a4e91f79417848ff97d2')
         old = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
         with patch.dict(os.environ, {'ENGINE_MARKET_COMMIT': old, 'ENGINE_MARKET_TREE': '0' * 40}):
             self.assertEqual(review.binding(1)['commit'], review.COMMIT)

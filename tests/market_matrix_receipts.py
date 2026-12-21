@@ -24,10 +24,10 @@ import market_matrix as matrix
 import market_thousand as runs
 
 # The only accepted producer checkout. Never infer these from HEAD, a receipt or an environment setting.
-COMMIT = 'd97774b8341c44608a63d1413a46edf43e26882d'
-TREE = '7861ac85239c652f02ec3e0852e313f57cff46e7'
-LOADER = 'acab6faab353f1e214c0d194a39d42c81085211ab5a510cbd58c7ba6aac6d896'
-OBSERVER = '58dc5cd8dcfd95336b87fe08a57d1c6fd63f88cee04df1f718923fdb23819390'
+COMMIT = '50bec5be20d2903425a0bff0b24daa2c16f9ea5f'
+TREE = '7ab512b0e9875cd251e6a4e91f79417848ff97d2'
+LOADER = '065c0f3db446d55f77c08385ecbfacd35fbf16314a01bcb91d301186a55ffd10'
+OBSERVER = 'cc248cb8fb070c63d6e59e8c7db914127a1d4b9a703fa6a6c0bad60e1090737c'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
