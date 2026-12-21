@@ -727,13 +727,13 @@ facts parity, so CI leaves it to a local run. The facts parity prints its count 
 running other work the 71 households took 81.8 seconds, the whole module, with its 31 mutants on 16
 households and its 13 payroll mutants on 4, 1,110 seconds, and the facts run of the whole route in
 LibreOffice 80.8 seconds. The three take about 21 minutes in Calc on a Mac, so they have their own job
-(60-minute limit): `published_workbook_calc` took 79.4 of its 90 minutes on the hosted runner without
+(60-minute limit): `published_workbook_calc` previously took 79.4 of its original 90 minutes on the hosted runner without
 them (run 49994636277). On a quiet Mac the 62
 households of the fixture before took 61 seconds and its 23 mutants on 10 households about 9 seconds each.
 Without `soffice` the 13 Calc tests of `test_engine_parity` are skipped and each skip names its
 reason. One test of `test_engine_fixture` is also skipped on a file system that tells casings apart,
 such as the CI runner's. The fourth line covers the parity checks in `published_workbook_calc`.
-The kernel suite requires one expected refusal for the review path. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
+The kernel suite requires both Texas ledgers and a real five-path review. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
 The fifth line prints the timings and the comparison for a larger
 sample. Run one LibreOffice process at a time. The quote parity (K-4) and the state policy parity (K-4a) run in
 `engine_facts_calc` as a step of their own after the facts: `test_engine_quote_parity` and
@@ -943,6 +943,14 @@ and refusals), `kernel` (Texas base, audit and the five California paths), `quot
 (9,689 built and 311 with no target) and `words` (32-bit generator words).
 The `seeded-python` suite checks a separate batch of 10,000 seeds in four partitions.
 The sheet checks include `run-states` for input changes and `base-plan` for 13 plans.
+
+The nightly registry has 16 suites and 63 jobs. Four run in Python alone. Six
+`product-states` jobs share a normalized candidate identity and cover the run
+states, input refusals and restores. `report-equivalence` checks 451,087 report
+cells across 13 plans. `shown-verdict` checks the visible result and shortfall
+age under five controls, including an altered result. A missing host, dropped
+job or changed package prevents a complete run. Native Excel receipts are
+required separately.
 
 The `full` suite compares all 595,820 market cells per household, including text,
 the context and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
