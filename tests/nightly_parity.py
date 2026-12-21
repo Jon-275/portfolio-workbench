@@ -69,6 +69,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, TypeVar
 
+import nightly_base_plan
+import nightly_seeded_python
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'tools') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tools'))
@@ -491,6 +494,19 @@ CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49
                      'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
 
 
+QUOTE_PINS = dict(compared=4_139_908, cases=4421, households=55, requests=164069, values=3363749,
+                  refused=14213, places=481494, replayed=13986, again_values=288498, purity=4421,
+                  self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
+
+
+def quote_population(shard: int, of: int, limit: float) -> Measured:
+    """Load workbook dependencies only on the quote workers, never during shard discovery."""
+    import nightly_quote
+    if QUOTE_PINS != nightly_quote.PINS:
+        raise ValueError('Nightly quote adapter and registry disagree on coverage.')
+    return nightly_quote.run(shard, of, limit)
+
+
 LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_257_544, 'Year_Policy': 434_438,
                'Projection': 269_619, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
                'Roth_Access': 131_922, 'Healthcare': 97_883, 'Checks': 40_833,
@@ -795,9 +811,11 @@ REGISTRY: tuple[Suite, ...] = (
           run=kernel_red, pins={'compared': 3}, limit_s=900.0, known_failures=(
               f'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review|run outcome|{_RED.format("paths")}',
           )),
-    Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport', shards=2),
+    Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport',
+          run=quote_population, shards=2, pins=QUOTE_PINS, measures=frozenset({'refusals'}), limit_s=5400.),
     Suite('seeded-python', 'cp2-h3-2', '10,000 seeded cases: the walk against the enumerator and the cent oracle',
-          'python', shards=4, needs_calc=False),
+          'python', run=nightly_seeded_python.run, pins=nightly_seeded_python.PINS, shards=4, needs_calc=False,
+          measures=frozenset({'years between two dollars'}), limit_s=1800.),
     Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
           'transport', run=seeded_vba, shards=4, limit_s=4600.0, pins={
@@ -811,7 +829,8 @@ REGISTRY: tuple[Suite, ...] = (
     # re-derive them from their measured times.
     Suite('ledger', 'cp3-k6', "mode ledger: VBA's written view against Python's on K-5's population", 'transport',
           run=ledger, pins=LEDGER_PINS, limit_s=2400.0),
-    Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet', limit_s=1800.0),
+    Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet',
+          run=nightly_base_plan.run, pins=nightly_base_plan.PINS, limit_s=1800.0),
     Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
           shards=2, limit_s=3600.0),
     Suite('report-equivalence', 'cp3-k6', 'every report cell of the candidate equal to the release in Calc', 'sheet',

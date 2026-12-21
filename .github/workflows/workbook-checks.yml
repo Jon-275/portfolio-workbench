@@ -271,6 +271,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_product_version.py'
           python -m unittest discover -s tests -p 'test_ledger_v170_record.py'
           python -m unittest discover -s tests -p 'test_nightly_parity_workflow.py'
+          python -m unittest discover -s tests -p 'test_nightly_base_plan.py'
+          python -m unittest discover -s tests -p 'test_nightly_quote.py'
+          python -m unittest discover -s tests -p 'test_nightly_seeded_python.py'
 
   risk_tests:
     needs: [scope, fresh_workbooks]

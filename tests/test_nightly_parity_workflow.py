@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'ledger', 'full', 'pairs', 'conversion')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger', 'base-plan', 'full', 'pairs', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -331,7 +331,7 @@ class Workflow(TestCase):
         for entry, (name, shard, of) in zip(matrix, expected, strict=True):
             suite = suites[name]
             self.assertEqual(entry, {'suite': suite.id, 'shard': f'{suite.id}/{shard}/{of}',
-                                     'name': f'{suite.id}-{shard}-{of}', 'needs_calc': True,
+                                     'name': f'{suite.id}-{shard}-{of}', 'needs_calc': name != 'seeded-python',
                                      'timeout': entry['timeout']})
             self.assertGreaterEqual(entry['timeout'] * 60, suite.limit_s + nightly.SETUP_MINUTES * 60)
             self.assertLessEqual(suite.limit_s, 5400)
@@ -394,7 +394,12 @@ class Registry(TestCase):
         self.assertEqual(dict(suites['facts'].pins), {'compared': facts.VALUES, 'households': facts.HOUSEHOLDS,
                                                       'refusal_cases': facts.REFUSALS})
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
-                         dict.fromkeys(BUILT, []))
+                         {**dict.fromkeys(BUILT, []), 'quote': ['refusals'],
+                          'seeded-python': ['years between two dollars']})
+        self.assertEqual(suites['quote'].pins['compared'], 4139908)
+        self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
+        self.assertFalse(suites['seeded-python'].needs_calc)
+        self.assertEqual(suites['base-plan'].pins['compared'], 693862)
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))
@@ -460,13 +465,13 @@ class Registry(TestCase):
     def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
-            ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
-            ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
+            ('kernel', 'cp3-k5', 1),
+            ('product-states', 'cp3-k6', 2),
             ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 7 suites, 12 planned shards\n', text)
+        self.assertIn('## Not built: 4 suites, 5 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
