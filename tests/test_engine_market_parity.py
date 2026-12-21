@@ -634,3 +634,11 @@ class RankedAudit(MarketInLibreOffice):
         import market_rerun_probes
 
         market_rerun_probes.failures(self)
+
+
+class BatchOrder(MarketInLibreOffice):
+    def test_execution_order_and_storage_positions(self):
+        """Resolve every active code and reject invalid counts, steps and inactive codes."""
+        import market_order_probes
+
+        market_order_probes.run(self)

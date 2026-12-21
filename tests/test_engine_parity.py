@@ -534,7 +534,7 @@ class Profile(TestCase):
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
                                          'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger',
-                                         'EngineRandom', 'EnginePaths', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
+                                         'EngineRandom', 'EnginePaths', 'EngineMarket', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
                                          'ParityFunding', 'ParityMarket'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
