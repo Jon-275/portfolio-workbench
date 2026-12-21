@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import sys
 import time
 from argparse import ArgumentParser
@@ -174,7 +175,17 @@ def harness_texts() -> dict[str, str]:
     """The harness modules as the workbook holds them: each with its own name line first."""
     from vba_modules import HARNESS, sources
 
-    return {name: f'Attribute VB_Name = "{name}"\n{text}' for name, text in sources(HARNESS).items()}
+    result = {}
+    for name, text in sources(HARNESS).items():
+        header = f'Attribute VB_Name = "{name}"\n'
+        declarations = [i for i, line in enumerate(text.splitlines())
+                        if re.match(r'\s*Attribute\s+VB_Name\b', line, re.IGNORECASE)]
+        if not declarations:
+            text = header + text
+        elif declarations != [0] or not text.startswith(header):
+            raise ValueError(f'Expected a single leading VB_Name for {name}.')
+        result[name] = text
+    return result
 
 
 def package(folder: Path) -> Path:

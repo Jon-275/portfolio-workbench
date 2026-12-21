@@ -472,7 +472,9 @@ class FactsBlocks(TestCase):
             ('an infinite money input', {'values': MappingProxyType({**inputs.values, 46: math.inf})}, 'InputAboveCap'),
             ('a name that is not ASCII', {'values': MappingProxyType({**inputs.values, 7: 'Café'})}, 'ASCII'),
             ('an asset row too short', {'allocation': replace(inputs.allocation, means=(0.07,))}, 'Mix block'),
-            ('a switch that is a number', {'risk': replace(inputs.risk, vary_inflation=0)}, 'logical values'),
+            ('a numeric rule', {'conventions': replace(inputs.conventions, benefit_floor=0)}, 'logical values'),
+            ('a numeric false switch', {'risk': replace(inputs.risk, vary_inflation=0)}, 'inflation switch is logical'),
+            ('a numeric true switch', {'risk': replace(inputs.risk, vary_inflation=1)}, 'inflation switch is logical'),
         )
         for label, change, reason in cases:
             with self.subTest(label), self.assertRaisesRegex(ValueError, reason):
