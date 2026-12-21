@@ -52,6 +52,8 @@ on restoreSession(pidText, planPath, controlPath, oldSettings)
             if (screen updating) is not (item 3 of oldSettings) then set screen updating to item 3 of oldSettings
             if (display status bar) is not (item 4 of oldSettings) then set display status bar to item 4 of oldSettings
             if (enable cancel key) is not (item 5 of oldSettings) then set enable cancel key to item 5 of oldSettings
+            if (display alerts) is not (item 7 of oldSettings) then set display alerts to item 7 of oldSettings
+            if (status bar as text) is not ((item 8 of oldSettings) as text) then set status bar to item 8 of oldSettings
             if (automation security) is not (item 6 of oldSettings) then error "Automation security changed."
             if calculation is not calculation automatic then error "Calculation mode was not restored."
         end if
@@ -67,7 +69,7 @@ on restoreSession(pidText, planPath, controlPath, oldSettings)
 end restoreSession
 
 on run argv
-    set {pidText, planPath, planHash, controlPath, controlHash, endCell, runMode} to argv
+    set {pidText, planPath, planHash, controlPath, controlHash, endCell, stateCell, runMode} to argv
     if runMode is not in {"manual", "automatic"} then error "Unexpected test mode."
     repeat with filePair in {{planPath, planHash}, {controlPath, controlHash}}
         set hashLine to do shell script "/usr/bin/shasum -a 256 " & quoted form of (item 1 of filePair)
@@ -89,7 +91,7 @@ on run argv
                 my requirePath("isolation.xlsm", planPath)
                 if automation security is not priorSecurity then error "Automation security changed on open."
                 if calculation is not calculation automatic then error "Expected Automatic after opening plan, observed " & (calculation as text)
-                set oldSettings to {calculate before save, enable events, screen updating, display status bar, enable cancel key, priorSecurity}
+                set oldSettings to {calculate before save, enable events, screen updating, display status bar, enable cancel key, priorSecurity, display alerts, status bar}
                 open workbook workbook file name controlPath update links do not update links read only false ignore read only recommended true add to mru false
                 my requirePair(pidText, planPath, controlPath)
                 if automation security is not (item 6 of oldSettings) then error "Automation security changed."
@@ -98,6 +100,8 @@ on run argv
                 set planBook to workbook "isolation.xlsm"
                 set stateSheet to worksheet "Engine_State" of planBook
                 set planCell to range endCell of worksheet "Plan Inputs" of planBook
+                set locationCell to range stateCell of worksheet "Plan Inputs" of planBook
+                if (value of locationCell) is not "TX" then error "Unexpected initial state."
                 if (value of planCell) is not 95 then error "Unexpected plan horizon."
                 set value of range "A1" of controlSheet to 10
                 if (value of range "B1" of controlSheet) is not 11 then error "Control did not calculate."
@@ -108,12 +112,16 @@ on run argv
                 repeat with runSpec in {{0, 0}, {3, 0}, {5, 9}, {6, 3}, {0, 0}}
                     set stepIndex to stepIndex + 1
                     my requirePair(pidText, planPath, controlPath)
-                    if stepIndex is 2 then set value of planCell to 93
+                    if stepIndex is 2 then
+                        set value of planCell to 93
+                        set value of locationCell to "FL"
+                    end if
                     set value of range "A1" of controlSheet to (20 + stepIndex)
                     set controlBefore to value of range "B1" of controlSheet
                     if runMode is "manual" and controlBefore is not 11 then error "Manual sentinel was not dirty."
                     if runMode is "automatic" and controlBefore is not (21 + stepIndex) then error "Automatic sentinel did not calculate."
                     set previousState to my settingsOfPlan()
+                    my requirePair(pidText, planPath, controlPath)
                     run VB macro "'isolation.xlsm'!EngineTest_Run" arg1 (item 1 of runSpec as integer) arg2 (item 2 of runSpec as integer)
                     my requirePair(pidText, planPath, controlPath)
                     set controlAfter to value of range "B1" of controlSheet
@@ -122,7 +130,15 @@ on run argv
                     if (my settingsOfPlan()) is not previousState or (caption of active window) is not originalWindow then error "Excel settings, window or protection changed."
                     set baseStatus to value of range "B2" of stateSheet
                     set reportCount to value of range "Q2" of worksheet "Report_Data" of planBook
-                    set observations to observations & linefeed & stepIndex & "|" & controlBefore & "|" & controlAfter & "|" & baseStatus & "|" & reportCount & "|" & outcomeText
+                    set observedState to value of range "B136" of worksheet "Inputs" of planBook
+                    set trialState to value of range "B136" of worksheet "Trial_Inputs" of planBook
+                    set marketState to value of range "BB710" of worksheet "Market_Paths" of planBook
+                    set pathStatus to value of range "AL3" of worksheet "Market_Paths" of planBook
+                    set riskStatus to value of range "Z1" of worksheet "Risk_Data" of planBook
+                    set warningText to value of range "A44" of worksheet "Risk_Settings" of planBook
+                    if warningText is missing value then set warningText to ""
+                    set stateTrace to observedState & "|" & trialState & "|" & marketState & "|" & pathStatus & "|" & riskStatus & "|" & warningText
+                    set observations to observations & linefeed & stepIndex & "|" & controlBefore & "|" & controlAfter & "|" & baseStatus & "|" & reportCount & "|" & stateTrace & "|" & outcomeText
                     if controlAfter is not controlBefore then error "The runner recalculated the other workbook."
                     set storedChunks to value of range "B14:G14" of stateSheet
                     if stepIndex is 1 then set firstContext to storedChunks
