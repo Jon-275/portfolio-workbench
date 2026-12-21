@@ -334,7 +334,7 @@ class CandidateContextTest(unittest.TestCase):
             'Engine_Out_MarketTrials': 'Risk_Trials!$B$8:$JZ$2040',
             'Engine_Out_MarketIDs': 'Risk_Trials!$A$8:$A$2040',
             'Engine_Out_MarketHeader': 'Risk_Data!$Z$6:$Z$7',
-            'Engine_Out_MarketDetails': 'Risk_Data!$Z$9:$Z$11',
+            'Engine_Out_MarketDetails': 'Risk_Data!$Z$9:$Z$14',
             'Engine_Out_MarketPaths': 'Funding_Path_Data!$B$8:$GBH$10',
             'Engine_Out_MarketPathIDs': 'Funding_Path_Data!$A$8:$A$10',
             'Engine_LiveMarketContext': 'Market_Paths!$BB$3',
@@ -351,6 +351,21 @@ class CandidateContextTest(unittest.TestCase):
             mutated.local_names['Risk_Trials', 'RiskTrialResults'] = 'Risk_Trials!$B$8:$KA$2040'
             with self.assertRaises(ValueError):
                 layout.names(mutated)
+
+    def test_fixed_rank_display_reads_only_committed_ids(self) -> None:
+        """All representative paths use the committed M14 order even after a save."""
+        import engine_market_ranks as ranks
+        for i, check in enumerate(ranks.rank_checks()):
+            place = f'Z{i + 12}'
+            witness = self.view.cell('Risk_Data', place)
+            self.assertFalse(witness.is_formula)
+            self.assertIsNone(witness.value)
+            self.assertEqual(self.view.cell('Risk_Data', f'Z{i + 41}').formula, check)
+            for col in 'GHIJKLMNOPQRSTUVWXYZ':
+                formula = self.view.cell('Risk_Data', f'A{col}{i + 5}').formula
+                self.assertEqual(formula.count(f'$Z${i + 12}'), 2)
+                self.assertNotIn('MATCH(', formula)
+        self.assertNotIn('$KA$', self.view.cell('Risk_Data', 'Z1').formula)
 
     def test_market_key_covers_every_setting(self) -> None:
         """Drop each risk literal in turn. A key with missing market inputs must be refused."""

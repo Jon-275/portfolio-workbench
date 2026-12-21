@@ -71,7 +71,7 @@ on retained(book)
     tell application "Microsoft Excel"
         set pathSheet to worksheet "Path_Ledger" of book
         set kept to {value of range "K3:N3" of pathSheet, value of range "A7:H131" of pathSheet}
-        set end of kept to value of range "Z6:Z11" of worksheet "Risk_Data" of book
+        set end of kept to value of range "Z6:Z14" of worksheet "Risk_Data" of book
         set end of kept to value of range "A8:JZ42" of worksheet "Risk_Trials" of book
         set end of kept to value of range "A8:GBH10" of worksheet "Funding_Path_Data" of book
         set end of kept to value of range "A5:V59" of worksheet "Conversion Detail" of book

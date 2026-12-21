@@ -45,6 +45,11 @@ class MarketTransaction(unittest.TestCase):
     def test_preflight_numbers_and_context(self) -> None:
         """Validate all blocks before opening any sheet for writes."""
         preflight = self.section('EngineWriter_MarketBlocks')
+        self.assertIn('RequireRankIDs ledgers(4), ledgers(6)', preflight)
+        identifiers = self.section('RequireRankIDs')
+        self.assertIn('EngineMarket_RankedID(k)', identifiers)
+        self.assertIn('details(k + 3, 1)', identifiers)
+        self.assertIn('audits(k, 1)', identifiers)
         self.assertIn('ReportBits 1#, words', preflight)
         self.assertIn('ReportNumber(', preflight)
         self.assertIn('ZeroNotice(zeros, zeroPlaces)', preflight)

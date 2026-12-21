@@ -20,7 +20,7 @@ SOURCE = Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineMarketRow
 STAMP = 46123.625
 KEY = state_catalog.NATIVE_CONTEXT + 'Example|CaseSensitive|'
 SHAPES = ((trial.LAST - trial.FIRST + 1, trial.SIGNATURE_COLUMN - 1), (trial.LAST - trial.FIRST + 1, 1),
-          (2, 1), (3, 1), (funding.LAST_ROW - funding.FIRST_ROW + 1, funding.SIGNATURE_COLUMN - 1),
+          (2, 1), (6, 1), (funding.LAST_ROW - funding.FIRST_ROW + 1, funding.SIGNATURE_COLUMN - 1),
           (funding.LAST_ROW - funding.FIRST_ROW + 1, 1))
 
 
@@ -46,6 +46,9 @@ def expected(table: dict) -> tuple[dict, dict]:
                 texts[key] = value
             else:
                 numbers[key] = float(value)
+    from market_full import rank_cells
+    for row, value in enumerate(rank_cells(table).values(), 4):
+        numbers[4, row, 0, 1] = value
     return numbers, texts
 
 
@@ -60,7 +63,7 @@ class MarketRowsContract(unittest.TestCase):
         source = sources()['EngineMarketRows']
         modules = {entry.name: entry.kind for entry in vba_modules.ENGINE}
         self.assertEqual(modules['EngineMarketRows'], 'excel')
-        self.assertEqual(SHAPES, ((2033, 285), (2033, 1), (2, 1), (3, 1), (3, 4791), (3, 1)))
+        self.assertEqual(SHAPES, ((2033, 285), (2033, 1), (2, 1), (6, 1), (3, 4791), (3, 1)))
         for name, value in [('TRIAL_ROWS', SHAPES[0][0]), ('TRIAL_WIDTH', SHAPES[0][1]),
                             ('AUDIT_ROWS', SHAPES[4][0]), ('AUDIT_WIDTH', SHAPES[4][1]),
                             ('YEAR_WIDTH', funding.FIELD_COUNT), ('DATE_COLUMN', 28)]:
@@ -97,6 +100,7 @@ class MarketRowsContract(unittest.TestCase):
         self.assertEqual(texts[4, 1, 0, 1], 'Updated 2 paired paths and 33 stress cases.')
         self.assertEqual(numbers[3, 2, 0, 1], STAMP)
         self.assertEqual(numbers[4, 3, 0, 1], 137)
+        self.assertEqual([numbers[4, i + 3, 0, 1] for i in (1, 2, 3)], [numbers[6, i, 0, 1] for i in (1, 2, 3)])
         self.assertEqual(numbers[1, 37, 0, 27], int(STAMP))
         self.assertFalse(any(r > 37 for b, r, _, c in numbers | texts if b in (1, 2)))
         self.assertEqual(sum(key[0] == 5 for key in numbers), 3 * (1 + 13 * funding.FIELD_COUNT))
@@ -231,7 +235,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     WriteBlock 1, blocks(1), 2033, 285, f, g
     WriteBlock 2, blocks(2), 2033, 1, f, g
     WriteBlock 3, blocks(3), 2, 1, f, g
-    WriteBlock 4, blocks(4), 3, 1, f, g
+    WriteBlock 4, blocks(4), 6, 1, f, g
     WriteBlock 5, blocks(5), 3, 4791, f, g
     WriteBlock 6, blocks(6), 3, 1, f, g
     Print #g, "7 1 1 " & stored

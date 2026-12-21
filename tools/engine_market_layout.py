@@ -15,7 +15,7 @@ OUTPUTS = {
     'Trials': f'{trial.SHEET}!$B${trial.FIRST}:${trial.SIGNATURE}${trial.LAST}',
     'IDs': f'{trial.SHEET}!$A${trial.FIRST}:$A${trial.LAST}',
     'Header': f'{results.SHEET}!$Z$6:$Z$7',
-    'Details': f'{results.SHEET}!$Z$9:$Z$11',
+    'Details': f'{results.SHEET}!$Z$9:$Z$14',
     'Paths': f'{funding.DATA_SHEET}!$B${funding.FIRST_ROW}:${funding.SIGNATURE}${funding.LAST_ROW}',
     'PathIDs': f'{funding.DATA_SHEET}!$A${funding.FIRST_ROW}:$A${funding.LAST_ROW}',
 }

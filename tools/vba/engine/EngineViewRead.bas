@@ -50,7 +50,7 @@ Private Function IsExpression(ByVal entry As Variant) As Boolean
     If VarType(entry) = vbString Then IsExpression = (Mid$(entry, 1, 1) = "=")
 End Function
 
-' The six metadata cells and the selected trial were written as values. Do not trust formula substitutions.
+' The nine metadata cells and the selected trial were written as values. Do not trust formula substitutions.
 Private Function SavedCells(ByVal area As Range) As Variant
     Dim held As Variant
     Dim expressions As Variant
@@ -71,7 +71,7 @@ Private Function SavedCells(ByVal area As Range) As Variant
     SavedCells = held
 End Function
 
-' Load Z6:Z11 and one A:JZ row only. The selected code maps to a storage position, never an execution index.
+' Load Z6:Z14 and one A:JZ row only. The selected code maps to a storage position, never an execution index.
 Public Sub EngineViewRead_Load(ByVal pairs As Long, ByRef requested As Variant, ByRef at As Long, _
         ByRef metadata As Variant, ByRef original As Variant)
     Dim area As Range
@@ -95,7 +95,7 @@ Public Sub EngineViewRead_Load(ByVal pairs As Long, ByRef requested As Variant, 
     position = EngineMarket_Position(pairs, EnginePlan_Count(CDbl(chosen)))
     Set area = EngineSheetRead_MarketArea("Engine_Out_MarketDetails")
     Set area = EngineSheetRead_MarketArea("Engine_Out_MarketHeader")
-    header = SavedCells(area.Resize(6, 1))
+    header = SavedCells(area.Resize(9, 1))
     Set area = EngineSheetRead_MarketArea("Engine_Out_MarketTrials")
     Set area = EngineSheetRead_MarketArea("Engine_Out_MarketIDs")
     recordRow = SavedCells(area.Cells(position, 1).Resize(1, 286))

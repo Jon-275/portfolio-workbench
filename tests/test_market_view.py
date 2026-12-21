@@ -142,7 +142,7 @@ End Function
 
 PROBE = """
 Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal original As Variant)
-    Dim meta(1 To 6, 1 To 1) As Variant
+    Dim meta(1 To 9, 1 To 1) As Variant
     Dim trial(1 To 1, 1 To 286) As Variant
     Dim j As Long
     Dim caught As Long
@@ -153,7 +153,7 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
     Dim idx As Long
     Dim baseStatus As String
     Dim marketStatus As String
-    For j = 1 To 6
+    For j = 1 To 9
         meta(j, 1) = header(j, 1)
     Next j
     For j = 1 To 286
@@ -191,6 +191,9 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
         Case 25: EngineWalk_TestReview 2029, 2, 13, True, 7
         Case 26: ProbeStop = 1
         Case 27: ProbeStop = 2
+        Case 28: meta(7, 1) = Empty
+        Case 29: meta(8, 1) = 1.5
+        Case 30: meta(9, 1) = 3#
     End Select
     result = "old"
     ident = "old"
@@ -260,7 +263,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     Dim k As Long
     Dim idx As Long
     Dim count As Long
-    Dim meta(1 To 6, 1 To 1) As Variant
+    Dim meta(1 To 9, 1 To 1) As Variant
     Dim trial(1 To 1, 1 To 286) As Variant
     Dim grid As Variant
     Dim ident As Variant
@@ -281,6 +284,9 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     If vec(PS_PAIRS) = 1 Then meta(4, 1) = "Updated 1 paired path and 33 stress cases."
     meta(5, 1) = vec(PS_PAIRS)
     meta(6, 1) = vec(PS_SEED)
+    meta(7, 1) = 1#
+    meta(8, 1) = vec(PS_PAIRS)
+    meta(9, 1) = vec(PS_PAIRS)
     f = FreeFile
     Open folderName & "/view.txt" For Output As #f
     i = 1
@@ -296,7 +302,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
             i = i + 2
         Next j
         If idx = 1 And vec(PS_PAIRS) = 2 And IsEmpty(trial(1, 5)) Then
-            For j = 1 To 27
+            For j = 1 To 30
                 RejectedView j, meta, trial
             Next j
         End If

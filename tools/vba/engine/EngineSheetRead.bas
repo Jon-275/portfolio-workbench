@@ -1074,7 +1074,7 @@ Public Function EngineSheetRead_MarketArea(ByVal areaLabel As String) As Range
         Case "Engine_Out_MarketHeader"
             Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Risk_Data", "$Z$6:$Z$7")
         Case "Engine_Out_MarketDetails"
-            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Risk_Data", "$Z$9:$Z$11")
+            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Risk_Data", "$Z$9:$Z$14")
         Case "Engine_Out_MarketPaths"
             Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Funding_Path_Data", "$B$8:$GBH$10")
         Case "Engine_Out_MarketPathIDs"

@@ -80,7 +80,8 @@ class Full(TestCase):
 
     def test_oracle_pins_include_all_rows_and_ranked_funding(self):
         rows, labels = runs.market_full._expected(runs.texas())
-        self.assertEqual((len(rows), len(labels)), (281601, 4075))
+        self.assertEqual((len(rows), len(labels)), (281604, 4075))
+        self.assertEqual([rows[4, i, 0, 1] for i in (4, 5, 6)], [675, 171, 299])
         self.assertEqual([rows[6, i, 0, 1] for i in (1, 2, 3)], [675, 171, 299])
         self.assertEqual(labels[4, 1, 0, 1], 'Updated 1,000 paired paths and 33 stress cases.')
         self.assertEqual((rows[4, 2, 0, 1], rows[4, 3, 0, 1]), (1000, 2026))

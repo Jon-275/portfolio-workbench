@@ -141,7 +141,10 @@ class ReceiptControls(unittest.TestCase):
                      ('Risk_Data', 'Z1'): 'stale', ('Risk_Data', 'Z5'): 'incomplete',
                      ('Risk_Trials', 'B8'): 'native-risk-v6|prior', ('Path_Ledger', 'H3'): 'stale',
                      ('Path_Ledger', 'L3'): 'native-risk-v6|prior', market.STAMP: 46000.12345678912})
+        for i in range(3):
+            live['Risk_Data', f'Z{i + 12}'] = 1.
         expected = receipts.saved_keys(live, path=True)
+        self.assertEqual([expected['Risk_Data', f'Z{i + 12}'] for i in range(3)], [(False, 1.)] * 3)
         self.assertEqual(expected['Path_Ledger', 'L3'], (False, live[market.KEY]))
         self.assertEqual(expected['Risk_Data', 'Z1'], (True, 'stale'))
         self.assertEqual(expected['Engine_State', 'G105'], (False, 'G'))
@@ -150,7 +153,7 @@ class ReceiptControls(unittest.TestCase):
         cells = {key: Cell('SUM()' if formula else None, value, 'f' if formula else 's')
                  for key, (formula, value) in expected.items()}
         receipts.check_keys(cells, expected)
-        for key in [market.KEY, ('Engine_State', 'H105'), ('Engine_State', 'G104'), ('Path_Ledger', 'L3')]:
+        for key in [market.KEY, ('Risk_Data', 'Z14'), ('Engine_State', 'H105'), ('Engine_State', 'G104'), ('Path_Ledger', 'L3')]:
             old = cells[key]
             for edit in [Cell(old.formula, 'other', old.kind), Cell(None if old.formula else 'A1', old.value, old.kind)]:
                 with self.subTest(key=key), self.assertRaises(ValueError):

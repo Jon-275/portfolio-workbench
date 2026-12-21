@@ -163,7 +163,7 @@ def saved_keys(live: market.Cells, *, path: bool) -> Expected:
         keys[STATE, address] = True, 'current'
     for key in (market.LIVE, ('Risk_Data', 'Z1'), ('Risk_Data', 'Z5')):
         keys[key] = True, live[key]
-    for key in (market.KEY, ('Risk_Trials', 'B8')):
+    for key in (market.KEY, ('Risk_Trials', 'B8'), ('Risk_Data', 'Z12'), ('Risk_Data', 'Z13'), ('Risk_Data', 'Z14')):
         keys[key] = False, live.get(key)
     # Calc serializes the clock to 15 significant digits. The unrounded live value was checked above.
     stamp = live.get(market.STAMP)
@@ -290,7 +290,7 @@ def native_sessions(book: Path, root: Path) -> None:
     if record['saved'] in manifest['captures'].values():
         raise ValueError('A base snapshot cannot stand in for an independent product run.')
     counts = actions.verify(combined, short=False, buttons=False)
-    if counts['market_slots'] != 595820 or counts['years'] != 60:
+    if counts['market_slots'] != 595820 or counts['rank_ids'] != 3 or counts['years'] != 60:
         raise ValueError('Incomplete combined native run.')
     with FormulaView(original / 'matrix/original.xlsm') as before, FormulaView(combined / book.name) as after:
         native_keys(before, after, plan_identity(book))

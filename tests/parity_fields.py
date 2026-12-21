@@ -159,7 +159,7 @@ TRIAL_FIELDS = tuple(f'Trial!{index}' for index in range(1, 286))
 RECORD_FIELDS = (*TRIAL_FIELDS, *(f'Audit!{name}' for name, _, _ in _funding.FIELDS),
                  'Audit!short', 'Audit!real_shortfall')
 # Full uses slot, row, zero, column for numbers and slot, row, column for strings.
-FULL_FIELDS = ('Risk_Trials!B8:JZ2040', 'Risk_Trials!A8:A2040', 'Risk_Data!Z6:Z7', 'Risk_Data!Z9:Z11',
+FULL_FIELDS = ('Risk_Trials!B8:JZ2040', 'Risk_Trials!A8:A2040', 'Risk_Data!Z6:Z7', 'Risk_Data!Z9:Z14',
                'Funding_Path_Data!B8:GBH10', 'Funding_Path_Data!A8:A10', 'Risk_Data!Z8')
 MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EXACT_FIELDS, 'draws': DRAWS_FIELDS,
                                             'words': WORDS_FIELDS, 'record': RECORD_FIELDS, 'full': FULL_FIELDS}

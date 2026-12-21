@@ -468,10 +468,10 @@ def market_full_batch(shard: int, of: int, limit: float) -> Measured:
         if request != (folder / 'manifest.txt').read_bytes():
             raise ValueError(f'{name}: changed batch request.')
         count = market_full.read_answer(folder, plan)
-        if count != 595_820:
-            raise ValueError(f'{name}: verified {count} market cells, expected 595820.')
-        return Measured(compared=count, counts={'compared': count, 'pairs': 5, 'paths': 43, name: 1},
-                        compared_by_field={'market cells': count})
+        if count != 595_823:
+            raise ValueError(f'{name}: verified {count} market cells, expected 595820 plus 3 rank IDs.')
+        return Measured(compared=count, counts={'compared': count, 'rank_ids': 3, 'pairs': 5, 'paths': 43, name: 1},
+                        compared_by_field={'market cells': count - 3, 'rank IDs': 3})
 
 
 def market_pairs(shard: int, of: int, limit: float) -> Measured:
@@ -828,7 +828,7 @@ REGISTRY: tuple[Suite, ...] = (
     # The per-shard limit remains provisional until timed with the full matrix.
     Suite('full', 'cp3-k7', '5 pairs and 33 stresses on each of 13 recorded plans', 'transport',
           run=market_full_batch, shards=13, limit_s=900.0,
-          pins={'compared': 7_745_660, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
+          pins={'compared': 7_745_699, 'rank_ids': 39, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
     # Provisional 600 seconds locally times 1.7 hosted and 1.5 margin, before timing the twenty blocks.
     Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport',
           run=market_pairs, shards=20, limit_s=1530.0,
