@@ -15,7 +15,7 @@ import engine_candidate_workbook as candidate
 def example_book(path: Path) -> None:
     """Create only the package members inspected at the transfer boundary."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    macro = path.suffix == '.xlsm'
+    macro = path.name != 'release-example.xlsx'
     kind = ('ms-excel.sheet.macroEnabled' if macro else 'openxmlformats-officedocument.spreadsheetml.sheet')
     types = ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
              f'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.{kind}.main+xml"/></Types>')
@@ -110,8 +110,21 @@ class WorkbookArtifacts(unittest.TestCase):
         plain = self.fresh / 'plain'
         path = plain / 'retirement-model.xlsm'
         original = path.read_bytes()
-        for bad in (b'not a package', (plain / 'release-run.xlsx').read_bytes(),
+        for bad in (b'not a package', (self.version / 'release-example.xlsx').read_bytes(),
                     original.replace(b'<worksheet/>', b'<worksheez/>')):
             with self.subTest(corrupt=len(bad)), self.assertRaises(ValueError):
                 path.write_bytes(bad)
                 artifacts.required(self.fresh.name, self.fresh, self.repo)
+
+    def test_release_run_preserves_the_published_vba_even_with_an_xlsx_suffix(self) -> None:
+        run = self.fresh / 'plain/release-run.xlsx'
+        other = self.root / 'different.xlsm'
+        example_book(other)
+        with ZipFile(other) as source, ZipFile(run, 'w') as replacement:
+            for name in source.namelist():
+                replacement.writestr(name, b'changed' if name == 'xl/vbaProject.bin' else source.read(name))
+        with self.assertRaises(ValueError):
+            artifacts.required(self.fresh.name, self.fresh, self.repo)
+        run.write_bytes((self.version / 'release-example.xlsx').read_bytes())
+        with self.assertRaises(ValueError):
+            artifacts.required(self.fresh.name, self.fresh, self.repo)

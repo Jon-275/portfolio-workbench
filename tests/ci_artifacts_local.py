@@ -8,9 +8,11 @@ from zipfile import BadZipFile, ZipFile
 import engine_candidate_workbook as candidate
 
 
-def _workbook(path: Path) -> None:
+def _workbook(path: Path) -> bytes:
     """Require readable workbook packages of the expected macro type and check every member's CRC."""
-    macro = path.suffix == '.xlsm'
+    # release_example_run.prepare_trial_copy and the subsequent cache writer
+    # preserve the plain release's ZIP parts despite the .xlsx output name.
+    macro = path.name != 'release-example.xlsx'
     kind = 'ms-excel.sheet.macroEnabled' if macro else 'openxmlformats-officedocument.spreadsheetml.sheet'
     core = {'[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels',
             'xl/worksheets/sheet1.xml'}
@@ -29,6 +31,7 @@ def _workbook(path: Path) -> None:
                          and entry.get('PartName') == '/xl/workbook.xml']
             if overrides != [f'application/vnd.{kind}.main+xml']:
                 raise ValueError(f'Unexpected workbook content type in {path}')
+            return package.read('xl/vbaProject.bin') if macro else b''
     except (BadZipFile, ElementTree.ParseError, RuntimeError) as exc:
         raise ValueError(f'Unreadable workbook package {path}') from exc
 
@@ -53,6 +56,7 @@ def required(key: str, folder: Path, repo: Path) -> None:
         if (directory.is_symlink() or not directory.is_dir()
                 or set(directory.iterdir()) != {folder / file for file in files if Path(file).parent.name == name}):
             raise ValueError(f'Unexpected artifact contents in {directory}')
+    plain_projects = set()
     for file in sorted(files):
         path = folder / file
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
@@ -61,4 +65,8 @@ def required(key: str, folder: Path, repo: Path) -> None:
             if path.read_bytes() != (path.parent.name + '\n').encode('ascii'):
                 raise ValueError('Candidate tree hash does not match its inputs.')
         else:
-            _workbook(path)
+            project = _workbook(path)
+            if path.parent.name == 'plain':
+                plain_projects.add(project)
+    if len(plain_projects) > 1:
+        raise ValueError('The market run must retain the same VBA project as the plain source.')
