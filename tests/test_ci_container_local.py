@@ -134,3 +134,30 @@ class LocalContainer(unittest.TestCase):
     def test_direct_host_call_cannot_substitute_for_the_wrapper(self) -> None:
         with self.assertRaisesRegex(ValueError, 'container'):
             local.require_preflight(self.out, '0' * 40, '1' * 40, 'full')
+
+    def test_missing_or_wrong_summary_cannot_succeed(self) -> None:
+        scope = dict(sha='0' * 40, tree='1' * 40, route='full')
+        jobs = self.root / 'local-jobs'
+        jobs.mkdir()
+        (jobs / 'plan.json').write_text(local.render(dict(scope=scope, jobs=[{'job': 'job'}])))
+        with self.assertRaises(FileNotFoundError):
+            local.completed(self.root, scope)
+        valid = dict(scope=scope, jobs=1, cutover_accepted=False)
+        summary = jobs / 'finished.json'
+        for bad in [dict(scope={}), dict(jobs=0), dict(jobs=True), dict(cutover_accepted=True)]:
+            summary.write_text(local.render(valid | bad))
+            with self.assertRaises(ValueError):
+                local.completed(self.root, scope)
+        summary.write_text(local.render(valid))
+        local.completed(self.root, scope)
+
+    def test_bootstrap_rejects_lock_change_and_probe_as_job(self) -> None:
+        with patch.object(local, 'digest', return_value='changed'):
+            with self.assertRaisesRegex(ValueError, 'requirements?'):
+                local.dependencies(self.root, local.PACKAGES)
+        with patch.object(local, 'launch') as launch, patch('sys.stderr'):
+            for invalid in (['--', '--probe'], ['--probe', 'job'], ['--step', 'step', 'j1', 'j2'], ['job', 'job']):
+                with self.assertRaises(SystemExit):
+                    local.main(['--sha', 'a' * 40, '--tree', 'b' * 40, '--route', 'full', '--repo', '/a',
+                                '--out', '/b', *invalid])
+            launch.assert_not_called()
