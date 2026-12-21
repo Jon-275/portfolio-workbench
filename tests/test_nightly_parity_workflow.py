@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full', 'pairs', 'conversion')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'ledger', 'full', 'pairs', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -461,12 +461,12 @@ class Registry(TestCase):
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
-            ('ledger', 'cp3-k6', 1), ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
+            ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
             ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 8 suites, 13 planned shards\n', text)
+        self.assertIn('## Not built: 7 suites, 12 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -1015,6 +1015,77 @@ class PlantedChange(TestCase):
             self.assertIn(row, listed)
         print(f'\nplanted change in LibreOffice: {receipt["compared"]} values compared, {receipt["differing"]} differing, '
               f'both in Stub!echo and less than a cent, in {receipt["seconds"]} s')
+
+
+class LedgerNightly(TestCase):
+    def test_registry_and_bad_partitions(self) -> None:
+        suite = next(s for s in nightly.REGISTRY if s.id == 'ledger')
+        self.assertTrue(suite.built)
+        self.assertEqual(suite.pins['compared'], 1257544)
+        self.assertEqual(suite.pins['years'], 3070)
+        self.assertEqual(suite.pins['plans'], 71)
+        self.assertEqual(suite.pins['negative_zeros'], 61)
+        self.assertEqual(suite.pins['subnormals'], 129)
+        for shard, of in ((0, 1), (1, 2), (2, 1)):
+            with self.assertRaises(ValueError):
+                suite.run(shard, of, 120.)
+
+    def test_controls_must_run_and_pass(self) -> None:
+        from unittest import TestResult
+        self.assertEqual(len(set(nightly.LEDGER_CONTROLS)), 7)
+        self.assertEqual(len(nightly.LEDGER_CONTROLS), 7)
+        for defect in ('omission', 'skipped', 'expectedFailures', 'failures', 'errors', 'unexpectedSuccesses'):
+            result = TestResult()
+            result.testsRun = 6 if defect == 'omission' else 7
+            if defect != 'omission':
+                setattr(result, defect, [('ledger', 'wrong')])
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                nightly.check_ledger_controls(result)
+
+    def test_host_failures_and_exact_written_view(self) -> None:
+        import engine_fixture
+        import engine_parity as parity
+        import engine_year_opening as opening
+        import test_written_rows as rows
+        from types import SimpleNamespace
+
+        key = (1, 1, 8, 1)
+        def check(defect: str) -> Measured:
+            def run(_profile, _entry, env, **options):
+                folder = Path(env[parity.FOLDER_VARIABLE])
+                self.assertTrue(0 < options['limit'] <= 60)
+                if defect == 'timeout':
+                    return parity.Outcome('timeout', 60.)
+                data = {key: 0. if defect == 'sign' else -0.}
+                if defect == 'different key':
+                    data = {(1, 1, 9, 1): -0.}
+                file = folder / 'actual_ledger.txt'
+                engine_fixture.write_ledger(file, data)
+                if defect == 'repeated':
+                    file.write_bytes(file.read_bytes() * 2)
+                (folder / 'answered.txt').write_text('2' if defect == 'posted' else '1')
+                return parity.Outcome('done', .1)
+
+            with (patch.object(opening, 'opening_households', return_value={'tiny': object()}),
+                  patch.object(opening, 'cohorts', return_value={'facts': ['tiny']}),
+                  patch.object(nightly, 'ledger_controls', return_value={'controls': 7}),
+                  patch.object(opening, 'run_household', return_value=SimpleNamespace(opened=[1])),
+                  patch.object(opening, 'write_supplied'),
+                  patch.object(rows, 'expected', return_value={key: -0.}),
+                  patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)),
+                  patch.object(parity, 'install_profile'), patch.object(parity, 'run_macro', side_effect=run)):
+                return nightly.ledger(1, 1, 60.)
+
+        exact = check('')
+        self.assertEqual((exact.compared, exact.counts['negative_zeros']), (1, 1))
+        self.assertEqual(exact.compared_by_field, {rows.NAMES[0]: 1})
+        self.assertEqual(check('timeout').state, 'timeout')
+        self.assertEqual(check('sign').differing, 1)
+        keys = check('different key')
+        self.assertEqual((keys.missing, keys.extra), (1, 1))
+        self.assertEqual(check('repeated').repeated, 1)
+        with self.assertRaises(ValueError):
+            check('posted')
 
 
 if __name__ == '__main__':

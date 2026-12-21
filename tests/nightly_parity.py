@@ -491,6 +491,122 @@ CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49
                      'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
 
 
+LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_257_544, 'Year_Policy': 434_438,
+               'Projection': 269_619, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
+               'Roth_Access': 131_922, 'Healthcare': 97_883, 'Checks': 40_833,
+               'negative_zeros': 61, 'subnormals': 129, 'mandatory': 738, 'retry': 1,
+               'funded': 2424, 'unfunded': 646, 'controls': 7,
+               'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22}
+LEDGER_CONTROLS = ('test_audit_path_inputs', 'test_review_prefix_and_restart', 'test_one_cent_spending_steps',
+                   'test_closed_window_table', 'test_injected_report_reasons', 'test_raw_expenses',
+                   'test_review_and_state_refusal_precedence')
+
+
+def check_ledger_controls(result: Any) -> None:
+    """Reject skips, expected failures and partial runs, even when unittest reports success."""
+    if (result.testsRun != len(LEDGER_CONTROLS) or not result.wasSuccessful()
+            or result.skipped or result.expectedFailures):
+        raise ValueError(f'Ledger controls ran {result.testsRun} of {len(LEDGER_CONTROLS)}. '
+                         f'{result.failures} {result.errors} {result.skipped} '
+                         f'{result.expectedFailures} {result.unexpectedSuccesses}')
+
+
+def ledger_controls(deadline: float) -> dict[str, int]:
+    """Reuse the real opening, path, forcing and precedence witnesses, without changing their inputs."""
+    from unittest import TestResult, TestSuite
+    from unittest.mock import patch
+    import engine_parity as parity
+    from test_engine_ledger_parity import LedgerParity
+
+    original = parity.run_macro
+
+    def bounded(*args: Any, **kwargs: Any) -> Any:
+        """Pass the lesser of the control's own host limit and the remaining suite budget."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('The ledger control budget was exhausted.')
+        kwargs['limit'] = min(remaining, kwargs['limit'])
+        return original(*args, **kwargs)
+
+    suite = TestSuite(LedgerParity(name) for name in LEDGER_CONTROLS)
+    with patch.object(parity, 'run_macro', bounded):
+        result = suite.run(TestResult())
+    check_ledger_controls(result)
+    return {'controls': result.testsRun}
+
+
+def ledger(shard: int, of: int, limit: float) -> Measured:
+    """Run the 71 overlapping-cohort households once each, with the entire seven-sheet key space."""
+    import math
+    import engine_fixture as fixture
+    import engine_parity as parity
+    import engine_year_opening as opening
+    import test_written_rows as rows
+    from cell_numbers import is_subnormal
+    from parity_fields import LEDGER_FIELDS, fields_digest
+
+    if (shard, of) != (1, 1):
+        raise ValueError('Expected the single ledger shard.')
+    deadline = time.monotonic() + limit
+    counts: Counter[str] = Counter()
+    reports = {}
+    with TemporaryDirectory(prefix='nightly-ledger-') as scratch, every_difference(parity):
+        root = Path(scratch).resolve()
+        profile = root / 'profile'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        plans = opening.opening_households()
+        counts.update({key: len(values) for key, values in opening.cohorts(tuple(plans)).items()})
+        for index, (name, plan) in enumerate(plans.items()):
+            folder = root / f'case-{index}'
+            tapes = (None,)
+            base = opening.run_household(name, plan)
+            years = len(base.opened)
+            opening.write_supplied(folder, base, tapes)
+            fixture.write_manifest(folder, fixture.Manifest('ledger', fields_digest(LEDGER_FIELDS),
+                                                           {'households': 1, 'years': years}))
+            wanted = rows.expected(name, plan, tapes)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return Measured(state='timeout', detail=f'Ledger budget exhausted before {name}.')
+            outcome = parity.run_macro(profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                       {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt',
+                                       started=folder / 'started.txt', limit=remaining)
+            if outcome.status != 'done':
+                return from_outcome(outcome)
+            if (folder / 'answered.txt').read_text('ascii').strip() != str(years):
+                raise ValueError(f'{name}: incorrect posted ledger year count.')
+            actual, repeats = fixture.read_ledger(folder / 'actual_ledger.txt', rows.NAMES)
+            report = parity.compare_values(wanted, actual, rows.NAMES, repeated=len(repeats),
+                                           subnormal_allowed=name == opening.SIGNED_ZERO)
+            if report.subnormal and not report.subnormal_allowed:
+                raise ValueError(f'{name}: unexpected subnormals {report.first_subnormal}')
+            reports[name] = report
+            counts.update(plans=1, years=years)
+            for (_, _, _, j), value in actual.items():
+                column = rows.FIELDS[j - 1]
+                counts[column.sheet] += 1
+                if column.name == 'funding_detail.only_draw_is_m' and value == 1:
+                    counts['mandatory'] += 1
+                if column.name == 'funding_detail.passes' and value == 2:
+                    counts['retry'] += 1
+                if column.name == 'funding_detail.status':
+                    label = rows.ledger.CODES[column.name][int(value) - rows.ledger.CODE_BASES[column.name]]
+                    counts[label.lower()] += 1
+                if value == 0 and math.copysign(1., value) < 0:
+                    counts['negative_zeros'] += 1
+                if is_subnormal(value):
+                    counts['subnormals'] += 1
+    counts.update(ledger_controls(deadline))
+    if time.monotonic() > deadline:
+        return Measured(state='timeout', detail='Ledger check exceeded its overall budget.')
+    result = from_reports(reports)
+    result.counts.update(counts)
+    return result
+
+
 def conversion(shard: int, of: int, limit: float) -> Measured:
     """Compare the recorded requests, one complete display limit, or decimal and recovery probes."""
     from unittest import TestCase
@@ -694,7 +810,7 @@ REGISTRY: tuple[Suite, ...] = (
     # limit is the provisional estimate times 2.55 (1.7 hosted, plus half), rounded up; K-6b and K-6d
     # re-derive them from their measured times.
     Suite('ledger', 'cp3-k6', "mode ledger: VBA's written view against Python's on K-5's population", 'transport',
-          limit_s=1800.0),
+          run=ledger, pins=LEDGER_PINS, limit_s=2400.0),
     Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet', limit_s=1800.0),
     Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
           shards=2, limit_s=3600.0),
