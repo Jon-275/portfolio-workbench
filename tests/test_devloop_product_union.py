@@ -183,6 +183,10 @@ class Round(unittest.TestCase):
                     (self.root / 'comparison/raw').write_text('changed')
 
     def test_stale_or_interrupted_evidence_cannot_restart(self) -> None:
+        # The 22-method timing is stricter than the generic one-hour ceiling.
+        self.assertEqual(union.focus_budget(1_992_000_000_000), 2988)
+        with self.assertRaises(ValueError):
+            union.full_clock(1_500_000_000, 1_992_000_000_001)
         with self.assertRaises(ValueError):
             union.full_clock(1_500_000_000, 2_400_000_000_001)
         with self.assertRaises(ValueError):

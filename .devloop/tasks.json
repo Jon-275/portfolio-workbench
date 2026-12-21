@@ -716,7 +716,7 @@
         "cp3-k8a",
         "cp3-k6"
       ],
-      "timeout": 3600
+      "timeout": 2988
     },
     {
       "id": "cp3-market-matrix",
