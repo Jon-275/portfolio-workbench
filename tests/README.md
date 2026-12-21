@@ -157,7 +157,13 @@ formula limit by 2,375 characters to 34,924,944 and removes one formula over
 500 characters. Three checks now read the trial sheet and the prior status
 decision no longer reads it directly, a net increase of two readers. The
 candidate retains 37 sheets and a worksheet XML limit of 99,990,168 bytes.
-Tracked and release workbook ceilings are unchanged.
+
+Each of the 26 setting checks now identifies a calculation error in its source
+cell before evaluating the setting. The guards in `Risk_Data!Z15:Z40` add 37
+characters for each of five single-digit rows and 39 for each of 21 two-digit
+rows. Those 1,004 characters bring the candidate limit to exactly 34,925,948,
+still 1,371 below the limit before selector changes. The worksheet XML fits
+the existing limit. Tracked and release workbook ceilings are unchanged.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
