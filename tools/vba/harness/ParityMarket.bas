@@ -520,25 +520,6 @@ Private Sub RecordSettings(ByRef vec() As Double)
     If place <> UBound(vec) Then Refuse "Wrong setting width."
 End Sub
 
-' Rule: run the flexible half immediately after each fixed trial, followed by the three stress groups.
-' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function RecordCode(ByVal ordinal As Long, ByVal pairs As Long) As Long
-    Dim offset As Long
-    offset = ordinal - 2 * pairs - 1
-    If offset < 0 Then
-        RecordCode = (ordinal + 1) \ 2
-        If ordinal Mod 2 = 0 Then RecordCode = RecordCode + PATH_FLEXIBLE
-    ElseIf offset < PATH_RETURN_STRESSES Then
-        RecordCode = PATH_RETURN_STRESS + offset
-    ElseIf offset < 2 * PATH_RETURN_STRESSES Then
-        RecordCode = PATH_FLEXIBLE_STRESS + offset - PATH_RETURN_STRESSES
-    ElseIf offset < 2 * PATH_RETURN_STRESSES + PATH_FIXED_STRESSES Then
-        RecordCode = PATH_FIXED_STRESS + offset - 2 * PATH_RETURN_STRESSES
-    Else
-        Refuse "Path outside the batch."
-    End If
-End Function
-
 ' Rule: export the two captured legs in request order only after both succeed.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Long, ByVal f As Integer, ByVal fAudit As Integer)
@@ -599,7 +580,7 @@ Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, 
     For h = 1 To expected
         mItem = first + h - 1
         code = ParityCodec_Whole(codes(h))
-        If code <> RecordCode(mItem, CLng(vec(PS_PAIRS))) Then Refuse "Wrong path order."
+        If code <> EngineMarket_Code(CLng(vec(PS_PAIRS)), mItem) Then Refuse "Wrong path order."
     Next h
     f = FreeFile
     Open folderName & "/trial.txt" For Output As #f

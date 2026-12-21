@@ -58,6 +58,7 @@ ENGINE: tuple[VbaModule, ...] = (
     VbaModule('EngineLedger', VBA / 'engine' / 'EngineLedger.bas', 'kernel'),
     VbaModule('EngineRandom', VBA / 'engine' / 'EngineRandom.bas', 'kernel'),
     VbaModule('EnginePaths', VBA / 'engine' / 'EnginePaths.bas', 'kernel'),
+    VbaModule('EngineMarket', VBA / 'engine' / 'EngineMarket.bas', 'kernel'),
     VbaModule('EngineSheetRead', VBA / 'engine' / 'EngineSheetRead.bas', 'excel'),
     VbaModule('EngineRunner', VBA / 'engine' / 'EngineRunner.bas', 'excel'),
     VbaModule('EngineWriter', VBA / 'engine' / 'EngineWriter.bas', 'excel'),
