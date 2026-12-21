@@ -10,6 +10,7 @@ from unittest.mock import patch
 import json
 
 import ci_job_local as local
+from test_ci_artifacts_local import examples
 
 
 class JobTests(unittest.TestCase):
@@ -187,6 +188,21 @@ class JobTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 local.transfer(sent, root / 'links')
 
+    def test_an_incomplete_original_cannot_seed_a_matching_manifest(self) -> None:
+        """An upload must fail before a partial artifact can become the reference."""
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            for key in ('engine-candidate', 'fresh-workbooks'):
+                step = next(a for a in self.workflow['jobs'][local.FRESH]['steps']
+                            if a.get('with', {}).get('name') == key)
+                dest = 'scratch/engine-candidate' if key == 'engine-candidate' else '$RUNNER_TEMP/fresh-workbooks'
+                job = local.Instance(key, '', 15, {}, [
+                    {'name': 'incomplete', 'env': {}, 'run': f'mkdir -p "{dest}" && echo partial > "{dest}/part"'},
+                    dict(step, env={})], [])
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    local.run_job(job, self.scope, root, {})
+                self.assertFalse((root / 'artifacts' / key).exists())
+
     def test_local_steps_share_only_exports_and_approved_artifacts(self) -> None:
         with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
             root = Path(tmp)
@@ -194,19 +210,20 @@ class JobTests(unittest.TestCase):
             upload = next(a for a in actions if a.get('with', {}).get('name') == 'fresh-workbooks')
             download = next(a for a in self.workflow['jobs']['published_workbook_calc']['steps']
                             if a.get('uses') == local.DOWNLOAD)
-            publisher = local.Instance('fresh', '', 10, {'JOB': 'one'}, [
+            fresh, _ = examples(root / 'mock', local.ROOT)
+            publisher = local.Instance('fresh', '', 10, {'JOB': 'one', 'BOOKS': str(fresh)}, [
                 {'name': 'publish', 'env': {'STEP': 'two'}, 'run':
-                 'mkdir "$RUNNER_TEMP/fresh-workbooks"\ntouch sentinel\n'
+                 'cp -R "$BOOKS" "$RUNNER_TEMP/fresh-workbooks"\ntouch sentinel\n'
                  'echo "RELEASE_RUN=$JOB-$STEP" >> "$GITHUB_ENV"'},
                 {'name': 'carry', 'env': {}, 'run':
                  'test -z "$STEP" && test "$RELEASE_RUN" = one-two\n'
-                 'echo "$RELEASE_RUN" > "$RUNNER_TEMP/fresh-workbooks/answer"'},
+                 'test "$RELEASE_RUN" = one-two'},
                 dict(upload, env={})], [])
             receiver = local.Instance('second', '', 10, {}, [
                 dict(download, env={}),
                 {'name': 'check', 'env': {}, 'run':
                  'test ! -e sentinel\ntest -z "$RELEASE_RUN"\n'
-                 'test "$(cat "$RUNNER_TEMP/fresh-workbooks/answer")" = one-two'},
+                 'test -s "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"'},
                 {'name': 'fail', 'env': {}, 'run': 'exit 37'},
                 {'name': 'never', 'env': {}, 'run': 'exit 0'}], [])
             artifacts = {}

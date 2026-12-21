@@ -20,6 +20,8 @@ from typing import Any
 
 import yaml
 
+import ci_artifacts_local
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
 PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
@@ -387,10 +389,12 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
                     key = step['with']['name']
                     local = repo / step['with']['path'].replace('${{ runner.temp }}', str(temp))
                     saved = out / 'artifacts' / key
+                    src, dest = (local, saved) if action == UPLOAD else (saved, local)
+                    ci_artifacts_local.required(key, src, repo)
+                    hashes = transfer(src, dest, None if action == UPLOAD else artifacts[key])
+                    ci_artifacts_local.required(key, dest, repo)
                     if action == UPLOAD:
-                        artifacts[key] = transfer(local, saved)
-                    else:
-                        transfer(saved, local, artifacts[key])
+                        artifacts[key] = hashes
                     row.update(status='transferred', manifest=artifacts[key])
                 elif action or step.get('run') in SETUP:
                     # The wrapper checked each action substitute and both dependency locks.
@@ -402,7 +406,8 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
                     shell(step, repo, current, folder / f'{index:02}.log', remaining)
                     updates = additions(envfile)
                     env.update(updates)
-                    row.update(status='passed', exports=sorted(updates))
+                    row.update(status='passed', exports=sorted(updates),
+                               log_sha256=sha256((folder / f'{index:02}.log').read_bytes()).hexdigest())
             except Exception as exc:
                 row['error'] = str(exc)
                 raise
@@ -427,7 +432,8 @@ def main() -> None:
     require_runtime(jobs, host)
     out = args.out / 'local-jobs'
     out.mkdir()
-    evidence(out / 'plan.json', dict(scope=asdict(scope), jobs=[asdict(x) for x in jobs],
+    evidence(out / 'plan.json', dict(scope=asdict(scope), requested=args.jobs, target=args.step,
+                                     jobs=[asdict(x) for x in jobs],
                                      workflow=sha256(WORKFLOW.read_bytes()).hexdigest()))
     artifacts: dict[str, dict[str, str]] = {}
     for job in jobs:
