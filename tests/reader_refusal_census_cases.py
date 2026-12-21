@@ -53,7 +53,8 @@ HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140':
 RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
 IDENTITY = {f'{col}{row}': int(i == row) for i, col in enumerate('BCDEF', 16) for row in range(16, 21)}
 PROBES = (
-    Probe('logical', RISK, {'B5': True}, 'Risk_Settings!B5: unsupported cell type.', MARKET),
+    # Calc's market formula accepts the logical literal. The subsequent typed VBA read refuses it.
+    Probe('logical', RISK, {'B5': True}, 'Risk_Settings!B5: unsupported cell type.', 'Enter a number at Risk_Settings!B5'),
     Probe('guard-text', RISK, {'B6': 'bad'}, f'Risk_Settings!B6: {NUMBER}', MARKET),
     Probe('stress-years', RISK, {'B5': 126}, f'Risk_Settings!B5: {INTEGER}', MARKET),
     Probe('guard-fraction', RISK, {'B6': 1.1}, f'Risk_Settings!B6: {RANGE}', MARKET),
@@ -89,12 +90,12 @@ PROBES = (
     plan('inflation', {'D14': -1, 'B132': 0}, 'Inputs!B13:B14: wage growth or inflation is outside the supported range.'),
     plan('outside', {'D87': 70, 'D88': 69}, 'Inputs!B87:B88: outside income ends before it starts.'),
     plan('roth', {'D30': 8001}, 'Inputs!B27:B30: accessible Roth IRA basis exceeds its opening balance.'),
-    plan('taxable', {'D25': 0}, 'Inputs!B25/B51: taxable basis requires an opening taxable account.',
-         'Check taxable basis at Inputs!B25/B51.'),
+    # The tax guard zeros B70 before the reader can reach its taxable-basis fallback.
+    plan('taxable', {'D25': 0}, 'Inputs!B25/B51: taxable basis requires an opening taxable account.'),
     plan('single', {'D97': 2}, 'Inputs!B97: a Single plan requires the primary account owner.'),
     plan('cap', {'D25': 1000000000001},
          'InputAboveCap: Inputs!D25 is 1,000,000,000,001. A money input must be a number from -1,000,000,000,000 to 1,000,000,000,000 dollars.',
-         'InputAboveCap: an Inputs money row is above the cap or not a number.'),
+         'InputAboveCap: Inputs!B25 is above the cap.'),
     Probe('extra-expense', 'Inputs', {'B83': 2028}, 'Inputs!B83:C83: move one-time expenses to rows 75–82.'),
     plan('missing-year', {'C75': 10}, f'Inputs!B75: {NUMBER}'),
     plan('expense-year', {'B75': 1800}, f'Inputs!B75: {INTEGER}'),

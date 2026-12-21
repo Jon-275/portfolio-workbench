@@ -135,6 +135,8 @@ def verify(lines: Sequence[str], cases: Sequence[Probe] = PROBES) -> None:
                 ok &= gate == ('Review risk assumptions' if case.vba == MARKET else 'OK')
             elif case.vba == INVALID:
                 ok &= rows == '0' and status == 'invalid'
+                if case.name == 'taxable':
+                    ok &= gate == 'Check tax inputs'
             elif accepted:
                 ok &= status == 'stale' and rows == '61'
             if not ok:
