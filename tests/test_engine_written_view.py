@@ -548,6 +548,45 @@ def _number(value: Any) -> float:
 class FundingDetailTests(unittest.TestCase):
     """B11 and B12 on Python's own view, over the 52 recorded plans and the Texas Example."""
 
+    def _check_returns(
+        self, name: str, years: tuple[Any, ...], view: ledger_view.View,
+    ) -> tuple[list[list[str | int]], list[str]]:
+        """Check both BP layers against the reported amounts, including openings and unused rows."""
+        def number(value: object) -> float:
+            """Reject a logical or missing value even when the expected amount is zero."""
+            if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
+                self.fail(f'{name} expected a finite amount, got {value!r}')
+            return float(value)
+
+        saved = ledger_v170_record.saved(ledger_v170_record.read(name))
+        opening = ('Projection', ledger.FIRST_ROW, 'BP')
+        for layer in (saved, view.values, view.cells):
+            self.assertEqual(number(layer[opening]).hex(), 0.0.hex(), (name, opening))
+        moves: list[list[str | int]] = []
+        tiny: list[str] = []
+        for position, year in enumerate(years):
+            row = ledger.FIRST_ROW + 1 + position
+            key = ('Projection', row, 'BP')
+            self.assertEqual(saved['Projection', row, 'B'], year.year, (name, key))
+            capital = number(view.values['Projection', row - 1, 'BH']) + number(view.values['Projection', row, 'BO'])
+            if position == 0 or capital == 0:
+                self.assertIsNone(view.values[key], (name, year.year, key))
+                self.assertIsNone(view.cells[key], (name, year.year, key))
+                reason = 'first_year' if position == 0 else 'zero_capital_later'
+                moves.append([name, year.year, f'BP{row}', reason, number(saved[key]).hex()])
+                continue
+            expected = number(view.values['Projection', row, 'BH']) / capital - 1
+            if capital >= 1 and year.ledger['rates'] == (0.0,) * 4 and abs(expected) <= math.ulp(1.0):
+                expected = 0.0
+            for layer in (view.values, view.cells):
+                self.assertEqual(number(layer[key]).hex(), expected.hex(), (name, year.year, key))
+            if abs(capital) < 1:
+                tiny.append(f'{name} {year.year} return {expected!r}')
+        for row in range(ledger.FIRST_ROW + 1 + len(years), ledger.LAST_ROW + 1):
+            for layer in (view.values, view.cells):
+                self.assertIsNone(layer['Projection', row, 'BP'], (name, row))
+        return moves, tiny
+
     def test_funding_detail_follows_the_record(self) -> None:
         """B11 on every written year: the record's columns, the posted-value rule, the draw identity, the status.
 
@@ -574,7 +613,7 @@ class FundingDetailTests(unittest.TestCase):
         plans = sorted(views(), key=lambda plan: plan[0])
         column = {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items()
                   if item.sheet == 'Funding_Detail'}
-        blanks = kinds = reasons = m_only = unfunded = 0
+        kinds = reasons = m_only = unfunded = 0
         zero_shortfall: list[str] = []
         small: list[str] = []
         kinds_by_plan: dict[str, Counter[str]] = {}
@@ -633,30 +672,11 @@ class FundingDetailTests(unittest.TestCase):
                 sub_cent = result.unfunded and 0 < result.nominal_shortfall < annual.SHORTFALL
                 self.assertEqual(reason is not None, sub_cent)
                 reasons += reason is not None
-            saved = ledger_v170_record.saved(ledger_v170_record.read(name))
-            opening = ('Projection', ledger.FIRST_ROW, 'BP')
-            for layer in (saved, view.values, view.cells):
-                self.assertEqual(layer[opening], 0.0, (name, opening))
-            before = len(changes)
-            for position, year in enumerate(years):
-                row = ledger.FIRST_ROW + 1 + position
-                key = ('Projection', row, 'BP')
-                self.assertEqual(saved['Projection', row, 'B'], year.year, (name, key))
-                capital = view.values['Projection', row - 1, 'BH'] + view.values['Projection', row, 'BO']
-                blank = position == 0 or capital == 0
-                for layer in (view.values, view.cells):
-                    if blank:
-                        self.assertIsNone(layer[key], (name, year.year, key, capital))
-                    else:
-                        self.assertIn(type(layer[key]), (int, float), (name, year.year, key))
-                        self.assertTrue(math.isfinite(layer[key]), (name, year.year, key))
-                if blank:
-                    reason = 'first_year' if position == 0 else 'zero_capital_later'
-                    changes.append([name, year.year, f'BP{row}', reason, float(saved[key]).hex()])
-                    blanks += 1
-                elif abs(capital) < 1:
-                    small.append(f'{name} {year.year} return {view.values[key]!r}')
-            print(f'M2: {name}, {len(changes) - before} blanks in {len(years)} years')
+            moves, tiny = self._check_returns(name, years, view)
+            changes.extend(moves)
+            small.extend(tiny)
+            print(f'M2: {name}, {len(moves)} blanks in {len(years)} years')
+        blanks = len(changes)
         self.assertEqual(zero_shortfall, [])
         exceptions = {name: dict(found) for name, found in kinds_by_plan.items()
                       if set(found) - {'whole'}}
