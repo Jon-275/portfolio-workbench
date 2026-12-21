@@ -1,0 +1,141 @@
+"""Offline controls for the five scoped workflow jobs. No Docker, network or workbook host."""
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import json
+
+import ci_job_local as local
+
+
+class JobTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = local.read()
+        self.scope = local.Scope("a" * 40, "b" * 40, "full")
+
+    def test_real_three_job_chain_and_all_matrix_instances(self) -> None:
+        jobs = local.plan(self.workflow, self.scope, ['published_workbook_calc', 'release_workbook'])
+        self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
+        matrix = local.plan(self.workflow, self.scope, ['engine_base_calc'])
+        self.assertEqual([x.part for x in matrix[1:]], list(local.PARTS))
+        self.assertEqual(len(matrix), 16)
+        narrow = local.plan(self.workflow, self.scope, ['engine_base_calc'], 'grid-3')
+        self.assertEqual([x.part for x in narrow], ['', 'grid-3'])
+        self.assertEqual(narrow[-1].steps[-1]['env']['PART'], 'grid-3')
+        # Until the real cutover branch exists a targeted cutover run must fail.
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, self.scope, ['engine_base_calc'], 'cutover')
+
+    def test_env_setup_steps_and_route_guards(self) -> None:
+        jobs = local.plan(self.workflow, self.scope, ['structure_and_reports'],
+                          'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
+        names = [s.get('name') for s in jobs[-1].steps]
+        self.assertIn('Use the current workbook builds in the standalone risk tests', names)
+        self.assertNotIn('Test Gemini review outcomes', names)
+        self.assertNotIn('Run financial, report and runner tests', names)
+        self.assertEqual(len(jobs[-1].steps), 6)
+        scope = local.Scope(self.scope.sha, self.scope.tree, 'integration')
+        jobs = local.plan(self.workflow, scope, ['fresh_workbooks'])
+        self.assertEqual(len(jobs[0].excluded), 2)
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, scope, ['engine_base_calc'])
+        with self.assertRaises(ValueError):
+            local.plan(self.workflow, scope, ['fresh_workbooks'], 'Build the engine candidate')
+
+    def test_changed_workflow_refuses(self) -> None:
+        for defect in ('guard', 'action', 'unknown', 'omission', 'transfer', 'duplicate', 'wrong-pin'):
+            data = deepcopy(self.workflow)
+            job = data['jobs']['engine_base_calc']
+            steps = job['steps']
+            if defect == 'guard':
+                job['if'] = '${{ always() }}'
+            if defect == 'action':
+                steps[0]['uses'] = 'other/checkout@v1'
+            if defect == 'unknown':
+                steps[-1]['run'] += '\necho ${{ env.UNKNOWN }}'
+            if defect == 'omission':
+                job['strategy']['matrix']['part'].pop()
+            if defect == 'transfer':
+                data['jobs']['fresh_workbooks']['steps'].pop()
+            if defect == 'duplicate':
+                steps.append(steps[-1])
+            if defect == 'wrong-pin':
+                steps[0]['with']['ref'] = 'main'
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                local.plan(data, self.scope, ['engine_base_calc'])
+
+    def test_child_env_status_and_bash_pipefail(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            updates = root / 'updates'
+            env = {'GITHUB_ENV': str(updates), 'JOB': 'ready', 'STEP': 'yes'}
+            local.shell({'run': 'echo "RELEASE_RUN=$JOB-$STEP" >> "$GITHUB_ENV"'}, root, env, root / 'one', 10)
+            self.assertEqual(local.additions(updates), {'RELEASE_RUN': 'ready-yes'})
+            for step in ({'run': 'exit 23'}, {'run': 'false | true', 'shell': 'bash'}):
+                with self.assertRaises(local.ChildError):
+                    local.shell(step, root, env, root / 'two', 10)
+            updates.write_text('PATH=/tmp\n')
+            with self.assertRaises(ValueError):
+                local.additions(updates)
+
+    def test_artifact_transfer_and_tampering(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original, sent = root / 'source', root / 'sent'
+            original.mkdir()
+            with self.assertRaises(ValueError):
+                local.transfer(original, sent)
+            (original / 'part').write_bytes(b'payload')
+            hashes = local.transfer(original, sent)
+            self.assertEqual(local.transfer(sent, root / 'received', hashes), hashes)
+            (sent / 'part').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                local.transfer(sent, root / 'wrong', hashes)
+            (sent / 'link').symlink_to(original)
+            with self.assertRaises(ValueError):
+                local.transfer(sent, root / 'links')
+
+    def test_local_steps_share_only_exports_and_approved_artifacts(self) -> None:
+        with TemporaryDirectory() as tmp, patch.object(local, 'checkout', side_effect=lambda dest, scope: dest.mkdir()):
+            root = Path(tmp)
+            actions = self.workflow['jobs']['fresh_workbooks']['steps']
+            upload = next(a for a in actions if a.get('with', {}).get('name') == 'fresh-workbooks')
+            download = next(a for a in self.workflow['jobs']['published_workbook_calc']['steps']
+                            if a.get('uses') == local.DOWNLOAD)
+            publisher = local.Instance('fresh', '', 10, {'JOB': 'one'}, [
+                {'name': 'publish', 'env': {'STEP': 'two'}, 'run':
+                 'mkdir "$RUNNER_TEMP/fresh-workbooks"\ntouch sentinel\n'
+                 'echo "RELEASE_RUN=$JOB-$STEP" >> "$GITHUB_ENV"'},
+                {'name': 'carry', 'env': {}, 'run':
+                 'test -z "$STEP" && test "$RELEASE_RUN" = one-two\n'
+                 'echo "$RELEASE_RUN" > "$RUNNER_TEMP/fresh-workbooks/answer"'},
+                dict(upload, env={})], [])
+            receiver = local.Instance('second', '', 10, {}, [
+                dict(download, env={}),
+                {'name': 'check', 'env': {}, 'run':
+                 'test ! -e sentinel\ntest -z "$RELEASE_RUN"\n'
+                 'test "$(cat "$RUNNER_TEMP/fresh-workbooks/answer")" = one-two'},
+                {'name': 'fail', 'env': {}, 'run': 'exit 37'},
+                {'name': 'never', 'env': {}, 'run': 'exit 0'}], [])
+            artifacts = {}
+            local.run_job(publisher, self.scope, root, artifacts)
+            with self.assertRaisesRegex(local.ChildError, '37'):
+                local.run_job(receiver, self.scope, root, artifacts)
+            data = json.loads((root / 'second/steps.json').read_text())
+            self.assertEqual([r['status'] for r in data], ['transferred', 'passed', 'failed'])
+
+    def test_missing_required_branch_and_env_setup_rejected(self) -> None:
+        for name, fragment in (('engine_base_calc', '              grid-*)'),
+                               ('structure_and_reports', 'Use the current workbook builds')):
+            doc = deepcopy(self.workflow)
+            obj = doc['jobs'][name]
+            for step in obj['steps']:
+                if name == 'engine_base_calc' and fragment.strip() in step.get('run', ''):
+                    step['run'] = step['run'].replace(fragment.strip(), 'missing-*)')
+                elif step.get('name', '').startswith(fragment):
+                    obj['steps'].remove(step)
+            with self.subTest(job=name), self.assertRaises(ValueError):
+                local.plan(doc, self.scope, [name])
