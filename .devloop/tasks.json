@@ -730,7 +730,7 @@
         "changes/cp3-market-matrix.*.md"
       ],
       "tier": 1,
-      "timeout": 3600,
+      "timeout": 222,
       "acceptance": "PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_market_matrix_receipts"
     },
     {

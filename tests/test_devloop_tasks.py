@@ -174,13 +174,13 @@ MEASURED_MS = {
     "cp3-k7a-mutants": 1_356_276,
     "cp3-k7a-paths": 970_530,
     "cp3-k7a": 637_286,
+    "cp3-market-matrix": 147_624,
 }
 
 # Timeouts not yet measured: each is the design's estimate times 1.5, or devloop's
 # maximum of 3,600 s where there is no estimate or the estimate is above it. Each unit
 # replaces its figure with its measured acceptance time times 1.5 and drops it here.
 PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
-    "cp3-market-matrix": (3600, "independent reprice of 156 settings and 20 blocks plus full run, pending cold replay"),
     "cp3-k9-1": (3600, "design-k9 gives no estimate for K9-1: devloop's maximum"),
     "cp3-k5g": (3600, "design-k5 section 7 gives no estimate: devloop's maximum"),
 }
@@ -801,7 +801,7 @@ class RefreshRulingTests(unittest.TestCase):
                     "cp3-market-matrix", "cp3-k9-1", "cp3-k5g"}
         self.assertEqual(MEASURED_MS.keys() | PROVISIONAL_TIMEOUTS.keys(), expected)
         self.assertFalse(MEASURED_MS.keys() & PROVISIONAL_TIMEOUTS.keys())
-        self.assertLessEqual(STAGES.keys(), MEASURED_MS.keys())
+        self.assertLessEqual({*STAGES, "cp3-market-matrix"}, MEASURED_MS.keys())
         for key, elapsed in MEASURED_MS.items():
             required = (3 * elapsed + 1999) // 2000
             self.assertIn(required, range(1, 3601))
