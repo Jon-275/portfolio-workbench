@@ -11,11 +11,14 @@ Neither path awards Mac, release, cutover or workflow acceptance.
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import fields, is_dataclass, replace
 import fcntl
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
+import sys
 from sys import float_info
 from tempfile import TemporaryDirectory
 import time
@@ -78,10 +81,49 @@ def schema() -> None:
         raise ValueError('Changed pilot destinations, stamp or context.')
 
 
+def require_checkout() -> None:
+    """Refuse a mixed checkout even if this process imported another pricing tree first."""
+    root = Path(__file__).resolve().parents[1]
+    if (root != runs.ROOT or root != matrix.ROOT or root != baseline.ROOT
+            or baseline.WORKBOOK.resolve() != root / 'workbook/retirement-model.xlsm'
+            or baseline.GOLDEN.resolve() != root / 'tests/golden/python_v170'):
+        raise ValueError('Wrong pilot checkout.')
+    paths = {path.stem: path for folder in ('tools', 'tests') for path in (root / folder).glob('*.py')}
+    for name, module in tuple(sys.modules.items()):
+        if name == 'risk_engine':
+            expected = root / 'tools/risk_engine/__init__.py'
+        elif name.startswith('risk_engine.'):
+            expected = (root / 'tools').joinpath(*name.split('.')).with_suffix('.py')
+        elif name in paths:
+            expected = paths[name]
+        else:
+            continue
+        filename = getattr(module, '__file__', None)
+        if not filename or Path(filename).resolve() != expected:
+            raise ValueError(f'Wrong pilot checkout for {name}.')
+
+
+def same_input(actual: Any, expected: Any) -> bool:
+    """Compare literal types and signed zeros throughout an immutable household."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, float):
+        return actual.hex() == expected.hex()
+    if is_dataclass(expected):
+        return all(same_input(getattr(actual, f.name), getattr(expected, f.name)) for f in fields(expected))
+    if isinstance(expected, Mapping):
+        return ({(type(k), k) for k in actual} == {(type(k), k) for k in expected}
+                and all(same_input(actual[k], value) for k, value in expected.items()))
+    if isinstance(expected, tuple):
+        return len(actual) == len(expected) and all(same_input(a, b) for a, b in zip(actual, expected, strict=True))
+    return actual == expected
+
+
 def plan_for(name: str) -> PlanInputs:
     """Only the requested number of pairs changes. Keep the household's original entered assumptions."""
     if name not in CASES:
         raise ValueError(f'Unknown pilot plan {name!r}.')
+    require_checkout()
     source = load_plan_inputs(baseline.WORKBOOK, overrides=baseline.read(name)['entered']['overrides'])
     return replace(source, risk=replace(source.risk, pairs=1000))
 
@@ -95,9 +137,8 @@ def modules(leg: str) -> dict[str, str]:
 
 def identity(name: str, leg: str) -> Record:
     """Recompute the exact committed source, host platform, fixtures and installed VBA content."""
+    require_checkout()
     schema()
-    if Path(__file__).resolve().parents[1] != runs.ROOT or runs.ROOT != matrix.ROOT:
-        raise ValueError('Wrong pilot checkout.')
     return dict(schema='B3-pilot-2', source=runs.identity(), case=name, leg=leg, financial=FINANCIAL,
                 destinations=DESTINATIONS, stamp=STAMP, context=KEY,
                 workbook=sha256(baseline.WORKBOOK.read_bytes()).hexdigest(),
@@ -203,7 +244,8 @@ def rank_ids(numbers: dict[fixture.Key, float]) -> list[int]:
     for i in (1, 2, 3):
         raw = numbers.get((4, 3 + i, 0, 1))
         if (type(raw) is not float or not raw.is_integer() or not 1 <= raw <= 1000
-                or raw != numbers.get((6, i, 0, 1)) or raw != numbers.get((2, int(raw), 0, 1))):
+                or not same_input(numbers.get((6, i, 0, 1)), raw)
+                or not same_input(numbers.get((2, int(raw), 0, 1)), raw)):
             raise ValueError(f'Invalid or mismatched rank ID at Risk_Data!Z{i+11}.')
         ranks.append(int(raw))
     return ranks
@@ -301,7 +343,7 @@ def session(root: Path, name: str, leg: str, plan: PlanInputs, *, limit: float =
     receipts.seconds(limit)
     if name not in CASES or leg not in LEGS or verify and resume:
         raise ValueError('Wrong pilot case, leg or timing.')
-    if plan != plan_for(name):
+    if not same_input(plan, plan_for(name)):
         raise ValueError('Inputs belong to another plan.')
     path = root.resolve() / name / leg
     if path.parent.is_symlink() or path.is_symlink() or any(p.is_symlink() for p in path.rglob('*')):
@@ -417,16 +459,22 @@ def write_pin(path: Path, pin: Record) -> str:
 def check_pin(path: Path, trusted: str, current: Record) -> None:
     """Require a supplied P1 hash and a different revision on the same comparison platform."""
     stamps: dict[Path, str] = {}
-    if path.is_symlink():
-        raise ValueError('Use the direct P1 record.')
+    if path.is_symlink() or fixture.in_repository(path):
+        raise ValueError('Use the direct external P1 record.')
     prior = receipts.read(path, stamps)
     if stamps[path] != trusted:
         raise ValueError('P1 checksum mismatch.')
     contract = prior.get('contract')
     if (not isinstance(contract, dict) or set(contract) != {'destinations', 'context'}
-            or any(not isinstance(v, str) or not v for v in contract.values())):
+            or any(not isinstance(v, str) or not v for v in contract.values())
+            or not re.fullmatch('[a-f0-9]{64}', contract['destinations'])):
         raise ValueError('Invalid P1 destination contract.')
-    old, new = prior['source'], current['source']
+    old, new = prior.get('source'), current['source']
+    for source in (old, new):
+        if not isinstance(source, dict) or any(
+                not isinstance(source.get(k), str) or not re.fullmatch('[a-f0-9]{40}', source[k])
+                for k in ('commit', 'tree')):
+            raise ValueError('Invalid phase commit or tree.')
     if old['commit'] == new['commit'] or old['tree'] == new['tree']:
         raise ValueError('Expected a distinct later checkout.')
     receipts.same(prior, current | dict(contract=prior['contract'],
@@ -466,12 +514,13 @@ def main() -> None:
     if fixture.in_repository(root):
         parser.error('Keep the pilot in a dedicated external directory.')
     all_cases = not args.case and not args.leg
-    if bool(args.against_p1) != bool(args.p1_sha256):
+    if ((args.against_p1 is None) != (args.p1_sha256 is None)
+            or args.p1_sha256 is not None and not re.fullmatch('[a-f0-9]{64}', args.p1_sha256)):
         parser.error('Supply both --against-p1 and --p1-sha256.')
     if args.write_p1 or args.against_p1:
         if not (all_cases and args.verify_only):
             parser.error('Phase pins require unfiltered --verify-only.')
-        if args.write_p1 and args.write_p1.resolve().is_relative_to(root):
+        if (args.write_p1 or args.against_p1).resolve().is_relative_to(root):
             parser.error('Keep phase pins outside the capture directory.')
     selected = [(n, l) for n in CASES for l in LEGS if (not args.case or args.case == n)
                 and (not args.leg or args.leg == l)]

@@ -8,6 +8,65 @@ import market_b3_pilot as pilot
 
 
 class PilotControls(unittest.TestCase):
+    def test_producer_roots(self) -> None:
+        """Use this tree's Python pricing, helpers, harness, entries and workbook on both legs."""
+        import sys
+
+        root = Path(__file__).resolve().parents[1]
+        with patch.object(pilot.runs, 'identity', return_value={'tree': 'local'}):
+            for leg in pilot.LEGS:
+                identity = pilot.identity('ks-single', leg)
+                self.assertEqual(identity['source'], {'tree': 'local'})
+                self.assertEqual('ParityMatrix' in identity['installed'], leg == 'observed')
+            for name in ('risk_engine', 'risk_engine.plan_inputs', 'native_bootstrap', 'market_full',
+                         'market_matrix_receipts', 'test_market_rows', 'engine_fixture'):
+                module = sys.modules[name]
+                foreign = root.parent / 'other' / Path(module.__file__).relative_to(root)
+                with (self.subTest(name=name), patch.object(module, '__file__', str(foreign)),
+                      self.assertRaisesRegex(ValueError, 'checkout')):
+                    pilot.identity('ks-single', 'original')
+            for field in ('WORKBOOK', 'GOLDEN'):
+                with (self.subTest(field=field), patch.object(pilot.baseline, field, root / 'other'),
+                      self.assertRaisesRegex(ValueError, 'checkout')):
+                    pilot.identity('ks-single', 'observed')
+
+    def test_only_literal_canonical_plan(self) -> None:
+        """Reject numerically equal substitutions even before looking for a receipt."""
+        from dataclasses import replace
+        from types import MappingProxyType
+
+        plan = pilot.plan_for('ks-single')
+        returns = tuple(-0. if x == 0 else x for x in plan.risk.stress_returns)
+        changes = [replace(plan, risk=replace(plan.risk, **d)) for d in (
+            dict(stress_returns=returns), dict(vary_inflation=1), dict(pairs=1000.))]
+        changed_keys = MappingProxyType({float(k) if k == 8 else k: v for k, v in plan.values.items()})
+        changes.append(replace(plan, values=changed_keys))
+        with TemporaryDirectory() as tmp, patch.object(pilot, 'plan_for', return_value=plan):
+            for changed in changes:
+                self.assertEqual(changed, plan)
+                with self.subTest(risk=changed.risk), self.assertRaisesRegex(ValueError, 'Inputs'):
+                    pilot.session(Path(tmp), 'ks-single', 'original', changed)
+            with self.assertRaisesRegex(ValueError, 'Missing pilot session'):
+                pilot.session(Path(tmp), 'ks-single', 'original', plan)
+
+    def test_half_cent_rank_uses_raw_numbers(self) -> None:
+        """The lower raw balance rounds up only after worksheet serialization."""
+        from math import floor, nextafter
+        from v170_precision import saved_precision
+
+        plan = pilot.load_plan_inputs(pilot.baseline.WORKBOOK, overrides={
+            'Plan Inputs': {'D15': 36},
+            'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06, 'B32': 0}})
+        numbers, _ = pilot.full._expected(plan)
+        balances = [numbers[1, i, 0, 6] for i in (1, 2)]
+        self.assertEqual([floor(100*x + .5) for x in balances], [6737232, 6737231])
+        self.assertEqual([floor(100*saved_precision(x) + .5) for x in balances], [6737232, 6737232])
+        self.assertEqual(pilot.rank_ids(numbers), [2, 1, 1])
+        for key in ((4, 5, 0, 1), (6, 2, 0, 1), (2, 1, 0, 1)):
+            for invalid in (True, nextafter(1., 2.)):
+                with self.subTest(key=key, invalid=invalid), self.assertRaises(ValueError):
+                    pilot.rank_ids(numbers | {key: invalid})
+
     def test_contract(self) -> None:
         """The two legs share fixtures but only the observer measures the VBA tape."""
         pilot.schema()
@@ -302,6 +361,15 @@ class EvidenceControls(unittest.TestCase):
             pilot.check_pin(path, digest, revised)
             with self.assertRaises(ValueError):
                 pilot.check_pin(path, '0' * 64, revised)
+            for i, (section, field, value) in enumerate([
+                    ('source', 'commit', None), ('source', 'tree', 13), ('source', 'tree', 'z' * 40),
+                    ('contract', 'destinations', 'short')]):
+                invalid = copy.deepcopy(baseline)
+                invalid[section][field] = value
+                bad = Path(tmp) / f'broken-{i}.json'
+                checksum = pilot.write_pin(bad, invalid)
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    pilot.check_pin(bad, checksum, revised)
             for field in ('python', 'platform'):
                 changed = copy.deepcopy(revised)
                 changed['source'][field] = 'different'
@@ -350,6 +418,21 @@ class EvidenceControls(unittest.TestCase):
                     with patch.object(sys, 'argv', args + flags), self.assertRaises(SystemExit):
                         pilot.main()
                 session.assert_not_called()
+
+    def test_phase_options_before_replay(self) -> None:
+        """Keep pins separate from mutable captures and reject orphan checksums."""
+        import sys
+        from contextlib import redirect_stderr
+        from io import StringIO
+
+        with TemporaryDirectory() as tmp, redirect_stderr(StringIO()), patch.object(pilot, 'session') as replay:
+            inside = str(Path(tmp) / 'P1.json')
+            for flags in (['--write-p1', inside], ['--against-p1', inside, '--p1-sha256', '0' * 64],
+                          ['--p1-sha256', ''], ['--against-p1', 'old', '--p1-sha256', 'x']):
+                with (self.subTest(flags=flags), self.assertRaises(SystemExit),
+                      patch.object(sys, 'argv', ['pilot', tmp, '--verify-only', *flags])):
+                    pilot.main()
+            replay.assert_not_called()
 
     def test_replay_never_requests_a_host(self) -> None:
         """Neither implicit replay nor malformed options may fall back to a live capture."""
