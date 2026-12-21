@@ -18,8 +18,7 @@ RESULTS = ('started', 'done', 'error', 'answered', 'numbers', 'texts')
 
 def sources() -> dict[str, str]:
     """Include the actual array constructor without the worksheet reader or writer."""
-    module = Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineMarketRows.bas'
-    return {**parity.loader_sources(), 'EngineMarketRows': module.read_text('ascii')}
+    return parity.loader_sources()
 
 
 def write_request(folder: Path, household: opening.Household, mode: str = 'normal') -> None:

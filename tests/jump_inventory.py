@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
-from math import ceil
+from math import ceil, isfinite
 from typing import Any
 from unittest.mock import patch
 
@@ -157,7 +157,12 @@ def _california(state: CaliforniaQuote) -> list[InventoryJump]:
         return _jumps('CaliforniaExemptionSteps', 'federal_agi', knots, 'right', values)
     if state.policy == CALIFORNIA_POLICY_V1:
         return []
-    count = ceil(state.credit / state.credit_reduction) if state.credit_reduction > 0 and state.credit > 0 else 0
+    quotient = state.credit / state.credit_reduction if state.credit_reduction > 0 and state.credit > 0 else 0.
+    # This oracle constructs one record per knot and must never silently sample or truncate the list.
+    if not isfinite(quotient) or quotient > schedule.DENSE_CREDIT_STEPS:
+        raise ValueError('The exhaustive California jump oracle requires a dense forecast. '
+                         'Use the indexed boundary checks for larger forecasts.')
+    count = ceil(quotient)
     knots = tuple(state.credit_threshold + step * state.credit_step + 0.5 for step in range(count))
     values = tuple(state.credit_count * max(0.0, state.credit - state.credit_reduction * step) for step in range(count + 1))
     return _jumps('CaliforniaExemptionSteps', 'federal_agi', knots, 'right', values)
@@ -237,7 +242,8 @@ def knot_inventory(facts: QuoteFacts) -> tuple[tuple[str, float], ...]:
     jump_rules = {'CaliforniaExemptionSteps', 'OregonCapTier', 'OregonExemptionCutoff', 'MissouriFederalDeductionTier',
                   'MissouriOwnerShare', 'MissouriChartPrimary', 'MissouriChartSpouse',
                   *(('OregonChart',) if oregon.CHART_ROUNDED else ())}
-    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax) if sch.rule not in jump_rules
+    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax)
+                 if isinstance(sch, Schedule) and sch.rule not in jump_rules
                  for knot in sch.knots)
 
 

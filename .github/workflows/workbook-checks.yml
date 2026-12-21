@@ -589,6 +589,7 @@ jobs:
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'
                 python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
+                python -m unittest discover -s tests -p 'test_california_forecast_year.py'
                 ;;
               reports)
                 python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'

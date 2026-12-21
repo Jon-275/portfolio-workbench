@@ -154,7 +154,7 @@ Private Const COLUMN_D As Long = 4
 Private Const COLUMN_E As Long = 5
 Private Const OWNER_LEFT_CODE As Long = 1
 Private Const OWNER_RIGHT_CODE As Long = 2
-' The most numbers one schedule's rows hold: the Missouri owner share's 100 knots.
+' The second California schedule uses a fixed record above CA_DENSE_KNOTS.
 
 Private mCode As Long
 Private mLaw(1 To 90) As Double
@@ -680,9 +680,20 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     interval = mValue(k, SPV_CA_CREDIT_STEP)
     reduction = mValue(k, SPV_CA_CREDIT_REDUCTION)
     credit = mValue(k, SPV_CA_CREDIT)
-    steps = 0
-    If reduction > 0 And credit > 0 Then steps = -Int(-(credit / reduction))
-    If 5# * steps + 6# > 2147483647# Then Fault "The California schedule exceeds the supported array index."
+    steps = EngineSchedule_CaCount(first, interval, credit, reduction, mValue(k, SPV_CA_CREDIT_COUNT))
+    If steps > CA_DENSE_KNOTS Then
+        ReDim mRows(1 To 8)
+        mRowTotal = 0
+        AddRow RULE_CALIFORNIA_EXEMPTION_STEPS
+        AddRow -1
+        AddRow steps
+        AddRow first
+        AddRow interval
+        AddRow credit
+        AddRow reduction
+        AddRow mValue(k, SPV_CA_CREDIT_COUNT)
+        Exit Sub
+    End If
     stepCount = CLng(steps)
     BeginRows RULE_CALIFORNIA_EXEMPTION_STEPS, stepCount
     For stepNumber = 0 To stepCount - 1
@@ -861,6 +872,8 @@ End Sub
 ' Write schedule s (1 to the year's schedule count) of plan year k as the quote facts carry it; return
 ' how many numbers it holds (EngineStatePolicy_Row reads them).
 Public Function EngineStatePolicy_Schedule(ByVal k As Long, ByVal s As Long) As Long
+    ' Reject access to the preceding schedule if validation stops before the new rows are built.
+    mRowTotal = 0
     If k < 1 Or k > mYearTotal Then Fault "No such plan year."
     If s < 1 Or s > mValue(k, SPV_SCHEDULE_COUNT) Then Fault "No such schedule."
     Select Case mValue(k, SPV_STATE_KIND)

@@ -32,6 +32,7 @@ from roth_contributions import reduced_limit
 
 from .shared_state_quote import SharedStateQuote
 from .state_quote import SharedHousehold
+from .state_schedules import check_annual_forecast
 from .tax import TaxInputs, TaxResult, TaxTables, YearTax
 
 SHORTFALL = 0.01
@@ -392,6 +393,7 @@ class AnnualModel:
                 raise ValueError('The Missouri brokerage preview requires retired, ordinary nonpayroll income.')
             cash = replace(cash, missouri_at_par=facts)
         record: FundingRecord | None = None
+        check_annual_forecast(period.year_tax)
         if self._request_rule is not None:
             funding = self._request_rule(period.year_tax, income, cash)
         else:

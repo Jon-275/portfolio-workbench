@@ -528,6 +528,18 @@ class Profile(TestCase):
                          [('ParityHarness', 'undeclared', 'ENGINE_CELL_BLANK'),
                           ('ParityHarness', 'undeclared', 'EngineInputs_Kind')])
 
+    def test_every_loader_can_resolve_the_market_array_builder(self) -> None:
+        """Even a non-market loader must be able to compile the common ParityMarket module."""
+        import market_full
+        sources = parity.loader_sources()
+        self.assertEqual(sources, market_full.sources())
+        self.assertNotIn('EngineMarketRows', parity.kernel_sources())
+        self.assertNotIn('EngineWriter', sources)
+        self.assertNotIn('EngineSheetRead', sources)
+        del sources['EngineMarketRows']
+        self.assertEqual([(item.module, item.message.split()[0]) for item in undeclared_names(sources)],
+                         [('ParityMarket', 'EngineMarketRows_Build')])
+
     def test_every_name_the_loader_uses_is_declared_in_the_modules_installed_with_it(self) -> None:
         # The loader is installed beside the kernel modules, so the check is given their sources.
         sources = parity.loader_sources()
@@ -535,7 +547,7 @@ class Profile(TestCase):
                                          'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
                                          'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger',
                                          'EngineRandom', 'EnginePaths', 'EngineMarket', 'EngineConversion', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
-                                         'ParityFunding', 'ParityMarket', 'ParityConversion'])
+                                         'ParityFunding', 'ParityMarket', 'ParityConversion', 'EngineMarketRows'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
             self.assertRegex(sources['ParityLoader'], rf'(?m)^Public Sub {entry}\(')
