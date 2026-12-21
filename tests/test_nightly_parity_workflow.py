@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -463,11 +463,11 @@ class Registry(TestCase):
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
             ('ledger', 'cp3-k6', 1), ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
             ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1),
-            ('pairs', 'cp3-k7', 20), ('conversion', 'cp3-k8b', 1)])
+            ('pairs', 'cp3-k7', 20)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 10 suites, 34 planned shards\n', text)
+        self.assertIn('## Not built: 9 suites, 33 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -479,6 +479,147 @@ class Registry(TestCase):
 
     def test_the_commands_that_need_no_calc_start_without_the_engine_modules(self) -> None:
         self.assertNotRegex(Path(nightly.__file__).read_text(encoding='utf-8'), r'(?m)^(import|from) (engine|test)_')
+
+
+class ConversionNightly(TestCase):
+    """Exercise the routes offline. Only real Calc receipts can pass the scheduled suite."""
+
+    def setUp(self):
+        import conversion_challenge as challenge
+        import conversion_matrix as matrix
+        import engine_conversion_fixture as fixture
+
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'conversion')
+        self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)))
+        self.enterContext(patch.object(parity, 'install_profile'))
+        self.host = self.enterContext(patch.object(parity, 'run_macro', side_effect=AssertionError('unexpected host')))
+        self.tree = self.enterContext(patch.object(fixture.quote, 'tools_tree', return_value='a' * 40))
+        self.recorded = self.enterContext(patch.object(fixture, 'run'))
+        self.recorded.return_value = range(197241), self.active(48, 4)
+        self.enterContext(patch.object(matrix, 'population', return_value={'stand-in': {}}))
+        self.run_limit = matrix.run_limit
+        self.matrix = self.enterContext(patch.object(matrix, 'run_limit'))
+        self.decimal = self.enterContext(patch.object(fixture, 'probes', return_value=range(855)))
+        self.challenge = self.enterContext(patch.object(challenge, 'run', return_value=range(943)))
+
+    @staticmethod
+    def active(matches, apart):
+        return {i: 'matched' if i < matches else 'allowance differs' for i in range(matches + apart)}
+
+    def test_five_groups_and_every_verified_value(self):
+        self.assertEqual((self.suite.unit, self.suite.shards, self.suite.limit_s), ('cp3-k8b', 5, 1800.))
+        self.matrix.side_effect = [(range(n), self.active(9, 30)) for n in (855552, 121968, 106992)]
+        runs = [self.suite.run(i, 5, 1800.) for i in range(1, 6)]
+        self.assertEqual([m.compared for m in runs], [197241, 855552, 121968, 106992, 1798])
+        self.assertEqual([c.args[3] for c in self.matrix.call_args_list], [250000., .49, 0.])
+        for call in (self.recorded, self.decimal, self.challenge):
+            call.assert_called_once()
+            self.assertTrue(0. < call.call_args.kwargs['limit'] <= 1800.)
+        self.assertNotEqual(self.decimal.call_args.args[2], self.challenge.call_args.args[2])
+        counted = Counter()
+        for m in runs:
+            self.assertEqual(m.state, 'pass')
+            self.assertEqual(m.compared, sum(m.compared_by_field.values()))
+            counted.update(m.counts)
+        self.assertEqual(dict(counted), self.suite.pins)
+        self.assertEqual(dict(counted), {'compared': 1283551, 'recorded': 197241, 'matrix-250000': 855552,
+                                         'matrix-0.49': 121968, 'matrix-0': 106992, 'decimal': 855, 'challenge': 943,
+                                         'I9f matched': 75, 'I9f allowance differs': 94})
+
+    def test_incomplete_capture_or_changed_allowance_split_is_red(self):
+        for shard, total in ((0, 5), (6, 5), (1, 4)):
+            with self.assertRaises(ValueError):
+                self.suite.run(shard, total, 1800.)
+        self.recorded.return_value = range(197240), self.active(48, 4)
+        self.matrix.return_value = range(855552), self.active(10, 29)
+        self.challenge.return_value = range(942)
+        for shard in (1, 2, 5):
+            with self.subTest(shard=shard), self.assertRaises(AssertionError):
+                self.suite.run(shard, 5, 1800.)
+
+    def test_host_stops_do_not_credit_an_earlier_success(self):
+        import engine_conversion_fixture as fixture
+
+        for status, state in (('timeout', 'timeout'), ('failed', 'error'), ('missing', 'missing-host')):
+            self.challenge.side_effect = fixture.HostStopped(parity.Outcome(status, 1., 'challenge stopped'))
+            measured = self.suite.run(5, 5, 1800.)
+            self.assertEqual((measured.state, measured.compared), (state, 0))
+            self.assertIn('challenge stopped', measured.detail)
+
+    def test_equal_active_counts_do_not_excuse_exchanging_years(self):
+        import conversion_matrix as matrix
+        import engine_conversion_fixture as fixture
+
+        plans = {name: {'default': 0, 'mandatory': 75, 'last': 95} for name in nightly.MARKET_CASES}
+        labels = ['matched' if selector == 'default' and name not in fixture.APART else 'allowance differs'
+                  for name, years in plans.items() for selector in years]
+        labels[0], labels[1] = labels[1], labels[0]
+        self.assertEqual(Counter(labels), {'matched': 9, 'allowance differs': 30})
+        with (patch.object(matrix, 'export'), patch.object(matrix, 'verify_population'),
+              patch.object(fixture, 'execute'), patch.object(fixture, 'classify', side_effect=labels)):
+            with self.assertRaises(AssertionError):
+                self.run_limit(self, Path('profile'), Path('folder'), 0., plans)
+
+    def test_tools_changed_after_installation_voids_a_checked_answer(self):
+        self.tree.side_effect = ['a' * 40, 'b' * 40]
+        with self.assertRaisesRegex(ValueError, 'tools tree'):
+            self.suite.run(1, 5, 1800.)
+        self.recorded.assert_called_once()
+
+    def test_signed_zero_regression_is_a_difference_with_exact_coordinates(self):
+        import engine_conversion_fixture as fixture
+
+        def corrupt(test, profile, folder, *, limit):
+            folder.mkdir()
+            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1, limit=limit)
+
+        def capture(profile, entry, env, *, done, started, limit):
+            started.write_text('started')
+            done.write_text('done')
+            fixture.io.write_ledger(done.parent / 'actual.txt', {(3, 0, 53, 1): 0.})
+            return parity.Outcome('done', 1.)
+
+        before = parity.FIRST_DIFFERENCES
+        self.recorded.side_effect = corrupt
+        self.host.side_effect = capture
+        with TemporaryDirectory() as scratch, patch.object(parity, 'SOFFICE', 'stand-in'):
+            receipt = nightly.run_shard(self.suite, 1, Path(scratch), named=NAMED, on=ON)
+        self.assertEqual(parity.FIRST_DIFFERENCES, before)
+        self.assertEqual((receipt['state'], receipt['differing']), ('differ', 1))
+        self.assertEqual(receipt['first'], [{'path': 'conversion request 3 group 0', 'year': '53',
+                                            'field': 'requested', 'impact': nightly.IMPACTS[0],
+                                            'expected': (-0.).hex(), 'actual': (0.).hex()}])
+
+    def test_transport_rejects_stale_partial_or_sign_changed_capture(self):
+        import engine_conversion_fixture as fixture
+
+        key = (1, 0, 53, 1)
+
+        def substitute(profile, entry, env, *, done, started, limit):
+            self.assertEqual((entry, limit), (fixture.ENTRY, 77.))
+            if change != 'no start':
+                started.write_text('started')
+            done.write_text('failed' if change == 'failed' else 'done')
+            if change == 'error':
+                (done.parent / 'error.txt').write_text('fault')
+            if change == 'manifest':
+                (done.parent / 'manifest.txt').write_text('changed')
+            if change != 'stale':
+                fixture.io.write_ledger(done.parent / 'actual.txt', {key: 0. if change == 'sign' else -0.})
+            return parity.Outcome('done', 1.)
+
+        self.host.side_effect = substitute
+        for change in ('ok', 'failed', 'no start', 'stale', 'error', 'manifest', 'sign'):
+            with self.subTest(change=change), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                fixture.io.write_ledger(folder / 'actual.txt', {key: -0.})
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if change == 'ok':
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaises((AssertionError, FileNotFoundError)):
+                        execute()
 
 
 class MarketNightly(TestCase):

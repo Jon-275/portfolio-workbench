@@ -932,7 +932,7 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Seven suites have runners. The first six are `codec` (100,000 doubles through the transport and
+Eight suites have runners. The first six are `codec` (100,000 doubles through the transport and
 stub kernel), `facts` (all households and refusals), `run-states` (run states and sheet reads),
 `kernel-red` (Texas base, audit and the exact review-path refusal), `seeded-vba` (the second 10,000
 logical slots, including 9,689 built and 311 with no aim point), and `words` (32-bit generator words).
@@ -941,9 +941,18 @@ The seventh suite, `full`, compares all 595,820 market cells per household, incl
 the context and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
 state cases and the Texas Example. Each shard keeps the recorded seed and inflation settings.
 The 900-second limit is provisional. Verification stops at the first invalid batch and records
-the reason as an error. The ten suites awaiting runners include `pairs`, which will check the
+the reason as an error. The nine suites awaiting runners include `pairs`, which will check the
 Texas Example at 1,000 pairs in path blocks. This larger run and the separate local 1,000-pair
 end-to-end run still need evidence.
+
+The eighth suite, `conversion`, checks 1,283,551 numeric values by exact hex across five
+transport shards. The first compares 148 requests from 52 households. For the separate I9f
+active-year check, 48 match and conversion permission differs for the Kansas and Oregon single
+and joint households. Each of the next three shards checks all 13 recorded plans at one display
+limit (250,000, 0.49 or 0), with 234 requests and 39 active years. Nine active years match per
+limit and 30 have different permission. The last shard checks decimal ties and signed zero,
+then review, invalidation and recovery with a disposable test hook. The 1,800-second limit
+per shard is provisional.
 
 ```sh
 PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts

@@ -156,7 +156,25 @@ def verify_controls(test: TestCase) -> None:
     test.assertEqual(set(codes), {(1, 1), (4, 2), (4, 3), (2, 4), (3, 4), (4, 4)})
 
 
-def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int) -> Ledger:
+class LedgerDifference(AssertionError):
+    """Keep numeric differences available to the scheduler, including the group and row."""
+
+    def __init__(self, mode: str, report: parity.ParityReport):
+        self.mode, self.report = mode, report
+        super().__init__(f'{mode}: {report.summary()} {report.first[:20]} missing={report.first_missing[:20]} '
+                         f'extra={report.first_extra[:20]} subnormal={report.first_subnormal[:20]}')
+
+
+class HostStopped(AssertionError):
+    """Carry the host verdict to the nightly receipt. Standalone checks still fail."""
+
+    def __init__(self, outcome: parity.Outcome):
+        self.outcome = outcome
+        super().__init__(f'{outcome.status}: {outcome.detail}')
+
+
+def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int, *,
+            limit: float = 950.) -> Ledger:
     """Require a new receipt and compare the complete numeric ledger, including signed zeros."""
     manifest = {'tools_tree': quote.tools_tree()}
     (folder / 'manifest.txt').write_text(f'{mode}\n{DIGEST}\n{count}\n{manifest["tools_tree"]}\n', encoding='ascii')
@@ -166,15 +184,19 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     target = folder / 'actual.txt'
     target.unlink(missing_ok=True)
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
-                               done=folder / 'done.txt', started=folder / 'started.txt', limit=950)
-    test.assertEqual((outcome.status, outcome.detail), ('done', ''))
+                               done=folder / 'done.txt', started=folder / 'started.txt', limit=limit)
+    if outcome.status != 'done':
+        raise HostStopped(outcome)
+    test.assertEqual(outcome.detail, '')
+    test.assertEqual((folder / 'started.txt').read_text('ascii').strip(), 'started')
+    test.assertEqual((folder / 'done.txt').read_text('ascii').strip(), 'done')
+    test.assertFalse((folder / 'error.txt').exists())
     quote.check_tree(manifest)
     test.assertEqual(receipt, (folder / 'manifest.txt').read_bytes())
     actual, duplicates = io.read_ledger(target, FIELDS)
-    test.assertFalse(duplicates)
-    report = parity.compare_values(expected_cells, actual, FIELDS)
-    test.assertTrue(report.exact, f'{report.summary()} {report.first} missing={report.first_missing} '
-                    f'extra={report.first_extra} subnormal={report.first_subnormal}')
+    report = parity.compare_values(expected_cells, actual, FIELDS, repeated=len(duplicates))
+    if not report.exact:
+        raise LedgerDifference(mode, report)
     test.assertEqual(report.compared, len(expected_cells))
     print(f'{mode}: {count} inputs, {report.compared} matched by hex.')
     return actual
@@ -207,7 +229,7 @@ def classify(actual: Ledger, example: int) -> str:
     return 'matched'
 
 
-def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> None:
+def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> dict[str, str]:
     """Pin precisely which four households cannot be compared, and why."""
     test.assertEqual(set(active), set(controls.names()))
     test.assertEqual(len(set(active.values())), 52)
@@ -215,14 +237,16 @@ def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> None:
     test.assertEqual({name: kind for name, kind in result.items() if kind != 'matched'},
                      {name: 'allowance differs' for name in APART})
     print('VBA I9f: 48 match by hex. Allowance differs for ' + ', '.join(sorted(APART)))
+    return result
 
 
-def run(test: TestCase, profile: Path, folder: Path) -> None:
+def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> tuple[Ledger, dict[str, str]]:
     """Compare fixed openings built by K5 and prices from each selected opening against Python."""
     tables = opening.opening_households()
     ledger: Ledger = {}
     apart = set()
     active: dict[str, int] = {}
+    negative_zeros = []
     h = 0
     for pos, name in enumerate(controls.names(), 1):
         model = controls.household(name)
@@ -238,6 +262,11 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
             h += 1
             if i == 1:
                 active[name] = h
+            if name == 'tx-joint':
+                if type(request[1]) is float and request[1].hex() == (-0.).hex():
+                    negative_zeros.append((h, 0, 53, 1))
+                if type(request[2]) is float and request[2].hex() == (-0.).hex():
+                    negative_zeros.extend([(h, 0, 54, 5), (h, 0, 54, 6)])
             reverse = pos <= 13 and i == 0
             values, held = expected(h, model, request, reverse=reverse)
             if reverse:
@@ -257,11 +286,14 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
                      {1: 4433, 2: 346, 3: 611})
     for j, expected_counts in ((1, {1: 5390}), (2, {1: 5160, 0: 230}), (5, {0: 5390})):
         test.assertEqual(Counter(v for (_, g, _, c), v in ledger.items() if g == 2 and c == j), expected_counts)
-    actual = execute(test, profile, folder, ledger, 'conversion', len(controls.names()))
-    i9f(test, actual, active)
+    actual = execute(test, profile, folder, ledger, 'conversion', len(controls.names()), limit=limit)
+    test.assertEqual(len(negative_zeros), 3)
+    for key in negative_zeros:
+        test.assertEqual(actual[key].hex(), (-0.).hex(), key)
+    return actual, i9f(test, actual, active)
 
 
-def probes(test: TestCase, profile: Path, folder: Path) -> None:
+def probes(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> Ledger:
     """Exercise exact decimal ties, signed zero, grid endpoints and half-cent status."""
     values = [0., -0., .0049, .005, 2.675, 176074.99999999997, *controls.CALC_ROUNDS,
               123456789012344.5 / 1000, 123456789012345.5 / 1000, 1 / 32768, 3 / 32768,
@@ -276,4 +308,8 @@ def probes(test: TestCase, profile: Path, folder: Path) -> None:
             rows[i, 0, k, 1] = float(v)
     io.fixture_folder(folder)
     io.write_values(folder / 'probe.txt', values)
-    execute(test, profile, folder, rows, 'decimal', len(values))
+    actual = execute(test, profile, folder, rows, 'decimal', len(values), limit=limit)
+    for row in (3, 4):
+        test.assertEqual(actual[1, 0, row, 1].hex(), (0.).hex())
+        test.assertEqual(actual[2, 0, row, 1].hex(), (-0.).hex())
+    return actual

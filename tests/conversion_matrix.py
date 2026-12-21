@@ -93,15 +93,25 @@ def verify_population(test: TestCase, expected: fixture.Ledger, limit: float) ->
     test.assertEqual(Counter(expected[n, 0, 53, 3] for n in range(1, 235)), {1: 154, 3: 80})
 
 
+def run_limit(test: TestCase, profile: Path, folder: Path, limit: float, plans: dict[str, dict[str, int]], *,
+              timeout: float = 950.) -> tuple[fixture.Ledger, dict[str, str]]:
+    """One complete display limit, with each active request identified by household and selector."""
+    test.assertEqual(len(plans), 13)
+    expected = export(folder, limit, plans)
+    verify_population(test, expected, limit)
+    actual = fixture.execute(test, profile, folder, expected, 'matrix', len(plans), limit=timeout)
+    selected = [f'{name}/{selector}' for name, years in plans.items() for selector in years]
+    results = {label: fixture.classify(actual, 6 * i) for i, label in enumerate(selected, 1)}
+    reasons = Counter(results.values())
+    test.assertEqual(reasons, {'matched': 9, 'allowance differs': 30})
+    test.assertEqual({label for label, result in results.items() if result == 'matched'},
+                     {f'{name}/default' for name in plans if name not in fixture.APART})
+    print(f'Limit {limit}, 234 comparisons: {dict(reasons)}')
+    return actual, results
+
+
 def run(test: TestCase, profile: Path, folder: Path) -> None:
     """Compare every shard, then report I9f categories on the VBA-selected active requests."""
     plans = population()
-    test.assertEqual(len(plans), 13)
     for index, limit in enumerate(LIMITS):
-        path = folder / f'matrix-{index}'
-        expected = export(path, limit, plans)
-        verify_population(test, expected, limit)
-        actual = fixture.execute(test, profile, path, expected, 'matrix', len(plans))
-        reasons = Counter(fixture.classify(actual, i) for i in range(6, 235, 6))
-        test.assertEqual(reasons, {'matched': 9, 'allowance differs': 30})
-        print(f'Limit {limit}, 234 comparisons: {dict(reasons)}')
+        run_limit(test, profile, folder / f'matrix-{index}', limit, plans)
