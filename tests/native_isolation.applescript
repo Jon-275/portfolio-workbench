@@ -1,4 +1,16 @@
 -- Scoped test for two disposable files only. No save, activation or trust-policy changes.
+-- Require both a blank value and an absent formula. AppleScript can report either as empty text.
+on erasedCell(observedValue, observedFormula)
+    repeat with witness in {observedValue, observedFormula}
+        set actual to contents of witness
+        if actual is not missing value then
+            if class of actual is not text then return false
+            if length of actual is not 0 then return false
+        end if
+    end repeat
+    return true
+end erasedCell
+
 on requireProcess(expectedPID)
     if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not expectedPID then error "Excel process changed."
 end requireProcess
@@ -150,7 +162,12 @@ on run argv
                     end if
                     if stepIndex is 5 then
                         if storedChunks is firstContext then error "The new context was not published."
-                        if (value of range "C65" of worksheet "Projection" of planBook) is not missing value then error "An obsolete year remains after retry."
+                        repeat with obsolete in {"C64", "C65"}
+                            set priorCell to range (contents of obsolete) of worksheet "Projection" of planBook
+                            set priorValue to value of priorCell
+                            set priorFormula to formula of priorCell
+                            if not my erasedCell(priorValue, priorFormula) then error "Obsolete year at " & obsolete & " (" & (priorValue as text) & ", " & (priorFormula as text) & ")."
+                        end repeat
                         if (value of range "C63" of worksheet "Projection" of planBook) is not 93 then error "Retry did not shorten the projection."
                     end if
                 end repeat

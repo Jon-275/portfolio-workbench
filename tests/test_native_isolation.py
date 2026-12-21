@@ -177,3 +177,20 @@ class Isolation(unittest.TestCase):
                 if launched:
                     self.assertEqual(json.loads((out / 'manual.json').read_text())['source'], probe.native.digest(source))
                 self.assertEqual(source.read_bytes(), b'candidate')
+
+
+class EmptyReportCell(unittest.TestCase):
+    @unittest.skipUnless(Path('/usr/bin/osascript').exists(), 'AppleScript requires macOS')
+    def test_blank_and_false_lookalikes(self) -> None:
+        """An erased Excel cell may come back as empty text. Never admit a number, logical or formula."""
+        import subprocess
+
+        source = probe.SCRIPT.read_text()
+        start = source.index('on erasedCell(')
+        stop = source.index('end erasedCell', start) + len('end erasedCell')
+        code = source[start:stop] + """
+return {erasedCell("", ""), erasedCell(missing value, ""), erasedCell(0, ""), erasedCell(false, ""), ¬
+        erasedCell(" ", ""), erasedCell("", "=123"), erasedCell(95, 95), erasedCell("", 0)}
+"""
+        result = subprocess.run(['/usr/bin/osascript', '-'], input=code, text=True, capture_output=True, check=True)
+        self.assertEqual(result.stdout.strip(), 'true, true, false, false, false, false, false, false')
