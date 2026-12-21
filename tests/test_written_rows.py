@@ -445,10 +445,16 @@ Private Sub ExerciseContext()
     Next i
     other(1, 3) = "vt1:"
     RejectChunks other
-    other(1, 3) = "v" & String$(7999, "a") & "|"
-    RejectChunks other
+    ' The 8000-character build target is checked separately on generated examples.
+    ' Live entries may use the full worksheet cell. Require both adjacent boundaries.
     other(1, 3) = "v" & String$(7998, "a") & "|"
     EngineSheetRead_RequireChunks other
+    other(1, 3) = "v" & String$(7999, "a") & "|"
+    EngineSheetRead_RequireChunks other
+    other(1, 3) = "v" & String$(32765, "a") & "|"
+    EngineSheetRead_RequireChunks other
+    other(1, 3) = "v" & String$(32766, "a") & "|"
+    RejectChunks other
     ReDim other(1 To 1, 1 To 5)
     If EngineSheetRead_Matches(first, other) Then Refuse "Missed a width change."
     ReDim other(1 To 6, 1 To 1)
