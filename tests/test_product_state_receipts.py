@@ -12,6 +12,7 @@ from zipfile import ZipFile, ZipInfo
 import conversion_transaction as compare
 import conversion_transaction_flags as flags
 import engine_candidate_workbook as candidate
+from market_matrix_receipts import HOST
 import market_transaction as market
 import product_state_receipts as receipts
 from workbook_formulas import Cell
@@ -37,6 +38,27 @@ class ReceiptControls(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+
+    def profile(self, folder: Path, name: str) -> Path:
+        """Simulate the approved Calc installation populating a profile after its first launch."""
+        receipts.regenerate(folder, name)
+        stamp = folder / 'user/extensions/buildid'
+        stamp.parent.mkdir()
+        stamp.write_bytes(HOST.split()[-1].encode('ascii'))
+        return stamp
+
+    def test_calc_profile_must_record_the_measured_build(self) -> None:
+        """Reject a foreign host even with the correct driver, steps and workbook."""
+        folder = self.root / 'profile'
+        stamp = self.profile(folder, 'visible')
+        receipts.check_driver(folder, 'visible')
+        for value in (b'', b'0' * 40, stamp.read_bytes() + b'0', None):
+            if value is None:
+                stamp.unlink()
+            else:
+                stamp.write_bytes(value)
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'Calc build'):
+                receipts.check_driver(folder, 'visible')
 
     def test_partition_and_identity(self) -> None:
         receipts.inventory()
@@ -86,7 +108,7 @@ class ReceiptControls(unittest.TestCase):
     def test_each_profile_is_the_one_its_commands_require(self) -> None:
         def install(name: str) -> Path:
             path = self.root / name
-            receipts.regenerate(path, name)
+            self.profile(path, name)
             return path
 
         for name in ('base', 'market', 'comparison', 'reader'):
@@ -170,7 +192,7 @@ class ReceiptControls(unittest.TestCase):
         groups[3].unlink()
         groups[3].mkdir()
         for group in groups:
-            receipts.regenerate(group / 'profile', 'reader')
+            self.profile(group / 'profile', 'reader')
         with patch.object(candidate, 'candidate', return_value=source), patch.object(
                 receipts, 'native_sessions') as native, patch.object(receipts, 'calc_sessions') as calc, patch.object(
                 receipts.readers, 'collect', return_value={'probes': 48, 'unmatched': 0}) as collect:
@@ -236,7 +258,7 @@ class ReceiptControls(unittest.TestCase):
         source = self.root / 'plan.xlsm'
         with ZipFile(source, 'w') as archive:
             archive.writestr('stub', 'test')
-        receipts.regenerate(self.root / 'profile', 'visible')
+        self.profile(self.root / 'profile', 'visible')
         folder = self.root / 'captured'
         folder.mkdir()
         (folder / source.name).write_bytes(source.read_bytes())

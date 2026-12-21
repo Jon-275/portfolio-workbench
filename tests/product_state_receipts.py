@@ -28,6 +28,7 @@ import conversion_transaction_visible as visible
 import engine_candidate_workbook as candidate
 import engine_context
 import engine_state_calc as calc
+from market_matrix_receipts import HOST
 import market_transaction as market
 import native_base_plan
 import native_product_receipts as native_base
@@ -99,6 +100,10 @@ def check_driver(profile: Path, name: str) -> None:
         library = folder / 'user/basic/Standard'
         return {file.name: file.read_bytes() for file in library.iterdir() if file.suffix in ('.xba', '.xlb')}
 
+    # Calc writes the exact build into every isolated profile on first launch.
+    stamp = profile / 'user/extensions/buildid'
+    if not stamp.is_file() or stamp.read_bytes() != HOST.split()[-1].encode('ascii'):
+        raise ValueError(f'{name}: missing or different Calc build.')
     with TemporaryDirectory() as temp:
         regenerate(Path(temp), name)
         if modules(Path(temp)) != modules(profile):
