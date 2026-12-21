@@ -139,12 +139,13 @@ End Sub
 ' Python: risk_engine.market:run_path
 Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Double, _
                                       ByVal trigger As Double, ByVal cutRate As Double, _
-                                      ByVal flexibleShare As Double) As Long
+                                      ByVal flexibleShare As Double, Optional ByRef activePeriod As Long = 0) As Long
     Dim planned() As Double
     Dim rates() As Double
+    activePeriod = 0
     PrepareScenario code, settings, False, planned, rates
     EngineKernel_Scenario = EngineKernel_Market(EnginePaths_Years(), rates, EnginePaths_Flexible(), planned, _
-                                                trigger, cutRate, flexibleShare, EnginePaths_MedicalFloor())
+                                                trigger, cutRate, flexibleShare, EnginePaths_MedicalFloor(), activePeriod)
     If EngineKernel_Scenario = 0 Then mScenario = code
 End Function
 
@@ -210,7 +211,9 @@ End Sub
 ' Python: risk_engine.market:run_path
 Public Function EngineKernel_Market(ByVal years As Long, ByRef rates() As Double, ByVal flexible As Boolean, _
                                     ByRef planned() As Double, ByVal trigger As Double, ByVal cutRate As Double, _
-                                    ByVal flexibleShare As Double, ByVal medicalFloor As Double) As Long
+                                    ByVal flexibleShare As Double, ByVal medicalFloor As Double, _
+                                    Optional ByRef activePeriod As Long = 0) As Long
+    activePeriod = 0
     EngineKernel_Invalidate
     If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
     If Not EngineMath_Finite(medicalFloor) Or medicalFloor < 0 Then
@@ -224,7 +227,7 @@ Public Function EngineKernel_Market(ByVal years As Long, ByRef rates() As Double
             Err.Raise ENGINE_ERROR, "EngineKernel", "Guardrail requires a reconciled opening balance for each year."
         End If
     End If
-    EngineKernel_Market = ProjectRows(years, True, rates, flexible, planned, trigger, cutRate, flexibleShare, medicalFloor)
+    EngineKernel_Market = ProjectRows(years, True, rates, flexible, planned, trigger, cutRate, flexibleShare, medicalFloor, activePeriod)
 End Function
 
 ' Rule: all three guardrail settings are fractions.
@@ -283,7 +286,8 @@ End Function
 ' Python: risk_engine.annual:AnnualModel.run
 Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double, _
                              ByVal flexible As Boolean, ByRef planned() As Double, ByVal trigger As Double, _
-                             ByVal cutRate As Double, ByVal flexibleShare As Double, ByVal medicalFloor As Double) As Long
+                             ByVal cutRate As Double, ByVal flexibleShare As Double, ByVal medicalFloor As Double, _
+                             Optional ByRef activePeriod As Long = 0) As Long
     Dim reduction As Double
     Dim k As Long
     Dim j As Long
@@ -312,6 +316,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
     ReDim mCloses(0 To years, 1 To YS_TOTAL)
     ReDim mDeposits(0 To 2 * years)
     For k = 1 To years
+        activePeriod = k
         If supplied Then
             If flexible Then
                 EngineYear_Cancel
@@ -360,6 +365,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         CaptureDetail k
         EngineLedger_PolicyRow k, mPolicies
         mPosted = k
+        activePeriod = 0
     Next k
     mAvailable = True
 End Function
@@ -828,7 +834,7 @@ Private Sub RankedRows(ByVal openingAge As Double, ByRef audit() As Double, ByRe
         roth(j) = EngineFacts_Opening(OPENING_ROTH_IRA_PRIMARY + j - 1)
     Next j
     results(0, 1) = EngineFacts_Opening(OPENING_YEAR)
-    results(0, 2) = openingAge
+    results(0, 2) = EnginePlan_Whole(openingAge)
     results(0, 3) = 1
     results(0, 24) = EngineFacts_Opening(OPENING_TAXABLE)
     results(0, 25) = EngineFacts_Opening(OPENING_TRADITIONAL)
@@ -864,7 +870,7 @@ Public Function EngineKernel_RankedAudit(ByVal code As Long, ByRef settings() As
     Dim reason As String
     Dim j As Long
     Dim unreconciledYear As Long
-    Dim running As Boolean
+    Dim activePeriod As Long
     On Error GoTo Failed
     Erase results
     Erase review
@@ -881,9 +887,7 @@ Public Function EngineKernel_RankedAudit(ByVal code As Long, ByRef settings() As
     If Not flags(1) Or Not flags(3) Or original(1) <> code Or original(3) <> 1 Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Expected the completed fixed record."
     End If
-    running = True
-    ended = EngineKernel_Scenario(code, settings, trigger, cutRate, flexibleShare)
-    running = False
+    ended = EngineKernel_Scenario(code, settings, trigger, cutRate, flexibleShare, activePeriod)
     If ended <> 0 Then
         badYear = EngineFacts_Year(mPosted + 1, FACT_YEAR)
         whyCode = EngineFunding_Code()
@@ -916,8 +920,8 @@ AuditDone:
         If unreconciledYear <> 0 Then
             badYear = unreconciledYear
             reason = "Unreconciled ranked funding year."
-        ElseIf running And EngineFacts_Ready() Then
-            If mPosted < EngineFacts_YearTotal() Then badYear = EngineFacts_Year(mPosted + 1, FACT_YEAR)
+        ElseIf activePeriod > 0 And EngineFacts_Ready() Then
+            badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
         End If
     End If
     EngineFacts_Reset

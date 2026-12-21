@@ -17,7 +17,7 @@ def cases():
     raw, base, _ = trial_inputs()
     bills = {base.opened[1].calendar_year: 5_000_000., base.opened[3].calendar_year: 6_000_000.}
     yield export.run_inputs(fixture.changed_plan(raw, base.name, {}, one_offs=bills), pairs=5, seed=137, vary=True)
-    for age in (0, 124):
+    for age in (-0.0, 124):
         plan = fixture.changed_plan(raw, base.name, {
             8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125,
         })
@@ -102,6 +102,9 @@ Private Function ProbeReruns(ByVal folderName As String, ByRef vec() As Double) 
     trigger = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1, 1)
     cutRate = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1)
     share = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1)
+    If vec(PS_OPENING) = 0 Then
+        If ParityCodec_Encode(vec(PS_OPENING)) <> "1 0 0 0" Then Refuse "Expected negative zero on input."
+    End If
     n = CLng(vec(PS_PAIRS))
     ReDim originals(1 To n, 1 To 285)
     ReDim flags(1 To n, 1 To 285)
@@ -175,7 +178,7 @@ def failures(case):
     select = '        ended = EngineYear_Select()'
     patch('EngineKernel', select, '        If k = 3 And ProbeCase = 9 Then Err.Raise 6, "Probe", "Late fault."\n' + select)
     anchor = '        If Abs(grid(r, FLOW_AT + CASH_FLOW_CASH_RESIDUAL)) > cent Or Abs(grid(r, FLOW_AT + _'
-    patch('EngineLedger', anchor, """        If k = 3 And ProbeCase >= 10 Then
+    patch('EngineLedger', anchor, """        If k = 3 And ProbeCase >= 10 And ProbeCase <= 17 Then
             ProbeResidual cent, grid, r
         End If
 """ + anchor)
@@ -207,7 +210,7 @@ Private Function ProbeFailures(ByRef vec() As Double) As Long
     Dim h As Long
     If EngineKernel_Scenario(1, vec, 1, 0, 0) <> 0 Then Refuse "No reference trial."
     EngineKernel_Trial fields, present
-    For h = 0 To 18
+    For h = 0 To 21
         ProbeCase = h
         ProbeOne vec, fields, present, results
     Next h
@@ -228,6 +231,8 @@ Private Sub ProbeOne(ByRef vec() As Double, ByRef fields() As Double, ByRef pres
     Dim flags() As Boolean
     Dim old As Double
     Dim stale As Boolean
+    Dim readFault As Long
+    Dim controlValue As Double
     Dim labelText As String
     labelText = " in case " & CStr(ProbeCase)
     ReDim snapshot(1 To 285)
@@ -262,13 +267,22 @@ Private Sub ProbeOne(ByRef vec() As Double, ByRef fields() As Double, ByRef pres
             want = "The ranked opening changed."
         Case 7
             EngineWalk_TestReview 2029, 2, 13, True, 7
+        Case 18
+            snapshot(36) = snapshot(36) + 1
+            want = "The ranked record changed."
+        Case 19
+            snapshot(6) = snapshot(6) + 1
+            want = "The ranked record changed."
+        Case 20
+            controlValue = -1
+            want = "Guardrail trigger, cut and flexible share must be between 0 and 1"
         Case 9
             want = "Late fault."
         Case 12, 13, 16, 17
             want = "Unreconciled ranked funding year."
     End Select
     On Error GoTo Caught
-    ended = EngineKernel_RankedAudit(code, vec, 1, 0, 0, snapshot, flags, results, badYear, whyCode, review)
+    ended = EngineKernel_RankedAudit(code, vec, 1, controlValue, 0, snapshot, flags, results, badYear, whyCode, review)
     GoTo VerifyResult
 Caught:
     failure = Err.Number
@@ -297,8 +311,11 @@ VerifyResult:
     End If
     If ProbeCase <> 7 Then
         On Error Resume Next
+        Err.Clear
         old = review(1)
+        readFault = Err.Number
         On Error GoTo 0
+        If readFault <> 0 And readFault <> 9 Then Refuse "Unexpected review error " & CStr(readFault) & labelText
         If old <> 0 Then Refuse "Stale review" & labelText
     End If
     If ProbeCase <> 7 And ProbeCase <> 8 And whyCode <> 0 Then Refuse "Stale reason" & labelText
@@ -314,8 +331,11 @@ VerifyResult:
             If badYear <> 0 Then Refuse "Stale year" & labelText
     End Select
     On Error Resume Next
+    Err.Clear
     stale = results(0, 1) <> 0
+    readFault = Err.Number
     On Error GoTo 0
+    If readFault <> 0 And readFault <> 9 Then Refuse "Unexpected result error " & CStr(readFault) & labelText
     If stale Then Refuse "Stale audit" & labelText
 End Sub
 """
