@@ -600,6 +600,7 @@ RetirePath:
     If failure <> 0 And activePeriod > 0 And EngineFacts_Ready() Then
         badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
     End If
+    If failure <> 0 And badYear = 0 Then badYear = EngineFacts_IndexFailureYear()
     If failure = 0 And mPending = code And mBatch(MB_STAGE) = MB_PATHS Then
         EngineKernel_Invalidate
     Else
@@ -704,6 +705,7 @@ Failed:
 RetireView:
     On Error GoTo 0
     mExecuting = False
+    If failure <> 0 And badYear = 0 Then badYear = EngineFacts_IndexFailureYear()
     EngineKernel_Invalidate
     EngineFacts_Reset
     EnginePaths_Reset

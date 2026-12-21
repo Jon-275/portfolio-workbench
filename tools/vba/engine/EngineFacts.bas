@@ -32,8 +32,7 @@ Private mSavedCells() As Double
 ' the Samples path that is not finite or not above -100%; a Samples path that is not one
 ' rate a plan year; an opening year before 2026; an account owner (Inputs row 97) that is
 ' not 1 or 2; and an entered coverage choice that is not a whole number from 0 to 4. One
-' plus a rate is never zero once the rate is above -100%, so the three divisions by it need
-' no guard of their own.
+' plus such a rate is positive. Each compounded price must also remain a normal Double.
 '
 ' Refused in both, but worded differently: a blank, a text or a logical value where a number
 ' is read. Python names the Inputs row or the Tax_Tables cell; the kernel turns no number
@@ -125,6 +124,8 @@ Private mCell(1 To 35) As Double
 Private mBudgetHeld As Boolean
 Private mPayHeld() As Boolean
 Private mPay() As Double
+Private mIndexFailureYear As Long
+Private mSmallestIndex As Double
 Private mLargest As Double
 Private mLargestReady As Boolean
 
@@ -220,6 +221,27 @@ Private Function Phase(ByVal age As Double, ByVal retirementAge As Double) As Lo
     End If
 End Function
 
+' Rule: normal binary64 indexes can be stored in Excel. Build the exact lower bound once.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_index
+Private Function UsableIndex(ByVal value As Double) As Boolean
+    Dim k As Long
+    If mSmallestIndex = 0 Then
+        mSmallestIndex = 1
+        For k = 1 To 1022
+            mSmallestIndex = mSmallestIndex * 0.5
+        Next k
+    End If
+    UsableIndex = (value >= mSmallestIndex And value <= LargestNumber())
+End Function
+
+' Rule: report an unrepresentable index before retiring a failed calendar, even before year one.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_index
+Public Function EngineFacts_IndexFailureYear() As Long
+    EngineFacts_IndexFailureYear = mIndexFailureYear
+End Function
+
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
 Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
@@ -236,6 +258,8 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     Dim rates() As Double
     Dim indexes() As Double
     Dim openingIndex As Double
+    Dim indexYear As Double
+    Dim issue As String
     Dim firstClaim As Double
     Dim datingRate As Double
     Dim cpi As Double
@@ -299,7 +323,13 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         If rates(k) <= -1 Then Refuse "Each inflation rate must be finite and greater than -100%."
         If rates(k) <> rates(1) Then constant = False
     Next k
+    If openingYear < BASE_YEAR Then Refuse "A price index cannot be compounded a negative number of times."
+    indexYear = openingYear
+    issue = "The opening tax index cannot be represented."
+    On Error GoTo InvalidIndex
     openingIndex = EngineFacts_Compound(1 + baseRate, openingYear - BASE_YEAR)
+    If Not UsableIndex(openingIndex) Then GoTo InvalidIndex
+    On Error GoTo 0
     firstClaim = MaxOf(0, EnginePlan_Whole(Entered(45)) - openingAge)
     mYearTotal = rateTotal
     ReDim mYearOf(0 To rateTotal)
@@ -343,22 +373,37 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         rate = rates(stepAt)
         mAge(stepAt) = openingAge + stepAt
         mYearOf(stepAt) = openingYear + stepAt
+        indexYear = mYearOf(stepAt)
+        issue = "The CPI cannot be represented."
+        On Error GoTo InvalidIndex
+        If constant Then
+            cpi = EngineFacts_Compound(1 + rate, stepAt)
+        Else
+            cpi = cpi * (1 + rate)
+        End If
+        If Not UsableIndex(cpi) Then GoTo InvalidIndex
+        issue = "The medical price factor cannot be represented."
         If rate = baseRate Then
             medicalRate = medical
         Else
             medicalRate = (1 + medical) * (1 + rate) / (1 + baseRate) - 1
         End If
+        If Not UsableIndex(1 + medicalRate) Then GoTo InvalidIndex
+        issue = "The medical index cannot be represented."
         If constant Then
-            cpi = EngineFacts_Compound(1 + rate, stepAt)
             medicalIndex = EngineFacts_Compound(1 + medicalRate, stepAt)
         Else
-            cpi = cpi * (1 + rate)
             medicalIndex = medicalIndex * (1 + medicalRate)
         End If
-        mTaxIndex(stepAt) = cpi * openingIndex
-        If constant Then
-            If rate = baseRate Then mTaxIndex(stepAt) = EngineFacts_Compound(1 + baseRate, mYearOf(stepAt) - BASE_YEAR)
+        If Not UsableIndex(medicalIndex) Then GoTo InvalidIndex
+        issue = "The tax index cannot be represented."
+        If constant And rate = baseRate Then
+            mTaxIndex(stepAt) = EngineFacts_Compound(1 + baseRate, indexYear - BASE_YEAR)
+        Else
+            mTaxIndex(stepAt) = cpi * openingIndex
         End If
+        If Not UsableIndex(mTaxIndex(stepAt)) Then GoTo InvalidIndex
+        On Error GoTo 0
         indexes(stepAt) = cpi
         If singleProfile Then
             mHousehold(stepAt) = CODE_HOUSEHOLD_SINGLE
@@ -383,9 +428,20 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         Next k
         mBenefitIndex(stepAt) = best
         mWageIndex(stepAt) = 1
-        If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then mWageIndex(stepAt) = EngineFacts_Compound(1 + baseRate, stepAt)
+        If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then
+            issue = "The wage index cannot be represented."
+            On Error GoTo InvalidIndex
+            mWageIndex(stepAt) = EngineFacts_Compound(1 + baseRate, stepAt)
+            If Not UsableIndex(mWageIndex(stepAt)) Then GoTo InvalidIndex
+            On Error GoTo 0
+        End If
         mDatingRate(stepAt) = datingRate
     Next stepAt
+    Exit Sub
+InvalidIndex:
+    On Error GoTo 0
+    mIndexFailureYear = EnginePlan_Count(indexYear)
+    Refuse issue
 End Sub
 
 ' Port of facts._sum_product: add the products in sheet order from zero, as SUMPRODUCT does.
@@ -1373,6 +1429,7 @@ End Function
 ' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineFacts_Reset()
+    mIndexFailureYear = 0
     mPrepared = False
     mBasePrices = False
     EnginePolicy_Reset
