@@ -171,6 +171,31 @@ Private Sub Household(ByVal f As Integer, ByVal folderName As String, ByVal firs
     ExpectRetired
 End Sub
 
+' Preserve the canonical example numbers from the full matrix, including both shorter
+' Kansas and longer Oregon plans. Run every selector for one household together.
+Private Sub MatrixSlice(ByVal f As Integer, ByVal folderName As String, ByVal ordinal As Long)
+    Dim i As Long
+    Dim last As Long
+    Dim comparable As Long
+    If ordinal < 1 Or ordinal > 13 Then Refuse "Bad matrix household."
+    mMatrix = True
+    For i = 1 To ordinal
+        mExample = last
+        Select Case i
+            Case 8, 9
+                last = last + 12
+            Case 10, 11
+                last = last + 24
+            Case Else
+                last = last + 18
+        End Select
+    Next i
+    If ordinal < 8 Or ordinal > 11 Then comparable = 1
+    Household f, folderName & "/" & CStr(ordinal), ordinal = 1
+    If mExample <> last Then Refuse "Wrong household request count."
+    If mComparable <> comparable Then Refuse "Wrong household active population."
+End Sub
+
 ' Trap every error. A partial ledger is never a receipt.
 Public Sub ParityConversion_Run()
     Dim folderName As String
@@ -202,6 +227,8 @@ Public Sub ParityConversion_Run()
         Next i
         If mExample <> 234 Then Refuse "Wrong matrix request count."
         If mComparable <> 9 Then Refuse "Wrong matrix active population."
+    ElseIf lines(1) = "matrix-slice" Then
+        MatrixSlice f, folderName, counted
     ElseIf lines(1) = "conversion" Then
         If counted <> 52 Then Refuse "Missing households."
         For i = 1 To counted

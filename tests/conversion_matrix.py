@@ -1,15 +1,20 @@
 """Generate the full 13-plan K8 matrix, using unmodified conversion harness modules.
 
-Run PYTHONPATH=tools:tests ENGINE_PARITY_REQUIRE_CALC=1 python -m unittest
-test_conversion_matrix.LiveMatrix test_engine_conversion_parity.ConversionInCalc.test_comparisons
-for the three matrix shards plus the original 52-household I9f control.
+To retain raw captures run PYTHONPATH=tools:tests python -m conversion_matrix /external/evidence
+optionally with --slots 2 --slot 0 and a second worker with --slots 2 --slot 1.
+Recheck all results offline with --verify-only. The 52-plan I9f control remains separate.
 """
+import argparse
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
 from unittest import TestCase
 
 import base_population
+import conversion_capture
+import engine_parity as parity
 import engine_conversion_fixture as fixture
 import engine_fixture as io
 import engine_year_opening as opening
@@ -93,25 +98,119 @@ def verify_population(test: TestCase, expected: fixture.Ledger, limit: float) ->
     test.assertEqual(Counter(expected[n, 0, 53, 3] for n in range(1, 235)), {1: 154, 3: 80})
 
 
-def run_limit(test: TestCase, profile: Path, folder: Path, limit: float, plans: dict[str, dict[str, int]], *,
-              timeout: float = 950.) -> tuple[fixture.Ledger, dict[str, str]]:
-    """One complete display limit, with each active request identified by household and selector."""
-    test.assertEqual(len(plans), 13)
-    expected = export(folder, limit, plans)
-    verify_population(test, expected, limit)
-    actual = fixture.execute(test, profile, folder, expected, 'matrix', len(plans), limit=timeout)
-    selected = [f'{name}/{selector}' for name, years in plans.items() for selector in years]
-    results = {label: fixture.classify(actual, 6 * i) for i, label in enumerate(selected, 1)}
+def owners(slot: int, slots: int) -> list[int]:
+    """Each worker takes whole households, including both reverse passes for each request."""
+    if not 0 <= slot < slots <= 13:
+        raise ValueError('Use 1 to 13 slots and a zero-based worker index.')
+    return list(range(slot + 1, 14, slots))
+
+
+def spans(plans: dict[str, dict[str, int]]) -> list[tuple[str, range]]:
+    """Pin the age selectors and the global request numbers shared with the original matrix."""
+    names = ['texas-example', *(f'{s}-{p}' for s in ('ca', 'fl', 'tx', 'ks', 'or', 'mo') for p in ('single', 'joint'))]
+    if list(plans) != names:
+        raise AssertionError('Matrix household order changed.')
+    ranges = []
+    start = 1
+    for name, years in plans.items():
+        choose = {'default': 0, 'mandatory': 75, 'last': 95}
+        if name.startswith('ks-'):
+            choose = {'default': 0, 'last': 68}
+        if name.startswith('or-'):
+            choose = {'default': 0, 'marketplace': 63, 'mandatory': 75, 'last': 98}
+        if list(years.items()) != list(choose.items()):
+            raise AssertionError(f'{name}: changed matrix ages or order.')
+        stop = start + 6 * len(choose)
+        ranges.append((name, range(start, stop)))
+        start = stop
+    return ranges
+
+
+def run_limit(test: TestCase, profile: Path | None, folder: Path, limit: float, plans: dict[str, dict[str, int]], *,
+              timeout: float | None = None, slot: int = 0, slots: int = 1) -> tuple[fixture.Ledger, dict[str, str]]:
+    """Keep a single budget for nightly callers. A partial worker never reports aggregate success."""
+    deadline = None if timeout is None else time.monotonic() + timeout
+    ranges = spans(plans)
+    positions = owners(slot, slots)
+    tree = fixture.quote.tools_tree()
+    test.assertRegex(tree, r'^[a-f0-9]{40}$')
+    actual: fixture.Ledger = {}
+    results = {}
+    with TemporaryDirectory(prefix='matrix-inputs-') as tmp:
+        expected = export(Path(tmp), limit, plans)
+        verify_population(test, expected, limit)
+        for ordinal in positions:
+            name, span = ranges[ordinal - 1]
+            want = {key: v for key, v in expected.items() if key[0] in span}
+            test.assertEqual({key[0] for key in want}, set(span))
+            values = conversion_capture.capture(test, profile, folder / name, Path(tmp) / str(ordinal),
+                                                want, limit, tree, deadline)
+            test.assertEqual(want.keys(), values.keys())
+            test.assertTrue(actual.keys().isdisjoint(values))
+            for selector, n in zip(plans[name], span[5::6], strict=True):
+                label = f'{name}/{selector}'
+                results[label] = fixture.classify(values, n)
+                comparable = selector == 'default' and name not in fixture.APART
+                test.assertEqual(results[label], 'matched' if comparable else 'allowance differs', label)
+            actual.update(values)
+    fixture.quote.check_tree({'tools_tree': tree})
     reasons = Counter(results.values())
-    test.assertEqual(reasons, {'matched': 9, 'allowance differs': 30})
-    test.assertEqual({label for label, result in results.items() if result == 'matched'},
-                     {f'{name}/default' for name in plans if name not in fixture.APART})
-    print(f'Limit {limit}, 234 comparisons: {dict(reasons)}')
+    if slots == 1:
+        test.assertEqual(set(p.name for p in folder.iterdir()), set(plans))
+        test.assertEqual(expected.keys(), actual.keys())
+        verify_population(test, actual, limit)
+        test.assertEqual(reasons, {'matched': 9, 'allowance differs': 30})
+        print(f'Limit {limit}, 234 comparisons, {len(actual)} values: {dict(reasons)}', flush=True)
+    else:
+        print(f'Partial worker {slot}/{slots}, limit {limit}, households {positions}.', flush=True)
     return actual, results
 
 
-def run(test: TestCase, profile: Path, folder: Path) -> None:
-    """Compare every shard, then report I9f categories on the VBA-selected active requests."""
+def run(test: TestCase, profile: Path | None, folder: Path, *, slot: int = 0, slots: int = 1,
+        limits: tuple[float, ...] = LIMITS) -> None:
+    """Compare all three display limits, or an explicitly selected part of the matrix."""
     plans = population()
-    for index, limit in enumerate(LIMITS):
-        run_limit(test, profile, folder / f'matrix-{index}', limit, plans)
+    cells = 0
+    for limit in limits:
+        values, _ = run_limit(test, profile, folder / f'matrix-{LIMITS.index(limit)}', limit, plans,
+                              slot=slot, slots=slots)
+        cells += len(values)
+        del values
+    if slots == 1 and limits == LIMITS:
+        test.assertEqual(cells, 1_084_512)
+        print(f'Entire matrix: 702 comparisons, {cells} values.', flush=True)
+
+
+def main() -> None:
+    """Independent workers share durable receipts but never a host profile."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--verify-only', action='store_true')
+    parser.add_argument('--slot', type=int, default=0)
+    parser.add_argument('--slots', type=int, default=1)
+    parser.add_argument('--limit', type=float, choices=LIMITS)
+    args = parser.parse_args()
+    owners(args.slot, args.slots)
+    folder = args.folder.resolve()
+    if args.verify_only and args.slots != 1:
+        parser.error('Verify the entire partition without worker flags.')
+    if io.in_repository(folder):
+        parser.error('Choose an external receipt directory.')
+    limits = LIMITS if args.limit is None else (args.limit,)
+    manifest = {'tools_tree': fixture.quote.tools_tree()}
+    test = TestCase()
+    test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+    with TemporaryDirectory(prefix='conversion-worker-') as temp:
+        profile = None
+        if not args.verify_only:
+            profile = Path(temp).resolve() / 'profile'
+            status, message = parity.settle(parity.create_profile(profile), required=True)
+            test.assertEqual(status, 'run', message)
+            parity.install_profile(profile, parity.loader_sources())
+        fixture.quote.check_tree(manifest)
+        run(test, profile, folder, slot=args.slot, slots=args.slots, limits=limits)
+        fixture.quote.check_tree(manifest)
+
+
+if __name__ == '__main__':
+    main()
