@@ -1,6 +1,8 @@
 """Check the actual candidate's shown status, calendar year and first failure age in Calc."""
 from hashlib import sha256
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -143,11 +145,64 @@ def run(book: Path, root: Path, profile: Path, name: str) -> str:
         plan = root / 'legacy.xlsm'
     verify_engine_candidate(plan)
     _, path = base_population.price(load_plan_inputs(plan))
-    folder = root / 'receipt'
+    folder = root / 'captured'
     commands = ['call CalculatePlan', ' '.join(('capture', 'shown', *AREAS))]
     result = calc.run_commands(profile, plan, folder, commands, limit=420)
-    if result.outcome.status != 'done' or len(result.results) != 1 or not result.results[0].startswith(
+    if result.outcome.status != 'done' or result.outcome.detail or len(result.results) != 1 or not result.results[0].startswith(
             'call CalculatePlan -> done|'):
         raise ValueError(result)
     _, cells = parse((folder / 'shown.txt').read_text(encoding='ascii').splitlines(), AREAS)
     return check(cells, path, name)
+
+def recheck(book: Path, folder: Path, name: str) -> str:
+    """Recreate the two-year control from the supplied candidate and reprice the observations."""
+    import product_state_receipts as state
+    from workbook_formulas import FormulaView
+
+    if name != 'following':
+        raise ValueError('The product verdict must include the year following the sub-cent gap.')
+    commands = ['call CalculatePlan', ' '.join(('capture', 'shown', *AREAS))]
+    with FormulaView(book) as sheets:
+        flags = 'protected ' + '1' * len(sheets.sheetnames)
+    with TemporaryDirectory() as scratch:
+        plan = Path(scratch) / 'plan.xlsm'
+        write_values(book, plan, overrides(name))
+        verify_engine_candidate(plan)
+        results, _, _ = state.artifacts(folder, 'shown', plan, commands, flags)
+        _, path = base_population.price(load_plan_inputs(plan))
+    if len(results) != 1 or not results[0].startswith('call CalculatePlan -> done|') or len(path.years) != 2:
+        raise ValueError('Expected exactly one successful calculation of the two-year plan.')
+    lines = (folder / 'captured/shown.txt').read_text('ascii').splitlines()
+    _, cells = parse(lines, AREAS)
+    return check(cells, path, name)
+
+
+def evidence(book: Path, folder: Path, name: str, summary: str) -> bytes:
+    """Bind the host output, alias driver and prepared plan to the immutable workbook."""
+    if name != 'following' or folder.is_symlink():
+        raise ValueError('Unexpected product capture.')
+    files = {}
+    for file in folder.rglob('*'):
+        if file.is_symlink():
+            raise ValueError('Linked verdict artifact.')
+        if file.is_file() and file != folder / 'verdict.json':
+            files[file.relative_to(folder).as_posix()] = digest(file)
+    data = dict(candidate=digest(book), files=files, overrides=overrides(name), case=name, summary=summary)
+    return json.dumps(data, sort_keys=True, allow_nan=False).encode('ascii')
+
+
+def record(book: Path, folder: Path, name: str, summary: str) -> None:
+    """Never publish an unreconciled or repeated capture."""
+    if recheck(book, folder, name) != summary:
+        raise ValueError('Different verdict on replay.')
+    data = evidence(book, folder, name, summary)
+    with (folder / 'verdict.json').open('xb') as handle:
+        handle.write(data)
+
+
+def verify_capture(book: Path, folder: Path, name: str) -> str:
+    """Repeat the independent check against all original files without reopening the host."""
+    summary = recheck(book, folder, name)
+    if evidence(book, folder, name, summary) != (folder / 'verdict.json').read_bytes():
+        raise ValueError('Different candidate, capture or verdict.')
+    return summary
