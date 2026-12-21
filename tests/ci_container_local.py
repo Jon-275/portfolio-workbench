@@ -97,13 +97,28 @@ def paths(repo: Path, out: Path) -> tuple[Path, Path]:
     return repo, out
 
 
-def git(repo: Path, *args: str, input_text: str | None = None) -> str:
+def _git_env(repo: Path) -> dict[str, str]:
     """Do not inherit a parent worktree's index, object overrides, aliases or replacement history."""
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1',
-               GIT_ALLOW_PROTOCOL='file', GIT_TERMINAL_PROMPT='0', GIT_OPTIONAL_LOCKS='0',
+               GIT_ALLOW_PROTOCOL='file', GIT_TERMINAL_PROMPT='0', GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1',
                GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='safe.directory', GIT_CONFIG_VALUE_0=str(repo))
-    return subprocess.check_output(['git', '-C', str(repo), *args], text=True, env=env, input=input_text).rstrip('\n')
+    return env
+
+
+def git(repo: Path, *args: str, input_text: str | None = None) -> str:
+    """Read Git output without trailing newlines."""
+    return subprocess.check_output(['git', '-C', str(repo), *args], text=True,
+                                   env=_git_env(repo), input=input_text).rstrip('\n')
+
+
+def workflow_digest(repo: Path, sha: str, tree: str) -> str:
+    """Read the exact selected workflow blob, independent of the host's checked-out files."""
+    if git(repo, 'cat-file', '-t', sha) != 'commit' or git(repo, 'rev-parse', sha + '^{tree}') != tree:
+        raise ValueError('Wrong source commit or tree for the retained workflow.')
+    raw = subprocess.check_output(['git', '-C', str(repo), 'cat-file', 'blob',
+                                   tree + ':.github/workflows/workbook-checks.yml'], env=_git_env(repo))
+    return sha256(raw).hexdigest()
 
 
 def clean(repo: Path, sha: str, tree: str) -> None:
@@ -351,8 +366,26 @@ def _inventory(folder: Path, names: set[str]) -> None:
 def _matches(path: Path, expected: object) -> None:
     """Compare the writer's exact encoding, including JSON types, order of rows and duplicate keys."""
     text = json.dumps(expected, indent=2, sort_keys=True, allow_nan=False) + '\n'
-    if not path.is_file() or path.read_bytes() != text.encode('utf-8'):
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1 or path.read_bytes() != text.encode('utf-8'):
         raise ValueError(f'Inconsistent local evidence in {path}.')
+
+
+def _record(path: Path) -> dict:
+    """Read only a canonical, unaliased object. Re-encoding also rejects duplicate fields."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError(f'Expected a regular local record at {path}.')
+    row = json.loads(path.read_bytes())
+    if not isinstance(row, dict):
+        raise ValueError(f'Expected an object at {path}.')
+    _matches(path, row)
+    return row
+
+
+def _host(out: Path, scope: Mapping[str, str], *, probe: bool, node: bool) -> None:
+    """Require every field observed by preflight, including both locks and the mounted wrapper."""
+    _matches(out / HOST, dict(scope, **ARM, probe=probe, node=NODE_PIN if node else None,
+                              installed=PACKAGES, locks=LOCKS, yaml_version=YAML_VERSION,
+                              yaml_sha256=YAML_DIGEST, wrapper=digest(Path(__file__))))
 
 
 def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, str]]) -> None:
@@ -368,9 +401,12 @@ def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, 
         raise ValueError(f'Expected one row per selected step in {folder}.')
     files = {path.name}
     checked = []
+    # Each step is rounded to milliseconds. Count only the provable lower bound in half-ms units.
+    minimum = 0
     for index, (step, row) in enumerate(zip(instance.steps, rows, strict=True)):
         seconds = row.get('seconds') if isinstance(row, dict) else None
-        if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+        if (type(seconds) is not float or not math.isfinite(seconds)
+                or math.copysign(1., seconds) < 0 or round(seconds, 3) != seconds):
             raise ValueError(f'Invalid timing for {folder} step {index}.')
         result = dict(step=runner.title(step), index=index, seconds=seconds)
         action = step.get('uses')
@@ -380,6 +416,10 @@ def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, 
         elif action or step['run'] in runner.SETUP:
             result.update(status='supplied by container', substitute=action or step['run'])
         else:
+            # Only a shell dispatch checks the remaining job budget. This row also includes
+            # post-command parsing, so neither its duration nor a final transfer proves an overrun.
+            if minimum > 2000 * instance.timeout:
+                raise ValueError(f'No time left to run {folder} step {index}.')
             log = folder / f'{index:02}.log'
             if log.is_symlink() or not log.is_file():
                 raise ValueError(f'Missing or linked command transcript {log}.')
@@ -389,6 +429,7 @@ def _job_steps(folder: Path, instance: Instance, artifacts: dict[str, dict[str, 
                 exports = sorted(re.findall(r'(RISK_FRESH_\w+|RELEASE_RUN(?:_H2_UNDONE)?)=', step['run']))
             result.update(status='passed', exports=exports, log_sha256=digest(log),
                           results=check_results(instance.job, instance.part, step, log))
+        minimum += max(0, 2 * round(1000 * min(seconds, instance.timeout + 1)) - 1)
         checked.append(result)
     _inventory(folder, files)
     _matches(path, checked)
@@ -403,11 +444,8 @@ def completed(out: Path, scope: Mapping[str, str], requested: list[str], target:
     if runner.ROOT != WORK:
         raise ValueError('The workflow planner must come from the detached checkout.')
     selected = runner.plan(runner.read(), runner.Scope(**scope), requested, target)
-    host = json.loads((out / HOST).read_text(encoding='utf-8'))
-    if (not isinstance(host, dict) or host.get('probe') is not False or 'node' not in host
-            or any(host.get(key) != value for key, value in scope.items())):
-        raise ValueError('Expected a matching job preflight record.')
-    check_arm(host)
+    host = _record(out / HOST)
+    _host(out, scope, probe=False, node=host.get('node') is not None)
     runner.require_runtime(selected, host)
     jobs = out / 'local-jobs'
     names = [item.job + ('-' + item.part if item.part else '') for item in selected]
@@ -450,7 +488,8 @@ def inside(args: argparse.Namespace, target: list[str]) -> int:
         # Python -I isolates the wrapper. Import only the checked-out verifier modules after the probe.
         sys.path.insert(1, str(WORK / 'tests'))
         completed(OUT, dict(sha=args.sha, tree=args.tree, route=args.route), args.jobs, args.step)
-        if (OUT / HOST).read_text() != render(record) or node_runtime() != record['node']:
+        _matches(OUT / HOST, record)
+        if node_runtime() != record['node']:
             raise ValueError('Host preflight changed during the run.')
         clean(WORK, args.sha, args.tree)
     return result.returncode
@@ -479,6 +518,8 @@ def launch(repo: Path, out: Path, target: list[str], node_binary: Path | None = 
         proc = subprocess.run(command(repo, out, Path(temp), target, node=node_binary is not None))
     with (out / 'container-result.json').open('x') as result:
         result.write(render(dict(image=IMAGE, arguments=target, returncode=proc.returncode)))
+    if proc.returncode == 0:
+        check_exit(out, target, repo=repo, node=node_binary is not None)
     return proc.returncode
 
 
@@ -490,7 +531,8 @@ def paired_request(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     args.step = TWO_ROUTES
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _request(argv: Sequence[str] | None) -> tuple[argparse.Namespace, list[str]]:
+    """Normalize the selection once for launch, inner execution and post-exit checking."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--repo', type=Path)
     parser.add_argument('--out', type=Path)
@@ -522,6 +564,54 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.step:
             target.extend(['--step', args.step])
         target.extend(['--probe'] if args.probe else args.jobs)
+    return args, target
+
+
+def check_exit(out: Path, target: list[str], *, repo: Path, node: bool) -> None:
+    """Check the outer report against the original invocation after a successful guest exit.
+
+    The detached guest has already replayed the actual commands, logs and artifacts in completed().
+    Checking these summaries later cannot establish that replay independently.
+    """
+    args, normalized = _request(['--inside', *target])
+    if normalized != target or type(node) is not bool:
+        raise ValueError('Expected the original normalized invocation and runtime choice.')
+    scope = dict(sha=args.sha, tree=args.tree, route=args.route)
+    _inventory(out, {HOST, 'container-result.json'} | (set() if args.probe else {'local-jobs'}))
+    _matches(out / 'container-result.json', dict(image=IMAGE, arguments=target, returncode=0))
+    _host(out, scope, probe=args.probe, node=node)
+    if args.probe:
+        return
+    jobs = out / 'local-jobs'
+    plan = _record(jobs / 'plan.json')
+    workflow = workflow_digest(repo, args.sha, args.tree)
+    selected = plan.get('jobs')
+    if not isinstance(selected, list) or not selected:
+        raise ValueError('Missing job plan.')
+    names = set()
+    for item in selected:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ('job', 'part')):
+            raise ValueError('Missing job identity.')
+        name = item['job'] + ('-' + item['part'] if item['part'] else '')
+        if not re.fullmatch('[A-Za-z_][A-Za-z0-9_-]*', name) or name in names or not (jobs / name).is_dir():
+            raise ValueError('Invalid, duplicate or absent job.')
+        names.add(name)
+    if not set(args.jobs) <= {item['job'] for item in selected}:
+        raise ValueError('Requested job absent from plan.')
+    _matches(jobs / 'plan.json', dict(scope=scope, requested=args.jobs, target=args.step,
+                                      workflow=workflow, jobs=selected))
+    finished = _record(jobs / 'finished.json')
+    artifacts = finished.get('artifacts')
+    if not isinstance(artifacts, dict):
+        raise ValueError('Missing artifact inventory.')
+    _inventory(jobs, names | {'plan.json', 'finished.json'} | ({'artifacts'} if artifacts else set()))
+    _matches(jobs / 'finished.json', dict(scope=scope, jobs=len(selected), artifacts=artifacts,
+                                          cutover_accepted=False))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Enter the isolated guest or launch it with an independently checked request."""
+    args, target = _request(argv)
     return inside(args, target) if args.inside else launch(args.repo, args.out, target, args.node_binary)
 
 
