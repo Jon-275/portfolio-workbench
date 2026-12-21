@@ -115,7 +115,8 @@ class ConversionInCalc(unittest.TestCase):
         """Require the real VBA comparison and each active opening to match P-6."""
         import engine_conversion_fixture as cv
 
-        cv.run(self, self.profile, self.folder / 'comparisons')
+        # One uninterrupted 52-household run took 1,669.509 seconds. Allow 50% headroom.
+        cv.run(self, self.profile, self.folder / 'comparisons', limit=2505.)
 
     def test_decimal_probes(self) -> None:
         """Check binary input, 15 significant digits, the cent and the exact grid order."""

@@ -693,7 +693,7 @@
         "cp2-p6b",
         "cp2-p6c"
       ],
-      "timeout": 1500
+      "timeout": 2639
     },
     {
       "id": "cp3-k8b",
