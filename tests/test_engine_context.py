@@ -210,11 +210,18 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         self.assertEqual(Counter(s for s, _ in graph), {
             'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 995})
+        for chain in (
+            [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
+            [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
+        ):
+            chain.extend([('Inputs', 'B70'), (ec.STATE_SHEET, 'B4')])
+            for source, dependent in zip(chain, chain[1:]):
+                self.assertIn(source, graph[dependent])
         visits = ('Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State')
         self.assertFalse(order.unresolved(graph, visits))
         for i in range(len(visits)):
             with self.subTest(omit=i):
-                self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i+1:]))
+                self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i + 1:]))
 
     def test_order_rejects_an_unexpected_read_or_cycle(self) -> None:
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""
@@ -235,6 +242,8 @@ class CandidateContextTest(unittest.TestCase):
                 with self.subTest(expr=expr), self.assertRaises(FormulaError):
                     references(expr, ec.STATE_SHEET, view)
             self.assertEqual(references('"#REF!"', ec.STATE_SHEET, view), [])
+            view.names['RepeatedSource'] = 'Inputs!B15'
+            self.assertEqual(len(references('RepeatedSource+RepeatedSource', ec.STATE_SHEET, view)), 2)
 
     def test_document_version(self) -> None:
         from xml.etree import ElementTree
