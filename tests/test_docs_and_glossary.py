@@ -276,6 +276,22 @@ class TestPortRule21Record(unittest.TestCase):
         for kind in ('`law:<id>`', '`table:<id>`', '`record:<anchor>`', '`doc:<path>#<anchor>`'):
             self.assertIn(kind, section)
 
+    def test_vba_record_sources_resolve(self) -> None:
+        """Resolve every record citation in the existing VBA source headers."""
+        anchors = _anchors_in_markdown(RECORD)
+        referenced = set()
+        for path in sorted((ROOT / 'tools/vba').rglob('*.bas')):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if not line.lstrip().startswith("' Source:"):
+                    continue
+                for item in line.split(':', 1)[1].split(','):
+                    kind, _, target = item.strip().partition(':')
+                    if kind == 'record':
+                        referenced.add(target)
+                        with self.subTest(module=path.name, line=number):
+                            self.assertIn(target, anchors)
+        self.assertTrue(referenced, 'No VBA record citations found')
+
     def test_the_example_header_has_every_field_and_resolves(self) -> None:
         block = re.search(r'```vba\n(.*?)```', _rule_21_section(), re.S)
         assert block is not None, 'the section has no vba example'

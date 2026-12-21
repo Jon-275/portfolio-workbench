@@ -828,6 +828,27 @@ Unit K-5d ports the year around the walk: `funding.solve_funding_counted`, `_che
 
 **What no year reaches.** No year of any population reaches the settlement's faults: `SettlementMismatch`, `NotListed` and `NotLegal` run on no case, and no loaded year has a capacity that is not finite (the money-input cap refuses first). Three seeded mutants therefore survive, each named: the listing check removed, the capacity check removed, and `M` quoted again with the first pass's conversion after a second pass (no two-pass year posts a nonzero `M`). Python's own ledgers hold identities S1 to S9 and S11 on 17,840 years. `tests/engine_funding_mac.py` runs the controls and regression years in Excel for Mac; the lead runs it.
 
+### The year opening in VBA
+
+`EngineYear_Start` initializes the household from the plan and its opening facts. The first year starts with
+those balances and no posted conversions. Each later year opens from the last committed state. The state carries
+account balances and basis, Roth access history, loss carryovers, prior income for Medicare premiums, unpaid
+obligations and the scheduled distribution balance. The isolated test harness can supply that state directly
+with `EngineYear_SetState`. Its vector contains the fixed fields followed by one pair of conversion amounts
+per completed year, in order.
+
+`EngineYear_Open` uses the plan returns. `EngineYear_OpenRates` accepts the rates for a particular path.
+The opening calculation applies the year's policy to the household, including required distributions, medical
+costs and Roth access. It prepares the funding inputs that correspond to the start of `AnnualModel._advance`
+in `tools/risk_engine/annual.py`. `EngineYear_Select` uses those inputs to choose the request. A posted
+request can represent a shortfall. Review, refusal and fault outcomes cannot advance the year.
+
+`EngineSettle_Post` requires a selection for the next year in sequence. It calculates closing balances in a
+separate vector, checks the balance and takes the annual snapshot while the opening and quote are available.
+`EngineYear_Commit` then carries the closing state forward and records both owners' conversions for that year.
+Only after the commit can the report read that year's snapshot. See `tests/test_engine_opening.py` for
+individual openings and `tests/test_continuous_years.py` for the handoff between years.
+
 ### The oracle
 
 Selection is proven by exhaustive enumeration of legal requests over the pure quote. Two rules for the oracle come from S1:
