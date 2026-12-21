@@ -184,6 +184,25 @@ class InCalc(unittest.TestCase):
         self.invoke('Funding', refusal="line's numbers")
         positive()
 
+    def test_query_validation_precedes_engine_faults(self) -> None:
+        """An invalid selector must not be hidden by reset or an earlier query's domain fault."""
+        reset = funding.legal_probe('reset', -1., 10., (), ())
+        lookup = funding.legal_probe('lookup', 0., 10., (2.,), (('next', funding.LARGE),))
+        controls = [reset, lookup]
+        self.assertEqual([p.status for p in controls], [funding.LEGAL_FAULT] * 2)
+        funding.write_probes(self.folder, controls)
+        self.invoke('Funding', answered=2)
+        original = (self.folder / 'actual.txt').read_bytes()
+        for prior, kind, reason in ((reset, 2.5, 'selector'), (lookup, 2147483648., 'selector'),
+                                    (lookup, 6., 'legal-set query')):
+            with self.subTest(prior=prior.check, kind=kind):
+                bad = funding.Probe('bad', 'legal', (*prior.operands, kind, 0.), ())
+                funding.write_probes(self.folder, [reset, bad])
+                self.invoke('Funding', refusal=reason)
+        funding.write_probes(self.folder, controls)
+        self.invoke('Funding', answered=2)
+        self.assertEqual((self.folder / 'actual.txt').read_bytes(), original)
+
     def test_probe_and_setting_sizes(self) -> None:
         """No short input can force a Long product, allocation or fictitious success."""
         for name in ('Funding', 'Market'):

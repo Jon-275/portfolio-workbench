@@ -304,6 +304,14 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     adds = ProbeLong(operands(3))
     If adds < 0 Or adds > count - 3 Then Refuse "Invalid legal addition count."
     If (count - 3 - adds) Mod queryWidth <> 0 Then Refuse "Incomplete legal query."
+    ' Validate every selector before a domain fault can end this probe with a ledger status.
+    For k = 4 + adds To count - 1 Step queryWidth
+        kind = ProbeLong(operands(k))
+        If kind <> QUERY_NEXT And kind <> QUERY_BELOW And kind <> QUERY_NEXT_ABOVE And _
+           kind <> QUERY_AT_OR_BELOW And kind <> QUERY_FIRST_ABOVE Then
+            Refuse "Not a legal-set query: " & CStr(kind)
+        End If
+    Next k
     EngineLegal_Reset operands(1), operands(2)
     For k = 4 To 3 + adds
         EngineLegal_Add operands(k)
@@ -312,21 +320,18 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     For k = 1 To EngineLegal_PointCount()
         Emit EngineLegal_Point(k)
     Next k
-    For k = 4 + adds To count - 1 Step 2
-        kind = ProbeLong(operands(k))
+    For k = 4 + adds To count - 1 Step queryWidth
         found = True
-        If kind = QUERY_NEXT Then
+        If operands(k) = QUERY_NEXT Then
             value = EngineLegal_Next(operands(k + 1), found)
-        ElseIf kind = QUERY_BELOW Then
+        ElseIf operands(k) = QUERY_BELOW Then
             value = EngineLegal_Below(operands(k + 1), found)
-        ElseIf kind = QUERY_NEXT_ABOVE Then
+        ElseIf operands(k) = QUERY_NEXT_ABOVE Then
             value = EngineLegal_NextAbove(operands(k + 1), found)
-        ElseIf kind = QUERY_AT_OR_BELOW Then
+        ElseIf operands(k) = QUERY_AT_OR_BELOW Then
             value = EngineLegal_AtOrBelow(operands(k + 1), found)
-        ElseIf kind = QUERY_FIRST_ABOVE Then
-            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         Else
-            Refuse "Not a legal-set query: " & CStr(kind)
+            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         End If
         Emit ProbeFlag(found)
         Emit value
