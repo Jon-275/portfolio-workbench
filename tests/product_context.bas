@@ -35,7 +35,10 @@ Private Sub ContextEdit(ByVal tag As String)
     Dim helper As Object
     Dim holder As Object
     Dim formula As String
+    Dim titleCell As Object
+    Dim observed As String
     plan = mDocument.Sheets.getByName("Plan Inputs")
+    titleCell = plan.getCellRangeByName("D11")
     entry = plan.getCellRangeByName("E22")
     limit = plan.getCellRangeByName("C128")
     target = ProbeCell("Projection", "A130")
@@ -68,11 +71,20 @@ Private Sub ContextEdit(ByVal tag As String)
             If target.getType() <> 0 Then Err.Raise 20820, "Context", "Formula was not removed"
             resultSheet.protect("")
         Case "space"
-            mTitle = plan.getCellRangeByName("D11").getString()
-            plan.getCellRangeByName("D11").setString(Chr(160))
-            If Asc(plan.getCellRangeByName("D11").getString()) <> 160 Then Err.Raise 20820, "Context", "Missing space"
+            ' The installed driver uses VBA compatibility mode. Avoid the code page used by Chr and Asc.
+            mTitle = titleCell.getString()
+            If titleCell.getType() <> 2 Or Len(mTitle) = 0 Then Err.Raise 20820, "Context", "Expected D11 title"
+            titleCell.setString(ChrW(160))
+            observed = titleCell.getString()
+            If titleCell.getType() <> 2 Or Len(observed) <> 1 Then
+                Err.Raise 20820, "Context", "D11 expected one text character, length " & CStr(Len(observed))
+            End If
+            If AscW(observed) <> 160 Then
+                Err.Raise 20820, "Context", "D11 expected U+00A0, observed code " & CStr(AscW(observed))
+            End If
         Case "joint"
-            plan.getCellRangeByName("D11").setString(mTitle)
+            titleCell.setString(mTitle)
+            If titleCell.getString() <> mTitle Then Err.Raise 20820, "Context", "D11 title was not restored"
             plan.getCellRangeByName("D10").setFormula("=""Joint""")
             mDocument.calculateAll()
             If helper.getCellRangeByName("L126").getString() <> "ft5:Joint|" Then Err.Raise 20820, "Context", "Missing formula marker"

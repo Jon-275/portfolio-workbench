@@ -1,7 +1,10 @@
 """Adversarial controls for the live product context observer. No workbook host is needed."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+
+from lxml import etree
 
 import engine_parity as parity
 import product_context as check
@@ -24,6 +27,25 @@ class ContextControls(unittest.TestCase):
         self.assertEqual(check.commands().count('call CalculatePlan'), len(check.CASES))
         self.assertEqual(len(set(check.CHECKS)), 9)
 
+    def test_installed_space_probe_round_trips_one_unicode_no_break_space(self) -> None:
+        """Exercise installation in VBA compatibility mode without starting a workbook host."""
+        with TemporaryDirectory() as folder:
+            profile = Path(folder)
+            (profile / 'user').mkdir()
+            check.install(profile)
+            source = etree.parse(str(profile / 'user/basic/Standard/EngineStateDriver.xba')).getroot().text
+        self.assertTrue(source.startswith('Option VBASupport 1'))
+        edit, restore = source.split('Case "space"', 1)[1].split('Case "entry"', 1)[0].split('Case "joint"')
+        self.assertIn('titleCell = plan.getCellRangeByName("D11")', source)
+        self.assertIn('mTitle = titleCell.getString()', edit)
+        self.assertIn('titleCell.setString(ChrW(160))', edit)
+        self.assertIn('observed = titleCell.getString()', edit)
+        self.assertIn('titleCell.getType() <> 2 Or Len(observed) <> 1', edit)
+        self.assertIn('AscW(observed) <> 160', edit)
+        self.assertIn('titleCell.setString(mTitle)', restore)
+        self.assertIn('titleCell.getString() <> mTitle', restore)
+        self.assertEqual(check.CASES[3], check.Step('space', 'invalid', 'invalid', ('Check the active plan inputs',)))
+
     def test_require_status_exact_error_source_and_count(self) -> None:
         lines = []
         for case in check.CASES:
@@ -35,9 +57,15 @@ class ContextControls(unittest.TestCase):
             lines.extend((f'status {case.tag}-before {case.before}', f'call CalculatePlan -> {case.outcome}|{note}',
                           f'status {case.tag}-after {case.after}'))
         check.check_messages(lines)
+        # The original driver stopped after result-after, before space-before.
+        with self.assertRaisesRegex(ValueError, 'space:'):
+            check.check_messages(lines[:9])
         for old, new in [('Inputs!B25', 'Inputs!B26'), ('Plan Inputs!D22', 'Plan Inputs!D220'),
                          ('B55 formula', 'B55'), ('Tax_Tables!B6', 'Tax_Tables!B60'), ('failed|', 'done|'),
-                         ('status entry-before invalid', 'status entry-before stale')]:
+                         ('status entry-before invalid', 'status entry-before stale'),
+                         ('status space-before invalid', 'status space-before current'),
+                         ('status space-after invalid', 'status space-after stale'),
+                         ('Check the active plan inputs', 'Missing space')]:
             changed = [line.replace(old, new) for line in lines]
             with self.subTest(old=old), self.assertRaises(ValueError):
                 check.check_messages(changed)
