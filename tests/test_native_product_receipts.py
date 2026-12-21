@@ -1,10 +1,13 @@
 """Faults for the native-only receipt gates. These tests never launch a workbook application."""
 
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
+
+from test_native_isolation import observations
 
 import native_base_plan as base
 import native_product_receipts as receipts
@@ -78,3 +81,32 @@ class NativeProducts(unittest.TestCase):
             path.write_text('{"source":"ok","driver":"old"}')
             with self.assertRaises(ValueError):
                 receipts.read(path, {'source': 'ok', 'driver': 'new'})
+
+    def test_reject_cross_candidate_or_bad_sentinel_even_with_passed_header(self) -> None:
+        identity = dict(source='a' * 64, script='b' * 64, driver='c' * 64, commit='d' * 40)
+        with TemporaryDirectory() as d, patch.object(receipts.isolation, 'identity', return_value={
+                k: v for k, v in identity.items() if k != 'source'}):
+            folder = Path(d)
+            start = dict(**identity, modes=['manual', 'automatic'])
+            (folder / 'started.json').write_text(json.dumps(start))
+            (folder / 'passed.json').write_text(json.dumps(dict(**start, build='16.118.1', macos='26.1',
+                                                               not_checked=base.native.NOT_CHECKED)))
+            for mode in start['modes']:
+                data = dict(control='e' * 64, source=identity['source'], lines=observations(mode), stderr='', returncode=0)
+                (folder / f'{mode}.json').write_text(json.dumps(data))
+            expected = dict(**identity, build='16.118.1', macos='26.1')
+            receipts.isolation_modes(folder, expected)
+            for change in ({'source': 'f' * 64}, {'build': '16.118.2'}, {'commit': 'e' * 40}):
+                with self.assertRaises(ValueError):
+                    receipts.isolation_modes(folder, {**expected, **change})
+            data['lines'][1] = data['lines'][1].replace('22|22', '22|23')
+            (folder / 'automatic.json').write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                receipts.isolation_modes(folder, expected)
+
+    def test_precision_stops_on_a_lost_low_bit_before_running_the_model(self) -> None:
+        trial = Mock(pid='321')
+        trial.call.side_effect = ['formula|-1|invalid|#N/A|0', 'literal|0|invalid|#N/A|0']
+        with self.assertRaises(ValueError):
+            base.transfers(trial, 20000)
+        trial.run.assert_not_called()
