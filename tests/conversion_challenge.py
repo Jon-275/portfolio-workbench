@@ -72,13 +72,14 @@ def expected(test: TestCase) -> fixture.Ledger:
     return answers
 
 
-def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> fixture.Ledger:
+def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
+        deadline: float | None = None) -> fixture.Ledger:
     """After a partial, mixed or stale path, only a fresh baseline can answer a comparison."""
     plan = fixture.opening.run_household('tx-joint', fixture.opening.opening_households()['tx-joint'])
     fixture.opening.write_supplied(folder, replace(plan, name='record'), (None,))
     try:
         parity.install_profile(profile, sources())
-        return fixture.execute(test, profile, folder, expected(test), 'challenge', 5, limit=limit)
+        return fixture.execute(test, profile, folder, expected(test), 'challenge', 5, limit=limit, deadline=deadline)
     finally:
         parity.install_profile(profile, parity.loader_sources())
 

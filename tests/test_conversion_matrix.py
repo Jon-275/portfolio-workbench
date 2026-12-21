@@ -230,6 +230,11 @@ class OfflineSlices(unittest.TestCase):
                     run()
                 with self.assertRaises(fixture.HostStopped):
                     run(Path('profile'), deadline=0.)
+                # The per-plan cap and the shard deadline still apply after writing the manifest.
+                with (patch.object(capture.time, 'monotonic', side_effect=[1., 2., 2.]),
+                      self.assertRaises(fixture.HostStopped)):
+                    run(Path('profile'), deadline=2.)
+                host.assert_not_called()
                 self.assertFalse(target.exists())
                 self.assertEqual(run(Path('profile')), expected)
                 self.assertEqual(run(), expected)

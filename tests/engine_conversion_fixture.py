@@ -6,6 +6,7 @@ from dataclasses import replace
 from decimal import Decimal
 from math import nextafter, inf
 from pathlib import Path
+import time
 from typing import Any
 from unittest import TestCase
 
@@ -171,7 +172,7 @@ class HostStopped(AssertionError):
 
 
 def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int, *,
-            limit: float = 950.) -> Ledger:
+            limit: float = 950., deadline: float | None = None) -> Ledger:
     """Require a new receipt and compare the complete numeric ledger, including signed zeros."""
     manifest = {'tools_tree': quote.tools_tree()}
     (folder / 'manifest.txt').write_text(f'{mode}\n{DIGEST}\n{count}\n{manifest["tools_tree"]}\n', encoding='ascii')
@@ -180,6 +181,12 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     quote.check_tree(manifest)
     target = folder / 'actual.txt'
     target.unlink(missing_ok=True)
+    # Request generation, profile changes and the manifest consume the same nightly budget.
+    if deadline is not None:
+        left = deadline - time.monotonic()
+        if not left > 0:
+            raise HostStopped(parity.Outcome('timeout', 0., 'Conversion shard time budget exhausted.'))
+        limit = min(limit, left)
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
                                done=folder / 'done.txt', started=folder / 'started.txt', limit=limit)
     if outcome.status != 'done':
@@ -237,7 +244,8 @@ def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> dict[str, str
     return result
 
 
-def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> tuple[Ledger, dict[str, str]]:
+def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
+        deadline: float | None = None) -> tuple[Ledger, dict[str, str]]:
     """Compare fixed openings built by K5 and prices from each selected opening against Python."""
     tables = opening.opening_households()
     ledger: Ledger = {}
@@ -283,14 +291,15 @@ def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> 
                      {1: 4433, 2: 346, 3: 611})
     for j, expected_counts in ((1, {1: 5390}), (2, {1: 5160, 0: 230}), (5, {0: 5390})):
         test.assertEqual(Counter(v for (_, g, _, c), v in ledger.items() if g == 2 and c == j), expected_counts)
-    actual = execute(test, profile, folder, ledger, 'conversion', len(controls.names()), limit=limit)
+    actual = execute(test, profile, folder, ledger, 'conversion', len(controls.names()), limit=limit, deadline=deadline)
     test.assertEqual(len(negative_zeros), 3)
     for key in negative_zeros:
         test.assertEqual(actual[key].hex(), (-0.).hex(), key)
     return actual, i9f(test, actual, active)
 
 
-def probes(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) -> Ledger:
+def probes(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
+           deadline: float | None = None) -> Ledger:
     """Exercise exact decimal ties, signed zero, grid endpoints and half-cent status."""
     values = [0., -0., .0049, .005, 2.675, 176074.99999999997, *controls.CALC_ROUNDS,
               123456789012344.5 / 1000, 123456789012345.5 / 1000, 1 / 32768, 3 / 32768,
@@ -305,7 +314,7 @@ def probes(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.) 
             rows[i, 0, k, 1] = float(v)
     io.fixture_folder(folder)
     io.write_values(folder / 'probe.txt', values)
-    actual = execute(test, profile, folder, rows, 'decimal', len(values), limit=limit)
+    actual = execute(test, profile, folder, rows, 'decimal', len(values), limit=limit, deadline=deadline)
     for row in (3, 4):
         test.assertEqual(actual[1, 0, row, 1].hex(), (0.).hex())
         test.assertEqual(actual[2, 0, row, 1].hex(), (-0.).hex())

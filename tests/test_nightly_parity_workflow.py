@@ -24,6 +24,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest import TestCase, main
 from unittest.mock import patch
 
@@ -38,7 +39,9 @@ WORKFLOW = ROOT / '.github' / 'workflows' / 'nightly-parity.yml'
 PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
-ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
+ON = {'libreoffice': 'LibreOffice 24.2.7.2 420(Build:2)', 'os': 'Linux-6.8.0-x86_64', 'arch': 'x86_64',
+      'python': '3.12.8', 'image': '20261219.1'}
+PYTHON_ONLY = dict(ON, libreoffice='not used')
 BUILT = ('codec', 'facts', 'run-states', 'kernel', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger',
          'base-plan', 'product-states', 'report-equivalence', 'shown-verdict', 'full', 'pairs', 'conversion')
 
@@ -73,7 +76,7 @@ def receipts(folder: Path) -> list[Receipt]:
     """Run every built stand-in shard into a folder and load the receipts."""
     for suite in REGISTRY:
         for shard in range(1, suite.shards + 1 if suite.built else 1):
-            nightly.run_shard(suite, shard, folder, registry=REGISTRY, named=NAMED, on=ON)
+            nightly.run_shard(suite, shard, folder, registry=REGISTRY, named=NAMED, on=PYTHON_ONLY)
     return nightly.load(folder)
 
 
@@ -138,6 +141,7 @@ CHANGES: dict[str, tuple[str, Callable[[Receipt], object], str, str]] = {
     'one receipt names another registry': ('alpha', lambda r: r.update(registry='0'), 'incomplete', 'registry is 0'),
     'one receipt from a tree with uncommitted changes': ('alpha', lambda r: r.update(clean=False), 'incomplete',
                                                          'clean is False'),
+    'a Python-only job claims a Calc run': ('alpha', lambda r: r.update(host=ON), 'incomplete', 'libreoffice'),
     'one receipt names another schema version': ('alpha', lambda r: r.update(schema=2), 'incomplete', 'schema is 2'),
     'one shard of another split': ('alpha', lambda r: r.update(of=3), 'incomplete', 'alpha: shards'),
     'one suite not in the registry': ('beta', lambda r: r.update(suite='delta'), 'incomplete', 'delta: a receipt'),
@@ -188,13 +192,20 @@ class Verdict(TestCase):
     def test_the_local_run_and_the_merged_shards_give_the_same_receipt(self) -> None:
         """N6: ``--all`` writes what the shards write one by one, in any order, under the command's own identity."""
         with TemporaryDirectory(prefix='nightly-all-') as scratch, patch.object(nightly, 'REGISTRY', REGISTRY), \
-                patch.object(nightly, 'identity', return_value=NAMED), patch.object(nightly, 'host', return_value=ON), \
-                redirect_stdout(io.StringIO()) as printed:
+                patch.object(nightly, 'identity', return_value=NAMED), \
+                patch.object(nightly, 'host', return_value=PYTHON_ONLY), redirect_stdout(io.StringIO()) as printed:
             one, other = Path(scratch) / 'all', Path(scratch) / 'shards'
             self.assertEqual(nightly.main(['--all', '--out', str(one)]), 0)
             for shard in ('beta/1/1', 'alpha/2/2', 'alpha/1/2'):
                 self.assertEqual(nightly.main(['--shard', shard, '--out', str(other / shard.replace('/', '-'))]), 0)
             self.assertEqual(nightly.main(['--verify', str(other)]), 0)
+            for stamp, clean, why in (({}, True, 'host'), (PYTHON_ONLY, 1, 'clean'), (PYTHON_ONLY, False, 'clean')):
+                with (self.subTest(stamp=stamp, clean=clean), patch.object(nightly, 'host', return_value=stamp),
+                      patch.object(nightly, 'identity', return_value=dict(NAMED, clean=clean)),
+                      redirect_stdout(io.StringIO()) as stopped):
+                    self.assertEqual(nightly.main(['--shard', 'beta/1/1', '--out', str(Path(scratch) / 'bad')]), 1)
+                    self.assertIn('beta/1/1: incomplete', stopped.getvalue())
+                    self.assertIn(why, stopped.getvalue())
             with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 nightly.main(['--all', '--out', str(one)])     # a folder that holds receipts is never run into again
             timed = [{**receipt, 'seconds': 0} for receipt in nightly.load(one)]
@@ -517,7 +528,7 @@ class ProductNightly(TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(json.loads(matrix.stdout), nightly.list_shards())
         registry = [suite for suite in nightly.REGISTRY if suite.id == 'product-states']
-        rows = [dict(row, schema=nightly.SCHEMA_VERSION, registry=nightly.registry_digest(registry), **NAMED)
+        rows = [dict(row, schema=nightly.SCHEMA_VERSION, registry=nightly.registry_digest(registry), host=ON, **NAMED)
                 for row in ProductShards().receipts()]
 
         def verdict(data: list[Receipt]) -> nightly.Run:
@@ -555,7 +566,7 @@ class ConversionNightly(TestCase):
         import engine_conversion_fixture as fixture
 
         self.suite = next(s for s in nightly.REGISTRY if s.id == 'conversion')
-        self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)))
+        self.create = self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)))
         self.enterContext(patch.object(parity, 'install_profile'))
         self.host = self.enterContext(patch.object(parity, 'run_macro', side_effect=AssertionError('unexpected host')))
         self.tree = self.enterContext(patch.object(fixture.quote, 'tools_tree', return_value='a' * 40))
@@ -611,7 +622,30 @@ class ConversionNightly(TestCase):
                 runner = replace(self.suite, run=lambda index, *_: runs[index - 1])
                 nightly.run_shard(runner, i, Path(scratch), registry=registry, named=NAMED, on=ON)
             rows = nightly.load(Path(scratch))
+            with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([1., 1801.001]).__next__)):
+                late = replace(self.suite, run=lambda *_: copy.deepcopy(runs[0]))
+                stopped = nightly.run_shard(late, 1, Path(scratch) / 'late', registry=registry, named=NAMED, on=ON)
+                self.assertEqual((stopped['seconds'], stopped['state']), (1800., 'timeout'))
         self.assertEqual(verdict_of(rows[::-1]), 'green')
+        mac = dict(ON, os='macOS-15.2-arm64', arch='arm64', python='3.13.2', image='not named',
+                   libreoffice='LibreOffice 26.8.3.1 ' + 'a' * 40)
+        self.assertEqual(verdict_of([dict(rows[0], host=mac), *rows[1:]]), 'green')
+        bad_hosts = [None, [], {}, dict(ON, python='none'), dict(ON, os='unknown'), dict(ON, arch='none')]
+        bad_hosts.extend(dict(ON, libreoffice=value) for value in (
+            'missing', 'unknown (exit 1)', 'not used', 'LibreOffice stand-in', 'LibreOffice 24x2', '24.2.7.2'))
+        for key in ON:
+            bad_hosts.append({k: v for k, v in ON.items() if k != key})
+            bad_hosts.extend(dict(ON, **{key: bad}) for bad in (' ', False))
+        for bad in bad_hosts:
+            with self.subTest(host=bad):
+                self.assertEqual(verdict_of([*rows[:2], dict(rows[2], host=bad), *rows[3:]]), 'incomplete')
+        for bad in (1, 1., 'true', None):
+            with self.subTest(clean=bad):
+                self.assertEqual(verdict_of([dict(rows[0], clean=bad), *rows[1:]]), 'incomplete')
+        for bad in (None, [{'foreign': 'missing'}], [{'path': 'x', 'year': '0', 'field': 'x', 'impact': nightly.IMPACTS[0],
+                                                     'expected': 'a', 'actual': 'b'}]):
+            with self.subTest(first=bad):
+                self.assertEqual(verdict_of([dict(rows[0], first=bad), *rows[1:]]), 'red')
         self.assertEqual(verdict_of(rows[:-1]), 'incomplete')
         self.assertEqual(verdict_of([*rows, rows[0]]), 'incomplete')
         self.assertEqual(verdict_of([*rows[:4], dict(rows[4], state='timeout')]), 'red')
@@ -681,19 +715,60 @@ class ConversionNightly(TestCase):
             self.assertIn('challenge stopped', measured.detail)
 
         self.challenge.side_effect = None
+        now = 0.
+
+        def prepare(test: TestCase, profile: Path, folder: Path, **kwargs: Any) -> fixture.Ledger:
+            """Charge request generation separately from the checks in the adapter and in transport."""
+            nonlocal now
+            folder.mkdir()
+            now += elapsed
+            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1, **kwargs)
+
+        def tree() -> str:
+            """Consume one fake second for every source check."""
+            nonlocal now
+            now += 1.
+            return 'a' * 40
+
+        self.tree.side_effect = tree
+        self.host.side_effect = None
+        self.host.return_value = parity.Outcome('timeout', 1., 'simulated stop')
+        with patch.object(nightly.time, 'monotonic', side_effect=lambda: now):
+            for shard, worker in ((1, self.recorded), (5, self.decimal), (5, self.challenge)):
+                worker.side_effect = prepare
+                for elapsed in (7., 17., 20.):
+                    with self.subTest(shard=shard, worker=worker, elapsed=elapsed):
+                        self.host.reset_mock()
+                        before = now
+                        result = self.suite.run(shard, 5, 20.)
+                        self.assertEqual((result.state, result.compared), ('timeout', 0))
+                        if elapsed == 7.:
+                            self.host.assert_called_once()
+                            # Three pre-launch tree reads. A fourth check runs during cleanup.
+                            self.assertEqual(now - before, 11.)
+                            self.assertEqual(self.host.call_args.kwargs['limit'], 10.)
+                        else:
+                            self.host.assert_not_called()
+                        self.assertEqual(self.create.call_args.kwargs['limit'], 19.)
+                worker.side_effect = None
+        self.tree.side_effect = None
+        self.host.side_effect = AssertionError('unexpected host')
         for shard, call in ((1, self.recorded), (2, self.matrix), (5, self.decimal)):
             with self.subTest(shard=shard):
                 call.reset_mock()
+                self.create.reset_mock()
                 with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([0., 1800.]).__next__)):
                     self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'timeout')
                 call.assert_not_called()
+                self.create.assert_not_called()
         self.matrix.return_value = range(121968), self.active
         for shard, call, key in ((1, self.recorded, 'limit'), (3, self.matrix, 'timeout')):
-            with self.subTest(shard=shard), patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([3., 10.]).__next__)):
+            clock = SimpleNamespace(monotonic=iter([3., 5., 10.]).__next__)
+            with self.subTest(shard=shard), patch.object(nightly, 'time', clock):
                 self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')
                 self.assertEqual(call.call_args.kwargs[key], 1793.)
         self.challenge.reset_mock()
-        with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([17., 26., 1817.]).__next__)):
+        with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([17., 19., 26., 1817.]).__next__)):
             self.assertEqual(self.suite.run(5, 5, 1800.).state, 'timeout')
         self.assertEqual(self.decimal.call_args.kwargs['limit'], 1791.)
         self.challenge.assert_not_called()
@@ -735,9 +810,11 @@ class ConversionNightly(TestCase):
     def test_signed_zero_regression_is_a_difference_with_exact_coordinates(self):
         import engine_conversion_fixture as fixture
 
-        def corrupt(test, profile, folder, *, limit):
+        def corrupt(test: TestCase, profile: Path, folder: Path, *, limit: float, deadline: float) -> fixture.Ledger:
+            """Simulate a one-cell signed zero ledger."""
             folder.mkdir()
-            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1, limit=limit)
+            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1,
+                                   limit=limit, deadline=deadline)
 
         def capture(profile, entry, env, *, done, started, limit):
             started.write_text('started')
@@ -1144,7 +1221,7 @@ class Identity(TestCase):
                     for suite in REGISTRY[:2]:
                         for shard in range(1, suite.shards + 1):
                             nightly.run_shard(suite, shard, Path(out), registry=REGISTRY,
-                                              named=nightly.identity(root), on=ON)
+                                              named=nightly.identity(root), on=PYTHON_ONLY)
                     run = nightly.verify(nightly.load(Path(out)), REGISTRY, commit=named['commit'], tree=named['tree'])
                 self.assertEqual(run.state, 'incomplete')
                 self.assertIn('clean is False, not True', '\n'.join(run.reasons))
