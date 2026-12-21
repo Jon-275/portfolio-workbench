@@ -61,6 +61,12 @@ class ReaderProofControls(unittest.TestCase):
                 state = '0|invalid|Check Medicare return history inputs'
             if case.name == 'taxable':
                 state = '0|invalid|Check tax inputs'
+            if case.name in ('duplicate', 'order', 'profile'):
+                state = '61|current|OK'
+            if case.name in ('diagonal', 'asymmetric'):
+                state = '61|stale|Review risk assumptions'
+            if case.name == 'cap':
+                state = '61|invalid|OK'
             if case.route == 'market':
                 state = '61|current|' + ('Review risk assumptions' if case.vba == live.MARKET else 'OK')
             lines.extend((f'proof {case.name}|{state}', accepted, f'proof restore-{case.name}|61|current|OK'))
@@ -92,8 +98,8 @@ class ReaderProofControls(unittest.TestCase):
                  'Check the active plan inputs.', '0|invalid|OK'),
                 ('taxable', 'Check the active plan inputs.', '0|invalid|Check tax inputs',
                  'Check taxable basis at Inputs!B25/B51.', '0|invalid|Extend or correct the plan'),
-                ('cap', 'InputAboveCap: Inputs!B25 is above the cap.', '61|stale|OK',
-                 'InputAboveCap: an Inputs money row is above the cap or not a number.', None)):
+                ('cap', 'InputAboveCap: Inputs!B25 is above the cap.', '61|invalid|OK',
+                 'InputAboveCap: an Inputs money row is above the cap or not a number.', '61|stale|OK')):
             with self.subTest(case=name):
                 case = cases[name]
                 rows = self.samples([case])
@@ -106,6 +112,20 @@ class ReaderProofControls(unittest.TestCase):
                 if bad_proof:
                     with self.assertRaises(ValueError):
                         live.verify([*rows[:2], f'proof {name}|{bad_proof}', *rows[3:]], [case])
+
+    def test_every_refusal_rejects_a_false_row_count_or_state(self) -> None:
+        """A correct message cannot excuse publishing results for the wrong plan."""
+        import reader_refusal_census_live as live
+
+        for case in live.PROBES:
+            rows = self.samples([case])
+            live.verify(rows, [case])
+            parts = rows[2].split('|')
+            for index, wrong in [(1, '60'), (2, 'running')]:
+                altered = parts.copy()
+                altered[index] = wrong
+                with self.subTest(case=case.name, index=index), self.assertRaises(ValueError):
+                    live.verify([*rows[:2], '|'.join(altered), *rows[3:]], [case])
 
     def test_every_dropped_check_and_wrong_failure_is_detected(self):
         import reader_refusal_census_live as live

@@ -152,8 +152,18 @@ def verify(lines: Sequence[str], cases: Sequence[Probe] = PROBES) -> None:
                     ok &= gate == 'Check Medicare return history inputs'
                 if case.name == 'taxable':
                     ok &= gate == 'Check tax inputs'
-            elif accepted:
-                ok &= status == 'stale' and rows == '61'
+            elif case.name == 'cap':
+                # B70 still has a plan length. The independent cap guard invalidates the base.
+                ok &= (rows, status, gate) == ('61', 'invalid', 'OK')
+            elif case.name in ('duplicate', 'order', 'profile'):
+                # A label-only edit leaves the numeric base identity intact.
+                ok &= (rows, status, gate) == ('61', 'current', 'OK')
+            elif case.name in ('asymmetric', 'diagonal'):
+                ok &= (rows, status, gate) == ('61', 'stale', 'Review risk assumptions')
+            elif accepted or case.name == 'age-formula':
+                ok &= (rows, status, gate) == ('61', 'stale', 'OK')
+            else:
+                raise ValueError(f'{tag}: no expected workbook state for this refusal.')
             if not ok:
                 failures.append(f'{tag} expected {expected!r}, found {result!r} and {proof!r}')
     if failures:
