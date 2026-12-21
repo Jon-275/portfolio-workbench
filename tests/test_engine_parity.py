@@ -14,6 +14,7 @@ import math
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 import warnings
@@ -280,7 +281,8 @@ def alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    listed = os.popen(f'ps -o stat= -p {pid}').read().strip()
+    listed = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], stdout=subprocess.PIPE, text=True,
+                            check=False).stdout.strip()
     return bool(listed) and not listed.startswith('Z')
 
 
