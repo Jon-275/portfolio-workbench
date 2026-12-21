@@ -76,6 +76,19 @@ class Controls(unittest.TestCase):
                                        (zeros, counted, dict(live, V56='t '))):
             self.assertTrue(reports.ledger(source, target, submitted, snapshot, trace, names)['unexpected'])
 
+    def test_zero_witness_requires_the_measured_slot_and_exact_prepared_literal(self) -> None:
+        readings = ['A5:V55 17 17 1 0 0 0', 'B24:D29 5 2 0 0 0 0', 'B37 0 0 1 0 0 0']
+        self.assertEqual(reports.zero_witness(readings), {'R22': '1 0 0 0', 'R59': '0 0 0 0', 'F58': '1 0 0 0'})
+        for bad in (readings[:1], ['A5:V55 17 22 0 0 0 0'], ['A5:V55 0 0 1 0 1 0']):
+            with self.assertRaises(ValueError):
+                reports.zero_witness(readings + bad)
+        actual = {'R22': ('n', '0.0'), 'C57': ('str', 'Funded'), 'H58': ('n', '4')}
+        expected = {'R22': -0., 'C57': 'Funded', 'H58': 4}
+        reports.verify_prepared(actual, expected)
+        for bad in ({'R22': ('n', '-0')}, {'H58': ('str', '4')}, {'V56': ('str', '')}):
+            with self.assertRaises(ValueError):
+                reports.verify_prepared({**actual, **bad}, expected)
+
     def test_missing_chunks_do_not_count_as_equal_withheld_results(self) -> None:
         with self.assertRaisesRegex(ValueError, 'current'):
             reports.require_current({'B2': 'none', 'B3': 'Calculate the plan.'})
