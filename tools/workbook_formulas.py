@@ -227,6 +227,12 @@ def references(formula: str, sheet: str, view: FormulaView | None = None) -> lis
     A name whose text is itself a formula (``INDEX(...)``, ``IF(...)``) gives the ranges that
     formula names. ``INDIRECT`` and ``OFFSET`` are refused, as is a name the view does not hold.
     """
+    return _references(formula, sheet, view, frozenset())
+
+
+def _references(formula: str, sheet: str, view: FormulaView | None,
+                active: frozenset[tuple[str, str]]) -> list[Area]:
+    """Only a name reached again on the active expansion path is circular."""
     found: list[Area] = []
     tokens = Tokenizer('=' + formula).items
     for token in tokens:
@@ -234,6 +240,8 @@ def references(formula: str, sheet: str, view: FormulaView | None = None) -> lis
             function = token.value[:-1].upper().removeprefix('_XLFN.').removeprefix('_XLWS.')
             if function in DYNAMIC:
                 raise FormulaError(f'{sheet}: the formula {formula!r} uses {function}, whose precedents are not fixed.')
+        if token.type == Token.OPERAND and token.subtype == Token.ERROR and token.value.upper() == '#REF!':
+            raise FormulaError(f'{sheet}: the formula {formula!r} holds #REF!.')
         if token.type != Token.OPERAND or token.subtype != Token.RANGE:
             continue
         text = token.value
@@ -249,7 +257,10 @@ def references(formula: str, sheet: str, view: FormulaView | None = None) -> lis
         named = view.name_text(plain, owner)
         if named is None:
             raise FormulaError(f'{sheet}: the formula {formula!r} names {text!r}, which the workbook does not define.')
-        found.extend(references(named, owner, view))
+        key = (owner, plain)
+        if key in active:
+            raise FormulaError(f'{owner}: circular defined name {plain!r}.')
+        found.extend(_references(named, owner, view, active | {key}))
     return found
 
 
