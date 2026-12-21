@@ -845,3 +845,71 @@ Public Function EngineSheetRead_Owns(ByVal area As Range, ByVal sheetLabel As St
     If StrComp(area.Worksheet.Parent.FullName, sourcePath, vbBinaryCompare) <> 0 Then Exit Function
     EngineSheetRead_Owns = (area.Worksheet.index = ThisWorkbook.Worksheets(sheetLabel).index)
 End Function
+
+' A calculation of the whole application is safe only when it contains this one workbook.
+' Recheck after any yield. Never infer ownership from the active sheet.
+Public Function EngineSheetRead_Alone() As Boolean
+    Dim memberBook As Workbook
+    Dim seenBooks As Long
+    For Each memberBook In Workbooks
+        If StrComp(memberBook.FullName, ThisWorkbook.FullName, vbBinaryCompare) <> 0 Then Exit Function
+        seenBooks = seenBooks + 1
+    Next memberBook
+    EngineSheetRead_Alone = (seenBooks = 1)
+End Function
+
+' Fail closed on a missing or disabled sheet. Do not select it or change the calculation flag.
+Private Sub RefreshSheet(ByVal sheetLabel As String, Optional ByVal refresh As Boolean = True)
+    With ThisWorkbook.Worksheets(sheetLabel)
+        If Not .EnableCalculation Then Refuse "Calculation is disabled on " & sheetLabel & "."
+        If refresh Then .Calculate
+    End With
+End Sub
+
+' Resolve indicators before their consumers. The plan and conversion summaries read detail back.
+Private Sub RefreshReports(ByVal refresh As Boolean)
+    RefreshSheet "Projection", refresh
+    RefreshSheet "Cash_Flow", refresh
+    RefreshSheet "Roth_Access", refresh
+    RefreshSheet "Healthcare", refresh
+    RefreshSheet "Checks", refresh
+    RefreshSheet "Year_Policy", refresh
+    RefreshSheet "Funding_Detail", refresh
+    RefreshSheet "Plan Inputs", refresh
+    RefreshSheet "Planning Metrics", refresh
+    RefreshSheet "Inputs", refresh
+    RefreshSheet "Risk_Settings", refresh
+    RefreshSheet "Market_Paths", refresh
+    RefreshSheet "Risk_Data", refresh
+    RefreshSheet "Risk_Settings", refresh
+    RefreshSheet "Report_Data", refresh
+    RefreshSheet "Summary", refresh
+    RefreshSheet "Annual Detail", refresh
+    RefreshSheet "Risk Results", refresh
+    RefreshSheet "Income_Targeting", refresh
+    RefreshSheet "Conversion Detail", refresh
+    RefreshSheet "Targeting_Calc", refresh
+    RefreshSheet "Conversion Detail", refresh
+    RefreshSheet "Income_Targeting", refresh
+    RefreshSheet "Funding_Paths", refresh
+End Sub
+
+' The shared session keeps its calculation mode and pending edits in other workbooks.
+' This order covers the allocation and tax paths back to the validation cells on Inputs.
+Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Boolean)
+    If EngineSheetRead_Alone() Then
+        Application.Calculate
+        Exit Sub
+    End If
+    If Not product Then
+        RefreshSheet "Engine_Inputs"
+        RefreshSheet "Engine_State"
+        Exit Sub
+    End If
+    RefreshSheet "Inputs"
+    RefreshSheet "Asset_Allocation"
+    RefreshSheet "Tax_Tables"
+    RefreshSheet "Inputs"
+    RefreshSheet "Engine_State"
+    RefreshReports reports
+End Sub

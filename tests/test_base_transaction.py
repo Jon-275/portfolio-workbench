@@ -33,8 +33,8 @@ class BaseTransaction(unittest.TestCase):
         reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
         self.assertNotIn('Application.Calculate', self.runner + self.writer)
         self.assertEqual(reader.count('Application.Calculate'), 1)
-        self.ordered(reader, 'Public Function EngineSheetRead_Alone()', 'Workbooks.Count <> 1',
-                     'Workbooks(1).FullName', 'ThisWorkbook.FullName')
+        self.ordered(reader, 'Public Function EngineSheetRead_Alone()', 'For Each memberBook In Workbooks',
+                     'memberBook.FullName', 'ThisWorkbook.FullName', 'Exit Function', 'seenBooks = 1')
         self.ordered(reader, 'Public Sub EngineSheetRead_Refresh(', 'If EngineSheetRead_Alone() Then',
                      'Application.Calculate', 'Exit Sub', 'End If', 'If Not product Then',
                      'RefreshSheet "Engine_Inputs"', 'RefreshSheet "Engine_State"', 'Exit Sub',

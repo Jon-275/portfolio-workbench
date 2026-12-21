@@ -230,7 +230,7 @@ class Sources(TestCase):
                               if any(word in text.lower() for word in ('enginetest', 'runengine', 'enginewriter_'))],
                              [], name)
         self.assertEqual(sorted(identifiers(self.engine['EngineSheetRead']) & set(SHEET_ACCESS)),
-                         ['cells', 'enginesheetread_area', 'names', 'range', 'thisworkbook', 'worksheets'])
+                         ['cells', 'enginesheetread_area', 'names', 'range', 'thisworkbook', 'workbooks', 'worksheets'])
 
     def test_only_the_writer_changes_a_sheet(self) -> None:
         changed = {name: sheet_changes(source) for name, source in self.engine.items()}
@@ -332,7 +332,10 @@ class Sources(TestCase):
         released = [text_of(statement) for statement, _ in procedures(runner)['RunEngine']]
         self.assertEqual(released[released.index('CleanExit'):],
                          ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close', 'If saved Then',
-                          'Application . Calculate', 'unrestored = RestoreExcelState ( )', 'If unrestored > 0 Then',
+                          'Err . Clear', 'EngineSheetRead_Refresh product , True', 'If Err . Number <> 0 Then',
+                          'mOutcome = ENGINE_OUTCOME_FAILED',
+                          'mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."',
+                          'Err . Clear', 'End If', 'unrestored = RestoreExcelState ( )', 'If unrestored > 0 Then',
                           'mMessage = mMessage & " " & CStr ( unrestored ) & " Excel settings could not be restored."',
                           'End If', 'End If', 'mRunning = False', 'mCancelRequested = False', 'On Error GoTo 0'])
 

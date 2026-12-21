@@ -20,6 +20,7 @@ Private mRequest As Long
 Private mOutcome As String
 Private mMessage As String
 Private mCalculation As Long
+Private mModeChanged As Boolean
 Private mEventsEnabled As Boolean
 Private mScreenUpdating As Boolean
 Private mCancelKey As Long
@@ -98,6 +99,7 @@ End Sub
 
 ' Remember the Excel settings a run changes.
 Private Sub SaveExcelState()
+    mModeChanged = False
     mCalculation = Application.Calculation
     mEventsEnabled = Application.EnableEvents
     mScreenUpdating = Application.ScreenUpdating
@@ -111,7 +113,7 @@ End Sub
 Private Function RestoreExcelState() As Long
     Dim lost As Long
     On Error Resume Next
-    Application.Calculation = mCalculation
+    If mModeChanged Then Application.Calculation = mCalculation
     If Err.Number <> 0 Then
         lost = lost + 1
         Err.Clear
@@ -297,17 +299,20 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     Application.ScreenUpdating = False
     Application.DisplayStatusBar = True
     Application.Cursor = xlWait
-    Application.Calculation = xlCalculationManual
     Application.StatusBar = "Calculating. Use Cancel to stop."
-    Application.Calculate
     product = Not EngineSheetRead_IsFixture()
+    EngineSheetRead_Refresh product, False
     If product Then
         If mRequest <> ENGINE_RUN_BASE Then Refuse "Market calculations are not available in this build."
         If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
         If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
         DoEvents
         CheckCancelled
-        Application.Calculate
+        If EngineSheetRead_Alone() And mCalculation <> xlCalculationManual Then
+            mModeChanged = True
+            Application.Calculation = xlCalculationManual
+        End If
+        EngineSheetRead_Refresh product, False
         years = EngineSheetRead_PrepareBase()
         context = EngineSheetRead_LiveContext()
         If Not IsArray(context) Then Refuse "Expected the complete plan context."
@@ -340,10 +345,10 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
             "The prior market results are unchanged."
         GoTo CleanExit
     End If
-    ' The run set manual calculation, so the live context is recalculated before it is
+    ' The session may be in manual mode. Recalculate the live context before it is
     ' compared: an input edited while the run yielded to Excel is seen here, before any
     ' cell is written.
-    Application.Calculate
+    EngineSheetRead_Refresh product, False
     If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The inputs changed during the run. Calculate again."
     note = EngineWriter_Commit(mRequest, ledgers, context, faultStage, faultCount)
     mOutcome = ENGINE_OUTCOME_DONE
@@ -367,7 +372,13 @@ CleanExit:
     On Error Resume Next
     EngineWriter_Close
     If saved Then
-        Application.Calculate
+        Err.Clear
+        EngineSheetRead_Refresh product, True
+        If Err.Number <> 0 Then
+            mOutcome = ENGINE_OUTCOME_FAILED
+            mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."
+            Err.Clear
+        End If
         unrestored = RestoreExcelState()
         If unrestored > 0 Then
             mMessage = mMessage & " " & CStr(unrestored) & " Excel settings could not be restored."

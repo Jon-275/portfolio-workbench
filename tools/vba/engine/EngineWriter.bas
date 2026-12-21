@@ -476,7 +476,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         RequireDestinations
         If Not IsEmpty(mPriorContext) Then ContextArea().Value2 = mPriorContext
     End If
-    Application.Calculate
+    EngineSheetRead_Refresh mProduct, True
     For k = mFirst To mLast
         RequirePrior k
     Next k
@@ -497,7 +497,7 @@ Cleared:
         RestorePrior = PRIOR_LEFT
         Err.Clear
     End If
-    Application.Calculate
+    EngineSheetRead_Refresh mProduct, True
     If mProduct Then
         RequireDirectContext
         clearedStatus = EngineSheetRead_Status(mRunKind)
@@ -578,7 +578,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     End If
     RequireDestinations
     If HasContext() Then ContextArea().Value2 = context
-    Application.Calculate
+    EngineSheetRead_Refresh mProduct, True
     RequireDestinations
     If HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
