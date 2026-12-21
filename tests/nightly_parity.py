@@ -469,6 +469,84 @@ def market_full_batch(shard: int, of: int, limit: float) -> Measured:
                         compared_by_field={'market cells': count})
 
 
+CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49': 121_968,
+                     'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
+
+
+def conversion(shard: int, of: int, limit: float) -> Measured:
+    """Compare the recorded requests, one complete display limit, or decimal and recovery probes."""
+    from unittest import TestCase
+
+    import conversion_challenge as challenge
+    import conversion_matrix as matrix
+    import engine_conversion_fixture as fixture
+    import engine_parity as parity
+    import review_seam
+
+    if of != 5 or not 1 <= shard <= of:
+        raise ValueError('The conversion suite requires five groups.')
+    test = TestCase()
+    test.assertEqual(matrix.LIMITS, (250000., .49, 0.))
+    manifest = {'tools_tree': fixture.quote.tools_tree()}
+    test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+    started = time.monotonic()
+    with TemporaryDirectory(prefix='nightly-conversion-') as scratch, every_difference(parity):
+        folder = Path(scratch).resolve()
+        profile = folder / 'profile'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        modules = parity.loader_sources()
+        review_seam.assert_unarmed(modules)
+        parity.install_profile(profile, modules)
+        try:
+            if shard == 1:
+                actual, active = fixture.run(test, profile, folder / 'recorded', limit=limit)
+                verified = {'recorded': len(actual)}
+                test.assertEqual(Counter(active.values()), {'matched': 48, 'allowance differs': 4})
+            elif shard <= 4:
+                bound = matrix.LIMITS[shard - 2]
+                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, matrix.population(),
+                                                  timeout=limit)
+                verified = {f'matrix-{bound:g}': len(actual)}
+                test.assertEqual(Counter(active.values()), {'matched': 9, 'allowance differs': 30})
+            else:
+                decimal = fixture.probes(test, profile, folder / 'decimal', limit=limit)
+                remaining = limit - (time.monotonic() - started)
+                if remaining <= 0:
+                    return Measured(state='timeout', detail='Conversion decimal probes exhausted the shard limit.')
+                recovery = challenge.run(test, profile, folder / 'challenge', limit=remaining)
+                verified = {'decimal': len(decimal), 'challenge': len(recovery)}
+                active = {}
+        except fixture.HostStopped as stopped:
+            return from_outcome(stopped.outcome)
+        except fixture.LedgerDifference as error:
+            report, mode = error.report, error.mode
+            if report.subnormal or report.differing != len(report.first):
+                raise
+            measured = Measured(compared=report.compared, compared_by_field={mode: report.compared},
+                                counts={'compared': report.compared}, missing=report.missing, extra=report.extra,
+                                repeated=report.repeated)
+            for one in report.first:
+                # Group 1 is an opening vector and group 2 holds solve counters. Their column numbers
+                # reuse the grid's wire positions but do not mean the same thing as a grid field.
+                column = fixture.FIELDS.index(one.field) + 1
+                grid = mode != 'decimal' and one.policy in (0, 3, 4) and one.year <= 53
+                field = one.field if grid else f'group {one.policy} row {one.year} column {column}'
+                measured.differ(f'{mode} request {one.trial} group {one.policy}', one.year, field,
+                                one.expected, one.actual)
+            measured.named = [f'{mode} {label}: {key}' for label, keys in (
+                ('missing', report.first_missing), ('extra', report.first_extra)) for key in keys[:FIRST]][:FIRST]
+            return measured
+        finally:
+            fixture.quote.check_tree(manifest)
+    for group, count in verified.items():
+        test.assertEqual(count, CONVERSION_VALUES[group], group)
+    total = sum(verified.values())
+    counts = {'compared': total, **verified, **Counter(f'I9f {reason}' for reason in active.values())}
+    return Measured(compared=total, counts=counts, compared_by_field=verified)
+
+
 LEDGER_TESTS = ('test_the_kernel_base_plan_equals_python',
                 'test_the_kernel_every_year_posts_one_transaction_and_balances_close')
 
@@ -611,7 +689,10 @@ REGISTRY: tuple[Suite, ...] = (
           run=market_full_batch, shards=13, limit_s=900.0,
           pins={'compared': 7_745_660, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
     Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport', shards=20),
-    Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport'),
+    # Keep the time limit provisional until all five groups have been measured.
+    Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport',
+          run=conversion, shards=5, limit_s=1800.0,
+          pins={'compared': 1_283_551, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
 )
 
 
