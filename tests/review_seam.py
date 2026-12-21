@@ -84,7 +84,8 @@ def host_sources(sources: dict[str, str], requests: dict[int, tuple[int, str, in
     anchor = '        ended = EngineKernel_Project(years, supplied, rates)'
     clear = args[0]
     insert('ParityFunding', anchor, '\n'.join([*args, anchor, clear]))
-    anchor = 'Cleanup:\n    On Error Resume Next\n    Reset\n    ClearResults folderName'
+    anchor = ('Cleanup:\n    On Error Resume Next\n    EngineFunding_RevokeAnnual\n'
+              '    Reset\n    ClearResults folderName')
     insert('ParityFunding', anchor, anchor + '\n' + clear)
     patched['EngineYear'] += """
 ' The test selects the calendar year the walk is pricing.
