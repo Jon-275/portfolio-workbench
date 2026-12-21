@@ -192,6 +192,7 @@ Public Function EngineKernel_Planned(ByRef planned() As Double, ByRef activePeri
     Dim prior As Double
     Dim unused(0 To 0) As Double
     activePeriod = 0
+    EngineKernel_Invalidate
     Erase planned
     years = EngineFacts_YearTotal()
     If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong baseline horizon."
@@ -244,6 +245,7 @@ Public Function EngineKernel_BatchLeg(ByVal code As Long, ByVal pending As Long,
     Dim flexible As Boolean
     Dim medicalFloor As Double
     activePeriod = 0
+    EngineKernel_Invalidate
     If pending = 0 Then
         EnginePaths_Setup settings, UBound(settings)
         EnginePaths_Spec code

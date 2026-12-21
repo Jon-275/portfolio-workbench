@@ -106,7 +106,9 @@ Private Sub RetirePair()
     If mPending <> 0 Then EngineFacts_Reset
     mPending = 0
     Erase mRates
-    If mBatch(MB_STAGE) <> MB_PATHS Then Erase mPlanned
+    If mBatch(MB_STAGE) <> MB_PATHS Then
+        Erase mPlanned
+    End If
 End Sub
 
 ' Rule: starting or abandoning a run retires all previously selected codes and diagnostics.

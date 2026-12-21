@@ -49,14 +49,27 @@ def run(case: Any) -> None:
             If ProbeDraws <> (h + 1) \\ 2 Or ProbePricing <> ProbeDraws Then Refuse "Repriced a pair."
             If ProbeMarket <> h - Abs(CLng(SUBSTITUTE And h >= 2)) Then Refuse "Wrong market posting count."
         End If'''.replace('SUBSTITUTE', str(reuse)))
-                probe = probe.replace('    EngineMarket_Snapshot report, note', f'''
-    If ProbePricing <> 38 Or ProbeDraws <> 5 Or ProbeMarket <> {39 if reuse else 40} Then Refuse "Wrong final counts."
-    EngineMarket_Snapshot report, note''')
+                marker = '    If h <> report(MB_TOTAL) + 3'
+                case.assertEqual(probe.count(marker), 1)
+                probe = probe.replace(marker, '''    f = FreeFile
+    Open folderName & "/pair-counts.txt" For Output As #f
+    Print #f, CStr(ProbePlans)
+    Print #f, CStr(ProbeDraws)
+    Print #f, CStr(ProbePricing)
+    Print #f, CStr(ProbeMarket)
+    Close #f
+''' + marker)
                 batch.install(case, instrument(case), probe)
                 batch.RecordInCalc.request(case, household, 1, (1,))
+                counts = case.folder / 'pair-counts.txt'
+                counts.unlink(missing_ok=True)
                 case.ran(limit=600)
                 case.assertEqual((case.folder / 'answered.txt').read_text().strip(), '1')
+                observed = [int(value) for value in counts.read_text().splitlines()]
+                case.assertEqual(observed, [1, 5, 38, 39 if reuse else 40])
                 batch.compare(case, 2, trials, audits)
+                print(f'Batch reuse {reuse}. Baselines, draws, prices and market posts {observed}. '
+                      f'{40 - observed[-1]} flexible results reused.')
             finally:
                 parity.install_profile(case.profile, parity.loader_sources())
 
@@ -74,11 +87,45 @@ def failures(case: Any) -> None:
 
 
 STOPS = """
+Private Sub CheckRejectedLeg(ByVal mismatchCode As Boolean)
+    Dim settings() As Double
+    Dim guard(1 To 3) As Double
+    Dim planned() As Double
+    Dim rates() As Double
+    Dim activePeriod As Long
+    Dim ended As Long
+    Dim caught As Long
+    Dim stale As Long
+    Dim code As Long
+    Dim pending As Long
+    EngineMarket_Settings settings
+    If EngineKernel_Scenario(1, settings, 1, 0.25, 0.5) <> 0 Then Refuse "Missing prior result."
+    If EngineKernel_Posted() <> 12 Then Refuse "Wrong prior horizon."
+    If mismatchCode Then
+        pending = 1
+        code = 1002
+    Else
+        settings(PS_PAIRS) = 0
+        code = 1
+    End If
+    On Error Resume Next
+    Err.Clear
+    ended = EngineKernel_BatchLeg(code, pending, settings, planned, rates, guard, activePeriod)
+    caught = Err.Number
+    Err.Clear
+    ended = EngineKernel_Posted()
+    stale = Err.Number
+    On Error GoTo 0
+    If caught <> ENGINE_ERROR Or stale <> ENGINE_ERROR Then Refuse "A rejected leg retained its prior result."
+End Sub
+
 Private Function ProbeBatch(ByVal folderName As String) As Long
     Dim report() As Long
     Dim note As String
     Dim stage As Long
     Dim j As Long
+    CheckRejectedLeg False
+    CheckRejectedLeg True
     For j = 1 To 13
         If j > 1 Then ParityFunding_LoadRecord folderName
         ProbePlans = 0
