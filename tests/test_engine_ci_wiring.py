@@ -19,7 +19,7 @@ WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 NOT_IN_CI: dict[str, str] = {}
 CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state', 'test_product_reader_groups',
                                'test_engine_report_equivalence', 'test_engine_shown_verdict', 'test_engine_context',
-                               'test_retired_sheet_readers'})
+                               'test_engine_market_status', 'test_engine_denominators', 'test_retired_sheet_readers'})
 # The Python-only modules K-6a wires into structure_and_reports' engine step.
 K6A_WIRED = ('test_engine_written_view', 'test_engine_ci_wiring', 'test_funding_recorded', 'test_reader_refusal_parity',
              'test_product_version', 'test_ledger_v170_record')
@@ -96,16 +96,16 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertIn('part: [' + ', '.join(groups) + ']', body)
         self.assertIn('case "$PART" in', body)
         self.assertIn('PART: ${{ matrix.part }}', body)
-        owners = {'package': {'test_engine_context', 'test_retired_sheet_readers', 'test_engine_shown_verdict'},
+        owners = {'package': {'test_engine_chart_cache', 'test_engine_context', 'test_retired_sheet_readers', 'test_engine_shown_verdict'},
                   'base': {'test_engine_base_plan_parity', 'test_base_transaction'},
                   'ledgers': {'test_engine_ledger_parity'},
                   'conversion': {'test_engine_conversion_parity', 'test_conversion_transaction'},
                   'grid-*': {'test_conversion_matrix'},
-                  'market': {'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
+                  'market': {'test_engine_market_status', 'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
                   'market-kernel': {'test_engine_market_parity', 'test_engine_market_mac'},
                   'market-paths': {'test_market_path_run', 'test_market_rows'},
-                  'recovery': {'test_engine_product_state', 'test_california_schedule_capacity',
+                  'recovery': {'test_engine_denominators', 'test_engine_product_state', 'test_california_schedule_capacity',
                                'test_california_forecast_year'},
                   'reports': {'test_engine_report_equivalence'},
                   'reader-*': {'test_product_reader_groups'}}

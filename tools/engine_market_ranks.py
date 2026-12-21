@@ -17,7 +17,7 @@ def _check(row: int) -> str:
     audit = f'Funding_Path_Data!$A${row-4}'
     terms = [f'ISNUMBER({code})', f'NOT(_xlfn.ISFORMULA({code}))',
              f'SIGN({code}-INT({code}))=0', f'{code}>=1', f'{code}<=$Z$10',
-             f'ISNUMBER({trial})', f'SIGN({trial}-{code})=0',
+             f'ISNUMBER({trial})', f'NOT(_xlfn.ISFORMULA({trial}))', f'SIGN({trial}-{code})=0',
              f'ISNUMBER({audit})', f'NOT(_xlfn.ISFORMULA({audit}))', f'SIGN({audit}-{code})=0']
     return f'IFERROR(AND({",".join(terms)}),FALSE())'
 

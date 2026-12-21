@@ -45,6 +45,24 @@ class Binding(TestCase):
 
 
 class Live(calc.CalcTestCase):
+    def test_selected_trial_is_a_literal(self) -> None:
+        """A formula returning the correct fixed ID is not an independent trial record."""
+        import engine_market_ranks
+        book = Workbook()
+        sheet = book.active
+        trials = book.create_sheet('Risk_Trials')
+        funding = book.create_sheet('Funding_Path_Data')
+        sheet['Z10'] = 3
+        for row, rule in enumerate(engine_market_ranks.rank_checks(), 1):
+            trials[f'A{7 + row}'] = '=2' if row == 2 else row
+            funding[f'A{7 + row}'] = row
+            sheet[f'Z{11 + row}'] = row
+            sheet[f'Z{40 + row}'] = '=' + rule
+        path = self.scratch / 'fixed-trials.xlsx'
+        book.save(path)
+        read = load_workbook(self.recalculated(path), data_only=True)
+        self.assertEqual([read.active[f'Z{r}'].value for r in (41, 42, 43)], [True, False, True])
+
     def test_precedence_and_invalid_equal_value_edits(self) -> None:
         """Recalculate a long context and every independent cause of noncurrent results."""
         book = Workbook()
@@ -81,3 +99,64 @@ class Live(calc.CalcTestCase):
         for i, (expected, changes) in enumerate(cases):
             with self.subTest(case=i, edits=list(changes)):
                 self.assertEqual(read[f'Trial{i}']['Z1'].value, expected)
+
+
+class LiveMarketFreshness(TestCase):
+    """Ensure a stale base or an equal-value market formula withholds the real product outputs."""
+
+    def test_displays_follow_edits_without_a_second_batch(self) -> None:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        import calc_binary
+        import engine_candidate_workbook
+        import engine_parity
+        import engine_state_calc
+        import market_transaction as market
+
+        if not engine_parity.calc_required():
+            self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
+        book = engine_candidate_workbook.candidate()
+        areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Funding_Paths!A2', '?Funding_Paths!A6',
+                 '?Risk_Data!AG5', '?Summary!K22', '?Path_Ledger!H3', 'Risk_Data!Z8', 'Risk_Data!Z12:Z14')
+        steps = (
+            ('priced', 'call ViewPath', 'current', 'current'),
+            ('rename', 'plan 4 11 t Alternate', 'stale', 'stale'),
+            ('restore', 'plan 4 11 t Example%20plan', 'current', 'current'),
+            ('seed', engine_state_calc.command(('set', 'Risk_Settings', 'B30', 138)), 'current', 'stale'),
+            ('typed', engine_state_calc.command(('formula', 'Risk_Settings', 'B30', '=137')), 'current', 'invalid'),
+            ('undo', market.UNDO, 'current', 'current'),
+        )
+        commands = ['call CalculatePlan', 'call CalculateMarket']
+        for tag, action, _, _ in steps:
+            commands.extend((action, f'capture {tag} ' + ' '.join(areas)))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            profile, plan, folder = root / 'profile', root / 'plan.xlsm', root / 'observed'
+            market.plan_copy(book, plan)
+            created = engine_parity.create_profile(profile)
+            self.assertEqual(created.status, 'done', created)
+            calc_binary.install(profile, market=True)
+            result = engine_state_calc.run_commands(profile, plan, folder, commands, limit=600)
+            self.assertEqual(result.outcome.status, 'done', result)
+            self.assertEqual(len(result.results), 3, result.results)
+            for action, line in zip(commands[:3], result.results, strict=True):
+                self.assertTrue(line.startswith(action + ' -> done|'), line)
+            snapshots = {}
+            for tag, _, base, market_state in steps:
+                flags, cells = market.parse((folder / (tag + '.txt')).read_text('ascii').splitlines(), areas)
+                snapshots[tag] = flags, cells
+                self.assertEqual(cells['Engine_State', 'B2'], base, tag)
+                self.assertEqual(cells['Risk_Data', 'Z1'], market_state, tag)
+                self.assertEqual(cells['Path_Ledger', 'H3'], 'current' if market_state == 'current' else 'stale', tag)
+                self.assertTrue(cells['Risk_Data', 'Z8'], tag)
+                for row in (8, 12, 13, 14):
+                    key = 'Risk_Data', 'Z' + str(row)
+                    self.assertEqual(cells[key], snapshots['priced'][1][key], tag)
+                current = market_state == 'current'
+                self.assertEqual(cells.get(('Funding_Paths', 'A6')), 'Low' if current else None, tag)
+                self.assertEqual(('Risk_Data', 'AG5') in cells, current, tag)
+                self.assertEqual(cells.get(('Summary', 'K22')) == 'Risk results are current.', current, tag)
+                self.assertEqual('Run market risk' in cells['Funding_Paths', 'A2'], not current, tag)
+            self.assertEqual(snapshots['restore'], snapshots['priced'])
+            self.assertEqual(snapshots['undo'], snapshots['priced'])

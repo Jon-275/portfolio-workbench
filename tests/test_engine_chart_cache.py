@@ -6,6 +6,7 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+import ledger_fields
 from workbook_formulas import FormulaView
 
 SUMMARY = 'xl/charts/chart1.xml'
@@ -69,7 +70,9 @@ class SummaryChartCache(unittest.TestCase):
                 if tag == 'series':
                     series.getparent().remove(series)
                 elif tag in ('age', 'balance'):
-                    series.findall('.//{*}f')[int(tag == 'balance')].text = 'Projection!$C$5:$C$65'
+                    start = ledger_fields.ref('projection.primary_age', ledger_fields.FIRST_ROW)
+                    end = ledger_fields.ref('projection.primary_age', ledger_fields.FIRST_ROW + 60)
+                    series.findall('.//{*}f')[int(tag == 'balance')].text = start + ':' + end.split('!')[1]
                 elif tag == 'literal':
                     ref = series.find('{*}val/{*}numRef')
                     ref.tag = ref.tag.replace('numRef', 'numLit')

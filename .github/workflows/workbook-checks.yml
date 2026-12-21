@@ -567,6 +567,7 @@ jobs:
                 python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
                 python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
                 python -m unittest discover -s tests -p 'test_engine_shown_verdict.py'
+                python -m unittest discover -s tests -p 'test_engine_chart_cache.py'
                 ;;
               base)
                 python -m unittest discover -s tests -p 'test_base_transaction.py' -k LiveTransaction
@@ -581,9 +582,11 @@ jobs:
                 ;;
               market)
                 python -m unittest discover -s tests -p 'test_engine_view_layout.py'
+                python -m unittest discover -s tests -p 'test_engine_market_status.py'
                 python -m unittest discover -s tests -p 'test_view_transaction.py'
                 python -m unittest discover -s tests -p 'test_market_view.py'
                 python -m unittest discover -s tests -p 'test_live_market.py' -k LiveMarketTransaction
+                python -m unittest discover -s tests -p 'test_live_market.py' -k RankReload
                 python -m unittest discover -s tests -p 'test_live_view.py' -k LiveViewTransaction
                 ;;
               market-kernel)
@@ -603,6 +606,7 @@ jobs:
                 ;;
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'
+                python -m unittest discover -s tests -p 'test_engine_denominators.py'
                 python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
                 python -m unittest discover -s tests -p 'test_california_forecast_year.py'
                 ;;

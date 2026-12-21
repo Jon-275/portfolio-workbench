@@ -408,12 +408,68 @@ class CandidateWorkbookTest(unittest.TestCase):
                 for live in report_census.SHAPE:
                     self.assertIsNone(re.search(re.escape(live) + '(?![0-9])', formula), f'{sheet}!{address}')
 
+    def _repairs(self) -> dict[tuple[str, str], str]:
+        """Require each corrected formula, protected blank ID, validation and empty series cache."""
+        from xml.etree import ElementTree as xml
+        import engine_denominators
+        import engine_market_ranks
+        import engine_market_status
+        import native_results
+        from test_engine_chart_cache import check_candidate
+
+        check_candidate(self.candidate.path)
+        original = self.release.cell('Risk_Data', 'Z1').formula
+        rules = engine_market_status.formulas(original, engine_market_ranks.rank_checks())
+        expected = {('Risk_Data', address): rule for address, rule in rules.items()}
+        for address in set(rules) - {'Z1'}:
+            self.assertNotIn(address, self.release.sheet('Risk_Data'))
+        for row, percentile in enumerate((.1, .5, .9), 5):
+            match = native_results._rank_position(percentile)
+            for col in 'GHIJKLMNOPQRSTUVWXYZ':
+                key = 'Risk_Data', f'A{col}{row}'
+                before = self.release.cell(*key).formula
+                self.assertEqual(before.count(match), 2, key)
+                expected[key] = before.replace(match, f'$Z${row + 7}')
+        for key in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
+            expected[key] = engine_denominators.formula(*key, self.release.cell(*key).formula)
+        for key, rule in expected.items():
+            self.assertEqual(self.candidate.cell(*key).formula, rule, key)
+        with ZipFile(self.candidate.path) as archive:
+            risk = xml.fromstring(archive.read(self.candidate.parts['Risk_Data']))
+            self.assertIn(risk.find('{*}sheetProtection').get('sheet'), ('1', 'true'))
+            styles = xml.fromstring(archive.read('xl/styles.xml')).find('{*}cellXfs')
+            for address in ('Z12', 'Z13', 'Z14'):
+                nodes = risk.findall(f'.//{{*}}c[@r="{address}"]')
+                self.assertEqual(len(nodes), 1, address)
+                self.assertEqual(len(nodes[0]), 0, address)
+                style = styles[int(nodes[0].get('s', '0'))]
+                self.assertIsNone(style.find('{*}protection[@locked="0"]'), address)
+            inputs = xml.fromstring(archive.read(self.candidate.parts['Plan Inputs']))
+            for col in 'DEF':
+                for row in (44, 102):
+                    address = f'{col}{row}'
+                    checks = inputs.findall(f'.//{{*}}dataValidation[@sqref="{address}"]')
+                    self.assertEqual(len(checks), 1, address)
+                    rule = checks[0]
+                    self.assertEqual(rule.get('allowBlank'), '0')
+                    self.assertEqual(rule.get('showErrorMessage'), '1')
+                    if row == 44:
+                        self.assertEqual((rule.get('type'), rule.get('operator')), ('decimal', 'greaterThan'))
+                        self.assertEqual(rule.findtext('{*}formula1'), '0')
+                    else:
+                        self.assertEqual(rule.get('type'), 'custom')
+                        self.assertEqual(rule.findtext('{*}formula1'),
+                                         f'AND(ISNUMBER({address}),{address}>=0,OR({address}>0,'
+                                         f'{col}15<MAX({col}14,{col}12+1)))')
+        return expected
+
     def test_candidate_equals_release_except_where_listed(self) -> None:
         """B15: every sheet, cell, name and protection equals the release but for the listed changes."""
         self.assertEqual(self.candidate.sheetnames,
                          [s for s in self.release.sheetnames if s not in engine_candidate.DROPPED]
                          + ['Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger'])
         columns = engine_candidate.ledger_columns()
+        repairs = self._repairs()
         listed: dict[str, int] = {}
         other: list[str] = []
         with ZipFile(self.candidate.path) as cand, ZipFile(self.release.path) as rel:
@@ -431,7 +487,7 @@ class CandidateWorkbookTest(unittest.TestCase):
                 changed = self.candidate.sheet(sheet)
                 for address in sorted(set(reference) | set(changed), key=lambda a: address_of(a)[::-1]):
                     before, after = reference.get(address), changed.get(address)
-                    kind = _listed(sheet, address, before, after, columns, census,
+                    kind = _listed(sheet, address, before, after, columns, census, repairs,
                                    {a for k, a in (key.split('!', 1) for key in self.census.shape) if k == sheet},
                                    set(self.census.chart_sources.get(sheet, ())))
                     if kind is None:
@@ -459,7 +515,7 @@ class CandidateWorkbookTest(unittest.TestCase):
 
 
 def _listed(sheet: str, address: str, before: object, after: object, columns: dict[str, list[str]],
-            census: set[str], shape: set[str], charts: set[str]) -> str | None:
+            census: set[str], repairs: dict[tuple[str, str], str], shape: set[str], charts: set[str]) -> str | None:
     """The listed kind of one changed cell, ``''`` for no change, or ``None`` for an unlisted change."""
     from workbook_formulas import Cell
 
@@ -471,6 +527,8 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
     if sheet in ledger_fields.SHEETS and column_letter(column) in columns.get(sheet, ()) \
             and ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW:
         return 'ledger cell cleared' if right.formula is None and right.value in (None, '') else None
+    if (sheet, address) in repairs:
+        return 'verified candidate repair' if right.formula == repairs[sheet, address] else None
     if same:
         return ''
     if sheet == 'Conversion Detail' and 1 <= column <= 22 and 5 <= row <= 55:

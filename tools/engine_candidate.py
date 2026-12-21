@@ -17,7 +17,9 @@ sheets already cloned from the formula ledgers). The candidate differs from it o
   conditional format per sheet, and reads the stored plan shape in place of the live one;
 - the conversion comparison has its own status, banner, protected output rows and chart
   ranges. Its summary reads engine values. Its charts use empty ranges until it is current;
-- the other report sheets carry the base banner;
+- the other report sheets carry the base banner and the Summary chart starts without cached prices;
+- two divided report fields guard their denominators in the inputs, readiness and report;
+- market reports require current inputs and use the recorded trial IDs for their three selectors;
 - the four product actions sit beside Summary navigation, outside its print area.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
@@ -39,7 +41,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from lxml import etree
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
+import engine_chart_cache
 import engine_context
+import engine_denominators
+import engine_market_ranks
+import engine_market_status
 import engine_market_layout
 import engine_view_layout
 import candidate_layout
@@ -469,11 +475,14 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     data = _app(data, new_order)
                 elif part == 'xl/styles.xml':
                     data, view_styles = engine_view_layout.styles(conversion_layout.styles(_styles(data)))
+                elif part == engine_chart_cache.SUMMARY_CHART:
+                    data = engine_chart_cache.clear_summary(data)
                 elif part in conversion_layout.PLOTS:
                     data = conversion_layout.bind_chart(part, data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
                     data = _buttons(data, report)
-                elif sheet in candidate_layout.SHEETS or sheet in gated_sheets or sheet in ('Appendix', 'Risk_Settings'):
+                elif (sheet in candidate_layout.SHEETS or sheet in gated_sheets
+                      or sheet in engine_denominators.SHEETS or sheet in ('Appendix', 'Risk_Settings', 'Risk_Data')):
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
@@ -481,7 +490,14 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                         _expand_shared(root, view, sheet)
                         _gate_sheet(root, view, sheet, found, chart_sources.get(sheet, set()),
                                     print_areas.get(sheet, set()), report)
+                    elif sheet == 'Risk_Data':
+                        _expand_shared(root, view, sheet)
                     conversion_layout.apply(root, sheet, report)
+                    if sheet in engine_denominators.SHEETS:
+                        engine_denominators.apply(root, sheet)
+                    if sheet == 'Risk_Data':
+                        _market_status(root)
+                        engine_market_ranks.apply(root)
                     if sheet == 'Appendix':
                         _drop_links(root, sheet, report)
                     cells = {node.get('r'): node for node in root.iter(x('c'))}
@@ -503,6 +519,20 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         raise ValueError('Expected one Summary drawing with all four engine actions.')
     _grey(destination, report)
     return report
+
+
+def _market_status(root: etree._Element) -> None:
+    """Guard the inherited report and reserve its independent setting and rank checks."""
+    cells = {node.get('r'): node for node in root.iter(x('c'))}
+    if 'Z1' not in cells:
+        raise ValueError('Missing market status at Risk_Data!Z1.')
+    original = cells['Z1'].findtext(x('f'))
+    rules = engine_market_status.formulas(original, engine_market_ranks.rank_checks())
+    occupied = (rules.keys() & cells.keys()) - {'Z1'}
+    if occupied:
+        raise ValueError(f'Occupied Risk_Data status cells: {sorted(occupied)}.')
+    for address, rule in rules.items():
+        _set_formula(root, cells, address, rule)
 
 
 def _gate_sheet(root: etree._Element, view: FormulaView, sheet: str, found: report_census.Census,
