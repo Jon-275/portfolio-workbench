@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from hashlib import sha256
 import json
+from math import isfinite
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -52,6 +53,9 @@ TRANSFERS.update({f'{letter}59': (TARGET, f"{'BCD'[i // 6]}{i % 6 + 24}")
 TRANSFERS.update(C57=(TARGET, 'C31'), D58=(TARGET, 'B34'), E58=(TARGET, 'B35'), F58=(TARGET, 'B37'))
 BANNERS = {(s, 'B1') for s in ('Summary', 'Plan Inputs', 'Annual Detail', 'Planning Metrics')}
 CAPTIONS = {(DETAIL, 'A2'), (TARGET, 'A2')}
+# These checks only exist in the candidate. They are never paired values or difference allowances.
+MARKET_CHECKS = {('Risk_Data', f'Z{row}') for row in range(15, 45)}
+ADDED = BANNERS | CAPTIONS | MARKET_CHECKS
 GUIDE = {('Appendix', 'B24'), ('Appendix', 'E24')}
 BLOCKS = [(s, f'A5:{candidate_layout.headers()[s][-1][0]}130') for s in candidate_layout.RELEASE_SHEETS]
 BLOCKS += [(DETAIL, 'A5:V55'), (TARGET, 'B24:D29'), (TARGET, 'B34'), (TARGET, 'B35'), (TARGET, 'B37')]
@@ -70,7 +74,7 @@ def scope(view: FormulaView, *, engine: bool = False) -> dict[Cell, str]:
     for sheet, count in COUNTS.items():
         formulas = {(sheet, addr): cell.formula for addr, cell in view.sheet(sheet).items() if cell.is_formula}
         if engine:
-            count += sum(s == sheet for s, _ in BANNERS | CAPTIONS)
+            count += sum(s == sheet for s, _ in ADDED)
             count -= len(GRID) if sheet == DETAIL else 0
         if len(formulas) != count:
             raise ValueError(f'{sheet}: {len(formulas)} formulas, expected {count}.')
@@ -78,12 +82,55 @@ def scope(view: FormulaView, *, engine: bool = False) -> dict[Cell, str]:
     return result
 
 
+def require_repairs(before: Mapping[Cell, str], after: Mapping[Cell, str]) -> None:
+    """Bind the exact added market checks and the revised formulas to the companion release."""
+    import engine_denominators
+    import engine_market_ranks
+    import engine_market_status
+
+    status = ('Risk_Data', 'Z1')
+    rules = engine_market_status.formulas(before[status], engine_market_ranks.rank_checks())
+    expected = {('Risk_Data', address): rule for address, rule in rules.items()}
+    if expected.keys() - {status} != MARKET_CHECKS:
+        raise ValueError('Unexpected market check population.')
+    for key in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
+        expected[key] = engine_denominators.formula(*key, before[key])
+    for key, formula in expected.items():
+        if after.get(key) != formula:
+            raise ValueError(f'Unexpected report control at {key}.')
+
+
+def require_market_checks(checks: Mapping[str, Any]) -> None:
+    """All 26 settings are valid. These fixtures have no completed batch or stored rank IDs."""
+    if set(checks) != {'!'.join(key) for key in MARKET_CHECKS}:
+        raise ValueError('Incomplete market check caches.')
+    for row in range(15, 45):
+        address = f'Risk_Data!Z{row}'
+        flag = '1' if row <= 40 else '0'
+        if checks[address] != ['b', flag]:
+            raise ValueError(f'Unexpected saved market check at {address}: {checks[address]!r}.')
+
+
+def require_target(values: Mapping[Cell, Saved]) -> None:
+    """Require the completed active plan's positive rate and a numeric FI target, including zero."""
+    if values.get(('Inputs', 'B71')) != ('str', 'OK'):
+        raise ValueError('Invalid active plan at Inputs!B71.')
+    for key in (('Inputs', 'B41'), ('Planning Metrics', 'B8')):
+        token = values.get(key)
+        if token is None or token[0] != 'n':
+            raise ValueError(f'Missing number at {key}.')
+        value = float(token[1])
+        if not isfinite(value) or value < 0 or (key[0] == 'Inputs' and value == 0):
+            raise ValueError(f'Invalid number at {key}.')
+
+
 def census(reference: Path, engine: Path, out: Path) -> tuple[set[Cell], set[Cell]]:
     """Record changed formula text once. A changed formula is never a value exemption."""
     with FormulaView(reference) as left, FormulaView(engine) as right:
         before, after = scope(left), scope(right, engine=True)
-        if before.keys() - after.keys() != GRID or after.keys() - before.keys() != BANNERS | CAPTIONS:
+        if before.keys() - after.keys() != GRID or after.keys() - before.keys() != ADDED:
             raise ValueError('Unexpected formula additions or removals.')
+        require_repairs(before, after)
         for addr, pair in SHORT.items():
             if [table['Planning Metrics', addr] for table in (before, after)] != pair:
                 raise ValueError(f'Unexpected verdict or amount formula at Planning Metrics!{addr}.')
@@ -338,20 +385,26 @@ def compare_saved(release: Path, result: Path, formulas: tuple[set[Cell], set[Ce
             raise ValueError(f'Unexpected guide entry: {key}.')
     permitted = BANNERS | CAPTIONS | GUIDE
     kept = formulas[0] & formulas[1]
-    if len(kept) != 33489 or formulas[0] - kept != GRID or formulas[1] - kept != BANNERS | CAPTIONS:
+    if len(kept) != 33489 or formulas[0] - kept != GRID or formulas[1] - kept != ADDED:
         raise ValueError('Unexpected retained formula population.')
     before = {k: left[k] for k in kept}
     after = {k: right[k] for k in kept}
     live = dict(zip(SLOTS, result.with_name('ledger.txt').read_text('ascii').splitlines(), strict=True))
     zeros = zero_witness(release.with_name('zeros.txt').read_text('ascii').splitlines())
     conversion = ledger(left, right, cells[DETAIL], live, zeros, normalized)
-    detail = {'named': {'!'.join(key): [left.get(key), right.get(key)] for key in sorted(permitted)},
+    checks = {'!'.join(key): list(right[key]) if right[key] is not None else None
+              for key in sorted(MARKET_CHECKS)}
+    detail = {'market_checks': checks,
+              'named': {'!'.join(key): [left.get(key), right.get(key)] for key in sorted(permitted)},
               'unexpected': differences(before, after), 'ledger': conversion}
     receipt.write_text(json.dumps(detail, indent=2) + '\n')
     if detail['unexpected'] or conversion['unexpected']:
         raise AssertionError(f"{len(detail['unexpected'])} report differences and "
                              f"{len(conversion['unexpected'])} ledger violations: {receipt}")
-    return dict(formulas=len(kept), release_formulas=len(formulas[0]), converted=len(GRID),
+    require_market_checks(checks)
+    require_target(left)
+    require_target(right)
+    return dict(market_checks=len(checks), formulas=len(kept), release_formulas=len(formulas[0]), converted=len(GRID),
                 literal_slots=len(SLOTS), blank_ledger=len(conversion['empty_as_blank']),
                 raw_ledger_changes=len(conversion['raw_changes']), source_review=len(conversion['source_review']),
                 writer_zeros=len(conversion['writer_normalizations']), exceptions=len(permitted),
@@ -414,7 +467,8 @@ def run(selected: Sequence[str] = ()) -> list[str]:
         results = [run_one(name, engine, release, formulas, out) for name in names]
         receipt = dict(build=candidate.tree_hash(), host=parity.SOFFICE,
                        engine=sha256(engine.read_bytes()).hexdigest(), release=sha256(release.read_bytes()).hexdigest(),
-                       counts=COUNTS, formulas=sum(item['formulas'] for item in results), results=results)
+                       counts=COUNTS, formulas=sum(item['formulas'] for item in results),
+                       market_checks=sum(item['market_checks'] for item in results), results=results)
         (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print(f"B13 compared {receipt['formulas']} formulas on {len(names)} plan(s). No unexpected differences.")
         return names

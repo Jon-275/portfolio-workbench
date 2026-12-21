@@ -21,6 +21,73 @@ class Controls(unittest.TestCase):
             self.assertTrue(reports.GRID <= formulas.keys())
             self.assertEqual(len(reports.cases()), 13)
 
+    def test_new_market_checks_are_separate_from_paired_formulas(self) -> None:
+        """The candidate adds 30 controls without replacing a single paired market cache."""
+        from types import SimpleNamespace
+
+        sheets = set(reports.COUNTS) | reports.RETIRED | set(reports.candidate_layout.RELEASE_SHEETS)
+        sheets.remove('Funding_Calc')
+        sheets.update((*reports.candidate_layout.ENGINE_SHEETS, reports.STATE, 'Path_Ledger'))
+        template = SimpleNamespace(is_formula=True, formula='1')
+        counts = dict(reports.COUNTS)
+        counts[reports.DETAIL] -= 1122
+        cells = {s: {f'A{i}': template for i in range(5, n + 5)} for s, n in counts.items()}
+        for sheet, address in reports.BANNERS | reports.CAPTIONS | reports.MARKET_CHECKS:
+            cells[sheet][address] = template
+        view = SimpleNamespace(sheetnames=sheets, sheet=cells.__getitem__)
+        after = reports.scope(view, engine=True)
+        self.assertEqual(len(after), 33525)
+        self.assertEqual(len(after.keys() - reports.ADDED), 33489)
+        cells['Risk_Data'].pop('Z44')
+        with self.assertRaisesRegex(ValueError, 'Risk_Data'):
+            reports.scope(view, engine=True)
+
+    def test_only_the_reviewed_market_helpers_are_additions(self) -> None:
+        """An equal-sized formula replacement cannot widen the retained report scope."""
+        import engine_denominators
+        import engine_market_ranks
+        import engine_market_status
+
+        with reports.FormulaView(reports.ROOT / 'workbook' / 'retirement-model.xlsm') as view:
+            before = {key: view.cell(*key).formula for key in (
+                ('Risk_Data', 'Z1'), ('Planning Metrics', 'B8'), ('Inputs', 'B71'))}
+            self.assertEqual(view.cell('Inputs', 'B71').value, 'OK')
+        status = engine_market_status.formulas(before['Risk_Data', 'Z1'], engine_market_ranks.rank_checks())
+        after = {('Risk_Data', key): formula for key, formula in status.items()}
+        for key in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
+            after[key] = engine_denominators.formula(*key, before[key])
+        self.assertEqual(reports.MARKET_CHECKS, {('Risk_Data', f'Z{r}') for r in range(15, 45)})
+        self.assertEqual(set(after) - before.keys(), reports.MARKET_CHECKS)
+        reports.require_repairs(before, after)
+        for key in after:
+            with self.subTest(changed=key), self.assertRaises(ValueError):
+                reports.require_repairs(before, {**after, key: '1'})
+        moved = after.copy()
+        moved['Risk_Data', 'Z45'] = moved.pop(('Risk_Data', 'Z44'))
+        with self.assertRaises(ValueError):
+            reports.require_repairs(before, moved)
+
+    def test_market_checks_and_targets_are_real_saved_values(self) -> None:
+        """A valid setting and an absent market batch have independent expectations."""
+        guards = {f'Risk_Data!Z{r}': ['b', '1' if r <= 40 else '0'] for r in range(15, 45)}
+        reports.require_market_checks(guards)
+        for addr, (_, flag) in guards.items():
+            for wrong in (['b', '1' if flag == '0' else '0'], ['str', flag], None):
+                with self.subTest(addr=addr, wrong=wrong), self.assertRaises(ValueError):
+                    reports.require_market_checks({**guards, addr: wrong})
+        for changed in ({}, {**guards, 'Risk_Data!Z45': ['b', '0']}):
+            with self.assertRaises(ValueError):
+                reports.require_market_checks(changed)
+        original = {('Inputs', 'B71'): ('str', 'OK'), ('Inputs', 'B41'): ('n', '0.04'),
+                    ('Planning Metrics', 'B8'): ('n', '1350000')}
+        reports.require_target(original)
+        reports.require_target({**original, ('Planning Metrics', 'B8'): ('n', '0')})
+        for key, value in ((('Inputs', 'B71'), ('str', 'Enter a positive rate')),
+                           (('Inputs', 'B41'), ('n', '0')), (('Inputs', 'B41'), ('n', 'inf')),
+                           (('Planning Metrics', 'B8'), ('str', '')), (('Planning Metrics', 'B8'), ('n', 'nan'))):
+            with self.assertRaises(ValueError):
+                reports.require_target({**original, key: value})
+
     def test_no_rounding_coercion_or_gate_exceptions(self) -> None:
         key = ('Planning Metrics', 'B25')
         blank = ('Conversion Detail', 'A5')

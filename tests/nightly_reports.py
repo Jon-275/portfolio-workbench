@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 PLANS = ('texas-example', 'ca-single', 'ca-joint', 'fl-single', 'fl-joint', 'tx-single', 'tx-joint',
          'ks-single', 'ks-joint', 'or-single', 'or-joint', 'mo-single', 'mo-joint')
-REPORT_PINS = dict(plans=13, formulas=435357, literal_slots=15730, converted=14586, unused=845,
+REPORT_PINS = dict(plans=13, market_checks=390, formulas=435357, literal_slots=15730, converted=14586, unused=845,
                    exceptions=104, subcent_unfunded=0, compared=451087)
 VERDICT_PINS = dict(plans=5, years=66, subcent_unfunded=3, mutants=1, read=11785, compared=246)
 # Last age, first-year spending. A one-cent difference changes the first gap's size.
@@ -137,12 +137,14 @@ def _report(found: nightly_parity.Measured, name: str, fields: Counter[str], det
     import nightly_parity as nightly
     import report_equivalence as b13
 
+    b13.require_market_checks(detail.get('market_checks', {}))
     ledger = detail['ledger']
     if (set(detail['named']) != {'!'.join(x) for x in b13.BANNERS | b13.CAPTIONS | b13.GUIDE}
             or fields.total() != 33489 or ledger['positions'] != 1210 or ledger['unused'] != 65):
         raise ValueError(f'{name}: incomplete report scope.')
     failed = bool(detail['unexpected'] or ledger['unexpected'])
-    expected = dict(plan=name, formulas=fields.total(), release_formulas=34611, converted=len(b13.GRID),
+    expected = dict(plan=name, market_checks=len(detail['market_checks']), formulas=fields.total(),
+                    release_formulas=34611, converted=len(b13.GRID),
                     literal_slots=ledger['positions'], exceptions=len(detail['named']), differences=0,
                     subcent_unfunded=0, blank_ledger=len(ledger['empty_as_blank']),
                     raw_ledger_changes=len(ledger['raw_changes']), source_review=len(ledger['source_review']),
