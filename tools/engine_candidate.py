@@ -17,7 +17,8 @@ sheets already cloned from the formula ledgers). The candidate differs from it o
   conditional format per sheet, and reads the stored plan shape in place of the live one;
 - the conversion comparison has its own status, banner, protected output rows and chart
   ranges. Its summary reads engine values. Its charts use empty ranges until it is current;
-- the other report sheets carry the base banner.
+- the other report sheets carry the base banner;
+- the four product actions sit beside Summary navigation, outside its print area.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
 computes from the same ledger values. ``CandidateReport`` lists every change by kind, so the
@@ -66,12 +67,30 @@ WORKSHEET_ORDER = ('sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols'
                    'hyperlinks', 'printOptions', 'pageMargins', 'pageSetup', 'headerFooter', 'rowBreaks', 'colBreaks',
                    'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing', 'legacyDrawing',
                    'legacyDrawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst')
-# The Calculate button runs EngineRunner.CalculatePlan (K-1's entry; K-6d fills its base run on the product).
-CALCULATE_MACRO = 'CalculatePlan'
-CALCULATE_LABEL = 'Calculate plan'
-CALCULATE_NOTE = 'Calculate the plan with the engine. Calculate needs macros enabled.'
-NOTE_CELL = ('Summary', 'K21')
-MARKET_BUTTONS = ('Run market risk', 'Cancel')
+# Each row is the upper-left corner of a button in the dedicated Summary action column.
+ACTIONS = (
+    (5, 'Calculate plan', 'CalculatePlan', 'Update the plan and Roth conversion comparison.'),
+    (8, 'Run market risk', 'CalculateMarket', 'Run the market paths and stress tests for a current plan.'),
+    (10, 'Cancel', 'CancelCalculate', 'Request a stop between market paths or conversion prices.'),
+    (19, 'View path', 'ViewPath', 'Show the selected path from the current market run.'),
+)
+ACTION_NOTES = {
+    'K4': 'Calculations and paths',
+    'M3': 'Plan calculations',
+    'M4': 'These buttons require macros.',
+    'M7': 'Update the plan and comparison.',
+    'M9': 'Requires a current plan.',
+    'M12': 'Stop between paths or prices.',
+    'M13': 'Inspect one path',
+    'M14': 'Use a current market run.',
+    'M15': 'Code 1 is the first fixed path.',
+    'M17': 'Enter a path code in B3',
+    'M18': 'Then return to Summary.',
+    'M21': 'Open path results',
+    'M22': 'Check the code and status.',
+}
+ACTION_LINKS = {'K4': 'Summary!M3', 'M17': 'Path_Ledger!B3', 'M21': 'Path_Ledger!A1'}
+MARKET_BUTTONS = {'Run market risk': '[0]!RunMarketRisk', 'Cancel': '[0]!CancelMarketRisk'}
 D = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
 
@@ -220,7 +239,7 @@ def _set_formula(root: etree._Element, cells: Mapping[str, etree._Element], addr
     etree.SubElement(node, x('f')).text = formula
 
 
-def _set_text(root: etree._Element, cells: Mapping[str, etree._Element], address: str, text: str) -> None:
+def _set_text(root: etree._Element, cells: Mapping[str, etree._Element], address: str, text: str) -> etree._Element:
     """Write a fixed text into an empty cell; refuse a cell that already holds something."""
     node = cells.get(address)
     if node is None:
@@ -229,6 +248,7 @@ def _set_text(root: etree._Element, cells: Mapping[str, etree._Element], address
         raise ValueError(f'The note cell {address} is not empty in the release.')
     node.set('t', 'inlineStr')
     etree.SubElement(etree.SubElement(node, x('is')), x('t')).text = text
+    return node
 
 
 def _new_cell(root: etree._Element, address: str) -> etree._Element:
@@ -450,7 +470,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     data = conversion_layout.bind_chart(part, data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
                     data = _buttons(data, report)
-                elif sheet in candidate_layout.SHEETS or sheet in gated_sheets or sheet == 'Appendix':
+                elif sheet in candidate_layout.SHEETS or sheet in gated_sheets or sheet in ('Appendix', 'Risk_Settings'):
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
@@ -464,15 +484,17 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     cells = {node.get('r'): node for node in root.iter(x('c'))}
                     if sheet in banners:
                         _set_formula(root, cells, banners[sheet], 'Engine_Banner')
-                    if sheet == NOTE_CELL[0]:
-                        _set_text(root, cells, NOTE_CELL[1], CALCULATE_NOTE)
+                    if sheet == 'Summary':
+                        _action_panel(root)
+                    elif sheet == 'Risk_Settings':
+                        _market_link(root)
                     data = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
                 output.writestr(info, data)
             for name, part in additions.items():
                 output.writestr(part, state_sheet(layout) if name == STATE else result_sheet(name))
-    if report.buttons_added != [CALCULATE_LABEL]:
+    if report.buttons_added != [item[1] for item in ACTIONS]:
         destination.unlink()
-        raise ValueError('Expected exactly one drawing with the market buttons, for the Calculate button.')
+        raise ValueError('Expected one Summary drawing with all four engine actions.')
     _grey(destination, report)
     return report
 
@@ -622,19 +644,64 @@ def _app(data: bytes, order: Sequence[str]) -> bytes:
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
+def _action_panel(root: etree._Element) -> None:
+    """Keep the existing navigation and dollar selector free and reuse their styles."""
+    dimension = root.find(x('dimension'))
+    cols = root.find(x('cols'))
+    cells = {node.get('r'): node for node in root.iter(x('c'))}
+    links = root.find(x('hyperlinks'))
+    if (dimension.get('ref') != 'A1:K187' or any(int(col.get('max')) > 11 for col in cols)
+            or 'K4' in cells or any(address_of(a)[0] > 11 for a in cells)
+            or any(link.get('ref') in ACTION_LINKS for link in links)):
+        raise ValueError('The Summary action area must be empty.')
+    dimension.set('ref', 'A1:M187')
+    for n, width in (('12', '3'), ('13', '34')):
+        etree.SubElement(cols, x('col'), min=n, max=n, width=width, customWidth='1')
+    for address, text in ACTION_NOTES.items():
+        cell = _set_text(root, cells, address, text)
+        source = 'K5' if address in ACTION_LINKS else 'K3' if address in ('M3', 'M13') else 'K22'
+        cell.set('s', cells[source].get('s'))
+    for address, destination in ACTION_LINKS.items():
+        etree.SubElement(links, x('hyperlink'), ref=address, location=destination)
+
+
+def _market_link(root: etree._Element) -> None:
+    """Keep the direct jump from risk settings on the Run market risk button."""
+    link = root.find(f"{x('hyperlinks')}/{x('hyperlink')}[@ref='E8']")
+    if link is None or link.get('location') != 'Summary!K20':
+        raise ValueError('Unexpected Run market risk link.')
+    link.set('location', 'Summary!M8')
+
+
 def _buttons(data: bytes, report: CandidateReport) -> bytes:
-    """Replace the market Run and Cancel buttons with the one Calculate button (the candidate has no market route)."""
+    """Replace both legacy shapes together. Never retain a stray macro on another drawing."""
     root = etree.fromstring(data, _PARSER)
-    found = [anchor for anchor in root if any(item.get('name') in MARKET_BUTTONS
-                                              for item in anchor.iter(f'{{{D}}}cNvPr'))]
-    if not found:
+    bound = [node for node in root.iter() if node.get('macro')]
+    if not bound:
         return data
-    for anchor in found:
-        report.buttons_removed.extend(item.get('name') for item in anchor.iter(f'{{{D}}}cNvPr'))
+    found = {}
+    for shape in bound:
+        metadata = shape.find(f'{{{D}}}nvSpPr/{{{D}}}cNvPr')
+        name = metadata.get('name') if metadata is not None else None
+        if (shape.getparent().getparent() is not root or name in found
+                or MARKET_BUTTONS.get(name) != shape.get('macro')):
+            raise ValueError('Unexpected macro in the release drawings.')
+        found[name] = shape.getparent()
+    if found.keys() != MARKET_BUTTONS.keys():
+        raise ValueError('Both legacy market buttons must share one drawing.')
+    for name, anchor in found.items():
+        report.buttons_removed.append(name)
         root.remove(anchor)
     identifier = 1 + max((int(item.get('id', '0')) for item in root.iter(f'{{{D}}}cNvPr')), default=0)
-    native_package._button(root, identifier, CALCULATE_LABEL, CALCULATE_MACRO, CALCULATE_NOTE, 0, 126, '173B4B', 'FFFFFF')
-    report.buttons_added.append(CALCULATE_LABEL)
+    for row, label, macro, description in ACTIONS:
+        fill, ink = ('E3ECEC', '173B4B') if macro == 'CancelCalculate' else ('173B4B', 'FFFFFF')
+        native_package._button(root, identifier, label, macro, description, 5, 208, fill, ink)
+        start = root[-1].find(f'{{{D}}}from')
+        start.find(f'{{{D}}}col').text = '12'
+        start.find(f'{{{D}}}row').text = str(row - 1)
+        start.find(f'{{{D}}}rowOff').text = str(3 * 9525)
+        report.buttons_added.append(label)
+        identifier += 1
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 

@@ -29,6 +29,7 @@ import engine_candidate_workbook
 import ledger_fields
 import package_macro
 import report_census
+import summary_controls
 import vba_modules
 import workbook_budget
 from workbook_formulas import FormulaView, address_of, column_letter, references
@@ -45,6 +46,10 @@ _PROTECTION = re.compile(rb'<sheetProtection[^>]*/>')
 
 class CandidateRulesTest(unittest.TestCase):
     """The rules that need no candidate."""
+
+    def test_summary_controls(self) -> None:
+        """The generated buttons stay off links, charts and editable fields."""
+        summary_controls.exercise(self, TRACKED)
 
     def test_historical_and_final_layout(self) -> None:
         """Check the exact historical and final layout and the reviewed schema-2 columns."""
@@ -363,10 +368,9 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(broken, [])
 
     def test_one_runner_and_the_calculate_button(self) -> None:
-        """2.4: the candidate carries the engine modules only, no market runner, and one Calculate button."""
+        """2.4: the candidate carries the engine modules only, no market runner, and the four engine actions."""
         package_macro.verify_engine_candidate(self.candidate.path)
-        self.assertEqual(check_workbook_commit.summary_actions(self.candidate.path),
-                         [check_workbook_commit.CALCULATE_ACTION])
+        summary_controls.check_candidate(self, self.candidate.path)
         self.assertEqual(check_workbook_commit.audit_engine_candidate(self.candidate.path), 0)
         modules = [item for item in check_workbook_commit.engine_parts(self.candidate.path)
                    if item.startswith('module ')]
@@ -476,8 +480,10 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
         return 'comparison summary' if right.formula == conversion_layout._summary()[address] and left.formula else None
     if right.formula == 'Engine_Banner' and left.formula is None and left.value in (None, ''):
         return 'banner'
-    if (sheet, address) == engine_candidate.NOTE_CELL and right.value == engine_candidate.CALCULATE_NOTE:
-        return 'Calculate note'
+    if sheet == 'Summary' and address in engine_candidate.ACTION_NOTES:
+        if before is None and right.formula is None and right.value == engine_candidate.ACTION_NOTES[address]:
+            return 'Summary action guidance'
+        return None
     if sheet == 'Appendix' and address in ('B24', 'E24') and right.formula is None and right.value in (None, ''):
         return 'guide entry of a dropped sheet'
     if left.formula is not None and right.formula is not None:

@@ -456,7 +456,8 @@ def _audit_capture(sheet: Sheet, row: int, record: str, identifiers: range, last
 ENGINE_PREFIX = 'Engine'
 ENGINE_SHEET = 'Engine_State'
 RETIRED_IN_CANDIDATE = ('Funding_Calc',)
-CALCULATE_ACTION = ('Calculate plan', '[0]!CalculatePlan')
+ENGINE_ACTIONS = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
+                  ('Run market risk', '[0]!CalculateMarket'), ('View path', '[0]!ViewPath')]
 
 
 def engine_parts(path: Path) -> list[str]:
@@ -498,14 +499,31 @@ def summary_actions(path: Path) -> list[tuple[str, str]]:
             raise ValueError('Summary is missing its button drawing.')
         identifier = drawing_ref.get(f'{{{REL}}}id')
         sheet_rels = ElementTree.fromstring(archive.read(str(summary.parent / '_rels' / (summary.name + '.rels'))))
-        targets = [rel.get('Target') for rel in sheet_rels if rel.get('Id') == identifier]
-        drawing = ElementTree.fromstring(archive.read(normpath(str(summary.parent / targets[0])).lstrip('/')))
-        return sorted((''.join(node.text or '' for node in shape.findall('{*}txBody//{*}t')), shape.get('macro'))
-                      for shape in drawing.findall('.//{*}sp') if shape.get('macro'))
+        targets = [rel.get('Target') for rel in sheet_rels if rel.get('Id') == identifier
+                   and rel.get('Type') == REL + '/drawing' and rel.get('TargetMode', 'Internal') == 'Internal']
+        if len(targets) != 1 or not targets[0]:
+            raise ValueError('Summary must link to one local button drawing.')
+        part = normpath(str(summary.parent / targets[0])).lstrip('/')
+        actions = []
+        for name in archive.namelist():
+            if not name.startswith('xl/drawings/') or not name.endswith('.xml'):
+                continue
+            drawing = ElementTree.fromstring(archive.read(name))
+            for shape in drawing.iter():
+                if not shape.get('macro'):
+                    continue
+                properties = shape.find('{*}nvSpPr/{*}cNvPr')
+                label = ''.join(node.text or '' for node in shape.findall('{*}txBody//{*}t'))
+                if (name != part or shape not in drawing.findall('{*}oneCellAnchor/{*}sp')
+                        or properties is None or properties.get('hidden') in ('1', 'true')
+                        or properties.get('name') != label or not label):
+                    raise ValueError('Expected a visible, labeled action on Summary.')
+                actions.append((label, shape.get('macro')))
+        return sorted(actions)
 
 
 def audit_engine_candidate(path: Path) -> int:
-    """Audit a built engine candidate: its file type, sheets, button and privacy; print its digest.
+    """Audit a built engine candidate: its file type, sheets, buttons and privacy; print its digest.
 
     The VBA modules are checked against their sources when ``package_macro.py --engine-candidate``
     packages them (that check needs the VBA reader, which this stdlib-only audit does not load).
@@ -525,8 +543,8 @@ def audit_engine_candidate(path: Path) -> int:
             sheets = list(sheet_parts(archive))
         if ENGINE_SHEET not in sheets or set(RETIRED_IN_CANDIDATE) & set(sheets):
             raise ValueError(f'The engine candidate must add {ENGINE_SHEET} and drop {", ".join(RETIRED_IN_CANDIDATE)}.')
-        if summary_actions(path) != [CALCULATE_ACTION]:
-            raise ValueError('Summary must show only the Calculate button, calling the engine.')
+        if summary_actions(path) != ENGINE_ACTIONS:
+            raise ValueError('Summary must show exactly the four labeled engine actions.')
         modules = [item for item in engine_parts(path) if item.startswith('module ')]
         if not modules or any('MarketRiskRunner' in item for item in modules):
             raise ValueError('The engine candidate must carry the engine modules and no market runner.')
