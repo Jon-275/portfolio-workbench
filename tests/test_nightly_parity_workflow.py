@@ -39,7 +39,8 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger', 'base-plan', 'full', 'pairs', 'conversion')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger',
+         'base-plan', 'product-states', 'report-equivalence', 'shown-verdict', 'full', 'pairs', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -365,8 +366,15 @@ class Workflow(TestCase):
                          dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs'), 'transport'))
         self.assertEqual({route for route in routes.values()}, {'transport', 'sheet', 'python'})
         sheet_suites = [suite for suite in nightly.REGISTRY if suite.input_route == 'sheet']
-        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 0), ('report-equivalence', 0),
+        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 1), ('report-equivalence', 0),
                           ('shown-verdict', 0)])
+
+    def test_sheet_adapters_have_offline_controls_in_the_pull_request_checks(self) -> None:
+        workflow = PULL_REQUESTS.read_text(encoding='utf-8')
+        for adapter in ('product_states', 'reports'):
+            command = f"python -m unittest discover -s tests -p 'test_nightly_{adapter}.py'"
+            self.assertEqual(workflow.count(command + '\n'), 1)
+            self.assertNotIn(command, self.text)
 
     def test_the_pull_request_workflow_runs_this_module_once(self) -> None:
         self.assertEqual(PULL_REQUESTS.read_text(encoding='utf-8').count(
@@ -394,7 +402,7 @@ class Registry(TestCase):
         self.assertEqual(dict(suites['facts'].pins), {'compared': facts.VALUES, 'households': facts.HOUSEHOLDS,
                                                       'refusal_cases': facts.REFUSALS})
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
-                         {**dict.fromkeys(BUILT, []), 'quote': ['refusals'],
+                         {**dict.fromkeys(BUILT, []), 'quote': ['refusals'], 'product-states': ['refusals'],
                           'seeded-python': ['years between two dollars']})
         self.assertEqual(suites['quote'].pins['compared'], 4139908)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
@@ -465,13 +473,11 @@ class Registry(TestCase):
     def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
-            ('kernel', 'cp3-k5', 1),
-            ('product-states', 'cp3-k6', 2),
-            ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1)])
+            ('kernel', 'cp3-k5', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 4 suites, 5 planned shards\n', text)
+        self.assertIn('## Not built: 1 suites, 1 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -483,6 +489,60 @@ class Registry(TestCase):
 
     def test_the_commands_that_need_no_calc_start_without_the_engine_modules(self) -> None:
         self.assertNotRegex(Path(nightly.__file__).read_text(encoding='utf-8'), r'(?m)^(import|from) (engine|test)_')
+
+
+class ProductNightly(TestCase):
+    """Require evidence across all six workers, with no workbook libraries on the verification job."""
+
+    def test_sheet_routes(self) -> None:
+        import nightly_product_states as states
+        import nightly_reports as reports
+
+        suites = {suite.id: suite for suite in nightly.REGISTRY}
+        for name, run, shards, pins, changes, seconds in (
+                ('product-states', states.run, 6, states.PINS, states.READ_CHANGES, 3600.),
+                ('report-equivalence', reports.equivalence, 1, reports.REPORT_PINS, (), 3600.),
+                ('shown-verdict', reports.verdict, 1, reports.VERDICT_PINS, (), 1800.)):
+            suite = suites[name]
+            self.assertEqual((suite.run, suite.shards, suite.pins, suite.read_changes, suite.limit_s),
+                             (run, shards, pins, changes, seconds))
+            self.assertEqual((suite.unit, suite.needs_calc, suite.input_route), ('cp3-k6', True, 'sheet'))
+        self.assertEqual(states.READ_CHANGES, ('context Plan!R38C1: n 1 0 0 0 -> n 0 0 0 0',))
+
+    def test_discovery_and_candidate_join_with_standard_library_only(self) -> None:
+        from test_nightly_product_states import ProductShards
+
+        matrix = subprocess.run([sys.executable, '-S', nightly.__file__, '--list-shards'], check=True,
+                                capture_output=True, text=True)
+        self.assertEqual(json.loads(matrix.stdout), nightly.list_shards())
+        registry = [suite for suite in nightly.REGISTRY if suite.id == 'product-states']
+        rows = [dict(row, schema=nightly.SCHEMA_VERSION, registry=nightly.registry_digest(registry), **NAMED)
+                for row in ProductShards().receipts()]
+
+        def verdict(data: list[Receipt]) -> nightly.Run:
+            return nightly.verify(data, registry, commit=NAMED['commit'], tree=NAMED['tree'])
+
+        self.assertEqual(verdict(rows).state, 'green')
+        program = '''import sys, json, nightly_parity as n
+r = [suite for suite in n.REGISTRY if suite.id == 'product-states']
+result = n.verify(json.load(sys.stdin), r, commit='c' * 40, tree='d' * 40)
+if result.state != 'green':
+    raise ValueError(result)
+'''
+        subprocess.run([sys.executable, '-S', '-c', program], input=json.dumps(rows), cwd=ROOT / 'tests',
+                       text=True, check=True)
+        self.assertEqual(verdict(rows[:-1]).state, 'incomplete')
+        rows[1]['state'] = 'timeout'
+        self.assertEqual(verdict(rows).suites['product-states'][0], 'timeout')
+        rows[1]['state'] = 'pass'
+        rows[1]['changed_on_read'].append('unexpected')
+        self.assertEqual(verdict(rows).suites['product-states'][0], 'read-changed')
+        rows[1]['changed_on_read'].pop()
+        record = json.loads(rows[5]['named'][0])
+        rows[5]['named'] = [json.dumps(dict(record, parts='e' * 64), sort_keys=True)]
+        self.assertEqual(nightly.suite_state(registry[0], rows), ('pass', []))
+        self.assertEqual(verdict(rows).state, 'red')
+        self.assertIn('parts digest', str(verdict(rows).suites['product-states']))
 
 
 class ConversionNightly(TestCase):
