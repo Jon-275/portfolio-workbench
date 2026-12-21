@@ -1,0 +1,1 @@
+The development workbook has a separate context for conversion settings. It can show when a prior comparison is out of date without changing the active plan. The new comparison detail layout leaves unpriced requests blank.
