@@ -144,6 +144,43 @@ class DisposableRun(unittest.TestCase):
 
 
 class SavedPlanMatrix(unittest.TestCase):
+    def test_comparison_follows_only_a_completed_base_replacement(self) -> None:
+        """Base faults can invalidate base metadata but must retain the exact prior comparison."""
+        state, detail = 'Engine_State', 'Conversion Detail'
+        end = ('Plan Inputs', host.ENTRIES['D53'])
+        plan = Mock(cells={})
+        grid = {(detail, f'{col}{row}'): None for row in range(5, 60) for col in 'ABCDEFGHIJKLMNOPQRSTUV'}
+        comparisons = {name: {**grid, (detail, 'D58'): amount} for name, amount in [('original', 123.), ('short', 321.)]}
+        copies = {}
+        for tag, (base, _) in host.STATES.items():
+            short = tag in ('short', 'reopened', 'failed_restore', 'abandoned')
+            age = 93 if short else 95
+            active = 'short' if short else 'original'
+            edited = tag not in ('fresh', 'original')
+            cells = {end: (93 if edited else 95, None), (state, 'B2'): (base, 'status'),
+                     (state, 'B101'): ('none' if tag == 'fresh' else 'current' if base == 'current' else 'stale', 'gate')}
+            for col in 'BCDEFG':
+                cells[state, col + '13'] = (col + ('93' if edited else '95'), 'live')
+                cells[state, col + '104'] = (col + ('93' if edited else '95'), 'live')
+                if tag != 'fresh':
+                    cells[state, col + '105'] = (col + str(age), None)
+                    if base != 'none':
+                        cells[state, col + '14'] = (col + str(age), None)
+            cells[state, 'H104'] = (''.join(f'vn{v:.14E}|' for v in (0., 0., 250000.)), 'settings')
+            if tag != 'fresh':
+                cells[state, 'H105'] = (cells[state, 'H104'][0], None)
+                cells.update({(state, f'B{i}'): (value, None) for i, value in enumerate((age - 34, 35, age), 8)})
+                cells.update({k: (v, None) for k, v in comparisons[active].items()})
+            copies[tag] = cells
+        with patch.object(host.base_population, 'compares', return_value=True), \
+                patch.object(host.saved, 'read_protection', return_value={}), \
+                patch.object(host.saved, 'read_cells', side_effect=lambda path: copies[path.stem]):
+            self.assertEqual(len(host.verify(Path('unused'), plan, plan, comparisons)), 11)
+            for tag in ('cancel', 'fault9', 'short', 'reopened', 'failed_restore', 'abandoned'):
+                with self.subTest(tag=tag), patch.dict(copies[tag], {(detail, 'D58'): (99., None)}):
+                    with self.assertRaises(ValueError):
+                        host.verify(Path('unused'), plan, plan, comparisons)
+
     def test_all_twelve_live_witnesses(self) -> None:
         """A missing, duplicated or stale live status cannot pass for any of the twelve captures."""
         expected = {

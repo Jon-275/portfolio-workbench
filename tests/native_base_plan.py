@@ -340,16 +340,18 @@ def require_shape(cells: saved.Cells, tag: str) -> None:
         raise ValueError(f'{tag}: shape differs.')
 
 
-def expected_plans(source: Path) -> tuple[Any, Any]:
+def expected_plans(source: Path) -> tuple[Any, Any, dict[str, base_population.Comparison]]:
     """Price both versions from the verified unmodified source before Excel starts."""
-    original, _ = base_population.price(load_plan_inputs(source))
-    short, _ = base_population.price(load_plan_inputs(source, overrides={'Plan Inputs': {ENTRIES['D53']: 93}}))
+    inputs = {'original': load_plan_inputs(source),
+              'short': load_plan_inputs(source, overrides={'Plan Inputs': {ENTRIES['D53']: 93}})}
+    original, _ = base_population.price(inputs['original'])
+    short, _ = base_population.price(inputs['short'])
     if (original.rows, short.rows) != (60, 58):
         raise ValueError('Unexpected verification plan horizons.')
-    return original, short
+    return original, short, {tag: base_population.comparison_for(plan) for tag, plan in inputs.items()}
 
 
-def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
+def verify(out: Path, original: Any, short: Any, comparisons: dict[str, base_population.Comparison]) -> dict[str, Any]:
     """Require all six saved chunks, correct worksheet status, exact rollback and protection throughout."""
     protected = saved.read_protection(out / 'fresh.xlsm')
     result = {}
@@ -362,6 +364,10 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
     permitted = {(sheet, f'{col}{row}') for sheet, row, col in original.cells}
     permitted.update(('Engine_State', f'B{r}') for r in range(6, 11))
     permitted.update(('Engine_State', c + '14') for c in 'BCDEFG')
+    prior_comparison = None
+    compares = base_population.compares()
+    if compares:
+        base_population.empty_comparison(fresh, comparisons['original'])
     for tag in ('original', 'edited', 'cancel', 'fault1', 'fault7', 'fault8', 'fault9', 'short', 'reopened',
                 'failed_restore', 'abandoned'):
         path = out / f'{tag}.xlsm'
@@ -369,6 +375,14 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
             raise ValueError(f'{tag}: different sheet protection.')
         cells = saved.read_cells(path)
         allowed = permitted if tag == 'original' else permitted | {('Plan Inputs', ENTRIES['D53'])}
+        if compares:
+            expected = comparisons['short' if tag in ('short', 'reopened', 'failed_restore', 'abandoned') else 'original']
+            state = 'current' if tag in ('original', 'short', 'reopened') else 'stale'
+            frozen = base_population.check_comparison(cells, expected, state, prior_comparison)
+            if tag == 'reopened' and frozen != prior_comparison:
+                raise ValueError('Comparison changed on reopening.')
+            prior_comparison = frozen
+            allowed = allowed | set(frozen)
         base_population.unchanged(fresh, cells, allowed)
         if any(cells.get(('Engine_State', c + '14'), (None, None))[1] is not None for c in 'BCDEFG'):
             raise ValueError(f'{tag}: context must contain literals only.')
@@ -378,7 +392,7 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
         if tag in ('failed_restore', 'abandoned'):
             if status != 'none' or context != [None] * 6:
                 raise ValueError(f'{tag}: failed to invalidate.')
-            result[tag] = dict(status=status)
+            result[tag] = dict(status=status, comparison_cells=1210 if compares else 0)
             continue
         view = short if tag in ('short', 'reopened') else original
         current = tag in ('original', 'short', 'reopened')
@@ -394,7 +408,7 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
             raise ValueError(f'{tag}: the saved report changed after publication.')
         if context != prior:
             raise ValueError(f'{tag}: prior context was not restored.')
-        result[tag] = dict(status=status, **compare_saved(cells, view.cells))
+        result[tag] = dict(status=status, comparison_cells=1210 if compares else 0, **compare_saved(cells, view.cells))
     return result
 
 
@@ -410,7 +424,7 @@ def main(out: Path, *, in_app_save: bool = False) -> None:
         raise ValueError('Working copy differs.')
     verify_engine_candidate(book)
     modules = read_modules(book)
-    original, short = expected_plans(book)
+    original, short, comparisons = expected_plans(book)
     excel = native.Excel()
     owner = excel.pid()
     if not owner:
@@ -426,7 +440,7 @@ def main(out: Path, *, in_app_save: bool = False) -> None:
         json.dump(record, file, indent=2)
     for tag, view in [('original', original), ('short', short), ('replaced', short)]:
         base_population.check_zero_notice(record['outcomes'][tag], view.negative_zeros)
-    comparison = verify(out, original, short)
+    comparison = verify(out, original, short, comparisons)
     with (out / 'saved.json').open('x') as file:
         json.dump(comparison, file, indent=2)
     if native.digest(source) != before or any(v.get('different') for v in comparison.values()):

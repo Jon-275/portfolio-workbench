@@ -6,6 +6,7 @@ Private Sub ReportRead(ByRef words() As String)
     Dim r As Long
     Dim c As Long
     Dim token As String
+    If words(1) = "Conversion_Detail" Then words(1) = "Conversion Detail"
     sheet = mDocument.Sheets.getByName(words(1))
     f = FreeFile
     Open mFolder & "/" & words(6) For Output As #f
