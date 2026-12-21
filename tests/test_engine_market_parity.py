@@ -1,4 +1,4 @@
-"""The VBA market generator and paths against Python (unit K-7a), and the red end state of the market run (K-7c).
+"""The VBA market generator and paths against Python (unit K-7a), and the end state of the market run (K-7c).
 
 Design ``r3/design-k7.md`` (refreshed 2026-12-19 with its council record). Unit K-7a builds the generator
 (``EngineRandom``), ``EngineMath_FSum``, the return model and the path specifications (``EnginePaths``) and the modes
@@ -15,8 +15,7 @@ LibreOffice:
 The random returns rest on the CP2 stage LS that gives Python the shared ``log1p`` and ``sqrt`` forms (lead ruling
 2026-12-17), merged into ``integration/1.8.0`` at 5dbf8d31: ``test_random_returns_equal_python`` compares them with
 Python as it is, and ``test_random_returns_equal_python_under_the_ruled_forms`` with the forms the export itself
-applies (they now patch nothing, so the two must agree). The end-state test of the market run (``test_market_batch_equals_python_end_state``) holds its assertion and is
-red by name until unit K-7c builds mode ``full``. Each red test fails only for its own reason (``tearDown``).
+applies (they now patch nothing, so the two must agree). The end-state test of the market run (``test_market_batch_equals_python_end_state``) compares all six written blocks and the separate market identity.
 
 States and invariants of K-7a (design M7, M8, M9, M17, M18, M19), each held by a test here:
 
@@ -37,23 +36,20 @@ The module prints each Calc test's time and its skip count.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
-from functools import wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
-from unittest import TestCase, expectedFailure
+from unittest import TestCase
 
 import engine_fixture
 import engine_market_export as export
 import engine_parity as parity
 from engine_fixture import Key, bits, read_ledger
-from parity_fields import RECORD_FIELDS, DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
+from parity_fields import FULL_FIELDS, RECORD_FIELDS, DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest
 from risk_engine import market
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,38 +160,10 @@ HOST_CLASSES: dict[str, int] = {
 HOST_LIMIT = 900.0
 
 
-class HostDidNotFinish(Exception):
-    """A red test's host run timed out or had no ``soffice``. ``tearDown`` fails or skips the test."""
-
-
-class NotBuiltYet(Exception):
-    """The harness refused a mode by name: "is not built yet (unit K-7x)", the unit that builds it."""
-
-
-def red(test: Callable[[Any], None]) -> Callable[[Any], None]:
-    """Hold a test red for its named reason: an assertion not met yet (the CP2 stage) or a mode a later unit builds
-    (``NotBuiltYet``). Any other error is kept for ``tearDown``, which fails it."""
-    @wraps(test)
-    def marked(self: Any) -> None:
-        try:
-            test(self)
-        except Exception as error:
-            if not isinstance(error, (AssertionError, NotBuiltYet, HostDidNotFinish)):
-                self.not_red = f'{type(error).__name__}: {error}'
-            raise
-    return expectedFailure(marked)
-
-
 class MarketRuns(MarketInLibreOffice):
-    """The exact, words and draws modes, the red tests and the planted defects, in headless LibreOffice."""
+    """The exact, words and draws modes, full batches and the planted defects, in headless LibreOffice."""
 
-    not_red: str | None = None
     draws_run: dict[str, Any] = {}
-
-    def tearDown(self) -> None:
-        super().tearDown()
-        if self.not_red is not None:
-            self.fail(f'A red test failed for a reason other than its own: {self.not_red}')
 
     def test_fsum_and_every_constant_equal_python(self) -> None:
         probes = export.exact_probes()
@@ -297,23 +265,34 @@ class MarketRuns(MarketInLibreOffice):
         self.assertEqual(report.compared, DRAW_COUNTS[2])
         self.assertTrue(report.exact, report.summary())
 
-    @red
     def test_market_batch_equals_python_end_state(self) -> None:
-        """The end state of the market run (M1 to M19): red by name until unit K-7c builds mode full. Mode full runs
-        the Texas Example's 5-pair batch and writes ``captures.json``, which must equal Python's
-        ``native_bootstrap.build_captures`` of the same batch, value for value (floats compared by hex)."""
-        engine_fixture.write_manifest(engine_fixture.fixture_folder(self.folder), engine_fixture.Manifest(
-            'full', 'not-built', {'pairs': 5}))
-        outcome = parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
-                                   done=self.folder / 'done.txt', limit=RED_LIMIT, started=self.folder / 'started.txt')
-        if outcome.status in ('timeout', 'missing'):
-            raise HostDidNotFinish(outcome.detail)
-        error = self.folder / 'error.txt'
-        if error.exists() and 'is not built yet (unit K-7c)' in error.read_text(encoding='ascii'):
-            raise NotBuiltYet(error.read_text(encoding='ascii'))
-        self.assertEqual(outcome.status, 'done')
-        found = json.loads((self.folder / 'captures.json').read_text(encoding='ascii'))
-        self.assertEqual(found, end_state_captures())
+        """Compare every occupied and blank location for the Texas five-pair batch."""
+        import engine_year_opening as opening
+        import market_full
+
+        texas = matrix()[export.HOST_HOUSEHOLD]
+        plan = export.run_inputs(texas, pairs=5, seed=texas.risk.seed, vary=texas.risk.vary_inflation)
+        household = opening.run_household(export.HOST_HOUSEHOLD, plan)
+        try:
+            parity.install_profile(self.profile, market_full.sources())
+            market_full.write_request(self.folder, household)
+            self.ran(limit=900)
+            self.assertEqual(market_full.read_answer(self.folder, plan), 595820)
+            for bad in ('count_strategy 3', 'count_strategy 0\ncount_strategy 0', 'count_bad 0'):
+                with self.subTest(bad=bad):
+                    request = self.folder / 'manifest.txt'
+                    request.write_text(request.read_text(encoding='ascii').split('count_strategy')[0] + bad + '\n',
+                                       encoding='ascii')
+                    for name in ('numbers', 'texts', 'answered'):
+                        (self.folder / f'{name}.txt').write_text('old', encoding='ascii')
+                    outcome = parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                               done=self.folder / 'done.txt', limit=120, started=self.folder / 'started.txt')
+                    self.assertEqual(outcome.status, 'failed', outcome.detail)
+                    self.assertIn('full', outcome.detail.lower())
+                    self.assertFalse(any((self.folder / f'{name}.txt').exists()
+                                         for name in ('numbers', 'texts', 'answered')))
+        finally:
+            parity.install_profile(self.profile, parity.loader_sources())
 
     def test_each_planted_defect_ends_as_the_table_says(self) -> None:
         """The planted defects of K-7a (design section 9), each on the sentinel settings and the exact sentinel:
@@ -378,20 +357,6 @@ def sentinel_settings(texas: Any) -> list[export.DrawSetting]:
     return [one, *(setting for setting in export.constructed_draws(texas) if setting.name in wanted)]
 
 
-def end_state_captures() -> dict[str, Any]:
-    """Python's captures of the Texas Example's 5-pair batch, floats as hex: what mode full must write."""
-    import native_bootstrap
-    from risk_engine.native_annual import NativeAnnualModel
-
-    texas = matrix()[export.HOST_HOUSEHOLD]
-    risk = texas.risk
-    settings = native_bootstrap.RunSettings(5, risk.seed, risk.volatility, risk.vary_inflation, risk.inflation_sd,
-                                            risk.persistence, risk.inflation_lower, risk.inflation_upper)
-    calendar = NativeAnnualModel(texas)
-    captures = native_bootstrap.build_captures(calendar, settings, calendar.ages[-1], 'context', 0, progress=None)
-    return json.loads(json.dumps(captures, default=str), parse_float=lambda text: float(text).hex())
-
-
 class PythonSide(TestCase):
     """What the market modes rest on, without Calc."""
 
@@ -416,7 +381,7 @@ class PythonSide(TestCase):
         self.assertEqual({name: value.strip('"') for name, value in held.items()}, {
             'HOST_FIELDS_DIGEST': fields_digest(HOST_FIELDS), 'EXACT_FIELDS_DIGEST': fields_digest(EXACT_FIELDS),
             'DRAWS_FIELDS_DIGEST': fields_digest(DRAWS_FIELDS), 'WORDS_FIELDS_DIGEST': fields_digest(WORDS_FIELDS),
-            'RECORD_FIELDS_DIGEST': fields_digest(RECORD_FIELDS)})
+            'RECORD_FIELDS_DIGEST': fields_digest(RECORD_FIELDS), 'FULL_FIELDS_DIGEST': fields_digest(FULL_FIELDS)})
         self.assertEqual({name: int(value) for name, value in held_constants(r'HOST_\w+').items()
                           if not name.endswith('DIGEST')},
                          {f'HOST_{op.upper()}': code for op, code in export.HOST_OPS.items()})
@@ -512,7 +477,6 @@ DRAW_COUNTS = (109, 1_044_977, 121_856)
 REFUSALS = 35
 # The draws run measured 203.6 s on a quiet Mac and 301.1 s loaded; x 1.7 hosted, plus 50%, rounded up.
 DRAWS_LIMIT = 800.0
-RED_LIMIT = 120.0
 MUTANT_LIMIT = 120.0
 EXACT_SENTINEL = 200
 SETTING_PLACES = {'PS_PAIRS': 1, 'PS_SEED': 2, 'PS_VOLATILITY': 3, 'PS_BASIS': 4, 'PS_VARY': 5, 'PS_DEVIATION': 6,

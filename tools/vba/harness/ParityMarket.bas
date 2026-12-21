@@ -26,10 +26,10 @@ Option Explicit
 '             the seed, the trial, then each 32-bit word as eight hex digits.
 '   record    codes.txt names a contiguous block. Read the typed plan in record/, then write trial.txt
 '             and path_audit.txt in local ordinal order. No context or timestamp is published.
-'   full      built by unit K-7c. Ends the run as failed, naming its unit.
+'   full      writes six typed worksheet blocks and the identity for one complete ranked batch.
 
 Private Const PARITY_MARKET_REFUSED As Long = 20709
-Private Const PARITY_MARKET_NOT_BUILT As Long = 20710
+Private Const FULL_FIELDS_DIGEST As String = "5e2c7d474272d2eef9909b9f53d9c231667d6f30c09c4be0675ca2f967dc5447"
 ' The digests of tests/parity_fields.HOST_FIELDS, EXACT_FIELDS, DRAWS_FIELDS and WORDS_FIELDS; a test holds them equal.
 Private Const RECORD_FIELDS_DIGEST As String = "6043a280ff33ba631d2dae18a92b2433035a61e2b99d91538a5292ef5d879f1b"
 Private Const HOST_FIELDS_DIGEST As String = "7cce5eaff9597be316f851a2bc6ee7da3b374cb4bb32ff0c1fd9fec0272c3c9c"
@@ -94,7 +94,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long,
     total = ParityCodec_ReadLines(folderName & "/manifest.txt", lines)
     For k = 1 To total
         If Left(lines(k), 5) = "mode " Then
-            If lines(k) = "mode record" Then ClearRecords folderName
+            If lines(k) = "mode record" Or lines(k) = "mode full" Then ClearRecords folderName
             If found <> "" Then Refuse "Duplicate mode."
             found = Mid(lines(k), 6)
         End If
@@ -123,7 +123,15 @@ Private Function ReadManifest(ByVal folderName As String, ByRef counted As Long,
         ReadManifest = found
         Exit Function
     ElseIf found = "full" Then
-        Err.Raise PARITY_MARKET_NOT_BUILT, "ParityMarket", "Parity mode full is not built yet (unit K-7c)."
+        If total <> 5 Then Refuse "Wrong full manifest size."
+        If lines(1) <> "schema 1" Or lines(2) <> "mode full" Then Refuse "Wrong full schema."
+        If lines(3) <> "fields_digest " & FULL_FIELDS_DIGEST Then Refuse "Wrong full digest."
+        If Left(lines(4), 12) <> "count_pairs " Or Left(lines(5), 15) <> "count_strategy " Then Refuse "Wrong full counts."
+        counted = ParityCodec_Whole(Mid(lines(4), 13))
+        first = ParityCodec_Whole(Mid(lines(5), 16))
+        If counted < 1 Or counted > 1000 Or first < 0 Or first > 2 Then Refuse "Invalid full settings."
+        ReadManifest = found
+        Exit Function
     Else
         Refuse "ParityMarket_Run runs the modes hostmath, exact, draws, words, record and full, not " & found & "."
     End If
@@ -371,7 +379,7 @@ Trapped:
     Resume Caught
 Caught:
     On Error GoTo 0
-    If code = PARITY_MARKET_REFUSED Or code = PARITY_MARKET_NOT_BUILT Then Err.Raise code, "ParityMarket", reason
+    If code = PARITY_MARKET_REFUSED Then Err.Raise code, "ParityMarket", reason
     TrySetting = code
 End Function
 
@@ -568,11 +576,92 @@ Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, 
     EngineStatePolicy_Select SP_NONE
 End Function
 
+' Rule: visit all slots, leaving only Empty cells out of both streams.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub FullBlock(ByVal slot As Long, ByVal block As Variant, ByVal rows As Long, ByVal cols As Long, _
+                       ByVal f As Integer, ByVal g As Integer)
+    Dim i As Long
+    Dim j As Long
+    If Not IsArray(block) Then Refuse "Missing block."
+    If LBound(block, 1) <> 1 Or LBound(block, 2) <> 1 Then Refuse "Wrong origin."
+    If UBound(block, 1) <> rows Or UBound(block, 2) <> cols Then Refuse "Wrong size."
+    For i = 1 To rows
+        For j = 1 To cols
+            Select Case VarType(block(i, j))
+                Case vbEmpty
+                Case vbDouble
+                    Print #f, ParityCodec_LedgerLine(slot, i, 0, j, block(i, j))
+                Case vbString
+                    Print #g, CStr(slot) & " " & CStr(i) & " " & CStr(j) & " " & block(i, j)
+                Case Else
+                    Refuse "Wrong cell type."
+            End Select
+        Next j
+    Next i
+End Sub
+
+' Rule: the three execution choices must agree on every field of all six output blocks and on the stored identity.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Function RunFull(ByVal folderName As String, ByVal pairs As Long, ByVal strategy As Long) As Long
+    Dim vec() As Double
+    Dim blocks() As Variant
+    Dim report() As Long
+    Dim live As String
+    Dim stored As String
+    Dim note As String
+    Dim stage As Long
+    Dim steps As Long
+    Dim seed As Double
+    Dim stamp As Double
+    Dim f As Integer
+    Dim g As Integer
+    live = "native-risk-v6|Example|CaseSensitive|"
+    stamp = 46123.625
+    mKind = "full"
+    Call ParityFunding_LoadRecord(folderName)
+    EngineMarket_Settings vec
+    If vec(PS_PAIRS) <> pairs Then Refuse "Wrong full pair count."
+    seed = vec(PS_SEED)
+    EngineMarket_Start 2033, (strategy <> 2), (strategy = 0), live
+    Do While EngineMarket_Next() <> 0
+        mItem = EngineMarket_Next()
+        steps = steps + 1
+        If steps > 2 * pairs + 36 Then Refuse "Too many full executions."
+        stage = EngineMarket_Advance()
+    Loop
+    EngineMarket_Snapshot report, note
+    If stage <> MB_COMPLETE Then Refuse "Full batch stopped. " & note
+    If steps <> 2 * pairs + 36 Or report(MB_TOTAL) <> 2 * pairs + 33 Or report(MB_AUDITED) <> 3 Then
+        Refuse "Incomplete full batch."
+    End If
+    EngineMarketRows_Build "current", live, pairs, seed, stamp, blocks, stored
+    If stored <> live Or LBound(blocks) <> 1 Or UBound(blocks) <> 6 Then Refuse "Wrong full identity or shape."
+    f = FreeFile
+    Open folderName & "/numbers.txt" For Output As #f
+    g = FreeFile
+    Open folderName & "/texts.txt" For Output As #g
+    FullBlock 1, blocks(1), 2033, 285, f, g
+    FullBlock 2, blocks(2), 2033, 1, f, g
+    FullBlock 3, blocks(3), 2, 1, f, g
+    FullBlock 4, blocks(4), 3, 1, f, g
+    FullBlock 5, blocks(5), 3, 4791, f, g
+    FullBlock 6, blocks(6), 3, 1, f, g
+    Print #g, "7 1 1 " & stored
+    Close #f
+    Close #g
+    EngineMarket_Reset
+    EngineKernel_Invalidate
+    EngineStatePolicy_Select SP_NONE
+    RunFull = pairs
+End Function
+
 ' Rule: remove prior or incomplete answers only in the disposable fixture folder.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearRecords(ByVal folderName As String)
     On Error Resume Next
     Kill folderName & "/answered.txt"
+    Kill folderName & "/numbers.txt"
+    Kill folderName & "/texts.txt"
     Kill folderName & "/trial.txt"
     Kill folderName & "/path_audit.txt"
     Kill folderName & "/error.txt"
@@ -605,6 +694,8 @@ Public Sub ParityMarket_RunIn(ByVal folderName As String)
     ElseIf modeName = "record" Then
         answered = RunRecords(folderName, counted, first)
         If answered <> counted Then Refuse "Incomplete record block."
+    ElseIf modeName = "full" Then
+        answered = RunFull(folderName, counted, first)
     Else
         Refuse "Missing market mode."
     End If
@@ -619,7 +710,8 @@ Failed:
 Cleanup:
     On Error Resume Next
     Reset
-    If modeName = "record" Then
+    If modeName = "record" Or modeName = "full" Then
+        EngineMarket_Reset
         EngineKernel_Invalidate
         EngineStatePolicy_Select SP_NONE
         ClearRecords folderName
