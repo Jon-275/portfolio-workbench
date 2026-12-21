@@ -620,3 +620,17 @@ class FixedRanking(MarketInLibreOffice):
         self.assertEqual((self.folder / 'chosen.txt').read_text().splitlines(), expected)
         self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(len(expected) - 1000))
         print(f'{len(expected) - 1000} fixed populations and 3,000 rank positions matched.')
+
+
+class RankedAudit(MarketInLibreOffice):
+    def test_fresh_ranked_funding_rows(self):
+        """Check the fixed records and the three separate 38-field reruns against Python."""
+        import market_rerun_probes
+
+        market_rerun_probes.run(self)
+
+    def test_ranked_audit_failure_recovery(self):
+        """Preserve review, refusal and fault details and discard every incomplete result."""
+        import market_rerun_probes
+
+        market_rerun_probes.failures(self)

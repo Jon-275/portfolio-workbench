@@ -366,7 +366,7 @@ class Sources(TestCase):
         kernel = self.engine['EngineKernel']
         draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
-        projection = {'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
+        projection = {'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
         self.assertCountEqual(exported, draft | projection)
         callers = re.findall(r'(?i)\bEngineKernel_\w+', self.engine['EngineRunner'])
