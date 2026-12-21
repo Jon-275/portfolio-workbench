@@ -9,11 +9,14 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import zip_longest
 import argparse
 import json
 from pathlib import Path
 import subprocess
 from typing import Any
+
+from pyopenvba import ExcelFile
 
 from package_macro import verify_engine_candidate
 import base_population
@@ -74,6 +77,30 @@ def session(excel: native.Excel, book: Path) -> Iterator[Trial]:
         if excel.pid() != pid:
             raise ValueError(f'Excel changed processes. No close attempted. Retained {book.parent}.')
         excel.call('close', book)
+
+
+def read_modules(path: Path) -> dict[str, str]:
+    """Read source before Excel opens the copy and after each saved state."""
+    with ExcelFile(path) as workbook:
+        if workbook.forms():
+            raise ValueError(f'{path.name}: unexpected VBA forms.')
+        return dict(workbook.vba_modules())
+
+
+def module_changes(expected: Mapping[str, str], actual: Mapping[str, str]) -> dict[str, str | list[int]]:
+    """Report exact differing lines, ignoring only line endings as in the package audit."""
+    changes: dict[str, str | list[int]] = {}
+    for name in sorted(set(expected) | set(actual)):
+        if name not in expected:
+            changes[name] = 'added'
+        elif name not in actual:
+            changes[name] = 'missing'
+        else:
+            pairs = zip_longest(expected[name].splitlines(), actual[name].splitlines())
+            different = [n for n, (a, b) in enumerate(pairs, 1) if a != b]
+            if different:
+                changes[name] = different
+    return changes
 
 
 def compare_saved(cells: saved.Cells, expected: Mapping[base_population.Key, Any]) -> dict[str, Any]:
@@ -249,11 +276,14 @@ def main(out: Path) -> None:
     if native.digest(book) != before:
         raise ValueError('Working copy differs.')
     verify_engine_candidate(book)
+    modules = read_modules(book)
     original, short = expected_plans(book)
     record = capture(book, out)
     discard_working_copy(book)
     record.update(commit=native.commit(), source=before, macos=native.macos_build(), script=native.digest(native.SCRIPT),
                   captures={path.name: native.digest(path) for path in out.glob('*.xlsm')})
+    changes = {name: module_changes(modules, read_modules(out / name)) for name in record['captures']}
+    record.update(module_count=len(modules), module_changes=changes)
     with (out / 'capture.json').open('x') as file:
         json.dump(record, file, indent=2)
     for tag, view in [('original', original), ('short', short), ('replaced', short)]:
@@ -263,6 +293,8 @@ def main(out: Path) -> None:
         json.dump(comparison, file, indent=2)
     if native.digest(source) != before or any(v.get('different') for v in comparison.values()):
         raise ValueError('Source or saved results differ. See saved.json.')
+    if any(changes.values()):
+        raise ValueError('Saved VBA source differs. See module_changes in capture.json.')
 
 
 if __name__ == '__main__':
