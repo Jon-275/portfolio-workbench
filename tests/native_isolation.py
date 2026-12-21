@@ -31,7 +31,10 @@ def verify(mode: str, lines: list[str]) -> None:
     if mode not in MODES or len(lines) != len(STEPS) + 2 or not lines[0].startswith('build|/') or lines[-1] != 'closed':
         raise ValueError(f'{mode} did not complete. Last observation: {lines[-1:]!r}')
     for step, (status, rows, prefix, phrase) in enumerate(STEPS, 1):
-        index, before, after, state, count, outcome = lines[step].split('|', 5)
+        index, before, after, state, count, *trace, outcome = lines[step].split('|', 11)
+        jurisdiction = 'TX' if step == 1 else 'FL'
+        if trace != [jurisdiction] * 3 + ['OK', 'missing', '']:
+            raise ValueError(f'{mode} step {step} has incorrect state mirrors or market indicators: {trace}')
         expected = 11 if mode == 'manual' else 21 + step
         if (index, float(before), float(after), state, float(count)) != (str(step), expected, expected, status, rows):
             raise ValueError(f'{mode} step {step} changed the sentinel or has wrong state or report length.')
@@ -61,7 +64,7 @@ def exercise(out: Path, source: Path, pinned: str, pid: str, mode: str) -> str:
     if native.digest(plan) != pinned or native.Excel().pid() != pid:
         raise ValueError('Working copy or Excel process changed before launch.')
     process = subprocess.run(['/usr/bin/osascript', str(SCRIPT), pid, str(plan), pinned, str(control), control_hash,
-                              ENTRIES['D53'], mode], capture_output=True, text=True)
+                              ENTRIES['D53'], ENTRIES['D136'], mode], capture_output=True, text=True)
     lines = process.stdout.splitlines()
     with (out / f'{mode}.json').open('x') as file:
         json.dump(dict(control=control_hash, source=pinned, lines=lines, stderr=process.stderr,
@@ -92,6 +95,8 @@ def main(out: Path) -> None:
     if not pid:
         raise ValueError('One existing empty Excel session is required.')
     out.mkdir(parents=True, exist_ok=False)
+    with (out / 'started.json').open('x') as file:
+        json.dump(dict(**start, source=before, modes=MODES), file, indent=2)
     builds = [exercise(out, source, before, pid, mode) for mode in MODES]
     if builds[0] != builds[1] or identity() != start or native.digest(source) != before:
         raise ValueError('Excel build, checkout or candidate changed.')
