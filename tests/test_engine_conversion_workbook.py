@@ -88,3 +88,115 @@ class ComparisonBlock(unittest.TestCase):
         self.assertLess(module.index('EngineConversion_Run'), module.index('ledgers(8) = block'))
         for word in ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation'):
             self.assertIn('"' + word + '"', module)
+
+
+class ComparisonLayout(unittest.TestCase):
+    """Only the candidate loses its trial formulas. Leave the draft, input cells and navigation alone."""
+
+    @staticmethod
+    def sheet(detail: bool) -> etree._Element:
+        """A protected, styled workbook sheet with cached formula values and an existing row stripe."""
+        x = candidate.x
+        root = etree.Element(x('worksheet'))
+        etree.SubElement(root, x('dimension'), ref='A1:V55' if detail else 'A1:H41')
+        data = etree.SubElement(root, x('sheetData'))
+        for r in range(1, 56 if detail else 42):
+            row = etree.SubElement(data, x('row'), r=str(r))
+            for col in 'ABCDEFGHIJKLMNOPQRSTUV' if detail else 'ABCD':
+                addr = f'{col}{r}'
+                cell = etree.SubElement(row, x('c'), r=addr, s='7')
+                if r < 5:
+                    if addr == 'D3' and detail:
+                        etree.SubElement(cell, x('f')).text = 'Income_Targeting!$B$6'
+                    else:
+                        etree.SubElement(cell, x('v')).text = '1'
+                else:
+                    if detail or addr not in ('B5', 'B21', 'B36'):
+                        etree.SubElement(cell, x('f')).text = 'Targeting_Calc!$A$1' if detail or addr == 'C24' else '1'
+                    etree.SubElement(cell, x('v')).text = '100'
+        etree.SubElement(root, x('sheetProtection'), sheet='1')
+        if detail:
+            rule = etree.SubElement(root, x('conditionalFormatting'), sqref='A5:V55')
+            etree.SubElement(rule, x('cfRule'), type='expression', priority='1', dxfId='2')
+        etree.SubElement(root, x('pageMargins'), left='0.5')
+        return root
+
+    def test_no_old_prices_hidden_setup_rows_and_a_stale_banner(self) -> None:
+        """Preserve the header, filter settings, existing formats and print behavior."""
+        import conversion_layout as layout
+
+        report = candidate.CandidateReport()
+        report.gated['Conversion Detail'] = ['A5', 'B5']
+        detail = self.sheet(True)
+        x = candidate.x
+        original = {node.get('r'): etree.tostring(node) for node in detail.iter(x('c'))}
+        layout.apply(detail, 'Conversion Detail', report)
+        self.assertEqual(detail.find(x('dimension')).get('ref'), 'A1:V59')
+        self.assertEqual([int(row.get('r')) for row in detail.iter(x('row')) if row.get('hidden') == '1'],
+                         [56, 57, 58, 59])
+        cells = {node.get('r'): node for node in detail.iter(x('c'))}
+        for col in 'ABCDEFGHIJKLMNOPQRSTUV':
+            self.assertEqual(etree.tostring(cells[f'{col}4']), original[f'{col}4'])
+            for r in range(5, 60):
+                self.assertEqual(len(cells[f'{col}{r}']), 0)
+                if r < 56:
+                    self.assertEqual(cells[f'{col}{r}'].get('s'), '7')
+        self.assertEqual(etree.tostring(cells['D3']), original['D3'])
+        self.assertIn('Engine_ConversionBanner', cells['A2'].find(x('f')).text)
+        rules = sorted(detail.iter(x('cfRule')), key=lambda e: int(e.get('priority')))
+        self.assertEqual([rule.get('dxfId') for rule in rules], ['3', '2'])
+        self.assertEqual(rules[0].getparent().get('sqref'), 'A5:V59')
+        self.assertIn('Engine_ConversionStatus<>"current"', rules[0].find(x('formula')).text)
+        self.assertEqual(rules[0].get('stopIfTrue'), '1')
+        self.assertNotIn('Conversion Detail', report.gated)
+        self.assertEqual(detail.find(x('pageMargins')).get('left'), '0.5')
+
+    def test_no_arithmetic_or_blank_to_zero_on_the_summaries(self) -> None:
+        """Every summary and difference comes from a guarded numeric cell written by the engine."""
+        import conversion_layout as layout
+
+        view = self.sheet(False)
+        x = candidate.x
+        cells = {node.get('r'): node for node in view.iter(x('c'))}
+        unchanged = {k: etree.tostring(cells[k]) for k in ('B5', 'B6', 'B21', 'B36', 'B38', 'B39', 'B40')}
+        layout.apply(view, 'Income_Targeting', candidate.CandidateReport())
+        for k, old in unchanged.items():
+            self.assertEqual(etree.tostring(cells[k]), old)
+        for col, letters in zip('BCD', ('ABCDEF', 'GHIJKL', 'MNOPQR'), strict=True):
+            for i, source in enumerate(letters, 24):
+                target = cells[f'{col}{i}']
+                formula = target.find(x('f')).text
+                self.assertIn('Engine_ConversionStatus="current"', formula)
+                self.assertIn(f"ISNUMBER('Conversion Detail'!${source}$59)", formula)
+                self.assertNotRegex(formula, r'[-+*/]')
+                self.assertIsNone(target.find(x('v')))
+        for cell, letter in (('B34', 'D'), ('B35', 'E'), ('B37', 'F')):
+            self.assertIn(f'${letter}$58', cells[cell].find(x('f')).text)
+        self.assertIn('B21', cells['C31'].find(x('f')).text)
+        self.assertIn('Engine_ConversionBanner', cells['A2'].find(x('f')).text)
+        self.assertNotIn(b'Targeting_Calc', etree.tostring(view))
+
+    def test_reject_an_unexpected_consumer_or_data_outside_the_registered_grid(self) -> None:
+        """Removing only some trial formulas is unsafe, as is overwriting an unexpected value."""
+        import conversion_layout as layout
+
+        for detail, address in ((False, 'D11'), (True, 'C57')):
+            root = self.sheet(detail)
+            candidate._set_formula(root, {node.get('r'): node for node in root.iter(candidate.x('c'))},
+                                   address, 'Targeting_Calc!B1')
+            with self.assertRaises(ValueError):
+                layout.apply(root, 'Conversion Detail' if detail else 'Income_Targeting', candidate.CandidateReport())
+
+    def test_stale_number_format_does_not_replace_the_base_grey(self) -> None:
+        """Preserve the final grey index used by the base's own conditional formatting pass."""
+        import conversion_layout as layout
+
+        x = candidate.x
+        raw = ('<styleSheet xmlns="' + candidate.X + '"><dxfs count="3"><dxf/><dxf/><dxf/></dxfs></styleSheet>').encode()
+        data = layout.styles(candidate._styles(raw))
+        styles = etree.fromstring(data).find(x('dxfs'))
+        self.assertEqual(styles.get('count'), '5')
+        self.assertEqual(styles[3].find(x('numFmt')).get('formatCode'), ';;;')
+        self.assertEqual(styles[-1].find('.//' + x('color')).get('rgb'), 'FF7F7F7F')
+        with self.assertRaises(ValueError):
+            layout.styles(data)
