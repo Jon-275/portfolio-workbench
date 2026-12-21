@@ -238,6 +238,7 @@ jobs:
           PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsContract
           PYTHONPATH=tools:tests python -m unittest test_market_transaction.MarketTransaction test_market_transaction.MarketRun
           python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_isolation.py' -k Offline
           python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Offline
           python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Oracle
           python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k ConversionControls
@@ -580,6 +581,7 @@ jobs:
                 ;;
               conversion)
                 python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k ConversionInCalc
+                python -m unittest discover -s tests -p 'test_conversion_isolation.py' -k InCalc
                 python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k LiveConversionTransaction
                 ;;
               market)

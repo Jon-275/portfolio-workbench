@@ -110,7 +110,7 @@ class EngineCiWiringTests(unittest.TestCase):
         owners = {'package': {'test_engine_chart_cache', 'test_engine_context', 'test_retired_sheet_readers', 'test_engine_shown_verdict'},
                   'base': {'test_engine_base_plan_parity', 'test_base_transaction'},
                   'ledgers': {'test_engine_ledger_parity'},
-                  'conversion': {'test_engine_conversion_parity', 'test_conversion_transaction'},
+                  'conversion': {'test_engine_conversion_parity', 'test_conversion_isolation', 'test_conversion_transaction'},
                   'grid-*': {'test_conversion_matrix'},
                   'market': {'test_engine_market_status', 'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
@@ -277,18 +277,29 @@ class EngineCiWiringTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding='utf-8')
         checked = jobs(workflow)
         prefix = 'python -m unittest discover -s tests -p '
-        targets = {'test_engine_conversion_parity', 'test_engine_conversion_workbook'}
+        targets = {'test_engine_conversion_parity', 'test_engine_conversion_workbook', 'test_conversion_isolation'}
         commands = [(job, line.strip()) for job, block in checked.items() for line in block.splitlines()
                     if named(line) & targets]
         self.assertCountEqual(commands, [
             ('structure_and_reports', prefix + "'test_engine_conversion_parity.py' -k Offline"),
+            ('structure_and_reports', prefix + "'test_conversion_isolation.py' -k Offline"),
             ('structure_and_reports', prefix + "'test_engine_conversion_workbook.py'"),
             ('engine_base_calc', prefix + "'test_engine_conversion_parity.py' -k ConversionInCalc"),
+            ('engine_base_calc', prefix + "'test_conversion_isolation.py' -k InCalc"),
         ])
         self.assertNotIn('engine_base_calc', integration_jobs(workflow))
         required = step(checked['engine_base_calc'], "Check the candidate's context, census and retired-sheet readers")
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", required)
         self.assertIn("'test_engine_conversion_parity.py' -k ConversionInCalc", required)
+        self.assertIn("'test_conversion_isolation.py' -k InCalc", required)
+        import test_conversion_isolation as isolation
+
+        self.assertEqual(unittest.defaultTestLoader.getTestCaseNames(isolation.InCalc),
+                         ['test_conversion_signed_tie_and_fresh_requests'])
+        self.assertEqual(len(unittest.defaultTestLoader.getTestCaseNames(isolation.Offline)), 4)
+        for target in (isolation.InCalc, isolation.InCalc.test_conversion_signed_tie_and_fresh_requests):
+            self.assertFalse(getattr(target, '__unittest_skip__', False))
+            self.assertFalse(getattr(target, '__unittest_expecting_failure__', False))
         cases = {name for name, value in vars(suite).items() if isinstance(value, type)
                  and issubclass(value, unittest.TestCase)}
         self.assertEqual(cases, {'Offline', 'ConversionInCalc'})
