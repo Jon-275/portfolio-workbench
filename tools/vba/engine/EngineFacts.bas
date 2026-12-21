@@ -2,6 +2,7 @@ Attribute VB_Name = "EngineFacts"
 Option Explicit
 
 Private mPrepared As Boolean
+Private mBasePrices As Boolean
 Private mSavedCells() As Double
 
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
@@ -1100,8 +1101,15 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
         YearFacts k
     Next k
     BindPayroll
+    mBasePrices = Not onSamples And Not customPath
     mPrepared = True
 End Sub
+
+' Rule: neither sample prices nor a market tape can supply a base comparison.
+' Source: record:the-year-opening-in-vba
+Public Function EngineFacts_BasePrices() As Boolean
+    EngineFacts_BasePrices = mPrepared And mBasePrices
+End Function
 
 ' How many plan years the facts hold.
 ' Python: len(PlanFacts.years) of facts.plan_facts.
@@ -1366,6 +1374,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineFacts_Reset()
     mPrepared = False
+    mBasePrices = False
     EnginePolicy_Reset
 End Sub
 

@@ -27,9 +27,15 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineInputs", reason
 End Sub
 
+' Rule: any raw input edit retires the previous base and its conversion openings.
+' Source: record:the-year-opening-in-vba
+Private Sub InputsChanged()
+    EnginePlan_Reset
+End Sub
+
 ' Forget every block.
 Public Sub EngineInputs_Clear()
-    EngineMarket_InputsChanged
+    InputsChanged
     mBlockTotal = 0
     mCellTotal = 0
 End Sub
@@ -38,7 +44,7 @@ End Sub
 Public Function EngineInputs_AddBlock(ByVal blockLabel As String, ByVal rowTotal As Long, _
                                       ByVal columnTotal As Long) As Long
     Dim cellTotal As Double
-    EngineMarket_InputsChanged
+    InputsChanged
     If mBlockTotal >= BLOCK_LIMIT Then Refuse "Too many input blocks."
     If rowTotal < 1 Then Refuse "An input block needs at least one row."
     If columnTotal < 1 Then Refuse "An input block needs at least one column."
@@ -77,7 +83,7 @@ End Function
 ' Put a number into one cell.
 Public Sub EngineInputs_PutNumber(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal x As Double)
     Dim at As Long
-    EngineMarket_InputsChanged
+    InputsChanged
     at = CellAt(blockIndex, r, c)
     mKind(at) = ENGINE_CELL_NUMBER
     mNumber(at) = x
@@ -86,7 +92,7 @@ End Sub
 ' Put a text into one cell.
 Public Sub EngineInputs_PutText(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal content As String)
     Dim at As Long
-    EngineMarket_InputsChanged
+    InputsChanged
     at = CellAt(blockIndex, r, c)
     mKind(at) = ENGINE_CELL_TEXT
     mText(at) = content
@@ -95,7 +101,7 @@ End Sub
 ' Put a logical value into one cell.
 Public Sub EngineInputs_PutFlag(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal flag As Boolean)
     Dim at As Long
-    EngineMarket_InputsChanged
+    InputsChanged
     at = CellAt(blockIndex, r, c)
     mKind(at) = ENGINE_CELL_FLAG
     If flag Then

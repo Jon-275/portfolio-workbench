@@ -488,3 +488,81 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     Loop
     EngineDecimal_OwnerPercent = p
 End Function
+
+' Rule: produce 15 decimal digits of a nonnegative binary amount, with exact half-even rounding.
+' Source: record:vba-port-rules
+' Python: risk_engine.conversion:excel_round
+Public Function EngineDecimal_Digits15(ByVal x As Double, ByRef exponent As Long) As Double
+    Dim significandLimit As Double
+    Dim shifts As Long
+    Dim digit As Long
+    Dim digits As Double
+    Dim k As Long
+    Dim relation As Long
+    If Not (x >= 0 And x <= 1000000000000#) Then Fault "Amount outside the comparison range."
+    exponent = 0
+    If x = 0 Then Exit Function
+    ' Doubling to a whole significand gives the exact ratio x = R/S, including tiny amounts.
+    significandLimit = Pow2(52)
+    Do While x < significandLimit
+        x = x * 2
+        shifts = shifts + 1
+    Loop
+    BWhole R_R, x
+    BWhole R_S, 1
+    BMulPow2 R_S, shifts
+    Do While BCmp(R_R, R_S) < 0
+        BMulSmall R_R, 10
+        exponent = exponent - 1
+    Loop
+    Do
+        BCopy R_T, R_S
+        BMulSmall R_T, 10
+        If BCmp(R_R, R_T) < 0 Then Exit Do
+        BCopy R_S, R_T
+        exponent = exponent + 1
+    Loop
+    For k = 1 To 15
+        digit = 0
+        Do While BCmp(R_R, R_S) >= 0
+            BSubFrom R_R, R_S
+            digit = digit + 1
+        Loop
+        digits = digits * 10 + digit
+        If k < 15 Then BMulSmall R_R, 10
+    Next k
+    BMulSmall R_R, 2
+    relation = BCmp(R_R, R_S)
+    If relation > 0 Or (relation = 0 And digit Mod 2 = 1) Then digits = digits + 1
+    exponent = exponent - 14
+    If digits = 100000000000000# * 10 Then
+        digits = 100000000000000#
+        exponent = exponent + 1
+    End If
+    EngineDecimal_Digits15 = digits
+End Function
+
+' Rule: apply half-up or truncation to the rounded decimal, retaining the sign of a zero input.
+' Source: record:vba-port-rules
+' Python: risk_engine.conversion:excel_round
+Public Function EngineDecimal_Cents15(ByVal x As Double, ByVal down As Boolean) As Double
+    Dim exponent As Long
+    Dim digits As Double
+    Dim centUnit As Double
+    Dim cents As Double
+    If x = 0 Then
+        EngineDecimal_Cents15 = x
+        Exit Function
+    End If
+    digits = EngineDecimal_Digits15(x, exponent)
+    If exponent < -17 Then Exit Function
+    centUnit = 1
+    Do While exponent < -2
+        centUnit = centUnit * 10
+        exponent = exponent + 1
+    Loop
+    ' digits < 2^50, so the division cannot round a fractional quotient up to an integer.
+    cents = Int(digits / centUnit)
+    If Not down And (digits - cents * centUnit) * 2 >= centUnit Then cents = cents + 1
+    EngineDecimal_Cents15 = cents
+End Function

@@ -128,6 +128,34 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", body)
         self.assertLess(body.index('export ENGINE_CANDIDATE'), body.index('test_engine_base_plan_parity.py'))
 
+    def test_conversion_controls_and_host_comparisons_run_once(self) -> None:
+        """Separate static controls from the mandatory Calc tests. Refuse a second or unfiltered run."""
+        import test_engine_conversion_parity as suite
+
+        workflow = WORKFLOW.read_text(encoding='utf-8')
+        checked = jobs(workflow)
+        prefix = 'python -m unittest discover -s tests -p '
+        targets = {'test_engine_conversion_parity', 'test_engine_conversion_workbook'}
+        commands = [(job, line.strip()) for job, block in checked.items() for line in block.splitlines()
+                    if named(line) & targets]
+        self.assertCountEqual(commands, [
+            ('structure_and_reports', prefix + "'test_engine_conversion_parity.py' -k Offline"),
+            ('structure_and_reports', prefix + "'test_engine_conversion_workbook.py'"),
+            ('engine_base_calc', prefix + "'test_engine_conversion_parity.py' -k ConversionInCalc"),
+        ])
+        self.assertNotIn('engine_base_calc', integration_jobs(workflow))
+        required = step(checked['engine_base_calc'], "Check the candidate's context, census and retired-sheet readers")
+        self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", required)
+        self.assertIn("'test_engine_conversion_parity.py' -k ConversionInCalc", required)
+        cases = {name for name, value in vars(suite).items() if isinstance(value, type)
+                 and issubclass(value, unittest.TestCase)}
+        self.assertEqual(cases, {'Offline', 'ConversionInCalc'})
+        methods = unittest.defaultTestLoader.getTestCaseNames(suite.ConversionInCalc)
+        self.assertLessEqual({'test_comparisons', 'test_decimal_probes', 'test_reviews_and_recovery'}, set(methods))
+        for target in [suite.ConversionInCalc, *(getattr(suite.ConversionInCalc, name) for name in methods)]:
+            self.assertFalse(getattr(target, '__unittest_skip__', False))
+            self.assertFalse(getattr(target, '__unittest_expecting_failure__', False))
+
     def test_context_and_retirement_selectors(self) -> None:
         """Run the report and candidate classes and keep candidate consumers on the full route."""
         text = WORKFLOW.read_text(encoding='utf-8')

@@ -71,11 +71,15 @@ MODULE_FILES = {
     'EngineRandom': 'tools/vba/engine/EngineRandom.bas', 'EnginePaths': 'tools/vba/engine/EnginePaths.bas',
     'EngineMarket': 'tools/vba/engine/EngineMarket.bas',
     'EngineMarketRows': 'tools/vba/engine/EngineMarketRows.bas',
+    'EngineMarketNotice': 'tools/vba/engine/EngineMarketNotice.bas',
+    'EngineConversion': 'tools/vba/engine/EngineConversion.bas',
+    'EngineCompare': 'tools/vba/engine/EngineCompare.bas',
     'EngineSheetRead': 'tools/vba/engine/EngineSheetRead.bas', 'EngineRunner': 'tools/vba/engine/EngineRunner.bas',
     'EngineWriter': 'tools/vba/engine/EngineWriter.bas', 'ParityCodec': 'tools/vba/harness/ParityCodec.bas',
     'ParityHarness': 'tools/vba/harness/ParityHarness.bas', 'ParityLoader': 'tools/vba/harness/ParityLoader.bas',
     'ParityFacts': 'tools/vba/harness/ParityFacts.bas', 'ParityQuote': 'tools/vba/harness/ParityQuote.bas',
     'ParityFunding': 'tools/vba/harness/ParityFunding.bas', 'ParityMarket': 'tools/vba/harness/ParityMarket.bas',
+    'ParityConversion': 'tools/vba/harness/ParityConversion.bas',
 }
 SOURCE_FILES = ('tests/engine_state_cases.py', 'tests/engine_state_mac.py', 'tests/engine_state_mac.applescript',
                 'tests/engine_fixture_workbook.py')
@@ -439,10 +443,10 @@ class Receipt(TestCase):
             ('an engine module changed by the save', {'modules_differing_after_excel_save': ['EngineRunner']},
              ["Excel's save changed 1 modules other than the old runner: EngineRunner."]),
             ('every module changed by the save', {'modules_differing_after_excel_save': sorted(MODULE_FILES)},
-             ["Excel's save changed 34 modules other than the old runner: EngineDecimal, EngineFactFields, EngineFacts, "
-              'EngineFunding, EngineInputs, EngineKernel, EngineLedger, EngineLedgerFields, EngineLegal, EngineMarket, EngineMarketRows, EngineMath, EnginePaths, EnginePlan, EnginePolicy, '
+             ["Excel's save changed 38 modules other than the old runner: EngineCompare, EngineConversion, EngineDecimal, EngineFactFields, EngineFacts, "
+              'EngineFunding, EngineInputs, EngineKernel, EngineLedger, EngineLedgerFields, EngineLegal, EngineMarket, EngineMarketNotice, EngineMarketRows, EngineMath, EnginePaths, EnginePlan, EnginePolicy, '
               'EngineQuote, EngineRandom, EngineRunner, EngineSchedule, EngineSettle, EngineSheetRead, EngineState, EngineStatePolicy, '
-              'EngineTypes, EngineWalk, EngineWriter, EngineYear, ParityCodec, ParityFacts, ParityFunding, ParityHarness, ParityLoader, '
+              'EngineTypes, EngineWalk, EngineWriter, EngineYear, ParityCodec, ParityConversion, ParityFacts, ParityFunding, ParityHarness, ParityLoader, '
               'ParityMarket, ParityQuote.']),
             ('no list of changed modules', {'modules_differing_after_excel_save': None},
              ["The receipt does not list the modules Excel's save changed."]),

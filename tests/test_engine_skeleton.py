@@ -56,7 +56,7 @@ SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unpro
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')
 # Functions that hand back a range: assigning to their result with no property writes the cells.
 AREA_READERS = ('enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
-RANGE_MAKERS = (*AREA_READERS, 'ledgerarea', 'contextarea', 'range', 'cells')
+RANGE_MAKERS = (*AREA_READERS, 'enginecompare_stored', 'enginecompare_destination', 'directarea', 'ledgerarea', 'contextarea', 'range', 'cells')
 # Other ways to reach a sheet or to run code by a text. Only the sheet reader and the Writer may use the first group.
 SHEET_ACCESS = (*AREA_READERS, 'range', 'cells', 'names', 'thisworkbook', 'activeworkbook', 'worksheets',
                 'sheets', 'activesheet', 'activecell', 'selection', 'workbooks')
@@ -180,9 +180,8 @@ class Sources(TestCase):
                           ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'), ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'),
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
                           ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
-                          ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'),
-                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'),
-                          ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
+                          ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'),
+                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])
 
@@ -216,6 +215,9 @@ class Sources(TestCase):
                       if text.lower().startswith('engine_') or (' ' not in text and 'context' in text.lower())}
             if name == 'EngineSheetRead':
                 self.assertEqual(pieces, reads)
+            elif name == 'EngineCompare':
+                self.assertEqual(pieces, {'Engine_State', 'Engine_ConversionLiveContext', 'Engine_ConversionStatus',
+                                          'Engine_Out_Conversion_Detail'})
             elif name != 'EngineWriter':
                 self.assertEqual(pieces, set(), name)
         concatenated = self.engine['EngineRunner'].replace(
@@ -228,7 +230,10 @@ class Sources(TestCase):
     def test_only_the_reader_and_the_writer_can_reach_a_sheet_and_nothing_runs_code_by_a_text(self) -> None:
         for name, source in self.engine.items():
             used = identifiers(source)
-            if name not in ('EngineSheetRead', 'EngineWriter'):
+            if name == 'EngineCompare':
+                self.assertEqual(sorted(used & set(SHEET_ACCESS)),
+                                 ['enginesheetread_area', 'names', 'range', 'thisworkbook', 'worksheets'])
+            elif name not in ('EngineSheetRead', 'EngineWriter'):
                 self.assertEqual(sorted(used & set(SHEET_ACCESS)), [], name)
             self.assertEqual(sorted(used & set(BY_TEXT)), [], name)
             self.assertEqual([text for text in literals(source)
@@ -379,7 +384,7 @@ class Sources(TestCase):
         kernel = self.engine['EngineKernel']
         draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
-        projection = {'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
+        projection = {'EngineKernel_ConversionOpening', 'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
         batch = {'EngineKernel_BatchLeg', 'EngineKernel_Planned', 'EngineKernel_NoPairCuts'}
         self.assertCountEqual(exported, draft | projection | batch)

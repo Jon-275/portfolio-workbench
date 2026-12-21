@@ -280,7 +280,14 @@ Public Sub EnginePlan_LoadBase()
     ReadPlanBlocks True
 End Sub
 
-' Rule: a market or harness plan adds Market, View and Samples, then optional confirmed payroll.
+' Rule: a product market run adds settings only. Like the base it has no sample tape or payroll block.
+' Source: record:the-year-opening-in-vba
+' Python: engine_fixture:plan_blocks
+Public Sub EnginePlan_LoadMarket()
+    ReadPlanBlocks True, True
+End Sub
+
+' Rule: a harness plan adds Market, View and Samples, then optional confirmed payroll.
 ' Source: record:the-year-opening-in-vba
 ' Python: engine_fixture:plan_blocks
 Public Sub EnginePlan_Load()
@@ -303,13 +310,16 @@ End Sub
 
 ' Rule: discard dependent state and optional data before any validation that might fail.
 ' Source: record:the-year-opening-in-vba
-Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean)
+Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean, Optional ByVal productMarket As Boolean = False)
     Dim b As Long
     Dim total As Long
+    Dim k As Long
+    Dim expected As Long
     EnginePlan_Reset
-    mBaseOnly = baseOnly
     total = EngineInputs_BlockTotal()
-    If baseOnly Then
+    If productMarket Then
+        If total <> BLOCK_MARKET Then Refuse "A market plan needs exactly six input blocks."
+    ElseIf baseOnly Then
         If total <> BLOCK_RULES Then Refuse "A base plan needs exactly five input blocks."
     Else
         If total <> BLOCK_SAMPLES And total <> BLOCK_PAYROLL Then Refuse "The plan needs its eight input blocks."
@@ -320,13 +330,24 @@ Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean)
     LoadOneOffs
     RefuseAboveCap
     LoadRules
-    If Not baseOnly Then
+    If productMarket Then
+        b = BlockAt(BLOCK_MARKET, "Market")
+        If EngineInputs_ColumnTotal(b) <> 1 Or EngineInputs_RowTotal(b) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES Then
+            Refuse "Wrong market block size."
+        End If
+        For k = 1 To MARKET_FIXED_ROWS + PATH_RETURN_STRESSES
+            expected = ENGINE_CELL_NUMBER
+            If k = MARKET_ROW_VARY_INFLATION Then expected = ENGINE_CELL_FLAG
+            If EngineInputs_Kind(b, k, 1) <> expected Then Refuse "Wrong market setting type."
+        Next k
+    ElseIf Not baseOnly Then
         b = BlockAt(BLOCK_MARKET, "Market")
         If EngineInputs_RowTotal(b) < MARKET_FIXED_ROWS Then Refuse "The Market block must hold its 13 settings."
         b = BlockAt(BLOCK_VIEW, "View")
         LoadSamples
         LoadPayroll
     End If
+    mBaseOnly = baseOnly
     mLoaded = True
 End Sub
 

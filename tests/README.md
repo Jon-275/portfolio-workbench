@@ -595,6 +595,25 @@ and every workbook figure are unchanged.
 [The engine record](../docs/decisions/engine-architecture.md#the-engine-skeleton) has the design,
 and [its results sections](../docs/decisions/engine-architecture.md#harness-results) have what was measured.
 
+**Roth conversion comparison.** Run this check from a clean, committed `tools` tree with
+the project's Python environment and LibreOffice available.
+
+```sh
+ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python -m unittest test_engine_conversion_parity
+```
+
+The structure job runs the offline controls and the comparison workbook checks. The full
+route adds the three host checks in `engine_base_calc`. Time the combined job on the
+release candidate before qualification.
+
+The local check builds 52 fictional base plans in VBA and compares 148 selections and
+5,390 requests with P-6. It checks the exact binary values and which cells are absent.
+For the twelve state cases and the Texas example it repeats the default prices in
+reverse order, first from the VBA opening and then from an independently supplied
+Python opening. A disposable test profile forces a funding review and verifies that a
+new comparison can recover. The check covers the calculation, before workbook routing
+or publication.
+
 **Packaging.** `package_macro` and `verify_project` in `tools/package_macro.py` take `engine=True`.
 The default is off and packages the runner alone, as before. With the flag, each engine module is
 added beside the runner as its own text, compared with its own source, and held to the port rules.
@@ -609,13 +628,13 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 530 sites in the 35 modules today (448 in the twenty-eight engine
-  modules, 82 in the seven harness modules).
+  lists each place a reviewer must read: 563 sites in the 38 modules today (477 in the thirty engine
+  modules, 86 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
   checked by review until plan unit D-2a adds their check (see the record's
   [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
-- **Not written yet: 0 modules.** All twenty-eight engine modules and all seven harness modules have a file.
+- **Not written yet: 0 modules.** All thirty engine modules and all eight harness modules have a file.
 - **Excluded: the old runner,** `MarketRiskRunner` (`RunMarketRisk.bas`). The rules would find 54
   things there: 5 under rule 3, 1 under rule 6, 3 under rule 10, 40 under rule 21 and 5 casings.
   It is still part of the project checks, and only its 5 casing findings are left out there.
