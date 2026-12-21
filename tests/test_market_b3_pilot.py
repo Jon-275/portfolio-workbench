@@ -419,6 +419,98 @@ class EvidenceControls(unittest.TestCase):
                         pilot.main()
                 session.assert_not_called()
 
+    def test_approved_phases(self) -> None:
+        """Git must establish both object types, distinct trees, ancestry and the active checkout."""
+        from subprocess import CalledProcessError
+
+        first, last, old, new = (c * 40 for c in '1234')
+        expected = {('cat-file', '-t', first): 'commit', ('cat-file', '-t', last): 'commit',
+                    ('rev-parse', first + '^{tree}'): old, ('rev-parse', last + '^{tree}'): new,
+                    ('cat-file', '-t', old): 'tree', ('cat-file', '-t', new): 'tree',
+                    ('merge-base', '--is-ancestor', first, last): '',
+                    ('status', '--porcelain'): '', ('rev-parse', 'HEAD'): last}
+        answers = expected.copy()
+
+        def lookup(*args: str) -> str:
+            """Missing Git responses simulate a failed lookup or an unrelated revision."""
+            if args not in answers:
+                raise CalledProcessError(1, args)
+            return answers[args]
+
+        with TemporaryDirectory() as tmp, patch.object(pilot, 'phase_git', side_effect=lookup):
+            path = Path(tmp) / 'prior.json'
+            digest = pilot.write_pin(path, {'source': dict(commit=first, tree=old)})
+            current = dict(commit=last, tree=new)
+            pilot.authorize(first, last, path, digest, current)
+            for key, answer in expected.items():
+                answers = expected.copy()
+                if key[0] == 'merge-base':
+                    del answers[key]
+                else:
+                    answers[key] = 'tag' if answer == 'commit' else 'wrong'
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    pilot.authorize(first, last, path, digest, current)
+            answers = expected.copy()
+            for a, b in ((first, first), (last, first), ('5' * 40, last)):
+                with self.assertRaises(ValueError):
+                    pilot.authorize(a, b, path, digest, current)
+            with self.assertRaises(ValueError):
+                pilot.authorize(first, last, path, '0' * 64, current)
+            broken = Path(tmp) / 'broken.json'
+            checksum = pilot.write_pin(broken, {'source': dict(commit=first, tree=new)})
+            with self.assertRaises(ValueError):
+                pilot.authorize(first, last, broken, checksum, current)
+            answers['rev-parse', last + '^{tree}'] = old
+            with self.assertRaises(ValueError):
+                pilot.authorize(first, last, path, digest, dict(commit=last, tree=old))
+            answers['rev-parse', 'HEAD'] = first
+            pilot.authorize(first, None, None, None, dict(commit=first, tree=old))
+            with self.assertRaises(ValueError):
+                pilot.authorize(first, None, None, None, current)
+
+    def test_recheck_before_writing(self) -> None:
+        """A change during unfiltered replay stops output even if every pair still agrees."""
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import sys
+
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            root = Path(tmp) / 'captures'
+            for case in pilot.CASES:
+                for leg in pilot.LEGS:
+                    (root / case / leg).mkdir(parents=True)
+            path = Path(tmp) / 'new.json'
+            argv = ['pilot', str(root), '--verify-only', '--write-p1', str(path), '--p1-commit', '1' * 40]
+            source = {'commit': '1' * 40, 'tree': '2' * 40}
+            with (patch.object(sys, 'argv', argv), patch.object(pilot, 'plan_for'),
+                  patch.object(pilot, 'session', return_value={}), patch.object(pilot, 'check_pair'),
+                  patch.object(pilot, 'aggregate', return_value={'source': source}),
+                  patch.object(pilot, 'phase_pin', return_value={'source': source}),
+                  patch.object(pilot, 'authorize', side_effect=[None, ValueError('moved')]) as check,
+                  self.assertRaisesRegex(ValueError, 'moved')):
+                pilot.main()
+            self.assertEqual(check.call_args.args[-1], source)
+            self.assertFalse(path.exists())
+
+    def test_phase_arguments(self) -> None:
+        """Require exactly one external approval per phase, before touching any session."""
+        from contextlib import redirect_stderr
+        from io import StringIO
+        import sys
+
+        first = ['--p1-commit', '1' * 40]
+        later = ['--p6-commit', '2' * 40]
+        write = ['--write-p1', 'file']
+        read = ['--against-p1', 'file', '--p1-sha256', '3' * 64]
+        with TemporaryDirectory() as tmp, redirect_stderr(StringIO()), patch.object(pilot, 'session') as session:
+            for flags in (first, later, write, read, read + first, read + later, write + first + later,
+                          write + first + first, read + first + later + read[2:], write + first + write,
+                          write + ['--p1-commit', 'abc1234'], write + ['--p1-commit', 'A' * 40]):
+                with (self.subTest(flags=flags), self.assertRaises(SystemExit),
+                      patch.object(sys, 'argv', ['pilot', tmp, '--verify-only', *flags])):
+                    pilot.main()
+            session.assert_not_called()
+
     def test_phase_options_before_replay(self) -> None:
         """Keep pins separate from mutable captures and reject orphan checksums."""
         import sys

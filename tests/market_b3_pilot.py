@@ -4,8 +4,9 @@ Use PYTHONPATH=tools:tests python -m market_b3_pilot /external/pilot --verify-on
 for the complete 13-plan comparison. The default also reads existing evidence only.
 Collection is a separate operation. Only --collect starts a host, with --case and
 --leg to select a plan and leg, and --resume to retry a failed attempt.
-On that offline route --write-p1 creates one new external financial pin. At the
-later checkout use --against-p1 with --p1-sha256 from the independent P1 record.
+Use --write-p1 FILE --p1-commit SHA on the approved first revision. On the later
+checkout use --against-p1 FILE --p1-sha256 HASH --p1-commit SHA --p6-commit SHA.
+Supply full approved commit IDs separately from the external P1 record.
 Neither path awards Mac, release, cutover or workflow acceptance.
 """
 from __future__ import annotations
@@ -16,8 +17,10 @@ from dataclasses import fields, is_dataclass, replace
 import fcntl
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from sys import float_info
 from tempfile import TemporaryDirectory
@@ -482,6 +485,46 @@ def check_pin(path: Path, trusted: str, current: Record) -> None:
                   'P1 to P6 household values, inputs or tapes')
 
 
+def phase_git(*args: str) -> str:
+    """Resolve literal Git objects in this worktree without user-supplied redirects."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    return subprocess.check_output(['git', '--no-replace-objects', *args], cwd=runs.ROOT, env=env,
+                                   stderr=subprocess.PIPE, text=True).strip()
+
+
+def authorize(first: str, last: str | None, path: Path | None, digest: str | None, source: Record | None) -> None:
+    """Bind both phase records to independently supplied revisions before and after replay."""
+    if (last is None) != (path is None) or (last is None) != (digest is None):
+        raise ValueError('Incomplete P6 approval.')
+    try:
+        trees = {}
+        for commit in (first, last) if last is not None else (first,):
+            if not re.fullmatch('[a-f0-9]{40}', commit) or phase_git('cat-file', '-t', commit) != 'commit':
+                raise ValueError('Expected an approved commit object.')
+            tree = phase_git('rev-parse', commit + '^{tree}')
+            if not re.fullmatch('[a-f0-9]{40}', tree) or phase_git('cat-file', '-t', tree) != 'tree':
+                raise ValueError('Missing approved tree.')
+            trees[commit] = tree
+        active = last or first
+        if phase_git('status', '--porcelain') or phase_git('rev-parse', 'HEAD') != active:
+            raise ValueError('Use the clean approved checkout.')
+        if source is not None and (source.get('commit'), source.get('tree')) != (active, trees[active]):
+            raise ValueError('Replayed source differs from approved checkout.')
+        if last is not None and path is not None:
+            if first == last or trees[first] == trees[last]:
+                raise ValueError('Expected distinct phase commits and trees.')
+            phase_git('merge-base', '--is-ancestor', first, last)
+            if path.is_symlink() or fixture.in_repository(path):
+                raise ValueError('Use the direct external P1 record.')
+            hashes: dict[Path, str] = {}
+            prior = receipts.read(path, hashes).get('source')
+            if (hashes[path] != digest or not isinstance(prior, dict)
+                    or (prior.get('commit'), prior.get('tree')) != (first, trees[first])):
+                raise ValueError('P1 receipt differs from approved source or digest.')
+    except subprocess.CalledProcessError as error:
+        raise ValueError('Cannot prove phase objects and ancestry.') from error
+
+
 def archive(path: Path) -> dict[str, str]:
     """Bind all selected attempts, including prior failed receipts, across the offline replay."""
     if path.parent.is_symlink() or path.is_symlink() or any(p.is_symlink() for p in path.rglob('*')):
@@ -501,10 +544,24 @@ def main() -> None:
     mode.add_argument('--collect', action='store_true', help='Start a new live capture instead of replaying receipts.')
     parser.add_argument('--resume', action='store_true')
     pins = parser.add_mutually_exclusive_group()
-    pins.add_argument('--write-p1', type=Path)
-    pins.add_argument('--against-p1', type=Path)
-    parser.add_argument('--p1-sha256')
+    pins.add_argument('--write-p1', type=Path, action='append')
+    pins.add_argument('--against-p1', type=Path, action='append')
+    parser.add_argument('--p1-sha256', action='append')
+    parser.add_argument('--p1-commit', action='append')
+    parser.add_argument('--p6-commit', action='append')
     args = parser.parse_args()
+    for name in ('write_p1', 'against_p1', 'p1_sha256', 'p1_commit', 'p6_commit'):
+        values = getattr(args, name)
+        if values:
+            if len(values) != 1:
+                parser.error('Supply each phase option once.')
+            setattr(args, name, values[0])
+    if ((args.write_p1 or args.against_p1) is None) != (args.p1_commit is None) or (
+            (args.against_p1 is None) != (args.p6_commit is None)):
+        parser.error('Supply one approved commit for each selected phase.')
+    for commit in (args.p1_commit, args.p6_commit):
+        if commit is not None and not re.fullmatch('[a-f0-9]{40}', commit):
+            parser.error('Use full lowercase commit identifiers.')
     if args.resume and not args.collect:
         parser.error('--resume requires --collect.')
     verify = not args.collect
@@ -522,6 +579,7 @@ def main() -> None:
             parser.error('Phase pins require unfiltered --verify-only.')
         if (args.write_p1 or args.against_p1).resolve().is_relative_to(root):
             parser.error('Keep phase pins outside the capture directory.')
+        authorize(args.p1_commit, args.p6_commit, args.against_p1, args.p1_sha256, None)
     selected = [(n, l) for n in CASES for l in LEGS if (not args.case or args.case == n)
                 and (not args.leg or args.leg == l)]
     before = {(n, l): archive(root / n / l) for n, l in selected} if verify else {}
@@ -546,9 +604,12 @@ def main() -> None:
             raise ValueError('Extra or missing plan and leg directories.')
         total = aggregate(results)
         if args.write_p1:
-            total['p1_sha256'] = write_pin(args.write_p1, phase_pin(results))
+            record = phase_pin(results)
+            authorize(args.p1_commit, None, None, None, record['source'])
+            total['p1_sha256'] = write_pin(args.write_p1, record)
         elif args.against_p1:
             check_pin(args.against_p1, args.p1_sha256, phase_pin(results))
+            authorize(args.p1_commit, args.p6_commit, args.against_p1, args.p1_sha256, total['source'])
             total['compared_p1_sha256'] = args.p1_sha256
         print(json.dumps(total, sort_keys=True), flush=True)
 
