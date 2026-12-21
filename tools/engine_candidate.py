@@ -384,6 +384,9 @@ def build(draft: Path, destination: Path) -> CandidateReport:
             for column, caption in candidate_layout.headers()[sheet]:
                 if view.cell(sheet, column + '4').value != caption:
                     raise ValueError(f'Unexpected ledger header in {sheet}!{column}4.')
+        for column, caption in candidate_layout.comparison_headers():
+            if view.cell(conversion_layout.DETAIL, column + '4').value != caption:
+                raise ValueError(f'Unexpected conversion header in column {column}.')
         layout = conversion_context.extend(engine_context.state_layout(view))
         found = report_census.census(view)
         if found.unresolved:

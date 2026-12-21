@@ -103,6 +103,30 @@
   "tests/reference/short.json": {
    "count": 15,
    "reason": "Independent K6c formula snapshots of Planning Metrics B25 through B27 before and after the switch to the Short flag. The maximum gap remains a dollar value."
+  },
+  "tools/conversion_context.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. The named comparison output must bind a direct range."
+  },
+  "tools/decision_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing comparison navigation destination in the release."
+  },
+  "tools/report_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing release report reference to the comparison sheet."
+  },
+  "tests/phase2-fixtures.json": {
+   "count": 10,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Frozen comparison fixture cells name original coordinates."
+  },
+  "tests/test_decision_layout.py": {
+   "count": 3,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
+  },
+  "tests/test_engine_conversion_workbook.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. An independent test pins the exact comparison rectangle."
   }
  }
 }
