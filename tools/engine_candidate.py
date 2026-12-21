@@ -40,6 +40,7 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import engine_context
 import engine_market_layout
+import engine_view_layout
 import candidate_layout
 import conversion_context
 import conversion_layout
@@ -87,7 +88,7 @@ class CandidateReport:
 
     cleared: dict[str, int] = field(default_factory=dict)
     dropped: tuple[str, ...] = DROPPED
-    added: tuple[str, ...] = (*candidate_layout.ENGINE_SHEETS, STATE)
+    added: tuple[str, ...] = (*candidate_layout.ENGINE_SHEETS, STATE, engine_view_layout.SHEET)
     gated: dict[str, list[str]] = field(default_factory=dict)
     chart_sources: dict[str, list[str]] = field(default_factory=dict)
     repointed: dict[str, list[str]] = field(default_factory=dict)
@@ -285,7 +286,7 @@ def check_draft(sheets: Sequence[str], names: Sequence[tuple[str | None, str]],
     if any(name.casefold() in reserved for _, name in names):
         raise ValueError('A draft name conflicts with a conversion chart.')
     keys = {name.casefold() for name in sheets}
-    forbidden = {name.casefold() for name in (*candidate_layout.ENGINE_SHEETS, STATE)}
+    forbidden = {name.casefold() for name in (*candidate_layout.ENGINE_SHEETS, STATE, engine_view_layout.SHEET)}
     if (not required.issubset(sheets) or keys & forbidden or len(keys) != len(sheets)
             or any(name.casefold().startswith('engine_') for _, name in names)):
         raise ValueError('Expected a release draft with five base ledgers and no engine sheets or names.')
@@ -415,6 +416,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
             raise ValueError('A worksheet part already occupies a candidate destination.')
         names = dict(layout.names)
         names.update(engine_market_layout.names(view))
+        names.update(engine_view_layout.names())
         for sheet in candidate_layout.SHEETS:
             letters = columns[sheet]
             names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${candidate_layout.FIRST_ROW}:'
@@ -422,6 +424,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         report.names_added = (*names, *conversion_layout.chart_names())
         if not set(conversion_layout.PLOTS) <= set(view.archive.namelist()):
             raise ValueError('Missing comparison charts.')
+        view_styles: dict[str, int] = {}
         with ZipFile(draft) as source, ZipFile(destination, 'x', ZIP_DEFLATED, compresslevel=6) as output:
             for info in source.infolist():
                 part = info.filename
@@ -445,7 +448,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                 elif part == 'docProps/app.xml':
                     data = _app(data, new_order)
                 elif part == 'xl/styles.xml':
-                    data = conversion_layout.styles(_styles(data))
+                    data, view_styles = engine_view_layout.styles(conversion_layout.styles(_styles(data)))
                 elif part in conversion_layout.PLOTS:
                     data = conversion_layout.bind_chart(part, data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
@@ -469,7 +472,10 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     data = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
                 output.writestr(info, data)
             for name, part in additions.items():
-                output.writestr(part, state_sheet(layout) if name == STATE else result_sheet(name))
+                if name == engine_view_layout.SHEET:
+                    output.writestr(part, engine_view_layout.worksheet(view_styles))
+                else:
+                    output.writestr(part, state_sheet(layout) if name == STATE else result_sheet(name))
     if report.buttons_added != [CALCULATE_LABEL]:
         destination.unlink()
         raise ValueError('Expected exactly one drawing with the market buttons, for the Calculate button.')

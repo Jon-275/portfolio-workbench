@@ -241,7 +241,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         ends = dict(Projection='CH', Cash_Flow='AW', Healthcare='AF', Roth_Access='AP',
                     Checks='M', Year_Policy='EO', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
-                         {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail'} | {
+                         {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail', 'Engine_Out_Path_Ledger'} | {
                              'Engine_Out_Market' + s for s in ('Trials', 'IDs', 'Header', 'Details', 'Paths', 'PathIDs')})
         with ZipFile(self.candidate.path) as archive:
             for sheet, last in ends.items():
@@ -408,7 +408,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         """B15: every sheet, cell, name and protection equals the release but for the listed changes."""
         self.assertEqual(self.candidate.sheetnames,
                          [s for s in self.release.sheetnames if s not in engine_candidate.DROPPED]
-                         + ['Year_Policy', 'Funding_Detail', 'Engine_State'])
+                         + ['Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger'])
         columns = engine_candidate.ledger_columns()
         listed: dict[str, int] = {}
         other: list[str] = []
@@ -441,7 +441,8 @@ class CandidateWorkbookTest(unittest.TestCase):
             'In_OneOffs', 'In_Rules', 'Out_Projection', 'Out_Cash_Flow', 'Out_Healthcare', 'Out_Roth_Access',
             'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail', 'LiveMarketContext', 'MarketContext',
             'MarketStatus', 'MarketReady', 'Out_MarketTrials', 'Out_MarketIDs', 'Out_MarketHeader',
-            'Out_MarketDetails', 'Out_MarketPaths', 'Out_MarketPathIDs')}
+            'Out_MarketDetails', 'Out_MarketPaths', 'Out_MarketPathIDs', 'Out_Path_Ledger',
+            'ViewContext', 'ViewSelector', 'ViewStatus')}
         self.assertEqual(added, required | set(conversion_context.NAMES))
         self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
         self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')

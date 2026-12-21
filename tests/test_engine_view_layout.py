@@ -39,6 +39,20 @@ def isolated() -> BytesIO:
 
 
 class ViewPackage(unittest.TestCase):
+    def test_candidate_reserves_one_display_and_its_name_scope(self) -> None:
+        """Even a mixed-case sheet name or a local shadow must fail before the build."""
+        import candidate_layout
+        import conversion_layout
+        draft = [*candidate_layout.RELEASE_SHEETS, *engine_candidate.DROPPED,
+                 conversion_layout.DETAIL, conversion_layout.VIEW]
+        engine_candidate.check_draft(draft, [])
+        with self.assertRaises(ValueError):
+            engine_candidate.check_draft([*draft, 'path_LEDGER'], [])
+        for name in view.names():
+            with self.assertRaises(ValueError):
+                engine_candidate.check_draft(draft, [('0', name.swapcase())])
+        self.assertEqual(engine_candidate.CandidateReport().added[-1], view.SHEET)
+
     def test_names_grid_and_selector(self) -> None:
         self.assertEqual(view.names(), {'Engine_Out_Path_Ledger': 'Path_Ledger!$A$7:$H$131',
                                         'Engine_ViewContext': 'Path_Ledger!$K$3:$N$3',
@@ -63,7 +77,9 @@ class ViewPackage(unittest.TestCase):
             self.assertTrue(all(c.value is None and c.protection.locked for r in sheet[address] for c in r))
         self.assertEqual([c.value for c in sheet[6][:8]], ['Age', 'Year', 'Opening (nominal)', 'Closing (real)',
                                                            'Closing (nominal)', 'Shortfall (real)', 'Cut (real)', 'Short (1 = yes)'])
-        self.assertIn('ViewPath', sheet['A2'].value)
+        self.assertIn('View path on Summary', sheet['A2'].value)
+        self.assertEqual(sheet['C3'].hyperlink.location, 'Summary!M3')
+        self.assertIsNone(sheet['C3'].hyperlink.target)
         self.assertTrue(sheet['E3'].value.startswith('='))
         self.assertIn('$K$3', sheet['E3'].value)
         self.assertNotIn('B3', sheet['E3'].value)

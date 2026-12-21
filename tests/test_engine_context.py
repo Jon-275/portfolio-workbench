@@ -289,6 +289,24 @@ class CandidateContextTest(unittest.TestCase):
                 missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])
                 self.assertTrue(any(s != removed for s, _ in missing))
 
+    def test_path_view_is_visible_blank_and_bound(self) -> None:
+        """Check the stored key separately from its user-editable selector."""
+        from xml.etree import ElementTree
+        import engine_view_layout as layout
+
+        self.assertEqual({k: self.view.names[k] for k in layout.names()}, layout.names())
+        book = ElementTree.fromstring(self.view.archive.read('xl/workbook.xml'))
+        sheet = book.find('.//{*}sheet[@name="Path_Ledger"]')
+        self.assertEqual(sheet.get('state', 'visible'), 'visible')
+        root = ElementTree.fromstring(self.view.archive.read(self.view.parts[layout.SHEET]))
+        self.assertEqual(root.find('{*}sheetProtection').get('sheet'), '1')
+        self.assertEqual(self.view.cell(layout.SHEET, 'B3').value, 1)
+        self.assertEqual(root.find('.//{*}c[@r="H3"]/{*}f').text, layout.status_formula())
+        empty = {f'{col}{row}' for col in 'ABCDEFGH' for row in range(7, 132)} | {'K3', 'L3', 'M3', 'N3'}
+        cells = {cell.get('r'): cell for cell in root.findall('.//{*}sheetData/{*}row/{*}c')}
+        self.assertEqual(len(empty.intersection(cells) - {'K3', 'L3', 'M3', 'N3'}), 1000)
+        self.assertFalse([address for address in empty if address in cells and len(cells[address])])
+
     def test_market_reader_names_and_snapshot(self) -> None:
         """The live key and writable rectangles resolve to the original native capture layout."""
         import engine_market_layout as layout
