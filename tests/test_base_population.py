@@ -17,12 +17,13 @@ class Population(unittest.TestCase):
     def test_checks_detect_missing_cases_and_bad_cells(self) -> None:
         """A complete run covers every ledger and loaded field, including the opening."""
         reports = [dict(name=name, cells=52164, years={'ks': 4, 'or': 36}.get(name[:2], 60),
-                        loaded=2357, by_sheet={s: 126 * len(c) for s, c in population.candidate_layout.headers().items()},
+                        loaded=2357, comparison_cells=1210 if population.compares() else 0,
+                        by_sheet={s: 126 * len(c) for s, c in population.candidate_layout.headers().items()},
                         types={'n': 52164}, differing=0) for name in population.cases()]
         population.require_full(reports)
         for changed in (reports[:-1], [*reports[:-1], reports[0]],
                         *([dict(reports[0], **patch), *reports[1:]] for patch in (
-                            dict(cells=52163), dict(years=61), dict(differing=1), dict(loaded=2356),
+                            dict(comparison_cells=1209), dict(cells=52163), dict(years=61), dict(differing=1), dict(loaded=2356),
                             dict(by_sheet={}), dict(types={'n': 1})))):
             with self.assertRaises(ValueError):
                 population.require_full(changed)
@@ -75,3 +76,53 @@ class Population(unittest.TestCase):
                       {**cached, ('Other', 'X3'): (2., None)}, {}):
             with self.assertRaises(ValueError):
                 population.unchanged(original, after, set())
+
+    def test_only_the_two_phase_runner_extends_the_permitted_cells(self) -> None:
+        """A partially connected runner cannot silently select the earlier baseline."""
+        phase = 'Public Function EngineRunner_LastPhases() As String'
+        call = 'note = EngineCompare_Block(kinds, values, ledgers)'
+        self.assertFalse(population.compares('Public Sub CalculatePlan()'))
+        self.assertTrue(population.compares(phase + '\n    ' + call))
+        for broken in (phase, call, phase + '\n    ' + call + '\n    ' + call):
+            with self.assertRaises(ValueError):
+                population.compares(broken)
+
+    def test_conversion_state_and_preserved_prior(self) -> None:
+        """An empty amount, cached formula, one-bit change, wrong context or false-current state fails."""
+        state, detail = 'Engine_State', 'Conversion Detail'
+        desired = {(detail, f'{col}{row}'): None for row in range(5, 60) for col in 'ABCDEFGHIJKLMNOPQRSTUV'}
+        desired.update({(detail, 'C5'): 'Funded', (detail, 'A5'): 1.})
+        cells = {key: (value, None) for key, value in desired.items()}
+        cells[state, 'B101'] = ('current', 'status')
+        cells[state, 'B2'] = ('current', 'base')
+        key = ''.join(f'vn{v:.14E}|' for v in (0., 0., 250000.))
+        for col in 'BCDEFGH':
+            value = key if col == 'H' else 'chunk' + col
+            cells[state, col + '105'] = (value, None)
+            cells[state, col + '104'] = (value, 'context')
+            if col != 'H':
+                cells[state, col + '14'] = (value, None)
+        zero = (None, None)
+        before = {(state, 'B101'): ('none', 'status')}
+        population.empty_comparison(before, desired)
+        prior = population.check_comparison(cells, desired, 'current')
+        self.assertEqual(len(prior), 1217)
+        changed = []
+        rounded = {**cells, (detail, 'A5'): (1.0000000000000002, None)}
+        population.check_comparison(rounded, desired, 'current', calc_changes=changed)
+        self.assertEqual(changed, [f'{detail}!A5: 1.0 saved as 1.0000000000000002'])
+        for k, wrong in (((detail, 'A5'), (1.0000000000000002, None)), ((detail, 'C5'), zero),
+                         ((detail, 'A56'), (0., None)), ((detail, 'C5'), ('Funded', 'x')),
+                         ((state, 'H105'), ('unrelated', None)), ((state, 'C105'), ('chunkC', 'x')),
+                         ((state, 'B101'), ('stale', 'status'))):
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                population.check_comparison({**cells, k: wrong}, desired, 'current')
+        with self.assertRaises(ValueError):
+            population.empty_comparison({**before, (detail, 'B22'): (1., None)}, desired)
+        cells[state, 'B101'] = ('stale', 'status')
+        cells[state, 'B2'] = ('none', 'base')
+        cells[state, 'C14'] = zero
+        cells[state, 'C104'] = ('changed', 'context')
+        self.assertEqual(population.check_comparison(cells, desired, 'stale', prior), prior)
+        with self.assertRaises(ValueError):
+            population.check_comparison({**cells, (state, 'C105'): ('changed', None)}, desired, 'stale', prior)

@@ -158,8 +158,78 @@ def check_shape(cells: saved.Cells, years: int, first: float, last: float) -> No
             raise ValueError(f'Unexpected publication shape at B{row}.')
 
 
-def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
-    """The only permitted literal writes are the seven rectangles, shape and stored context."""
+Comparison = dict[tuple[str, str], str | float | None]
+COMPARISON_KEYS = {('Engine_State', col + '105') for col in 'BCDEFGH'}
+
+
+def compares(source: str | None = None) -> bool:
+    """Use the same runner source verified against the packaged candidate; reject half-wired phases."""
+    if source is None:
+        from vba_modules import ENGINE
+
+        source = next(module.path for module in ENGINE if module.name == 'EngineRunner').read_text('ascii')
+    phase = len(re.findall(r'^Public Function EngineRunner_LastPhases\(', source, re.M))
+    call = len(re.findall(r'^\s*note = EngineCompare_Block\(kinds, values, ledgers\)', source, re.M))
+    if (phase, call) not in ((0, 0), (1, 1)):
+        raise ValueError('Unexpected comparison wiring in the verified runner.')
+    return bool(phase)
+
+
+def comparison_for(inputs: Any) -> Comparison:
+    """The conversion reference was added with the two-phase runner. Preserve earlier base-only checks."""
+    if not compares():
+        return {}
+    from conversion_reference import detail_cells
+
+    return detail_cells(inputs)
+
+
+def empty_comparison(cells: saved.Cells, expected: Comparison) -> None:
+    """The first save must have no grid, summary, custom data or stored comparison identity."""
+    if cells['Engine_State', 'B101'][0] != 'none' or any(
+            cells.get(key, (None, None)) != (None, None) for key in expected.keys() | COMPARISON_KEYS):
+        raise ValueError('Unexpected prior comparison in the fresh candidate.')
+
+
+def check_comparison(cells: saved.Cells, expected: Comparison, status: str, prior: saved.Cells | None = None,
+                     *, calc_changes: list[str] | None = None) -> saved.Cells:
+    """Check every slot and the entire stored key. Calc amounts are checked by bits before serialization."""
+    state = 'Engine_State'
+    if len(expected) != 1210 or cells[state, 'B101'][0] != status:
+        raise ValueError('Incomplete or incorrectly marked comparison.')
+    frozen = {key: cells.get(key, (None, None)) for key in expected.keys() | COMPARISON_KEYS}
+    if status == 'stale' and (not prior or frozen != prior):
+        raise ValueError('The prior comparison changed during a base edit or fault.')
+    for col in 'BCDEFGH':
+        held, formula = frozen[state, col + '105']
+        if not isinstance(held, str) or not held or formula is not None:
+            raise ValueError(f'Missing comparison literal at {col}105.')
+        if status == 'current':
+            identity = (cells[state, col + '14'][0] if col != 'H'
+                        else ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.)))
+            if held != cells[state, col + '104'][0] or identity != held:
+                raise ValueError(f'Comparison identity changed at {col}105.')
+    for key, value in expected.items():
+        actual, expression = frozen[key]
+        numeric = type(actual) in (float, int) and type(value) in (float, int)
+        if expression is None and saved_ledger.same(value, actual):
+            continue
+        if expression is None and numeric and calc_changes is not None:
+            calc_changes.append(f'{key[0]}!{key[1]}: {value!r} saved as {actual!r}')
+            continue
+        raise ValueError(f'{key}: expected comparison literal {value!r}, got {frozen[key]!r}.')
+    return frozen
+
+
+def check_live_comparison(folder: Path, expected: Comparison) -> None:
+    """Read the entire Calc grid, including the hidden rows, before the document is saved."""
+    keys = [('Conversion Detail', row, col) for row in range(5, 60) for col in 'ABCDEFGHIJKLMNOPQRSTUV']
+    desired = {k: expected[k[0], f'{k[2]}{k[1]}'] for k in keys}
+    rectangle(folder / 'conversion.txt', keys, desired)
+
+
+def check_saved(folder: Path, keys: set[Key], view: Any, comparison: Comparison, changes: list[str]) -> int:
+    """Permit only verified base and comparison ranges and their stored identities."""
     before, after = (saved.read_cells(folder / (tag + '.xlsx')) for tag in ('before', 'after'))
     state = 'Engine_State'
     if after[state, 'B2'][0] != 'current' or after[state, 'B3'][0] not in ('', None):
@@ -173,6 +243,9 @@ def check_saved(folder: Path, keys: set[Key], view: Any) -> int:
     permitted = {(sheet, f'{col}{r}') for sheet, r, col in keys}
     permitted.update((state, f'B{r}') for r in range(6, 11))
     permitted.update((state, col + '14') for col in 'BCDEFG')
+    if comparison:
+        empty_comparison(before, comparison)
+        permitted.update(check_comparison(after, comparison, 'current', calc_changes=changes))
     if saved.read_protection(folder / 'before.xlsx') != saved.read_protection(folder / 'after.xlsx'):
         raise ValueError('Sheet protection changed.')
     return unchanged(before, after, permitted)
@@ -217,9 +290,15 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
     if len(cells) != 52164 or cells.keys() != view.cells.keys():
         raise ValueError('Incomplete report coverage.')
     counts = Counter(fixture.encode_cell(value)[0] for value in cells.values())
+    comparison = comparison_for(inputs)
+    if comparison:
+        check_live_comparison(folder, comparison)
+    changes: list[str] = []
+    outside = check_saved(folder, set(cells), view, comparison, changes)
     return dict(name=name, years=len(path.years), differing=0, cells=len(cells), by_sheet=by_sheet, types=dict(counts),
+                comparison_cells=len(comparison),
                 loaded=len(want) - len(blocks), **financial_checks(cells, path),
-                outside=check_saved(folder, set(cells), view), negative_zeros=len(view.negative_zeros))
+                outside=outside, comparison_save_changes=changes, negative_zeros=len(view.negative_zeros))
 
 
 def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
@@ -236,6 +315,8 @@ def run_one(book: Path, name: str, folder: Path) -> dict[str, Any]:
     calc_binary.install(profile)
     commands = ['save before.xlsx', 'call CalculatePlan', 'inputs loaded.txt', 'status posted']
     commands.extend(f'reports {sheet} 5 130 1 {len(cols)} {sheet}.txt' for sheet, cols in candidate_layout.headers().items())
+    if compares():
+        commands.append('reports Conversion_Detail 5 59 1 22 conversion.txt')
     result = calc.run_commands(profile, plan, run, [*commands, 'save after.xlsx'], limit=420)
     if result.outcome.status != 'done' or not any(
             item.startswith('call CalculatePlan -> done|') for item in result.results) or 'status posted current' not in result.results:
@@ -255,8 +336,9 @@ def require_full(reports: list[dict[str, Any]]) -> None:
     if len(reports) != 13 or {r['name']: r['years'] for r in reports} != expected:
         raise ValueError('Missing, repeated or changed household projection.')
     sizes = {sheet: 126 * len(cols) for sheet, cols in candidate_layout.headers().items()}
+    expected_comparison = 1210 if compares() else 0
     for result in reports:
-        if (result['cells'] != 52164 or result['loaded'] != 2357 or result['differing'] != 0 or
+        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 52164 or result['loaded'] != 2357 or result['differing'] != 0 or
                 result['by_sheet'] != sizes or sum(result['types'].values()) != result['cells']):
             raise ValueError(f"Incomplete publication for {result['name']}.")
 
