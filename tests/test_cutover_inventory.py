@@ -96,7 +96,7 @@ class Readers(unittest.TestCase):
         for label, file in [('AL3', 'tests/native_isolation.applescript'),
                             ('BB3', 'tools/vba/RunnerFilingPreflight.fragment'),
                             ('Market_Paths', 'tools/vba/tests/RunnerChecks.fragment'),
-                            ('Risk_Trials', 'tools/engine_market_layout.py'),
+                            ('Risk_Trials', 'tools/native_funding_paths.py'),
                             ('Engine_MarketReady', 'tools/engine_market_layout.py'),
                             ('Z8', 'tools/engine_market_layout.py')]:
             with self.subTest(label=label, file=file):
@@ -110,7 +110,7 @@ class Readers(unittest.TestCase):
         self.assertIsNone(cached['literal'])
         self.assertIsNone(record.control(record.Cell(None, 'complete', 's'))['cached'])
 
-    def test_scoped_readers_shared_chart_rule_validation_and_control_graph(self) -> None:
+    def test_scoped_readers_chart_rule_validation_and_control_graph(self) -> None:
         """Pin actual external readers, local masking, a quoted lookalike and unresolved references."""
         from zipfile import ZipFile
         from openpyxl import Workbook
@@ -163,3 +163,23 @@ class Readers(unittest.TestCase):
         self.assertEqual(chains['AL3']['Market_Paths!AL4'], ['Risk Settings!B5'])
         self.assertEqual(chains['BB3']['Market_Paths!BC6'], ['Risk Settings!B7'])
         self.assertIn('Market_Paths!AL6', chains['AL3']['Market_Paths!AL3'])
+
+    def test_shared_formulas_count_each_reader_and_resolve_each_address(self) -> None:
+        """A follower reads its translated target and a text containing a name is not a reader."""
+        from zipfile import ZipFile
+        from workbook_formulas import FormulaView, R, X
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'shared.xlsx'
+            with ZipFile(path, 'w') as held:
+                held.writestr('xl/workbook.xml', f'<workbook xmlns="{X[1:-1]}" xmlns:r="{R[1:-1]}"><sheets>'
+                              '<sheet name="Left" r:id="a"/><sheet name="Right" r:id="b"/></sheets></workbook>')
+                held.writestr('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="a" Target="a.xml"/>'
+                              '<Relationship Id="b" Target="b.xml"/></Relationships>')
+                held.writestr('xl/a.xml', f'<worksheet xmlns="{X[1:-1]}"><c r="B1">'
+                              '<f t="shared" si="1">Right!A1</f></c><c r="B2"><f t="shared" si="1"/></c></worksheet>')
+                held.writestr('xl/b.xml', f'<worksheet xmlns="{X[1:-1]}"/>')
+            with FormulaView(path) as view:
+                result = record.inventory_workbook(view)
+            self.assertEqual(result['readers']['Right']['Left'], ['B1', 'B2'])
+            self.assertEqual(result['formulas']['Left!B2'], 'Right!A2')
