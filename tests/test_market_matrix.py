@@ -65,3 +65,16 @@ class Matrix(unittest.TestCase):
             self.assertNotEqual(held, matrix.identity(folder, 'tree', 'no-reuse', 'texas'))
             (folder / 'trial.txt').write_text('bad')
             self.assertNotEqual(held, matrix.identity(folder, 'tree', 'normal', 'texas'))
+
+    def test_full_modes_use_the_actual_array_builder_and_harness(self) -> None:
+        import market_full
+        self.assertEqual(tuple(matrix.MODES), market_full.MODES)
+        for mode in matrix.MODES:
+            sources = matrix.instrument(mode)
+            self.assertEqual(sources['EngineMarketRows'], market_full.sources()['EngineMarketRows'])
+            self.assertIn('MatrixBegin folderName', sources['ParityMarket'])
+            self.assertIn('MatrixFinish folderName', sources['ParityMarket'])
+            self.assertNotIn('ProbeBatch', sources['ParityMarket'])
+        self.assertIn('numbers.txt', matrix.OUTPUTS)
+        self.assertIn('texts.txt', matrix.OUTPUTS)
+        self.assertIn('manifest.txt', matrix.OUTPUTS)
