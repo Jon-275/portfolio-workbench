@@ -142,18 +142,34 @@ Private Sub CheckRefusal(ByVal status As String, ByVal live As String, ByVal pai
     Dim blocks() As Variant
     Dim stored As String
     Dim caught As Long
-    Dim exposed As Boolean
+    Dim reason As String
+    Dim slot As Long
+    Dim held As Variant
     ReDim blocks(1 To 6)
-    blocks(1) = 99
+    For slot = 1 To 6
+        blocks(slot) = 99
+    Next slot
     stored = "old"
-    On Error Resume Next
-    Err.Clear
+    On Error GoTo Rejected
     EngineMarketRows_Build status, live, pairs, seed, stamp, blocks, stored
-    caught = Err.Number
-    Err.Clear
-    exposed = (UBound(blocks) > 0)
     On Error GoTo 0
-    If caught <> ENGINE_ERROR Or exposed Or stored <> "" Then Refuse "Accepted or retained stale market output."
+    Refuse "Accepted stale market output for " & status
+Rejected:
+    caught = Err.Number
+    reason = Err.Description
+    Resume CheckRetired
+CheckRetired:
+    On Error GoTo 0
+    If caught <> ENGINE_ERROR Then Refuse "Unexpected row fault " & CStr(caught) & " " & reason
+    If stored <> "" Then Refuse "Retained market context after " & reason
+    ' Calc may keep the old Variant array bounds after Erase. No slot may retain data.
+    For slot = 1 To 6
+        held = Empty
+        On Error Resume Next
+        held = blocks(slot)
+        On Error GoTo 0
+        If Not IsEmpty(held) Then Refuse "Retained market block " & CStr(slot) & " after " & reason
+    Next slot
 End Sub
 
 Private Sub WriteBlock(ByVal slot As Long, ByVal block As Variant, ByVal rows As Long, ByVal cols As Long, _
