@@ -696,7 +696,7 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_engine_market_mac` | The Mac driver of the market modes (`engine_market_mac.py`, mode `hostmath`): a receipt passes only from Excel for Mac, this commit, its modules, driver files and fixture, with the run done and all 1,040,318 probes compared and none differing, missing, extra or repeated, each fault named; the pinned count is the parity test's; the launcher script runs `ParityMarket_RunIn` in one place. The whole route with LibreOffice in Excel's place packages the workbook, runs the probes and writes a receipt the saved evidence gives again (1 test in Calc; 4 that need no Calc). | Python; Calc for 1 |
 | `test_engine_sum_sites` | Every `sum` and `fsum` call (by `ast` name) in the files the market batch runs has its VBA port or owner named in a committed map (18 sites: 4 `EngineMath_FSum` sites of K-7a, 3 of K-7b, 7 of K-5's year loop, 4 not on the batch, each with the reason); the analysis report's 6 sites are counted outside the map; a planted site is found and a textual `decimal_sum` is not a site. | Python |
 | `test_engine_market_refusals` | Every `raise` of the path and settings code (`paths.py`, `native_paths.py`, `market.py`, `native_random.py`: 40) has an owner. K-7a covers 23 with constructed settings and two with direct checks because the age checks run first. K-7b owns five. Ten cannot reach the VBA engine. Each has a reason. The refused settings beyond one a raise are named; a planted raise is found. | Python |
-| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. Only the review path retains its expected failure marker. | Python and Calc |
+| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. Five California paths must match Python at 4,779 positions, including the third path's review and the restart. | Python and Calc |
 | `test_excel_digits` | The 17-digit measurement up to the host: the 136,001 fictional test doubles are pinned by class and digest; the five line-end files hold their stated bytes; the test workbook holds the shortest exact text of every double and both modules, and values are written last; on a stand-in host an exact run passes `--verify` on every channel and class; a moved bit, a dropped, repeated or extra line, a refused value and a lost negative zero are each counted in their channel and class; cent and dollar flips are counted; `verify` refuses a gated channel that moved, recomputes every count from the saved files, takes the phases and their budgets from the host's table and not from the receipt, and for Excel requires both macros to have read precision as displayed as off; a file that ends a line with CR alone and is not split is a named limit, not a gate; a receipt of an earlier commit verifies only when the host ran the files of this one; the summary counts every moved value by kind; `ParityCodec.bas`, the decision record and the parity tests say what the measurement found: `Line Input` ends a piece at LF and keeps a CR before it (21 tests). | Python |
 | `test_excel_digits_mac` | The two hosts of the measurement. Behind a fake launcher, the Excel host sends its steps in order, each under its limit, and closes the workbook after a failure; a second Excel process, an open workbook, an evidence folder that exists or lies in the repository, and a changed Excel process, also at the last close, are refused; a run started while Excel is already open verifies; a timeout in any phase writes `timeout.json`, closes and removes nothing, and blocks the next run until `--clear-stale`; `tests/ExcelDigits.bas` passes the port-rule lint and the script never quits Excel; the workbook code name LibreOffice's save drops is written back with no cell changed (14 tests that need no Calc). With `EXCEL_DIGITS_CALC=1`, the workbook's own module runs in headless LibreOffice: the whole route on 2,001 doubles with the figures of LibreOffice 26.8.3 pinned, and the macro's refusal of precision as displayed (2 tests, skipped by name otherwise). Excel is not started. | Python; Calc for 2, opt-in |
 | `test_excel_digits_record` | `docs/development/excel-digits.md` equals its evidence figure for figure, names or counts every moved value and states one consequence for each measured channel; the figures of the run in Excel for Mac 16.118 are pinned, the line-end gate and its named limit are stated, the record is stale by test once a file the host ran or the scoring changes; it says plainly that the run failed the designed M6 gate and that the gate was narrowed after it, names the design amendment and the two cell rules, cites the kept receipt with its SHA-256 and pins the evidence's; `--verify` runs on the kept receipt when this machine has it (in `private/`, or the main checkout's `private/` from a worktree) and the record must say whether it verifies here (9 tests; 4 are skipped by name for a record that says "not measured", and the receipt test is skipped by name where the kept receipt is absent). | Python |
@@ -906,7 +906,7 @@ other pinned mutants run on; those four changes, the refusal cases and the nine 
 check are in `test_engine_payroll_facts`. The review run takes a payroll mutant past the 16
 households, where it passes, to the whole fixture.
 
-### The tests that stay red until the kernel exists
+### Kernel base, audit and review checks
 
 The loader profile runs `base` and `audit` through `ParityFunding`. The Texas ledger
 in `actual_base.txt` has 60 years of 98 fields. `audit.txt` counts actual
@@ -921,9 +921,13 @@ Tests that supply 126 years require rejection before a path is generated.
 Checks include years with no payroll field and years
 with a reported zero. The trajectory includes every conversion-history pair.
 
-No workbook household in the measured populations has produced the required
-review path. `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
-requires the exact refusal for `paths`. A host timeout fails the gate.
+The synthetic California household in `kernel_review.py` has two annual postings.
+It starts in 2150 at age 60. The five first-year returns are the baseline, −20%,
+40%, 10% and the baseline again. The second year uses the baseline in each case.
+Only the third path hits the 600-step budget in 2152. The transport supplies the
+typed plan and tapes without naming a failing path. The check requires nine
+posted years, all six review fields and an exact restart, including blank cells.
+A timeout or an expected failure cannot earn a nightly receipt.
 
 ### The nightly parity run
 
@@ -932,18 +936,21 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Nine suites have runners. The first six are `codec` (100,000 doubles through the transport and
-stub kernel), `facts` (all households and refusals), `run-states` (run states and sheet reads),
-`kernel-red` (Texas base, audit and the exact review-path refusal), `seeded-vba` (the second 10,000
-logical slots, including 9,689 built and 311 with no aim point), and `words` (32-bit generator words).
+Run `python tests/nightly_parity.py --list-shards` to see the current jobs.
+The transport suites include `codec` (100,000 doubles), `facts` (all households
+and refusals), `kernel` (Texas base, audit and the five California paths), `quote`
+(4,139,908 comparisons), `ledger` (71 plans and 3,070 years), `seeded-vba`
+(9,689 built and 311 with no target) and `words` (32-bit generator words).
+The `seeded-python` suite checks a separate batch of 10,000 seeds in four partitions.
+The sheet checks include `run-states` for input changes and `base-plan` for 13 plans.
 
-The seventh suite, `full`, compares all 595,820 market cells per household, including text,
+The `full` suite compares all 595,820 market cells per household, including text,
 the context and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
 state cases and the Texas Example. Each shard keeps the recorded seed and inflation settings.
 The 900-second limit is provisional. Verification stops at the first invalid batch and records
 the reason as an error.
 
-The eighth suite, `pairs`, runs the Texas Example at 1,000 pairs and 33 stresses in 20 blocks.
+The `pairs` suite runs the Texas Example at 1,000 pairs and 33 stresses in 20 blocks.
 The first 19 run 51 fixed and flexible pairs each. The last runs 31 pairs and all 33 stresses.
 Separate fresh runs check fixed codes 675, 171 and 299 against the Python audit. These checks
 cover 273,007 trial values and 4,887,400 annual audit values. For each trial, two metadata
@@ -952,7 +959,7 @@ every blank. The 1,530-second limit per nightly block is provisional. A fresh lo
 batch checks the actual ranking, funding rows and metadata. The sheet write requires its own
 workbook evidence.
 
-The ninth suite, `conversion`, checks 1,283,551 numeric values by exact hex across five
+The `conversion` suite checks 1,283,551 numeric values by exact hex across five
 transport shards. The first compares 148 requests from 52 households. For the separate I9f
 active-year check, 48 match and conversion permission differs for the Kansas and Oregon single
 and joint households. Each of the next three shards checks all 13 recorded plans at one display

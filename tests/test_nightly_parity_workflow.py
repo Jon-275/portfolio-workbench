@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger', 'base-plan', 'full', 'pairs', 'conversion')
+BUILT = ('codec', 'facts', 'run-states', 'kernel', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger', 'base-plan', 'full', 'pairs', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -336,7 +336,9 @@ class Workflow(TestCase):
             self.assertGreaterEqual(entry['timeout'] * 60, suite.limit_s + nightly.SETUP_MINUTES * 60)
             self.assertLessEqual(suite.limit_s, 5400)
         # Set from the emulated container run, an upper bound: the codec passed 600 s there and the facts took 1,340 s.
-        self.assertEqual([suite.limit_s for suite in nightly.REGISTRY[:4]], [3600, 3600, 1800, 900])
+        self.assertEqual([suites[name].limit_s for name in ('codec', 'facts', 'run-states')], [3600, 3600, 1800])
+        # Allow both 300-second ledgers, the five-path review (900 s) and 300 s of setup and comparison.
+        self.assertEqual(suites['kernel'].limit_s, 1800)
         # A seeded-vba shard: the longest measured shard of the first batch (1,795 s on a Mac with three other
         # LibreOffice runs going) times 1.7 hosted, plus half.
         self.assertEqual(suites['seeded-vba'].limit_s, 4600.0)
@@ -403,11 +405,10 @@ class Registry(TestCase):
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))
-        red = sorted(name for name in dir(kernel.KernelInLibreOffice) if name.startswith('test_red_until_'))
-        self.assertEqual([name.split('|')[0] for name in suites['kernel-red'].known_failures], red)
-        self.assertEqual(sorted(name.rsplit(' ', 5)[1] for name in suites['kernel-red'].known_failures),
-                         sorted(kernel.RED_MODES))
-        self.assertEqual(suites['kernel-red'].pins, {'compared': len(nightly.LEDGER_TESTS) + len(red)})
+        self.assertFalse(suites['kernel'].known_failures)
+        self.assertEqual(suites['kernel'].pins, {'compared': 3})
+        self.assertEqual(len(set(nightly.LEDGER_TESTS)), 3)
+        self.assertIn('test_the_kernel_a_path_that_cannot_post_returns_needs_review', nightly.LEDGER_TESTS)
         for name in nightly.LEDGER_TESTS:
             self.assertFalse(getattr(getattr(kernel.KernelInLibreOffice, name), '__unittest_expecting_failure__', False))
         # The nightly seed batch: Python's counts of seeds 10,000 to 19,999 (the compared values hold each shard's
@@ -426,12 +427,12 @@ class Registry(TestCase):
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(
             [replace(suites['codec'], pins={**suites['codec'].pins, 'compared': 362_744}), *nightly.REGISTRY[1:]]))
 
-    def test_kernel_requires_both_ledgers_and_the_specific_unfinished_path_mode(self) -> None:
+    def test_kernel_requires_both_ledgers_and_the_real_path_mode(self) -> None:
         import test_engine_kernel_parity as kernel
         from unittest import expectedFailure, SkipTest
 
-        suite = next(item for item in nightly.REGISTRY if item.id == 'kernel-red')
-        for defect in ('none', 'audit', 'base', 'skip', 'built', 'wrong', 'unrelated'):
+        suite = next(item for item in nightly.REGISTRY if item.id == 'kernel')
+        for defect in ('none', 'audit', 'base', 'skip', 'paths', 'old-stub', 'masked', 'unexpected'):
             visited = []
 
             class StandIn(TestCase):
@@ -445,33 +446,32 @@ class Registry(TestCase):
                         raise SkipTest('timeout')
                     self.assertNotEqual(defect, 'audit')
 
-                @expectedFailure
-                def test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review(self):
+                def test_the_kernel_a_path_that_cannot_post_returns_needs_review(self):
                     visited.append('paths')
-                    if defect != 'built':
-                        if defect == 'unrelated':
-                            self.fail('Error 20702: Parity mode paths is not built yet.')
-                        raise kernel.ModeNotBuilt('wrong' if defect == 'wrong' else
-                                                  'Error 20702: Parity mode paths is not built yet.')
+                    if defect == 'old-stub':
+                        self.fail('Error 20702: Parity mode paths is not built yet.')
+                    self.assertNotIn(defect, ('paths', 'masked'))
+
+            if defect in ('masked', 'unexpected'):
+                expectedFailure(StandIn.test_the_kernel_a_path_that_cannot_post_returns_needs_review)
 
             with self.subTest(defect=defect), patch.object(kernel, 'KernelInLibreOffice', StandIn), \
                     patch.object(parity, 'SOFFICE', 'stand-in'), TemporaryDirectory() as temp:
                 receipt = nightly.run_shard(suite, 1, Path(temp), named=NAMED, on=ON)
                 self.assertCountEqual(visited, ['base', 'audit', 'paths'])
                 self.assertEqual(receipt['counts'], {'compared': 3})
-                self.assertEqual(receipt['state'], {'none': 'pass', 'wrong': 'differ', 'skip': 'timeout'}.get(
+                self.assertEqual(receipt['state'], {'none': 'pass', 'skip': 'timeout'}.get(
                     defect, 'error'), receipt['reasons'])
 
     def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
         later = [suite for suite in nightly.REGISTRY if not suite.built]
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
-            ('kernel', 'cp3-k5', 1),
             ('product-states', 'cp3-k6', 2),
             ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 4 suites, 5 planned shards\n', text)
+        self.assertIn('## Not built: 3 suites, 4 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -686,9 +686,6 @@ class MarketNightly(TestCase):
 
     def test_distinct_recorded_households_and_separate_large_batch(self):
         import python_baseline as baseline
-        import test_engine_kernel_parity as kernel
-
-        self.assertEqual(kernel.RED_MODES, ('paths',))
         names = tuple(h.name for h in baseline.households() if h.kind in ('state', 'example'))
         self.assertEqual(nightly.MARKET_CASES, names)
         self.assertEqual((len(set(names)), self.suite.shards, self.suite.limit_s), (13, 13, 900))

@@ -201,7 +201,7 @@ jobs:
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
         # tells casings apart. test_engine_funding_parity runs without host tests in this job.
         # The funding job requires all fourteen Calc checks. test_engine_kernel_parity runs
-        # base and audit in the loader profile on the Calc job. test_engine_funding_years
+        # base, audit and the five paths in the Calc job. test_engine_funding_years
         # runs its Python checks (the controls, the regression pins, the population receipts,
         # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
         # shard and by stratum) and skips its seven Calc tests by name. The walks job checks
@@ -265,6 +265,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
           python -m unittest discover -s tests -p 'test_written_rows.py' -k ReportContract
+          python -m unittest discover -s tests -p 'test_kernel_review.py'
           python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest
           python -m unittest discover -s tests -p 'test_funding_recorded.py'
           python -m unittest discover -s tests -p 'test_reader_refusal_parity.py'
@@ -356,7 +357,8 @@ jobs:
     if: ${{ contains(fromJSON('["full", "integration"]'), needs.scope.outputs.route) }}
     name: Workbook calculations and report compatibility
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Reserve 30 minutes for Texas base, audit and the California five-path review.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -407,8 +409,7 @@ jobs:
           AUDIT_CASE_WORKERS: '2'
         run: python -m unittest discover -s tests -p 'test_audit_cases.py'
       - name: Run the parity harness and the engine skeleton in Calc
-        # A missing soffice or a timeout fails here; it is never a skip. Only the path-review
-        # and full-market fixtures retain explicit expected failures.
+        # Base, audit and the five-path ledger must pass. Missing Calc or a timeout fails the job.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
@@ -418,8 +419,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_status_formulas.py'
           python -m unittest discover -s tests -p 'test_engine_kernel_parity.py'
 
-  # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc took 79.4 of
-  # its 90 minutes on the hosted runner without them, so they run here, beside it. The facts
+  # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc previously took
+  # 79.4 of its original 90 minutes on the hosted runner, so they run here, beside it. The facts
   # need no workbook build, so this job waits for the scope alone. The quote and state policy
   # parity (K-4) runs here too: see tests/README.md for its time and the hosted estimate.
   engine_facts_calc:

@@ -59,19 +59,26 @@ def expected(name: str, inputs: Any, tapes: tuple[Any, ...], reviews: dict[int, 
                     raise AssertionError('The requested review was not reached.')
         else:
             values = ledger_view.kernel_values(model, model.run(tape, audit=True).years)
-        for j, field in enumerate(FIELDS, 1):
-            for r in range(ledger_view.FIRST_ROW, ledger_view.LAST_ROW + 1):
-                value = values[field.sheet, r, field.column]
-                if value is None:
-                    continue
-                kind = 1
-                if isinstance(value, str):
-                    kind = 2
-                    if field.name in ledger.CODES:
-                        value = ledger.CODES[field.name].index(value) + ledger.CODE_BASES[field.name]
-                    else:
-                        value = LABELS[field.sheet, field.column][value]
-                rows[trial, kind, r, j] = float(value)
+        rows.update(encode_trial(trial, values))
+    return rows
+
+
+def encode_trial(trial: int, values: dict[tuple[str, int, str], Any]) -> dict[fixture.Key, float]:
+    """Encode the nonblank numbers and labels of a single completed or stopped path."""
+    rows = {}
+    for j, field in enumerate(FIELDS, 1):
+        for r in range(ledger_view.FIRST_ROW, ledger_view.LAST_ROW + 1):
+            value = values[field.sheet, r, field.column]
+            if value is None:
+                continue
+            kind = 1
+            if isinstance(value, str):
+                kind = 2
+                if field.name in ledger.CODES:
+                    value = ledger.CODES[field.name].index(value) + ledger.CODE_BASES[field.name]
+                else:
+                    value = LABELS[field.sheet, field.column][value]
+            rows[trial, kind, r, j] = float(value)
     return rows
 
 

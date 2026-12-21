@@ -436,14 +436,15 @@ The engine's VBA builds no context of its own. It reads the live context that th
 
 **Open: negative zero.** LibreOffice shows negative zero in the context (`n-0.00000000000000E+00`) and its reader loads it as zero, so there the context tells apart two inputs the reader does not. That direction only turns a result `stale`. What Excel shows and reads for negative zero is not measured.
 
-### The tests that stay red until the kernel exists
+### Kernel base, audit and review checks
 
 `test_engine_kernel_parity` runs the Texas base plan and audit through the loader
-profile. No measured household has yet produced a review path from workbook
-inputs. `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
-still requires a refusal by name. The nightly `full` suite runs separately
+profile. A two-year California plan reaches StepBudget in the third of five
+return paths. Python and the unmodified kernel must agree on the entire posted
+prefix, review fields, two following paths and blank positions. Neither the plan
+nor the tapes declare the expected outcome. The nightly `full` suite runs separately
 through `ParityMarket` with five pairs and 33 stresses for each of 13 plans.
-The `pairs` suite for 1,000 pairs on the Texas Example remains unbuilt.
+The `pairs` suite divides the 1,000 Texas pairs into 20 blocks.
 
 K-5f preserves the 98-field base order. The continuous run adds seven
 conditional fields and a separate digest. Its audit holds the complete
@@ -451,13 +452,13 @@ committed posting and rejects missing mandatory fields. An empty horizon
 has opening state but no annual transactions. A failed settlement invalidates
 its output, including prior successful years in that run. S10 compares the
 funding vector and a fresh price at the posted request in the harness.
-The review path file remains provisional.
+The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `paths` | `paths.txt`, one `path <n> <outcome>` line per path. The path the manifest names as unable to post ends `review`, and every other path ends `posted`. This is the kernel part of invariant 6. |
+| `ledger` (five paths) | `actual_ledger.txt` with 4,779 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
 | `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
@@ -1401,7 +1402,7 @@ The figures above are from the Mac. The CI image (Linux, with the LibreOffice it
 | The sheet reader on 2,001 doubles | Every cell loads as its own type. LibreOffice holds all 2,001 exactly, and one `Range.Value2` returns 2 changed: negative zero as zero, and the double next above one as one. Any other change fails the test. | `test_the_sheet_reader_loads_every_cell_as_its_own_type_and_every_number_exactly` |
 | The typed input store, through the loader mode | 2,012 cells in 3 blocks (numbers, texts, blanks and both flags) came back with 0 lines changed. A text cell read as a number is an error, not a zero. | `test_every_block_passes_the_typed_store_unchanged`; `test_a_cell_read_as_another_type_is_an_error_not_a_zero` |
 | The status formulas | `none`, `current` and `stale` for the base result; the market batch `current` only under a `current` base with the same context; the engine version is part of the live context. | `test_engine_status_formulas` |
-| The loader profile for `base` and `audit` | Check the Texas ledger and postings. The review path is pending. Market batches use a separate harness. | `test_engine_kernel_parity`, [the red tests](#the-tests-that-stay-red-until-the-kernel-exists) |
+| The loader profile for `base` and `audit` | Check the Texas ledger and postings. Check the California review and path restart. Market batches use a separate harness. | `test_engine_kernel_parity`, [the kernel checks](#kernel-base-audit-and-review-checks) |
 
 The skeleton's Calc tests have not run on Linux. This pull request's CI run is the first.
 

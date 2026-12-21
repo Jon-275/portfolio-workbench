@@ -393,7 +393,7 @@ class WorkbookCiMigrationTests(TestCase):
             self.assertFalse(passes(expected, route_name='full'))
 
     def test_the_facts_parity_runs_in_its_own_calc_job(self) -> None:
-        """The VBA facts in Calc run in their own job, out of the 90-minute published_workbook_calc.
+        """The VBA facts in Calc run in their own job, separate from published_workbook_calc.
 
         The hosted published_workbook_calc took 79.4 minutes (run 49994636277) before the facts
         step, which takes about 21 minutes in Calc on a Mac; together they do not fit its limit.

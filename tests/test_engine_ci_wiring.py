@@ -113,6 +113,16 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertIn('ENGINE_GRID_GROUP="${PART#grid-}"', body)
         self.assertIn('*) exit 2', body)
 
+    def test_the_three_kernel_checks_share_one_required_calc_run(self) -> None:
+        workflow = jobs(WORKFLOW.read_text(encoding='utf-8'))
+        owners = [key for key, job in workflow.items() if 'test_engine_kernel_parity' in named(job)]
+        self.assertEqual(owners, ['published_workbook_calc'])
+        body = workflow[owners[0]]
+        self.assertEqual(body.count("-p 'test_engine_kernel_parity.py'"), 1)
+        self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", body.split('Run the parity harness')[-1])
+        # Preserve 90 minutes for the original job and the nightly 30-minute kernel allowance.
+        self.assertGreaterEqual(int(re.search(r'timeout-minutes: (\d+)', body)[1]), 120)
+
     def test_every_engine_module_is_wired_or_listed(self) -> None:
         """Each ``tests/test_engine_*.py`` is run by a job or is on the not-in-CI list, never both."""
         text = WORKFLOW.read_text(encoding='utf-8')

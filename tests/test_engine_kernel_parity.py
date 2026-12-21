@@ -1,10 +1,10 @@
-"""Check the typed input loader in LibreOffice, and hold the kernel parity modes that are still red.
+"""Check the typed input loader and the three live kernel checks in LibreOffice.
 
 The loader mode is green: every input block sent in the exact transport is read into
 the typed store of ``EngineInputs`` and written back unchanged.
 
 The real base and audit modes run in the loader profile through ParityFunding.
-The review path still requires an explicit refusal. The full market run is
+The five paths run through the written ledger. The full market run is
 checked separately through ParityMarket and the nightly full suite.
 
 - ``base``   ``actual_base.txt``, the base plan's ledger in the ledger transport. It must
@@ -13,16 +13,9 @@ checked separately through ParityMarket and the nightly full suite.
 - ``audit``  invariant 5, in ``audit.txt`` as ``name count`` lines: ``years``,
              ``transactions`` (one per year), ``balances_checked`` (at least one per
              year) and ``balances_open`` (none).
-- ``paths``  the kernel part of invariant 6, in ``paths.txt`` as one ``path <n> <outcome>``
-             line per path: the path the manifest names as ``cannot_post`` ends
-             ``review`` (Needs review) and every other path ends ``posted``.
-
-``test_each_red_mode_fails_only_because_the_kernel_is_not_built`` pins the refusal.
-A red test that starts to pass is an unexpected success and fails the run, so the
-marker cannot outlive the stub. A host run that does not finish (a timeout, no
-``soffice``) is never the expected failure: the test is then skipped, or with
-``ENGINE_PARITY_REQUIRE_CALC=1`` failed, by ``tearDown``, which the marker does not cover.
-``RedTests`` shows all of this without LibreOffice.
+- ``paths``  a two-year plan and five return tapes sent without the expected review.
+             The third path must stop in its second year with StepBudget. Its first
+             posting and all four other paths must match the independent Python run.
 
 Without ``soffice`` the class is skipped and each skip names the reason; with
 ``ENGINE_PARITY_REQUIRE_CALC=1`` a missing ``soffice`` is a failure.
@@ -34,32 +27,24 @@ from pathlib import Path
 from shutil import copyfile
 import sys
 from tempfile import TemporaryDirectory
-from unittest import TestCase, TestResult, expectedFailure, main
+from unittest import TestCase, TestResult, main
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import engine_parity as parity
+import kernel_review
+import review_seam
 from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_ledger, write_ledger, write_manifest
 from parity_fields import FIELDS, fields_digest
 
 WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
-RED_MODES = ('paths',)
-PATHS, CANNOT_POST = 5, 3
 BLOCKS = {
     'Mixed': [[62.0, 'Fictional example', None, True, False],
               [0.1, '', 'a b%c/"\'~&<>', -0.0, 5e-324]],
     'One': [[1.5]],
 }
-
-
-class ModeNotBuilt(AssertionError):
-    """The loader refused exactly the unfinished mode named by this test."""
-
-
-class HostDidNotFinish(Exception):
-    """A red test's host run timed out or had no ``soffice``. ``tearDown`` fails or skips the test."""
 
 
 def counts_in(path: Path) -> dict[str, int]:
@@ -76,7 +61,6 @@ class KernelInLibreOffice(TestCase):
     created: parity.Outcome
     profile: Path
     folder: Path
-    did_not_finish: parity.Outcome | None = None
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -86,16 +70,12 @@ class KernelInLibreOffice(TestCase):
         cls.folder = Path(scratch.name).resolve() / 'fixture'
         cls.created = parity.create_profile(cls.profile)
         if cls.created.status == 'done':
-            parity.install_profile(cls.profile, parity.loader_sources())
+            sources = parity.loader_sources()
+            review_seam.assert_unarmed(sources)
+            parity.install_profile(cls.profile, sources)
 
     def setUp(self) -> None:
-        self.did_not_finish = None
         self.settled(self.created)
-
-    def tearDown(self) -> None:
-        # Outside the expected-failure marker: a red test whose host run did not finish is failed or skipped here.
-        if self.did_not_finish is not None:
-            self.settled(self.did_not_finish)
 
     def settled(self, outcome: parity.Outcome) -> None:
         """Apply the fail-not-skip rule to an outcome that should have been ``done``."""
@@ -125,23 +105,13 @@ class KernelInLibreOffice(TestCase):
         return parity.run_macro(self.profile, entry, {parity.FOLDER_VARIABLE: str(self.folder)},
                                 done=self.folder / 'done.txt', limit=limit, started=self.folder / 'started.txt')
 
-    def built(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> None:
-        """Run one red mode and require it to finish as built.
-
-        A run that did not finish is handed to ``tearDown``; it is not this test's expected failure.
-        """
-        if mode in ('base', 'audit'):
-            for name in ('actual_base.txt', 'audit.txt'):
-                (self.folder / name).unlink(missing_ok=True)
-            limit = 300.0
-        outcome = self.run_mode(mode, counts, limit=limit)
-        if outcome.status in ('timeout', 'missing'):
-            self.did_not_finish = outcome
-            raise HostDidNotFinish(f'{outcome.status}: {outcome.detail}')
-        if mode in RED_MODES and outcome.status == 'failed' and outcome.detail == (
-                f'Error 20702: Parity mode {mode} is not built yet.'):
-            raise ModeNotBuilt(outcome.detail)
-        self.assertEqual((outcome.status, outcome.detail), ('done', ''))
+    def built(self, mode: str, counts: dict[str, int]) -> None:
+        """Refuse stale answers, incomplete runs and host errors."""
+        for name in ('actual_base.txt', 'audit.txt'):
+            (self.folder / name).unlink(missing_ok=True)
+        outcome = self.run_mode(mode, counts, limit=300.)
+        self.settled(outcome)
+        self.assertEqual(outcome.detail, '')
 
     def base_fixture(self) -> dict[str, int]:
         """Export the base-plan fixture of the published workbook and return its counts."""
@@ -210,14 +180,12 @@ class KernelInLibreOffice(TestCase):
             self.settled(outcome)
         self.assertEqual((outcome.status, outcome.detail), ('failed', 'An input that must be a number is not one.'))
 
-    def test_each_red_mode_fails_only_because_the_kernel_is_not_built(self) -> None:
-        for mode in RED_MODES:
-            with self.subTest(mode=mode):
-                outcome = self.run_mode(mode)
-                if outcome.status in ('timeout', 'missing'):
-                    self.settled(outcome)
-                self.assertEqual(outcome.status, 'failed')
-                self.assertEqual(outcome.detail, f'Error 20702: Parity mode {mode} is not built yet.')
+    def test_legacy_paths_hint_is_never_a_successful_review(self) -> None:
+        outcome = self.run_mode('paths', {'paths': 5, 'cannot_post': 3})
+        if outcome.status in ('timeout', 'missing'):
+            self.settled(outcome)
+        self.assertEqual(outcome.status, 'failed')
+        self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')
 
     def checked_base(self, mode: str) -> dict[str, int]:
         """Each invocation must supply its own complete ledger, even when counters agree."""
@@ -240,16 +208,17 @@ class KernelInLibreOffice(TestCase):
                          (counts['years'], counts['years'], 0))
         self.assertGreaterEqual(found['balances_checked'], counts['years'])
 
-    @expectedFailure
-    def test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review(self) -> None:
-        self.built('paths', {'paths': PATHS, 'cannot_post': CANNOT_POST})
-        rows = (self.folder / 'paths.txt').read_text(encoding='ascii').splitlines()
-        self.assertEqual(rows, [f'path {path} {"review" if path == CANNOT_POST else "posted"}'
-                                for path in range(1, PATHS + 1)])
+    def test_the_kernel_a_path_that_cannot_post_returns_needs_review(self) -> None:
+        try:
+            compared = kernel_review.run(self.profile)
+        except kernel_review.HostFailure as stop:
+            self.settled(stop.outcome)
+            raise
+        self.assertEqual(compared, 4779)
 
 
 class RedTests(TestCase):
-    """The kernel tests against a stand-in for the host: what counts as their expected failure, and what passes."""
+    """Ensure that hollow, failed and incomplete host answers cannot pass."""
 
     exported: Path
     manifest: Manifest
@@ -278,6 +247,7 @@ class RedTests(TestCase):
         class StandIn(KernelInLibreOffice):
             """The red tests with no LibreOffice behind them."""
 
+            profile = folder
             created = parity.Outcome('done', 0.0)
 
             def run_mode(self, mode: str, counts: dict[str, int] | None = None, *,
@@ -291,7 +261,9 @@ class RedTests(TestCase):
         module = sys.modules[__name__]
         with patch.dict(os.environ, {parity.REQUIRE_CALC: '1' if required else '0'}), \
                 patch.object(module, 'export_fixture', self.export_again):
-            StandIn(test).run(result)
+            with patch.object(kernel_review, 'prepare', return_value={}), patch.object(
+                    parity, 'run_macro', side_effect=lambda *a, **kw: answer(folder, 'ledger')):
+                StandIn(test).run(result)
         self.assertEqual(result.testsRun, 1)
         return result
 
@@ -300,12 +272,14 @@ class RedTests(TestCase):
         return (len(result.failures), len(result.errors), len(result.skipped), len(result.expectedFailures),
                 len(result.unexpectedSuccesses))
 
-    def test_a_run_that_does_not_finish_is_never_the_expected_failure(self) -> None:
+    def test_a_run_that_does_not_finish_is_never_credited(self) -> None:
         for status in ('timeout', 'missing'):
             def unfinished(folder: Path, mode: str, status: str = status) -> parity.Outcome:
                 return parity.Outcome(status, 60.0, 'no done-file')
 
-            for test in (name for name in dir(KernelInLibreOffice) if name.startswith('test_red_until')):
+            for test in ('test_the_kernel_a_path_that_cannot_post_returns_needs_review',
+                         'test_the_kernel_base_plan_equals_python',
+                         'test_the_kernel_every_year_posts_one_transaction_and_balances_close'):
                 with self.subTest(status=status, test=test):
                     self.assertEqual(self.tally(self.result_of(test, unfinished, required=True)), (1, 0, 0, 0, 0))
                     self.assertEqual(self.tally(self.result_of(test, unfinished, required=False)), (0, 0, 1, 0, 0))
@@ -317,12 +291,13 @@ class RedTests(TestCase):
         def hollow(folder: Path, mode: str) -> parity.Outcome:
             return parity.Outcome('done', 1.0)
 
-        tests = [name for name in dir(KernelInLibreOffice) if name.startswith('test_red_until')]
-        self.assertEqual(len(tests), len(RED_MODES))
-        for test in tests:
-            for answer in (stub, hollow):
-                with self.subTest(test=test, answer=answer.__name__):
-                    self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
+        test = 'test_the_kernel_a_path_that_cannot_post_returns_needs_review'
+        for answer in (stub, hollow):
+            with self.subTest(answer=answer.__name__):
+                result = self.result_of(test, answer, required=True)
+                self.assertEqual(self.tally(result), (1, 0, 0, 0, 0) if answer is stub else (0, 1, 0, 0, 0))
+                if answer is hollow:
+                    self.assertIn('answered.txt', result.errors[0][1])
 
     def test_the_base_assertions_pass_only_for_the_exact_ledger(self) -> None:
         test = 'test_the_kernel_base_plan_equals_python'
@@ -369,24 +344,6 @@ class RedTests(TestCase):
                               ('no balance checked', audit(0, 0, 0)), ('a balance left open', audit(0, 4, 1))):
             with self.subTest(label):
                 self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))
-
-    def test_the_path_assertions_pass_only_when_the_one_path_needs_review(self) -> None:
-        test = 'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review'
-
-        def paths(*review: int, total: int = PATHS) -> Callable[[Path, str], parity.Outcome]:
-            def answer(folder: Path, mode: str) -> parity.Outcome:
-                (folder / 'paths.txt').write_text(''.join(
-                    f'path {path} {"review" if path in review else "posted"}\n' for path in range(1, total + 1)),
-                    encoding='ascii')
-                return parity.Outcome('done', 1.0)
-            return answer
-
-        self.assertEqual(self.tally(self.result_of(test, paths(CANNOT_POST), required=True)), (0, 0, 0, 0, 1))
-        for label, answer in (('every path posted', paths()), ('another path needs review', paths(CANNOT_POST + 1)),
-                              ('two paths need review', paths(CANNOT_POST, 1)),
-                              ('a path dropped from the batch', paths(CANNOT_POST, total=PATHS - 1))):
-            with self.subTest(label):
-                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (0, 0, 0, 1, 0))
 
 
 if __name__ == '__main__':

@@ -698,33 +698,22 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
 
 
 LEDGER_TESTS = ('test_the_kernel_base_plan_equals_python',
-                'test_the_kernel_every_year_posts_one_transaction_and_balances_close')
+                'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
+                'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
 
 
-def kernel_red(shard: int, of: int, limit: float) -> Measured:
-    """Require the Texas base and audit ledgers and pin the reasons for each unfinished mode."""
+def kernel_checks(shard: int, of: int, limit: float) -> Measured:
+    """Require all three kernel checks without skips or expected failures."""
     import unittest
 
     import test_engine_kernel_parity as kernel
 
-    red = sorted(name for name in dir(kernel.KernelInLibreOffice) if name.startswith('test_red_until_'))
-    names = block([*LEDGER_TESTS, *red], shard, of)
-    failures = []
-
-    class KernelResult(unittest.TestResult):
-        def addExpectedFailure(self, test, err):
-            # Tracebacks include source code. Only the actual host refusal can satisfy this pin.
-            if type(err[1]) is not kernel.ModeNotBuilt:
-                self.addFailure(test, err)
-                return
-            failures.append(f'{test.id().rsplit(".", 1)[-1]}|run outcome|{err[1]}')
-            super().addExpectedFailure(test, err)
-
-    result = KernelResult()
+    names = block(list(LEDGER_TESTS), shard, of)
+    result = unittest.TestResult()
     unittest.TestSuite(kernel.KernelInLibreOffice(name) for name in names).run(result)
     found = Measured(compared=result.testsRun, counts={'compared': result.testsRun},
-                     compared_by_field={'kernel tests': result.testsRun}, failures=failures)
-    stopped = [*result.failures, *result.errors]
+                     compared_by_field={'kernel tests': result.testsRun})
+    stopped = [*result.failures, *result.errors, *result.expectedFailures]
     stopped.extend((test, 'unexpected success') for test in result.unexpectedSuccesses)
     if stopped or result.skipped:
         found.state = 'error' if stopped else 'timeout'
@@ -791,7 +780,6 @@ def seeded_vba(shard: int, of: int, limit: float, *, first: int = SEEDED_FIRST, 
         return found
 
 
-_RED = 'Error 20702: Parity mode {} is not built yet.'
 # The words suite: seed 2026's 1,000 trials and the other six seeds' four recorded trials; checked are the 28
 # recorded trials and seed 2026's SHA-256 over all its words. Its limit, from the emulated container (an upper bound):
 # 200 trials took 15.5 s on the Mac and 170.6 s in the emulated Ubuntu container (11.0 times), so 1,024 trials take
@@ -807,16 +795,13 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),
-    Suite('kernel-red', 'ops-nightly-parity', 'Texas base and audit plus the unfinished review path', 'transport',
-          run=kernel_red, pins={'compared': 3}, limit_s=900.0, known_failures=(
-              f'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review|run outcome|{_RED.format("paths")}',
-          )),
+    Suite('kernel', 'cp3-k5', 'Texas base and audit plus five California paths with a real review', 'transport',
+          run=kernel_checks, pins={'compared': 3}, limit_s=1800.0),
     Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport',
           run=quote_population, shards=2, pins=QUOTE_PINS, measures=frozenset({'refusals'}), limit_s=5400.),
     Suite('seeded-python', 'cp2-h3-2', '10,000 seeded cases: the walk against the enumerator and the cent oracle',
           'python', run=nightly_seeded_python.run, pins=nightly_seeded_python.PINS, shards=4, needs_calc=False,
           measures=frozenset({'years between two dollars'}), limit_s=1800.),
-    Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
     Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
           'transport', run=seeded_vba, shards=4, limit_s=4600.0, pins={
               'compared': 2_021_888, 'seeds': 10_000, 'built': 9_689, 'unbuilt': 311, 'funded': 7_336,
