@@ -22,7 +22,8 @@ class Offline(unittest.TestCase):
         for module, old, new, expected in (
             ('EngineMath', 'Option Explicit', 'Option Explicit\nPrivate mPrior As Double', 'mPrior'),
             ('EngineWalk', 'Private mPending As Boolean', 'Private mRetained As Boolean', 'mRetained'),
-            ('EngineFunding', '    mReady = False', '    Dim mReady As Boolean\n    mReady = False', 'mReady'),
+            ('EngineFunding', '    mSettlement = SETTLEMENT_NONE',
+             '    Dim mSettlement As Long\n    mSettlement = SETTLEMENT_NONE', 'mSettlement'),
             ('ParityFunding', '    EngineWalk_UseTable False',
              '    EngineWalk_UseTable False\n    EngineWalk_UseTable True', 'UseTable'),
             ('EngineWalk', '    mTable = useTable', '    mTable = useTable\n    mTable = True', 'mTable'),
@@ -33,7 +34,7 @@ class Offline(unittest.TestCase):
             ('EngineQuote', '    rates(k) = values', '    unused(k) = values', 'mOrdRate'),
             ('EngineQuote', 'ByRef itemCount As Long', 'ByVal itemCount As Long', 'itemCount'),
             ('EngineWalk', '    mPending = False', "    ' mPending = False", 'mPending'),
-            ('EngineFunding', '    mReady = False', "    ' mReady = False", 'mReady'),
+            ('EngineFunding', '    mSettlement = SETTLEMENT_NONE', "    ' mSettlement = SETTLEMENT_NONE", 'mSettlement'),
             ('EngineFunding', '    mEarlier(k) = 0', '    mEarlier(k) = 1', 'mEarlier'),
             ('EngineConversion', '    EngineQuote_Load v, UBound(v)', '', 'EngineQuote_Load'),
             ('ParityFunding', '    EngineWalk_UseTable False', '    EngineWalk_UseTable True', 'UseTable'),

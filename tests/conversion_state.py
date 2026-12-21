@@ -15,7 +15,7 @@ OWNERS = {
     'EngineDecimal': {'BWhole': 'mLength mLimb'},
     'EngineFunding': {
         'FiniteBound': 'mLargest',
-        'EngineFunding_ClearDetail': 'mCanSettle mReady mKind',
+        'EngineFunding_ClearDetail': 'mCanSettle mSettlement mKind',
         'EngineFunding_Begin': 'mEarlier mExact mLayers mLimits mEnd mCode mPasses mConvert mFunded mRequested mLower',
         'EngineFunding_Settle': 'mLast mSelectedDraw',
     },
@@ -106,7 +106,7 @@ ORDER = {
     'EngineSchedule_Reset': ('mUsed = 0', 'mChTotal = 0', 'mQuadratic = False', 'mStatus = QS_PRICED'),
     'EngineFunding_Solve': ('If EngineFunding_Begin ( exact , limits , layers ) = 0 Then',
                             'Do While EngineFunding_NextPass ( )', 'EngineFunding_Settle'),
-    'EngineFunding_ClearDetail': ('mCanSettle = False', 'mReady = False', 'mKind = 0'),
+    'EngineFunding_ClearDetail': ('mCanSettle = False', 'mSettlement = SETTLEMENT_NONE', 'mKind = 0'),
     'EngineFunding_Begin': ('EngineFunding_ClearDetail', 'For k = 1 To 15', 'mEarlier ( k ) = 0',
                             'Next k', 'mExact = exact',
                             'mPasses = 0', 'mConvert = False', 'mFunded = False'),

@@ -16,6 +16,9 @@ Option Explicit
 Private Const LEGAL_FAULT As Long = 20724
 ' The allocation facts refused, as Python's exhaustion refuses them with a ValueError.
 Private Const LEGAL_REFUSED As Long = 20725
+Private Const MIDPOINT_DIVISOR As Long = 2
+' Four additional exhaustion points must fit in a Long after all physical access layers.
+Public Const LEGAL_LAYER_LIMIT As Long = 2147483643
 ' Veltkamp's split factor, 2^27 + 1, for the exact product.
 Private Const SPLIT_FACTOR As Double = 134217729
 
@@ -354,7 +357,7 @@ Private Function CountBelow(ByVal x As Double) As Long
     low = 0
     high = mCount
     Do While low < high
-        middle = (low + high) \ 2
+        middle = low + (high - low) \ MIDPOINT_DIVISOR
         If mPoints(middle + 1) < x Then
             low = middle + 1
         Else
@@ -374,7 +377,7 @@ Private Function CountAtOrBelow(ByVal x As Double) As Long
     low = 0
     high = mCount
     Do While low < high
-        middle = (low + high) \ 2
+        middle = low + (high - low) \ MIDPOINT_DIVISOR
         If x < mPoints(middle + 1) Then
             high = middle
         Else
@@ -564,7 +567,9 @@ Public Function EngineLegal_Exhaustion(ByVal mandatory As Double, ByVal brokerLo
     Else
         closeness = PyMax(mClose, 8 * EngineMath_Ulp(capacity))
     End If
+    If layers < 0 Or layers > LEGAL_LAYER_LIMIT Then Err.Raise LEGAL_REFUSED, "EngineLegal", "Invalid Roth layer count."
     If layers > 0 Then
+        If LBound(limits) <> 1 Or UBound(limits) < layers Then Err.Raise LEGAL_REFUSED, "EngineLegal", "Missing Roth layer."
         EngineMath_Accumulate limits, 1, layers, through
         For k = 1 To layers
             If limits(k) < 0 Then Err.Raise LEGAL_REFUSED, "EngineLegal", "A Roth access layer is negative."
