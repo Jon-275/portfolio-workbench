@@ -10,6 +10,7 @@ import argparse
 from hashlib import sha256
 import json
 import os
+import platform
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -73,6 +74,87 @@ class Controls(unittest.TestCase):
         with patch.object(review, 'git', return_value='0' * 40):
             with self.assertRaisesRegex(ValueError, 'tree'):
                 review.require_source()
+
+    def test_single_approved_clean_source_and_loader(self) -> None:
+        self.assertEqual(review.COMMIT, '75e59338aaef2765e056f2ecb8c288bfbf128775')
+        self.assertEqual(review.TREE, '35ec00a5ad75a4d6438742252ffdf5f116549a52')
+        old = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
+        with patch.dict(os.environ, {'ENGINE_MARKET_COMMIT': old, 'ENGINE_MARKET_TREE': '0' * 40}):
+            self.assertEqual(review.binding(1)['commit'], review.COMMIT)
+        review.require_loaders()
+        with patch.object(review.market_full, 'sources', return_value={'EngineMarketRows': 'wrong'}):
+            with self.assertRaisesRegex(ValueError, 'loader'):
+                review.require_loaders()
+        with patch.object(review.matrix, 'instrument', return_value={'ParityMatrix': 'wrong'}):
+            with self.assertRaisesRegex(ValueError, 'observer'):
+                review.require_loaders()
+        for module in ('test_written_rows', 'parity_fields', 'market_full', 'engine_parity', 'jump_inventory'):
+            with self.subTest(module=module), patch.object(
+                    review, 'git', side_effect=[review.TREE, f'tests/{module}.py']):
+                with self.assertRaisesRegex(ValueError, module):
+                    review.require_source()
+        with patch.object(review, 'git', side_effect=[review.TREE, '', '', 'b' * 40]), \
+                patch.object(review.matrix, 'tree_id', side_effect=ValueError('unclean')):
+            with self.assertRaisesRegex(ValueError, 'unclean'):
+                review.require_source()
+
+    def test_preflight_rejects_mixing_before_any_repricing(self) -> None:
+        """No legacy batch, prior attempt, completed block or full capture may leak into the new set."""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = {}
+            for slot in review.NAMES:
+                for seed in (2026, 4294967295):
+                    for vary in ('on', 'off'):
+                        for mode in review.MODES:
+                            setting = f'{slot} seed {seed} vary {vary}'
+                            name = setting.replace(' ', '-') + '-' + mode
+                            origin = dict(python=platform.python_version(), platform=platform.platform(),
+                                          tree=review.TREE, setting=setting, mode=mode, control=False, outputs={})
+                            files[root / 'observed' / name / 'receipt.json'] = dict(identity=origin)
+            for i in [*range(1, 21), None]:
+                name = f'block-{i:02}' if i else 'full'
+                for index in range(1, 3 if i == 2 else 2):
+                    record = dict(binding=review.binding(i), host=review.HOST)
+                    files[root / 'thousand' / name / f'attempt-{index:04}' / 'receipt.json'] = record
+            for path, record in files.items():
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(record))
+            first = review.cohort(root)
+            self.assertEqual(review.cohort(root), first)
+            observed = next(iter(files))
+            block = root / 'thousand/block-02'
+            full = root / 'thousand/full/attempt-0001/receipt.json'
+            old = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
+            old_tree = '589cb633a381ff270ba7e509121ed1b59ec84239'
+            for path, key, value in (
+                    (observed, 'tree', old_tree), (observed, 'mode', 'other'), (observed, 'control', 0),
+                    (observed, 'python', '9.9'), (observed, 'platform', 'different'),
+                    (block / 'attempt-0001/receipt.json', 'commit', old),
+                    (block / 'attempt-0002/receipt.json', 'tree', old_tree),
+                    (full, 'commit', old), (full, 'host', 'other')):
+                other = json.loads(json.dumps(files[path]))
+                target = other if key == 'host' else other.get('identity', other.get('binding'))
+                target[key] = value
+                path.write_text(json.dumps(other))
+                with (self.subTest(key=key, path=path), patch.object(review, 'require_source'),
+                      patch.object(review.runs, 'texas', side_effect=AssertionError('late rejection')),
+                      self.assertRaises(ValueError)):
+                    review.verify(root)
+                path.write_text(json.dumps(files[path]))
+            observed.write_text(json.dumps(files[observed], indent=2))
+            self.assertNotEqual(review.cohort(root), first)
+
+    def test_same_checkout_and_receipts_through_repricing(self) -> None:
+        def fake(folder, plan, block):
+            return dict(binding=review.binding(block), attempt=1, counts={}, macro_s=1.)
+        for checkout, manifests in ((['a', 'b'], ['1', '1']), (['a', 'a'], ['1', '2'])):
+            with (patch.object(review, 'require_source', side_effect=checkout),
+                  patch.object(review, 'cohort', side_effect=[([], tag) for tag in manifests]),
+                  patch.object(review.runs, 'texas'), patch.object(review, 'session', side_effect=fake),
+                  patch.object(review.runs, 'aggregate'), patch.object(review, 'small_batches'),
+                  patch('builtins.print'), self.assertRaisesRegex(ValueError, 'changed')):
+                review.verify(Path('unused'))
 
     def test_exact_json_and_time_types(self) -> None:
         with TemporaryDirectory() as temp:
