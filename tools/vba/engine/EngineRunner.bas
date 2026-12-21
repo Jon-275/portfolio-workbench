@@ -16,6 +16,8 @@ Option Explicit
 
 Private mRunning As Boolean
 Private mCancelRequested As Boolean
+Private mMarketYields As Long
+Private mYieldSeconds As Double
 Private mRequest As Long
 Private mOutcome As String
 Private mMessage As String
@@ -301,17 +303,18 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long)
     Application.Cursor = xlWait
     Application.StatusBar = "Calculating. Use Cancel to stop."
     product = Not EngineSheetRead_IsFixture()
+    If product And mRequest = ENGINE_RUN_MARKET Then
+        RunProductMarket faultStage, faultCount
+        GoTo CleanExit
+    End If
     EngineSheetRead_Refresh product, False
     If product Then
-        If mRequest <> ENGINE_RUN_BASE Then Refuse "Market calculations are not available in this build."
+        If mRequest <> ENGINE_RUN_BASE Then Refuse "Path views are not available in this build."
         If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
         If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
         DoEvents
         CheckCancelled
-        If EngineSheetRead_Alone() And mCalculation <> xlCalculationManual Then
-            mModeChanged = True
-            Application.Calculation = xlCalculationManual
-        End If
+        HoldCalculation
         EngineSheetRead_Refresh product, False
         years = EngineSheetRead_PrepareBase()
         context = EngineSheetRead_LiveContext()
@@ -371,6 +374,7 @@ RunFailed:
 CleanExit:
     On Error Resume Next
     EngineWriter_Close
+    If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset
     If saved Then
         Err.Clear
         EngineSheetRead_Refresh product, True
@@ -387,4 +391,107 @@ CleanExit:
     mRunning = False
     mCancelRequested = False
     On Error GoTo 0
+End Sub
+
+' Last market run only. Measure time in DoEvents separately from the calculation.
+Public Function EngineRunner_MarketYields() As Long
+    EngineRunner_MarketYields = mMarketYields
+End Function
+
+' Return elapsed seconds spent pumping events, including a midnight rollover.
+Public Function EngineRunner_YieldSeconds() As Double
+    EngineRunner_YieldSeconds = mYieldSeconds
+End Function
+
+' A final yield is mandatory. No event handler may interrupt the subsequent publication.
+Private Sub YieldMarket(ByRef tick As Double, ByVal posted As Long, ByVal total As Long, ByVal last As Boolean)
+    Dim started As Double
+    Dim elapsed As Double
+    started = Timer
+    If Not last And Not EngineMarketNotice_YieldDue(tick, started) Then Exit Sub
+    Application.StatusBar = "Market paths and audits completed " & CStr(posted) & " of " & CStr(total) & ". Use Cancel to stop."
+    DoEvents
+    tick = Timer
+    elapsed = tick - started
+    If elapsed < 0 Then elapsed = elapsed + 86400
+    mMarketYields = mMarketYields + 1
+    mYieldSeconds = mYieldSeconds + elapsed
+End Sub
+
+' A request owns its original settings. Publish only after the final yield and a fresh comparison.
+Private Sub RunProductMarket(ByVal faultStage As Long, ByVal faultCount As Long)
+    Dim baseKey As Variant
+    Dim marketKey As String
+    Dim pairs As Long
+    Dim seed As Double
+    Dim frozenSettings() As Double
+    Dim ledgers() As Variant
+    Dim stored As String
+    Dim stamp As Double
+    Dim tick As Double
+    Dim total As Long
+    Dim nextCode As Long
+    Dim stage As Long
+    Dim receipt() As Long
+    Dim failureNote As String
+    Dim done As Long
+    Dim years As Long
+    mMarketYields = 0
+    mYieldSeconds = 0
+    years = EngineSheetRead_PrepareMarket(baseKey, marketKey, pairs, seed, frozenSettings)
+    If years < 1 Or years > 125 Then Refuse "Choose a plan with at least one projected year through age 125."
+    If faultStage = ENGINE_FAULT_READ Then Refuse "Injected fault after reading market inputs."
+    If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
+    total = 2 * pairs + 33 + 3
+    EngineMarket_Start 2033, True, True, marketKey
+    tick = Timer
+    Do
+        nextCode = EngineMarket_Next()
+        If nextCode = 0 Then Exit Do
+        If faultStage = ENGINE_FAULT_CANCEL And (faultCount = done + 1 Or faultCount = 0) Then CancelCalculate
+        If mCancelRequested Then Exit Do
+        If faultStage = ENGINE_FAULT_COMPUTE And faultCount = done + 1 Then
+            Refuse "Injected fault before market path " & CStr(nextCode) & "."
+        End If
+        stage = EngineMarket_Advance()
+        done = done + 1
+        If stage = MB_FAILED Or stage = MB_INCOMPLETE Then Exit Do
+        If done < total Then YieldMarket tick, done, total, False
+        If mCancelRequested Then Exit Do
+    Loop
+    If stage <> MB_FAILED And stage <> MB_INCOMPLETE Then
+        If faultStage = ENGINE_FAULT_CANCEL And faultCount = total + 1 Then CancelCalculate
+        If Not mCancelRequested Then YieldMarket tick, done, total, True
+        If mCancelRequested Then
+            EngineMarket_Cancel
+            EngineMarket_Snapshot receipt, failureNote
+            stage = receipt(MB_STAGE)
+        End If
+    End If
+    If stage <> MB_COMPLETE Then
+        mMessage = EngineMarketNotice_Unwritten()
+        If Len(mMessage) = 0 Then Refuse "The market batch did not finish."
+        mOutcome = ENGINE_OUTCOME_FAILED
+        If stage = MB_CANCELLED Then mOutcome = ENGINE_OUTCOME_CANCELLED
+        If stage = MB_INCOMPLETE Then mOutcome = ENGINE_OUTCOME_INCOMPLETE
+        Exit Sub
+    End If
+    If done <> total Then Refuse "Incomplete market batch."
+    CheckCancelled
+    HoldCalculation
+    EngineSheetRead_CheckMarket baseKey, marketKey, pairs, seed, frozenSettings
+    stamp = EngineSheetRead_MarketStamp()
+    EngineMarketRows_Build EngineSheetRead_Status(ENGINE_RUN_BASE), marketKey, pairs, seed, stamp, ledgers, stored
+    CheckCancelled
+    EngineWriter_Open ENGINE_RUN_MARKET, True
+    mMessage = EngineWriter_Commit(ENGINE_RUN_MARKET, ledgers, stored, faultStage, faultCount)
+    mOutcome = ENGINE_OUTCOME_DONE
+End Sub
+
+' Enter manual mode only after the final yield, when no other workbook can be disturbed.
+Private Sub HoldCalculation()
+    If EngineSheetRead_Alone() And mCalculation <> xlCalculationManual Then
+        mModeChanged = True
+        Application.Calculation = xlCalculationManual
+    End If
 End Sub

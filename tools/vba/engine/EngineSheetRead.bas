@@ -1108,3 +1108,9 @@ Public Sub EngineSheetRead_CheckMarket(ByRef baseKey As Variant, ByVal marketKey
         If currentValues(k) <> marketValues(k) Then Refuse "A market input changed."
     Next k
 End Sub
+
+' Use one serial number for all records and the completion header, in this workbook's date system.
+Public Function EngineSheetRead_MarketStamp() As Double
+    EngineSheetRead_MarketStamp = CDbl(Now)
+    If ThisWorkbook.Date1904 Then EngineSheetRead_MarketStamp = EngineSheetRead_MarketStamp - 1462
+End Function

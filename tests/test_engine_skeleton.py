@@ -339,7 +339,8 @@ class Sources(TestCase):
                              [f'If Claim ( {kind} ) Then RunEngine 0 , 0', 'Announce'])
         released = [text_of(statement) for statement, _ in procedures(runner)['RunEngine']]
         self.assertEqual(released[released.index('CleanExit'):],
-                         ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close', 'If saved Then',
+                         ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close',
+                          'If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset', 'If saved Then',
                           'Err . Clear', 'EngineSheetRead_Refresh product , True', 'If Err . Number <> 0 Then',
                           'mOutcome = ENGINE_OUTCOME_FAILED',
                           'mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."',
@@ -358,10 +359,11 @@ class Sources(TestCase):
                           if 'enginetest_run' in identifiers(source)], ['EngineRunner'])
         for entry in ('CalculatePlan', 'CalculateMarket', 'CancelCalculate', 'ViewPath'):
             self.assertIn(f'\nPublic Sub {entry}()\n', runner)
-        # The Writer's fault parameters come from the seam's own, at its one call, and are never assigned.
+        # The Writer's fault parameters come from the seam's own, at both calls, and are never assigned.
         calls = [text_of(statement) for name, source in self.engine.items() for statement in _statements(source)
                  if 'enginewriter_commit' in {_name(token) for token in statement} and name != 'EngineWriter']
-        self.assertEqual(calls, ['note = EngineWriter_Commit ( mRequest , ledgers , context , faultStage , faultCount )'])
+        self.assertEqual(calls, ['note = EngineWriter_Commit ( mRequest , ledgers , context , faultStage , faultCount )',
+                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )'])
         for name in ('EngineRunner', 'EngineWriter'):
             self.assertEqual([text_of(statement) for statement in _statements(self.engine[name])
                               if statement[0].lower in ('faultstage', 'faultcount')], [], name)

@@ -47,8 +47,9 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(reader, 'Private Sub RefreshSheet(', 'ThisWorkbook.Worksheets(', '.EnableCalculation',
                      'Refuse', '.Calculate')
         self.assertEqual(self.runner.count('Application.Calculation = xlCalculationManual'), 1)
-        self.ordered(self.runner, 'Private Sub RunEngine(', 'DoEvents', 'CheckCancelled',
-                     'If EngineSheetRead_Alone()', 'Application.Calculation = xlCalculationManual',
+        self.ordered(self.runner, 'Private Sub HoldCalculation()', 'If EngineSheetRead_Alone()',
+                     'mModeChanged = True', 'Application.Calculation = xlCalculationManual', 'End If')
+        self.ordered(self.runner, 'Private Sub RunEngine(', 'DoEvents', 'CheckCancelled', 'HoldCalculation',
                      'EngineSheetRead_Refresh product, False', 'EngineSheetRead_PrepareBase()',
                      'EngineSheetRead_Refresh product, False', 'EngineSheetRead_Matches(',
                      'EngineWriter_Commit(', 'CleanExit:', 'EngineSheetRead_Refresh product, True')

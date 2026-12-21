@@ -69,3 +69,21 @@ class MarketTransaction(unittest.TestCase):
         body = self.section('EngineWriter_MarketBlocks')
         self.assertLess(body.index('MarketPlace(k, r, c)'), body.index('ReportNumber('))
         self.assertIn('If exponentBits = 2047 Or', body)
+
+
+class MarketRun(unittest.TestCase):
+    def test_market_gate_closes_after_the_last_yield(self) -> None:
+        """All paths and audits finish and the household is revalidated before any publication."""
+        source = (ENGINE / 'EngineRunner.bas').read_text(encoding='ascii')
+        entry = source.split('Private Sub RunEngine(', 1)[1]
+        self.assertIn('If product And mRequest = ENGINE_RUN_MARKET Then', entry)
+        self.assertIn('RunProductMarket faultStage, faultCount', entry)
+        body = source.split('Private Sub RunProductMarket(', 1)[1].split('End Sub', 1)[0]
+        pos = 0
+        for call in ('EngineSheetRead_PrepareMarket(', 'EngineMarket_Start ', 'EngineMarket_Advance()',
+                     'YieldMarket', 'EngineMarketNotice_Unwritten()', 'HoldCalculation',
+                     'EngineSheetRead_CheckMarket ', 'EngineMarketRows_Build ', 'EngineWriter_Open ',
+                     'EngineWriter_Commit('):
+            pos = body.index(call, pos) + len(call)
+        self.assertNotIn('DoEvents', body.split('HoldCalculation')[1])
+        self.assertIn('EngineMarket_Reset', entry.split('CleanExit:', 1)[1])
