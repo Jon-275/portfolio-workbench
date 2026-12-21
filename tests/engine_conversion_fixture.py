@@ -50,7 +50,8 @@ def snapshot(base: cv.Opening) -> tuple[list[float], list[float]]:
     return list(map(float, active)), quote.flatten(quote_facts(base.year_tax, base.income, base.cash))
 
 
-def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False) -> tuple[Ledger, list[float]]:
+def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
+             selected: cv.Opening | None = None) -> tuple[Ledger, list[float]]:
     """Compute one answer, retaining independent grid and custom refusals and every blank."""
     cells: Ledger = {}
     age, request, limit = inputs
@@ -62,10 +63,13 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False) -> t
                 cells[n, group, row, j] = float(value)
 
     try:
-        base = cv.opening_of(model, age=age)
+        base = selected if selected is not None else cv.opening_of(model, age=age)
     except cv.ConversionYearRefused:
         emit(0, 54, (None,) * 6 + (1, 1))
         return cells, []
+    if selected is not None and (type(age) not in (int, float) or base.age != (
+            max(model.opening_age + 1, model.retirement_age) if age == 0 else age)):
+        raise ValueError('Cached opening differs from selected age')
     active, vector = snapshot(base)
     for j, x in enumerate(active + vector, 1):
         emit(1, j, (x,))
@@ -152,7 +156,7 @@ def verify_controls(test: TestCase) -> None:
     test.assertEqual(set(codes), {(1, 1), (4, 2), (4, 3), (2, 4), (3, 4), (4, 4)})
 
 
-def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int) -> None:
+def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int) -> Ledger:
     """Require a new receipt and compare the complete numeric ledger, including signed zeros."""
     manifest = {'tools_tree': quote.tools_tree()}
     (folder / 'manifest.txt').write_text(f'{mode}\n{DIGEST}\n{count}\n{manifest["tools_tree"]}\n', encoding='ascii')
@@ -173,6 +177,44 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
                     f'extra={report.first_extra} subnormal={report.first_subnormal}')
     test.assertEqual(report.compared, len(expected_cells))
     print(f'{mode}: {count} inputs, {report.compared} matched by hex.')
+    return actual
+
+
+# Group 1 emits the active transaction's 18 values, then the original quote in schema order.
+PERMISSION = 19 + quote.QUOTE_FACT_FIELDS.index('CONVERSION_ALLOWED')
+REQUEST = 19 + quote.QUOTE_FACT_FIELDS.index('REQUESTED_CONVERSION')
+
+
+def classify(actual: Ledger, example: int) -> str:
+    """I9f from the VBA ledger itself. Distinguish retried years from a changed conversion permission."""
+    def opening(index: int) -> float:
+        """Read a required active field by its one-based index."""
+        return actual[example, 1, index, 1]
+
+    def require(column: int, value: float) -> None:
+        """Never coalesce signed zero or accept a missing field."""
+        if actual[example, 0, 53, column].hex() != value.hex():
+            raise ValueError(f'I9f example {example}: custom column {column} differs from the active transaction')
+
+    require(1, opening(REQUEST))
+    if opening(14) != 1:
+        return 'retried'
+    if opening(PERMISSION) != (opening(3) == 0 and opening(4) == 0):
+        return 'allowance differs'
+    for column, index in ((2, 7), (8, 11), (9, 12), (10, 13), (11, 9), (17, 8)):
+        require(column, opening(index))
+    require(18, max(0., -opening(10)))
+    return 'matched'
+
+
+def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> None:
+    """Pin precisely which four households cannot be compared, and why."""
+    test.assertEqual(set(active), set(controls.names()))
+    test.assertEqual(len(set(active.values())), 52)
+    result = {name: classify(actual, example) for name, example in active.items()}
+    test.assertEqual({name: kind for name, kind in result.items() if kind != 'matched'},
+                     {name: 'allowance differs' for name in APART})
+    print('VBA I9f: 48 match by hex. Allowance differs for ' + ', '.join(sorted(APART)))
 
 
 def run(test: TestCase, profile: Path, folder: Path) -> None:
@@ -180,6 +222,7 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
     tables = opening.opening_households()
     ledger: Ledger = {}
     apart = set()
+    active: dict[str, int] = {}
     h = 0
     for pos, name in enumerate(controls.names(), 1):
         model = controls.household(name)
@@ -193,6 +236,8 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
         data = [len(requests)]
         for i, request in enumerate(requests):
             h += 1
+            if i == 1:
+                active[name] = h
             reverse = pos <= 13 and i == 0
             values, held = expected(h, model, request, reverse=reverse)
             if reverse:
@@ -212,7 +257,8 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
                      {1: 4433, 2: 346, 3: 611})
     for j, expected_counts in ((1, {1: 5390}), (2, {1: 5160, 0: 230}), (5, {0: 5390})):
         test.assertEqual(Counter(v for (_, g, _, c), v in ledger.items() if g == 2 and c == j), expected_counts)
-    execute(test, profile, folder, ledger, 'conversion', len(controls.names()))
+    actual = execute(test, profile, folder, ledger, 'conversion', len(controls.names()))
+    i9f(test, actual, active)
 
 
 def probes(test: TestCase, profile: Path, folder: Path) -> None:
