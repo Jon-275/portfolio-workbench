@@ -15,6 +15,7 @@ from conversion_reference import Block, DEFAULT, DETAIL, PLACES, Request, price
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_state_calc as calc
+import ledger_fields
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import PlanInputs
@@ -31,6 +32,10 @@ SMALL = (0., 12345.67, .49)
 MIXED = (0., 1235., .49)
 EXPLICIT = (125., 1235., .49)
 TEXT = (125., '100', .49)
+ABOVE = (125., 1000000000001., .49)
+BAD_LIMIT = (125., 1235., '100')
+ZERO = (125., 1999., .49)
+ZERO_PLACE = ledger_fields.ref('conversion_detail.requested', 5).replace("'", '').replace('$', '')
 WRITE = 'the write stopped after 1 sheets.'
 CONTEXT = 'the context was written.'
 RESTORED = 'the prior results were restored'
@@ -49,6 +54,7 @@ class Step:
     required: tuple[str, ...] = ()
     rows: int | None = None
     before: tuple[str, ...] = ()
+    invalid: str = 'B21'
 
 
 STEPS = (
@@ -78,6 +84,18 @@ STEPS = (
     Step('explicit', calc.command(('set', TARGET, 'B5', 125)), EXPLICIT, MIXED, MIXED),
     Step('text', PUBLIC, TEXT, TEXT, TEXT, 'done', DONE,
          before=(calc.command(('text', TARGET, 'B21', '100')),)),
+    Step('error-age', PUBLIC, None, TEXT, TEXT, 'failed', 'base=skipped;compare=refused',
+         ('Check Income_Targeting!B5',), before=(calc.command(('formula', TARGET, 'B5', '=NA()')),), invalid='B5'),
+    Step('error-limit', PUBLIC, None, TEXT, TEXT, 'failed', 'base=skipped;compare=refused',
+         ('Check Income_Targeting!B36',), before=(calc.command(('set', TARGET, 'B5', 125)),
+                                                 calc.command(('formula', TARGET, 'B36', '=NA()'))), invalid='B36'),
+    Step('above', PUBLIC, ABOVE, ABOVE, ABOVE, 'done', DONE,
+         before=(calc.command(('set', TARGET, 'B36', .49)), calc.command(('set', TARGET, 'B21', ABOVE[1])))),
+    Step('bad-limit', PUBLIC, BAD_LIMIT, BAD_LIMIT, BAD_LIMIT, 'done', DONE,
+         before=(calc.command(('set', TARGET, 'B21', 1235)), calc.command(('text', TARGET, 'B36', '100')))),
+    Step('zero', PUBLIC, ZERO, ZERO, ZERO, 'done', DONE,
+         (f'1 negative zeros written as zero at {ZERO_PLACE}.',),
+         before=(calc.command(('set', TARGET, 'B36', .49)), calc.command(('set', TARGET, 'B21', ZERO[1])))),
 )
 
 
@@ -115,7 +133,7 @@ def segments(settings: Request) -> list[str]:
 def comparison(step: Step, base: Cells, block: Block) -> Cells:
     """Live and stored context each include six locked base chunks plus three typed settings."""
     if step.live is None:
-        status, banner = 'invalid', 'Check Income_Targeting!B21.'
+        status, banner = 'invalid', f'Check Income_Targeting!{step.invalid}.'
     elif step.stored is None:
         status, banner = 'none', 'Calculate the plan.'
     elif step.stored != step.live:
@@ -174,6 +192,9 @@ def outcomes(lines: Sequence[str]) -> None:
                     or any(x in line for x in ('Could not refresh', 'could not be marked',
                                                'Excel settings could not be restored', 'sheets could not be restored'))):
                 raise ValueError(f'{step.tag}: unexpected outcome {line!r}.')
+            if step.tag == 'zero':
+                from base_population import check_zero_notice
+                check_zero_notice(line, [(DETAIL, 5, 'A')])
         if step.phases and next(iterator, '') != f'phases {step.tag} {step.phases}':
             raise ValueError(f'{step.tag}: wrong phase receipt.')
         if step.rows is not None and next(iterator, '') != f'gridrows {step.tag} {step.rows}':
@@ -205,6 +226,11 @@ def instrument(driver: str) -> str:
     If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Unexpected comparison pricing."
     calcBody = nativeBody & Chr$(10) & "    If values(2) = 1234# Then ThisWorkbook.Worksheets(""Income_Targeting"").Range(""B21"").Value2 = 1235#"
     library.replaceByName("EngineRunner", Replace(writer, nativeBody, calcBody))
+    writer = library.getByName("EngineCompare")
+    nativeBody = "EngineConversion_Finish requests, active, cvRows, flags"
+    If UBound(Split(writer, nativeBody)) <> 1 Then Err.Raise 20820, "Calc", "Unexpected comparison result."
+    calcBody = nativeBody & Chr$(10) & "    If values(2) = 1999# Then cvRows(1, 1) = -cvRows(1, 1)"
+    library.replaceByName("EngineCompare", Replace(writer, nativeBody, calcBody))
 ''' + anchor)
 
 
