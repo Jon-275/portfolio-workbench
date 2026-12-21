@@ -40,7 +40,7 @@ branch's copy of `tools/workbook_ci_scope.py` decides the route, so on an
 integration branch the documentation route starts once that branch holds
 this rule. Until then every pull request into it runs the six core jobs.
 Workbook code, tests, workflows, release files, and
-other changes run all 9 workbook jobs on the verified test merge. The
+other changes run all 10 workbook jobs on the verified test merge. The
 workflow has two more jobs, which run on every route: `scope` chooses the
 route and `workbook` reports the required result.
 Any other pull request into an `integration/<version>` branch runs only the six
@@ -59,6 +59,13 @@ merges the integration branch into `main` runs all 10: the six core jobs,
 artifact with its tree hash). Each part of the full-route job has a 150-minute limit. It checks
 context, transaction recovery, ledger parity, publication and retired-sheet readers. LedgerParity
 includes the WrittenInCalc checks.
+
+The full route also has a `cutover` part. It compares the downloaded candidate’s Kansas single
+inputs to the tracked fixture and runs five pairs through both the original and instrumented
+Calc loaders. It checks 43 outcomes, three ranked replays, 595,823 output positions per run and
+the observed tape in execution order. The structure job runs 22 offline pilot checks and five
+controls for this comparison. Full 1,000-pair comparisons, cross-version checks, native Excel
+verification and private receipt checks remain separate.
 
 The `market-kernel` part runs 18 Calc methods for the generator, rank selection and batch execution,
 plus the Mac driver route in Calc. The `market-paths` part runs 16 path methods and one physical

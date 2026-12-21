@@ -14,9 +14,9 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = 'f7b3cc629958ebcba63dc9877be80a4041e4d7cb11bc765b36f8e75a474d2a32'
+ENGINE_SHA = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 PART_COUNTS = {
-    'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -60,10 +60,10 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'e15a2b77c49b8edc5059d8a2b496d435c3b69417e7570ba6bda64d750ae3044a',
         (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 14, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        '60426eb7844844811e9bfc1f4033785d90e2631a24b6e275664da714fbe66850',
+        'a8799efe387b273129ad00adcd53831035202046539266214cf124b96889b87d',
         (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
-         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 42, 6, 9, 7, 13, 10), {}),
+         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 42, 6, 9, 7, 13, 10, 22, 5), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
@@ -93,6 +93,40 @@ SKIPS = {
 # importing test modules into the verifier. The offline discovery test checks
 # actual unittest selection and order for every invocation, including these.
 REVIEWED = {
+    ("test_market_b3_pilot", ""): (STRUCTURE, (
+        "EvidenceControls.test_approved_phases",
+        "EvidenceControls.test_changed_p1_at_final_read",
+        "EvidenceControls.test_failed_or_ambiguous_receipts",
+        "EvidenceControls.test_filtered_command_and_replay_inventory",
+        "EvidenceControls.test_pair_even_when_filtered",
+        "EvidenceControls.test_phase_arguments",
+        "EvidenceControls.test_phase_binding",
+        "EvidenceControls.test_phase_options_before_replay",
+        "EvidenceControls.test_pin_every_context_and_value_kind",
+        "EvidenceControls.test_receipt_types_and_recovery",
+        "EvidenceControls.test_recheck_before_writing",
+        "EvidenceControls.test_replay_never_requests_a_host",
+        "PilotControls.test_complete_fixture_and_forbidden_tail",
+        "PilotControls.test_contract",
+        "PilotControls.test_full_aggregate",
+        "PilotControls.test_half_cent_rank_uses_raw_numbers",
+        "PilotControls.test_only_literal_canonical_plan",
+        "PilotControls.test_producer_roots",
+        "PilotControls.test_raw_tape",
+        "PilotControls.test_reject_wrong_household",
+        "PilotControls.test_stopped_attempts",
+        "PilotControls.test_tape_years_and_prices",
+    )),
+    ("test_cutover_market_preview", "PreviewControls"): (STRUCTURE, (
+        "PreviewControls.test_candidate_binding",
+        "PreviewControls.test_complete_pair",
+        "PreviewControls.test_missing_or_changed_request",
+        "PreviewControls.test_ordered_tape",
+        "PreviewControls.test_wrong_leg_or_counts",
+    )),
+    ("test_cutover_market_preview", "CandidateInCalc"): ("cutover", (
+        "CandidateInCalc.test_original_and_observed_match",
+    )),
     ("test_devloop_product_union", ""): (STRUCTURE, (
         "Inventory.test_offline_driver_requires_exact_disposable_instrumentation",
         "Inventory.test_reader_partition_cannot_move_two_valid_edits_between_groups",
@@ -201,7 +235,10 @@ def _conversion_witnesses(text: str) -> list[str]:
 def _witnesses(part: str, text: str) -> list[str]:
     """Check what the selected workers print, including the split of native tests."""
     expected: list[str] = []
-    if part.startswith('reader-'):
+    if part == 'cutover':
+        expected = ['KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
+                    '3 replays, 595823 positions per leg, ordered tape verified.']
+    elif part.startswith('reader-'):
         n = int(part[-1])
         expected = [f'Reader group {n}: {12 if n == 3 else 13} edits and restores verified.']
     elif part.startswith('grid-'):
@@ -211,7 +248,7 @@ def _witnesses(part: str, text: str) -> list[str]:
     elif part == 'recovery':
         expected = ['Excel evidence required separately for ' + ' '.join(NATIVE),
                     'Reader mapping only here. Four independent live groups are required.']
-    observed = re.findall(r'(?:Reader group |Partial worker |Excel evidence required separately for |'
+    observed = re.findall(r'(?:KS preview|Reader group |Partial worker |Excel evidence required separately for |'
                           r'Reader mapping only here\.).*', text)
     if observed != expected:
         raise ValueError(f'{part}: missing, extra or wrong worker or exclusion evidence: {observed}')

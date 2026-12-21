@@ -18,7 +18,7 @@ import ci_results_local as results
 from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
-    'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -47,6 +47,9 @@ def summary(n: int, skips: tuple[int, ...] = ()) -> str:
 def arm(part: str) -> str:
     """Include the lane-specific prints that accompany a real command."""
     raw = ''.join(map(summary, MATRIX[part]))
+    if part == 'cutover':
+        return raw + ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
+                      '3 replays, 595823 positions per leg, ordered tape verified.\n')
     if part == 'conversion':
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
@@ -85,6 +88,15 @@ class Results(unittest.TestCase):
 
     def test_every_matrix_arm_requires_exactly_its_own_passing_tests(self) -> None:
         self.assertEqual(self.parts.keys(), MATRIX.keys())
+        proof = arm('cutover')
+        self.assertEqual(self.engine('cutover', proof)['commands'][0]['reviewed_cases'],
+                         ['test_cutover_market_preview.CandidateInCalc.test_original_and_observed_match'])
+        self.assertRaises(ValueError, self.engine, 'grid-1', proof)
+        for bad in (summary(1), proof + proof.splitlines()[-1] + '\n',
+                    proof.replace('43 outcomes', '42 outcomes'), proof.replace('2 legs', '1 leg'),
+                    proof.replace('vary on', 'vary off'), proof.replace('ordered tape verified.', '')):
+            with self.assertRaises(ValueError):
+                self.engine('cutover', bad)
         for part, counts in MATRIX.items():
             raw = arm(part)
             with self.subTest(part=part):
@@ -298,15 +310,17 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 148)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2064, 2004, 60])
+        self.assertEqual(sum(len(r['commands']) for r in records), 151)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2092, 2032, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [98, 1630, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1657, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
         """A matching count cannot substitute a different local method or workflow owner."""
-        for module, name in (('test_devloop_product_union', 'test_complete_join_and_post_replay_mutation'),
+        for module, name in (('test_market_b3_pilot', 'test_complete_fixture_and_forbidden_tail'),
+                             ('test_cutover_market_preview', 'test_ordered_tape'),
+                             ('test_devloop_product_union', 'test_complete_join_and_post_replay_mutation'),
                              ('test_conversion_isolation', 'test_independent_transport_and_false_greens')):
             command, = [c for job, part, step in self.steps if job == results.STRUCTURE
                         for c, _ in results._commands(job, part, step) if module in c]
@@ -338,8 +352,8 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': 'be00232491805db0a8b4d02e9aeb3a0d768785a5f37c2b000efb8cd199d3daf1',
-            'engine_base_calc': '7d25ceb41ddc0458acc5302eb4d15c4655dd545f0a0184cf49e7d391123bc638',
+            'structure_and_reports': '5996cb9a91cd75695777411860b95c12be0ac69b7220863d8c8901e2fc6e6cd6',
+            'engine_base_calc': 'f084b854b81ffba64ad922a68bcee0e81e7435532a74252c0868dbc7a4e894ca',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
@@ -363,8 +377,8 @@ class Results(unittest.TestCase):
                     if cases:
                         self.assertEqual(cases, ids)
                         reviewed.extend(cases)
-        self.assertEqual(len(reviewed), 37)
-        self.assertEqual(len(set(reviewed)), 37)
+        self.assertEqual(len(reviewed), 65)
+        self.assertEqual(len(set(reviewed)), 65)
         for job, digest in expected.items():
             raw = json.dumps(by_job[job], separators=(',', ':')).encode()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, job)

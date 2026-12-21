@@ -46,7 +46,7 @@ RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
 REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
 RISK = '879e404073cbddeaa53aa8a714286be2886a5ce2f4ef550205bd649b84cad9bd'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = 'f3bd8a50794175ec8d175bd377fc56597f96e98377311d3c75a1fc17575a8f46'
+OWNER_PIN = 'be310400110eed759b8173d233368c96dd8083b1e40eb7209231c38e93a35ae6'
 Row = dict[str, Any]
 
 
@@ -272,6 +272,7 @@ def ownership(ids: list[str], tasks: dict[str, list[str]], native: list[str]) ->
     wanted = {name.split('.')[0] for names in tasks.values() for name in names}
     wanted.update(name.split('.')[0] for name in covered)
     wanted.update((KERNEL, 'test_devloop_tasks', 'test_devloop_partition', 'test_devloop_product_union'))
+    wanted.update(('test_market_b3_pilot', 'test_cutover_market_preview'))
     primary = resolve(ids, sorted(wanted))
     offline = [name for cmd, count in selected[results.STRUCTURE]
                if any(m in wanted for m in re.findall(r'\btest_\w+', cmd)) for name in expand(cmd, count, visible)]

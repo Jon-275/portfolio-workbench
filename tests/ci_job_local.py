@@ -28,10 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
 PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
          'recovery', 'reports',
-         'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
+         'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
 # Pin the reviewed shell dispatcher including selectors and failure handling.
 # A case label and a unittest substring alone do not prove that its tests run.
-ENGINE_DISPATCH = 'f7b3cc629958ebcba63dc9877be80a4041e4d7cb11bc765b36f8e75a474d2a32'
+ENGINE_DISPATCH = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
 JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
@@ -54,12 +54,12 @@ JOB_PINS = {
     FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
     'release_workbook': '130f7939cbb1fb384b47945afba1c74a3febad524589951e82ab8f0e2b9d8894',
     'published_workbook_calc': '0b118f66d39a91a6794a792f3adb3ec73e4a1fd14aef99b5eda446365f114cb7',
-    'structure_and_reports': '76dbb3a049e7f6115ddaed70325c21b7f73c2eb51c634dc6899c729c127fb33d',
-    ENGINE: '014b668a9010f65f2605df579822255356863a09762f3be9d4f765b14aba412e',
+    'structure_and_reports': '38b1f6e47cb62477c5680cc17930b612241cd1cacf5fc246c13d56c782693d90',
+    ENGINE: '5c3766bc8f7eed741a3cd4176fbd029a2a7c46f322757cb6b6ba01ae34f124d7',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '7352b15605dfb6c6e492f5f36a1d021630c9182b9560be3c30b46118e3a5d622'
+PAIR_PIN = '7befef88ff074910ee81f55cc33314bf06ba23ab70a9af46244209a51d1cb78b'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '2aa50efc042b58bffb560e6383dc5438584e4cb46a8bd3ff42b798c5323891a0'
 

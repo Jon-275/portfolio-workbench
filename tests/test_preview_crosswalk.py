@@ -34,14 +34,15 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (257, 495))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (284, 523))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
         commands = preview.commands(preview.jobs.read())
         key = preview.results.STRUCTURE
         for selector in ('-k CoupledCalculation', 'test_devloop_partition.py', 'test_devloop_tasks.py',
-                         'test_devloop_product_union.py', 'test_conversion_isolation.py'):
+                         'test_devloop_product_union.py', 'test_conversion_isolation.py',
+                         'test_market_b3_pilot.py', 'test_cutover_market_preview.py'):
             changed = [pair for pair in commands[key] if selector not in pair[0]]
             self.assertEqual(len(changed), len(commands[key]) - 1)
             with patch.object(preview, 'commands', return_value={**commands, key: changed}), \
@@ -151,7 +152,10 @@ class Crosswalk(unittest.TestCase):
     def test_matrix_repetitions_have_distinct_shard_ownership(self) -> None:
         matrix = self.data['matrix']
         rows = Counter(name for names in matrix.values() for name in names)
-        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 198, 189))
+        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (18, 199, 190))
+        self.assertEqual(matrix['cutover'], ['test_cutover_market_preview.CandidateInCalc.test_original_and_observed_match'])
+        for module, n in (('test_market_b3_pilot.', 22), ('test_cutover_market_preview.PreviewControls.', 5)):
+            self.assertEqual(sum(name.startswith(module) for name in self.data['offline']), n)
         self.assertEqual(sorted(n for n in rows.values() if n > 1), [4, 4, 4])
         groups = self.data['partitions']
         readers = [p for i in range(4) for p in groups[f'reader-{i}']]

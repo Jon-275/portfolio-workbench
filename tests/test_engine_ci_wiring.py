@@ -20,7 +20,7 @@ NOT_IN_CI: dict[str, str] = {}
 CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state', 'test_product_reader_groups',
                                'test_engine_report_equivalence', 'test_engine_shown_verdict', 'test_engine_context',
                                'test_engine_market_status', 'test_engine_denominators', 'test_engine_calendar',
-                               'test_retired_sheet_readers'})
+                               'test_retired_sheet_readers', 'test_cutover_market_preview'})
 # The Python-only modules K-6a wires into structure_and_reports' engine step.
 K6A_WIRED = ('test_engine_written_view', 'test_engine_ci_wiring', 'test_funding_recorded', 'test_reader_refusal_parity',
              'test_product_version', 'test_ledger_v170_record')
@@ -53,7 +53,8 @@ def named(text: str) -> set[str]:
 
 def artifact_readers(body: str) -> set[str]:
     """Only the exact generator and static rules selectors can run without the artifact."""
-    allowed = {"python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest",
+    allowed = {"python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls",
+               "python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest",
                "python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest"}
     remaining = '\n'.join(line for line in body.splitlines() if line.strip() not in allowed)
     return named(remaining) & CANDIDATE_READERS
@@ -87,6 +88,10 @@ class EngineCiWiringTests(unittest.TestCase):
             commands = [line.strip() for line in body.splitlines() if module in line]
             self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"])
 
+        previews = [line.strip() for line in body.splitlines()
+                    if 'test_market_b3_pilot' in line or 'test_cutover_market_preview' in line]
+        self.assertEqual(previews, ["python -m unittest discover -s tests -p 'test_market_b3_pilot.py'",
+                                    "python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls"])
         structure = jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports']
         commands = [line.strip() for line in structure.splitlines() if 'test_devloop_' in line]
         counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}
@@ -103,7 +108,7 @@ class EngineCiWiringTests(unittest.TestCase):
         self.assertIn('fail-fast: false', body)
         groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
                   'recovery', 'reports',
-                  'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
+                  'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
         self.assertIn('part: [' + ', '.join(groups) + ']', body)
         self.assertIn('case "$PART" in', body)
         self.assertIn('PART: ${{ matrix.part }}', body)
@@ -112,6 +117,7 @@ class EngineCiWiringTests(unittest.TestCase):
                   'ledgers': {'test_engine_ledger_parity'},
                   'conversion': {'test_engine_conversion_parity', 'test_conversion_isolation', 'test_conversion_transaction'},
                   'grid-*': {'test_conversion_matrix'},
+                  'cutover': {'test_cutover_market_preview'},
                   'market': {'test_engine_market_status', 'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
                   'market-kernel': {'test_engine_market_parity', 'test_engine_market_mac'},
@@ -123,6 +129,9 @@ class EngineCiWiringTests(unittest.TestCase):
         for group, expected in owners.items():
             section = body.split(f'              {group})\n', 1)[1].split(';;', 1)[0]
             self.assertEqual(named(section), expected)
+            if group == 'cutover':
+                self.assertEqual(section.strip(), "python -m unittest discover -s tests -p "
+                                 "'test_cutover_market_preview.py' -k CandidateInCalc")
             if group == 'grid-*':
                 self.assertEqual(section.count("-k 'test_chained_matrix'"), 1)
                 self.assertIn('if [ "$ENGINE_GRID_GROUP" = 0 ]; then', section)
