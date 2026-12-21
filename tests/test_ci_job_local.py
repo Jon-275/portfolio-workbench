@@ -64,6 +64,43 @@ class JobTests(unittest.TestCase):
                               'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
         local.require_runtime(selected, {'node': None})
 
+    def test_early_node_target_keeps_the_required_upstream_job_only(self) -> None:
+        """The selected command precedes the structure download and environment setup."""
+        job, target = 'structure_and_reports', 'Test Gemini review outcomes'
+        for route in ('full', 'integration'):
+            scope = local.Scope(self.scope.sha, self.scope.tree, route)
+            with self.subTest(route=route):
+                plan = local.plan(self.workflow, scope, [job], target)
+                self.assertEqual([item.job for item in plan], [local.FRESH, job])
+                self.assertEqual(plan[0], local.plan(self.workflow, scope, [local.FRESH])[0])
+                self.assertEqual(list(map(local.title, plan[1].steps)), [local.CHECKOUT, local.PYTHON, target])
+                self.assertEqual(plan[1].steps[-1]['run'], 'node --test tests/gemini_review.test.mjs')
+                with self.assertRaisesRegex(ValueError, 'Node'):
+                    local.require_runtime(plan, {'node': None})
+                local.require_runtime(plan, {'node': 'v22.17.0'})
+
+    def test_downstream_structure_target_still_requires_download_and_exports(self) -> None:
+        """A broken prerequisite selection must fail independently of the pinned YAML."""
+        job, target = 'structure_and_reports', 'Test workbook content privacy'
+        steps = self.workflow['jobs'][job]['steps']
+        index = list(map(local.title, steps)).index(target)
+        required = local.prerequisites(job, steps, index)
+        download, = [i for i in required if steps[i].get('uses') == local.DOWNLOAD]
+        provider, = [i for i in required if 'GITHUB_ENV' in steps[i].get('run', '')]
+        for missing in (download, provider):
+            with self.subTest(missing=missing), patch.object(local, 'prerequisites', return_value=required - {missing}):
+                with self.assertRaisesRegex(ValueError, 'artifacts|environment provider'):
+                    local.plan(self.workflow, self.scope, [job], target)
+
+    def test_workflow_defaults_cannot_change_shell_or_directory(self) -> None:
+        """A job digest would miss inherited shell or working directory changes."""
+        target = 'Check the tracked workbook and its release receipt'
+        self.assertEqual(len(local.plan(self.workflow, self.scope, ['release_workbook'], target)), 1)
+        for run in ({'shell': 'sh'}, {'working-directory': 'tests'}):
+            changed = dict(self.workflow, defaults={'run': run})
+            with self.subTest(run=run), self.assertRaisesRegex(ValueError, 'workflow defaults'):
+                local.plan(changed, self.scope, ['release_workbook'], target)
+
     def test_structure_command_path_without_calc(self) -> None:
         """Keep shell tools available in jobs that have no LibreOffice setup step."""
         with TemporaryDirectory() as tmp:

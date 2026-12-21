@@ -33,6 +33,8 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
 ENGINE_DISPATCH = '7ddfed1bbee05935ecbc603d99a723012462c04c1a0ba13ef826e597b35210c5'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
+# This pinned check runs before the consumer downloads the builds. Its upstream job remains required.
+EARLY_NODE = ('structure_and_reports', 'Test Gemini review outcomes')
 JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
         'structure_and_reports': (FRESH,), ENGINE: (FRESH,)}
 CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -195,7 +197,7 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
     if (target and target not in map(title, selected)) or not any(
             'run' in s and s['run'] not in SETUP for s in selected):
         raise ValueError(f'Empty selection for {job} {target}')
-    if job in ('published_workbook_calc', 'structure_and_reports'):
+    if job in ('published_workbook_calc', 'structure_and_reports') and (job, target) != EARLY_NODE:
         providers = [s for s in selected if 'GITHUB_ENV' in s.get('run', '')]
         if len(providers) != 1 or any(k + '=' not in providers[0]['run'] for k in
                                       ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN')):
@@ -217,6 +219,8 @@ def plan(workflow: Step, scope: Scope, names: list[str], target: str | None = No
     """Resolve the dependency graph, route, matrix and artifact transfers before execution."""
     if not names or len(set(names)) != len(names) or set(names) - JOBS.keys() or (target and len(names) != 1):
         raise ValueError('Expected distinct supported jobs, or one job with --step.')
+    if 'defaults' in workflow:
+        raise ValueError('Unsupported workflow defaults.')
     if workflow['env'] != {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': 'tools', 'RISK_ALL_STAGES': EVENT}:
         raise ValueError('Unreviewed workflow environment.')
     order = list(dict.fromkeys(x for job in names for x in (*JOBS[job], job)))
@@ -256,7 +260,7 @@ def plan(workflow: Step, scope: Scope, names: list[str], target: str | None = No
             expected = [(UPLOAD, 'fresh-workbooks')]
             if scope.route == 'full':
                 expected.append((UPLOAD, 'engine-candidate'))
-        elif FRESH in JOBS[item.job]:
+        elif FRESH in JOBS[item.job] and (item.job, target) != EARLY_NODE:
             expected = [(DOWNLOAD, 'engine-candidate' if item.job == ENGINE else 'fresh-workbooks')]
         if transfers != expected:
             raise ValueError(f'Unexpected artifacts for {item.job}: {transfers}')
