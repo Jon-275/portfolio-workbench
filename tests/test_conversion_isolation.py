@@ -46,6 +46,25 @@ class Offline(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, expected):
                     conversion_state.check({**modules, module: modules[module].replace(old, new)})
 
+        # SetupProjection turns replay off. No later caller, including a transitive
+        # loader or a helper installed in the disposable profile, may switch it.
+        for module, anchor in (('ParityFunding', '    LoadProjection folderName, "record", False'),
+                               ('ParityLoader', '    EngineInputs_Clear')):
+            self.assertIn(anchor, modules[module])
+            changed = {**modules, module: modules[module].replace(anchor, anchor + '\n    EngineWalk_UseTable True', 1)}
+            with self.subTest(module=module, mode='original'), self.assertRaisesRegex(ValueError, 'UseTable'):
+                conversion_state.check(changed)
+            with self.subTest(module=module, mode='fresh'), self.assertRaisesRegex(ValueError, 'UseTable'):
+                conversion_state.check_fresh(isolation.sources(changed))
+
+        patched = isolation.sources(modules)
+        anchor = '        Standalone f, folderName, 1'
+        self.assertEqual(patched['ParityConversion'].count(anchor), 1)
+        patched['ParityConversion'] = patched['ParityConversion'].replace(
+            anchor, '        EngineWalk_UseTable True\n' + anchor)
+        with self.assertRaisesRegex(ValueError, 'UseTable'):
+            conversion_state.check_fresh(patched)
+
     def test_disposable_harness(self) -> None:
         """Keep fresh solves independent of projection or a previous pricing operation."""
         original = parity.loader_sources()

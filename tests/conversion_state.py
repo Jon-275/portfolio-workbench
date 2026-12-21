@@ -184,12 +184,22 @@ def _closure(scans: dict[str, Scan], *roots: Proc) -> set[Proc]:
     return seen
 
 
+def _check_table_calls(scans: dict[str, Scan]) -> None:
+    """Only SetupProjection may touch replay mode on a reachable conversion route."""
+    roots = (('ParityFunding', 'parityfunding_loadrecord'), ('ParityConversion', 'parityconversion_run'))
+    calls = [(module, proc, line) for module, proc in _closure(scans, *roots)
+             for line in scans[module][1][proc][1:] if 'enginewalk_usetable' in line]
+    if calls != [('ParityFunding', 'setupprojection', ['enginewalk_usetable', 'false'])]:
+        raise ValueError(f'Only SetupProjection may call EngineWalk_UseTable False: {calls}')
+
+
 def check_fresh(patched: dict[str, str]) -> None:
     """Exclude any earlier pricing via the helpers that prepare a fresh standalone call."""
     solve = '        EngineConversion_SolveOne question, active, pairs(k + 1), r, cvRows, flags, stats'
     if patched['ParityConversion'].count(solve) != 1:
         raise ValueError('Expected one standalone SolveOne call site.')
     scans = {m: _scan(s.replace(solve, '') if m == 'ParityConversion' else s) for m, s in patched.items()}
+    _check_table_calls(scans)
     for module, proc in _closure(scans, ('ParityFunding', 'parityfunding_loadrecord'),
                                   ('ParityConversion', 'standalone')):
         if module == 'EngineConversion' or proc in ('enginekernel_project', 'enginefunding_solve',
@@ -199,7 +209,7 @@ def check_fresh(patched: dict[str, str]) -> None:
 
 def check(modules: dict[str, str]) -> tuple[int, int]:
     """Walk public and same-module private calls, then require exact owners and reset boundaries."""
-    scans = {m: _scan(s) for m, s in modules.items() if m.startswith('Engine') or m == 'ParityFunding'}
+    scans = {m: _scan(s) for m, s in modules.items()}
     seen = _closure(scans, ('EngineConversion', 'engineconversion_solveone'))
     reached = {m for m, _ in seen}
     if reached != OWNERS.keys():
@@ -212,9 +222,7 @@ def check(modules: dict[str, str]) -> tuple[int, int]:
         for step in order:
             if step.lower() not in actual:
                 raise ValueError(f'{name} missing or reordered {step}')
-    setup = scans['ParityFunding'][1]['setupprojection']
-    if [line for line in setup if 'enginewalk_usetable' in line] != [['enginewalk_usetable', 'false']]:
-        raise ValueError('Only EngineWalk_UseTable False may prepare a conversion')
+    _check_table_calls(scans)
     table = [p for p, lines in scans['EngineWalk'][1].items() for line in lines if line[:2] == ['mtable', '=']]
     if table != ['enginewalk_usetable'] or ('EngineWalk', 'enginewalk_usetable') in seen:
         raise ValueError('mTable must stay disabled throughout SolveOne')
