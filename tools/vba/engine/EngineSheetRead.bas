@@ -879,6 +879,7 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Planning Metrics", refresh
     RefreshSheet "Inputs", refresh
     RefreshSheet "Risk_Settings", refresh
+    RefreshSheet "Trial_Inputs", refresh
     RefreshSheet "Market_Paths", refresh
     RefreshSheet "Risk_Data", refresh
     RefreshSheet "Risk_Settings", refresh
@@ -898,6 +899,15 @@ End Sub
 ' This order covers the allocation and tax paths back to the validation cells on Inputs.
 Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Boolean)
     If EngineSheetRead_Alone() Then
+        If product Then
+            RefreshSheet "Inputs", False
+            RefreshSheet "Asset_Allocation", False
+            RefreshSheet "Tax_Tables", False
+            RefreshReports False
+        Else
+            RefreshSheet "Engine_Inputs", False
+        End If
+        RefreshSheet "Engine_State", False
         Application.Calculate
         Exit Sub
     End If
