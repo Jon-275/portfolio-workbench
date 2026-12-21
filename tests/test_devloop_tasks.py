@@ -784,6 +784,10 @@ class RefreshRulingTests(unittest.TestCase):
     def test_provisional_timeouts_are_written_and_named(self) -> None:
         """Each provisional timeout is the task's own figure, at most devloop's 3,600 s; print each source."""
         tasks = load_tasks()
+        # Moving a task to a measured clock must preserve the entire timed population.
+        expected = {*STAGES, "cp3-k6", "cp3-k7", "cp3-k8a", "cp3-k8b",
+                    "cp3-market-matrix", "cp3-k9-1", "cp3-k5g"}
+        self.assertEqual(MEASURED_MS.keys() | PROVISIONAL_TIMEOUTS.keys(), expected)
         self.assertFalse(MEASURED_MS.keys() & PROVISIONAL_TIMEOUTS.keys())
         for key, elapsed in MEASURED_MS.items():
             required = (3 * elapsed + 1999) // 2000
