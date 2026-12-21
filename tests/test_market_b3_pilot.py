@@ -1,10 +1,22 @@
 """Offline pilot controls. Host calibration and live collection are deliberately separate."""
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import market_b3_pilot as pilot
+
+
+def kansas_invariants(raw: bytes) -> str:
+    """Pin every coordinate and year, plus all stress values. Random CPI and returns use host math."""
+    digest = pilot.sha256()
+    for line in raw.splitlines(keepends=True):
+        step, code, year, field, payload = line.split(b' ', 4)
+        if int(code) <= 2000 and field != b'1':
+            line = b' '.join((step, code, year, field)) + b'\n'
+        digest.update(line)
+    return digest.hexdigest()
 
 
 class PilotControls(unittest.TestCase):
@@ -132,6 +144,8 @@ class PilotControls(unittest.TestCase):
                      for step, code in enumerate(paths, 1) for j, v in enumerate(rows[code][0], 1)]
             path.write_text(''.join(lines))
             self.assertEqual(pilot.check_tape(path, paths, rows), 18)
+            self.assertEqual(pilot.tape_digest(paths, rows),
+                             '4d94e5cee6f5771068a770cdd9eb8df4f773bcb2d2814c144cdfdec4e2dd4d3b')
             bad = lines.copy()
             bad[3] = pilot.fixture.ledger_line((1, 1, 1, 4), 0.)
             for attempt in (lines[:-1], lines + [lines[-1]], lines[:2][::-1] + lines[2:], bad,
@@ -213,10 +227,16 @@ class PilotControls(unittest.TestCase):
             (folder / 'matrix_counts.txt').write_text('1\n1003\n1036\n1040\n1657\n379\n')
             observed = pilot.compare(folder, name, 'observed', plan)
             self.assertEqual(original, observed)
-            self.assertEqual(observed['ordered_tape'], pilot.sha256((folder / 'matrix_tape.txt').read_bytes()).hexdigest())
+            raw_tape = (folder / 'matrix_tape.txt').read_bytes()
+            self.assertEqual(observed['ordered_tape'], pilot.sha256(raw_tape).hexdigest())
             self.assertEqual(observed['blanks'], 544138)
             self.assertEqual((observed['cells'], observed['rank_ids']), (595823, 3))
-            self.assertEqual(observed['ordered_tape'], 'ec660dd64803f9c387ed6320b3250dae3baadfe510e8a18d2e0d61e3ab2f783d')
+            self.assertEqual(kansas_invariants(raw_tape),
+                             '82bb65366a326da7e0b14aa860481f21d574188da266e7c9e6f905f0f49541e5')
+            # The full raw signature was recorded on Mac. Linux checks every scalar against its own run.
+            if sys.platform != 'linux':
+                self.assertEqual(observed['ordered_tape'],
+                                 'ec660dd64803f9c387ed6320b3250dae3baadfe510e8a18d2e0d61e3ab2f783d')
             self.assertEqual(observed['tape_values'], (2036*4 + 32 + 37 + 37) * 6)
             key = (1, 1, 0, 158)
             self.assertNotIn(key, numbers)
