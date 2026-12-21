@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import ledger_fields as ledger
 import native_base_plan as host
@@ -16,6 +16,24 @@ def location(name, offset=0):
 
 
 class DisposableRun(unittest.TestCase):
+    def test_saved_vba_matches_the_verified_candidate(self) -> None:
+        """A common rewrite in every save must still fail, even in an otherwise empty sheet module."""
+        expected = {'EngineLedger': 'Option Explicit\r\nx = 1000000000000#\r\n', 'Sheet1': ''}
+        alternate = {'EngineLedger': 'Option Explicit\nx = 1000000000000#\n', 'Sheet1': ''}
+        self.assertEqual(host.module_changes(expected, alternate), {})
+        self.assertEqual(host.module_changes(expected, {'Sheet1': ''}), {'EngineLedger': 'missing'})
+        self.assertEqual(host.module_changes(expected, dict(alternate, Extra='')), {'Extra': 'added'})
+        self.assertEqual(host.module_changes(expected, dict(alternate, Sheet1='Stop')), {'Sheet1': [1]})
+        changed = dict(alternate, EngineLedger='Option Explicit\nx = 1E+12')
+        self.assertEqual(host.module_changes(expected, changed), {'EngineLedger': [2]})
+        self.assertEqual(host.module_changes(changed, {'EngineLedger': 'Option Explicit', 'Sheet1': ''}),
+                         {'EngineLedger': [2]})
+        with patch.object(host, 'ExcelFile') as workbook:
+            opened = workbook.return_value.__enter__.return_value
+            opened.forms.return_value = ['UnexpectedForm']
+            with self.assertRaises(ValueError):
+                host.read_modules(Path('unexpected.xlsm'))
+
     def test_precision_status_requires_both_directions_and_recovery(self) -> None:
         """Matching the final status cannot conceal a single missed edit."""
         expected = ['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current']
