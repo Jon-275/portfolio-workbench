@@ -36,7 +36,7 @@ class Controls(unittest.TestCase):
         ]
         lines = ['call CalculatePlan -> ' + text for text in statuses]
         faults.check_outcomes(lines)
-        for index, old, new in ((1, 'BR6', 'BR7'), (2, 'failed', 'done'), (3, 'restored', 'lost'),
+        for index, old, new in ((1, 'BR6', 'BR60'), (1, 'BR6', 'BR7'), (2, 'failed', 'done'), (3, 'restored', 'lost'),
                                 (4, '1 negative', '2 negative'), (4, 'BR6', 'BR7'), (4, 'done', 'failed')):
             changed = lines.copy()
             changed[index] = changed[index].replace(old, new)
