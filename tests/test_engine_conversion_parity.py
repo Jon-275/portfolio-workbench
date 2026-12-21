@@ -72,7 +72,20 @@ class ConversionInCalc(unittest.TestCase):
             raise unittest.SkipTest(message)
         if verdict == 'fail':
             raise AssertionError(message)
+        import engine_quote_fixture as quote
+
+        cls.manifest = {'tools_tree': quote.tools_tree()}
+        if '+uncommitted' in cls.manifest['tools_tree']:
+            raise AssertionError('Conversion parity requires a clean, committed tools tree.')
         parity.install_profile(cls.profile, parity.loader_sources())
+        quote.check_tree(cls.manifest)
+
+    def setUp(self) -> None:
+        """Reject modules that ceased to match the installed profile between tests."""
+        import engine_quote_fixture as quote
+
+        quote.check_tree(self.manifest)
+        self.addCleanup(quote.check_tree, self.manifest)
 
     def test_comparisons(self) -> None:
         """Require the real VBA comparison and each active opening to match P-6."""

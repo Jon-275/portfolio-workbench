@@ -1,0 +1,1 @@
+The development engine can compare Roth conversion amounts for one retirement year using the same opening balances and tax inputs as the base plan. The local check compares each request, result and blank with the Python calculation. The published workbook is unchanged.

@@ -595,6 +595,21 @@ and every workbook figure are unchanged.
 [The engine record](../docs/decisions/engine-architecture.md#the-engine-skeleton) has the design,
 and [its results sections](../docs/decisions/engine-architecture.md#harness-results) have what was measured.
 
+**Roth conversion comparison.** Run this check from a clean, committed `tools` tree with
+the project's Python environment and LibreOffice available.
+
+```sh
+ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python -m unittest test_engine_conversion_parity
+```
+
+The local check builds 52 fictional base plans in VBA and compares 148 selections and
+5,390 requests with P-6. It checks the exact binary values and which cells are absent.
+For the twelve state cases and the Texas example it repeats the default prices in
+reverse order, first from the VBA opening and then from an independently supplied
+Python opening. A disposable test profile forces a funding review and verifies that a
+new comparison can recover. The check covers the calculation, before workbook routing
+or publication.
+
 **Packaging.** `package_macro` and `verify_project` in `tools/package_macro.py` take `engine=True`.
 The default is off and packages the runner alone, as before. With the flag, each engine module is
 added beside the runner as its own text, compared with its own source, and held to the port rules.

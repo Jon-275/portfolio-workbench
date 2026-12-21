@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import fields
+from dataclasses import fields, replace
 from decimal import Decimal
 from math import nextafter, inf
 from pathlib import Path
@@ -144,6 +144,11 @@ def verify_controls(test: TestCase) -> None:
         test.assertEqual((h, 0, 53, 1) in cells, custom == 4)
         if args[2] == 0 and not isinstance(args[2], bool) and grid == 4:
             test.assertEqual(cells[h, 0, 54, 5].hex(), float(args[2]).hex())
+        if grid == 4 and custom == 4 and args[1] == 0 and args[2] == cv.DISPLAY_LIMIT:
+            test.assertTrue(parity.compare_values(cells, cells, FIELDS).exact)
+            for damaged in ({**cells, (h, 0, 1, 20): -0.}, {**cells, (h, 0, 52, 1): 0.},
+                            {k: v for k, v in cells.items() if k != (h, 0, 53, 1)}):
+                test.assertFalse(parity.compare_values(cells, damaged, FIELDS).exact)
     test.assertEqual(set(codes), {(1, 1), (4, 2), (4, 3), (2, 4), (3, 4), (4, 4)})
 
 
@@ -164,7 +169,8 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     actual, duplicates = io.read_ledger(target, FIELDS)
     test.assertFalse(duplicates)
     report = parity.compare_values(expected_cells, actual, FIELDS)
-    test.assertTrue(report.exact, report.summary() + str(report.first))
+    test.assertTrue(report.exact, f'{report.summary()} {report.first} missing={report.first_missing} '
+                    f'extra={report.first_extra} subnormal={report.first_subnormal}')
     test.assertEqual(report.compared, len(expected_cells))
     print(f'{mode}: {count} inputs, {report.compared} matched by hex.')
 
@@ -182,7 +188,6 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
             apart.add(name)
         path = folder / str(pos)
         plan = opening.run_household(name, tables[name])
-        from dataclasses import replace
         opening.write_supplied(path, replace(plan, name='record'), (None,))
         requests = examples(name, model)
         data = [len(requests)]
@@ -197,6 +202,16 @@ def run(test: TestCase, profile: Path, folder: Path) -> None:
             data.extend([int(i == 1), int(reverse)])
         io.write_values(path / 'requests.txt', data)
     test.assertEqual(apart, APART)
+    # An omitted, duplicated or accidentally reclassified family must fail even if both sides agree.
+    test.assertEqual(h, 148)
+    test.assertEqual(Counter(g for _, g, _, _ in ledger),
+                     {0: 112797, 1: 31814, 2: 26950, 3: 12840, 4: 12840})
+    test.assertEqual(Counter((ledger[i, 0, 54, 7], ledger[i, 0, 54, 8]) for i in range(1, h + 1)),
+                     {(4, 4): 126, (1, 1): 8, (4, 2): 6, (2, 4): 6, (4, 3): 1, (3, 4): 1})
+    test.assertEqual(Counter(v for (_, g, r, j), v in ledger.items() if g == 0 and r <= 53 and j == 3),
+                     {1: 4433, 2: 346, 3: 611})
+    for j, expected_counts in ((1, {1: 5390}), (2, {1: 5160, 0: 230}), (5, {0: 5390})):
+        test.assertEqual(Counter(v for (_, g, _, c), v in ledger.items() if g == 2 and c == j), expected_counts)
     execute(test, profile, folder, ledger, 'conversion', len(controls.names()))
 
 
