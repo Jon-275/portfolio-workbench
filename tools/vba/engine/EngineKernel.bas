@@ -951,6 +951,7 @@ End Function
 Private Sub SaveOpening(ByVal k As Long, ByVal years As Long)
     Dim j As Long
     Dim total As Long
+    If EngineYear_Layers() <> 4 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong Roth access layer count."
     total = EngineYear_VectorTotal()
     If k = 1 Then
         ReDim mQuestions(1 To years, 0 To total)

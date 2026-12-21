@@ -114,6 +114,9 @@ Private Function PriceOne(ByRef question() As Double, ByRef active() As Double, 
     Dim ended As Long
     Dim allowed As Boolean
     EngineFunding_ClearDetail
+    If question(QF_OWNED) <> 0 Or question(QF_MISSOURI_AT_PAR) <> 0 Then
+        Err.Raise ENGINE_ERROR, "EngineConversion", "Owned brokerage is not ported."
+    End If
     ReDim v(1 To UBound(question))
     For j = 1 To UBound(v)
         v(j) = question(j)
@@ -153,7 +156,6 @@ Public Sub EngineConversion_SolveOne(ByRef question() As Double, ByRef active() 
     Dim j As Long
     Dim halfCent As Double
     Dim ended As Long
-    If AmountCode(ENGINE_CELL_NUMBER, request) <> CV_ADMITTED Then Err.Raise ENGINE_ERROR, "EngineConversion", "Invalid request."
     For j = 1 To 22
         flags(r, j) = False
         cvRows(r, j) = 0
@@ -161,6 +163,7 @@ Public Sub EngineConversion_SolveOne(ByRef question() As Double, ByRef active() 
     For j = 1 To 8
         stats(r, j) = 0
     Next j
+    If AmountCode(ENGINE_CELL_NUMBER, request) <> CV_ADMITTED Then Err.Raise ENGINE_ERROR, "EngineConversion", "Invalid request."
     ended = PriceOne(question, active, request)
     cvRows(r, 1) = request
     flags(r, 1) = True
