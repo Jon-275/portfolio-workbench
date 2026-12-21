@@ -85,3 +85,81 @@ class Inventory(unittest.TestCase):
         self.assertIn('tests/golden/python_ls/MANIFEST.json', manifest['files'])
         self.assertIn('tests/golden/precision_moves/S1a.market.json.gz', manifest['files'])
         self.assertEqual(manifest['comparison_moved']['statuses'], 33)
+
+
+class Readers(unittest.TestCase):
+    """The provisional inventory names every source, preserves scopes and surfaces unresolved reads."""
+
+    def test_sources_include_real_mac_and_runner_sites_and_absolute_controls(self) -> None:
+        """Use exact tracked lines, including fragments, even when Excel adds dollar signs."""
+        found = record.readers()
+        for label, file in [('AL3', 'tests/native_isolation.applescript'),
+                            ('BB3', 'tools/vba/RunnerFilingPreflight.fragment'),
+                            ('Market_Paths', 'tools/vba/tests/RunnerChecks.fragment'),
+                            ('Risk_Trials', 'tools/engine_market_layout.py'),
+                            ('Engine_MarketReady', 'tools/engine_market_layout.py'),
+                            ('Z8', 'tools/engine_market_layout.py')]:
+            with self.subTest(label=label, file=file):
+                lines = (record.ROOT / file).read_text().splitlines()
+                self.assertTrue(any(label in lines[i-1].replace('$', '') for i in found[label][file]))
+
+    def test_cache_never_replaces_literal_identity(self) -> None:
+        """An empty stored control is different from a formula with a cached text answer."""
+        cached = record.control(record.Cell('A1', 'missing', 'f'))
+        self.assertEqual(cached['cached'], 'missing')
+        self.assertIsNone(cached['literal'])
+        self.assertIsNone(record.control(record.Cell(None, 'complete', 's'))['cached'])
+
+    def test_scoped_readers_shared_chart_rule_validation_and_control_graph(self) -> None:
+        """Pin actual external readers, local masking, a quoted lookalike and unresolved references."""
+        from zipfile import ZipFile
+        from openpyxl import Workbook
+        from openpyxl.formatting.rule import FormulaRule
+        from openpyxl.worksheet.datavalidation import DataValidation
+        from openpyxl.workbook.defined_name import DefinedName
+        from workbook_formulas import FormulaView
+
+        with TemporaryDirectory() as directory:
+            book = Path(directory, 'audit.xlsx')
+            wb = Workbook()
+            wb.active.title = 'Report'
+            market = wb.create_sheet('Market_Paths')
+            market.sheet_state = 'hidden'
+            settings = wb.create_sheet('Risk Settings')
+            wb.defined_names.add(DefinedName('Gate', attr_text="'Market_Paths'!$AL$3"))
+            settings.defined_names.add(DefinedName('Gate', attr_text="'Risk Settings'!$A$1"))
+            settings['B1'] = '=Gate'
+            wb.active['C1'] = '=Gate'
+            wb.active['C2'] = '="Market_Paths!BB3"'
+            wb.active['C3'] = "='Market_Paths'!$BB$3"
+            wb.active['C4'] = '=INDIRECT("Market_Paths!BB3")'
+            wb.active['C5'] = '=MissingSheet!A1'
+            market['AL3'] = '=IF(AL6="OK",AL4,AL6)'
+            market['AL4'] = "='Risk Settings'!B5"
+            market['BB3'] = '=BD5'
+            market['BD5'] = '=BC5&BC6'
+            market['BC5'] = "='Risk Settings'!B6"
+            market['BC6'] = "='Risk Settings'!B7"
+            wb.active.conditional_formatting.add('C1', FormulaRule(formula=['Gate="OK"']))
+            rule = DataValidation(type='custom', formula1='Market_Paths!AL3="OK"')
+            wb.active.add_data_validation(rule)
+            rule.add('D1')
+            wb.save(book)
+            with ZipFile(book, 'a') as held:
+                held.writestr('xl/charts/chart1.xml', '<c:chart xmlns:c="urn:chart">'
+                              '<c:f>Market_Paths!$BB$3</c:f></c:chart>')
+            with FormulaView(book) as view:
+                result = record.inventory_workbook(view)
+        self.assertEqual(result['names']['Gate'], "'Market_Paths'!$AL$3")
+        self.assertEqual(result['local_names']['Risk Settings']['Gate'], "'Risk Settings'!$A$1")
+        self.assertEqual(result['readers']['Market_Paths'], {'Report': ['C1', 'C3']})
+        self.assertEqual(set(result['unresolved']), {'Report!C4', 'Report!C5'})
+        self.assertEqual(result['formulas']['Report!C1'], 'Gate')
+        extras = result['other_formulas']
+        self.assertEqual({row['kind'] for row in extras.values()}, {'formula', 'formula1', 'f'})
+        self.assertTrue(all('Market_Paths' in row['sheets'] for row in extras.values()))
+        self.assertTrue(any('chart1.xml' in key for key in extras))
+        chains = result['market_helpers']
+        self.assertEqual(chains['AL3']['Market_Paths!AL4'], ['Risk Settings!B5'])
+        self.assertEqual(chains['BB3']['Market_Paths!BC6'], ['Risk Settings!B7'])
+        self.assertIn('Market_Paths!AL6', chains['AL3']['Market_Paths!AL3'])
