@@ -1,0 +1,153 @@
+"""Check the actual candidate's shown status, calendar year and first failure age in Calc."""
+from hashlib import sha256
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from lxml import etree
+
+import base_population
+import calc_binary
+import engine_parity as parity
+import engine_state_calc as calc
+from input_order import ENTRIES
+from market_transaction import parse
+from package_macro import verify_engine_candidate
+from risk_engine.annual import PathResult
+from risk_engine.plan_inputs import load_plan_inputs
+from xlsx_values import X, sheet_parts, write_values
+
+Cells = dict[tuple[str, str], float | str]
+METRICS = 'Planning_Metrics'
+AREAS = ('?Engine_State!B2', '?Planning_Metrics!B3:B4', '?Planning_Metrics!B25:B26',
+         '?Report_Data!Q2', '?Report_Data!Q6', '?Summary!B8:B9',
+         'Funding_Detail!A5:A130', 'Funding_Detail!M5:N130', 'Projection!BR6:BR130')
+
+
+def digest(path: Path) -> str:
+    """Pin the original package bytes before calculating any disposable copy."""
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def overrides(name: str) -> dict[str, dict[str, float]]:
+    """Use the same Texas search edge as the ledger suite in the selected first scenario."""
+    if name == 'texas':
+        return {}
+    if name not in ('short', 'subcent', 'following', 'mutant'):
+        raise ValueError(name)
+    amount = 91985.03 if name == 'short' else 91985.02
+    end_age = 37 if name in ('following', 'mutant') else 36
+    return {'Plan Inputs': {ENTRIES['D53']: end_age, ENTRIES['D36']: amount}}
+
+
+def alias(driver: str) -> str:
+    """Resolve the space in Planning Metrics only in this disposable profile."""
+    anchor = '        sheet = mDocument.Sheets.getByName(parts(0))'
+    if driver.count(anchor) != 1:
+        raise ValueError('Missing or ambiguous capture driver.')
+    return driver.replace(anchor, '        If parts(0) = "Planning_Metrics" Then parts(0) = "Planning Metrics"\n' + anchor)
+
+
+def install(profile: Path) -> None:
+    """Reuse the live product report capture, leaving the workbook modules unchanged."""
+    install_sources = parity.install_profile
+
+    def adapted(path: Path, sources: dict[str, str]) -> None:
+        """Adapt the sheet token at installation only."""
+        install_sources(path, {**sources, 'EngineStateDriver': alias(sources['EngineStateDriver'])})
+
+    with patch.object(parity, 'install_profile', adapted):
+        calc_binary.install(profile, market=True)
+
+
+def legacy_copy(original: Path, destination: Path) -> None:
+    """Restore the old year lookup only. Leave the posted values and overall NO verdict intact."""
+    amounts = 'Projection!$BR$5:$BR$130'
+    flags = 'Funding_Detail!$M$5:$M$130'
+    replacements = {
+        'B26': (f'INDEX(Funding_Detail!$A$5:$A$130,MATCH(1,{flags},0))',
+                f'INDEX(Projection!$B$5:$B$130,MATCH(1,INDEX(ISNUMBER({amounts})*({amounts}>=0.01),0),0))'),
+    }
+    with ZipFile(original) as source, ZipFile(destination, 'x', ZIP_DEFLATED) as target:
+        part = sheet_parts(source)['Planning Metrics']
+        for item in source.infolist():
+            data = source.read(item)
+            if item.filename == part:
+                root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, no_network=True))
+                for address, (before, after) in replacements.items():
+                    cell, = root.findall(f'.//{X}c[@r="{address}"]')
+                    formula, = cell.findall(X + 'f')
+                    if formula.text.count(before) != 1:
+                        raise ValueError(f'Unexpected formula at {address}')
+                    formula.text = formula.text.replace(before, after)
+                    for cached in cell.findall(X + 'v'):
+                        cell.remove(cached)
+                data = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
+            target.writestr(item, data)
+
+
+def readers(last_age: int, position: int, year: int | None, age: int | None) -> Cells:
+    """The report's B26 is a calendar year. Q6 includes the opening row, and Summary B8 displays the age."""
+    return {
+        (METRICS, 'B25'): 'NO - cash shortfall' if age is not None else 'YES',
+        (METRICS, 'B26'): year if year is not None else 'None',
+        (METRICS, 'B3'): 'NO' if age is not None else 'YES',
+        (METRICS, 'B4'): year if year is not None else 'None',
+        ('Report_Data', 'Q6'): position,
+        ('Summary', 'B8'): (f'First shortfall at age {age} ({year}).' if age is not None
+                            else f'Base plan covers spending and taxes through age {last_age}.'),
+    }
+
+
+def match(actual: Cells, expected: Cells) -> None:
+    """Compare each required observation by address. Absent cells cannot equal zero."""
+    for key, value in expected.items():
+        if actual.get(key) != value:
+            raise ValueError(f'{key[0]}!{key[1]} expected {value!r}, got {actual.get(key)!r}')
+
+
+def check(cells: Cells, path: PathResult, name: str) -> str:
+    """Inspect every active year before checking the report, including the named mutant's true short flag."""
+    years = path.years
+    subs = [y for y in years if y.unfunded and 0 < y.nominal_shortfall < .01]
+    match(cells, {('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): len(years) + 1})
+    for row, result in enumerate(years, 5):
+        match(cells, {('Funding_Detail', f'A{row}'): result.year, ('Funding_Detail', f'M{row}'): float(result.short),
+                      ('Projection', f'BR{row + 1}'): result.nominal_shortfall})
+    if len(subs) != int(name in ('subcent', 'following', 'mutant')) or path.first_failure_age != (None if name == 'texas' else 36):
+        raise ValueError(f'Wrong Texas control for {name}')
+    if subs:
+        match(cells, {('Funding_Detail', 'N5'): 'shortfall under one cent'})
+    first = next(((i, y.year) for i, y in enumerate(years, 2) if y.short), (0, None))
+    expected = readers(years[-1].age, *first, path.first_failure_age)
+    if name == 'mutant':
+        if next(y.age for y in years if y.nominal_shortfall >= .01) != 37:
+            raise ValueError('The legacy test needs a larger second gap.')
+        match(cells, readers(37, 3, 2028, 37))
+        if cells['Summary', 'B8'] == expected['Summary', 'B8']:
+            raise ValueError('The cent mutant did not change the shown verdict.')
+    else:
+        match(cells, expected)
+    message = cells.get(('Summary', 'B9'), '')
+    if not message or str(message).startswith('Less than $0.01') != (name in ('subcent', 'following')):
+        raise ValueError(f'Unexpected Summary!B9 for {name}: {message!r}')
+    return f'{name}: {len(years)} years, {len(subs)} sub-cent Unfunded, {cells["Summary", "B8"]}'
+
+
+def run(book: Path, root: Path, profile: Path, name: str) -> str:
+    """Run CalculatePlan, then read its live formulas and literals before any save or explicit recalculation."""
+    plan = root / 'plan.xlsm'
+    write_values(book, plan, overrides(name))
+    if name == 'mutant':
+        legacy_copy(plan, root / 'legacy.xlsm')
+        plan = root / 'legacy.xlsm'
+    verify_engine_candidate(plan)
+    _, path = base_population.price(load_plan_inputs(plan))
+    folder = root / 'receipt'
+    commands = ['call CalculatePlan', ' '.join(('capture', 'shown', *AREAS))]
+    result = calc.run_commands(profile, plan, folder, commands, limit=420)
+    if result.outcome.status != 'done' or len(result.results) != 1 or not result.results[0].startswith(
+            'call CalculatePlan -> done|'):
+        raise ValueError(result)
+    _, cells = parse((folder / 'shown.txt').read_text(encoding='ascii').splitlines(), AREAS)
+    return check(cells, path, name)
