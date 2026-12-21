@@ -999,6 +999,27 @@ formula is stale, that the values immediately around 62 used by the probe are
 invalid, and that restoring the original balance returns the plan to current.
 The check closes without saving. A publish, save and reopen test is separate.
 
+### Check base saves and reopening in Excel for Mac
+
+Use a clean checkout, a matching built candidate and one reserved Excel process with no
+workbooks open. Keep Automatic calculation and the existing macro policy. Run
+`PYTHONPATH=tools:tests python3 tests/native_base_plan.py scratch/base-saves` with a new folder.
+The driver opens its own copy and does not overwrite the candidate.
+
+For a build where AppleScript cannot save the model, add `--in-app-save`. The driver prints
+the requested file and waits up to ten minutes for each save. Use Save in Excel for that
+exact file and leave it open. Do not use Save As or edit the file. The fresh workbook needs
+a real save to store formula results. Later steps already marked saved require no action.
+If a check fails, stop and check the remaining Excel session before retrying with a new folder.
+
+Both paths compare the live plan status and report row count before and after saving against
+the twelve expected states. The saved copies must retain the candidate's VBA source and
+protection. The driver checks the saved ledgers, rollback and context,
+then reopens a new disposable copy of each saved file. It reads the live status and row count
+without requesting a calculation or saving the reopened file. Only `reopened.json` records the
+complete check. The separate [workbook isolation check](native_isolation.md) covers a second
+active workbook and manual calculation.
+
 ### Record the Excel for Mac receipt
 
 Excel for Mac is the authority for the Runner and the Writer. Close every workbook in Excel, set

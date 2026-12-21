@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import zip_longest
 import argparse
 import json
 from pathlib import Path
 import subprocess
+import time
 from typing import Any
 
 from pyopenvba import ExcelFile
@@ -28,6 +29,7 @@ from engine_fixture import encode_cell
 from input_order import ENTRIES
 from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
 from risk_engine.plan_inputs import load_plan_inputs
+from workbook_formulas import FormulaView
 
 
 @dataclass
@@ -52,23 +54,23 @@ class Trial:
         changed = native.changed_lines(before, self.call('settings'))
         if not before or changed:
             raise ValueError(f'Excel settings or protection changed: {changed}.')
-        if not result.startswith(expected + '|') or phrase not in result:
+        if (not result.startswith(expected + '|') or phrase not in result
+                or 'Excel settings could not be restored' in result or 'Could not refresh the workbook' in result):
             raise ValueError(f'Unexpected outcome: {result}.')
         return result
 
-    def capture(self, folder: Path, name: str) -> None:
-        """Save the active owned copy before preserving its exact bytes as independent evidence."""
-        self.call('save')
-        copy_new(self.book, folder / (name + '.xlsm'))
-
 
 @contextmanager
-def session(excel: native.Excel, book: Path) -> Iterator[Trial]:
+def session(excel: native.Excel, book: Path, *, owner: str | None = None,
+            pinned: str | None = None) -> Iterator[Trial]:
     """Never reopen a failed workbook, and never discard a session without a confirmed close."""
     pid = excel.pid()
     if not pid:
         raise ValueError('No single Excel process.')
-    opened = excel.call('open', book, native.digest(book))
+    digest = native.digest(book)
+    if (owner is not None and pid != owner) or (pinned is not None and digest != pinned):
+        raise ValueError('Excel process or working copy changed before open.')
+    opened = excel.call('open', book, digest)
     try:
         if excel.pid() != pid:
             raise ValueError('Excel changed while opening.')
@@ -169,35 +171,162 @@ def check_input_guard(out: Path) -> None:
         file.write('\n')
 
 
-def capture(book: Path, out: Path) -> dict[str, Any]:
+STATES = {
+    'fresh': ('none', 0), 'original': ('current', 61), 'edited': ('stale', 0), 'cancel': ('stale', 0),
+    'fault1': ('stale', 0), 'fault7': ('stale', 0), 'fault8': ('stale', 0), 'fault9': ('stale', 0),
+    'short': ('current', 59), 'reopened': ('current', 59), 'failed_restore': ('none', 0), 'abandoned': ('none', 0),
+}
+
+
+def observe(trial: Trial, tag: str) -> str:
+    """Read the owned workbook without editing, saving or asking Excel to calculate."""
+    line = trial.call('base-state', trial.pid)
+    status, rows, flag = line.split('|')
+    if (status, float(rows)) != STATES[tag] or flag not in ('saved', 'dirty'):
+        raise ValueError(f'{tag}: unexpected live state {line!r}.')
+    return line
+
+
+def wait_for_save(trial: Trial, tag: str, before: str) -> str:
+    """Wait for an in-app save of the same file. A clean opening still needs fresh formula caches."""
+    if tag != 'fresh' and before.endswith('|saved'):
+        return before
+    original = native.digest(trial.book)
+    print(f'{tag}: Save {trial.book} in Excel now. Leave it open.', flush=True)
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        answer = observe(trial, tag)
+        if answer.endswith('|saved') and (tag != 'fresh' or native.digest(trial.book) != original):
+            return answer
+    raise ValueError(f'{tag}: no confirmed in-app save within 10 minutes.')
+
+
+def protection_flags(flags: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """Excel omits explicit false flags for selecting locked and unlocked cells on save."""
+    return {sheet: {key: value for key, value in attrs.items()
+                    if not (key in ('selectLockedCells', 'selectUnlockedCells') and value == '0')}
+            for sheet, attrs in flags.items()}
+
+
+def check_file(path: Path, tag: str, pinned: str, modules: dict[str, str],
+               protection: dict[str, dict[str, str]]) -> None:
+    """Bind an Excel-written package to its exact bytes, verified module sources, protection and caches."""
+    if native.digest(path) != pinned:
+        raise ValueError(f'{tag}: saved copy changed.')
+    changed = module_changes(modules, read_modules(path))
+    if changed:
+        raise ValueError(f'{tag}: saved VBA source changed: {changed}.')
+    if protection_flags(saved.read_protection(path)) != protection_flags(protection):
+        raise ValueError(f'{tag}: saved protection differs from the candidate.')
+    with FormulaView(path) as view:
+        status, rows = view.cell('Engine_State', 'B2'), view.cell('Report_Data', 'Q2')
+        if (not status.is_formula or not rows.is_formula or type(rows.value) not in (int, float)
+                or (status.value, rows.value) != STATES[tag]):
+            raise ValueError(f'{tag}: incorrect saved state or row count {status.value!r}, {rows.value!r}.')
+
+
+@dataclass
+class Matrix:
+    """A single candidate, Excel process and source set for every capture and independent reopening."""
+
+    out: Path
+    excel: native.Excel
+    pid: str
+    modules: dict[str, str]
+    protection: dict[str, dict[str, str]]
+    in_app_save: bool
+    build: str = ''
+    settings: str = ''
+    hashes: dict[str, str] = field(default_factory=dict)
+    observations: dict[str, dict[str, str]] = field(default_factory=dict)
+
+    def require_settings(self, trial: Trial) -> None:
+        """Check application and live sheet protection against the verified candidate's first opening."""
+        current = trial.call('settings')
+        if not current or native.changed_lines(self.settings, current):
+            raise ValueError('Application settings or protection changed across saves.')
+
+    @contextmanager
+    def opened(self, book: Path, pinned: str) -> Iterator[Trial]:
+        """Keep one Excel build and the same session owner across all phases."""
+        with session(self.excel, book, owner=self.pid, pinned=pinned) as trial:
+            build = native.excel_build(trial.opened)
+            if not self.build:
+                self.build = build
+                self.settings = trial.call('settings')
+            if not build or build != self.build:
+                raise ValueError('Excel build changed.')
+            self.require_settings(trial)
+            yield trial
+            self.require_settings(trial)
+        if self.excel.pid() != self.pid:
+            raise ValueError('Excel changed during close.')
+
+    def save(self, trial: Trial, tag: str) -> None:
+        """Record live witnesses on both sides of the save, then verify the captured file separately."""
+        before = observe(trial, tag)
+        if self.in_app_save:
+            after = wait_for_save(trial, tag, before)
+        else:
+            trial.call('save')
+            after = observe(trial, tag)
+        if not after.endswith('|saved'):
+            raise ValueError(f'{tag}: Excel still has unsaved changes.')
+        self.require_settings(trial)
+        pin = native.digest(trial.book)
+        path = self.out / f'{tag}.xlsm'
+        copy_new(trial.book, path)
+        check_file(path, tag, pin, self.modules, self.protection)
+        if native.digest(trial.book) != pin:
+            raise ValueError(f'{tag}: workbook changed during capture.')
+        self.hashes[path.name] = pin
+        self.observations[tag] = dict(before=before, after=after)
+
+    def reopen(self) -> None:
+        """Open fresh private copies of all twelve captures and read their live formulas without saving."""
+        if set(self.observations) != STATES.keys() or len(self.hashes) != len(STATES):
+            raise ValueError('Incomplete base capture matrix.')
+        for tag in STATES:
+            path = self.out / f'{tag}.xlsm'
+            pin = self.hashes[path.name]
+            book = excel_working_copy('base-plan.xlsm')
+            copy_new(path, book)
+            check_file(book, tag, pin, self.modules, self.protection)
+            with self.opened(book, pin) as trial:
+                self.observations[tag]['reopened'] = observe(trial, tag)
+            if native.digest(book) != pin or native.digest(path) != pin:
+                raise ValueError(f'{tag}: a read-only check changed the file.')
+            discard_working_copy(book)
+
+
+def capture(book: Path, matrix: Matrix, source: str) -> dict[str, Any]:
     """Save fresh, current, stale, replaced, unrecoverable and abandoned results and the reopened copy."""
-    excel = native.Excel()
     log = {}
-    with session(excel, book) as trial:
-        build = native.excel_build(trial.opened)
-        trial.capture(out, 'fresh')
+    with matrix.opened(book, source) as trial:
+        matrix.save(trial, 'fresh')
+        if matrix.hashes['fresh.xlsm'] == source:
+            raise ValueError('Excel did not save the fresh candidate.')
         log['original'] = trial.run(0, 0, 'done')
-        trial.capture(out, 'original')
+        matrix.save(trial, 'original')
         trial.call('edit', 'Plan Inputs', ENTRIES['D53'], '93')
-        trial.capture(out, 'edited')
+        matrix.save(trial, 'edited')
         log['cancel'] = trial.run(CANCEL, 0, 'cancelled')
-        trial.capture(out, 'cancel')
+        matrix.save(trial, 'cancel')
         for count in (1, 7, 8, 9):
             name = f'fault{count}'
             log[name] = trial.run(WRITE, count, 'failed', 'prior results were restored')
-            trial.capture(out, name)
+            matrix.save(trial, name)
         log['short'] = trial.run(0, 0, 'done')
-        trial.capture(out, 'short')
-    with session(excel, book) as trial:
-        if build != native.excel_build(trial.opened):
-            raise ValueError('Excel build changed after reopening.')
-        trial.capture(out, 'reopened')
-        log['failed_restore'] = trial.run(RESTORE, 3, 'failed')
-        trial.capture(out, 'failed_restore')
+        matrix.save(trial, 'short')
+    with matrix.opened(book, matrix.hashes['short.xlsm']) as trial:
+        matrix.save(trial, 'reopened')
+        log['failed_restore'] = trial.run(RESTORE, 3, 'failed', 'results are marked as not current')
+        matrix.save(trial, 'failed_restore')
         log['replaced'] = trial.run(0, 0, 'done')
-        log['abandoned'] = trial.run(ABANDON, 9, 'failed')
-        trial.capture(out, 'abandoned')
-    return dict(build=build, outcomes=log)
+        log['abandoned'] = trial.run(ABANDON, 9, 'failed', 'nothing was put back')
+        matrix.save(trial, 'abandoned')
+    return dict(build=matrix.build, outcomes=log)
 
 
 def require_shape(cells: saved.Cells, tag: str) -> None:
@@ -206,7 +335,7 @@ def require_shape(cells: saved.Cells, tag: str) -> None:
     if cells.get(('Plan Inputs', ENTRIES['D53'])) != (intended, None):
         raise ValueError(f'{tag}: end age changed.')
     shape = [cells.get(('Engine_State', f'B{r}'), (None, None)) for r in range(6, 11)]
-    end = 93 if tag in ('short', 'reopened') else 95
+    end = 93 if tag in ('short', 'reopened', 'failed_restore', 'abandoned') else 95
     if shape != [(value, None) for value in (None, None, end - 34, 35, end)]:
         raise ValueError(f'{tag}: shape differs.')
 
@@ -225,6 +354,11 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
     protected = saved.read_protection(out / 'fresh.xlsm')
     result = {}
     fresh = saved.read_cells(out / 'fresh.xlsm')
+    if fresh.get(('Plan Inputs', ENTRIES['D53'])) != (95, None):
+        raise ValueError('Fresh plan has the wrong age.')
+    empty = [f'B{row}' for row in range(6, 11)] + [c + '14' for c in 'BCDEFG']
+    if any(fresh.get(('Engine_State', cell), (None, None)) != (None, None) for cell in empty):
+        raise ValueError('Fresh workbook already has a published state.')
     permitted = {(sheet, f'{col}{row}') for sheet, row, col in original.cells}
     permitted.update(('Engine_State', f'B{r}') for r in range(6, 11))
     permitted.update(('Engine_State', c + '14') for c in 'BCDEFG')
@@ -240,12 +374,12 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
             raise ValueError(f'{tag}: context must contain literals only.')
         status = cells['Engine_State', 'B2'][0]
         context = [cells.get(('Engine_State', c + '14'), (None, None))[0] for c in 'BCDEFG']
+        require_shape(cells, tag)
         if tag in ('failed_restore', 'abandoned'):
             if status != 'none' or context != [None] * 6:
                 raise ValueError(f'{tag}: failed to invalidate.')
             result[tag] = dict(status=status)
             continue
-        require_shape(cells, tag)
         view = short if tag in ('short', 'reopened') else original
         current = tag in ('original', 'short', 'reopened')
         if status != ('current' if current else 'stale') or not all(context):
@@ -264,10 +398,9 @@ def verify(out: Path, original: Any, short: Any) -> dict[str, Any]:
     return result
 
 
-def main(out: Path) -> None:
+def main(out: Path, *, in_app_save: bool = False) -> None:
     """Exercise only a clean, freshly identified local product candidate."""
-    if subprocess.check_output(['git', 'status', '--porcelain'], cwd=candidate.ROOT):
-        raise ValueError('Use a clean local commit.')
+    start = probe_sources()
     source = candidate.candidate(build=False)
     out.mkdir(parents=True, exist_ok=False)
     before = native.digest(source)
@@ -278,10 +411,15 @@ def main(out: Path) -> None:
     verify_engine_candidate(book)
     modules = read_modules(book)
     original, short = expected_plans(book)
-    record = capture(book, out)
+    excel = native.Excel()
+    owner = excel.pid()
+    if not owner:
+        raise ValueError('Use one reserved Excel process.')
+    matrix = Matrix(out, excel, owner, modules, saved.read_protection(source), in_app_save)
+    record = capture(book, matrix, before)
     discard_working_copy(book)
-    record.update(commit=native.commit(), source=before, macos=native.macos_build(), script=native.digest(native.SCRIPT),
-                  captures={path.name: native.digest(path) for path in out.glob('*.xlsm')})
+    record.update(**start, source=before, macos=native.macos_build(), captures=matrix.hashes,
+                  in_app_save=in_app_save, observations=matrix.observations, not_checked=native.NOT_CHECKED)
     changes = {name: module_changes(modules, read_modules(out / name)) for name in record['captures']}
     record.update(module_count=len(modules), module_changes=changes)
     with (out / 'capture.json').open('x') as file:
@@ -295,12 +433,25 @@ def main(out: Path) -> None:
         raise ValueError('Source or saved results differ. See saved.json.')
     if any(changes.values()):
         raise ValueError('Saved VBA source differs. See module_changes in capture.json.')
+    if start != probe_sources():
+        raise ValueError('The checkout changed before reopening.')
+    matrix.reopen()
+    final = {path.name: native.digest(path) for path in out.glob('*.xlsm')}
+    if final != matrix.hashes or native.digest(source) != before or start != probe_sources():
+        raise ValueError('The checkout, source or saved files changed during reopening.')
+    with (out / 'reopened.json').open('x') as file:
+        json.dump(record, file, indent=2)
+    print(f'All twelve Excel states passed. Evidence in {out}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    parser.add_argument('--precision', action='store_true', help='Check live input status on an unsaved copy.')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--precision', action='store_true', help='Check live input status on an unsaved copy.')
+    modes.add_argument('--in-app-save', action='store_true', help='Wait for an in-app Save on each dirty copy.')
     options = parser.parse_args()
-    operation = check_input_guard if options.precision else main
-    operation(options.folder.resolve())
+    if options.precision:
+        check_input_guard(options.folder.resolve())
+    else:
+        main(options.folder.resolve(), in_app_save=options.in_app_save)
