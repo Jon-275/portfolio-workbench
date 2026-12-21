@@ -58,7 +58,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         '2489cf6f2c860f270508ef5fa4e0e862488a7d1dbbd58581ee3cf4296a8b9e52', (15, 20, 21, 21, 1, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         'e15a2b77c49b8edc5059d8a2b496d435c3b69417e7570ba6bda64d750ae3044a',
-        (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 14, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
+        (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 15, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'a8799efe387b273129ad00adcd53831035202046539266214cf124b96889b87d',
         (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
@@ -290,6 +290,61 @@ def _node_results(job: str, part: str, step: dict[str, Any], raw: bytes) -> dict
                 passed=count, skipped=0, expected_failures=0, excluded=[])
 
 
+# The Linux pipe can flush this field census before its newline. An adjacent
+# progress suffix belongs to this command only, and the census ends in a count.
+FIELD_CENSUS = '9e9100dcc8a5fba4eaaf1d482ddd83ed847120f4b4730eef0caca8c037ff030b'
+LIMIT_MESSAGE = "Limit 0.0, 234 comparisons, 234 values: {'matched': 9, 'allowance differs': 30}"
+
+
+def _interruption(key: str, text: str, following: list[str], position: int) -> bool:
+    """Recognize a diagnostic sharing a progress line, including its required continuation."""
+    if text.startswith('/venv/lib/python3.12/site-packages/openpyxl/reader/workbook.py:118: '
+                       'UserWarning: Print area cannot be set to Defined name: '):
+        return following[:1] == ['  warn(f"Print area cannot be set to Defined name: {defn.value}.")']
+    if key == 'test_nightly_parity_workflow.py':
+        return position == 3 and text == LIMIT_MESSAGE
+    if key == 'test_conversion_matrix.py':
+        return position == 7 and text == 'Starting texas-example at 0.'
+    trace = 'ResourceWarning: Enable tracemalloc to get the object allocation traceback'
+    if key == 'test_engine_parity.py' and re.fullmatch(
+            r'/usr/lib/python3\.12/subprocess\.py:1127: ResourceWarning: subprocess [0-9]+ is still running', text):
+        return following == ['  _warn("subprocess %s is still running" % self.pid,', trace]
+    if key == 'test_engine_written_view.py' and re.fullmatch(
+            r"/usr/lib/python3\.12/xml/etree/ElementTree\.py:\d+: ResourceWarning: unclosed file "
+            r"<_io\.BufferedReader name='/tmp/job-[a-z0-9_]+/work/workbook/retirement-model\.xlsm'>", text):
+        return following == ['  self._parser.feed(data)', trace]
+    return False
+
+
+def _structure_marks(output: str, key: str) -> str:
+    """Recover exact unittest order across reviewed interleaving in Linux structure logs."""
+    marks = ''
+    ended = False
+    lines = output.split('\n')
+    for i, line in enumerate(lines):
+        if key == 'test_engine_written_view.py' and line.startswith('nonzero compared cells by new field: '):
+            prefix = line.rstrip('.')
+            if prefix != line:
+                if (sha256(prefix.encode()).hexdigest() != FIELD_CENSUS or line[len(prefix):] != '.......'
+                        or not output.endswith(line + '\n') or len(marks) != 30):
+                    raise ValueError('Unexpected field census before progress.')
+                marks += line[len(prefix):]
+            continue
+        match = re.match(r'[.sxuFE]+', line)
+        if not match:
+            continue
+        rest = line[match.end():]
+        if rest and not _interruption(key, rest, lines[i + 1:i + 3], len(marks) + len(match[0])):
+            if '.' in match[0] or rest.startswith('/'):
+                raise ValueError('Unexpected output attached to unittest progress.')
+            continue
+        if ended:
+            raise ValueError('Unexpected second progress line.')
+        marks += match[0]
+        ended = not rest
+    return marks
+
+
 def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[str, Any]:
     """Reconstruct required results from a successful step's retained combined log."""
     raw = log.read_bytes()
@@ -322,10 +377,11 @@ def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[
             if output.split('\n')[-3:] != [*report['witnesses'], '.', ''] or match.end() != len(text):
                 raise ValueError('Expected the Kansas comparison on its own line, one dot and the final footer.')
         # Calc methods can flush their own stdout between the progress dots.
-        # Mixed structure suites have a single sequence with reviewed skip positions.
-        if skips:
+        # Reconstruct the ordered mixed suites and the one buffered field census.
+        if skips or key == 'test_engine_written_view.py' or (
+                key == 'test_conversion_matrix.py' and command.endswith('-k Offline')):
             marks = ''.join('s' if i in skips else '.' for i in range(1, count + 1))
-            valid = re.findall(r'^[.sxuFE]+$', output, re.MULTILINE) == [marks]
+            valid = _structure_marks(output, key) == marks
         else:
             valid = (sum(len(x) for x in re.findall(r'^\.+', output, re.MULTILINE)) == count
                      and not re.search(r'^[.sxuFE]*[sxuFE][.sxuFE]*$', output, re.MULTILINE))

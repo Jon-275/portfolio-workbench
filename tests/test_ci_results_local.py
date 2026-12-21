@@ -206,6 +206,59 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_results(jobs.ENGINE, 'cutover', dict(step, env=dict(step['env'], PART='cutover')), self.log)
 
+    def test_linux_progress_can_be_interrupted_but_must_retain_order(self) -> None:
+        """Replay the warning and buffered writes from the native ARM structure job."""
+        job, part, step = next(t for t in self.steps if 'test_engine_fixture.py' in t[-1]['run'])
+        calls = results._commands(job, part, step)
+        logs = [summary(n, next((pos for file, (pos, _) in SKIPS.items() if f"'{file}'" in line), ()))
+                for line, n in calls]
+
+        def replay(name: str, marks: str) -> None:
+            """Change only one command's progress while preserving all real selector counts."""
+            index, = [i for i, (line, _) in enumerate(calls) if f"'{name}'" in line
+                      and (name != 'test_conversion_matrix.py' or line.endswith('-k Offline'))]
+            output = marks + '\n' + logs[index].split('\n', 1)[1]
+            self.log.write_text(''.join([*logs[:index], output, *logs[index + 1:]]))
+            check_results(job, part, step, self.log)
+
+        warning = ('/venv/lib/python3.12/site-packages/openpyxl/reader/workbook.py:118: '
+                   'UserWarning: Print area cannot be set to Defined name: Annual Detail\n'
+                   '  warn(f"Print area cannot be set to Defined name: {defn.value}.")\n')
+        trace = 'ResourceWarning: Enable tracemalloc to get the object allocation traceback\n'
+        resource = ('/usr/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 31200 is still running\n'
+                    '  _warn("subprocess %s is still running" % self.pid,\n' + trace)
+        limit = "Limit 0.0, 234 comparisons, 234 values: {'matched': 9, 'allowance differs': 30}\n"
+        start = 'Starting texas-example at 0.\n'
+        replay('test_conversion_matrix.py', '.' * 7 + start + '.')
+        with self.assertRaises(ValueError):
+            replay('test_conversion_matrix.py', '.' * 6 + start + '..')
+        fixture = 'test_engine_fixture.py'
+        actual = '.' * 8 + warning + '.' * 18 + 's......'
+        replay(fixture, actual)
+        replay('test_engine_parity.py', '.' * 11 + 's' * 13 + '.' * 16 + resource + '.' + resource + '.' * 14)
+        replay('test_nightly_parity_workflow.py', '...' + limit + '.' * 17 + 's' + '.' * 21)
+        with self.assertRaises(ValueError):
+            replay('test_nightly_parity_workflow.py', '..' + limit + '.' * 18 + 's' + '.' * 21)
+        for bad in (actual[1:], '.' + actual, actual.replace('.s.', 's..'), actual.replace('s.', 'Fs'),
+                    actual.replace('  warn(', '  partial('), actual.replace(warning, 'unrecognized\n'), actual.replace(warning, limit),
+                    actual.replace(warning, '\n'), actual + '\n.', 's' + warning + '.' * 33, actual + 's'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                replay(fixture, bad)
+
+        # A buffered, unterminated field census can flush just before the remaining dots.
+        name = 'test_engine_written_view.py'
+        census = 'nonzero compared cells by new field: checks.taxable_basis_reconciliation 0/663'
+        xml = ('/usr/lib/python3.12/xml/etree/ElementTree.py:1284: ResourceWarning: unclosed file '
+               "<_io.BufferedReader name='/tmp/job-jlbff14n/work/workbook/retirement-model.xlsm'>\n"
+               "  self._parser.feed(data)\n" + trace)
+        field_marks = '.' * 11 + xml + '.' * 19 + '\n' + census + '.' * 7
+        with patch.object(results, 'FIELD_CENSUS', hashlib.sha256(census.encode()).hexdigest()):
+            replay(name, field_marks)
+            for bad in (field_marks[1:], field_marks + '.', field_marks.replace('663', '664'),
+                        field_marks.replace(xml, 'message\n'), field_marks[:-1] + 's', field_marks[1:] + '.'):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    replay(name, bad)
+
     def test_structure_exclusions_are_explicit_and_position_specific(self) -> None:
         job, part, step = next(t for t in self.steps if 'test_excel_digits_record.py' in t[-1]['run'])
         body = ''.join(map(summary, (15, 11, 1, 11)))
@@ -315,9 +368,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 151)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2092, 2032, 60])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2093, 2033, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1657, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1658, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -356,7 +409,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': '5996cb9a91cd75695777411860b95c12be0ac69b7220863d8c8901e2fc6e6cd6',
+            'structure_and_reports': '94b7be846848befd40dadf9e253932664fd8d2a9730775f6b7a6edc1eb585052',
             'engine_base_calc': 'f084b854b81ffba64ad922a68bcee0e81e7435532a74252c0868dbc7a4e894ca',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
