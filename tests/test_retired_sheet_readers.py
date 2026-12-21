@@ -394,7 +394,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         for sheet, cells in self.census.cells.items():
             for address in cells:
                 formula = self.candidate.cell(sheet, address).formula or ''
-                if sheet == 'Conversion Detail':
+                if sheet == 'Conversion Detail' and address_of(address)[1] >= 5:
                     self.assertFalse(formula, address)
                     self.assertIsNone(self.candidate.cell(sheet, address).value, address)
                     continue

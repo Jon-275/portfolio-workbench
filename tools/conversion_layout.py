@@ -76,6 +76,8 @@ def _detail(root: etree._Element, cells: dict[str, etree._Element], report: Cand
             etree.SubElement(row, X + 'c', r=f'{col}{r}')
     # The base grey uses stopIfTrue. It must not mask this sheet's stricter rule.
     report.gated.pop(DETAIL, None)
+    report.chart_sources.pop(DETAIL, None)
+    report.repointed.pop(DETAIL, None)
     report.cleared[DETAIL] = 51 * len(COLUMNS)
     for rule in root.iter(X + 'cfRule'):
         if int(rule.get('dxfId', '0')) >= STALE_FORMAT:
@@ -112,3 +114,36 @@ def apply(root: etree._Element, sheet: str, report: CandidateReport) -> None:
     report.banners[sheet] = 'A2'
     if any('targeting_calc' in (node.text or '').casefold() for node in root.iter(X + 'f')):
         raise ValueError(f'A legacy conversion calculation remains on {sheet}.')
+
+
+CHART = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+PLOTS = {'xl/charts/chart2.xml': 'AU', 'xl/charts/chart3.xml': 'ASAL'}
+
+
+def chart_names() -> dict[str, str]:
+    """Use the dashboard's sheet-local INDEX ranges to hide old points, even in print.
+
+    In each source column, 1..51 selects rows 5..55, while 56..106 selects
+    the protected empty rows 60..110 below all comparison output slots.
+    """
+    result = {}
+    for col in 'ALSU':
+        source = f"'{DETAIL}'!${col}$5:${col}$110"
+        result['RMChartConversion' + col] = (f'INDEX({source},IF({STATUS},1,56)):'
+                                            f'INDEX({source},IF({STATUS},51,106))')
+    return result
+
+
+def bind_chart(part: str, data: bytes) -> bytes:
+    """Retain legends and series order, dropping the draft's precomputed numerical points."""
+    root = etree.fromstring(data)
+    sources = list(root.iter(CHART + 'numRef'))
+    for col, source in zip(PLOTS[part], sources, strict=True):
+        ref = source.find(CHART + 'f')
+        if ref is None or ref.text != f"'{DETAIL}'!${col}$5:${col}$55":
+            raise ValueError(f'Unexpected conversion series in {part}.')
+        ref.text = f"'{DETAIL}'!RMChartConversion{col}"
+        for points in source.findall(CHART + 'numCache'):
+            source.remove(points)
+    root.find('.//' + CHART + 'dispBlanksAs').set('val', 'gap')
+    return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)

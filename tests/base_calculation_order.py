@@ -13,6 +13,7 @@ SHEETS = {'Inputs', 'Tax_Tables', 'Asset_Allocation', ec.STATE_SHEET}
 
 def precedents(view: FormulaView) -> Dependencies:
     """Follow every calculated input and state formula back to its fixed and editable literals."""
+    comparison = {f'{col}103': addr for col, addr in zip('BCD', ('B5', 'B21', 'B36'), strict=True)}
     pending = set(ec.closure(view).derived)
     pending.update((ec.STATE_SHEET, a) for a, c in view.sheet(ec.STATE_SHEET).items() if c.is_formula)
     graph: Dependencies = {}
@@ -24,6 +25,11 @@ def precedents(view: FormulaView) -> Dependencies:
             raise FormulaError(f'Unexpected calculated source at {sheet}!{address}.')
         graph[node] = set()
         for area in references(formula, sheet, view):
+            if area.sheet == 'Income_Targeting' and sheet == ec.STATE_SHEET and address in comparison:
+                target = comparison[address]
+                if area.size != 1 or list(area.cells()) != [target] or view.cell(area.sheet, target).is_formula:
+                    raise FormulaError(f'Unexpected comparison source at {sheet}!{address}.')
+                continue
             if area.sheet not in SHEETS and area.sheet != 'Plan Inputs':
                 raise FormulaError(f'{sheet}!{address} depends on {area.sheet}.')
             if area.size > 20_000:
@@ -51,7 +57,7 @@ def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[Ce
     """Check consumers of legacy sheet results. Their internal scheduling needs separate host checks."""
     import report_census as census
 
-    sources = ('Market_Paths', 'Risk_Data', 'Targeting_Calc')
+    sources = ('Market_Paths', 'Risk_Data')
     users: dict[str, set[CellKey]] = {sheet: set() for sheet in sources}
     sheets = (*census.INPUT_SHEETS, ec.STATE_SHEET, *census.RESULT_SHEETS, *census.REPORT_SHEETS)
     formulas = {(s, a): c.formula for s in sheets for a, c in view.sheet(s).items() if c.formula}
