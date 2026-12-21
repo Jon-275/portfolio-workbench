@@ -3,12 +3,37 @@ import engine_market_export as export
 import engine_parity as parity
 
 
+def notice(stage: int, first: tuple, stop: tuple, note: str) -> str:
+    """Describe observed results independently, preserving both review and later stop."""
+    if stage not in (5, 6, 7):
+        return ''
+    parts = []
+    if first:
+        count, path, year, rule, piece, convert, detail = first
+        label = 'with conversion' if convert else 'without conversion'
+        noun = 'path needs' if count == 1 else 'paths need'
+        parts.append(f'{count} {noun} review so far. First review on path {path} in {year}, '
+                     f'rule {rule}, piece {piece}, pass {label}, detail {detail}.')
+    if stop:
+        kind, code, year, reason = stop
+        where = f'path {code}' + (f' in {year}' if year else '')
+        if kind == 4:
+            parts.append(f'Cancelled after {where}.' if code else 'Cancelled before the first path.')
+        elif kind == 2:
+            status = {17: 'NotPorted', 18: 'SignedZero'}[reason]
+            parts.append(f'Refused {where} ({status}). This case is not yet supported in VBA.')
+        else:
+            error = note or {19: 'DrawAboveCentLimit'}[reason]
+            parts.append(f'Failed on {where} (error {reason}). {error}.')
+    return ' '.join([*parts, 'No cells changed. Any previous batch remains in place.'])
+
+
 def outcomes():
     """The expected snapshot is independent of the module's stage constants and transitions."""
     def snapshot(stage, n=1, visited=0, audited=0, last=0, first=(), stop=(), next_code=0, note=''):
         values = (stage, n, 2 * n + 33 if n else 0, visited, audited, last,
                   *(first or (0,) * 7), *(stop or (0,) * 4), next_code)
-        return ' '.join(map(str, values)) + '|' + note
+        return ' '.join(map(str, values)) + '|' + note + '|' + notice(stage, first, stop, note)
 
     yield snapshot(0, n=0)
     yield snapshot(1, n=1000, next_code=1)
@@ -32,10 +57,17 @@ def outcomes():
     yield snapshot(6, visited=35, audited=2, last=1, stop=(3, 1, 2031, 20810), note='Unreconciled')
     yield snapshot(0, n=0)
     yield snapshot(1, next_code=1)
+    yield snapshot(7, stop=(4, 0, 0, 0))
+    yield snapshot(6, visited=1, last=1, stop=(2, 1, 2032, 18))
 
 
 def run(case):
+    import vba_modules
+
     sources = parity.loader_sources()
+    sources.update(vba_modules.sources([module for module in vba_modules.ENGINE if module.name == 'EngineMarketNotice']))
+    for name in ('EngineMarketNotice_Unwritten', 'EngineMarketNotice_YieldDue'):
+        case.assertEqual(sources['EngineMarketNotice'].count('Public Function ' + name + '('), 1, name)
     # Only the disposable profile may drive these transitions directly.
     for entry in ('Begin', 'Ranks', 'Accept'):
         name = 'Private Sub EngineMarket_' + entry
@@ -63,13 +95,15 @@ Private Sub SnapshotProbe(ByVal f As Integer, ByRef n As Long)
     Dim note As String
     Dim j As Long
     Dim lineText As String
+    Dim message As String
+    message = EngineMarketNotice_Unwritten()
     EngineMarket_Snapshot report, note
     If LBound(report) <> 1 Or UBound(report) <> 17 Then Refuse "Wrong report width."
     For j = 1 To 17
         lineText = lineText & CStr(report(j)) & " "
         report(j) = 9876
     Next j
-    Print #f, lineText & CStr(EngineMarket_Next()) & "|" & note
+    Print #f, lineText & CStr(EngineMarket_Next()) & "|" & note & "|" & message
     n = n + 1
 End Sub
 
@@ -235,6 +269,17 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
     SnapshotProbe f, n
+    EngineMarket_Cancel
+    SnapshotProbe f, n
+    EngineMarket_Begin 1, 35
+    EngineMarket_Accept 1, 2, 2032, 18, review
+    SnapshotProbe f, n
+    If EngineMarketNotice_YieldDue(5, 5) Then Refuse "Same tick yielded."
+    If EngineMarketNotice_YieldDue(5, 5.125) Then Refuse "Early yield."
+    If Not EngineMarketNotice_YieldDue(5, 5.25) Then Refuse "Lost exact quarter."
+    If Not EngineMarketNotice_YieldDue(5, 6) Then Refuse "Lost delayed yield."
+    If EngineMarketNotice_YieldDue(86399.875, 0) Then Refuse "Early rollover."
+    If Not EngineMarketNotice_YieldDue(86399.875, 0.125) Then Refuse "Lost rollover."
     Close #f
     OutcomeProbe = n
 End Function
