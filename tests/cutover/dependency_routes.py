@@ -109,6 +109,29 @@ def review_routes(sources: dict[str, str], unresolved: dict[str, list]) -> dict[
                         if sibling in ('cash', 'law', 'facts', 'brokerage'):
                             edge('siblings', path, node.lineno, f'tests/reference/{sibling}.py', 'isolated tests')
 
+    def ci_controls() -> None:
+        """Bind every named CI loader to its actual loop, with no intervening retargeting."""
+        controls = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}
+        at(CI, f'counts = {controls!r}')
+        expected = ast.parse(f"""counts = {controls!r}
+self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{{name}}.py'" for name in counts])
+for module, total in counts.items():
+    loader = unittest.TestLoader()
+    suite = loader.loadTestsFromName(module)
+    self.assertEqual(loader.errors, [])
+    self.assertEqual(suite.countTestCases(), total)
+""")
+        callers = [node for node in nodes(CI) if isinstance(node, ast.FunctionDef)
+                   and node.name == 'test_receipt_controls_run_without_requiring_private_host_evidence']
+        check(len(callers) == 1 and [ast.dump(node) for node in callers[0].body[-3:]]
+              == [ast.dump(node) for node in expected.body], 'Changed CI control selectors or binding')
+        line = at(CI, 'loader.loadTestsFromName(module)')
+        loaders = [node.lineno for node in nodes(CI) if isinstance(node, ast.Attribute)
+                   and node.attr in ('loadTestsFromName', 'loadTestsFromNames')]
+        check(loaders == [line], 'Unreviewed named CI loader')
+        for suite in controls:
+            edge('selectors', CI, line, f'tests/{suite}.py', 'CI controls')
+
     def selectors() -> None:
         """Check each wrapper against its own task, independent owner table and module list."""
         routes = ast.literal_eval(assignment(GATE, 'ROUTES'))
@@ -153,10 +176,7 @@ def review_routes(sources: dict[str, str], unresolved: dict[str, list]) -> dict[
         check(market == ('test_engine_market_parity', 'test_engine_market_mac', 'test_market_path_run',
                          'test_market_rows', 'test_market_transaction'), 'Changed market CI readers')
         resolve(CI, 'import_module(name)', tuple(f'tests/{m}.py' for m in market), 'CI class inventory')
-        controls = ('test_devloop_tasks', 'test_devloop_partition', 'test_devloop_product_union')
-        at(CI, "counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}")
-        for suite in controls:
-            edge('selectors', CI, at(CI, 'loader.loadTestsFromName(module)'), f'tests/{suite}.py', 'CI controls')
+        ci_controls()
         reader = 'tests/test_risk_input_cap.py'
         at(reader, 'check = module.refuse_entries_above_cap')
         for site in ('plan_inputs', 'scenario'):

@@ -224,6 +224,9 @@ class Challenge(unittest.TestCase):
             site_counts(tree, book, {'0': expected['0']}, [rows[0]], 1, 1)
 
 
+PREVIEW = 'tests/test_cutover_market_preview.py'
+
+
 class RouteReview(unittest.TestCase):
     """Review actual declarations without importing or running their referenced modules."""
 
@@ -254,6 +257,10 @@ class RouteReview(unittest.TestCase):
                 ('selectors', 'tests/test_devloop_market.py', 'tests/test_engine_market_parity.py'),
                 ('selectors', 'tests/test_devloop_k6b_base.py', 'tests/test_engine_ledger_parity.py')):
             self.assertIn((source, target), {(p, t) for p, _, t, _ in report[collection]})
+        self.assertEqual([target for caller, _, target, _ in report['selectors']
+                          if caller == 'tests/test_engine_ci_wiring.py'],
+                         ['tests/test_devloop_tasks.py', 'tests/test_devloop_partition.py',
+                          'tests/test_devloop_product_union.py'])
         self.assertEqual(report['bindings']['solver'][1], 'annual.solve_funding_recorded')
         self.assertEqual(report['bindings']['rollforward'][1], 'receipt only')
 
@@ -269,18 +276,55 @@ class RouteReview(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(ValueError):
                 reconciliation_sites(inventory({'tests/changed_reader.py': source}))
 
+    def assert_reviewed_reach(self, reach: dict[str, dict[str, list[str]]], imports: list[str]) -> None:
+        """Check the original consumer census and the separate bounded preview."""
+        self.assertEqual(imports, [
+            'tests/engine_candidate_workbook.py', 'tests/engine_fixture.py', 'tests/engine_market_export.py',
+            'tests/market_b3_pilot.py', 'tests/market_full.py', 'tests/market_matrix.py', 'tests/market_thousand.py',
+            'tools/input_order.py', 'tools/package_macro.py', 'tools/risk_engine/__init__.py',
+            'tools/risk_engine/plan_inputs.py',
+        ])
+        self.assertEqual({target for target, rows in reach.items() if PREVIEW in rows['direct']}, set())
+        self.assertEqual({target for target, rows in reach.items() if PREVIEW in rows['indirect']}, {
+            'native_bootstrap', 'native_random', 'native_capture_layout', 'native_capture', 'native_funding_paths',
+            'native_results', 'prepare_native_cache', 'market_batch_probes', 'risk_engine.annual',
+            'risk_engine.report', 'risk_engine.workbook_cent_requests',
+        })
+        # Preserve the three 0ca65223 populations by sorted path, including all 320 previous indirect callers.
+        for target, kind, count, digest in (
+            ('native_bootstrap', 'direct', 27, '2069884fc911a5bab4e5732c1010da57f8a7f0eba4218482846b15a9307f83d8'),
+            ('native_bootstrap', 'indirect', 320, '06bab438471669cffa19ef54ba9415b3537bc80c3d1fd2d43f14e0ba33060de5'),
+            ('native_random', 'direct', 8, '35da35889860551646abbdd92e9ee39421aa2b6fb7371a45048a25867abe0a09'),
+        ):
+            callers = reach[target][kind]
+            self.assertEqual(len(callers), count + int(kind == 'indirect'), (target, kind))
+            previous = [path for path in callers if path != PREVIEW]
+            self.assertEqual(sha256('\n'.join(previous).encode()).hexdigest(), digest, (target, kind))
+
     def test_effective_reach_and_openings(self) -> None:
         """Protect the original import totals, then name added consumers by route kind."""
         from collections import Counter
+        from copy import deepcopy
         from dependency_inventory import supplemental
         report = supplemental(self.sources, self.raw)
-        self.assertEqual(len(self.raw['reach']['native_bootstrap']['direct']), 27)
-        self.assertEqual(len(self.raw['reach']['native_bootstrap']['indirect']), 320)
-        self.assertEqual(len(self.raw['reach']['native_random']['direct']), 8)
+        reach = self.raw['reach']
+        imports = self.raw['edges'][PREVIEW]
+        self.assert_reviewed_reach(reach, imports)
+        for target, kind in (('native_bootstrap', 'direct'), ('native_bootstrap', 'indirect'),
+                             ('native_random', 'direct'), ('market_batch_probes', 'indirect')):
+            changed = deepcopy(reach)
+            callers = changed[target][kind]
+            index = callers.index(PREVIEW) if target == 'market_batch_probes' else 0
+            callers[index] = 'tests/other.py'
+            callers.sort()
+            with self.subTest(target=target, kind=kind), self.assertRaises(AssertionError):
+                self.assert_reviewed_reach(changed, imports)
+        with self.assertRaises(AssertionError):
+            self.assert_reviewed_reach(reach, [*imports[:-1], 'tools/unrelated.py'])
         for target in ('engine_market_layout', 'engine_view_layout', 'native_layout'):
             self.assertIn('tools/build_model.sh', report['additional'][target])
         self.assertIn('tests/test_devloop_market.py', report['additional']['market_batch_probes'])
-        self.assertNotIn('tests/test_engine_sum_sites.py', report['additional']['native_bootstrap'])
+        self.assertEqual(report['additional']['native_bootstrap'], [])
         self.assertEqual(Counter(kind for _, _, kind, _ in report['openings']),
                          {'bootstrap': 9, 'method': 19, 'test helper': 5, 'keyword': 13, 'string': 6})
         self.assertIn('tests/shared_state_verify.py', report['bootstrap_callers'])
@@ -303,6 +347,15 @@ class RouteReview(unittest.TestCase):
             ('tests/test_engine_sum_sites.py', "'native_bootstrap.py'", "'native_random.py'"),
             ('tests/test_market_transaction.py', 'EngineWriter.bas', 'EngineWalk.bas'),
             ('tests/test_engine_ci_wiring.py', "'test_devloop_partition': 20", "'test_engine_market_parity': 20"),
+            # Keep line numbers stable so the later import_module site cannot reject these by accident.
+            ('tests/test_engine_ci_wiring.py', 'in counts.items():', 'in other.items():'),
+            ('tests/test_engine_ci_wiring.py', "'test_devloop_product_union': 14}",
+             "'test_devloop_product_union': 14}; counts.update(other)"),
+            ('tests/test_engine_ci_wiring.py', 'if module in line]', 'if module in loader.loadTestsFromNames(other)]'),
+            ('tests/test_engine_ci_wiring.py', 'loader = unittest.TestLoader()',
+             'module, loader = other, unittest.TestLoader()'),
+            ('tests/test_engine_ci_wiring.py', 'suite = loader.loadTestsFromName(module)',
+             'suite = loader.loadTestsFromName(module) or loader.loadTestsFromName(other)'),
             ('tests/test_engine_sum_sites.py', 'for name in FILES', 'for name in FILES[:1]'),
             ('tests/devloop_selection.py', "name + '.ProductState'", "name + '.Other'"),
             ('tests/devloop_partition.py', 'loader.loadTestsFromNames(MODULES[task])', 'loader.loadTestsFromNames([])'),
@@ -317,7 +370,7 @@ class RouteReview(unittest.TestCase):
         ]:
             self.assertIn(old, self.sources[file])
             changed = {**self.sources, file: self.sources[file].replace(old, new)}
-            with self.subTest(file=file), self.assertRaises(ValueError):
+            with self.subTest(file=file, after=new), self.assertRaises(ValueError):
                 review_routes(changed, self.calls)
         for edits in ({}, {**self.calls, 'tests/new.py': [[1, '', 'load(x)']]}):
             with self.assertRaises(ValueError):
