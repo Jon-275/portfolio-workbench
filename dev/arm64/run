@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Run a development command against tracked edits in disposable native Linux."""
+from __future__ import annotations
+
 import os
 from pathlib import Path
 import shutil
@@ -18,26 +20,46 @@ def output(*args: str) -> str:
 
 def snapshot(folder: Path) -> None:
     """Bring the current commit and tracked edits, without personal files or host Git configuration."""
-    head = output('git', 'rev-parse', 'HEAD')
-    subprocess.run(['git', 'clone', '--quiet', '--no-local', '--depth=1', '--no-tags', '--no-checkout',
-                    str(ROOT), str(folder)], check=True)
-    if output('git', '-C', str(folder), 'rev-parse', 'HEAD') != head:
+    if any(k in os.environ for k in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+                                      'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES')):
+        raise SystemExit('Unset inherited Git repository overrides before staging.')
+    env = {key: val for key, val in os.environ.items() if not key.startswith('GIT_')}
+    env.update(GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_NO_REPLACE_OBJECTS='1', GIT_OPTIONAL_LOCKS='0', GIT_TEMPLATE_DIR='')
+
+    def git(repo: Path, *args: str, data: bytes | None = None) -> bytes:
+        """Never inherit a caller's Git repository, index, hooks or remote aliases."""
+        return subprocess.check_output(['git', *args], env=env, cwd=repo, input=data)
+
+    head = git(ROOT, 'rev-parse', 'HEAD')
+    index = git(ROOT, 'ls-files', '--stage', '-z')
+    files = [line.split(b'\t', 1)[1] for line in index.split(b'\0') if line]
+    roots = git(ROOT, 'ls-tree', '--name-only', '-z', 'HEAD').split(b'\0')
+    if any(name.split(b'/')[0].lower() == b'private' for name in roots + files):
+        raise SystemExit('Refusing a tracked private path.')
+    staged = git(ROOT, 'diff', '--cached', '--binary', '--no-textconv', '--no-ext-diff', '--no-renames', 'HEAD')
+    git(ROOT, 'clone', '--template=', '--quiet', '--no-local', '--depth=1', '--no-tags', '--no-checkout', str(ROOT), str(folder))
+    if git(folder, 'rev-parse', 'HEAD') != head:
         raise SystemExit('The checkout changed during cloning. Retry from a stable revision.')
-    for command in (['remote', 'remove', 'origin'], ['read-tree', 'HEAD']):
-        subprocess.run(['git', *command], cwd=folder, check=True)
-    for raw in subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).split(b'\0'):
-        if not raw:
-            continue
+    git(folder, 'remote', 'remove', 'origin')
+    git(folder, 'read-tree', 'HEAD')
+    if staged:
+        git(folder, 'apply', '--cached', '--binary', '--whitespace=nowarn', '-', data=staged)
+    if git(folder, 'ls-files', '--stage', '-z') != index:
+        raise SystemExit('The Git index could not be reproduced exactly.')
+    for raw in files:
         name = Path(os.fsdecode(raw))
         src = ROOT / name
-        if src.is_symlink() or src.resolve() != src or name.parts[0] == 'private':
+        if src.is_symlink() or src.resolve() != src:
             raise SystemExit(f'Unsupported tracked path: {name}')
         if src.is_file():
             dst = folder / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
             shutil.copymode(src, dst)
-    if head != output('git', 'rev-parse', 'HEAD'):
+    if index != git(ROOT, 'ls-files', '--stage', '-z'):
+        raise SystemExit('The Git index changed during staging.')
+    if head != git(ROOT, 'rev-parse', 'HEAD'):
         raise SystemExit('The checkout changed during staging. Retry from a stable revision.')
 
 

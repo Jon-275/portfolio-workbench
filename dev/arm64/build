@@ -2,6 +2,9 @@
 # Stage only public tools. No workspace, Docker credentials or plans enter the build context.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+for path in dev dev/arm64 dev/arm64/Dockerfile tools tools/requirements-test.txt tests tests/ci_container_local.py; do
+    if [[ -L "$path" ]]; then echo "Refusing linked build input $path" >&2; exit 2; fi
+done
 test -z "${DOCKER_HOST:-}"
 [[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix:///* ]]
 test "$(docker info --format '{{.Architecture}}')" = aarch64
