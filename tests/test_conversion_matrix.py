@@ -71,20 +71,32 @@ class Offline(unittest.TestCase):
 class LiveMatrix(unittest.TestCase):
     """One independent Calc call per household and limit, using the source harness."""
 
+    def test_positive_active_request(self) -> None:
+        """A zero substituted for the VBA copy must fail for the active request."""
+        with TemporaryDirectory(prefix='positive-request-') as temp:
+            folder = Path(temp).resolve()
+            profile = folder / 'profile'
+            self.install(profile)
+            matrix.positive(self, folder, profile)
+
+    def install(self, profile: Path) -> None:
+        """Install the clean loader and check the source tree before and after use."""
+        status, message = parity.settle(parity.create_profile(profile), required=parity.calc_required())
+        if status == 'skip':
+            self.skipTest(message)
+        self.assertEqual(status, 'run', message)
+        manifest = {'tools_tree': fixture.quote.tools_tree()}
+        self.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+        parity.install_profile(profile, parity.loader_sources())
+        fixture.quote.check_tree(manifest)
+        self.addCleanup(fixture.quote.check_tree, manifest)
+
     def test_chained_matrix(self) -> None:
         """Compare the entire sparse ledger, exact active snapshots and both replay legs."""
         with TemporaryDirectory(prefix='conversion-matrix-') as temp:
             folder = Path(temp).resolve()
             profile = folder / 'profile'
-            status, message = parity.settle(parity.create_profile(profile), required=parity.calc_required())
-            if status == 'skip':
-                self.skipTest(message)
-            self.assertEqual(status, 'run', message)
-            manifest = {'tools_tree': fixture.quote.tools_tree()}
-            self.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
-            parity.install_profile(profile, parity.loader_sources())
-            fixture.quote.check_tree(manifest)
-            self.addCleanup(fixture.quote.check_tree, manifest)
+            self.install(profile)
             matrix.run(self, profile, folder)
 
 
@@ -125,6 +137,22 @@ class Oracle(unittest.TestCase):
 
 class OfflineSlices(unittest.TestCase):
     """Exercise the real manifest, binary wire and receipt checks with no spreadsheet process."""
+
+    def test_money_must_come_from_the_active_opening(self) -> None:
+        """The active input on the wire is deliberately invalid until the VBA copy takes place."""
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            ledger = matrix.positive(self, root, None)
+            sent = fixture.io.read_values(root / '1' / 'requests.txt')
+            self.assertEqual(sent[0], 18)
+            for n, age in ((6, 0), (12, 75), (18, 95)):
+                self.assertEqual(sent[8 * n - 7:8 * n + 1], [1., age, 1., -1., 1., 0., 1., 1.])
+                self.assertEqual(ledger[n, 1, fixture.REQUEST, 1], 10000.)
+                self.assertEqual(ledger[n, 0, 53, 1], 10000.)
+                with self.assertRaisesRegex(ValueError, 'custom column 1'):
+                    fixture.classify({**ledger, (n, 0, 53, 1): 0.}, n)
+            self.assertEqual(ledger[6, 0, 53, 2], 10000.)
+            self.assertEqual(ledger[6, 0, 53, 3], 1.)
 
     def test_partition(self) -> None:
         plans = matrix.population()
