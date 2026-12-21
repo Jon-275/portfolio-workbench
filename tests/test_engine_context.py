@@ -240,7 +240,7 @@ class CandidateContextTest(unittest.TestCase):
 
         graph = order.precedents(self.view)
         self.assertEqual(Counter(s for s, _ in graph), {
-            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 995})
+            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -255,7 +255,7 @@ class CandidateContextTest(unittest.TestCase):
                 self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i + 1:]))
 
     def test_scoped_report_order(self) -> None:
-        """Trace the VBA visits, counting reads of the three legacy calculation sheets separately."""
+        """Trace the VBA visits, counting reads of the two market calculation sheets separately."""
         from collections import Counter
         from pathlib import Path
         import base_calculation_order as order
@@ -268,11 +268,10 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        self.assertEqual(len(graph), 7612 + 3)
+        self.assertEqual(len(graph), 6504 + 2)
         self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
             'Market_Paths': {'Risk_Settings': 1},
-            'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2},
-            'Targeting_Calc': {'Income_Targeting': 7, 'Conversion Detail': 816}})
+            'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertFalse(order.unresolved(graph, first + later))
         controls = order.market_controls(self.view)
         self.assertFalse(order.unresolved(controls, first + later))
@@ -285,7 +284,7 @@ class CandidateContextTest(unittest.TestCase):
         self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
         for cell in ('KA8', 'KB8', 'KA1007', 'KB1007'):
             self.assertTrue(self.view.cell('Risk_Trials', cell).is_formula, cell)
-        for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Targeting_Calc', 'Market_Paths'):
+        for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Income_Targeting', 'Market_Paths'):
             with self.subTest(removed=removed):
                 missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])
                 self.assertTrue(any(s != removed for s, _ in missing))
@@ -338,7 +337,7 @@ class CandidateContextTest(unittest.TestCase):
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""
         import base_calculation_order as order
 
-        for formula in ('Summary!A1', 'Inputs!A:A', 'B2', 'MissingName', 'SUM(B3:B2)'):
+        for formula in ('Summary!A1', 'Income_Targeting!B5', 'Inputs!A:A', 'B2', 'MissingName', 'SUM(B3:B2)'):
             with self.subTest(formula=formula), FormulaView(self.view.path) as view:
                 state = dict(view.sheet(ec.STATE_SHEET))
                 state['B2'] = Cell(formula, None, 'f')
@@ -442,7 +441,9 @@ class CandidateContextTest(unittest.TestCase):
 
     def test_state_sheet_matches_the_generator(self) -> None:
         """The candidate's Engine_State holds what the generator lays out for its own release."""
-        layout = ec.state_layout(self.view)
+        import conversion_context
+
+        layout = conversion_context.extend(ec.state_layout(self.view))
         state = self.view.sheet(ec.STATE_SHEET)
         for address, expected in layout.cells.items():
             cell = state.get(address)

@@ -21,6 +21,8 @@ import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import candidate_layout
+import conversion_context
+import conversion_layout
 import check_workbook_commit
 import engine_candidate
 import engine_candidate_workbook
@@ -108,6 +110,7 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual({family: owner for family, (_, owner) in report_census.RETIRED.items()},
                          {family: item['owner'] for family, item in RATCHET['formulas'].items()})
         self.assertEqual(RATCHET['formulas']['Funding_Calc']['count'], 0)
+        self.assertEqual(RATCHET['formulas']['Targeting_Calc']['count'], 0)
 
     def test_build_refuses_a_candidate_inside_the_repository(self) -> None:
         """2.4: the candidate is built outside the repository or under the ignored scratch/ cache."""
@@ -207,17 +210,18 @@ class CandidateWorkbookTest(unittest.TestCase):
                                 continue
                             if area.min_col in (26, 70):
                                 direct[sheet, address, column_letter(area.min_col), area.min_row, area.max_row] += 1
-            # These are the two remaining single-column dollar readers. Catch
+            # Only the release still reads the conversion amount from Projection. Catch
             # a new verdict reader even if it avoids the pinned metrics entirely.
-            dollars = Counter({('Planning Metrics', 'B27', 'BR', 5, 130): 1,
-                               ('Income_Targeting', 'B28', 'Z', 5, 130): 1})
+            dollars = Counter({('Planning Metrics', 'B27', 'BR', 5, 130): 1})
             amount = candidate_layout.column_range('projection.essential_funding_shortfall')
             target = f'IF($B$6=0,"",IF(OR($F$5="OK",$F$5="Legacy budget"),INDEX({amount},MAX(1,$B$6)),""))'
             if view is self.release:
+                dollars['Income_Targeting', 'B28', 'Z', 5, 130] = 1
                 dollars['Planning Metrics', 'B25', 'BR', 5, 130] = 1
                 dollars['Planning Metrics', 'B26', 'BR', 5, 130] = 2
             else:
-                target = f'IF(Engine_BaseStatus="current",{target},"")'
+                target = ('IF(Engine_ConversionStatus="current",IF(ISNUMBER(\'Conversion Detail\'!$E$59),'
+                          '\'Conversion Detail\'!$E$59,""),"")')
             self.assertEqual(view.cell('Income_Targeting', 'B28').formula, target)
             self.assertEqual(direct, dollars)
             targets = {('Planning Metrics', 'B25'), ('Planning Metrics', 'B26')}
@@ -237,7 +241,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         ends = dict(Projection='CH', Cash_Flow='AW', Healthcare='AF', Roth_Access='AP',
                     Checks='M', Year_Policy='EO', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
-                         {'Engine_Out_' + s for s in ends} | {
+                         {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail'} | {
                              'Engine_Out_Market' + s for s in ('Trials', 'IDs', 'Header', 'Details', 'Paths', 'PathIDs')})
         with ZipFile(self.candidate.path) as archive:
             for sheet, last in ends.items():
@@ -283,6 +287,69 @@ class CandidateWorkbookTest(unittest.TestCase):
                 self.assertEqual(style.find('{*}fill/{*}patternFill/{*}bgColor').get('rgb'), 'FFEDEDED')
                 self.assertEqual(sum(c.formula == 'Engine_Banner' for c in self.candidate.sheet(sheet).values()), 1)
 
+    def test_conversion_ledger_and_reports(self) -> None:
+        """The whole 55-by-22 write is protected, blank and withheld until the comparison is current."""
+        from xml.etree import ElementTree as xml
+
+        detail, view = 'Conversion Detail', 'Income_Targeting'
+        self.assertIn('Targeting_Calc', self.candidate.sheetnames)
+        for key, value in conversion_context.NAMES.items():
+            self.assertEqual(self.candidate.names[key], value)
+        for sheet in (detail, view):
+            before, after = [xml.fromstring(w.archive.read(w.parts[sheet])) for w in (self.release, self.candidate)]
+            for item in ('sheetProtection', 'autoFilter', 'pageMargins', 'pageSetup', 'printOptions',
+                         'mergeCells', 'cols', 'dataValidations'):
+                self.assertEqual([xml.tostring(n) for n in before.findall('{*}' + item)],
+                                 [xml.tostring(n) for n in after.findall('{*}' + item)], (sheet, item))
+            self.assertEqual(after.find('{*}sheetProtection').get('sheet'), '1')
+            self.assertIn('Engine_ConversionBanner', self.candidate.cell(sheet, 'A2').formula)
+        for cell in ('B5', 'B21', 'B36'):
+            self.assertEqual(self.candidate.cell(view, cell), self.release.cell(view, cell))
+        for cell, formula in conversion_layout._summary().items():
+            self.assertEqual(self.candidate.cell(view, cell).formula, formula, cell)
+        before, after = [xml.fromstring(w.archive.read(w.parts[detail])) for w in (self.release, self.candidate)]
+        self.assertEqual(after.find('{*}dimension').get('ref'), 'A1:V59')
+        self.assertEqual([row.get('r') for row in after.iterfind('.//{*}row[@hidden="1"]')], ['56', '57', '58', '59'])
+        old, cells = [{node.get('r'): node for node in root.iterfind('.//{*}c')} for root in (before, after)]
+        for col in 'ABCDEFGHIJKLMNOPQRSTUV':
+            self.assertEqual(self.candidate.cell(detail, col + '4'), self.release.cell(detail, col + '4'))
+            for row in range(5, 60):
+                key = f'{col}{row}'
+                self.assertEqual(len(cells[key]), 0, key)
+                if row < 56:
+                    self.assertEqual(cells[key].get('s'), old[key].get('s'), key)
+        rule, = after.findall('{*}conditionalFormatting[@sqref="A5:V59"]/{*}cfRule')
+        self.assertEqual((rule.get('priority'), rule.get('stopIfTrue')), ('1', '1'))
+        self.assertEqual(rule.findtext('{*}formula'), 'IFERROR(Engine_ConversionStatus<>"current",TRUE)')
+        styles = xml.fromstring(self.candidate.archive.read('xl/styles.xml')).find('{*}dxfs')
+        self.assertEqual(styles[int(rule.get('dxfId'))].find('{*}numFmt').get('formatCode'), ';;;')
+
+    def test_conversion_charts_use_blank_slots_when_stale(self) -> None:
+        """Never plot old conversions. Preserve series order, row count, row-four legends and the portfolio chart."""
+        from xml.etree import ElementTree as xml
+
+        expected = report_census.chart_references(self.release)
+        detail = 'Conversion Detail'
+        for col in 'ALSU':
+            name = 'RMChartConversion' + col
+            span = f"'{detail}'!${col}$5:${col}$110"
+            formula = (f'INDEX({span},IF(Engine_ConversionStatus="current",1,56)):'
+                       f'INDEX({span},IF(Engine_ConversionStatus="current",51,106))')
+            self.assertEqual(self.candidate.local_names[detail, name], formula)
+            for row in range(60, 111):
+                cell = self.candidate.cell(detail, f'{col}{row}')
+                self.assertIsNone(cell.value)
+                self.assertIsNone(cell.formula)
+            for refs in expected.values():
+                for i, text in enumerate(refs):
+                    if text == f"'{detail}'!${col}$5:${col}$55":
+                        refs[i] = f"'{detail}'!{name}"
+        self.assertEqual(expected, report_census.chart_references(self.candidate))
+        for part in ('xl/charts/chart2.xml', 'xl/charts/chart3.xml'):
+            chart = xml.fromstring(self.candidate.archive.read(part))
+            self.assertEqual(chart.findall('.//{*}numCache'), [])
+            self.assertEqual(chart.find('.//{*}dispBlanksAs').get('val'), 'gap')
+
     def test_retired_readers(self) -> None:
         """B14: no formula reads Funding_Calc or holds #REF!; the other families equal the ratchet."""
         found = report_census.census(self.candidate)
@@ -327,7 +394,13 @@ class CandidateWorkbookTest(unittest.TestCase):
         for sheet, cells in self.census.cells.items():
             for address in cells:
                 formula = self.candidate.cell(sheet, address).formula or ''
-                self.assertTrue(formula.startswith(f'IF({engine_candidate.GATE},'), f'{sheet}!{address}')
+                if sheet == 'Conversion Detail':
+                    self.assertFalse(formula, address)
+                    self.assertIsNone(self.candidate.cell(sheet, address).value, address)
+                    continue
+                gate = (conversion_layout.STATUS if sheet == 'Income_Targeting' and address in conversion_layout._summary()
+                        else engine_candidate.GATE)
+                self.assertTrue(formula.startswith(f'IF({gate},'), f'{sheet}!{address}')
                 for live in report_census.SHAPE:
                     self.assertIsNone(re.search(re.escape(live) + '(?![0-9])', formula), f'{sheet}!{address}')
 
@@ -369,12 +442,13 @@ class CandidateWorkbookTest(unittest.TestCase):
             'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail', 'LiveMarketContext', 'MarketContext',
             'MarketStatus', 'MarketReady', 'Out_MarketTrials', 'Out_MarketIDs', 'Out_MarketHeader',
             'Out_MarketDetails', 'Out_MarketPaths', 'Out_MarketPathIDs')}
-        self.assertEqual(added, required)
+        self.assertEqual(added, required | set(conversion_context.NAMES))
         self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
         self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')
         self.assertEqual(self.release.names, {k: v for k, v in self.candidate.names.items() if k not in added})
-        self.assertEqual({k: v for k, v in self.release.local_names.items() if k[0] != 'Funding_Calc'},
-                         self.candidate.local_names)
+        original = {k: v for k, v in self.release.local_names.items() if k[0] != 'Funding_Calc'}
+        chart = {('Conversion Detail', name): text for name, text in conversion_layout.chart_names().items()}
+        self.assertEqual(original | chart, self.candidate.local_names)
         print('listed differences: ' + ', '.join(f'{kind} {count}' for kind, count in sorted(listed.items())))
         self.assertEqual(other, [], f'{len(other)} unlisted differences')
 
@@ -394,6 +468,12 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
         return 'ledger cell cleared' if right.formula is None and right.value in (None, '') else None
     if same:
         return ''
+    if sheet == 'Conversion Detail' and 1 <= column <= 22 and 5 <= row <= 55:
+        return 'cleared comparison' if left.formula and not right.formula and right.value is None else None
+    if sheet in ('Income_Targeting', 'Conversion Detail') and address == 'A2':
+        return 'comparison banner' if right.formula and right.formula.endswith(',Engine_ConversionBanner)') else None
+    if sheet == 'Income_Targeting' and address in conversion_layout._summary():
+        return 'comparison summary' if right.formula == conversion_layout._summary()[address] and left.formula else None
     if right.formula == 'Engine_Banner' and left.formula is None and left.value in (None, ''):
         return 'banner'
     if (sheet, address) == engine_candidate.NOTE_CELL and right.value == engine_candidate.CALCULATE_NOTE:
