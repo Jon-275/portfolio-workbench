@@ -41,3 +41,22 @@ class CompareTransaction(unittest.TestCase):
         self.assertLess(body.rindex('DoEvents'), body.index('EngineCompare_RequireCurrent context, baseContext'))
         self.assertLess(body.index('EngineCompare_RequireCurrent context, baseContext'), body.index('EngineWriter_Commit('))
         self.assertIn('EngineRunner_CompareCheckpoint', self.compare)
+
+    def test_status_has_a_live_formula_and_unknown_kind_is_refused(self) -> None:
+        """A literal 'current' must never authorize reading or publishing a comparison."""
+        body = self.reader.split('Public Function EngineSheetRead_Status(', 1)[1].split('End Function', 1)[0]
+        self.assertIn('If Not FormulaEntry(area.Formula) Then Refuse', body)
+        self.assertIn('Case ENGINE_RUN_MARKET', body)
+        self.assertIn('Case Else', body)
+        self.assertIn('Refuse "Unknown result status."', body)
+        self.assertIn('status = EngineSheetRead_Status(ENGINE_RUN_COMPARE)', self.compare)
+
+    def test_post_write_formula_cannot_publish_an_obsolete_price(self) -> None:
+        """An input formula may depend on a newly written result. Inspect the actual inputs again."""
+        body = self.writer.split('Public Function EngineWriter_Commit(', 1)[1].split('End Function', 1)[0]
+        paid = body.index('ContextArea().Value2 = context')
+        self.assertLess(body.index('compareBase = EngineSheetRead_LiveContext()'), paid)
+        refreshed = body.index('EngineSheetRead_Refresh mProduct, True', paid)
+        self.assertLess(refreshed, body.index('EngineCompare_RequireCurrent context, compareBase', refreshed))
+        self.assertLess(body.index('EngineCompare_RequireCurrent context, compareBase', refreshed),
+                        body.index('EngineWriter_Commit = RestoreSheets()'))

@@ -124,6 +124,10 @@
    "count": 3,
    "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
   },
+  "tests/conversion_transaction.py": {
+   "count": 1,
+   "reason": "The independent transaction receipt checks the on-sheet comparison warning in A2 even when a price is unavailable."
+  },
   "tests/test_engine_conversion_workbook.py": {
    "count": 1,
    "reason": "Schema 3 counts Conversion Detail for the first time. An independent test pins the exact comparison rectangle."

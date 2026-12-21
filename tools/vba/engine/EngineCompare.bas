@@ -98,7 +98,7 @@ Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Doub
         Refuse "The comparison settings changed. Calculate again."
     End If
     Set area = DirectArea("Engine_ConversionStatus", "Engine_State", "$B$101")
-    status = area.Value2
+    status = EngineSheetRead_Status(ENGINE_RUN_COMPARE)
     If VarType(status) <> vbString Then Refuse "Check the comparison status."
     If status <> "none" And status <> "stale" And status <> "current" Then Refuse "Invalid comparison inputs."
     If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "A comparison needs a current plan."

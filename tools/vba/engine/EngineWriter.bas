@@ -613,6 +613,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     Dim metadata As Variant
     Dim expected As String
     Dim marketNote As String
+    Dim compareBase As Variant
     If Not mOpen Then Refuse "No write is open."
     If runKind <> mRunKind Then Refuse "The open write belongs to another run, so nothing was changed."
     EngineSheetRead_RequireChunks context
@@ -640,6 +641,8 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     End If
     If mCompare Then
         RequireDestinations
+        compareBase = EngineSheetRead_LiveContext()
+        EngineCompare_RequireCurrent context, compareBase
         If UBound(ledgers(8), 1) <> 55 Or UBound(ledgers(8), 2) <> 22 Then Refuse "Wrong comparison size."
     End If
     If mMarket Then
@@ -676,6 +679,8 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
         If mProduct Then
             If mCompare Then
+                EngineCompare_RequireCurrent context, compareBase
+                If Not EngineWriter_BaseCurrent(compareBase) Then Refuse "The base plan changed during comparison."
                 If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan is no longer current."
             ElseIf mMarket Then
                 RequireCurrentMarket context

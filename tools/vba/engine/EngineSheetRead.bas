@@ -110,13 +110,20 @@ End Function
 
 ' The status the workbook's formula shows for the base result or the market batch.
 Public Function EngineSheetRead_Status(ByVal runKind As Long) As String
-    If runKind = ENGINE_RUN_BASE Then
-        EngineSheetRead_Status = EngineSheetRead_Text("Engine_BaseStatus")
-    ElseIf runKind = ENGINE_RUN_COMPARE Then
-        EngineSheetRead_Status = EngineSheetRead_DirectArea("Engine_ConversionStatus", "Engine_State", "$B$101").Value2
-    Else
-        EngineSheetRead_Status = EngineSheetRead_Text("Engine_MarketStatus")
-    End If
+    Dim area As Range
+    Select Case runKind
+        Case ENGINE_RUN_BASE
+            EngineSheetRead_Status = EngineSheetRead_Text("Engine_BaseStatus")
+        Case ENGINE_RUN_MARKET
+            EngineSheetRead_Status = EngineSheetRead_Text("Engine_MarketStatus")
+        Case ENGINE_RUN_COMPARE
+            Set area = EngineSheetRead_DirectArea("Engine_ConversionStatus", "Engine_State", "$B$101")
+            If Not FormulaEntry(area.Formula) Then Refuse "Missing comparison status formula."
+            If VarType(area.Value2) <> vbString Then Refuse "Invalid comparison status."
+            EngineSheetRead_Status = area.Value2
+        Case Else
+            Refuse "Unknown result status."
+    End Select
 End Function
 
 ' The label of one input block. Its range is named Engine_In_<label>.
