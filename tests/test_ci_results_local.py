@@ -28,6 +28,15 @@ EXCEL = ('logical-value-replaced-by-its-text-turns-stale seventeen-digit-entry-m
          'pasted-17-digit-input-is-invalid save-and-reopen-stays-current second-workbook-open-and-active')
 
 
+def node_output() -> str:
+    """Synthesize the Linux Node 24 transcript in declaration order, without running Node."""
+    source = Path(__file__).with_name('gemini_review.test.mjs').read_text(encoding='utf-8')
+    cases = [line.split("'")[1] for line in source.splitlines() if line.startswith("test('")]
+    return (''.join(f'✔ {name} ({i}.123456ms)\n' for i, name in enumerate(cases))
+            + 'ℹ tests 36\nℹ suites 0\nℹ pass 36\nℹ fail 0\nℹ cancelled 0\n'
+              'ℹ skipped 0\nℹ todo 0\nℹ duration_ms 1000.25\n')
+
+
 def summary(n: int, skips: tuple[int, ...] = ()) -> str:
     """Write a default unittest footer and ordinal progress marks."""
     progress = ''.join('s' if i in skips else '.' for i in range(1, n + 1))
@@ -152,11 +161,55 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
 
+    def test_exact_node_cases_and_summary(self) -> None:
+        """Every pass and all summary fields matter, including the non-run categories."""
+        job, part, step = next(x for x in self.steps if x[2]['run'].startswith('node '))
+        good = node_output()
+        self.log.write_text(good, encoding='utf-8')
+        result = check_results(job, part, step, self.log)
+        self.assertEqual(result['kind'], 'node')
+        self.assertEqual([result[k] for k in ('ran', 'passed', 'skipped', 'expected_failures')], [36, 36, 0, 0])
+        record, = result['commands']
+        self.assertEqual(record['command'], 'node --test tests/gemini_review.test.mjs')
+        self.assertEqual(record['reviewed_cases'], [x[2:].rsplit(' (', 1)[0] for x in good.splitlines()[:36]])
+        self.assertEqual(len(set(record['reviewed_cases'])), 36)
+        self.assertEqual(result['log_sha256'], hashlib.sha256(good.encode()).hexdigest())
+        lines = good.splitlines(keepends=True)
+        footer = ''.join(lines[36:])
+        for bad in ('', good + good, summary(36), footer, footer.replace('36', '0'), ''.join(lines[1:]),
+                    lines[0] * 2 + ''.join(lines[2:]), lines[1] + lines[0] + ''.join(lines[2:]),
+                    good.replace('✔', '✖', 1), good.replace('✔', '✔ changed', 1),
+                    good.replace('0.123456ms', '-1ms'), good.replace('1000.25', 'NaN'),
+                    good.replace('1000.25', '-10'), good.replace('1000.25', '1e999'),
+                    ''.join(lines[:-1]), good + 'extra\n',
+                    *(good.replace(row, row.rsplit(' ', 1)[0] + ' 1\n') for row in lines[36:43])):
+            self.log.write_text(bad, encoding='utf-8')
+            with self.subTest(change=bad[:80], end=bad[-110:]), self.assertRaises(ValueError):
+                check_results(job, part, step, self.log)
+        self.log.write_text(good, encoding='utf-8')
+        for change in ({'run': 'true'}, {'run': step['run'] + ' --test-only'},
+                       {'name': 'other'}, {'env': {'NODE_OPTIONS': '--test-only'}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_results(job, part, step | change, self.log)
+        with self.assertRaises(ValueError):
+            check_results('release_workbook', part, step, self.log)
+        # Matching edits to both the source and transcript still require review.
+        source = Path(__file__).with_name('gemini_review.test.mjs').read_text(encoding='utf-8')
+        old = record['reviewed_cases'][0]
+        self.log.write_text(good.replace(old, 'replacement'), encoding='utf-8')
+        with patch.object(Path, 'read_text', return_value=source.replace(old, 'replacement')):
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                check_results(job, part, step, self.log)
+
     def test_direct_steps_cover_the_reviewed_discovery_inventory(self) -> None:
         totals = {job: [0, 0, 0] for job, _ in STEPS}
         seen = set()
+        records = []
         for job, part, step in self.steps:
             if part or 'unittest' not in step['run']:
+                body = arm(part) if part else node_output() if step['run'].startswith('node ') else ''
+                self.log.write_text(body, encoding='utf-8')
+                records.append(check_results(job, part, step, self.log))
                 continue
             key = (job, step['name'])
             seen.add(key)
@@ -172,12 +225,15 @@ class Results(unittest.TestCase):
                 outputs.append(summary(n, skips))
             self.log.write_text(''.join(outputs))
             result = check_results(job, part, step, self.log)
+            records.append(result)
             totals[job][0] += len(result['commands'])
             totals[job][1] += result['ran']
             totals[job][2] += result['skipped']
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
+        self.assertEqual(sum(len(r['commands']) for r in records), 143)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2022, 1962, 60])
         self.assertEqual(seen, STEPS.keys())
         self.assertEqual(totals, {'structure_and_reports': [94, 1590, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
@@ -186,7 +242,7 @@ class Results(unittest.TestCase):
         for job, part, step in self.steps:
             self.log.write_text('')
             with self.subTest(job=job, step=step['name']):
-                if 'unittest' in step['run']:
+                if 'unittest' in step['run'] or step['run'].startswith('node '):
                     for run in (step['run'], 'true', 'python tools/anything.py'):
                         with self.assertRaises(ValueError):
                             check_results(job, part, dict(step, run=run), self.log)

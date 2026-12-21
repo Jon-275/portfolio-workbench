@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 import ci_container_local as local
+import ci_results_local as results
 
 
 NODE = {
@@ -329,6 +330,29 @@ class ReceiptCompletion(unittest.TestCase):
         path.unlink()
         with self.assertRaises((OSError, ValueError)):
             self.verify()
+
+    def test_replay_rejects_zero_node_tests_even_with_a_matching_log_hash(self) -> None:
+        """Use the real results checker on both the planned dependency and selected step."""
+        with patch.dict('sys.modules', ci_results_local=results):
+            from test_ci_results_local import node_output
+            self.write(['structure_and_reports'], 'Test Gemini review outcomes')
+            self.jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), probe=False, node=NODE))
+            for item in self.jobs.plan(self.jobs.read(), self.scope, self.requested, self.target):
+                path = self.base / item.job / 'steps.json'
+                rows = json.loads(path.read_text())
+                for row, step in zip(rows, item.steps, strict=True):
+                    if row['status'] == 'passed':
+                        log = path.parent / f"{row['index']:02}.log"
+                        if step['run'].startswith('node '):
+                            log.write_text(node_output(), encoding='utf-8')
+                        row.update(log_sha256=local.digest(log), results=results.check_results(item.job, '', step, log))
+                self.jobs.evidence(path, rows)
+            self.verify()
+            log.write_text('ℹ tests 0\nℹ suites 0\nℹ pass 0\n', encoding='utf-8')
+            rows[-1]['log_sha256'] = rows[-1]['results']['log_sha256'] = local.digest(log)
+            self.jobs.evidence(path, rows)
+            with self.assertRaisesRegex(ValueError, 'Node'):
+                self.verify()
 
     def test_one_requested_command_and_forged_summary(self) -> None:
         self.write(['release_workbook'], 'Check the tracked workbook and its release receipt')

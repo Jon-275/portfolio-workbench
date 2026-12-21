@@ -1,8 +1,8 @@
-"""Check direct unittest results in a Linux preview, including on replay.
+"""Check direct unittest and Node results in a Linux preview, including on replay.
 
 These are the reviewed workflow commands, not a shell interpreter. Pin the
 whole body before extracting invocations in order. A shell result gives no
-unittest credit. The caller checks the exit status and retains the same log.
+test credit. The caller checks the exit status and retains the same log.
 """
 from __future__ import annotations
 
@@ -29,6 +29,10 @@ NATIVE = ['logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-ent
 # entry points and the isolated reference suite. Review changes to these pins
 # with the corresponding workflow and tests. Never learn them from a run log.
 STRUCTURE = 'structure_and_reports'
+# This pinned check precedes the fresh workbook download in the structure job.
+EARLY_NODE = (STRUCTURE, 'Test Gemini review outcomes')
+NODE_COMMAND = 'node --test tests/gemini_review.test.mjs'
+NODE_CASES = 'acd1b30765a5fedfd5248ff0fd7c00cd99a41375aaa126989a1d6c7db7dff3c8'
 PUBLISHED = 'published_workbook_calc'
 RELEASE = 'release_workbook'
 STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
@@ -174,10 +178,40 @@ FOOTER = re.compile(r'^-{70}\nRan ([1-9][0-9]*) (tests?) in [0-9]+\.[0-9]{3}s\n\
                     r'OK(?: \(skipped=([1-9][0-9]*)\))?\n', re.MULTILINE)
 
 
+def _node_results(job: str, part: str, step: dict[str, Any], raw: bytes) -> dict[str, Any]:
+    """Verify the reviewed Node 24 spec output against the detached case declarations."""
+    if (job, step.get('name')) != EARLY_NODE or part or step['run'] != NODE_COMMAND or step.get('env', {}) != {}:
+        raise ValueError('Unreviewed Node command, owner or environment.')
+    source = Path(__file__).with_name('gemini_review.test.mjs').read_text(encoding='utf-8')
+    cases = re.findall(r"^test\('([^'\n]+)', ", source, re.MULTILINE)
+    count = len(cases)
+    if count != 36 or len(set(cases)) != count or sha256('\n'.join(cases).encode()).hexdigest() != NODE_CASES:
+        raise ValueError('Unreviewed Node case inventory.')
+
+    # The log comes from a pipe on Linux. Require exactly one named pass per case,
+    # followed by the complete summary, with only the elapsed times varying.
+    lines = raw.decode('utf-8').split('\n')
+    duration = r'(?:0|[1-9][0-9]*)(?:[.][0-9]+)?'
+    summary = [f'ℹ tests {count}', 'ℹ suites 0', f'ℹ pass {count}', 'ℹ fail 0',
+               'ℹ cancelled 0', 'ℹ skipped 0', 'ℹ todo 0']
+    if (len(lines) != count + len(summary) + 2 or lines[-1] or lines[count:-2] != summary
+            or not re.fullmatch('ℹ duration_ms ' + duration, lines[-2])):
+        raise ValueError('Expected all 36 Node tests and one complete passing summary.')
+    for name, line in zip(cases, lines[:count], strict=True):
+        if not re.fullmatch('✔ ' + re.escape(name) + r' \(' + duration + r'ms\)', line):
+            raise ValueError(f'Expected Node pass for {name!r}.')
+    command = dict(command=NODE_COMMAND, reviewed_cases=cases, ran=count, passed=count,
+                   failed=0, cancelled=0, skipped=0, todo=0, expected_failures=0)
+    return dict(kind='node', log_sha256=sha256(raw).hexdigest(), commands=[command], ran=count,
+                passed=count, skipped=0, expected_failures=0, excluded=[])
+
+
 def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[str, Any]:
     """Reconstruct required results from a successful step's retained combined log."""
-    required = _commands(job, part, step)
     raw = log.read_bytes()
+    if (job, step.get('name')) == EARLY_NODE or re.search(r'(?m)^\s*node\s', step['run']):
+        return _node_results(job, part, step, raw)
+    required = _commands(job, part, step)
     report: dict[str, Any] = {'kind': 'unittest' if required else 'shell', 'log_sha256': sha256(raw).hexdigest(),
                               'commands': [], 'ran': 0, 'passed': 0, 'skipped': 0, 'expected_failures': 0,
                               'excluded': NATIVE.copy() if part == 'recovery' else []}

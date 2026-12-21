@@ -115,6 +115,18 @@ class JobTests(unittest.TestCase):
                 local.run_job(selected, self.scope, Path(tmp), {})
             shell.assert_not_called()
 
+    def test_empty_node_transcript_fails_a_successful_child(self) -> None:
+        """No tests is not a successful Node check regardless of the child exit code."""
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'], 'Test Gemini review outcomes')[-1]
+        with (TemporaryDirectory() as tmp, patch.object(local, 'checkout'),
+              patch.object(local, 'without_calc', return_value='/usr/local/bin'),
+              patch('shutil.which', return_value=NODE_PIN['path']),
+              patch.object(local, 'shell', side_effect=lambda step, cwd, env, log, timeout: log.touch())):
+            with self.assertRaisesRegex(ValueError, 'Node'):
+                local.run_job(selected, self.scope, Path(tmp), {})
+            rows = json.loads((Path(tmp) / 'structure_and_reports/steps.json').read_text())
+            self.assertEqual(rows[-1]['status'], 'failed')
+
     def test_structure_command_path_without_calc(self) -> None:
         """Keep shell tools available in jobs that have no LibreOffice setup step."""
         with TemporaryDirectory() as tmp:

@@ -22,7 +22,7 @@ import yaml
 
 import ci_artifacts_local
 import ci_container_local
-from ci_results_local import check_results
+from ci_results_local import EARLY_NODE, check_results
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
@@ -34,8 +34,6 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
 ENGINE_DISPATCH = '7ddfed1bbee05935ecbc603d99a723012462c04c1a0ba13ef826e597b35210c5'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
-# This pinned check runs before the consumer downloads the builds. Its upstream job remains required.
-EARLY_NODE = ('structure_and_reports', 'Test Gemini review outcomes')
 JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
         'structure_and_reports': (FRESH,), ENGINE: (FRESH,)}
 CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
