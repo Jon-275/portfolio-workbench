@@ -7,6 +7,7 @@ model or stored result cache supplies either set of calculations.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from hashlib import sha256
 import json
@@ -20,6 +21,7 @@ from lxml import etree
 
 from base_population import cases
 import candidate_layout
+from cell_numbers import is_negative_zero, is_subnormal
 import engine_candidate_workbook as candidate
 import engine_context
 import engine_fixture
@@ -43,6 +45,11 @@ DETAIL = 'Conversion Detail'
 TARGET = 'Income_Targeting'
 STATE = 'Engine_State'
 GRID = {(DETAIL, addr) for addr in area('A5:V55', DETAIL).cells()}
+SLOTS = tuple(area('A5:V59', DETAIL).cells())
+TRANSFERS = {addr: (DETAIL, addr) for _, addr in GRID}
+TRANSFERS.update({f'{letter}59': (TARGET, f"{'BCD'[i // 6]}{i % 6 + 24}")
+                  for i, letter in enumerate('ABCDEFGHIJKLMNOPQR')})
+TRANSFERS.update(C57=(TARGET, 'C31'), D58=(TARGET, 'B34'), E58=(TARGET, 'B35'), F58=(TARGET, 'B37'))
 BANNERS = {(s, 'B1') for s in ('Summary', 'Plan Inputs', 'Annual Detail', 'Planning Metrics')}
 CAPTIONS = {(DETAIL, 'A2'), (TARGET, 'A2')}
 GUIDE = {('Appendix', 'B24'), ('Appendix', 'E24')}
@@ -161,14 +168,15 @@ def writes(saved: FormulaView, lines: Sequence[str]) -> dict[str, dict[str, Any]
     return cells
 
 
-def values(view: FormulaView, wanted: set[Cell]) -> dict[Cell, Saved]:
+def values(view: FormulaView, wanted: set[Cell], *, prepared: bool = False) -> dict[Cell, Saved]:
     """Read raw numeric cache strings. A missing cache cannot pass as a computed blank."""
     observed: dict[Cell, Saved] = {}
-    for sheet in COUNTS:
+    for sheet in ((DETAIL,) if prepared else COUNTS):
         root = etree.fromstring(view.archive.read(view.parts[sheet]), etree.XMLParser(resolve_entities=False))
         for node in root.iter(X + 'c'):
             key = (sheet, node.get('r'))
-            if key not in wanted and key not in GRID and key not in GUIDE | CAPTIONS | BANNERS:
+            literal = sheet == DETAIL and key[1] in SLOTS
+            if not literal and (prepared or key not in wanted and key not in GUIDE | CAPTIONS | BANNERS):
                 continue
             formula = node.find(X + 'f') is not None
             if formula != (key in wanted) or key in observed:
@@ -184,19 +192,117 @@ def values(view: FormulaView, wanted: set[Cell]) -> dict[Cell, Saved]:
     return observed
 
 
+def verify_prepared(actual: Mapping[str, Saved], submitted: Mapping[str, Any]) -> None:
+    """Require the exact OOXML literal or genuine empty slot before Calc can coerce it."""
+    for addr in SLOTS:
+        value = submitted.get(addr)
+        expected: Saved = None
+        if isinstance(value, str):
+            expected = ('str', value)
+        elif value is not None:
+            expected = ('n', repr(0.0 if is_negative_zero(value) else value))
+        if actual.get(addr) != expected:
+            raise ValueError(f'Wrong prepared literal at {DETAIL}!{addr}: {actual.get(addr)} vs {expected}.')
+
+
 def differences(left: Mapping[Cell, Saved], right: Mapping[Cell, Saved]) -> dict[str, list[Saved]]:
-    """Only a committed conversion literal may represent a formula's empty string by absence."""
+    """Every retained report formula must have identical raw cache text and type."""
     changed = {}
     for key in sorted(left.keys() | right.keys()):
         before, after = left.get(key), right.get(key)
-        if before != after and not (key in GRID and before == ('str', '') and after is None):
+        if before != after:
             changed['!'.join(key)] = [before, after]
     return changed
+
+
+def zero_witness(lines: Sequence[str]) -> dict[str, str]:
+    """Corroborate getDataArray zeros with a second scalar read before the release is saved."""
+    transfer = {origin: addr for addr, origin in TRANSFERS.items()}
+    found = {}
+    for line in lines:
+        block, row, column, token = line.split(' ', 3)
+        sheet = DETAIL if block == 'A5:V55' else TARGET
+        region = area(block, sheet)
+        r, c = int(row), int(column)
+        if not 0 <= r <= region.max_row - region.min_row or not 0 <= c <= region.max_col - region.min_col:
+            raise ValueError(f'Bad source zero location: {line}.')
+        addr = transfer[sheet, f'{chr(64 + region.min_col + c)}{region.min_row + r}']
+        if addr in found or token not in ('0 0 0 0', '1 0 0 0'):
+            raise ValueError(f'Bad zero witness: {line}.')
+        found[addr] = token
+    return found
+
+
+def ledger(left: Mapping[Cell, Saved], right: Mapping[Cell, Saved], submitted: Mapping[str, Any],
+           live: Mapping[str, str], zeros: Mapping[str, str], normalized: Sequence[str]) -> dict[str, Any]:
+    """Prove release-derived literals independently of the saved report comparison.
+
+    This fixture populates only the hidden inputs to report formulas. K8 exercises the
+    full custom solve. All 65 unused positions here must remain physically empty.
+    """
+    if set(submitted) != TRANSFERS.keys() | {'H58'} or set(live) != set(SLOTS):
+        raise ValueError('Incomplete conversion transfer or snapshot.')
+    counted = Counter(addr for addr in normalized if addr.startswith(DETAIL + '!'))
+    changes: dict[str, Any] = {}
+    reviews: dict[str, Any] = {}
+    faults: dict[str, Any] = {}
+    blanks: list[str] = []
+    zero_slots = {a for a, value in submitted.items() if value == 0}
+    if set(zeros) != zero_slots:
+        faults['zero_witness'] = sorted(set(zeros) ^ zero_slots)
+    if counted != Counter(f'{DETAIL}!{a}' for a, v in submitted.items() if is_negative_zero(v)):
+        faults['writer'] = dict(counted)
+    for addr in SLOTS:
+        key = (DETAIL, addr)
+        place = '!'.join(key)
+        origin = TRANSFERS.get(addr)
+        raw = left[origin] if origin else None
+        if addr == 'H58':
+            raw = ('n', '4' if left[TARGET, 'C31'] != ('str', '') else '1')
+        actual, sent = right.get(key), submitted.get(addr)
+        detail = {'source': '!'.join(origin) if origin else ('custom status' if addr == 'H58' else 'unused'),
+                  'raw': [raw, actual], 'transfer': engine_fixture.encode_cell(sent), 'live': live[addr]}
+        if raw != actual:
+            changes[place] = detail
+        expected = raw
+        token = detail['transfer']
+        valid = True
+        if raw is None:
+            valid = origin is None and sent is None
+        elif raw == ('str', ''):
+            expected = None
+            valid = sent is None
+            blanks.append(place)
+        elif raw[0] == 'str':
+            valid = sent == raw[1]
+        elif raw[0] != 'n' or type(sent) not in (int, float):
+            valid = False
+        elif sent == 0:
+            detail['scalar'] = zeros.get(addr)
+            token = 'n 0 0 0 0'
+            expected = ('n', '0')
+            if raw == ('n', '-0') and not is_negative_zero(sent):
+                # A transport sign loss is distinct from the writer normalizing -0.
+                # Both measurements must prove zero before the candidate is created.
+                reviews[place] = detail
+                valid = zeros.get(addr) in ('0 0 0 0', '1 0 0 0')
+            else:
+                valid = raw == ('n', '-0' if is_negative_zero(sent) else '0') and (
+                    zeros.get(addr) == engine_fixture.encode(sent))
+        elif raw[1] in ('0', '-0') or is_subnormal(sent):
+            valid = False
+        if not valid or actual != expected or live[addr] != token:
+            faults[place] = detail
+    return dict(positions=len(SLOTS), unused=len(SLOTS) - len(submitted), raw_changes=changes,
+                empty_as_blank=blanks, writer_normalizations=list(counted.elements()),
+                source_review=reviews, unexpected=faults)
 
 
 def driver() -> str:
     """Build the standalone observer from the same ordered source ranges the decoder uses."""
     text = Path(__file__).with_suffix('.bas').read_text(encoding='ascii')
+    observer = Path(__file__).with_name('calc_reports.bas').read_text(encoding='ascii')
+    text += '\n' + observer.replace('mDocument', 'mBook')
     calls = '\n'.join(f'    ExportBlock f, "{sheet}", "{block}"' for sheet, block in BLOCKS)
     return text.replace("    ' EXPORT_BLOCKS", calls).replace('EXPECTED_VERSION', engine_context.engine_version())
 
@@ -213,12 +319,12 @@ def calculate(source: Path, profile: Path) -> float:
 
 
 def compare_saved(release: Path, result: Path, formulas: tuple[set[Cell], set[Cell]],
-                  shape: Mapping[str, Any], receipt: Path) -> dict[str, Any]:
+                  cells: Mapping[str, Mapping[str, Any]], normalized: Sequence[str], receipt: Path) -> dict[str, Any]:
     """Require live statuses before comparing reports. Record every allowed and unexpected difference."""
     with FormulaView(release) as original, FormulaView(result) as changed:
         state = {addr: cell.value for addr, cell in changed.sheet(STATE).items()}
         require_current(state)
-        if any(state.get(addr) != expected for addr, expected in shape.items()):
+        if any(state.get(addr) != expected for addr, expected in cells[STATE].items()):
             raise ValueError('Stored shape or review changed.')
         left, right = values(original, formulas[0]), values(changed, formulas[1])
     for key in BANNERS:
@@ -231,15 +337,25 @@ def compare_saved(release: Path, result: Path, formulas: tuple[set[Cell], set[Ce
         if left.get(key) is None or right.get(key) is not None:
             raise ValueError(f'Unexpected guide entry: {key}.')
     permitted = BANNERS | CAPTIONS | GUIDE
+    kept = formulas[0] & formulas[1]
+    if len(kept) != 33489 or formulas[0] - kept != GRID or formulas[1] - kept != BANNERS | CAPTIONS:
+        raise ValueError('Unexpected retained formula population.')
+    before = {k: left[k] for k in kept}
+    after = {k: right[k] for k in kept}
+    live = dict(zip(SLOTS, result.with_name('ledger.txt').read_text('ascii').splitlines(), strict=True))
+    zeros = zero_witness(release.with_name('zeros.txt').read_text('ascii').splitlines())
+    conversion = ledger(left, right, cells[DETAIL], live, zeros, normalized)
     detail = {'named': {'!'.join(key): [left.get(key), right.get(key)] for key in sorted(permitted)},
-              'unexpected': differences({k: left[k] for k in formulas[0]}, {k: right.get(k) for k in formulas[0]}),
-              'grid_empty_text_as_blank': ['!'.join(key) for key in sorted(GRID)
-                                           if left[key] == ('str', '') and right.get(key) is None]}
+              'unexpected': differences(before, after), 'ledger': conversion}
     receipt.write_text(json.dumps(detail, indent=2) + '\n')
-    if detail['unexpected']:
-        raise AssertionError(f"{len(detail['unexpected'])} unlisted report differences: {receipt}")
-    return dict(formulas=len(formulas[0]), converted=len(GRID), blank_grid=len(detail['grid_empty_text_as_blank']),
-                exceptions=len(permitted), differences=0, subcent_unfunded=0)
+    if detail['unexpected'] or conversion['unexpected']:
+        raise AssertionError(f"{len(detail['unexpected'])} report differences and "
+                             f"{len(conversion['unexpected'])} ledger violations: {receipt}")
+    return dict(formulas=len(kept), release_formulas=len(formulas[0]), converted=len(GRID),
+                literal_slots=len(SLOTS), blank_ledger=len(conversion['empty_as_blank']),
+                raw_ledger_changes=len(conversion['raw_changes']), source_review=len(conversion['source_review']),
+                writer_zeros=len(conversion['writer_normalizations']), exceptions=len(permitted),
+                differences=0, subcent_unfunded=0)
 
 
 def run_one(name: str, engine: Path, release: Path, formulas: tuple[set[Cell], set[Cell]], out: Path) -> dict[str, Any]:
@@ -263,9 +379,13 @@ def run_one(name: str, engine: Path, release: Path, formulas: tuple[set[Cell], s
         if overrides.keys() & cells.keys():
             raise ValueError('Release-ledger writes overlap the input overrides.')
         numbers = write_values(engine, target, {**overrides, **cells})
+        with FormulaView(target) as prepared:
+            mapped = {a: v for (_, a), v in values(prepared, set(), prepared=True).items()}
+            verify_prepared(mapped, cells[DETAIL])
         second = calculate(target, profile)
         extra = int(target.with_name('binding-ms.txt').read_text()) / 1000
-        report = compare_saved(saved, target.with_name('saved.xlsx'), formulas, cells[STATE], out / f'{name}.json')
+        report = compare_saved(saved, target.with_name('saved.xlsx'), formulas, cells,
+                               numbers.negative_zeros, out / f'{name}.json')
         report.update(plan=name, release_s=first, candidate_s=second, extra_recalculation_s=extra,
                       seconds=round(time.monotonic() - started, 3), normalized=numbers.negative_zeros)
         print(json.dumps(report), flush=True)
