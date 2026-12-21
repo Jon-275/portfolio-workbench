@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import fields, replace
+from dataclasses import replace
 from decimal import Decimal
 from math import nextafter, inf
 from pathlib import Path
@@ -14,17 +14,14 @@ import engine_parity as parity
 import engine_quote_fixture as quote
 import engine_year_opening as opening
 import test_risk_conversion_grid as controls
-from parity_fields import fields_digest
+from parity_fields import CONVERSION_FIELDS as FIELDS, fields_digest
 from risk_engine import conversion as cv
 from risk_engine.money_cap import InputAboveCap, MONEY_CAP
 from risk_engine.quote import quote_facts
 
 ENTRY = 'Standard.ParityConversion.ParityConversion_Run'
 STATUS = ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation')
-NAMES = ('requested', 'modeled', 'status', *[f.name for f in fields(cv.Row)][3:22])
-FIELDS = (*NAMES, 'year', 'age', 'working', 'sepp', 'gross', 'funded', 'converted', 'tax', 'credit', 'margin',
-          'taxable', 'traditional', 'roth', 'passes', 'access1', 'access2', 'access3', 'access4',
-          'projection_row', 'bound', 'largest', 'spacing', 'grid_outcome', 'custom_outcome', *cv.SUMMARY_LABELS)
+NAMES = FIELDS[:22]
 DIGEST = fields_digest(FIELDS)
 CELL = int | float | bool | str | None
 Request = tuple[CELL, CELL, CELL]

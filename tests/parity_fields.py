@@ -171,6 +171,21 @@ LEDGER_FIELDS: tuple[str, ...] = tuple(f'{item.sheet}!{item.column}' for sheet i
                                        for item in _ledger.COLUMNS[sheet])
 LEDGER_MODES: tuple[str, ...] = ('ledger',)
 
+# ParityConversion uses a separate manifest with CV_SCHEMA. Its first 22 columns
+# put modeled before status, followed by opening values, controls and summary labels.
+CONVERSION_FIELDS: tuple[str, ...] = (
+    'requested', 'modeled', 'status', 'agi', 'aca_magi', 'poverty_ratio', 'taxable_ss', 'taxable_draw',
+    'traditional_draw', 'roth_draw', 'premium_credit', 'net_healthcare', 'federal_regular', 'amt', 'niit',
+    'state_tax', 'current_tax', 'shortfall', 'tax_and_net_healthcare', 'cost_change', 'incremental_rate',
+    'traditional_left',
+    'year', 'age', 'working', 'sepp', 'gross', 'funded', 'converted', 'tax', 'credit', 'margin', 'taxable',
+    'traditional', 'roth', 'passes', 'access1', 'access2', 'access3', 'access4',
+    'projection_row', 'bound', 'largest', 'spacing', 'grid_outcome', 'custom_outcome',
+    'Modeled Roth conversion', 'Current-year tax', 'ACA premium credit', 'Tax and net healthcare',
+    'Required cash shortfall', 'Total portfolio withdrawals',
+)
+
+
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
     """SHA-256 of the ordered field names, one per line."""
     return sha256(''.join(f'{name}\n' for name in fields).encode('ascii')).hexdigest()
@@ -188,6 +203,8 @@ def mode_fields(mode: str) -> tuple[str, ...]:
         return PROBE_FIELDS
     if mode in WALK_MODES:
         return WALK_FIELDS
+    if mode == 'conversion':
+        return CONVERSION_FIELDS
     if mode in MARKET_MODES:
         return MARKET_MODES[mode]
     return STUB_FIELDS if mode in STUB_MODES else FIELDS
