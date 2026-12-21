@@ -4,6 +4,7 @@ from __future__ import annotations
 from argparse import Namespace
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -12,6 +13,12 @@ import unittest
 from unittest.mock import patch
 
 import ci_container_local as local
+
+
+NODE = {
+    'version': 'v24.23.0', 'platform': 'linux', 'arch': 'x64', 'path': '/usr/local/bin/node',
+    'sha256': '20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7',
+}
 
 
 class LocalContainer(unittest.TestCase):
@@ -111,6 +118,89 @@ class LocalContainer(unittest.TestCase):
         self.assertIn(local.IMAGE, command)
         self.assertEqual(command[-len(target):], target)
 
+    def test_external_node_is_an_independent_read_only_copy(self) -> None:
+        """Reject repository files, aliases, changed bytes and unreviewed packages before use."""
+        self.assertEqual(local.NODE_PIN, NODE)
+        self.source.mkdir()
+        self.work.mkdir()
+        binary = self.root / 'test fixture'
+        binary.write_bytes(b'not a runtime')
+        linked = self.root / 'linked'
+        linked.symlink_to(binary)
+        tracked = self.source / 'node'
+        tracked.write_bytes(binary.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            local.stage_node(self.source, self.work, binary)
+        with patch.dict(local.NODE_PIN, sha256=local.digest(binary)):
+            for bad in (linked, tracked, self.root, self.root / 'absent'):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    local.stage_node(self.source, self.work, bad)
+            with patch('shutil.copyfile', side_effect=lambda src, dst: dst.write_bytes(b'different')):
+                with self.assertRaisesRegex(ValueError, 'digest'):
+                    local.stage_node(self.source, self.work, binary)
+            local.stage_node(self.source, self.work, binary)
+        staged = self.work / 'node'
+        self.assertEqual(staged.read_bytes(), binary.read_bytes())
+        self.assertFalse(staged.samefile(binary))
+        self.assertEqual(staged.stat().st_mode & 0o777, 0o555)
+        binary.write_bytes(b'later change')
+        self.assertEqual(staged.read_bytes(), b'not a runtime')
+
+    def test_optional_external_node_is_bound_without_forwarding_the_local_path(self) -> None:
+        """Only the launcher accepts the external filename. Never forward it to the job."""
+        binary = self.root / 'host node'
+        target = ['--sha', 'a' * 40, '--tree', 'b' * 40, '--route', 'full', '--probe']
+        with patch.object(local, 'launch', return_value=0) as launch:
+            local.main(['--repo', str(self.source), '--out', str(self.out), '--node-binary', str(binary), *target])
+            launch.assert_called_once_with(self.source, self.out, target, binary)
+        with self.assertRaises(SystemExit), patch('sys.stderr'):
+            local.main(['--inside', '--node-binary', str(binary), *target])
+        for node in (False, True):
+            cmd = local.command(self.source, self.out, self.work, target, node=node)
+            mount = f'type=bind,src={self.work}/node,dst=/usr/local/bin/node,readonly'
+            self.assertEqual(mount in cmd, node)
+            self.assertEqual(('B4_NODE_SHA256=' + NODE['sha256']) in cmd, node)
+            self.assertNotIn(str(binary), cmd)
+            self.assertEqual(cmd[-len(target):], target)
+
+    def test_guest_rechecks_node_before_use(self) -> None:
+        """A missing, shadowed or changed runtime is rejected before any command is run."""
+        with (patch.dict(os.environ, {}, clear=True), patch('shutil.which') as which,
+              patch.object(local, 'digest') as digest, patch('subprocess.check_output') as probe):
+            which.return_value = None
+            self.assertIsNone(local.node_runtime())
+            which.return_value = NODE['path']
+            with self.assertRaises(ValueError):
+                local.node_runtime()
+            os.environ['B4_NODE_SHA256'] = NODE['sha256']
+            for path, actual in ((None, NODE['sha256']), ('/bin/node', NODE['sha256']), (NODE['path'], 'f' * 64)):
+                which.return_value, digest.return_value = path, actual
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    local.node_runtime()
+            probe.assert_not_called()
+            digest.return_value = NODE['sha256']
+            for text in ('v24.22.0 linux x64', 'v24.23.0 darwin x64', 'v24.23.0 linux arm64'):
+                probe.return_value = text
+                with self.subTest(reported=text), self.assertRaises(ValueError):
+                    local.node_runtime()
+            probe.return_value = 'v24.23.0 linux x64\n'
+            self.assertEqual(local.node_runtime(), NODE)
+            self.assertEqual(probe.call_args.args[0][0], NODE['path'])
+            self.assertEqual(digest.call_args.args[0], Path(NODE['path']))
+
+    def test_guest_requires_exact_read_only_node_mount(self) -> None:
+        """Reject an absent or writable runtime mount even if the image has a matching path."""
+        base = '1 2 3 / /src ro\n1 2 3 / /out rw\n1 2 3 / /yaml ro\n'
+        with (patch.dict(os.environ, B4_NODE_SHA256=NODE['sha256']), patch('sys.platform', 'linux'),
+              patch('sys.executable', local.PYTHON), patch.object(Path, 'is_file', return_value=True),
+              patch.object(Path, 'iterdir', return_value=[Path('lo')]), patch.object(Path, 'read_text') as mount):
+            for extra in ('', '1 2 3 / /usr/local/bin/node rw\n'):
+                mount.return_value = base + extra
+                with self.assertRaises(ValueError):
+                    local.isolation()
+            mount.return_value = base + '1 2 3 / /usr/local/bin/node ro\n'
+            local.isolation()
+
     def test_bad_isa_or_python_patch_refused(self) -> None:
         # x86 CPUID leaf 1 ECX bit 12, extended features leaf 7 EBX bit 5.
         diagnostics = ('x86.cpu_features.features[0x0].active[0x2]=0x1000\n'
@@ -192,7 +282,8 @@ class ReceiptCompletion(unittest.TestCase):
         jobs.evidence(self.base / 'plan.json', dict(scope=asdict(self.scope), requested=requested, target=target,
                       workflow=local.digest(jobs.WORKFLOW), jobs=[asdict(item) for item in items]))
         artifacts = {}
-        if jobs.ENGINE in requested:
+        jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), probe=False, node=None))
+        if any(item.job == jobs.FRESH for item in items):
             for folder in examples(self.base / 'artifacts', jobs.ROOT):
                 artifacts[folder.name] = jobs.manifest(folder)
         for item in items:
@@ -222,6 +313,22 @@ class ReceiptCompletion(unittest.TestCase):
     def verify(self) -> None:
         """Require the outer arguments independently of what the child recorded."""
         local.completed(self.out, asdict(self.scope), self.requested, self.target)
+
+    def test_node_completion_requires_the_same_host_pin_and_scope(self) -> None:
+        """Replaying an early target must verify the measured Node runtime."""
+        self.write(['structure_and_reports'], 'Test Gemini review outcomes')
+        path = self.out / local.HOST
+        host = dict(asdict(self.scope), probe=False, node=NODE)
+        self.jobs.evidence(path, host)
+        self.verify()
+        for fault in ({'probe': True}, {'tree': 'f' * 40}, {'node': None}, {'node': NODE['version']},
+                      *({'node': NODE | {field: 'mismatch'}} for field in NODE)):
+            self.jobs.evidence(path, host | fault)
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.verify()
+        path.unlink()
+        with self.assertRaises((OSError, ValueError)):
+            self.verify()
 
     def test_one_requested_command_and_forged_summary(self) -> None:
         self.write(['release_workbook'], 'Check the tracked workbook and its release receipt')

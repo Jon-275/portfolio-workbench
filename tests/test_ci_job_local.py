@@ -10,6 +10,7 @@ from unittest.mock import patch
 import json
 
 import ci_job_local as local
+from ci_container_local import NODE_PIN
 from test_ci_artifacts_local import examples
 
 
@@ -59,7 +60,10 @@ class JobTests(unittest.TestCase):
         full = local.plan(self.workflow, self.scope, ['structure_and_reports'])
         with self.assertRaisesRegex(ValueError, 'Node'):
             local.require_runtime(full, {'node': None})
-        local.require_runtime(full, {'node': 'v22.17.0'})
+        for mismatch in ('v22.17.0', 'v24.23.0', NODE_PIN | {'arch': 'arm64'}, NODE_PIN | {'sha256': '0' * 64}):
+            with self.subTest(node=mismatch), self.assertRaisesRegex(ValueError, 'Node'):
+                local.require_runtime(full, {'node': mismatch})
+        local.require_runtime(full, {'node': NODE_PIN})
         selected = local.plan(self.workflow, self.scope, ['structure_and_reports'],
                               'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
         local.require_runtime(selected, {'node': None})
@@ -77,7 +81,7 @@ class JobTests(unittest.TestCase):
                 self.assertEqual(plan[1].steps[-1]['run'], 'node --test tests/gemini_review.test.mjs')
                 with self.assertRaisesRegex(ValueError, 'Node'):
                     local.require_runtime(plan, {'node': None})
-                local.require_runtime(plan, {'node': 'v22.17.0'})
+                local.require_runtime(plan, {'node': NODE_PIN})
 
     def test_downstream_structure_target_still_requires_download_and_exports(self) -> None:
         """A broken prerequisite selection must fail independently of the pinned YAML."""
@@ -100,6 +104,16 @@ class JobTests(unittest.TestCase):
             changed = dict(self.workflow, defaults={'run': run})
             with self.subTest(run=run), self.assertRaisesRegex(ValueError, 'workflow defaults'):
                 local.plan(changed, self.scope, ['release_workbook'], target)
+
+    def test_job_must_resolve_the_measured_node_before_execution(self) -> None:
+        """Never substitute a different Node executable in the actual job PATH."""
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'], 'Test Gemini review outcomes')[-1]
+        with (TemporaryDirectory() as tmp, patch.object(local, 'checkout'), patch.object(local, 'shell') as shell,
+              patch.object(local, 'without_calc', return_value='/other'),
+              patch('shutil.which', return_value='/other/node')):
+            with self.assertRaisesRegex(local.ChildError, 'Node'):
+                local.run_job(selected, self.scope, Path(tmp), {})
+            shell.assert_not_called()
 
     def test_structure_command_path_without_calc(self) -> None:
         """Keep shell tools available in jobs that have no LibreOffice setup step."""

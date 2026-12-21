@@ -3,6 +3,7 @@
     python tests/ci_container_local.py --repo /path/to/main --out /path/to/new-output \
         --sha FULL_SHA --tree FULL_TREE --route full --step 'Exact name' structure_and_reports
 
+For a selected Node step, add --node-binary /external/path/to/node (v24.23.0 Linux x64).
 Use --probe instead of jobs to check only the isolated environment and clone.
 No image downloads, installs, pushes or hosted dispatches. A probe is never a job receipt.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import importlib.metadata as metadata
 import json
 import math
@@ -47,10 +48,17 @@ SCRIPT = 'ci_container_local.py'
 RUNNER = 'tests/ci_job_local.py'
 PYTHON = '/venv/bin/python'
 HOST = 'container-host.json'
+# Extracted executable, distinct from the published node-v24.23.0-linux-x64.tar.xz archive digest.
+NODE_PIN = {
+    'path': '/usr/local/bin/node', 'version': 'v24.23.0', 'platform': 'linux', 'arch': 'x64',
+    'sha256': '20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7',
+}
 
 
 def digest(path: Path) -> str:
-    return sha256(path.read_bytes()).hexdigest()
+    """Stream package, log and executable digests without buffering whole files."""
+    with path.open('rb') as source:
+        return file_digest(source, 'sha256').hexdigest()
 
 
 def validate(sha: str, tree: str, route: str) -> None:
@@ -139,6 +147,39 @@ def stage(folder: Path) -> None:
     shutil.copyfile(__file__, folder / SCRIPT)
 
 
+def stage_node(repo: Path, folder: Path, binary: Path) -> None:
+    """Copy the reviewed executable from outside both checkouts. Never execute it on the host."""
+    source = binary.resolve()
+    if (binary.is_symlink() or not source.is_file() or source.is_relative_to(repo)
+            or source.is_relative_to(Path(__file__).resolve().parents[1])):
+        raise ValueError('Supply a regular Node binary outside the repository.')
+    if digest(source) != NODE_PIN['sha256']:
+        raise ValueError('Node source digest mismatch.')
+    staged = folder / 'node'
+    shutil.copyfile(source, staged)
+    if digest(staged) != NODE_PIN['sha256']:
+        raise ValueError('Staged Node digest mismatch.')
+    staged.chmod(0o555)
+
+
+def node_runtime() -> dict[str, str] | None:
+    """Authenticate the guest executable before measuring its runtime identity."""
+    expected = os.environ.get('B4_NODE_SHA256')
+    path = shutil.which('node')
+    if expected is None and path is None:
+        return None
+    if expected != NODE_PIN['sha256'] or path != NODE_PIN['path']:
+        raise ValueError('Expected only the staged Node runtime on PATH.')
+    actual = digest(Path(path))
+    if actual != expected:
+        raise ValueError('Guest Node digest mismatch.')
+    query = 'console.log(process.version, process.platform, process.arch)'
+    info = subprocess.check_output([path, '-e', query], text=True).strip()
+    if info != ' '.join(NODE_PIN[key] for key in ('version', 'platform', 'arch')):
+        raise ValueError(f'Unexpected guest Node runtime {info!r}.')
+    return NODE_PIN.copy()
+
+
 def dependencies(repo: Path, packages: Mapping[str, str]) -> dict[str, str]:
     """Both lockfiles and the actual virtual environment must match this image."""
     pins = {name: digest(repo / name) for name in LOCKS}
@@ -165,12 +206,14 @@ def check_key(key: dict[str, object]) -> None:
         raise ValueError(f'No matching container host key for {key}.')
 
 
-def command(repo: Path, out: Path, folder: Path, target: Sequence[str]) -> list[str]:
+def command(repo: Path, out: Path, folder: Path, target: Sequence[str], *, node: bool = False) -> list[str]:
     """No shell interpolation. The source and dependency binds are read-only."""
+    runtime = (['--mount', f"type=bind,src={folder}/node,dst={NODE_PIN['path']},readonly",
+                '--env', 'B4_NODE_SHA256=' + NODE_PIN['sha256']] if node else [])
     return ['docker', 'run', '--rm', '--pull=never', '--platform=linux/amd64', '--network=none',
             '--mount', f'type=bind,src={repo},dst=/src,readonly',
             '--mount', f'type=bind,src={folder},dst=/yaml,readonly',
-            '--mount', f'type=bind,src={out},dst=/out',
+            '--mount', f'type=bind,src={out},dst=/out', *runtime,
             '--env', 'PATH=/venv/bin:/usr/local/bin:/usr/bin:/bin',
             '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'PYTHONPATH=/yaml:tools:tests',
             '--env', 'ENGINE_PARITY_REQUIRE_CALC=1', '--env', 'PIP_NO_INDEX=1',
@@ -188,6 +231,8 @@ def isolation() -> None:
         fields = line.split()
         mounts[fields[4]] = fields[5].split(',')
     modes = {'/src': 'ro', '/out': 'rw', '/yaml': 'ro'}
+    if 'B4_NODE_SHA256' in os.environ:
+        modes[NODE_PIN['path']] = 'ro'
     if (any(mode not in mounts.get(path, ()) for path, mode in modes.items())
             or {p.name for p in Path('/sys/class/net').iterdir()} != {'lo'}):
         raise ValueError('Expected isolated container mounts and no network.')
@@ -222,7 +267,7 @@ def environment() -> dict[str, object]:
         raise ValueError('Unexpected YAML reader or binary extension.')
     return dict(image=IMAGE, host_key=key, os=system['PRETTY_NAME'], kernel=platform.release(),
                 python=sys.version, glibc_package=read('dpkg-query', '-W', '-f=${Version}', 'libc6'),
-                calc_package=calc, node=read('node', '--version') if shutil.which('node') else None,
+                calc_package=calc, node=node_runtime(),
                 cpu=active, hwcaps=[s.strip() for s in read(loader, '--help').splitlines() if 'supported, searched' in s],
                 locks=pins, installed=dict(versions), yaml_version=YAML_VERSION, yaml_sha256=YAML_DIGEST,
                 git=read('git', '--version'), wrapper=digest(YAML / SCRIPT))
@@ -314,6 +359,11 @@ def completed(out: Path, scope: Mapping[str, str], requested: list[str], target:
     if runner.ROOT != WORK:
         raise ValueError('The workflow planner must come from the detached checkout.')
     selected = runner.plan(runner.read(), runner.Scope(**scope), requested, target)
+    host = json.loads((out / HOST).read_text(encoding='utf-8'))
+    if (not isinstance(host, dict) or host.get('probe') is not False or 'node' not in host
+            or any(host.get(key) != value for key, value in scope.items())):
+        raise ValueError('Expected a matching job preflight record.')
+    runner.require_runtime(selected, host)
     jobs = out / 'local-jobs'
     names = [item.job + ('-' + item.part if item.part else '') for item in selected]
     keys = {step['with']['name'] for item in selected for step in item.steps if step.get('uses') == runner.UPLOAD}
@@ -355,13 +405,13 @@ def inside(args: argparse.Namespace, target: list[str]) -> int:
         # Python -I isolates the wrapper. Import only the checked-out verifier modules after the probe.
         sys.path.insert(1, str(WORK / 'tests'))
         completed(OUT, dict(sha=args.sha, tree=args.tree, route=args.route), args.jobs, args.step)
-        if (OUT / HOST).read_text() != render(record):
+        if (OUT / HOST).read_text() != render(record) or node_runtime() != record['node']:
             raise ValueError('Host preflight changed during the run.')
         clean(WORK, args.sha, args.tree)
     return result.returncode
 
 
-def launch(repo: Path, out: Path, target: list[str]) -> int:
+def launch(repo: Path, out: Path, target: list[str], node_binary: Path | None = None) -> int:
     """Use a local Unix daemon and a cached, immutable Linux image only."""
     repo, out = paths(repo, out)
     if os.environ.get('DOCKER_CONTEXT') and os.environ.get('DOCKER_HOST'):
@@ -375,9 +425,11 @@ def launch(repo: Path, out: Path, target: list[str]) -> int:
     if image != IMAGE + ' linux amd64':
         raise ValueError('Local Docker image ID or platform mismatch.')
     with TemporaryDirectory(dir=out.parent, prefix='b4-reader-') as temp:
+        if node_binary is not None:
+            stage_node(repo, Path(temp), node_binary)
         stage(Path(temp))
         out.mkdir()
-        proc = subprocess.run(command(repo, out, Path(temp), target))
+        proc = subprocess.run(command(repo, out, Path(temp), target, node=node_binary is not None))
     with (out / 'container-result.json').open('x') as result:
         result.write(render(dict(image=IMAGE, arguments=target, returncode=proc.returncode)))
     return proc.returncode
@@ -387,6 +439,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--repo', type=Path)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--node-binary', type=Path)
     parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--sha', required=True)
     parser.add_argument('--tree', required=True)
@@ -398,6 +451,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     validate(args.sha, args.tree, args.route)
     if args.inside != (args.repo is None and args.out is None) or (args.repo is None) != (args.out is None):
         parser.error('supply --repo and --out to the local wrapper only')
+    if args.inside and args.node_binary is not None:
+        parser.error('--node-binary is a launcher option only')
     if len(set(args.jobs)) != len(args.jobs) or any(not re.fullmatch('[A-Za-z_][A-Za-z0-9_-]*', job) for job in args.jobs):
         parser.error('use distinct job names')
     if args.probe == bool(args.jobs) or args.step is not None and (not args.step.strip() or len(args.jobs) != 1):
@@ -406,7 +461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.step:
         target.extend(['--step', args.step])
     target.extend(['--probe'] if args.probe else args.jobs)
-    return inside(args, target) if args.inside else launch(args.repo, args.out, target)
+    return inside(args, target) if args.inside else launch(args.repo, args.out, target, args.node_binary)
 
 
 if __name__ == '__main__':

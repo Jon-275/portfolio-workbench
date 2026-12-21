@@ -21,6 +21,7 @@ from typing import Any
 import yaml
 
 import ci_artifacts_local
+import ci_container_local
 from ci_results_local import check_results
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -339,10 +340,12 @@ def evidence(file: Path, data: Any) -> None:
 
 def require_runtime(jobs: list[Instance], host: dict[str, object]) -> None:
     """Check for a required Node runtime before starting any prerequisite build."""
+    if host.get('node') is not None and host['node'] != ci_container_local.NODE_PIN:
+        raise ValueError('Unrecognized Node runtime evidence.')
     for job in jobs:
         for step in job.steps:
-            if re.search(r'(?m)^\s*node\s', step.get('run', '')) and not host.get('node'):
-                raise ValueError(f'Node is required for {title(step)}.')
+            if re.search(r'(?m)^\s*node\s', step.get('run', '')) and host.get('node') is None:
+                raise ValueError(f'Node is required for {title(step)}. Supply --node-binary to the launcher.')
 
 
 def without_calc(folder: Path, path: str) -> str:
@@ -405,8 +408,10 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
                     # The wrapper checked each action substitute and both dependency locks.
                     row.update(status='supplied by container', substitute=action or step['run'])
                 else:
-                    if re.search(r'(?m)^\s*node\s', step['run']) and not shutil.which('node', path=current['PATH']):
-                        raise ChildError(f'Node unavailable for {title(step)}')
+                    if re.search(r'(?m)^\s*node\s', step['run']):
+                        node = shutil.which('node', path=current['PATH'])
+                        if not node or str(Path(node).resolve()) != ci_container_local.NODE_PIN['path']:
+                            raise ChildError(f'Pinned Node unavailable for {title(step)}')
                     remaining = instance.timeout - (time.monotonic() - start)
                     log = folder / f'{index:02}.log'
                     shell(step, repo, current, log, remaining)
@@ -432,7 +437,6 @@ def main() -> None:
     parser.add_argument('--step')
     parser.add_argument('jobs', nargs='+')
     args = parser.parse_args()
-    import ci_container_local
     host = ci_container_local.require_preflight(args.out, args.sha, args.tree, args.route)
     scope = Scope(args.sha, args.tree, args.route)
     jobs = plan(read(), scope, args.jobs, args.step)
