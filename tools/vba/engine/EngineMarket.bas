@@ -44,6 +44,11 @@ Private mFlags() As Boolean
 Private mAudits() As Double
 Private mLength As Long
 Private mExecuting As Boolean
+Private mPaired As Boolean
+Private mAllowReuse As Boolean
+Private mPending As Long
+Private mPlanned() As Double
+Private mRates() As Double
 
 ' Rule: check the pair count before any arithmetic on the caller's count or index.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
@@ -95,6 +100,15 @@ Public Function EngineMarket_Position(ByVal pairs As Long, ByVal code As Long) A
     End If
 End Function
 
+' Rule: the fixed tape is valid for at most one more advance. The opening vector belongs to one batch.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub RetirePair()
+    If mPending <> 0 Then EngineFacts_Reset
+    mPending = 0
+    Erase mRates
+    If mBatch(MB_STAGE) <> MB_PATHS Then Erase mPlanned
+End Sub
+
 ' Rule: starting or abandoning a run retires all previously selected codes and diagnostics.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Reset()
@@ -105,6 +119,9 @@ Public Sub EngineMarket_Reset()
     For j = 1 To 3
         mRanked(j) = 0
     Next j
+    RetirePair
+    mPaired = False
+    mAllowReuse = False
     mFailureText = ""
     Erase mRecords
     Erase mFlags
@@ -117,6 +134,7 @@ End Sub
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub InvalidBatch(ByVal reason As String)
     mBatch(MB_STAGE) = MB_INVALID
+    RetirePair
     Err.Raise ENGINE_ERROR, "EngineMarket", reason
 End Sub
 
@@ -203,11 +221,18 @@ End Sub
 ' Rule: record paths in execution order. A review allows counting further reviews but precludes publication.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal calendarYear As Long, _
-        ByVal whyCode As Long, ByRef review() As Double, Optional ByVal note As String = "")
+        ByVal whyCode As Long, ByRef review() As Double, Optional ByVal note As String = "", _
+        Optional ByVal preflight As Boolean = False)
     Dim stage As Long
     Dim stopKind As Long
     stage = mBatch(MB_STAGE)
-    If code < 1 Or code <> EngineMarket_Next() Then InvalidBatch "Unexpected path result."
+    If preflight Then
+        If Not mPaired Or code <> 0 Or stage <> MB_PATHS Or mBatch(MB_VISITED) <> 0 Or ended = ENGINE_PATH_POSTED Then
+            InvalidBatch "Unexpected baseline result."
+        End If
+    ElseIf code < 1 Or code <> EngineMarket_Next() Then
+        InvalidBatch "Unexpected path result."
+    End If
     mBatch(MB_STAGE) = MB_INVALID
     If calendarYear < 0 Then InvalidBatch "Invalid outcome year."
     Select Case ended
@@ -226,7 +251,9 @@ Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal c
             InvalidBatch "Unknown path status."
     End Select
     mBatch(MB_LAST) = code
-    If stage = MB_PATHS Then
+    If preflight Then
+        stage = MB_INCOMPLETE
+    ElseIf stage = MB_PATHS Then
         mBatch(MB_VISITED) = mBatch(MB_VISITED) + 1
     Else
         mBatch(MB_AUDITED) = mBatch(MB_AUDITED) + 1
@@ -260,6 +287,7 @@ Public Sub EngineMarket_Cancel()
             mBatch(MB_STOP) = MB_STOP_CANCEL
             mBatch(MB_STOP_CODE) = mBatch(MB_LAST)
             mBatch(MB_STAGE) = MB_CANCELLED
+            RetirePair
             If mBatch(MB_REVIEWS) > 0 Then mBatch(MB_STAGE) = MB_INCOMPLETE
     End Select
 End Sub
@@ -333,7 +361,8 @@ End Sub
 ' Rule: freeze the one validated market vector and reserve only the active summaries and three ranked ledgers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
-Public Sub EngineMarket_Start(ByVal capacity As Long)
+Public Sub EngineMarket_Start(ByVal capacity As Long, Optional ByVal paired As Boolean = False, _
+                              Optional ByVal allowReuse As Boolean = True)
     Dim vec() As Double
     Dim j As Long
     Dim total As Long
@@ -360,12 +389,16 @@ Public Sub EngineMarket_Start(ByVal capacity As Long)
     ReDim mFlags(1 To total, 1 To 285)
     ReDim mAudits(1 To 3, 0 To mLength, 1 To 38)
     EnginePaths_Reset
+    mPaired = paired
+    mAllowReuse = allowReuse
+    If paired Then PreflightPlan
     EngineFacts_Reset
     Exit Sub
 Failed:
     failure = Err.Number
     reason = Err.Description
     On Error GoTo 0
+    mExecuting = False
     EngineMarket_Reset
     EngineFacts_Reset
     EnginePaths_Reset
@@ -386,35 +419,98 @@ End Sub
 
 ' Rule: preserve the incomplete year's diagnostics before retiring its facts and prices.
 ' Source: record:the-year-opening-in-vba
+Private Sub RecordStop(ByVal code As Long, ByVal ended As Long, ByVal activePeriod As Long, ByVal preflight As Boolean)
+    Dim review() As Double
+    Dim whyCode As Long
+    Dim badYear As Long
+    Dim j As Long
+    Dim value As Double
+    whyCode = EngineFunding_Code()
+    badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+    If ended = ENGINE_PATH_REVIEW Then
+        ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
+        For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
+            If EngineKernel_Detail(activePeriod, j, value) Then review(j) = value
+        Next j
+    End If
+    EngineMarket_Accept code, ended, badYear, whyCode, review, "", preflight
+End Sub
+
+' Rule: a failed baseline stops before the first draw, with zero visits and its original diagnostic.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:planned_openings
+Private Sub PreflightPlan()
+    Dim activePeriod As Long
+    Dim badYear As Long
+    Dim ended As Long
+    Dim failure As Long
+    Dim reason As String
+    Dim review() As Double
+    mExecuting = True
+    On Error GoTo Failed
+    ended = EngineKernel_Planned(mPlanned, activePeriod)
+    GoTo Diagnosed
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    Resume Diagnosed
+Diagnosed:
+    On Error GoTo 0
+    mExecuting = False
+    If failure <> 0 Then
+        If activePeriod > 0 And EngineFacts_Ready() Then badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+        EngineMarket_Accept 0, MB_FAULT, badYear, failure, review, reason, True
+    ElseIf ended <> ENGINE_PATH_POSTED Then
+        RecordStop 0, ended, activePeriod, True
+    End If
+    If mBatch(MB_STAGE) <> MB_PATHS Then RetirePair
+End Sub
+
+' Rule: a reviewed fixed leg has no record to copy. An uncertain cut requires a new flexible projection.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.paths:Guardrail.reduction
+Private Function ReuseFixed(ByVal code As Long, ByRef fields() As Double, ByRef present() As Boolean) As Boolean
+    If mPending < 1 Or mPending > mBatch(MB_PAIRS) Or code <> mPending + PATH_FLEXIBLE Then InvalidBatch "Wrong fixed leg."
+    If Not EngineFacts_Ready() Or Not EngineStatePolicy_Ready() Then InvalidBatch "Missing fixed prices."
+    If EngineFacts_YearTotal() <> mLength Then InvalidBatch "Wrong fixed horizon."
+    If Not mAllowReuse Or Not mFlags(mPending, 3) Then Exit Function
+    CopyRecord mPending, fields, present
+    If Not present(1) Or fields(1) <> mPending Or fields(3) <> 1 Then InvalidBatch "Wrong fixed result."
+    If Not EngineKernel_NoPairCuts(fields, mPlanned, mGuard(1), mGuard(2), mGuard(3)) Then Exit Function
+    fields(1) = code
+    ReuseFixed = True
+End Function
+
+' Rule: one accepted record or one diagnostic per advance, including a flexible leg that makes no cuts.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:build_captures
 Private Sub RecordPath(ByVal code As Long, ByRef activePeriod As Long, ByRef badYear As Long)
     Dim fields() As Double
     Dim present() As Boolean
     Dim review() As Double
     Dim ended As Long
-    Dim whyCode As Long
+    Dim reused As Boolean
     Dim at As Long
     Dim j As Long
-    Dim value As Double
-    ended = EngineKernel_Scenario(code, mSettings, mGuard(1), mGuard(2), mGuard(3), activePeriod)
+    If mPaired Then
+        If mPending <> 0 Then reused = ReuseFixed(code, fields, present)
+        If Not reused Then ended = EngineKernel_BatchLeg(code, mPending, mSettings, mPlanned, mRates, mGuard, activePeriod)
+    Else
+        ended = EngineKernel_Scenario(code, mSettings, mGuard(1), mGuard(2), mGuard(3), activePeriod)
+    End If
     If ended = ENGINE_PATH_POSTED Then
-        EngineKernel_Trial fields, present, badYear
+        If Not reused Then EngineKernel_Trial fields, present, badYear
         If Not present(1) Or fields(1) <> code Or Not present(3) Or fields(3) <> 1 Then InvalidBatch "Wrong trial."
         at = EngineMarket_Position(mBatch(MB_PAIRS), code)
         For j = 1 To 285
             mRecords(at, j) = fields(j)
             mFlags(at, j) = present(j)
         Next j
+        EngineMarket_Accept code, ended, badYear, 0, review
     Else
-        whyCode = EngineFunding_Code()
-        badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
-        If ended = ENGINE_PATH_REVIEW Then
-            ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
-            For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
-                If EngineKernel_Detail(activePeriod, j, value) Then review(j) = value
-            Next j
-        End If
+        RecordStop code, ended, activePeriod, False
     End If
-    EngineMarket_Accept code, ended, badYear, whyCode, review
+    If mPaired And code <= mBatch(MB_PAIRS) And mBatch(MB_STAGE) = MB_PATHS Then mPending = code
 End Sub
 
 ' Rule: every selected position is freshly audited against its own fixed record, even for repeated IDs.
@@ -445,7 +541,7 @@ Private Sub AuditRank(ByVal code As Long, ByRef badYear As Long)
     EngineMarket_Accept code, ended, badYear, whyCode, review
 End Sub
 
-' Rule: advance exactly one path between cancellation checks. This reference mode never reuses prior prices.
+' Rule: advance exactly one path between cancellation checks. Keep prices only until its matching flexible leg.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
 Public Function EngineMarket_Advance() As Long
@@ -480,7 +576,12 @@ RetirePath:
     If failure <> 0 And activePeriod > 0 And EngineFacts_Ready() Then
         badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
     End If
-    EngineFacts_Reset
+    If failure = 0 And mPending = code And mBatch(MB_STAGE) = MB_PATHS Then
+        EngineKernel_Invalidate
+    Else
+        EngineFacts_Reset
+        RetirePair
+    End If
     EnginePaths_Reset
     If failure <> 0 Then
         If code <> EngineMarket_Next() Then
@@ -488,6 +589,7 @@ RetirePath:
             Err.Raise failure, "EngineMarket", reason
         End If
         EngineMarket_Accept code, MB_FAULT, badYear, failure, review, reason
+        RetirePair
     End If
     EngineMarket_Advance = mBatch(MB_STAGE)
 End Function

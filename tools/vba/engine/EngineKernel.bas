@@ -162,11 +162,6 @@ End Function
 Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVal pairRun As Boolean, _
                             ByRef planned() As Double, ByRef rates() As Double, ByRef baselineEnd As Long, _
                             Optional ByRef activePeriod As Long = 0)
-    Dim years As Long
-    Dim k As Long
-    Dim j As Long
-    Dim prices() As Double
-    Dim prior As Double
     baselineEnd = 0
     EngineFacts_Reset
     EnginePaths_Reset
@@ -179,27 +174,57 @@ Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVa
     EngineFacts_Build False
     RequireMatchingPortfolio settings
     EnginePaths_Spec code
+    If pairRun Or EnginePaths_Flexible() Then
+        baselineEnd = EngineKernel_Planned(planned, activePeriod)
+        If baselineEnd <> 0 Then Exit Sub
+    Else
+        ReDim planned(1 To EnginePaths_Years())
+    End If
+    PriceScenario rates
+End Sub
+
+' Rule: keep the nominal investment balance before each year of the entered-price plan.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:planned_openings
+Public Function EngineKernel_Planned(ByRef planned() As Double, ByRef activePeriod As Long) As Long
+    Dim years As Long
+    Dim k As Long
+    Dim prior As Double
+    Dim unused(0 To 0) As Double
+    activePeriod = 0
+    Erase planned
+    years = EngineFacts_YearTotal()
+    If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong baseline horizon."
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    EngineYear_Start
+    ReDim planned(1 To years)
+    planned(1) = InvestedOpening()
+    EngineKernel_Planned = EngineKernel_Project(years, False, unused, activePeriod)
+    If EngineKernel_Planned <> 0 Then Exit Function
+    For k = 2 To years
+        If Not EngineKernel_Entry(k - 1, 30, prior) Then
+            EngineKernel_Invalidate
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Missing planned opening."
+        End If
+        planned(k) = prior
+    Next k
+    EngineKernel_Invalidate
+    activePeriod = 0
+End Function
+
+' Rule: price the generated inflation path and both tax schedules together with the four annual returns.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.market:priced_model
+Private Sub PriceScenario(ByRef rates() As Double)
+    Dim years As Long
+    Dim k As Long
+    Dim j As Long
+    Dim prices() As Double
     years = EnginePaths_Years()
     If years < 1 Or years > 125 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market horizon."
-    ReDim planned(1 To years)
     ReDim prices(1 To years)
     ReDim rates(0 To years, 1 To 4)
-    If pairRun Or EnginePaths_Flexible() Then
-        EnginePolicy_Build
-        EngineStatePolicy_Build
-        EngineYear_Start
-        planned(1) = InvestedOpening()
-        baselineEnd = EngineKernel_Project(years, False, rates, activePeriod)
-        If baselineEnd <> 0 Then Exit Sub
-        For k = 2 To years
-            If Not EngineKernel_Entry(k - 1, 30, prior) Then
-                EngineKernel_Invalidate
-                Err.Raise ENGINE_ERROR, "EngineKernel", "Missing planned opening."
-            End If
-            planned(k) = prior
-        Next k
-        EngineKernel_Invalidate
-    End If
     For k = 1 To years
         prices(k) = EnginePaths_Inflation(k)
         For j = 1 To 4
@@ -210,6 +235,34 @@ Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVa
     EnginePolicy_Build
     EngineStatePolicy_Build
 End Sub
+
+' Rule: only the paired flexible leg can use its fixed path's returns, prices and two policy schedules.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:build_captures
+Public Function EngineKernel_BatchLeg(ByVal code As Long, ByVal pending As Long, ByRef settings() As Double, _
+        ByRef planned() As Double, ByRef rates() As Double, ByRef guard() As Double, ByRef activePeriod As Long) As Long
+    Dim flexible As Boolean
+    Dim medicalFloor As Double
+    activePeriod = 0
+    If pending = 0 Then
+        EnginePaths_Setup settings, UBound(settings)
+        EnginePaths_Spec code
+        If code > PATH_FLEXIBLE And code <= PATH_FLEXIBLE + PATH_PAIRS_LIMIT Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Missing fixed path."
+        End If
+        PriceScenario rates
+        flexible = EnginePaths_Flexible()
+        medicalFloor = EnginePaths_MedicalFloor()
+    Else
+        If pending < 1 Or pending > settings(PS_PAIRS) Or code <> pending + PATH_FLEXIBLE Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Mismatched flexible path."
+        End If
+        flexible = True
+    End If
+    EngineKernel_BatchLeg = EngineKernel_Market(EngineFacts_YearTotal(), rates, flexible, planned, _
+                                                guard(1), guard(2), guard(3), medicalFloor, activePeriod)
+    If EngineKernel_BatchLeg = ENGINE_PATH_POSTED Then mScenario = code
+End Function
 
 ' Rule: each market path takes its own controls and prices, never a previous path's reserve.
 ' Source: record:the-year-opening-in-vba
@@ -611,7 +664,7 @@ End Sub
 ' Rule: a fixed result may be reused only when every opening passes the live zero-cut test.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.paths:Guardrail.reduction
-Private Function NoPairCuts(ByRef fields() As Double, ByRef planned() As Double, ByVal trigger As Double, _
+Public Function EngineKernel_NoPairCuts(ByRef fields() As Double, ByRef planned() As Double, ByVal trigger As Double, _
                             ByVal cutRate As Double, ByVal flexibleShare As Double) As Boolean
     Dim k As Long
     Dim cut As Double
@@ -623,7 +676,7 @@ Private Function NoPairCuts(ByRef fields() As Double, ByRef planned() As Double,
         cut = OpeningCut(k, fields(160 + k - 1), planned(k), trigger, cutRate, flexibleShare, valid)
         If Not valid Or cut <> 0 Then Exit Function
     Next k
-    NoPairCuts = True
+    EngineKernel_NoPairCuts = True
 End Function
 
 ' Rule: keep the two records and their presence masks separate from the kernel's working arrays.
@@ -683,7 +736,7 @@ Public Function EngineKernel_Pair(ByVal code As Long, ByRef settings() As Double
     ReDim details(1 To 2, 1 To years, 1 To 40)
     KeepLeg 1, fields, present, audit, results, flags, details
     leg = 2
-    If allowReuse Then reused = NoPairCuts(fields, planned, trigger, cutRate, flexibleShare)
+    If allowReuse Then reused = EngineKernel_NoPairCuts(fields, planned, trigger, cutRate, flexibleShare)
     If reused Then
         fields(1) = code + PATH_FLEXIBLE
     Else
