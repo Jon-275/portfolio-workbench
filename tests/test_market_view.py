@@ -14,7 +14,7 @@ from risk_engine.facts import assumptions
 from risk_engine.market import path_model, path_specs
 from risk_engine.paths import Guardrail
 import test_engine_market_parity as market
-from test_market_rows import KEY, SOURCE, STAMP, sources
+from test_market_rows import KEY, SOURCE, STAMP
 from v170_precision import saved_precision
 
 REAL = layout.TRIAL_ANNUAL_FIRST
@@ -84,6 +84,17 @@ class ViewContract(unittest.TestCase):
         for word in ('.Value2', 'Application.', 'EngineWriter_', 'WorksheetFunction', 'Format(', 'Round('):
             self.assertNotIn(word, source)
 
+    def test_vba_saved_precision_without_a_workbook(self) -> None:
+        from pyopenvba.interpreter import Interpreter
+
+        machine = Interpreter()
+        for name in ('EngineTypes', 'EngineDecimal', 'EngineMarketRows'):
+            machine.add_module((SOURCE.parent / (name + '.bas')).read_text('ascii'), name=name)
+        for actual, saved, ok in neighbors():
+            with self.subTest(actual=actual, saved=saved):
+                matched = machine.run('SameSavedAmount', [actual, saved], module='EngineMarketRows')
+                self.assertEqual(bool(matched), ok)
+
     def test_python_oracle_exercises_flexible_cuts_long_stresses_and_masks(self) -> None:
         first, gap, edge = households()
         values, retained = reference(*first)
@@ -102,7 +113,8 @@ class ViewContract(unittest.TestCase):
 class MarketViewInCalc(market.MarketInLibreOffice):
     def test_reopened_records_and_tampering(self) -> None:
         try:
-            modules = sources()
+            modules = batch.fault_sources(self)
+            modules['EngineMarketRows'] = SOURCE.read_text('ascii')
             modules['EngineMarketRows'] += """
 Public Function ProbeSaved(ByVal actual As Double, ByVal saved As Double) As Boolean
     ProbeSaved = SameSavedAmount(actual, saved)
@@ -134,6 +146,7 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
     Dim trial(1 To 1, 1 To 286) As Variant
     Dim j As Long
     Dim caught As Long
+    Dim reason As String
     Dim result As Variant
     Dim ident As Variant
     Dim selector As Variant
@@ -174,7 +187,10 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
         Case 21: trial(1, 161) = trial(1, 161) + 1
         Case 22: trial(1, 9) = ""
         Case 23: meta(6, 1) = "137"
-        Case 24: EngineMarket_Begin 2, 2033
+        Case 24: EngineMarket_Start 2033
+        Case 25: EngineWalk_TestReview 2029, 2, 13, True, 7
+        Case 26: ProbeStop = 1
+        Case 27: ProbeStop = 2
     End Select
     result = "old"
     ident = "old"
@@ -182,8 +198,12 @@ Private Sub RejectedView(ByVal changed As Long, ByVal header As Variant, ByVal o
     Err.Clear
     EngineMarketRows_View selector, idx, baseStatus, marketStatus, "KEY_TEXT", meta, trial, result, ident
     caught = Err.Number
+    reason = Err.Description
     On Error GoTo 0
+    ProbeStop = 0
     If caught = 0 Or Not IsEmpty(result) Or Not IsEmpty(ident) Then Refuse "Stale view at " & CStr(changed)
+    If (changed = 25 Or changed = 26) And InStr(reason, "2029") = 0 Then Refuse "Lost stop year."
+    If changed = 27 And InStr(reason, "Late fault.") = 0 Then Refuse "Lost late fault."
     If changed = 24 Then
         If EngineMarket_Next() <> 1 Then Refuse "Interrupted batch changed."
         EngineMarket_Reset
@@ -235,7 +255,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
             i = i + 2
         Next j
         If idx = 1 And vec(PS_PAIRS) = 2 And IsEmpty(trial(1, 5)) Then
-            For j = 1 To 24
+            For j = 1 To 27
                 RejectedView j, meta, trial
             Next j
         End If
