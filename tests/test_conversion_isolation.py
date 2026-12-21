@@ -97,6 +97,16 @@ class Offline(unittest.TestCase):
 
     def test_independent_transport_and_false_greens(self) -> None:
         """Challenge both zero signs, suppressed cells, stats and the exact fresh comparison."""
+        from unittest.mock import patch
+
+        with (TemporaryDirectory() as scratch, patch.object(isolation, 'prepare', return_value={}),
+              patch.object(fixture.quote, 'tools_tree', return_value='a' * 40),
+              patch.object(parity, 'calc_required', return_value=True),
+              patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 120.01)),
+              patch.object(parity, 'install_profile', side_effect=AssertionError('late installation')),
+              self.assertRaisesRegex(AssertionError, 'timeout')):
+            isolation.run(self, Path(scratch))
+
         with TemporaryDirectory() as scratch:
             folder = Path(scratch).resolve()
             expected = isolation.prepare(folder)

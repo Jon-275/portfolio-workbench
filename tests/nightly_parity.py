@@ -675,6 +675,8 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
     if type(shard) is not int or type(of) is not int or of != 5 or not 1 <= shard <= of:
         raise ValueError('The conversion suite requires five groups.')
     test = TestCase()
+    if not fixture.valid_time(limit):
+        raise ValueError('Invalid conversion job budget.')
     test.assertEqual(matrix.LIMITS, (250000., .49, 0.))
     manifest = {'tools_tree': fixture.quote.tools_tree()}
     test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
@@ -691,7 +693,7 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
         folder = Path(scratch).resolve()
         profile = folder / 'profile'
         try:
-            created = parity.create_profile(profile, limit=min(parity.PROFILE_LIMIT, remaining()))
+            created = fixture.create_profile(profile, limit=min(parity.PROFILE_LIMIT, remaining()))
             if created.status != 'done':
                 return from_outcome(created)
             modules = parity.loader_sources()
@@ -704,7 +706,8 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
             elif shard <= 4:
                 bound = matrix.LIMITS[shard - 2]
                 plans = matrix.population()
-                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, plans, timeout=remaining())
+                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, plans,
+                                                  timeout=remaining(), deadline=deadline)
                 verified = {f'matrix-{bound:g}': len(actual)}
                 test.assertEqual(Counter(active.values()), {'matched': 9, 'allowance differs': 30})
             else:

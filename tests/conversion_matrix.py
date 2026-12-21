@@ -154,9 +154,18 @@ def spans(plans: dict[str, dict[str, int]]) -> list[tuple[str, range]]:
 
 
 def run_limit(test: TestCase, profile: Path | None, folder: Path, limit: float, plans: dict[str, dict[str, int]], *,
-              timeout: float | None = None, slot: int = 0, slots: int = 1) -> tuple[fixture.Ledger, dict[str, str]]:
+              timeout: float | None = None, deadline: float | None = None,
+              slot: int = 0, slots: int = 1) -> tuple[fixture.Ledger, dict[str, str]]:
     """Keep a single budget for nightly callers. A partial worker never reports aggregate success."""
-    deadline = None if timeout is None else time.monotonic() + timeout
+    if timeout is not None:
+        if not fixture.valid_time(timeout):
+            raise ValueError('Invalid matrix budget.')
+        now = time.monotonic()
+        if deadline is not None:
+            fixture.remaining_time(deadline, now)
+        deadline = now + timeout if deadline is None else min(deadline, now + timeout)
+    if deadline is not None:
+        fixture.remaining_time(deadline, time.monotonic())
     ranges = spans(plans)
     positions = owners(slot, slots)
     tree = fixture.quote.tools_tree()
@@ -164,6 +173,8 @@ def run_limit(test: TestCase, profile: Path | None, folder: Path, limit: float, 
     actual: fixture.Ledger = {}
     results = {}
     with TemporaryDirectory(prefix='matrix-inputs-') as tmp:
+        if deadline is not None:
+            fixture.remaining_time(deadline, time.monotonic())
         expected = export(Path(tmp), limit, plans)
         verify_population(test, expected, limit)
         for ordinal in positions:
@@ -231,7 +242,7 @@ def main() -> None:
         profile = None
         if not args.verify_only:
             profile = Path(temp).resolve() / 'profile'
-            status, message = parity.settle(parity.create_profile(profile), required=True)
+            status, message = parity.settle(fixture.create_profile(profile), required=True)
             test.assertEqual(status, 'run', message)
             parity.install_profile(profile, parity.loader_sources())
         fixture.quote.check_tree(manifest)

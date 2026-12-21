@@ -50,6 +50,8 @@ def capture(test: TestCase, profile: Path | None, target: Path, inputs: Path, ex
                     inputs=_files(inputs), cells=len(expected))
     ceiling = host_limit(target.name, limit)
     if target.exists():
+        if deadline is not None:
+            raise ValueError('A timed matrix run requires fresh captures.')
         _validate(target, identity)
         prior = json.loads((target / 'receipt.json').read_text('ascii'))
         check_time(prior.get('seconds'), ceiling)
@@ -70,12 +72,11 @@ def capture(test: TestCase, profile: Path | None, target: Path, inputs: Path, ex
         folder = Path(temp) / 'capture'
         copytree(inputs, folder / inputs.name)
         started = time.monotonic()
-        budget = ceiling if deadline is None else min(ceiling, deadline - started)
-        if budget <= 0:
-            raise fixture.HostStopped(parity.Outcome('timeout', 0., 'Matrix time budget exhausted.'))
+        budget = ceiling if deadline is None else min(ceiling, fixture.remaining_time(deadline, started))
+        cutoff = started + ceiling if deadline is None else min(deadline, started + ceiling)
         print(f'Starting {target.name} at {limit:g}.', flush=True)
         actual = fixture.execute(test, profile, folder, expected, 'matrix-slice', int(inputs.name),
-                                 limit=budget, deadline=deadline)
+                                 limit=budget, deadline=cutoff)
         seconds = time.monotonic() - started
         check_time(seconds, budget)
         _validate(folder, identity)

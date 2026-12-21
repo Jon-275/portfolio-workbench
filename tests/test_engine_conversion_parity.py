@@ -90,7 +90,9 @@ class ConversionInCalc(unittest.TestCase):
         cls.addClassCleanup(scratch.cleanup)
         cls.folder = Path(scratch.name).resolve()
         cls.profile = cls.folder / 'profile'
-        result = parity.create_profile(cls.profile)
+        import engine_conversion_fixture as fixture
+
+        result = fixture.create_profile(cls.profile)
         verdict, message = parity.settle(result, required=parity.calc_required())
         if verdict == 'skip':
             raise unittest.SkipTest(message)

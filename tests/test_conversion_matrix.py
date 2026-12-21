@@ -100,7 +100,7 @@ class LiveMatrix(unittest.TestCase):
 
     def install(self, profile: Path) -> None:
         """Install the clean loader and check the source tree before and after use."""
-        status, message = parity.settle(parity.create_profile(profile), required=parity.calc_required())
+        status, message = parity.settle(fixture.create_profile(profile), required=parity.calc_required())
         if status == 'skip':
             self.skipTest(message)
         self.assertEqual(status, 'run', message)
@@ -200,6 +200,10 @@ class OfflineSlices(unittest.TestCase):
         from unittest.mock import patch
         import conversion_capture as capture
 
+        with (patch.object(matrix, 'export') as export, patch.object(matrix.time, 'monotonic', return_value=1801.),
+              self.assertRaises(fixture.HostStopped)):
+            matrix.run_limit(self, Path('profile'), Path('matrix'), 0., {}, timeout=10., deadline=1800.)
+        export.assert_not_called()
         for plan in matrix.population():
             for display in matrix.LIMITS:
                 with self.subTest(plan=plan, display=display):
@@ -236,6 +240,16 @@ class OfflineSlices(unittest.TestCase):
                     run(Path('profile'), deadline=2.)
                 host.assert_not_called()
                 self.assertFalse(target.exists())
+                with (patch.object(capture.time, 'monotonic', side_effect=[1., 952., 952.]),
+                      self.assertRaises(fixture.HostStopped)):
+                    run(Path('profile'), deadline=1801.)
+                host.assert_not_called()
+                self.assertFalse(target.exists())
+                with patch.object(capture.time, 'monotonic', side_effect=[1., 101., 102.]):
+                    self.assertEqual(run(Path('profile'), deadline=1801.), expected)
+                self.assertEqual(host.call_args.kwargs['limit'], 850.)
+                with self.assertRaises(ValueError):
+                    run(Path('profile'), deadline=1.)
                 self.assertEqual(run(Path('profile')), expected)
                 self.assertEqual(run(), expected)
                 self.assertEqual(run(Path('profile')), expected)

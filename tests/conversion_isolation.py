@@ -118,7 +118,7 @@ def run(test: TestCase, folder: Path) -> None:
     def call(name: str, mode: str, count: int, wanted: Ledger) -> Ledger:
         """Require the full receipt with independent Python comparison for this invocation."""
         profile = folder / ('profile-' + name)
-        outcome = parity.create_profile(profile)
+        outcome = fixture.create_profile(profile)
         verdict, message = parity.settle(outcome, required=parity.calc_required() or name != 'alone')
         if verdict == 'skip':
             raise SkipTest(message)
