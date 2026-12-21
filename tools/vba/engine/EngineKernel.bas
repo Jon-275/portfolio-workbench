@@ -1019,6 +1019,8 @@ AuditDone:
             reason = "Unreconciled ranked funding year."
         ElseIf activePeriod > 0 And EngineFacts_Ready() Then
             badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+        ElseIf badYear = 0 Then
+            badYear = EngineFacts_IndexFailureYear()
         End If
     End If
     EngineFacts_Reset

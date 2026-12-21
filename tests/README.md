@@ -871,7 +871,10 @@ age 62, a constant price path off the entered rate, signed zeros, the smallest d
 the money-input cap admits, and
 long-term care on the detailed budget with a fixed expense that ends part way through a year. The branch arms of `facts.py` that still no household
 takes are named in `NOT_TAKEN` with their reason: the refusal of an older layout, `saved_rows`, the
-`end_age` override, an empty price path and a plan year at step 0. Two arms of the VBA port are for a
+`end_age` override, an empty price path, a plan year at step 0 and indexes outside the normal binary64
+range. `test_risk_calendar_indexes` checks those index failures separately in Python and the offline VBA
+interpreter, including the first failing field, calendar year and recovery on the next request.
+Two arms of the VBA port are for a
 plan year before 2027, which no household has: the premium bands of row 204 and the Roth phase-out rows
 256 to 259. Each has a seeded mutant that is named as a gap.
 

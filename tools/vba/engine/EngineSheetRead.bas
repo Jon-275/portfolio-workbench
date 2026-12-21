@@ -928,6 +928,7 @@ Public Function EngineSheetRead_PrepareBase() As Long
     Exit Function
 Rejected:
     reason = Err.Description
+    If EngineFacts_IndexFailureYear() > 0 Then reason = reason & " Year " & CStr(EngineFacts_IndexFailureYear()) & "."
     Resume Discard
 Discard:
     On Error GoTo 0
