@@ -1029,6 +1029,48 @@ ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1 PYTHONPATH=tools:tests python tes
 PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receipts
 ```
 
+#### Mac cutover checks at P1 and P6
+
+Keep the standard 63 nightly jobs, including five pairs per plan and all 20 Texas blocks.
+At each of these two checkpoints also capture the 13 plans with 1,000 pairs and 33 stresses
+each. Use the original and observed loaders in separate fresh profiles on the approved Mac
+checkout. Keep the full pilot directory, including unsuccessful attempts. Review the worker
+logs and archive digest independently before starting the nightly. Neither command below
+starts a new pilot session.
+
+Use one reviewed JSON manifest per phase with these exact fields.
+
+| Field | Value |
+| --- | --- |
+| `schema`, `phase` | `B3-nightly-1` and either `P1` or `P6` |
+| `source` | Object with `commit` and `tree`, both full Git object IDs |
+| `nightly`, `pilot` | Separate absolute paths outside the repository for the fresh nightly and the 26 retained pilot sessions |
+| `archive_sha256` | Reviewed pilot archive digest, including paths and all attempts, as computed by `nightly_b3_pilot.archive_digest` |
+| `prior` | At P1 use JSON null. At P6 use an object with the P1 `commit`, absolute P1 `result` file path and approved result `sha256` |
+
+Keep the manifest and both phase outputs outside the raw stores. Supply the reviewed manifest
+path and SHA-256 separately. Run on a clean checkout of the approved phase commit.
+
+```sh
+export ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1 PYTHONPATH=tools:tests
+python tests/nightly_parity.py --all --out "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED"
+```
+
+For `phase.json`, retain `phase.result.pin` and `phase.result.json` next to the manifest.
+After independently checking the successful run, supply the approved SHA-256 of the result
+as `RESULT` and verify the entire phase. Verification repeats the Python comparisons against
+the retained captures. It never writes a phase pin.
+
+```sh
+python tests/nightly_parity.py --verify "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED" --b3-result-sha256 "$RESULT"
+```
+
+Require both successful exits. A green ordinary nightly alone gives no phase credit.
+Keep the P1 manifest, nightly, pilot and result files in place through P6. Preserve
+unsuccessful attempts and investigate before using a fresh destination.
+
+#### Texas checks
+
 For the separate local Texas checks, use a clean checkout and a folder outside the repository.
 Each `--block N` from 1 through 20 can run independently with a shared output folder.
 Use `--all-blocks --resume` to verify completed blocks and run the missing ones in order.

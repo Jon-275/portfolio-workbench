@@ -1202,7 +1202,13 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Run shards, verify receipts or answer the workflow; 0 only for a green run or a passing shard."""
+    args = list(sys.argv[1:] if arguments is None else arguments)
+    if any(arg.startswith('--b3-') for arg in args):
+        from nightly_b3 import run_phase
+        return run_phase(args, main)
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', maxsplit=1)[0])
+    parser.epilog = ('Mac P1 and P6 use --b3-phase MANIFEST --b3-sha256 DIGEST with --all or --verify. '
+                     'Verification also requires --b3-result-sha256 DIGEST.')
     parser.add_argument('--shard', help='run one shard, named SUITE/I/N')
     parser.add_argument('--all', action='store_true', help='run every built shard in turn, then verify')
     parser.add_argument('--suite', action='append', help='with --all: run only this suite (the run is then incomplete)')

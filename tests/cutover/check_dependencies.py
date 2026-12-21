@@ -225,6 +225,9 @@ class Challenge(unittest.TestCase):
 
 
 PREVIEW = 'tests/test_cutover_market_preview.py'
+# Explicit additions since the independently frozen 0ca65223 census.
+ADDED_CALLERS = {PREVIEW, 'tests/test_port_paths.py', 'tests/test_port_state.py', 'tests/test_port_transport.py',
+                 'tests/nightly_b3.py', 'tests/nightly_b3_pilot.py'}
 
 
 class RouteReview(unittest.TestCase):
@@ -297,8 +300,10 @@ class RouteReview(unittest.TestCase):
             ('native_random', 'direct', 8, '35da35889860551646abbdd92e9ee39421aa2b6fb7371a45048a25867abe0a09'),
         ):
             callers = reach[target][kind]
-            self.assertEqual(len(callers), count + int(kind == 'indirect'), (target, kind))
-            previous = [path for path in callers if path != PREVIEW]
+            additions = ADDED_CALLERS if kind == 'indirect' else set()
+            self.assertEqual(set(callers) & ADDED_CALLERS, additions, (target, kind))
+            self.assertEqual(len(callers), count + len(additions), (target, kind))
+            previous = [path for path in callers if path not in additions]
             self.assertEqual(sha256('\n'.join(previous).encode()).hexdigest(), digest, (target, kind))
 
     def test_effective_reach_and_openings(self) -> None:

@@ -1394,5 +1394,222 @@ class LedgerNightly(TestCase):
             check('posted')
 
 
+class ZPhaseNightly(TestCase):
+    """P1 and P6 need the ordinary nightly plus every original and observed market run."""
+
+    def test_phase_requires_both_populations(self) -> None:
+        """An opt-in phase never falls back to ordinary green or accepts a partial replay."""
+        import hashlib
+        from contextlib import ExitStack
+        from unittest.mock import Mock
+        import nightly_b3 as b
+
+        with TemporaryDirectory() as tmp, ExitStack() as guards:
+            root = Path(tmp).resolve()
+            folder, captures, spec = root / 'raw', root / 'pilot', root / 'phase.json'
+            folder.mkdir()
+            captures.mkdir()
+            source = {key: NAMED[key] for key in ('commit', 'tree')}
+            plan = dict(schema='B3-nightly-1', phase='P1', source=source, nightly=str(folder),
+                        pilot=str(captures), archive_sha256=b.archive_digest(captures), prior=None)
+            spec.write_text(json.dumps(plan))
+            digest = hashlib.sha256(spec.read_bytes()).hexdigest()
+            common = ['--b3-phase', str(spec), '--b3-sha256', digest]
+            collect = ['--all', '--out', str(folder), *common]
+            verify = ['--verify', str(folder), *common]
+            host = dict(ON, os='macOS-test', arch='arm64', libreoffice=b.pilot.receipts.HOST)
+            guards.enter_context(patch.object(b, 'mac_host', return_value=dict(host, build='26A1')))
+            guards.enter_context(patch.object(nightly, 'identity', return_value=NAMED))
+            guards.enter_context(patch.object(b.pilot, 'authorize'))
+            pin = dict(source=source, plans={})
+            replay = guards.enter_context(patch.object(b, 'verify_pilot', return_value=pin))
+            for extra in [['--shard', 'full/1/13'], ['--suite', 'full'], ['--all'], common,
+                          ['--verify', str(folder)], ['--list-shards'], ['--b3-result-sha256', digest]]:
+                with self.subTest(extra=extra), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    nightly.main(collect + extra)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                nightly.main(verify)
+            runner = Mock(return_value=1)
+            self.assertEqual(b.run_phase(collect, runner), 1)
+            replay.assert_not_called()
+            self.assertFalse((root / 'phase.result.json').exists())
+
+            def simulate(args: list[str]) -> int:
+                """Simulate an already judged nightly, leaving all phase checks real."""
+                if '--all' in args:
+                    (folder / 'summary.md').write_text('# Nightly parity: green\n')
+                    for suite in nightly.REGISTRY:
+                        for i in range(1, suite.shards + 1):
+                            stem = f'{suite.id}-{i}-{suite.shards}'
+                            receipt = dict(**NAMED, suite=suite.id, shard=i, of=suite.shards, schema=1,
+                                           registry=nightly.registry_digest(), limit_s=suite.limit_s, seconds=1,
+                                           state='pass', reasons=[], host=host if suite.needs_calc else
+                                           dict(host, libreoffice='not used'))
+                            if suite.id == 'full':
+                                receipt['counts'] = {'compared': 595823, 'rank_ids': 3, 'pairs': 5,
+                                                     'paths': 43, nightly.MARKET_CASES[i-1]: 1}
+                            if suite.id == 'pairs':
+                                counts = b.pilot.runs.block_counts(i)
+                                receipt['counts'] = dict(counts, compared=counts['trial'] + counts['audit'])
+                            (folder / f'receipt-{stem}.json').write_text(json.dumps(receipt))
+                            (folder / f'differences-{stem}.txt').write_text(f'{suite.id} shard {i} of {suite.shards}: pass\n')
+                if '--summary' in args:
+                    Path(args[args.index('--summary') + 1]).write_text('# Nightly parity: green\n')
+                return 0
+
+            with self.assertRaises(ValueError):
+                b.run_phase([*collect[:-1], '0' * 64], simulate)
+            self.assertEqual(b.run_phase(collect, simulate), 0)
+            result = root / 'phase.result.json'
+            verify.extend(['--b3-result-sha256', hashlib.sha256(result.read_bytes()).hexdigest()])
+            output = root / 'judge.md'
+            checked = verify + ['--expect-tree', source['tree'], '--expect-commit', source['commit'],
+                                '--expect-schema', '1', '--summary', str(output)]
+            self.assertEqual(b.run_phase(checked, simulate), 0)
+            self.assertEqual(output.read_bytes(), (folder / 'summary.md').read_bytes())
+            self.assertEqual(replay.call_count, 2)
+            with patch.object(b, 'mac_host', return_value=dict(host, build='26B1')), self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            for key, wrong in (('--expect-tree', 'd' * 39), ('--expect-schema', '2'), ('--expect-commit', 'd' * 40)):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    b.run_phase(verify + [key, wrong], simulate)
+            with self.assertRaises(ValueError):
+                b.run_phase(collect, simulate)
+            file = folder / 'receipt-full-1-13.json'
+            raw = file.read_bytes()
+            original = json.loads(raw)
+            for delta in [dict(seconds=float('nan')), dict(seconds=901), dict(state='differ'), dict(host=ON),
+                          dict(counts=dict(original['counts'], pairs=4)), dict(shard=True), dict(clean=1)]:
+                file.write_text(json.dumps(original | delta))
+                with self.subTest(delta=delta), self.assertRaises(ValueError):
+                    b.run_phase(verify, simulate)
+                file.write_bytes(raw)
+            with patch.object(b, 'verify_pilot', side_effect=ValueError('Missing leg')), self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            guard = captures / 'unreviewed'
+            guard.touch()
+            with self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            guard.unlink()
+            # P6 consumes the externally reviewed P1 result and the P1 financial pin.
+            other = dict(commit='e' * 40, tree='f' * 40)
+            between = dict(plan, phase='P6', source=other, prior=dict(
+                result=str(result), sha256=verify[-1], commit=source['commit']))
+            with patch.object(nightly, 'identity', return_value=dict(other, clean=True)), \
+                    patch.object(b.pilot, 'check_pin') as compare:
+                b.phase_source(between, pin)
+                compare.assert_called_once()
+                guard.touch()
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin)
+                guard.unlink()
+                file.write_bytes(raw + b' ')
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin)
+                file.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    b.phase_source(dict(between, prior=None), pin)
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin, outputs=(captures / 'summary.md',))
+            result.unlink()
+            with self.assertRaises((OSError, ValueError)):
+                b.run_phase(verify, simulate)
+
+
+class ZPilotEvidence(TestCase):
+    """Exercise phase replay with disposable inputs, real pilot locks and no host."""
+
+    def test_all_pilot_legs(self) -> None:
+        """All 26 sessions reprice, and even rejected attempts remain in the archive."""
+        import platform
+        from contextlib import ExitStack
+        from hashlib import sha256
+
+        import market_b3_pilot as pilot
+        import nightly_b3_pilot as evidence
+
+        source = dict(commit='a' * 40, tree='b' * 40)
+        identity = dict(source, platform='macOS-26.7.3-arm64-arm-64bit', python='3.12.16')
+        records = {}
+        with TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp).resolve() / 'raw'
+            for name, (numbers, ranks, reuse, years) in pilot.PINS.items():
+                for leg in pilot.LEGS:
+                    folder = root / name / leg
+                    folder.mkdir(parents=True)
+                    (folder / '.lock').touch()
+                    common = dict(host=pilot.receipts.HOST, limit_s=21600.,
+                                  binding=dict(case=name, leg=leg, source=identity))
+                    number = 1
+                    if (name, leg) == ('ks-single', 'original'):
+                        number = 2
+                        prior = folder / 'attempt-0001'
+                        prior.mkdir()
+                        failed = dict(common, status='failed', attempt=1, total_s=21602., error='timeout')
+                        (prior / 'receipt.json').write_text(json.dumps(failed))
+                    attempt = folder / f'attempt-{number:04}'
+                    raw = attempt / 'capture'
+                    raw.mkdir(parents=True)
+                    (raw / 'control').write_bytes(b'disposable')
+                    counts = dict(cells=595823, rank_ids=3, paths=2033, ranked=3, contexts=4073, stresses=33,
+                                  numbers=numbers, texts=4075, blanks=595823-numbers-4075, negative_zeros=0,
+                                  reusable=reuse, ranks=list(ranks), inputs={'plan': 'a' * 64},
+                                  tape_values=6*(2036*years+{4: 106, 36: 16, 60: 25}[years]),
+                                  financial_values='b' * 64, ordered_tape='c' * 64)
+                    record = dict(common, attempt=number, status='passed', counts=counts, files=pilot.runs.files(raw),
+                                  macro_s=21600., total_s=21603.)
+                    records[name, leg] = record
+                    (attempt / 'receipt.json').write_text(json.dumps(record))
+            for key, value in [('system', 'Darwin'), ('machine', 'arm64'), ('platform', identity['platform']),
+                               ('python_version', identity['python'])]:
+                stack.enter_context(patch.object(platform, key, return_value=value))
+            stack.enter_context(patch.object(pilot.runs, 'identity', return_value=identity))
+            stack.enter_context(patch.object(pilot, 'identity', side_effect=lambda n, l: records[n, l]['binding']))
+            stack.enter_context(patch.object(pilot, 'plan_for', side_effect=lambda n: n))
+            for owner, method in [(pilot, 'launch'), (pilot, 'write_pin'), (pilot.parity, 'soffice_version')]:
+                stack.enter_context(patch.object(owner, method, side_effect=AssertionError('read only')))
+            compare = stack.enter_context(patch.object(
+                pilot, 'compare', side_effect=lambda path, n, l, plan: records[n, l]['counts']))
+            session = stack.enter_context(patch.object(pilot, 'session', wraps=pilot.session))
+            pin = evidence.archive_digest(root)
+            self.assertEqual(evidence.verify_pilot(root, source, pin), pilot.phase_pin(records))
+            self.assertEqual(compare.call_count, 26)
+            self.assertEqual(session.call_count, 26)
+            self.assertTrue(all(c.kwargs['verify'] and not c.kwargs['resume'] for c in session.call_args_list))
+            self.assertEqual(evidence.archive_digest(root), pin)
+            for wrong in ('0' * 64, pin.upper()):
+                with self.subTest(pin=wrong), self.assertRaises(ValueError):
+                    evidence.verify_pilot(root, source, wrong)
+            with self.assertRaises(ValueError):
+                evidence.verify_pilot(root, dict(source, tree='d' * 40), pin)
+            with patch.object(platform, 'system', return_value='Linux'), self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, pin)
+            old = root / 'ks-single/original/attempt-0001/receipt.json'
+            final = old.parent.parent / 'attempt-0002/receipt.json'
+            for path, change in [(old, {'limit_s': 21599}), (old, {'host': 'other'}), (final, {'macro_s': 21601}),
+                                 (final, {'limit_s': 21601}), (final, {'host': 'other'})]:
+                saved = path.read_bytes()
+                path.write_text(json.dumps(json.loads(saved) | change))
+                with self.subTest(change=change, path=path), self.assertRaises(ValueError):
+                    evidence.verify_pilot(root, source, evidence.archive_digest(root))
+                path.write_bytes(saved)
+            extra = root / 'unknown'
+            extra.mkdir()
+            with self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, evidence.archive_digest(root))
+            extra.rmdir()
+            extra.hardlink_to(old)
+            with self.assertRaises(ValueError):
+                evidence.archive_digest(root)
+            extra.unlink()
+            extra.symlink_to(old)
+            with self.assertRaises(ValueError):
+                evidence.archive_digest(root)
+            extra.unlink()
+            with patch.object(evidence, 'archive_digest', side_effect=[pin, sha256(b'changed').hexdigest()]), \
+                    self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, pin)
+
+
 if __name__ == '__main__':
     main()
