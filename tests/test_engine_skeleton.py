@@ -55,7 +55,7 @@ SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unpro
                  'autofill', 'filldown', 'merge', 'sort', 'replace')
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')
 # Functions that hand back a range: assigning to their result with no property writes the cells.
-AREA_READERS = ('enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
+AREA_READERS = ('engineviewread_area', 'enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
 RANGE_MAKERS = (*AREA_READERS, 'enginecompare_stored', 'enginecompare_destination', 'directarea', 'ledgerarea', 'contextarea', 'range', 'cells')
 # Other ways to reach a sheet or to run code by a text. Only the sheet reader and the Writer may use the first group.
 SHEET_ACCESS = (*AREA_READERS, 'range', 'cells', 'names', 'thisworkbook', 'activeworkbook', 'worksheets',
@@ -181,7 +181,7 @@ class Sources(TestCase):
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
                           ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
                           ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'),
-                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
+                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])
 
@@ -201,7 +201,7 @@ class Sources(TestCase):
                  for path in (*(ROOT / 'tools' / 'vba').rglob('*.bas'), *(ROOT / 'tools' / 'vba').rglob('*.fragment'),
                               *(ROOT / 'tests').glob('*.bas'), *(ROOT / 'tests').glob('*.applescript'))}
         self.assertGreaterEqual(len(texts), 10)
-        for stored in STORED_CONTEXTS:
+        for stored in (*STORED_CONTEXTS, 'Engine_ViewContext'):
             named = sorted(path.name for path, text in texts.items() if stored.lower() in text.lower())
             self.assertEqual(named, ['EngineWriter.bas'], stored)
         # A name built from parts: no other engine module holds any piece of an engine range name, or the
@@ -218,6 +218,10 @@ class Sources(TestCase):
             elif name == 'EngineCompare':
                 self.assertEqual(pieces, {'Engine_State', 'Engine_ConversionLiveContext', 'Engine_ConversionStatus',
                                           'Engine_Out_Conversion_Detail'})
+            elif name == 'EngineViewRead':
+                self.assertEqual(pieces, {'Engine_ViewSelector', 'Engine_ViewStatus', 'Engine_Out_Path_Ledger',
+                                          'Engine_Out_MarketHeader', 'Engine_Out_MarketDetails',
+                                          'Engine_Out_MarketIDs', 'Engine_Out_MarketTrials'})
             elif name != 'EngineWriter':
                 self.assertEqual(pieces, set(), name)
         concatenated = self.engine['EngineRunner'].replace(
@@ -233,7 +237,7 @@ class Sources(TestCase):
             if name == 'EngineCompare':
                 self.assertEqual(sorted(used & set(SHEET_ACCESS)),
                                  ['enginesheetread_area', 'names', 'range', 'thisworkbook', 'worksheets'])
-            elif name not in ('EngineSheetRead', 'EngineWriter'):
+            elif name not in ('EngineSheetRead', 'EngineViewRead', 'EngineWriter'):
                 self.assertEqual(sorted(used & set(SHEET_ACCESS)), [], name)
             self.assertEqual(sorted(used & set(BY_TEXT)), [], name)
             self.assertEqual([text for text in literals(source)
@@ -242,6 +246,9 @@ class Sources(TestCase):
         self.assertEqual(sorted(identifiers(self.engine['EngineSheetRead']) & set(SHEET_ACCESS)),
                          ['cells', 'enginesheetread_area', 'enginesheetread_directarea', 'enginesheetread_marketarea',
                           'names', 'range', 'thisworkbook', 'workbooks', 'worksheets'])
+
+        self.assertEqual(sorted(identifiers(self.engine['EngineViewRead']) & set(SHEET_ACCESS)),
+                         ['cells', 'enginesheetread_directarea', 'enginesheetread_marketarea', 'engineviewread_area', 'range'])
 
     def test_only_the_writer_changes_a_sheet(self) -> None:
         changed = {name: sheet_changes(source) for name, source in self.engine.items()}
@@ -347,7 +354,8 @@ class Sources(TestCase):
                          ['CleanExit', 'On Error Resume Next', 'EngineWriter_Close',
                           'mCancelGridRow = 0', 'mComparing = False',
                           'If product And mRequest = ENGINE_RUN_MARKET Then EngineMarket_Reset', 'If saved Then',
-                          'Err . Clear', 'EngineSheetRead_Refresh product , True', 'If Err . Number <> 0 Then',
+                          'Err . Clear', 'EngineSheetRead_Refresh product , True',
+                          'If product And Err . Number = 0 Then EngineViewRead_Refresh', 'If Err . Number <> 0 Then',
                           'mOutcome = ENGINE_OUTCOME_FAILED',
                           'mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."',
                           'Err . Clear', 'End If', 'unrestored = RestoreExcelState ( )', 'If unrestored > 0 Then',
@@ -365,12 +373,13 @@ class Sources(TestCase):
                           if 'enginetest_run' in identifiers(source)], ['EngineRunner'])
         for entry in ('CalculatePlan', 'CalculateMarket', 'CancelCalculate', 'ViewPath'):
             self.assertIn(f'\nPublic Sub {entry}()\n', runner)
-        # The Writer's fault parameters come from the seam's own, at all three calls, and are never assigned.
+        # The Writer's fault parameters come from the seam's own, at all four calls, and are never assigned.
         calls = [text_of(statement) for name, source in self.engine.items() for statement in _statements(source)
                  if 'enginewriter_commit' in {_name(token) for token in statement} and name != 'EngineWriter']
         self.assertEqual(calls, ['note = EngineWriter_Commit ( mRequest , ledgers , context , faultStage , faultCount )',
                                  'mMessage = EngineWriter_Commit ( ENGINE_RUN_MARKET , ledgers , stored , faultStage , faultCount )',
-                                 'writeNote = EngineWriter_Commit ( ENGINE_RUN_COMPARE , ledgers , context , faultStage , faultCount )'])
+                                 'writeNote = EngineWriter_Commit ( ENGINE_RUN_COMPARE , ledgers , context , faultStage , faultCount )',
+                                 'mMessage = EngineWriter_Commit ( ENGINE_RUN_VIEW , ledgers , key , faultStage , faultCount )'])
         for name in ('EngineRunner', 'EngineWriter'):
             self.assertEqual([text_of(statement) for statement in _statements(self.engine[name])
                               if statement[0].lower in ('faultstage', 'faultcount')], [], name)
@@ -388,7 +397,7 @@ class Sources(TestCase):
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
         projection = {'EngineKernel_ConversionOpening', 'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
-        batch = {'EngineKernel_BatchLeg', 'EngineKernel_Planned', 'EngineKernel_NoPairCuts'}
+        batch = {'EngineKernel_ViewRows', 'EngineKernel_BatchLeg', 'EngineKernel_Planned', 'EngineKernel_NoPairCuts'}
         self.assertCountEqual(exported, draft | projection | batch)
         self.assertLessEqual({name.lower() for name in batch}, identifiers(self.engine['EngineMarket']))
         callers = re.findall(r'(?i)\bEngineKernel_\w+', self.engine['EngineRunner'])
@@ -418,13 +427,13 @@ class Sources(TestCase):
         reader = self.engine['EngineSheetRead']
         self.assertEqual(re.findall(r'BlockTitle = "(\w+)"', reader), list(BLOCKS))
         self.assertEqual(int(declared['ENGINE_BLOCK_TOTAL']), len(BLOCKS))
-        named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader)) - {'Engine_In_', 'Engine_Out_'}
+        named = set(re.findall(r'"(Engine_[A-Za-z]+)"', writer + reader + self.engine['EngineViewRead'])) - {'Engine_In_', 'Engine_Out_'}
         self.assertEqual({name for name in named if not name.startswith(('Engine_Out_', 'Engine_In_'))},
                          (set(STATE_CELLS) - {'Engine_Banner'}) | {
                              'Engine_State', 'Engine_Inputs', 'Engine_InputsReady', 'Engine_ChunkCount',
                              'Engine_LiveMarketContext', 'Engine_MarketReady', 'Engine_ConversionStatus', 'Engine_ConversionContext',
                              'Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge',
-                             'Engine_LastAge'})
+                             'Engine_LastAge', 'Engine_ViewSelector', 'Engine_ViewContext', 'Engine_ViewStatus'})
 
     def test_each_kind_of_cell_the_reader_loads_has_its_own_branch_of_the_context_formula(self) -> None:
         kinds = {name for name in constants(self.engine['EngineTypes']) if name.startswith('ENGINE_CELL_')}
@@ -525,6 +534,7 @@ class FixtureWorkbook(TestCase):
                 self.assertEqual(set(book.defined_names),
                                  {*STATE_CELLS, *(ledger.name for ledger in LEDGERS), *(f'Engine_In_{name}' for name in BLOCKS)})
                 self.assertTrue(all(sheet.protection.sheet for sheet in book.worksheets))
+                self.assertNotIn('Engine_ViewContext', book.defined_names)
                 for stored in STORED_CONTEXTS:
                     self.assertIsNone(book[STATE_SHEET][STATE_CELLS[stored]].value)
             finally:

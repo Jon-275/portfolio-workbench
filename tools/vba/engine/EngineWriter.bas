@@ -16,8 +16,8 @@ Option Explicit
 '      holds what it held. A cell that was blank is cleared, because a host may ignore
 '      an empty value in an assignment. If the restore fails, the context is cleared
 '      again, and the message says so; a clear that fails is reported as such.
-' A path view writes its one ledger the same way and has no stored context, so a path
-' view that can be neither written nor restored is reported as a path ledger to view again.
+' A product path view commits its own mixed-type key on the same sheet. The legacy
+' fixture has no view context and retains its original failure message.
 '
 ' Each sheet it writes is unprotected for the write and protected again on every exit,
 ' with the settings it had. The write is short and yields to nobody, so the sheets are
@@ -47,6 +47,7 @@ Private mProduct As Boolean
 Private mMarket As Boolean
 Private mCompare As Boolean
 Private mBaseWrite As Boolean
+Private mView As Boolean
 Private mPriorState As Variant
 Private mOpen As Boolean
 Private mRunKind As Long
@@ -105,18 +106,20 @@ Private Function LedgerArea(ByVal ledgerIndex As Long) As Range
     Set LedgerArea = mAreas(ledgerIndex)
 End Function
 
-' True when the open write has a stored context: a path view has none.
+' Only a fixture path view has no stored context.
 Private Function HasContext() As Boolean
-    HasContext = (mRunKind = ENGINE_RUN_BASE Or mRunKind = ENGINE_RUN_MARKET Or mCompare)
+    HasContext = (mRunKind = ENGINE_RUN_BASE Or mRunKind = ENGINE_RUN_MARKET Or mCompare Or mView)
 End Function
 
-' The stored context of the open write. These two names appear nowhere else.
+' The stored context of the open write. Only this module names the committed keys.
 Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
         If mProduct Then RequireDirectContext
         Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")
     ElseIf mCompare Then
         Set NamedContext = EngineCompare_Stored("Engine_ConversionContext")
+    ElseIf mView Then
+        Set NamedContext = EngineSheetRead_DirectArea("Engine_ViewContext", "Path_Ledger", "$K$3:$N$3")
     ElseIf mMarket Then
         Set NamedContext = EngineSheetRead_DirectArea("Engine_MarketContext", "Risk_Data", "$Z$8")
     Else
@@ -157,6 +160,14 @@ Private Sub RequireDestinations()
         If Not EngineSheetRead_Owns(LedgerArea(8), "Conversion Detail") Then Refuse "The comparison moved."
         If NamedContext().Address <> mStored.Address Then Refuse "The comparison context changed."
         If EngineCompare_Destination().Address <> LedgerArea(8).Address Then Refuse "The comparison destination changed."
+        Exit Sub
+    End If
+    If mView Then
+        If Not EngineSheetRead_Owns(ContextArea(), "Path_Ledger") Then Refuse "The path identity changed sheets."
+        If NamedContext().Address <> mStored.Address Then Refuse "The path identity moved."
+        If Not EngineSheetRead_Owns(LedgerArea(mFirst), "Path_Ledger") Then Refuse "The path changed sheets."
+        Set area = EngineViewRead_Area(LedgerLabel(mFirst))
+        If area.Address <> LedgerArea(mFirst).Address Then Refuse "The path moved."
         Exit Sub
     End If
     If mMarket Then
@@ -233,6 +244,7 @@ Public Sub EngineWriter_Close()
     mMarket = False
     mCompare = False
     mBaseWrite = False
+    mView = False
     mPriorState = Empty
     mPriorContext = Empty
     mRunKind = 0
@@ -294,9 +306,10 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     EngineWriter_Close
     mProduct = product
     mMarket = (product And runKind = ENGINE_RUN_MARKET)
+    mView = (product And runKind = ENGINE_RUN_VIEW)
     mCompare = (product And runKind = ENGINE_RUN_COMPARE)
     mBaseWrite = (product And runKind = ENGINE_RUN_BASE)
-    If product And Not (mMarket Or mCompare Or mBaseWrite) Then Refuse "No product destination."
+    If product And Not (mMarket Or mView Or mCompare Or mBaseWrite) Then Refuse "No product destination."
     If mBaseWrite Then
         RequireStateNames
         RequireValuesOnly StateArea(), "plan summary"
@@ -329,6 +342,8 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     For k = mFirst To mLast
         If mCompare Then
             Set mAreas(k) = EngineCompare_Destination()
+        ElseIf mView Then
+            Set mAreas(k) = EngineViewRead_Area(LedgerLabel(k))
         ElseIf mMarket Then
             Set mAreas(k) = EngineSheetRead_MarketArea(LedgerLabel(k))
         Else
@@ -345,12 +360,16 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
         Set mStored = NamedContext()
         mPriorContext = ContextArea().Value2
         If mMarket Then RequireValuesOnly ContextArea(), "stored market context"
-        If mProduct And Not mMarket And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
-        If IsArray(mPriorContext) Then
+        If mProduct And Not mMarket And Not mView And Not IsArray(mPriorContext) Then Refuse "Missing stored context row."
+        If mView Then
+            RequireValuesOnly ContextArea(), "stored path identity"
+        ElseIf IsArray(mPriorContext) Then
             If Not mCompare Then EngineSheetRead_ValidateContext ContextArea(), 14
             RequireValuesOnly ContextArea(), "stored context"
         End If
-        If Not EngineSheetRead_Matches(mPriorContext, mPriorContext) Then Refuse "Invalid prior context."
+        If Not mView Then
+            If Not EngineSheetRead_Matches(mPriorContext, mPriorContext) Then Refuse "Invalid prior context."
+        End If
     End If
     mOpen = True
 End Sub
@@ -433,7 +452,7 @@ Private Sub PrepareSheets()
     For k = mFirst To mLast
         PrepareSheet k, SheetOf(k)
     Next k
-    If HasContext() Then PrepareSheet SHEET_LIMIT, SheetOf(SHEET_LIMIT)
+    If HasContext() And Not mView Then PrepareSheet SHEET_LIMIT, SheetOf(SHEET_LIMIT)
 End Sub
 
 ' Give every opened sheet its protection back, last opened first. Returns what failed,
@@ -522,6 +541,7 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         ' Cleared first: a cell that was blank must be blank again on every host.
         LedgerArea(k).ClearContents
         LedgerArea(k).Value2 = mPrior(k)
+        If mView Then RequirePrior k
     Next k
     If mBaseWrite Then
         StateArea().ClearContents
@@ -531,7 +551,9 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
         RequireDestinations
         If Not IsEmpty(mPriorContext) Then ContextArea().Value2 = mPriorContext
     End If
-    If mMarket Then
+    If mView Then
+        EngineViewRead_Refresh
+    ElseIf mMarket Then
         EngineSheetRead_RefreshMarket
     Else
         EngineSheetRead_Refresh mProduct, True
@@ -541,7 +563,9 @@ Private Function RestorePrior(ByVal faultStage As Long) As Long
     Next k
     RequireDestinations
     If mBaseWrite Then RequireBlock StateArea(), mPriorState
-    If HasContext() Then
+    If mView Then
+        RequireBlock ContextArea(), mPriorContext
+    ElseIf HasContext() Then
         If Not EngineSheetRead_Matches(ContextArea().Value2, mPriorContext) Then Refuse "The prior stored context did not come back."
     End If
     RestorePrior = PRIOR_RESTORED
@@ -556,12 +580,20 @@ Cleared:
         RestorePrior = PRIOR_LEFT
         Err.Clear
     End If
-    If mMarket Then
+    If mView Then
+        EngineViewRead_Refresh
+    ElseIf mMarket Then
         EngineSheetRead_RefreshMarket
     Else
         EngineSheetRead_Refresh mProduct, True
     End If
-    If mMarket Then
+    If mView Then
+        If Err.Number <> 0 Then RestorePrior = PRIOR_LEFT
+        Err.Clear
+        RequireViewCleared
+        If Err.Number <> 0 Then RestorePrior = PRIOR_LEFT
+        Err.Clear
+    ElseIf mMarket Then
         RequireMarketCleared
         If Err.Number <> 0 Then RestorePrior = PRIOR_LEFT
         Err.Clear
@@ -579,10 +611,18 @@ Cleared:
     On Error GoTo 0
 End Function
 
-' What to tell the user after a write that failed, by how it was left. A path view has no
-' stored context, so nothing marks its ledger: the message says to view the path again.
-Private Function WriteFailureText(ByVal ended As Long, ByVal stored As Boolean) As String
-    If ended = PRIOR_RESTORED Then
+' Separate the product view from the fixture's unmarked demonstration ledger.
+Private Function WriteFailureText(ByVal ended As Long, ByVal stored As Boolean, ByVal viewRun As Boolean) As String
+    If viewRun Then
+        Select Case ended
+            Case PRIOR_RESTORED
+                WriteFailureText = "The path could not be written. The prior display was restored."
+            Case PRIOR_CLEARED
+                WriteFailureText = "The prior path could not be restored. Its key is blank. Run ViewPath again."
+            Case Else
+                WriteFailureText = "The path could not be restored or marked stale. Do not use it. Run ViewPath again."
+        End Select
+    ElseIf ended = PRIOR_RESTORED Then
         WriteFailureText = "The results could not be written, and the prior results were restored."
     ElseIf Not stored Then
         WriteFailureText = "The path could not be written and the prior path could not be restored. " & _
@@ -608,6 +648,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     Dim reason As String
     Dim ended As Long
     Dim stored As Boolean
+    Dim viewRun As Boolean
     Dim note As String
     Dim began As Boolean
     Dim metadata As Variant
@@ -616,7 +657,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     Dim compareBase As Variant
     If Not mOpen Then Refuse "No write is open."
     If runKind <> mRunKind Then Refuse "The open write belongs to another run, so nothing was changed."
-    EngineSheetRead_RequireChunks context
+    If Not mView Then EngineSheetRead_RequireChunks context
     If mMarket Then
         If IsArray(context) Then Refuse "The market context must be text."
         If Not EngineSheetRead_Matches(EngineSheetRead_MarketArea("Engine_LiveMarketContext").Value2, context) Then
@@ -645,7 +686,10 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
         EngineCompare_RequireCurrent context, compareBase
         If UBound(ledgers(8), 1) <> 55 Or UBound(ledgers(8), 2) <> 22 Then Refuse "Wrong comparison size."
     End If
-    If mMarket Then
+    If mView Then
+        RequireDestinations
+        marketNote = ViewBlock(ledgers, context)
+    ElseIf mMarket Then
         marketNote = EngineWriter_MarketBlocks(ledgers)
         RequireDestinations
     End If
@@ -669,14 +713,22 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
     End If
     RequireDestinations
     If HasContext() Then ContextArea().Value2 = context
-    If mMarket Then
+    If mView Then
+        EngineViewRead_Refresh
+    ElseIf mMarket Then
         EngineSheetRead_RefreshMarket
     Else
         EngineSheetRead_Refresh mProduct, True
     End If
     RequireDestinations
     If HasContext() Then
-        If Not EngineSheetRead_Matches(ContextArea().Value2, context) Then Refuse "The written context changed."
+        If mView Then
+            RequireBlock ContextArea(), context
+            RequireBlock LedgerArea(mFirst), ledgers(mFirst)
+            RequireViewSelection context
+        ElseIf Not EngineSheetRead_Matches(ContextArea().Value2, context) Then
+            Refuse "The written context changed."
+        End If
         If mProduct Then
             If mCompare Then
                 EngineCompare_RequireCurrent context, compareBase
@@ -684,7 +736,7 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
                 If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan is no longer current."
             ElseIf mMarket Then
                 RequireCurrentMarket context
-            Else
+            ElseIf Not mView Then
                 If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context) Then Refuse "The plan changed during writing."
             End If
             If stops And ((Not mBaseWrite And written + 1 = faultCount) Or (mBaseWrite And written + 2 = faultCount)) Then
@@ -692,7 +744,9 @@ Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Va
                 Refuse "Injected fault: the context was written."
             End If
         End If
-        If EngineSheetRead_Status(mRunKind) <> expected Then
+        If mView Then
+            If EngineViewRead_Status() <> expected Then Refuse "The path display is not current."
+        ElseIf EngineSheetRead_Status(mRunKind) <> expected Then
             Refuse "The written results did not pass the workbook's own check."
         End If
     End If
@@ -707,6 +761,7 @@ Failed:
 Recover:
     On Error GoTo 0
     stored = HasContext()
+    viewRun = mView
     If began And faultStage <> ENGINE_FAULT_ABANDON Then ended = RestorePrior(faultStage)
     note = RestoreSheets()
     EngineWriter_Close
@@ -715,7 +770,7 @@ Recover:
     ElseIf faultStage = ENGINE_FAULT_ABANDON Then
         reason = "Injected fault: nothing was put back. " & reason
     Else
-        reason = WriteFailureText(ended, stored) & " " & reason
+        reason = WriteFailureText(ended, stored, viewRun) & " " & reason
     End If
     If Len(note) > 0 Then reason = reason & " " & note
     Refuse reason
@@ -1071,4 +1126,82 @@ Public Function EngineWriter_BaseCurrent(ByVal context As Variant) As Boolean
     If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Exit Function
     RequireDirectContext
     EngineWriter_BaseCurrent = EngineSheetRead_Matches(EngineSheetRead_Area("Engine_BaseContext").Value2, context)
+End Function
+
+' An interrupted write is safe only if no key cell remains and the marker confirms the display is unusable.
+Private Sub RequireViewCleared()
+    Dim held As Variant
+    Dim status As String
+    Dim c As Long
+    RequireDestinations
+    held = ContextArea().Value2
+    For c = 1 To 4
+        If Not IsEmpty(held(1, c)) Then Refuse "The path identity could not be cleared."
+    Next c
+    status = EngineViewRead_Status()
+    If status <> "stale" And status <> "none" Then Refuse "Unconfirmed path status."
+End Sub
+
+' A sheet calculation must not redirect the request or turn a changed batch into a current display.
+Private Sub RequireViewSelection(ByVal context As Variant)
+    Dim area As Range
+    Dim held As Variant
+    Dim c As Long
+    RequireCurrentMarket context(1, 2)
+    Set area = EngineViewRead_Area("Engine_ViewSelector")
+    If Not SameCell(area.Value2, context(1, 1)) Then Refuse "The path selection changed."
+    Set area = EngineSheetRead_MarketArea("Engine_Out_MarketDetails")
+    held = area.Value2
+    For c = 3 To 4
+        If Not SameCell(held(c - 1, 1), context(1, c)) Then Refuse "The displayed market settings changed."
+    Next c
+    Set area = EngineSheetRead_DirectArea("Engine_MarketContext", "Risk_Data", "$Z$8")
+    If Not SameCell(area.Value2, context(1, 2)) Then Refuse "The displayed market identity changed."
+End Sub
+
+' Validate the entire display, including the key, before any sheet is unprotected. Only signed zero is normalized.
+Private Function ViewBlock(ByRef ledgers() As Variant, ByRef context As Variant) As String
+    Dim block As Variant
+    Dim held As Variant
+    Dim at As Long
+    Dim metadata As Variant
+    Dim original As Variant
+    Dim r As Long
+    Dim c As Long
+    Dim words As ReportWords
+    Dim zeros As Long
+    Dim zeroPlaces As String
+    Dim place As String
+    ReportBits 1#, words
+    If words.highPart <> 1072693248 Or words.lowPart <> 0 Then Refuse "Unsupported Excel number layout."
+    If LBound(context, 1) <> 1 Or LBound(context, 2) <> 1 Or UBound(context, 1) <> 1 Or UBound(context, 2) <> 4 Then
+        Refuse "Expected a four-cell path identity."
+    End If
+    For c = 1 To 4
+        If c = 2 Then
+            If VarType(context(1, c)) <> vbString Then Refuse "Expected the saved market identity."
+        Else
+            If VarType(context(1, c)) <> vbDouble Then Refuse "Expected a numeric path setting."
+            place = "Path_Ledger!" & Chr$(74 + c) & "3"
+            context(1, c) = ReportNumber(context(1, c), place, zeros, zeroPlaces)
+        End If
+    Next c
+    block = ledgers(ENGINE_VIEW_LEDGER)
+    If LBound(block, 1) <> 1 Or LBound(block, 2) <> 1 Or UBound(block, 1) <> 125 Or UBound(block, 2) <> 8 Then
+        Refuse "Invalid path display size."
+    End If
+    For r = 1 To 125
+        For c = 1 To 8
+            If Not IsEmpty(block(r, c)) Then
+                place = ReportPlace("Path_Ledger", r + 6, c)
+                If VarType(block(r, c)) <> vbDouble Then Refuse "Expected an amount at " & place
+                block(r, c) = ReportNumber(block(r, c), place, zeros, zeroPlaces)
+            End If
+        Next c
+    Next r
+    EngineViewRead_Load EnginePlan_Count(context(1, 3)), held, at, metadata, original
+    EngineMarketRows_ValidateView held, at, metadata, original, context, block
+    RequireViewSelection context
+    ledgers(ENGINE_VIEW_LEDGER) = block
+    ViewBlock = ZeroNotice(zeros, zeroPlaces)
 End Function

@@ -328,9 +328,13 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long, ByVal 
         RunProductMarket faultStage, faultCount
         GoTo CleanExit
     End If
+    If product And mRequest = ENGINE_RUN_VIEW Then
+        RunProductView faultStage, faultCount
+        GoTo CleanExit
+    End If
     EngineSheetRead_Refresh product, False
     If product Then
-        If mRequest <> ENGINE_RUN_BASE Then Refuse "Path views are not available in this build."
+        If mRequest <> ENGINE_RUN_BASE Then Refuse "No such product calculation."
         If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
         If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
         DoEvents
@@ -412,6 +416,7 @@ CleanExit:
     If saved Then
         Err.Clear
         EngineSheetRead_Refresh product, True
+        If product And Err.Number = 0 Then EngineViewRead_Refresh
         If Err.Number <> 0 Then
             mOutcome = ENGINE_OUTCOME_FAILED
             mMessage = mMessage & " Could not refresh the workbook. Recalculate before using the results."
@@ -614,4 +619,44 @@ Failed:
         reason = "Comparison stopped. " & reason
     End If
     mMessage = Trim$(priorNote & " The base plan was retained. " & reason)
+End Sub
+
+' Reopen the selected market record, reprice the path once and recheck every source after the last yield.
+Private Sub RunProductView(ByVal faultStage As Long, ByVal faultCount As Long)
+    Dim baseKey As Variant
+    Dim marketKey As String
+    Dim pairs As Long
+    Dim seed As Double
+    Dim frozenSettings() As Double
+    Dim years As Long
+    Dim ledgers(1 To 11) As Variant
+    Dim requested As Variant
+    Dim at As Long
+    Dim metadata As Variant
+    Dim original As Variant
+    Dim key As Variant
+    If faultStage < ENGINE_FAULT_NONE Or faultStage > ENGINE_FAULT_ABANDON Then Refuse "Unknown path test stage."
+    If faultStage = ENGINE_FAULT_WRITE Or faultStage = ENGINE_FAULT_RESTORE Or faultStage = ENGINE_FAULT_ABANDON Then
+        If faultCount < 0 Or faultCount > 2 Then Refuse "Unknown path write boundary."
+    End If
+    years = EngineSheetRead_PrepareMarket(baseKey, marketKey, pairs, seed, frozenSettings)
+    If years < 1 Or years > 125 Then Refuse "Choose a plan with at least one projected year through age 125."
+    EngineViewRead_Load pairs, requested, at, metadata, original
+    If faultStage = ENGINE_FAULT_READ Then Refuse "Injected fault after reading the selected path."
+    If faultStage = ENGINE_FAULT_BUSY Then SecondRequest
+    If faultStage = ENGINE_FAULT_CANCEL Then CancelCalculate
+    CheckCancelled
+    If faultStage = ENGINE_FAULT_COMPUTE Then Refuse "Injected fault before replaying the selected path."
+    If faultStage = ENGINE_FAULT_REVIEW Then Refuse "The selected path needs review. The prior view is unchanged."
+    EngineMarketRows_View requested, at, EngineSheetRead_Status(ENGINE_RUN_BASE), EngineSheetRead_Status(ENGINE_RUN_MARKET), _
+                          marketKey, metadata, original, ledgers(ENGINE_VIEW_LEDGER), key
+    DoEvents
+    CheckCancelled
+    HoldCalculation
+    EngineSheetRead_CheckMarket baseKey, marketKey, pairs, seed, frozenSettings
+    EngineViewRead_Check pairs, requested, at, metadata, original
+    CheckCancelled
+    EngineWriter_Open ENGINE_RUN_VIEW, True
+    mMessage = EngineWriter_Commit(ENGINE_RUN_VIEW, ledgers, key, faultStage, faultCount)
+    mOutcome = ENGINE_OUTCOME_DONE
 End Sub

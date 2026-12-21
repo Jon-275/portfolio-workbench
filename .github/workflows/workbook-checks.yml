@@ -532,6 +532,9 @@ jobs:
           ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
           export ENGINE_CANDIDATE
           python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
+          python -m unittest discover -s tests -p 'test_engine_view_layout.py'
+          python -m unittest discover -s tests -p 'test_view_transaction.py'
+          python -m unittest discover -s tests -p 'test_market_view.py'
           python -m unittest discover -s tests -p 'test_base_transaction.py' -k LiveTransaction
           python -m unittest discover -s tests -p 'test_engine_base_plan_parity.py' -k BasePlanParity
           python -m unittest discover -s tests -p 'test_engine_ledger_parity.py' -k LedgerParity
