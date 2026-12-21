@@ -250,9 +250,9 @@ class Results(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 replay(fixture, bad)
         replay('test_engine_parity.py', '.' * 11 + 's' * 13 + '.' * 16 + resource + '.' + resource + '.' * 14)
-        replay('test_nightly_parity_workflow.py', '...' + limit + '.' * 17 + 's' + '.' * 21)
+        replay('test_nightly_parity_workflow.py', '...' + limit + '.' * 17 + 's' + '.' * 23)
         with self.assertRaises(ValueError):
-            replay('test_nightly_parity_workflow.py', '..' + limit + '.' * 18 + 's' + '.' * 21)
+            replay('test_nightly_parity_workflow.py', '..' + limit + '.' * 18 + 's' + '.' * 23)
         for bad in (actual[1:], '.' + actual, actual.replace('.s.', 's..'), actual.replace('s.', 'Fs'),
                     actual.replace('  warn(', '  partial('), actual.replace(warning, 'unrecognized\n'), actual.replace(warning, limit),
                     actual.replace(warning, '\n'), actual + '\n.', 's' + warning + '.' * 33, actual + 's'):
@@ -389,9 +389,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 151)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2093, 2033, 60])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2095, 2035, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1658, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1660, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -430,7 +430,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': '94b7be846848befd40dadf9e253932664fd8d2a9730775f6b7a6edc1eb585052',
+            'structure_and_reports': '99920c43b3619aadef08af2480980fb4944ec31c699328f72a2979ff3bffd5bc',
             'engine_base_calc': 'f084b854b81ffba64ad922a68bcee0e81e7435532a74252c0868dbc7a4e894ca',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

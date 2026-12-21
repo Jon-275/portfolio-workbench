@@ -1420,6 +1420,8 @@ Keep a complete Mac nightly run for each engine unit’s pull request and ARM Li
 
 An unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host. The hosted reference is a release prerequisite. A checkout of the target alone cannot supply it.
 
+**Mac market comparison (B3).** At P1 and P6 the [phase run](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) combines the ordinary nightly with independent replay of all 26 retained market captures. Each phase covers 26,429 outcomes and 39 ranked histories across 13 plans. Reconcile the original and observed runs before comparing financial values, inputs and ordered return streams across phases. Keep the twelve-household native Excel release proof separate. The existing Kansas workflow check and five-pair nightly stay in place.
+
 **Local workflow checks (B4).** At P1 and P6 run the engine step of `structure_and_reports` and the `cutover` step of `engine_base_calc`. At P2 and P4 run the changed steps, and do the same at any other intermediate state that changes a workflow step. At P6 also run `fresh_workbooks`, `published_workbook_calc` and `release_workbook` in full. Retain both artifact transfers, the exact tested commit and tree, selectors, counts, timings and failures. A setup probe or a packaging check alone cannot satisfy these steps.
 
 ### How it runs
