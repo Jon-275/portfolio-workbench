@@ -250,7 +250,7 @@
       "depends_on": [
         "cp3-k4"
       ],
-      "timeout": 3600
+      "timeout": 864
     },
     {
       "id": "cp3-k7a-mutants",
@@ -270,7 +270,7 @@
         "cp3-k4",
         "cp3-k7a-generator"
       ],
-      "timeout": 3600
+      "timeout": 2035
     },
     {
       "id": "cp3-k7a-paths",
@@ -290,7 +290,7 @@
         "cp3-k4",
         "cp3-k7a-mutants"
       ],
-      "timeout": 3600
+      "timeout": 1456
     },
     {
       "id": "cp3-k7a",
@@ -310,7 +310,7 @@
         "cp3-k4",
         "cp3-k7a-paths"
       ],
-      "timeout": 3600
+      "timeout": 956
     },
     {
       "id": "audit-witness",
