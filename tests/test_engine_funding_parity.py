@@ -685,6 +685,30 @@ class ProbeSet(TestCase):
         self.assertEqual(export.round_bits(Fraction(1) + Fraction(2) ** -53 + Fraction(2) ** -64, 53),
                          1 + Fraction(2) ** -52)
 
+    def test_machine_constants_and_high_exponent_rounding(self) -> None:
+        """Count operations in the VBA and check the largest binade against Python."""
+        from pyopenvba.interpreter import Interpreter, VBAArray
+
+        vm = Interpreter()
+        vm.add_module(parity.kernel_sources()['EngineMath'], name='EngineMath')
+        # Ten squares, ten doublings and a final product. Count evaluated operations so a
+        # return to 1,023 doublings or 52 halvings fails independently of host timing.
+        with patch.object(vm, '_evaluate', wraps=vm._evaluate) as evaluated:
+            self.assertEqual(vm.run('EngineMath_LargestDouble').hex(), sys.float_info.max.hex())
+        operations = Counter(op for call in evaluated.call_args_list if (op := getattr(call.args[0], 'op', None)))
+        self.assertEqual(operations, {'*': 21, '/': 2, '-': 1})
+        for value in (sys.float_info.max, -sys.float_info.max):
+            self.assertTrue(vm.run('EngineMath_Finite', [value]))
+        boundary = math.ldexp(1., 1023)
+        for value in (1., math.nextafter(boundary, 0.), boundary, sys.float_info.max):
+            self.assertEqual(vm.run('EngineMath_Ulp', [value]).hex(), math.ulp(value).hex())
+        # A half-ulp and a smaller term of the same sign force the final correction
+        # above half the largest double. A quarter-ulp at the maximum must remain finite.
+        half = math.ulp(boundary) / 2
+        for terms in ([boundary, half, 1.], [-boundary, -half, -1.], [sys.float_info.max, half / 2, 1.]):
+            values = VBAArray([(1, 3)], element_type='Double', items=terms)
+            self.assertEqual(vm.run('EngineMath_FSum', [values, 1, 3]).hex(), math.fsum(terms).hex())
+
     def test_the_ulp_probes_reach_every_power_and_the_domain(self) -> None:
         probes = export.ulp_probes()
         powers = {math.frexp(probe.operands[0])[1] - 1 for probe in probes
