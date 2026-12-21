@@ -830,8 +830,9 @@ Unit K-5d ports the year around the walk: `funding.solve_funding_counted`, `_che
 
 ### The year opening in VBA
 
-`EngineYear_Start` initializes the household from the plan and its opening facts. The first year starts with
-those balances and no posted conversions. Each later year opens from the last committed state. The state carries
+`EngineYear_Start` initializes the household from the plan and its opening facts. The first year includes
+any existing Roth conversion balances. The list of conversions made during the projection starts empty.
+Each later year opens from the last committed state. The state carries
 account balances and basis, Roth access history, loss carryovers, prior income for Medicare premiums, unpaid
 obligations and the scheduled distribution balance. The isolated test harness can supply that state directly
 with `EngineYear_SetState`. Its vector contains the fixed fields followed by one pair of conversion amounts
