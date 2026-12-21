@@ -27,8 +27,54 @@ class Controls(unittest.TestCase):
         for other in (('n', '1.00000000000001'), ('str', '1'), ('str', ''), ('e', '#REF!'), None):
             self.assertTrue(reports.differences({key: ('n', '1')}, {key: other}))
         self.assertTrue(reports.differences({key: ('n', '-0')}, {key: ('n', '0')}))
-        self.assertFalse(reports.differences({blank: ('str', '')}, {blank: None}))
+        self.assertTrue(reports.differences({blank: ('str', '')}, {blank: None}))
         self.assertTrue(reports.differences({blank: ('str', '')}, {blank: ('n', '0')}))
+
+    def test_all_conversion_positions_and_provenance(self) -> None:
+        self.assertEqual(len(reports.SLOTS), 1210)
+        self.assertEqual(len(reports.TRANSFERS), 1144)
+        self.assertEqual(sum(reports.COUNTS.values()) - len(reports.GRID), 33489)
+        self.assertEqual(reports.TRANSFERS['F58'], ('Income_Targeting', 'B37'))
+        self.assertEqual(reports.TRANSFERS['L59'], ('Income_Targeting', 'C29'))
+        self.assertEqual(reports.TRANSFERS['M59'], ('Income_Targeting', 'D24'))
+        self.assertEqual(reports.TRANSFERS['C57'], ('Income_Targeting', 'C31'))
+        self.assertFalse(set(reports.TRANSFERS) & {'F57', 'B56', 'I58', 'S59'})
+
+    def test_only_verified_signed_zero_and_true_blanks_change_on_transfer(self) -> None:
+        sheet = reports.DETAIL
+        source = {key: ('n', '2') for key in reports.TRANSFERS.values()}
+        source[sheet, 'R22'] = ('n', '-0')
+        source[sheet, 'F5'] = ('str', '')
+        source[reports.TARGET, 'C31'] = ('str', 'Funded')
+        target = {(sheet, a): source[key] for a, key in reports.TRANSFERS.items()}
+        target[sheet, 'R22'] = ('n', '0')
+        target[sheet, 'H58'] = ('n', '4')
+        del target[sheet, 'F5']
+        submitted = {a: 2. for a in reports.TRANSFERS}
+        submitted.update(R22=-0., F5=None, C57='Funded', H58=4)
+        live = {a: reports.engine_fixture.encode_cell(submitted.get(a)) for a in reports.SLOTS}
+        live['R22'] = 'n 0 0 0 0'
+        zeros = {'R22': '1 0 0 0'}
+        counted = ['Conversion Detail!R22']
+        proof = reports.ledger(source, target, submitted, live, zeros, counted)
+        self.assertEqual(proof['unexpected'], {})
+        self.assertEqual(len(proof['raw_changes']), 2)
+        self.assertEqual(proof['writer_normalizations'], counted)
+        self.assertEqual(proof['source_review'], {})
+        already_positive = reports.ledger(source, target, dict(submitted, R22=0.), live, {'R22': '0 0 0 0'}, [])
+        self.assertFalse(already_positive['unexpected'])
+        self.assertIn(counted[0], already_positive['source_review'])
+        for raw in (('str', ''), ('n', '-0'), ('n', '0.0'), ('n', '1e-15'), None):
+            changed = {**target, (sheet, 'R22'): raw}
+            self.assertTrue(reports.ledger(source, changed, submitted, live, zeros, counted)['unexpected'])
+        for a in ('V59', 'V56', 'F5', 'H58', 'A59', 'C57'):
+            changed = {**target, (sheet, a): ('n', '0')}
+            self.assertTrue(reports.ledger(source, changed, submitted, live, zeros, counted)['unexpected'])
+        for trace, names, snapshot in (({}, counted, live), (zeros, [], live), (zeros, counted * 2, live),
+                                       (zeros, ['Conversion Detail!R23'], live),
+                                       (zeros, counted, dict(live, R22='n 1 0 0 0')),
+                                       (zeros, counted, dict(live, V56='t '))):
+            self.assertTrue(reports.ledger(source, target, submitted, snapshot, trace, names)['unexpected'])
 
     def test_missing_chunks_do_not_count_as_equal_withheld_results(self) -> None:
         with self.assertRaisesRegex(ValueError, 'current'):
