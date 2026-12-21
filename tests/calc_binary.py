@@ -102,7 +102,7 @@ def _assignments() -> str:
     writer = Replace(writer, "{before}", "{after}")''' for before, after in WRITES)
 
 
-def install(profile: Path, *, product: bool = True) -> None:
+def install(profile: Path, *, product: bool = True, market: bool = False) -> None:
     """Keep the scalar fixture on Value2. Only product tests use exact UNO report I/O."""
     from vba_modules import ENGINE
 
@@ -125,6 +125,16 @@ def install(profile: Path, *, product: bool = True) -> None:
         Case "status"
             LogLine textLine & " " & mDocument.Sheets.getByName("Engine_State").getCellByPosition(1, 1).getString()
         Case "save"''')
+    if market:
+        case = '        Case "reports"'
+        if driver.count(case) != 1:
+            raise ValueError('Expected the product report driver.')
+        driver = driver.replace(case, '''        Case "capture"
+            MarketCapture words
+        Case "yields"
+            LogLine textLine & " " & CStr(CallEngine("EngineRunner", "EngineRunner_MarketYields", none))
+''' + case)
+        driver += '\n' + Path(__file__).with_name('calc_market_reports.bas').read_text(encoding='ascii')
     anchor = '    mProvider = mDocument.getScriptProvider()'
     if driver.count(anchor) != 1:
         raise ValueError('Unexpected state driver.')
