@@ -642,3 +642,11 @@ class BatchOrder(MarketInLibreOffice):
         import market_order_probes
 
         market_order_probes.run(self)
+
+
+class BatchOutcomes(MarketInLibreOffice):
+    def test_review_precedence_and_invalid_transitions(self):
+        """An incomplete or interrupted batch cannot be published, even after a prior success."""
+        import market_outcome_probes
+
+        market_outcome_probes.run(self)
