@@ -78,6 +78,34 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_MARKET_REFUSED, "ParityMarket", reason
 End Sub
 
+' Parse the unsigned decimal seed without a locale conversion or a signed Long.
+' Rule: the words fixture writes one canonical 32-bit seed per trial.
+' Source: record:s4-generator
+Private Function WordSeed(ByVal token As String) As Double
+    Dim k As Long
+    Dim digit As Long
+    Dim result As Double
+    If Len(token) < 1 Or Len(token) > 10 Then Refuse "Invalid seed length."
+    If Len(token) > 1 And Left(token, 1) = "0" Then Refuse "A seed has a leading zero."
+    For k = 1 To Len(token)
+        digit = Asc(Mid(token, k, 1)) - 48
+        If digit < 0 Or digit > 9 Then Refuse "Invalid seed digit."
+        result = result * 10 + digit
+    Next k
+    If result > 4294967295# Then Refuse "Invalid seed range."
+    WordSeed = result
+End Function
+
+' Count the two setting lines and the maximum output of every supplied code.
+' Rule: the output array must have a representable upper bound before allocation.
+' Source: record:vba-port-rules
+Private Function DrawLineCount(ByVal codeCount As Long) As Long
+    Dim needed As Double
+    needed = 2 + CDbl(codeCount) * CODE_LINES
+    If codeCount < 0 Or needed > 2147483647 Then Refuse "Too many draw codes."
+    DrawLineCount = CLng(needed)
+End Function
+
 ' The mode the manifest names, with its count (the probes, settings or trials), refused unless the manifest carries
 ' the digest this module holds for that mode's field list.
 ' Rule: a manifest written for another field list is refused, never read.
@@ -267,7 +295,7 @@ Private Function TaggedLine(ByVal text As String, ByVal tag As String, ByVal who
     count = ParityCodec_Whole(tokens(1))
     width = 4
     If whole Then width = 1
-    If UBound(tokens) <> 1 + width * count Then Refuse "A " & tag & " line's numbers are not its count."
+    If count < 0 Or UBound(tokens) - 1 <> CDbl(width) * count Then Refuse "A " & tag & " line's numbers are not its count."
     If count > 0 Then
         ReDim values(1 To count)
     Else
@@ -297,7 +325,7 @@ Private Function RunExact(ByVal folderName As String, ByVal expected As Long) As
     Dim f As Integer
     total = ParityCodec_ReadLines(folderName & "/probes.txt", lines)
     If total < 1 Then Refuse "probes.txt is empty."
-    If lines(1) <> "count " & CStr(expected) Or total <> expected + 1 Then
+    If lines(1) <> "count " & CStr(expected) Or total - 1 <> expected Then
         Refuse "probes.txt does not hold the probes the manifest counts."
     End If
     f = FreeFile
@@ -307,7 +335,7 @@ Private Function RunExact(ByVal folderName As String, ByVal expected As Long) As
         tokens = Split(lines(n + 1), " ")
         If UBound(tokens) < 1 Then Refuse "Not a probe: " & Left(lines(n + 1), 80)
         count = ParityCodec_Whole(tokens(1))
-        If UBound(tokens) <> 1 + 4 * count Then Refuse "A probe's operands are not its count."
+        If count < 0 Or UBound(tokens) - 1 <> 4 * CDbl(count) Then Refuse "A probe's operands are not its count."
         If count > 0 Then
             ReDim operands(1 To count)
         Else
@@ -402,7 +430,7 @@ Private Function RunDraws(ByVal folderName As String, ByVal expected As Long) As
     Dim r As Integer
     total = ParityCodec_ReadLines(folderName & "/settings.txt", lines)
     If total < 1 Then Refuse "settings.txt is empty."
-    If lines(1) <> "count " & CStr(expected) Or total <> 2 * expected + 1 Then
+    If lines(1) <> "count " & CStr(expected) Or total - 1 <> 2 * CDbl(expected) Then
         Refuse "settings.txt does not hold the settings the manifest counts."
     End If
     f = FreeFile
@@ -415,7 +443,7 @@ Private Function RunDraws(ByVal folderName As String, ByVal expected As Long) As
         count = TaggedLine(lines(2 * n), "setting", False, numbers)
         codeCount = TaggedLine(lines(2 * n + 1), "codes", True, codes)
         ' Sized once for the most a setting can hold (ReDim Preserve loses a module array's values in LibreOffice).
-        ReDim mLines(1 To 2 + codeCount * CODE_LINES)
+        ReDim mLines(1 To DrawLineCount(codeCount))
         mCount = 0
         status = TrySetting(n, numbers, count, codes, codeCount, reason)
         If status = 0 Then
@@ -454,11 +482,12 @@ Private Function RunWords(ByVal folderName As String, ByVal expected As Long) As
     Dim n As Long
     Dim k As Long
     Dim words As Long
+    Dim years As Long
     Dim text As String
     Dim f As Integer
     total = ParityCodec_ReadLines(folderName & "/trials.txt", lines)
     If total < 1 Then Refuse "trials.txt is empty."
-    If lines(1) <> "count " & CStr(expected) Or total <> expected + 1 Then
+    If lines(1) <> "count " & CStr(expected) Or total - 1 <> expected Then
         Refuse "trials.txt does not hold the trials the manifest counts."
     End If
     f = FreeFile
@@ -468,8 +497,10 @@ Private Function RunWords(ByVal folderName As String, ByVal expected As Long) As
         mItem = n
         tokens = Split(lines(n + 1), " ")
         If UBound(tokens) <> 2 Then Refuse "Not a trial: " & lines(n + 1)
-        EngineRandom_SeedState Val(tokens(0)), CDbl(ParityCodec_Whole(tokens(1))), h
-        words = 6 * ParityCodec_Whole(tokens(2))
+        years = ParityCodec_Whole(tokens(2))
+        If years < 0 Or years > 125 Then Refuse "Trial years must be from 0 to 125."
+        EngineRandom_SeedState WordSeed(tokens(0)), CDbl(ParityCodec_Whole(tokens(1))), h
+        words = 6 * years
         text = tokens(0) & " " & tokens(1)
         For k = 1 To words
             text = text & " " & WordHex(EngineRandom_NextWord(h))
@@ -497,7 +528,7 @@ Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Lon
         EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_2, 1), EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_3, 1), _
         ALLOW_REUSE, rows, flags, audit, reused, mPairLeg, review)
     If ended = ENGINE_PATH_REVIEW Then
-        Refuse "Review code " & CStr(code + (mPairLeg - 1) * PATH_FLEXIBLE) & " year " & CStr(review(FUNDING_DETAIL_YEAR)) & _
+        Refuse "Review code " & CStr(code + CDbl(mPairLeg - 1) * PATH_FLEXIBLE) & " year " & CStr(review(FUNDING_DETAIL_YEAR)) & _
             " rule " & CStr(review(FUNDING_DETAIL_REVIEW_RULE)) & " piece " & CStr(review(FUNDING_DETAIL_REVIEW_PIECE)) & _
             " conversion " & CStr(review(FUNDING_DETAIL_CONVERSION_PASS)) & " detail " & CStr(review(FUNDING_DETAIL_REVIEW_DETAIL))
     End If
@@ -505,7 +536,7 @@ Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Lon
     For leg = 1 To 2
         at = h + leg - 1
         mPairLeg = leg
-        If Not flags(leg, 1) Or rows(leg, 1) <> code + (leg - 1) * PATH_FLEXIBLE Then Refuse "Wrong pair code."
+        If Not flags(leg, 1) Or rows(leg, 1) <> code + CDbl(leg - 1) * PATH_FLEXIBLE Then Refuse "Wrong pair code."
         For j = 1 To 285
             If flags(leg, j) Then Print #f, ParityCodec_LedgerLine(at, 0, 0, j, rows(leg, j))
         Next j
@@ -715,6 +746,11 @@ Cleanup:
         EngineKernel_Invalidate
         EngineStatePolicy_Select SP_NONE
         ClearRecords folderName
+    Else
+        Kill folderName & "/answered.txt"
+        Kill folderName & "/actual.txt"
+        Kill folderName & "/refused.txt"
+        Kill folderName & "/words.txt"
     End If
     ParityCodec_End
     Parity_WriteText folderName & "/error.txt", message
