@@ -3,7 +3,7 @@
 All four reader groups run in parallel with this module. Set ENGINE_READER_EVIDENCE
 to their common folder to recheck the complete live corpus here. Native-only cases
 require ENGINE_NATIVE_EVIDENCE and a matching Excel receipt set. Calc cannot earn
-those four passes.
+those five passes.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import shown_verdict
 import test_engine_shown_verdict as verdict
 import test_retired_sheet_readers as readers
 
-NATIVE = ('seventeen-digit-entry-makes-context-error', 'pasted-17-digit-input-is-invalid',
+NATIVE = ('logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-entry-makes-context-error', 'pasted-17-digit-input-is-invalid',
           'save-and-reopen-stays-current', 'second-workbook-open-and-active')
 
 
@@ -199,7 +199,7 @@ class ProductState(unittest.TestCase):
         check.check('following')
 
     def test_logical_value_replaced_by_its_text_turns_stale(self) -> None:
-        self.assertIn('logical-value-replaced-by-its-text-turns-stale', self.context())
+        self.assertIn('logical-value-replaced-by-its-text-turns-stale', self.native())
 
     def test_input_cell_error_is_named(self) -> None:
         self.assertIn('input-cell-error-is-named', self.context())

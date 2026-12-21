@@ -369,13 +369,13 @@ Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Rules", "Engine_State", "$B$17:$B$20", jurisdiction
 End Sub
 
-' Rule: only a return used in the base horizon enters the active plan.
+' Rule: coverage selects each lookback return for the requested horizon.
 ' Source: record:the-year-opening-in-vba
 ' Python: irmaa_history:covered_beneficiaries
-Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long) As Boolean
+Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long, ByVal endAge As Double) As Boolean
     Dim age As Double
     age = held(8, 1) + position
-    If held(101, 1) <> 1# Or age < held(10, 1) Or age > held(53, 1) Then Exit Function
+    If held(101, 1) <> 1# Or age < held(10, 1) Or age > endAge Then Exit Function
     If held(104, 1) < 126# And age >= held(104, 1) Then
         ReturnUsed = True
         Exit Function
@@ -392,6 +392,8 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     Dim r As Long
     Dim k As Long
     Dim place As String
+    Const HISTORY_END_AGE As Long = 105
+    Dim historyAge As Double
     If VarType(held(137, 1)) = vbString Then
         If held(137, 1) = "Single" Then ApplySingleDefaults held
     End If
@@ -420,8 +422,23 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     If held(25, 1) = 0# And held(51, 1) > 0# Then Refuse "Check taxable basis at Inputs!B25/B51."
     jurisdiction = held(136, 1)
     If held(137, 1) <> "Single" And held(137, 1) <> "Joint" Then Refuse "Check the profile at Inputs!B137."
+    ' Keep the dated returns that longer market paths will use. A missing extra record
+    ' cannot block the shorter base. MarketIdentity separately requires AL6 through AL3.
+    historyAge = held(53, 1)
+    If historyAge < HISTORY_END_AGE Then
+        historyAge = HISTORY_END_AGE
+        For k = 1 To 2
+            If ReturnUsed(held, k, historyAge) Then
+                If VarType(held(121 + k, 1)) <> vbDouble Or VarType(held(137 + k, 1)) <> vbString Or _
+                        VarType(held(139 + k, 1)) <> vbDouble Then
+                    historyAge = held(53, 1)
+                    Exit For
+                End If
+            End If
+        Next k
+    End If
     For k = 1 To 2
-        If ReturnUsed(held, k) Then
+        If ReturnUsed(held, k, historyAge) Then
             If VarType(held(121 + k, 1)) <> vbDouble Then Refuse "Check Inputs!B" & CStr(121 + k)
             If VarType(held(137 + k, 1)) <> vbString Then Refuse "Check Inputs!B" & CStr(137 + k)
             If VarType(held(139 + k, 1)) <> vbDouble Then Refuse "Check Inputs!B" & CStr(139 + k)

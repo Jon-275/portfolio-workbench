@@ -69,22 +69,34 @@ class Offline(unittest.TestCase):
 
 
 class LiveMatrix(unittest.TestCase):
-    """One independent Calc call per display limit, using the source harness."""
+    """One independent Calc call per household and limit, using the source harness."""
+
+    def test_positive_active_request(self) -> None:
+        """A zero substituted for the VBA copy must fail for the active request."""
+        with TemporaryDirectory(prefix='positive-request-') as temp:
+            folder = Path(temp).resolve()
+            profile = folder / 'profile'
+            self.install(profile)
+            matrix.positive(self, folder, profile)
+
+    def install(self, profile: Path) -> None:
+        """Install the clean loader and check the source tree before and after use."""
+        status, message = parity.settle(parity.create_profile(profile), required=parity.calc_required())
+        if status == 'skip':
+            self.skipTest(message)
+        self.assertEqual(status, 'run', message)
+        manifest = {'tools_tree': fixture.quote.tools_tree()}
+        self.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+        parity.install_profile(profile, parity.loader_sources())
+        fixture.quote.check_tree(manifest)
+        self.addCleanup(fixture.quote.check_tree, manifest)
 
     def test_chained_matrix(self) -> None:
         """Compare the entire sparse ledger, exact active snapshots and both replay legs."""
         with TemporaryDirectory(prefix='conversion-matrix-') as temp:
             folder = Path(temp).resolve()
             profile = folder / 'profile'
-            status, message = parity.settle(parity.create_profile(profile), required=parity.calc_required())
-            if status == 'skip':
-                self.skipTest(message)
-            self.assertEqual(status, 'run', message)
-            manifest = {'tools_tree': fixture.quote.tools_tree()}
-            self.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
-            parity.install_profile(profile, parity.loader_sources())
-            fixture.quote.check_tree(manifest)
-            self.addCleanup(fixture.quote.check_tree, manifest)
+            self.install(profile)
             matrix.run(self, profile, folder)
 
 
@@ -121,3 +133,100 @@ class Oracle(unittest.TestCase):
                             self.assertEqual([v.hex() for v in held],
                                              [expected[number, 1, k, 1].hex() for k in range(1, widths[number] + 1)])
                 self.assertEqual(number, 234)
+
+
+class OfflineSlices(unittest.TestCase):
+    """Exercise the real manifest, binary wire and receipt checks with no spreadsheet process."""
+
+    def test_money_must_come_from_the_active_opening(self) -> None:
+        """The active input on the wire is deliberately invalid until the VBA copy takes place."""
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            ledger = matrix.positive(self, root, None)
+            sent = fixture.io.read_values(root / '1' / 'requests.txt')
+            self.assertEqual(sent[0], 18)
+            for n, age in ((6, 0), (12, 75), (18, 95)):
+                self.assertEqual(sent[8 * n - 7:8 * n + 1], [1., age, 1., -1., 1., 0., 1., 1.])
+                self.assertEqual(ledger[n, 1, fixture.REQUEST, 1], 10000.)
+                self.assertEqual(ledger[n, 0, 53, 1], 10000.)
+                with self.assertRaisesRegex(ValueError, 'custom column 1'):
+                    fixture.classify({**ledger, (n, 0, 53, 1): 0.}, n)
+            self.assertEqual(ledger[6, 0, 53, 2], 10000.)
+            self.assertEqual(ledger[6, 0, 53, 3], 1.)
+
+    def test_partition(self) -> None:
+        plans = matrix.population()
+        spans = matrix.spans(plans)
+        self.assertEqual([n for _, span in spans for n in span], list(range(1, 235)))
+        self.assertEqual([(plans[name]['last'], span.start, span.stop - 1) for name, span in spans[7:11]],
+                         [(68, 127, 138), (68, 139, 150), (98, 151, 174), (98, 175, 198)])
+        self.assertEqual(matrix.owners(0, 1), list(range(1, 14)))
+        self.assertEqual(sorted(n for i in range(3) for n in matrix.owners(i, 3)), list(range(1, 14)))
+        for slot, slots in ((-1, 3), (3, 3), (0, 0), (0, 14)):
+            with self.assertRaises(ValueError):
+                matrix.owners(slot, slots)
+        for wrong in (dict(reversed(plans.items())), dict(list(plans.items())[:-1]),
+                      {**plans, 'or-joint': {**plans['or-joint'], 'marketplace': 64}}):
+            with self.assertRaises(AssertionError):
+                matrix.spans(wrong)
+        source = parity.loader_sources()['ParityConversion']
+        self.assertIn('ElseIf lines(1) = "matrix-slice" Then', source)
+        self.assertIn('Household f, folderName & "/" & CStr(ordinal), ordinal = 1', source)
+        self.assertIn('If mExample <> last Then Refuse', source)
+        self.assertIn('If mComparable <> comparable Then Refuse', source)
+
+    def test_raw_receipts_and_exact_replay(self) -> None:
+        import json
+        from unittest.mock import patch
+        import conversion_capture as capture
+
+        with TemporaryDirectory() as root, patch.object(fixture.quote, 'tools_tree', return_value='a' * 40):
+            target = Path(root) / 'texas-example'
+            expected = {(1, 0, 53, 1): -0., (2, 3, 1, 2): 12345.67}
+            inputs = Path(root) / '1'
+            inputs.mkdir()
+            request = inputs / 'requests.txt'
+            request.write_text('first')
+
+            def record(profile, entry, env, *, done, started, limit):
+                self.assertEqual(entry, fixture.ENTRY)
+                self.assertGreater(limit, 0.)
+                self.assertEqual((done.parent / '1' / request.name).read_text(), 'first')
+                started.write_text('started')
+                fixture.io.write_ledger(done.parent / 'actual.txt', expected)
+                done.write_text('done')
+                return parity.Outcome('done', .1)
+
+            def run(profile=None, want=expected, limit=0., tree='a' * 40, deadline=None):
+                return capture.capture(self, profile, target, inputs, want, limit, tree, deadline)
+
+            with patch.object(parity, 'run_macro', side_effect=record) as host:
+                with self.assertRaisesRegex(ValueError, 'Missing'):
+                    run()
+                with self.assertRaises(fixture.HostStopped):
+                    run(Path('profile'), deadline=0.)
+                self.assertFalse(target.exists())
+                self.assertEqual(run(Path('profile')), expected)
+                self.assertEqual(run(), expected)
+                self.assertEqual(run(Path('profile')), expected)
+                host.assert_called_once()
+            with self.assertRaises(fixture.LedgerDifference):
+                run(want={**expected, (1, 0, 53, 1): 0.})
+            for key in ({'limit': .49}, {'tree': 'b' * 40}):
+                with self.assertRaises((ValueError, AssertionError)):
+                    run(**key)
+            request.write_text('second')
+            with self.assertRaises(ValueError):
+                run()
+            request.write_text('first')
+            for file in ('1/requests.txt', 'manifest.txt', 'started.txt', 'done.txt', 'actual.txt'):
+                path = target / file
+                prior = path.read_bytes()
+                path.write_bytes(prior + prior)
+                with self.assertRaises(ValueError):
+                    run()
+                path.write_bytes(prior)
+            (target / 'error.txt').touch()
+            with self.assertRaises(ValueError):
+                run()
+            self.assertGreaterEqual(json.loads((target / 'receipt.json').read_text())['seconds'], 0.)

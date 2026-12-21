@@ -1360,11 +1360,11 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                 _invalid(location, 'enter retirement spending for the longer market tests')
         # The input status on the sheet may cover a shorter selected plan.
         # Apply the same raw return rules to the largest independent stress horizon.
-        _read_irmaa_history(raw['Inputs'], cached['Inputs'], dict(inputs), selected_col, end_age=horizon)
+        _read_irmaa_history(raw['Inputs'], cached['Inputs'], inputs, selected_col, end_age=horizon)
     if with_state_filing and native_state_runtime:
         selected_col = get_column_letter(selected + 3)
         horizon = max(int(inputs[53]), state_filing.MAX_STRESS_END_AGE)
-        _read_irmaa_history(raw['Inputs'], cached['Inputs'], dict(inputs), selected_col, end_age=horizon)
+        _read_irmaa_history(raw['Inputs'], cached['Inputs'], inputs, selected_col, end_age=horizon)
     wage_label = raw['Inputs']['A13'].value
     if wage_label not in ('Real wage growth', 'Annual wage growth'):
         _invalid('Inputs!A13', 'unknown wage growth convention')

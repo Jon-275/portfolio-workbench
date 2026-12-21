@@ -469,6 +469,24 @@ def market_full_batch(shard: int, of: int, limit: float) -> Measured:
                         compared_by_field={'market cells': count})
 
 
+def market_pairs(shard: int, of: int, limit: float) -> Measured:
+    """One fresh Texas execution block, including any ranked fixed paths that fall in this block."""
+    import market_thousand as runs
+
+    if of != runs.BLOCKS or not 1 <= shard <= of:
+        raise ValueError('Expected a Texas Example market block from 1 to 20.')
+    with TemporaryDirectory(prefix='nightly-pairs-') as tmp:
+        try:
+            counts, elapsed = runs.capture(Path(tmp).resolve() / 'capture', runs.texas(), shard, limit, replay=False)
+        except runs.HostStopped as stopped:
+            return from_outcome(stopped.outcome)
+    if counts != runs.block_counts(shard) or not 0 < elapsed <= limit:
+        raise ValueError(f'Market block {shard} has incomplete counts or invalid timing.')
+    compared = counts['trial'] + counts['audit']
+    return Measured(compared=compared, counts=dict(counts, compared=compared),
+                    compared_by_field={'trial': counts['trial'], 'audit': counts['audit']})
+
+
 CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49': 121_968,
                      'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
 
@@ -688,7 +706,11 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('full', 'cp3-k7', '5 pairs and 33 stresses on each of 13 recorded plans', 'transport',
           run=market_full_batch, shards=13, limit_s=900.0,
           pins={'compared': 7_745_660, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
-    Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport', shards=20),
+    # Provisional 600 seconds locally times 1.7 hosted and 1.5 margin, before timing the twenty blocks.
+    Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport',
+          run=market_pairs, shards=20, limit_s=1530.0,
+          pins=dict(compared=5_160_407, paths=2033, pairs=1000, stresses=33, rows=2036, ranked=3, years=122185,
+                    trial=273007, audit=4_887_400, blanks=303181, metadata=4072, negative_zeros=0)),
     # Keep the time limit provisional until all five groups have been measured.
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport',
           run=conversion, shards=5, limit_s=1800.0,

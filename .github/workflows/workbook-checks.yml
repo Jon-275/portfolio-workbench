@@ -245,6 +245,11 @@ jobs:
           python -m unittest discover -s tests -p 'test_full_market.py'
           python -m unittest discover -s tests -p 'test_plan_guards.py'
           python -m unittest discover -s tests -p 'test_product_cases.py'
+          python -m unittest discover -s tests -p 'test_product_context.py'
+          python -m unittest discover -s tests -p 'test_native_product_receipts.py'
+          python -m unittest discover -s tests -p 'test_native_transactions.py'
+          python -m unittest discover -s tests -p 'test_risk_market_history.py'
+          python -m unittest discover -s tests -p 'test_market_thousand.py'
           python -m unittest discover -s tests -p 'test_product_faults.py' -k Controls
           python -m unittest discover -s tests -p 'test_product_review.py'
           python -m unittest discover -s tests -p 'test_market_matrix.py'
@@ -574,6 +579,7 @@ jobs:
                 ;;
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'
+                python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
                 ;;
               reports)
                 python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'

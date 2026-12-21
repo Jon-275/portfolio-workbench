@@ -424,7 +424,9 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     Dim anchored As Boolean
     If place + 1 > total Then Fault "The facts vector ends before a schedule."
     rule = WholeAt(values, place, RULE_MISSOURI_CHART_SPOUSE)
-    itemCount = WholeAt(values, place + 1, 1000)
+    ' No schedule can carry more knots than its own four fields per breakpoint allow.
+    If total - place < 4 Then Fault "A schedule does not fit the facts vector."
+    itemCount = WholeAt(values, place + 1, (total - place - 4) \ 4)
     at = place + 2
     If at + itemCount + 2 * (itemCount + 1) + itemCount > total Then Fault "A schedule does not fit the facts vector."
     anchored = (values(at + itemCount + 2 * (itemCount + 1) + itemCount) = 1)

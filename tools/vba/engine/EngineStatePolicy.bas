@@ -155,7 +155,6 @@ Private Const COLUMN_E As Long = 5
 Private Const OWNER_LEFT_CODE As Long = 1
 Private Const OWNER_RIGHT_CODE As Long = 2
 ' The most numbers one schedule's rows hold: the Missouri owner share's 100 knots.
-Private Const ROW_LIMIT As Long = 2048
 
 Private mCode As Long
 Private mLaw(1 To 90) As Double
@@ -164,7 +163,7 @@ Private mYearTotal As Long
 Private mValue() As Double
 Private mCaBase() As Long
 Private mStatus() As Long
-Private mRows(1 To 2048) As Double
+Private mRows() As Double
 Private mRowTotal As Long
 
 ' Stop with an internal fault: a use out of order. Never a refusal of a year.
@@ -616,12 +615,14 @@ End Function
 ' Append one number to the rows of the schedule being written.
 Private Sub AddRow(ByVal x As Double)
     mRowTotal = mRowTotal + 1
-    If mRowTotal > ROW_LIMIT Then Fault "A schedule holds more numbers than its rows."
+    If mRowTotal > UBound(mRows) Then Fault "A schedule holds more numbers than its rows."
     mRows(mRowTotal) = x
 End Sub
 
 ' Begin a schedule's rows: its rule code and its knot count.
 Private Sub BeginRows(ByVal rule As Long, ByVal knots As Long)
+    ' Rule and count, knots, intercepts, slopes, owners, anchor flag and optional anchors.
+    ReDim mRows(1 To 5 * knots + 6)
     mRowTotal = 0
     AddRow rule
     AddRow knots
@@ -681,7 +682,7 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     credit = mValue(k, SPV_CA_CREDIT)
     steps = 0
     If reduction > 0 And credit > 0 Then steps = -Int(-(credit / reduction))
-    If 4 * steps + 5 > ROW_LIMIT Then Fault "The California credit staircase holds more steps than its rows."
+    If 5# * steps + 6# > 2147483647# Then Fault "The California schedule exceeds the supported array index."
     stepCount = CLng(steps)
     BeginRows RULE_CALIFORNIA_EXEMPTION_STEPS, stepCount
     For stepNumber = 0 To stepCount - 1

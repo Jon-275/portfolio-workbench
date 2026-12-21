@@ -22,7 +22,7 @@ import product_cases
 from workbook_formulas import FormulaView
 from xlsx_values import X, sheet_parts, write_values
 
-CHECKS = ('logical-value-replaced-by-its-text-turns-stale', 'formula-in-a-result-range-is-refused',
+CHECKS = ('numeric-to-text-after-logical-import', 'formula-in-a-result-range-is-refused',
           'entry-literal-replaced-by-equal-formula', 'input-cell-error-is-named',
           'over-long-text-makes-context-invalid', 'input-negative-zero-context', 'derived-17-digit-cell-calculates',
           'input-above-cap-is-refused', 'calculate-count-per-run')
@@ -50,7 +50,8 @@ CASES = (
     Step('base', 'none', 'current'),
     Step('text', 'stale', 'current'),
     Step('result', 'current', 'current', ('Engine_Out_Projection overlaps a formula',)),
-    Step('joint', 'stale', 'stale', ('Plan Inputs!D10',)),
+    Step('space', 'invalid', 'invalid', ('Check the active plan inputs',)),
+    Step('joint', 'invalid', 'invalid', ('Plan Inputs!D10',)),
     Step('entry', 'invalid', 'invalid', ('Plan Inputs!D22', 'Inputs!B25')),
     Step('law', 'invalid', 'invalid', ('Tax_Tables!B6',)),
     Step('derived', 'invalid', 'invalid', ('Inputs!B55', 'formula')),
@@ -89,7 +90,7 @@ def observe(driver: str) -> str:
             For iArea = 2 To UBound(words)
                 words(iArea) = Replace(words(iArea), "Conversion_Detail!", "Conversion Detail!")
             Next iArea'''
-    return (driver.replace('Option Explicit', 'Option Explicit\nPrivate mResolved As String', 1)
+    return (driver.replace('Option Explicit', 'Option Explicit\nPrivate mResolved As String\nPrivate mTitle As String', 1)
             .replace(anchor, probe + anchor).replace(capture, cases)
             + '\n' + Path(__file__).with_suffix('.bas').read_text('ascii'))
 
@@ -108,7 +109,7 @@ def install(profile: Path) -> None:
 def commands() -> list[str]:
     """Interleave direct status readings, macro actions and exact protected ledger snapshots."""
     # Move off +0 first so an equal-value edit cannot mask the signed input.
-    result = [f'plan 4 52 n {fixture.encode(1.)}']
+    result = ['probe imported', f'plan 4 52 n {fixture.encode(1.)}']
     for case in CASES:
         result.append('plan 4 52 n 1 0 0 0' if case.tag == 'base' else f'probe {case.tag}')
         result.extend((f'status {case.tag}-before', CALL, f'status {case.tag}-after'))

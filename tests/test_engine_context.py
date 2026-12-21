@@ -101,6 +101,13 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertIn('Engine_InputErrors', ec.INPUTS_READY)
         self.assertIn('LEN(Engine_LiveContext)>32767', ec.status_formula(6))
 
+    def test_all_python_whitespace_is_rejected_for_a_name(self) -> None:
+        self.assertEqual(set(ec.NAME_WHITESPACE), {chr(i) for i in range(0x110000) if chr(i).isspace()})
+        self.assertIn('SUBSTITUTE(', ec.name_ready())
+        self.assertIn('Inputs!$B$7', ec.name_ready())
+        self.assertIn('\u00a0', ec.name_ready())
+        self.assertIn(ec.name_ready(), ec.INPUTS_READY)
+
     def test_banner_for_each_state(self) -> None:
         """Each state but current has its banner text; current shows none."""
         formula = ec.banner_formula()
@@ -251,7 +258,7 @@ class CandidateContextTest(unittest.TestCase):
 
         graph = order.precedents(self.view)
         self.assertEqual(Counter(s for s, _ in graph), {
-            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007 + 683})
+            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007 + 688 + 42})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -279,7 +286,7 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        self.assertEqual(len(graph), 6504 + 2 + 683)
+        self.assertEqual(len(graph), 6504 + 2 + 688 + 42)
         self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
             'Market_Paths': {'Risk_Settings': 1},
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
@@ -471,14 +478,21 @@ class CandidateContextTest(unittest.TestCase):
     def test_error_mapping_covers_block_inputs_and_caps(self) -> None:
         layout = ec.state_layout(self.view)
         guards = [value for address, value in layout.cells.items() if address.startswith('M') and address != 'M1']
-        self.assertEqual(len(guards), len(layout.closure.feeds) + len(cap_cells()))
+        self.assertEqual(len(guards), len(layout.closure.feeds) + len(cap_cells()) + 5)
         self.assertEqual(layout.names['Engine_InputErrors'], f'Engine_State!$M$2:$M${len(guards) + 1}')
         for index, (block, entries) in enumerate(layout.closure.feeds.items()):
-            self.assertEqual(guards[index], '=' + ec.input_error(block, entries))
+            address = f'N{index + 2}'
+            helper = layout.cells.get(address, '')
+            if helper:
+                self.assertIn(address, guards[index])
+            self.assertEqual(guards[index], '=' + ec.input_error(block, entries, address if helper else ''))
             for sheet, cell in (block, *entries):
-                self.assertIn(f'{sheet}!{cell}', guards[index])
+                self.assertIn(f'{sheet}!{cell}', guards[index] + helper)
         self.assertLess(max(map(len, guards)), ec.MAX_FORMULA)
-        self.assertTrue(all('InputAboveCap' in value for value in guards[len(layout.closure.feeds):]))
+        extra = guards[len(layout.closure.feeds):][:5]
+        for sheet, cell in (*layout.closure.constants, ('Inputs', 'B136')):
+            self.assertIn('ISERROR(' + ec.ref(sheet, cell, local=ec.STATE_SHEET) + ')', ''.join(extra))
+        self.assertTrue(all('InputAboveCap' in value for value in guards[-len(cap_cells()):]))
 
     def test_state_sheet_matches_the_generator(self) -> None:
         """The candidate's Engine_State holds what the generator lays out for its own release."""

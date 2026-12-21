@@ -55,7 +55,6 @@ Private Const SCHEDULE_FAULT As Long = 20720
 Private Const SLOT_LIMIT As Long = 8192
 Private Const CHANGE_LIMIT As Long = 1024
 Private Const SCHEDULE_LIMIT As Long = 64
-Private Const KNOT_LIMIT As Long = 2048
 
 Private mV(1 To 8192) As Double
 Private mS(1 To 8192) As Double
@@ -83,21 +82,23 @@ Private mSchKnotFirst(1 To 64) As Long
 Private mSchKnotCount(1 To 64) As Long
 Private mSchPieceFirst(1 To 64) As Long
 Private mSchAnchored(1 To 64) As Boolean
+Private mBandCapacity As Long
+Private mSealCapacity As Long
 Private mKnotTotal As Long
 Private mPieceTotal As Long
-Private mKnot(1 To 2048) As Double
-Private mKnotOwner(1 To 2048) As Long
-Private mPieceA(1 To 2048) As Double
-Private mPieceB(1 To 2048) As Double
-Private mAnchor(1 To 2048) As Double
+Private mKnot() As Double
+Private mKnotOwner() As Long
+Private mPieceA() As Double
+Private mPieceB() As Double
+Private mAnchor() As Double
 
 ' A copy of the schedule store as the year's load left it (EngineSchedule_Seal), for the purity check (I6).
 Private mSealSchTotal As Long
 Private mSealKnotTotal As Long
 Private mSealPieceTotal As Long
 Private mSealSch(1 To 64, 1 To 5) As Double
-Private mSealKnot(1 To 2048, 1 To 2) As Double
-Private mSealPiece(1 To 2048, 1 To 3) As Double
+Private mSealKnot() As Double
+Private mSealPiece() As Double
 
 ' Stop with an internal fault: a bound of this module was passed. Never a refusal of a request.
 Private Sub Fault(ByVal reason As String)
@@ -410,8 +411,18 @@ End Sub
 
 ' Start a schedule of knotCount knots for the rule; its knots, pieces and anchors are set next.
 Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anchored As Boolean) As Long
-    If mSchTotal >= SCHEDULE_LIMIT Or mKnotTotal + knotCount > KNOT_LIMIT _
-       Or mPieceTotal + knotCount + 1 > KNOT_LIMIT Then Fault "A year has more schedules than the kernel holds."
+    Dim needed As Long
+    If mSchTotal >= SCHEDULE_LIMIT Or knotCount < 0 Then Fault "Invalid schedule count."
+    ' The piece count includes one extra row per schedule and bounds the knot count.
+    needed = mPieceTotal + knotCount + 1
+    If needed > mBandCapacity Then
+        ReDim Preserve mKnot(1 To needed)
+        ReDim Preserve mKnotOwner(1 To needed)
+        ReDim Preserve mPieceA(1 To needed)
+        ReDim Preserve mPieceB(1 To needed)
+        ReDim Preserve mAnchor(1 To needed)
+        mBandCapacity = needed
+    End If
     mSchTotal = mSchTotal + 1
     mSchRule(mSchTotal) = rule
     mSchKnotFirst(mSchTotal) = mKnotTotal + 1
@@ -603,6 +614,11 @@ End Function
 ' schedules and never writes them). EngineSchedule_Unchanged compares the store with it.
 Public Sub EngineSchedule_Seal()
     Dim k As Long
+    If mPieceTotal > mSealCapacity Then
+        ReDim mSealKnot(1 To mPieceTotal, 1 To 2)
+        ReDim mSealPiece(1 To mPieceTotal, 1 To 3)
+        mSealCapacity = mPieceTotal
+    End If
     mSealSchTotal = mSchTotal
     mSealKnotTotal = mKnotTotal
     mSealPieceTotal = mPieceTotal

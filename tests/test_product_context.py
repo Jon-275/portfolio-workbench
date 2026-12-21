@@ -15,6 +15,9 @@ class ContextControls(unittest.TestCase):
         self.assertLess(driver.index('Native copy changed.'), driver.index('Unexpected Calculate site'))
         self.assertIn('mCountCalls = mCountCalls + 1', driver)
         self.assertIn('Application.Calculate', driver)
+        self.assertEqual(check.commands()[0], 'probe imported')
+        self.assertIn('entry.getType() <> 3 Or entry.getValue() <> 1', driver)
+        self.assertIn('target.getType() <> 0 Then Err.Raise', driver)
         self.assertIn('getError()', driver)
         with self.assertRaises(ValueError):
             check.observe(driver)
