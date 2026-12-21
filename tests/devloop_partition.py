@@ -150,6 +150,24 @@ def digest(path: Path) -> str:
         return file_digest(src, 'sha256').hexdigest()
 
 
+def calc_files(launcher: Path) -> dict[str, str]:
+    """On Mac bind both the Homebrew launch script and the application it executes."""
+    host = launcher
+    if sys.platform == 'darwin':
+        with launcher.open('rb') as src:
+            header = src.read(4096)
+        if header.startswith(b'#!'):
+            target = re.fullmatch(rb'#!/bin/bash\nexec "(/[^"$`\\\r\n]+/soffice)" +"\$@"\n?', header)
+            if target is None or len(header) == 4096:
+                raise ValueError('Unknown Mac launcher. Set SOFFICE_BIN to the application executable.')
+            host = Path(os.fsdecode(target[1])).resolve(strict=True)
+        libs = host.parent.parent / 'Frameworks'
+        files = (launcher, host, libs / 'libmergedlo.dylib', libs / 'libsclo.dylib')
+        return {str(p): digest(p) for p in files}
+    files = (host, host.with_name('soffice.bin'), host.with_name('libmergedlo.so'), host.with_name('libsclo.so'))
+    return {str(p): digest(p) for p in files if p.is_file()}
+
+
 def identity() -> Record:
     """Bind both attempts and replay to the same clean checkout, producer and executable files."""
     def git(*args: str) -> str:
@@ -169,11 +187,7 @@ def identity() -> Record:
     executable = which(parity.SOFFICE) if parity.SOFFICE else None
     if not executable:
         raise ValueError('Missing Calc executable.')
-    host = Path(executable).resolve(strict=True)
-    libs = host.parent.parent / 'Frameworks' if sys.platform == 'darwin' else host.parent
-    ext = '.dylib' if sys.platform == 'darwin' else '.so'
-    paths = (host, host.with_name('soffice.bin'), libs / ('libmergedlo' + ext), libs / ('libsclo' + ext))
-    binaries = {str(p): digest(p) for p in paths if p.is_file()}
+    binaries = calc_files(Path(executable).resolve(strict=True))
     return dict(commit=commit, tree=tree, producer=producer, calc=binaries, machine=platform.machine(),
                 python=digest(Path(sys.executable)), version=sys.version, os=platform.platform(),
                 loader=sha256(encode(parity.loader_sources())).hexdigest())

@@ -20,6 +20,26 @@ K6, K7 = 'cp3-k6b', 'cp3-k7a'
 class Discovery(unittest.TestCase):
     """Check actual imports in independent interpreters. Never execute a host case."""
 
+    def test_mac_wrapper_includes_actual_calc_files(self) -> None:
+        with TemporaryDirectory() as temp, patch.object(sys, 'platform', 'darwin'):
+            folder = Path(temp).resolve()
+            host = folder / 'Contents' / 'MacOS' / 'soffice'
+            libs = host.parents[1] / 'Frameworks'
+            wrapper = folder / 'soffice'
+            host.parent.mkdir(parents=True)
+            libs.mkdir()
+            host.write_bytes(b'host executable')
+            wrapper.write_text(f'#!/bin/bash\nexec "{host}"  "$@"\n')
+            for name in ('libmergedlo.dylib', 'libsclo.dylib'):
+                (libs / name).write_bytes(name.encode())
+            files = dp.calc_files(wrapper)
+            self.assertEqual(set(files), {str(wrapper), str(host), *map(str, libs.iterdir())})
+            host.write_bytes(b'changed app')
+            self.assertNotEqual(files, dp.calc_files(wrapper))
+            wrapper.write_text('#!/bin/bash\nexec unknown "$@"\n')
+            with self.assertRaises(ValueError):
+                dp.calc_files(wrapper)
+
     def test_real_cold_inventory(self) -> None:
         code = """
 import sys, os, unittest
