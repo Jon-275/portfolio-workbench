@@ -1,0 +1,357 @@
+"""Preview result controls use the actual workflow selectors and no workbook hosts."""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+from tempfile import TemporaryDirectory
+from typing import Any
+import unittest
+from unittest.mock import patch
+
+import ci_job_local as jobs
+import ci_results_local as results
+from ci_results_local import SKIPS, STEPS, check_results
+
+MATRIX = {
+    'package': (21, 11, 8, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
+    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
+    'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
+    'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
+}
+EXCEL = ('logical-value-replaced-by-its-text-turns-stale seventeen-digit-entry-makes-context-error '
+         'pasted-17-digit-input-is-invalid save-and-reopen-stays-current second-workbook-open-and-active')
+
+
+def node_output() -> str:
+    """Synthesize the Linux Node 24 transcript in declaration order, without running Node."""
+    source = Path(__file__).with_name('gemini_review.test.mjs').read_text(encoding='utf-8')
+    cases = [line.split("'")[1] for line in source.splitlines() if line.startswith("test('")]
+    return (''.join(f'✔ {name} ({i}.123456ms)\n' for i, name in enumerate(cases))
+            + 'ℹ tests 36\nℹ suites 0\nℹ pass 36\nℹ fail 0\nℹ cancelled 0\n'
+              'ℹ skipped 0\nℹ todo 0\nℹ duration_ms 1000.25\n')
+
+
+def summary(n: int, skips: tuple[int, ...] = ()) -> str:
+    """Write a default unittest footer and ordinal progress marks."""
+    progress = ''.join('s' if i in skips else '.' for i in range(1, n + 1))
+    status = f'OK (skipped={len(skips)})' if skips else 'OK'
+    return f'{progress}\n{"-" * 70}\nRan {n} test{"" if n == 1 else "s"} in 0.062s\n\n{status}\n'
+
+
+def arm(part: str) -> str:
+    """Include the lane-specific prints that accompany a real command."""
+    raw = ''.join(map(summary, MATRIX[part]))
+    if part.startswith('reader-'):
+        return raw + f'Reader group {part[-1]}: {12 if part == "reader-3" else 13} edits and restores verified.\n'
+    if part.startswith('grid-'):
+        n = int(part[-1])
+        return ''.join(f'Partial worker {n}/4, limit {value}, households {list(range(n + 1, 14, 4))}.\n'
+                       for value in (250000., .49, 0.)) + raw
+    if part == 'recovery':
+        return (summary(32) + 'Excel evidence required separately for ' + EXCEL + '\n'
+                'Reader mapping only here. Four independent live groups are required.\n'
+                + ''.join(map(summary, (1, 1, 12, 1))))
+    return raw
+
+
+class Results(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.log = Path(folder.name) / 'combined.log'
+        scope = jobs.Scope('1' * 40, '2' * 40, 'full')
+        plans = jobs.plan(jobs.read(), scope, list(jobs.JOBS))
+        self.steps = [(i.job, i.part, s) for i in plans for s in i.steps if 'run' in s and s['run'] not in jobs.SETUP]
+        self.parts = {part: s for job, part, s in self.steps if job == jobs.ENGINE}
+
+    def engine(self, part: str, raw: str) -> dict[str, Any]:
+        self.log.write_text(raw)
+        return check_results(jobs.ENGINE, part, self.parts[part], self.log)
+
+    def test_every_matrix_arm_requires_exactly_its_own_passing_tests(self) -> None:
+        self.assertEqual(self.parts.keys(), MATRIX.keys())
+        for part, counts in MATRIX.items():
+            raw = arm(part)
+            with self.subTest(part=part):
+                result = self.engine(part, raw)
+                self.assertEqual(result['kind'], 'unittest')
+                self.assertEqual(result['ran'], sum(counts))
+                self.assertEqual(result['passed'], sum(counts))
+                self.assertEqual([c['ran'] for c in result['commands']], list(counts))
+                self.assertEqual(result['log_sha256'], hashlib.sha256(raw.encode()).hexdigest())
+                self.assertEqual(json.loads(json.dumps(result)), result)
+                for n in counts:
+                    for bad in ('', summary(0), summary(n + 1), summary(n, (1,)), summary(n, tuple(range(1, n + 1)))):
+                        with self.assertRaises(ValueError):
+                            self.engine(part, raw.replace(summary(n), bad, 1))
+
+    def test_live_unittest_results_for_dummy_cases(self) -> None:
+        class StandIn(unittest.TestCase):
+            def test_pass(self) -> None:
+                pass
+
+            @unittest.skip('not run')
+            def test_skip(self) -> None:
+                pass
+
+            @unittest.expectedFailure
+            def test_xfail(self) -> None:
+                self.fail('known')
+
+        for method in ('test_pass', 'test_skip', 'test_xfail'):
+            stream = io.StringIO()
+            result = unittest.TextTestRunner(stream=stream).run(unittest.TestSuite([StandIn(method)]))
+            self.assertTrue(result.wasSuccessful())
+            raw = arm('grid-1').replace(summary(1), stream.getvalue())
+            if method == 'test_pass':
+                self.assertEqual(self.engine('grid-1', raw)['passed'], 1)
+            else:
+                with self.assertRaises(ValueError):
+                    self.engine('grid-1', raw)
+
+    def test_malformed_duplicated_or_inconsistent_transcripts(self) -> None:
+        good = summary(13)
+        for bad in ('', 'OK\n', 'true\n', good * 2, good + 'FAILED (errors=1)\n', good + 'Ran 1 test in 0.1s\n',
+                    good.replace('13 tests', '13 test'), good.replace('0.062s', 'nan'), good.replace('OK', 'FAILED'),
+                    good.replace('OK', 'OK (unexpected successes=1)'), good.replace('OK', 'OK (expected failures=1)'),
+                    good.replace('OK', 'OK (skipped=11)'), good.replace('..', '.s'), good.replace('..', '.x'),
+                    good.replace('..', '.'), good.replace('---', ''), good.removesuffix('OK\n')):
+            with self.subTest(raw=bad), self.assertRaises(ValueError):
+                self.engine('reports', bad)
+        self.assertEqual(self.engine('reports', good.replace('..', '.printed\n.', 1))['passed'], 13)
+
+    def test_group_ownership_and_disclosed_exclusions(self) -> None:
+        for part, source in [('grid-1', 'grid-2'), ('reader-1', 'reader-3')]:
+            for bad in (arm(source), ''.join(map(summary, MATRIX[part])), arm(part) + arm(part).splitlines()[-1] + '\n'):
+                with self.assertRaises(ValueError):
+                    self.engine(part, bad)
+        for part, before, after in [('grid-3', '0.49', '0.4'), ('grid-0', '[1, 5, 9, 13]', '[5, 9, 13]'),
+                                    ('reader-0', '13 edits', '12 edits'), ('reader-1', '13 edits', '12 edits'),
+                                    ('reader-2', '13 edits', '12 edits'), ('reader-3', '12 edits', '13 edits'),
+                                    ('recovery', EXCEL, 'partial'),
+                                    ('recovery', 'Reader mapping only', 'Nothing')]:
+            with self.assertRaises(ValueError):
+                self.engine(part, arm(part).replace(before, after))
+        self.assertEqual(self.engine('recovery', arm('recovery'))['excluded'], EXCEL.split())
+
+    def test_unreviewed_dispatch_or_flags_cannot_reuse_good_logs(self) -> None:
+        step = self.parts['base']
+        self.log.write_text(arm('base'))
+        for change in ({'run': 'true'}, {'run': step['run'].replace('LiveTransaction', 'BaseTransaction')},
+                       {'env': {}}, {'env': dict(step['env'], PART='ledgers')}):
+            with self.assertRaises(ValueError):
+                check_results(jobs.ENGINE, 'base', {**step, **change}, self.log)
+        with self.assertRaises(ValueError):
+            check_results(jobs.ENGINE, 'cutover', dict(step, env=dict(step['env'], PART='cutover')), self.log)
+
+    def test_structure_exclusions_are_explicit_and_position_specific(self) -> None:
+        job, part, step = next(t for t in self.steps if 'test_excel_digits_record.py' in t[-1]['run'])
+        body = ''.join(map(summary, (15, 11, 1, 11)))
+        self.log.write_text(body + summary(10, (5, 7)))
+        report = check_results(job, part, step, self.log)
+        self.assertEqual((report['ran'], report['passed'], report['skipped']), (48, 46, 2))
+        for tail in (summary(10), summary(10, (1, 2)), summary(10, (5,)), summary(10, (5, 7, 8))):
+            self.log.write_text(body + tail)
+            with self.assertRaises(ValueError):
+                check_results(job, part, step, self.log)
+
+    def test_exact_node_cases_and_summary(self) -> None:
+        """Every pass and all summary fields matter, including the non-run categories."""
+        job, part, step = next(x for x in self.steps if x[2]['run'].startswith('node '))
+        good = node_output()
+        self.log.write_text(good, encoding='utf-8')
+        result = check_results(job, part, step, self.log)
+        self.assertEqual(result['kind'], 'node')
+        self.assertEqual([result[k] for k in ('ran', 'passed', 'skipped', 'expected_failures')], [36, 36, 0, 0])
+        record, = result['commands']
+        self.assertEqual(record['command'], 'node --test tests/gemini_review.test.mjs')
+        self.assertEqual(record['reviewed_cases'], [x[2:].rsplit(' (', 1)[0] for x in good.splitlines()[:36]])
+        self.assertEqual(len(set(record['reviewed_cases'])), 36)
+        self.assertEqual(result['log_sha256'], hashlib.sha256(good.encode()).hexdigest())
+        lines = good.splitlines(keepends=True)
+        footer = ''.join(lines[36:])
+        for bad in ('', good + good, summary(36), footer, footer.replace('36', '0'), ''.join(lines[1:]),
+                    lines[0] * 2 + ''.join(lines[2:]), lines[1] + lines[0] + ''.join(lines[2:]),
+                    good.replace('✔', '✖', 1), good.replace('✔', '✔ changed', 1),
+                    good.replace('0.123456ms', '-1ms'), good.replace('1000.25', 'NaN'),
+                    good.replace('1000.25', '-10'), good.replace('1000.25', '1e999'),
+                    ''.join(lines[:-1]), good + 'extra\n',
+                    *(good.replace(row, row.rsplit(' ', 1)[0] + ' 1\n') for row in lines[36:43])):
+            self.log.write_text(bad, encoding='utf-8')
+            with self.subTest(change=bad[:80], end=bad[-110:]), self.assertRaises(ValueError):
+                check_results(job, part, step, self.log)
+        self.log.write_text(good, encoding='utf-8')
+        for change in ({'run': 'true'}, {'run': step['run'] + ' --test-only'},
+                       {'name': 'other'}, {'env': {'NODE_OPTIONS': '--test-only'}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_results(job, part, step | change, self.log)
+        with self.assertRaises(ValueError):
+            check_results('release_workbook', part, step, self.log)
+        # Matching edits to both the source and transcript still require review.
+        source = Path(__file__).with_name('gemini_review.test.mjs').read_text(encoding='utf-8')
+        old = record['reviewed_cases'][0]
+        self.log.write_text(good.replace(old, 'replacement'), encoding='utf-8')
+        with patch.object(Path, 'read_text', return_value=source.replace(old, 'replacement')):
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                check_results(job, part, step, self.log)
+
+    def test_direct_steps_cover_the_reviewed_discovery_inventory(self) -> None:
+        totals = {job: [0, 0, 0] for job, _ in STEPS}
+        seen = set()
+        records = []
+        for job, part, step in self.steps:
+            if part or 'unittest' not in step['run']:
+                body = arm(part) if part else node_output() if step['run'].startswith('node ') else ''
+                self.log.write_text(body, encoding='utf-8')
+                records.append(check_results(job, part, step, self.log))
+                continue
+            key = (job, step['name'])
+            seen.add(key)
+            calls = [line for line in step['run'].splitlines()
+                     if 'unittest' in line or 'python tests/test_' in line]
+            outputs = []
+            for line, n in zip(calls, STEPS[key][1], strict=True):
+                skips = ()
+                if job == 'structure_and_reports':
+                    for module, (positions, _) in SKIPS.items():
+                        if f"'{module}'" in line:
+                            skips = positions
+                outputs.append(summary(n, skips))
+            self.log.write_text(''.join(outputs))
+            result = check_results(job, part, step, self.log)
+            records.append(result)
+            totals[job][0] += len(result['commands'])
+            totals[job][1] += result['ran']
+            totals[job][2] += result['skipped']
+            self.log.write_text(''.join(outputs[:-1]))
+            with self.assertRaises(ValueError):
+                check_results(job, part, step, self.log)
+        self.assertEqual(sum(len(r['commands']) for r in records), 143)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2022, 1962, 60])
+        self.assertEqual(seen, STEPS.keys())
+        self.assertEqual(totals, {'structure_and_reports': [94, 1590, 60], 'release_workbook': [2, 21, 0],
+                                  'published_workbook_calc': [11, 179, 0]})
+
+    def test_all_direct_commands_require_evidence_and_shell_gets_no_credit(self) -> None:
+        for job, part, step in self.steps:
+            self.log.write_text('')
+            with self.subTest(job=job, step=step['name']):
+                if 'unittest' in step['run'] or step['run'].startswith('node '):
+                    for run in (step['run'], 'true', 'python tools/anything.py'):
+                        with self.assertRaises(ValueError):
+                            check_results(job, part, dict(step, run=run), self.log)
+                else:
+                    report = check_results(job, part, step, self.log)
+                    self.assertEqual((report['kind'], report['ran'], report['commands']), ('shell', 0, []))
+        self.log.write_text(summary(1))
+        with self.assertRaises(ValueError):
+            check_results('structure_and_reports', '', {'run': 'python -m unittest test_engine_cutover'}, self.log)
+
+    def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
+        """Hash the ordered IDs with their owner and exact command. Never run the suites."""
+        expected = {
+            'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
+            'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
+            'structure_and_reports': 'bc0a7e6801fd289e6d3ae27f9c76e5dd936f399076bd3159d589ef4ebd79c035',
+            'engine_base_calc': 'ac7aa355591f5b5c5163626342eaccfed84d28830c6e58e4f3ed1eaff4710e94',
+        }
+        by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
+        reviewed = []
+        with (patch.object(sys, 'path', sys.path.copy()), patch.dict(os.environ),
+              patch('subprocess.Popen', side_effect=AssertionError('Unexpected process during discovery')),
+              patch('os.system', side_effect=AssertionError('Unexpected command during discovery'))):
+            # Like the isolated Linux job, discover the native controls separately.
+            os.environ.pop('ENGINE_NATIVE_EVIDENCE', None)
+            for job, part, step in self.steps:
+                for command, count in results._commands(job, part, step):
+                    ids = self.discovery(command)
+                    self.assertEqual(len(ids), count, command)
+                    self.assertEqual(len(set(ids)), count, command)
+                    by_job[job].append((part, command, ids))
+                    if part:
+                        cases = results.reviewed_cases(part, command)
+                        if cases:
+                            self.assertEqual(cases, ids)
+                            reviewed.extend(cases)
+        self.assertEqual(len(reviewed), 9)
+        self.assertEqual(len(set(reviewed)), 9)
+        for job, digest in expected.items():
+            raw = json.dumps(by_job[job], separators=(',', ':')).encode()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, job)
+
+    def discovery(self, command: str) -> list[str]:
+        """Resolve discovery patterns, class selectors and both standalone script entry points."""
+        loader = unittest.TestLoader()
+        args = shlex.split(command)
+        if 'discover' in args:
+            if '-k' in args:
+                loader.testNamePatterns = ['*' + args[args.index('-k') + 1] + '*']
+            suite = loader.discover(str(jobs.ROOT / args[args.index('-s') + 1]), pattern=args[args.index('-p') + 1])
+        elif 'unittest' in args:
+            suite = loader.loadTestsFromNames(args[args.index('unittest') + 1:])
+        else:
+            suite = loader.loadTestsFromName(Path(args[-1]).stem)
+        self.assertEqual(loader.errors, [], command)
+
+        def ids(node: unittest.TestSuite | unittest.TestCase) -> list[str]:
+            """Collect the exact unittest identities, keeping discovery order."""
+            if isinstance(node, unittest.TestCase):
+                return [node.id()]
+            return [name for child in node for name in ids(child)]
+
+        return ids(suite)
+
+    def test_reader_and_grid_membership_matches_each_part(self) -> None:
+        """An edit moved between equally sized groups must also fail."""
+        import test_conversion_matrix as grid
+        import test_product_reader_groups as reader
+
+        groups = []
+        for i, count in enumerate((13, 13, 13, 12)):
+            group = [probe.name for probe in reader.probes(str(i))]
+            self.assertEqual(len(group), count)
+            groups.append(group)
+            self.assertEqual(grid.matrix.owners(*grid.worker(str(i))), list(range(i + 1, 14, 4)))
+            self.assertEqual(self.engine(f'reader-{i}', arm(f'reader-{i}'))['witnesses'],
+                             [f'Reader group {i}: {count} edits and restores verified.'])
+        self.assertEqual(len({name for group in groups for name in group}), 51)
+        self.assertEqual(groups[1][-1], 'withdrawal-zero')
+        self.assertEqual(groups[2][-1], 'reference-zero')
+        digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
+        self.assertEqual(digest, 'c64dd49be150a8a74f4231fa8037389e060b39b902a343acb1a442165aeb0f20')
+
+    def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
+        """Exercise every new invocation, including two equal counts in the recovery arm."""
+        for part, module, method in (
+            ('package', 'test_engine_chart_cache', 'test_only_the_series_caches_are_removed'),
+            ('market', 'test_engine_market_status', 'test_displays_follow_edits_without_a_second_batch'),
+            ('market', 'test_live_market', 'test_two_pair_rank_survives_save'),
+            ('recovery', 'test_engine_denominators', 'test_edited_plan_withholds_both_undefined_results_and_recovers'),
+            ('recovery', 'test_engine_calendar', 'test_refuse_unrepresentable_cpi_and_restore'),
+        ):
+            result = self.engine(part, arm(part))
+            row, = [r for r in result['commands'] if any(case.endswith('.' + method) for case in r['reviewed_cases'])]
+            self.assertIn(module, row['command'])
+            with self.assertRaises(ValueError):
+                results.reviewed_cases('reports', row['command'])
+            step = self.parts[part]
+            self.log.write_text(arm(part))
+            removed = step['run'].replace(row['command'], ':')
+            self.assertNotEqual(removed, step['run'])
+            with self.subTest(module=module), self.assertRaises(ValueError):
+                check_results(jobs.ENGINE, part, dict(step, run=removed), self.log)
+            read = Path.read_text
+
+            def substitute(path: Path, *, encoding: str = 'utf-8') -> str:
+                """Leave the count unchanged but swap the required method."""
+                text = read(path, encoding=encoding)
+                return text.replace(method, 'test_a_different_case') if path.stem == module else text
+
+            with patch.object(Path, 'read_text', substitute), self.assertRaises(ValueError):
+                self.engine(part, arm(part))
