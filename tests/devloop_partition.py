@@ -12,6 +12,8 @@ Each part runs cold in one isolated interpreter. First claims the directory.
 Each later part requires all earlier receipts. An interrupted or failed attempt
 leaves its files for inspection and requires a fresh round. Offline verification
 checks host files without launching Calc. Keep the printed hashes independently.
+For an actual gate round, call verify(task, folder, gate=True, final=...) with
+the final receipt digest archived from the successful Devloop command log.
 """
 from __future__ import annotations
 
@@ -288,18 +290,37 @@ def receipt(path: Path, request: Record, elapsed_ns: int) -> Record:
     require(log.is_file() and not log.is_symlink(), 'Missing raw output.')
     raw = log.read_bytes()
     host = check_log(raw, request, elapsed_ns)
+    if request['gate']:
+        # Check the same bytes we are hashing, on the current run and every subsequent replay.
+        from devloop_partition_gate import HOST, population
+        require(host == HOST, 'Wrong host build.')
+        population(request['task'], request['part'], raw.decode('utf8').splitlines())
     return dict(request=request, host=host, raw=sha256(raw).hexdigest(), elapsed_ns=elapsed_ns,
                 ids=GROUPS[request['task']][request['part']], exit=0)
 
 
+def pin(record: Record) -> str:
+    """Preflight binds workers. A gate additionally binds successful wrapper checks and timing."""
+    data = record['complete'] if record['request']['gate'] else record
+    return sha256(encode(data)).hexdigest()
+
+
 def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...], gate: bool) -> list[Record]:
-    """Reconstruct an entire ordered prefix, enforcing exact provenance and file sets."""
+    """Only finalized predecessors may seed a later worker or enter verification."""
+    return _read(folder, task, source, parts, gate, pending=False)
+
+
+def _read(folder: Path, task: str, source: Record, parts: tuple[str, ...], gate: bool, *,
+          pending: bool) -> list[Record]:
+    """Only the worker just run by this process may still lack its enclosing wrapper's approval."""
+    require(parts == tuple(GROUPS[task])[:len(parts)], 'Out-of-order partition.')
     inventory(folder, set(parts))
     previous = ''
     records: list[Record] = []
     for part in parts:
         path = folder / part
-        inventory(path, {'raw.log', 'receipt.json'})
+        finalized = gate and not (pending and part == parts[-1])
+        inventory(path, {'raw.log', 'receipt.json'} | ({'complete.json'} if finalized else set()))
         data = (path / 'receipt.json').read_bytes()
         saved = json.loads(data)
         token = (records[0] if records else saved)['request']['token']
@@ -307,8 +328,17 @@ def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...], gate
         rebuilt = receipt(path, request, saved['elapsed_ns'])
         require(encode(rebuilt) == data, 'Receipt or raw transcript changed.')
         require(not records or records[0]['host'] == rebuilt['host'], 'Changed Calc version.')
+        if finalized:
+            from devloop_partition_gate import complete
+            marker = path / 'complete.json'
+            require(marker.is_file() and not marker.is_symlink(), 'Missing gate completion.')
+            payload = marker.read_bytes()
+            verified = complete(rebuilt, json.loads(payload)['elapsed_ns'])
+            require(encode(verified) == payload, 'Invalid gate completion.')
+            rebuilt['complete'] = verified
         records.append(rebuilt)
-        previous = sha256(data).hexdigest()
+        if finalized or not gate:
+            previous = pin(rebuilt)
     return records
 
 
@@ -327,7 +357,7 @@ def run(task: str, folder: Path, part: str, *, previous: str | None = None) -> R
         folder.mkdir()
     records = replay(folder, task, source, prefix, gate)
     token = records[0]['request']['token'] if records else uuid.uuid4().hex
-    prior = sha256(encode(records[-1])).hexdigest() if records else ''
+    prior = pin(records[-1]) if records else ''
     require(not gate or prior == previous, 'Missing or incorrect predecessor pin.')
     request = request_for(task, part, source, token, prior, gate)
     path = folder / part
@@ -348,23 +378,32 @@ def run(task: str, folder: Path, part: str, *, previous: str | None = None) -> R
         dst.write(encode(recorded))
         dst.flush()
         os.fsync(dst.fileno())
-    replay(folder, task, source, (*prefix, part), gate)
-    return dict(part=part, tests=len(recorded['ids']), receipt=sha256(encode(recorded)).hexdigest(),
-                elapsed_ns=elapsed, acceptance=False)
+    checked = _read(folder, task, source, (*prefix, part), gate, pending=gate)
+    require(checked[-1] == recorded, 'Changed worker during verification.')
+    if gate:
+        return dict(records=checked, acceptance=False)
+    return dict(part=part, tests=len(recorded['ids']), receipt=pin(recorded), elapsed_ns=elapsed, acceptance=False)
 
 
-def verify(task: str, folder: Path, *, gate: bool = False) -> Record:
+def verify(task: str, folder: Path, *, gate: bool = False, final: str | None = None) -> Record:
     """Check exact ordered coverage against the complete round. Never start or retry a host."""
     require(task in GROUPS, 'Unknown task.')
     source = identity()
     records = replay(folder, task, source, tuple(GROUPS[task]), gate)
+    require(final == (pin(records[-1]) if gate else None), 'Need the final approved digest for gate replay only.')
+    require(identity() == source, 'Changed checkout or runner.')
+    return summary(task, source, records)
+
+
+def summary(task: str, source: Record, records: list[Record]) -> Record:
+    """Require the complete population and report wrapper timing on the acceptance route."""
     ids = [name for record in records for name in record['ids']]
     require(len(set(ids)) == len(ids) == (14 if task == 'cp3-k6b' else 34), 'Incomplete coverage.')
-    require(identity() == source, 'Changed checkout or runner.')
-    seconds = [(3 * r['elapsed_ns'] + 1_999_999_999) // 2_000_000_000 for r in records]
+    seconds = [r['complete']['need_s'] if r['request']['gate']
+               else (3 * r['elapsed_ns'] + 1_999_999_999) // 2_000_000_000 for r in records]
     return dict(task=task, commit=source['commit'], tests=len(ids), timeout_s=seconds,
                 split_again=max(seconds) > 3600, host=records[0]['host'], acceptance=False,
-                receipts=[sha256(encode(r)).hexdigest() for r in records])
+                receipts=[pin(r) for r in records])
 
 
 def main() -> None:

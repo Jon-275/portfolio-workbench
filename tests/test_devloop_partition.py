@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from contextlib import redirect_stdout
 from hashlib import sha256
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -303,15 +305,89 @@ class Coverage(unittest.TestCase):
         self.assertFalse((self.folder / 'audit').exists())
 
     def test_acceptance_requires_the_actual_prior_hash(self) -> None:
-        first = dp.run(K6, self.folder, 'first', previous='')
-        for wrong in (None, '', 'd' * 64):
-            with self.subTest(previous=wrong), self.assertRaises(ValueError):
-                dp.run(K6, self.folder, 'audit', previous=wrong)
-        audit = dp.run(K6, self.folder, 'audit', previous=first['receipt'])
-        dp.run(K6, self.folder, 'rest', previous=audit['receipt'])
+        """A worker receipt never proves that its enclosing gate passed."""
+        import devloop_partition_gate as gates
+
+        self.version = gates.HOST
+        self.folder = self.folder.parent / K7
+        root = self.folder.parent
+        self.enterContext(patch.dict(os.environ, ENGINE_PARTITION_ROOT=str(root)))
+
+        def stage(part: str, previous: str = '', age: int = 0) -> dict:
+            """Exercise the real wrapper around the sample worker, using only its printed pin."""
+            os.environ['ENGINE_PARTITION_PREVIOUS'] = previous
+            out = io.StringIO()
+            with redirect_stdout(out):
+                gates.execute(K7, part, time.monotonic_ns() - age * 10**9)
+            result = json.loads(out.getvalue().splitlines()[-1])
+            self.assertEqual(result['receipt'], dp.digest(self.folder / part / 'complete.json'))
+            self.assertNotEqual(result['receipt'], dp.digest(self.folder / part / 'receipt.json'))
+            return result
+
+        with self.assertRaisesRegex(ValueError, 'headroom'):
+            stage('first', age=2401)
+        first = self.folder / 'first'
+        worker = dp.digest(first / 'receipt.json')
+        self.assertFalse((first / 'complete.json').exists())
+        with patch.object(dp, 'launch', side_effect=AssertionError('unapproved worker')):
+            with self.assertRaises(ValueError):
+                dp.run(K7, self.folder, 'mutants', previous=worker)
+        self.assertFalse((self.folder / 'mutants').exists())
+        self.folder.rename(root / 'failed-budget')
+
+        # A failed final flush must not leave a valid-looking completion for a later worker.
+        with (patch.object(os, 'fsync', side_effect=[None, None, OSError('flush failed')]),
+              self.assertRaisesRegex(OSError, 'flush failed')):
+            stage('first')
+        self.assertFalse((first / 'complete.json').exists())
+        self.folder.rename(root / 'failed-flush')
+        initial = stage('first', age=3)
+        marker = first / 'complete.json'
+        pristine = marker.read_bytes()
+        self.assertGreaterEqual(initial['need_s'], 5)
+        with patch.object(dp, 'launch', side_effect=AssertionError('bad predecessor accepted')):
+            for wrong in (None, '', 'd' * 64, dp.digest(first / 'receipt.json')):
+                with self.subTest(previous=wrong), self.assertRaises(ValueError):
+                    dp.run(K7, self.folder, 'mutants', previous=wrong)
+            for defect in ({'elapsed_ns': 2401 * 10**9}, {'elapsed_ns': 1}, {'prior': 'b' * 64},
+                           {'worker': 'a' * 64}, {'need_s': 3601}, {'timeout': 1}, {'task': K6}):
+                marker.write_bytes(dp.encode({**json.loads(pristine), **defect}))
+                with self.subTest(defect=defect), self.assertRaises(ValueError):
+                    dp.run(K7, self.folder, 'mutants', previous=dp.digest(marker))
+            marker.write_bytes(pristine)
+
+        def launch(path: Path, request: dict) -> int:
+            """Use the real population checker with an explicit synthetic mutation transcript."""
+            with path.open('x') as out, redirect_stdout(out):
+                if request['part'] == 'mutants':
+                    print(*gates.mutants(), sep='\n')
+                dp.worker(request)
+            return 0
+
+        with patch.object(dp, 'launch', side_effect=launch):
+            mutants = stage('mutants', initial['receipt'])
+            paths = stage('paths', mutants['receipt'])
+            rest = stage('rest', paths['receipt'])
+        pins = [record['receipt'] for record in (initial, mutants, paths, rest)]
+        self.assertEqual(rest['summary']['receipts'], pins)
+        self.assertEqual(rest['summary']['timeout_s'][0], initial['need_s'])
+        for part, prior in zip(dp.GROUPS[K7], ['', *pins[:-1]], strict=True):
+            self.assertEqual(json.loads((self.folder / part / 'complete.json').read_bytes())['prior'], prior)
         with self.assertRaises(ValueError):
-            dp.verify(K6, self.folder)
-        self.assertEqual(dp.verify(K6, self.folder, gate=True)['tests'], 14)
+            dp.verify(K7, self.folder)
+        with self.assertRaises(ValueError):
+            dp.verify(K7, self.folder, gate=True)
+        with self.assertRaises(ValueError):
+            dp.verify(K7, self.folder, gate=True, final=pins[-2])
+        self.assertEqual(dp.verify(K7, self.folder, gate=True, final=pins[-1]), rest['summary'])
+        # A plausible new duration and an unchanged budget still alter the digest the next request embeds.
+        original = json.loads(marker.read_bytes())
+        marker.write_bytes(dp.encode({**original, 'elapsed_ns': original['elapsed_ns'] + 1}))
+        with self.assertRaises(ValueError):
+            dp.verify(K7, self.folder, gate=True, final=pins[-1])
+        marker.unlink()
+        with self.assertRaises(ValueError):
+            dp.verify(K7, self.folder, gate=True, final=pins[-1])
 
 
 class GateChecks(unittest.TestCase):
@@ -347,6 +423,16 @@ class GateChecks(unittest.TestCase):
         self.assertEqual(len(lines), 18)
         self.assertEqual(sum(': equivalent: ' in line for line in lines), 1)
         gates.population(K7, 'mutants', lines)
+        import test_engine_market_parity as market
+
+        key = next(iter(market.MUTANTS))
+        altered = (*market.MUTANTS[key][:3], frozenset({'wrong sentinel'}))
+        with patch.dict(market.MUTANTS, {key: altered}), self.assertRaisesRegex(ValueError, 'outcomes'):
+            gates.mutants()
+        module, old, new, expected = market.MUTANTS[key]
+        with (patch.dict(market.MUTANTS, {key: (module, old, new + ' ', expected)}),
+              self.assertRaisesRegex(ValueError, 'definitions')):
+            gates.mutants()
         for wrong in (lines[:-1], lines[::-1], [*lines, lines[-1]], [*lines[:-1], lines[-1] + ' error']):
             with self.assertRaises(ValueError):
                 gates.population(K7, 'mutants', wrong)

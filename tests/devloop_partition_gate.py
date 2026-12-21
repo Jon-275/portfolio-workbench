@@ -3,6 +3,7 @@
 Set ENGINE_PARTITION_TASK to the Devloop ID and ENGINE_PARTITION_ROOT to an existing
 external directory for this attempt. On each subsequent invocation supply the
 previous successful Devloop log's receipt digest in ENGINE_PARTITION_PREVIOUS.
+That pin covers complete.json. A worker receipt.json alone is never sufficient.
 Preserve the original logs and receipts independently of the writable round folder.
 """
 from hashlib import sha256
@@ -45,9 +46,17 @@ def mutants() -> list[str]:
     key = sha256(''.join(name + '\n' for name in market.MUTANTS).encode()).hexdigest()
     require(key == '0e3a2c287b8167a62645f68d0a660dc190f0cdf8e35532e9d75cf96489cf9b20',
             'Unexpected mutation table.')
-    return [f'mutant {name!r}: ' + ('caught by ' + ', '.join(sorted(result)) if result else
-                                   'equivalent: ' + market.EQUIVALENT[name])
-            for name, (_, _, _, result) in market.MUTANTS.items()]
+    outcomes = [f'mutant {name!r}: ' + ('caught by ' + ', '.join(sorted(result)) if result else
+                                      'equivalent: ' + market.EQUIVALENT[name])
+                for name, (_, _, _, result) in market.MUTANTS.items()]
+    digest = sha256(('\n'.join(outcomes) + '\n').encode()).hexdigest()
+    require(digest == '37a9f1d3ea27fb9c37a1d80a0adefeecafbded7e3fef2a9bed3322aad070361d',
+            'Unexpected mutation outcomes.')
+    table = [[name, module, old, new, sorted(expected), market.EQUIVALENT.get(name)]
+             for name, (module, old, new, expected) in market.MUTANTS.items()]
+    require(sha256(dp.encode(table)).hexdigest() == 'fc0bb81568cd090781451c0cc6c5e4f3c3f62609304fcfe3512b874f8502c477',
+            'Unexpected mutation definitions.')
+    return outcomes
 
 
 def population(task: str, part: str, lines: list[str]) -> None:
@@ -68,14 +77,9 @@ def population(task: str, part: str, lines: list[str]) -> None:
                 lines.count('facts: 71 plans, 3070 baseline years') == 1, 'Incomplete audit ledger comparison.')
 
 
-def execute(task: str, part: str, start: int) -> None:
-    """Check provenance before execution, then require the entire prefix including this part."""
+def definition_for(task: str, part: str) -> dp.Record:
+    """Check the registered command before launch, on completion and on every replay."""
     name, module = ROUTES[task, part]
-    root = Path(os.environ['ENGINE_PARTITION_ROOT'])
-    require(root.is_absolute() and root.is_dir() and root.resolve() == root, 'Need a canonical external folder.')
-    folder = root / task
-    previous = os.environ.get('ENGINE_PARTITION_PREVIOUS', '')
-    require((part == 'first') == (previous == ''), 'Wrong predecessor for this part.')
     definitions = json.loads((dp.ROOT / '.devloop/tasks.json').read_bytes())['tasks']
     definition, = (row for row in definitions if row['id'] == name)
     flags = ['ENGINE_PARITY_REQUIRE_CALC=1']
@@ -83,26 +87,48 @@ def execute(task: str, part: str, start: int) -> None:
         flags.append('ENGINE_MARKET_MUTANTS=1')
     require(shlex.split(definition['acceptance']) ==
             [*flags, 'PYTHONPATH=tools:tests', dp.PYTHON, '-m', 'unittest', module], 'Wrong task definition.')
+    return definition
+
+
+def complete(worker: dp.Record, elapsed_ns: int) -> dp.Record:
+    """Bind approval to this successful worker, its approved predecessor and the enclosing budget."""
+    request = worker['request']
+    definition = definition_for(request['task'], request['part'])
+    need = budget(elapsed_ns, definition['timeout'])
+    require(request['gate'] and worker['elapsed_ns'] <= elapsed_ns, 'Incorrect gate interval.')
+    return dict(task=definition['id'], commit=request['identity']['commit'], tree=request['identity']['tree'],
+                prior=request['prior'], worker=sha256(dp.encode(worker)).hexdigest(),
+                elapsed_ns=elapsed_ns, need_s=need, timeout=definition['timeout'], status='passed')
+
+
+def execute(task: str, part: str, start: int) -> None:
+    """Publish a stage only after the worker, transcript, predecessor chain and budget have passed."""
+    name = definition_for(task, part)['id']
+    root = Path(os.environ['ENGINE_PARTITION_ROOT'])
+    require(root.is_absolute() and root.is_dir() and root.resolve() == root, 'Need a canonical external folder.')
+    folder = root / task
+    previous = os.environ.get('ENGINE_PARTITION_PREVIOUS', '')
+    require((part == 'first') == (previous == ''), 'Wrong predecessor for this part.')
     print('Selected', name, *dp.GROUPS[task][part], sep='\n', flush=True)
-    current = dp.run(task, folder, part, previous=previous)
-    source = dp.identity()
-    parts = tuple(dp.GROUPS[task])
-    prefix = parts[:parts.index(part) + 1]
-    records = dp.replay(folder, task, source, prefix, True)
-    for item, record in zip(prefix, records, strict=True):
-        require(record['host'] == HOST, 'Wrong host build.')
-        population(task, item, (folder / item / 'raw.log').read_text().splitlines())
-    pins = [sha256(dp.encode(record)).hexdigest() for record in records]
-    require(pins[-1] == current['receipt'] and (len(pins) == 1 or pins[-2] == previous), 'Changed receipt.')
-    summary = {}
-    if part == 'rest':
-        summary = dp.verify(task, folder, gate=True)
-        require(not summary['split_again'] and summary['receipts'] == pins, 'Unverified or oversized round.')
+    records = dp.run(task, folder, part, previous=previous)['records']
+    worker = records[-1]
+    source = worker['request']['identity']
     require(dp.identity() == source, 'Producer drift after verification.')
-    elapsed = time.monotonic_ns() - start
-    need = budget(elapsed, definition['timeout'])
-    print(json.dumps(dict(task=name, commit=source['commit'], tree=source['tree'], receipt=pins[-1],
-                          elapsed_ns=elapsed, need_s=need, summary=summary), sort_keys=True), flush=True)
+    marker = complete(worker, time.monotonic_ns() - start)
+    worker['complete'] = marker
+    summary = dp.summary(task, source, records) if part == 'rest' else {}
+    require(not summary.get('split_again'), 'Oversized round.')
+    payload = dp.encode(marker)
+    pending = folder / part / 'pending.json'
+    with pending.open('xb') as out:
+        out.write(payload)
+        out.flush()
+        os.fsync(out.fileno())
+    dp.inventory(pending.parent, {'raw.log', 'receipt.json', 'pending.json'})
+    pending.rename(pending.with_name('complete.json'))
+    print(json.dumps(dict(task=name, commit=source['commit'], tree=source['tree'], receipt=dp.pin(worker),
+                          elapsed_ns=marker['elapsed_ns'], need_s=marker['need_s'], summary=summary),
+                     sort_keys=True), flush=True)
 
 
 def load(loader: unittest.TestLoader, module: str, task: str, part: str, start: int) -> unittest.TestSuite:
