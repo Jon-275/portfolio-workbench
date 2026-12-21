@@ -560,20 +560,25 @@ class ConversionNightly(TestCase):
         self.host = self.enterContext(patch.object(parity, 'run_macro', side_effect=AssertionError('unexpected host')))
         self.tree = self.enterContext(patch.object(fixture.quote, 'tools_tree', return_value='a' * 40))
         self.recorded = self.enterContext(patch.object(fixture, 'run'))
-        self.recorded.return_value = range(197241), self.active(48, 4)
-        self.enterContext(patch.object(matrix, 'population', return_value={'stand-in': {}}))
+        self.recorded_active = {name: 'allowance differs' if name in fixture.APART else 'matched'
+                                for name in fixture.controls.names()}
+        self.recorded.return_value = range(197241), self.recorded_active
+        names = ['texas-example', *(f'{s}-{p}' for s in ('ca', 'fl', 'tx', 'ks', 'or', 'mo') for p in ('single', 'joint'))]
+        self.plans = {name: {'default': 0, 'mandatory': 75, 'last': 95} for name in names}
+        for status in ('single', 'joint'):
+            self.plans['ks-' + status] = {'default': 0, 'last': 68}
+            self.plans['or-' + status] = {'default': 0, 'marketplace': 63, 'mandatory': 75, 'last': 98}
+        self.active = {f'{name}/{selector}': 'matched' if selector == 'default' and name not in fixture.APART
+                       else 'allowance differs' for name, years in self.plans.items() for selector in years}
+        self.enterContext(patch.object(matrix, 'population', return_value=self.plans))
         self.run_limit = matrix.run_limit
         self.matrix = self.enterContext(patch.object(matrix, 'run_limit'))
         self.decimal = self.enterContext(patch.object(fixture, 'probes', return_value=range(855)))
         self.challenge = self.enterContext(patch.object(challenge, 'run', return_value=range(943)))
 
-    @staticmethod
-    def active(matches, apart):
-        return {i: 'matched' if i < matches else 'allowance differs' for i in range(matches + apart)}
-
     def test_five_groups_and_every_verified_value(self):
         self.assertEqual((self.suite.unit, self.suite.shards, self.suite.limit_s), ('cp3-k8b', 5, 1800.))
-        self.matrix.side_effect = [(range(n), self.active(9, 30)) for n in (855552, 121968, 106992)]
+        self.matrix.side_effect = [(range(n), self.active) for n in (855552, 121968, 106992)]
         runs = [self.suite.run(i, 5, 1800.) for i in range(1, 6)]
         self.assertEqual([m.compared for m in runs], [197241, 855552, 121968, 106992, 1798])
         self.assertEqual([c.args[3] for c in self.matrix.call_args_list], [250000., .49, 0.])
@@ -591,16 +596,80 @@ class ConversionNightly(TestCase):
                                          'matrix-0.49': 121968, 'matrix-0': 106992, 'decimal': 855, 'challenge': 943,
                                          'I9f matched': 75, 'I9f allowance differs': 94})
 
+        # Pass genuine adapter outputs through the normal serializer and verifier.
+        registry = [self.suite]
+
+        def verdict_of(rows):
+            checked = nightly.verify(rows, registry, commit=NAMED['commit'], tree=NAMED['tree'])
+            self.assertIn('Nightly parity: ' + checked.state, nightly.summary_markdown(checked, rows, registry))
+            return checked.state
+
+        clock = iter([1., 1801.] * 5)
+        with (TemporaryDirectory() as scratch, patch.object(parity, 'SOFFICE', 'stand-in'),
+              patch.object(nightly, 'time', SimpleNamespace(monotonic=clock.__next__))):
+            for i in range(1, 6):
+                runner = replace(self.suite, run=lambda index, *_: runs[index - 1])
+                nightly.run_shard(runner, i, Path(scratch), registry=registry, named=NAMED, on=ON)
+            rows = nightly.load(Path(scratch))
+        self.assertEqual(verdict_of(rows[::-1]), 'green')
+        self.assertEqual(verdict_of(rows[:-1]), 'incomplete')
+        self.assertEqual(verdict_of([*rows, rows[0]]), 'incomplete')
+        self.assertEqual(verdict_of([*rows[:4], dict(rows[4], state='timeout')]), 'red')
+        for i in range(5):
+            for field, bad in [('seconds', n) for n in (True, '1', None, 0, -1, 1800.01, float('nan'), float('inf'))] + [
+                    ('limit_s', 0), ('limit_s', 1801), ('of', 5.), ('shard', True), ('named', ['foreign']),
+                    ('compared', float(rows[i]['compared']))]:
+                with self.subTest(shard=i + 1, field=field, bad=bad):
+                    edited = copy.deepcopy(rows)
+                    edited[i][field] = bad
+                    self.assertEqual(verdict_of(edited), 'red')
+        for change in ('swap', 'active', 'foreign', 'counts', 'field', 'combined'):
+            with self.subTest(change=change):
+                edited = copy.deepcopy(rows)
+                first, second, last = edited[1], edited[2], edited[4]
+                if change == 'swap':
+                    first['shard'], second['shard'] = 3, 2
+                if change == 'active':
+                    first['counts']['I9f matched'] += 1
+                    second['counts']['I9f matched'] -= 1
+                if change == 'foreign':
+                    first['counts']['extra'] = 0
+                if change == 'counts':
+                    first['counts']['matrix-250000'] = 855552.
+                if change == 'field':
+                    first['compared_by_field'] = {'unrelated': first['compared']}
+                if change == 'combined':
+                    last['compared_by_field'] = {'decimal': 1798}
+                self.assertEqual(verdict_of(edited), 'red')
+                self.assertEqual(nightly.suite_state(self.suite, edited)[0], 'differ')
+
     def test_incomplete_capture_or_changed_allowance_split_is_red(self):
-        for shard, total in ((0, 5), (6, 5), (1, 4)):
+        for shard, total in ((0, 5), (6, 5), (1, 4), (True, 5), (1., 5), (1, 5.)):
             with self.assertRaises(ValueError):
                 self.suite.run(shard, total, 1800.)
-        self.recorded.return_value = range(197240), self.active(48, 4)
-        self.matrix.return_value = range(855552), self.active(10, 29)
+        self.recorded.return_value = range(197240), self.recorded_active
+        self.matrix.return_value = range(855552), {**self.active, 'texas-example/last': 'matched'}
         self.challenge.return_value = range(942)
         for shard in (1, 2, 5):
             with self.subTest(shard=shard), self.assertRaises(AssertionError):
                 self.suite.run(shard, 5, 1800.)
+
+        for index, count, data, call in ((1, 197241, self.recorded_active, self.recorded),
+                                          (2, 855552, self.active, self.matrix)):
+            for change in ('exchange', 'order', 'foreign'):
+                with self.subTest(shard=index, change=change):
+                    changed = dict(data)
+                    good = next(k for k in data if data[k] == 'matched')
+                    bad = next(k for k in data if data[k] != 'matched')
+                    if change == 'exchange':
+                        changed[bad], changed[good] = changed[good], changed[bad]
+                    elif change == 'order':
+                        changed = dict(reversed(list(changed.items())))
+                    else:
+                        changed['foreign'] = changed.pop(good)
+                    call.return_value = range(count), changed
+                    with self.assertRaisesRegex(AssertionError, 'I9f'):
+                        self.suite.run(index, 5, 1800.)
 
     def test_host_stops_do_not_credit_an_earlier_success(self):
         import engine_conversion_fixture as fixture
@@ -611,19 +680,51 @@ class ConversionNightly(TestCase):
             self.assertEqual((measured.state, measured.compared), (state, 0))
             self.assertIn('challenge stopped', measured.detail)
 
+        self.challenge.side_effect = None
+        for shard, call in ((1, self.recorded), (2, self.matrix), (5, self.decimal)):
+            with self.subTest(shard=shard):
+                call.reset_mock()
+                with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([0., 1800.]).__next__)):
+                    self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'timeout')
+                call.assert_not_called()
+        self.matrix.return_value = range(121968), self.active
+        for shard, call, key in ((1, self.recorded, 'limit'), (3, self.matrix, 'timeout')):
+            with self.subTest(shard=shard), patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([3., 10.]).__next__)):
+                self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')
+                self.assertEqual(call.call_args.kwargs[key], 1793.)
+        self.challenge.reset_mock()
+        with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([17., 26., 1817.]).__next__)):
+            self.assertEqual(self.suite.run(5, 5, 1800.).state, 'timeout')
+        self.assertEqual(self.decimal.call_args.kwargs['limit'], 1791.)
+        self.challenge.assert_not_called()
+
     def test_equal_active_counts_do_not_excuse_exchanging_years(self):
         import conversion_matrix as matrix
         import engine_conversion_fixture as fixture
 
-        plans = {name: {'default': 0, 'mandatory': 75, 'last': 95} for name in nightly.MARKET_CASES}
-        labels = ['matched' if selector == 'default' and name not in fixture.APART else 'allowance differs'
-                  for name, years in plans.items() for selector in years]
-        labels[0], labels[1] = labels[1], labels[0]
-        self.assertEqual(Counter(labels), {'matched': 9, 'allowance differs': 30})
-        with (patch.object(matrix, 'export'), patch.object(matrix, 'verify_population'),
-              patch.object(fixture, 'execute'), patch.object(fixture, 'classify', side_effect=labels)):
-            with self.assertRaises(AssertionError):
-                self.run_limit(self, Path('profile'), Path('folder'), 0., plans)
+        def capture(test, profile, target, inputs, expected, *args):
+            target.mkdir(parents=True)
+            return expected
+
+        expected = {(i, 1, 1, 1): 0. for i in range(1, 235)}
+        labels = list(self.active.values())
+        for exchanged in (False, True):
+            if exchanged:
+                labels[0], labels[1] = labels[1], labels[0]
+            self.assertEqual(Counter(labels), {'matched': 9, 'allowance differs': 30})
+            with (self.subTest(exchanged=exchanged), TemporaryDirectory() as tmp,
+                  patch.object(matrix, 'export', return_value=expected), patch.object(matrix, 'verify_population'),
+                  patch.object(matrix.conversion_capture, 'capture', side_effect=capture),
+                  patch.object(fixture, 'classify', side_effect=labels) as classify):
+                args = self, Path('profile'), Path(tmp), 0., self.plans
+                if exchanged:
+                    with self.assertRaisesRegex(AssertionError, 'texas-example/default'):
+                        self.run_limit(*args)
+                    self.assertEqual(classify.call_count, 1)
+                    self.assertEqual(classify.call_args.args[1], 6)
+                else:
+                    self.assertEqual(self.run_limit(*args), (expected, self.active))
+                    self.assertEqual([c.args[1] for c in classify.call_args_list], list(range(6, 235, 6)))
 
     def test_tools_changed_after_installation_voids_a_checked_answer(self):
         self.tree.side_effect = ['a' * 40, 'b' * 40]
