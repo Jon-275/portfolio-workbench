@@ -67,6 +67,17 @@ class Challenge(unittest.TestCase):
         self.assertEqual(got['exports']['get.via'], 'native_bootstrap')
         self.assertIn('tests/get.py', got['uses'])
 
+    def test_dynamic_module_registry(self) -> None:
+        source = ("import sys as runtime\nfrom sys import modules as all_modules\n"
+                  "for name in ('native_bootstrap', 'other'):\n    mod = runtime.modules[name]\n"
+                  "mod = all_modules.get(name)\nfor name, mod in tuple(runtime.modules.items()): pass\n")
+        result = inventory({**SOURCES, 'tests/test_pilot.py': source})
+        routes = result['registry']['tests/test_pilot.py']
+        self.assertEqual([r[2] for r in routes],
+                         ['runtime.modules[name]', 'all_modules.get(name)', 'runtime.modules.items()'])
+        self.assertIn('tests/test_pilot.py', result['mentions']['native_bootstrap'])
+        self.assertNotIn('tests/test_pilot.py', result['reach']['native_bootstrap']['direct'])
+
     def test_evidence_roundtrip(self) -> None:
         import json
         evidence = inventory(SOURCES)

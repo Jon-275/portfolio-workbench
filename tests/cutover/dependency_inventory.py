@@ -152,12 +152,21 @@ def python_file(path: str, text: str, report: Report, graph: dict[str, set[str]]
                 if name in aliases:
                     record('shadow', node, name, type(node).__name__)
         if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
-            if isinstance(parents[node], ast.Attribute):
-                continue
             name = dotted(node)
             root, dot, suffix = name.partition('.')
             for target in sorted(aliases.get(root, ())):
-                references[path].append([node.lineno, scope(node), name, target + dot + suffix])
+                bound = target + dot + suffix
+                if bound == 'sys.modules':
+                    # An already loaded module may be inspected without a new import.
+                    access = node
+                    while isinstance(parents[access], (ast.Attribute, ast.Subscript)):
+                        access = parents[access]
+                    parent = parents[access]
+                    if isinstance(parent, ast.Call) and parent.func is access:
+                        access = parent
+                    record('registry', node, ast.unparse(access))
+                if not isinstance(parents[node], ast.Attribute):
+                    references[path].append([node.lineno, scope(node), name, bound])
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith('.py'):
             if node.value.removesuffix('.py') in MODULES:
                 parent = parents[node]
@@ -217,7 +226,7 @@ def inventory(sources: dict[str, str]) -> Report:
     exports: dict[str, str] = {}
     references: dict[str, list] = defaultdict(list)
     report: Report = {k: {} for k in ('imports', 'shadow', 'scripts', 'unresolved', 'uses', 'reach',
-                                       'headers', 'dynamic_attributes', 'sites', 'holders', 'sha256')}
+                                       'headers', 'dynamic_attributes', 'registry', 'sites', 'holders', 'sha256')}
     report['mentions'] = {t: {} for t in TERMS}
     for path, text in sorted(sources.items()):
         report['sha256'][path] = sha256(text.encode()).hexdigest()
@@ -266,7 +275,7 @@ def inventory(sources: dict[str, str]) -> Report:
 
 def compare(expected: Report, found: Report) -> None:
     """Refuse semantic substitutions before the final byte and commit identity check."""
-    for key in ('shadow', 'imports', 'uses', 'sites', 'holders', 'reach', 'edges', 'mentions', 'sha256'):
+    for key in ('shadow', 'imports', 'uses', 'sites', 'holders', 'reach', 'edges', 'registry', 'mentions', 'sha256'):
         if expected[key] != found[key]:
             changed = [p for p in sorted(set(expected[key]) | set(found[key]))
                        if expected[key].get(p) != found[key].get(p)]
