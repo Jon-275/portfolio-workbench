@@ -113,8 +113,27 @@ class NightlyQuote(unittest.TestCase):
             with patch.object(parity, 'create_profile', return_value=parity.Outcome(state, 0., 'fixture')) as host:
                 self.assertEqual(adapter.run(1, 2, 30).state, target)
                 host.assert_called_once()
-        with patch.object(parity, 'run_macro', return_value=parity.Outcome('done', 0., '')):
-            with self.assertRaises((ValueError, FileNotFoundError)):
+        (self.folder / 'manifest.txt').write_text('tools_tree ' + quote.tools_tree() + '\n')
+        for name in ('started', 'done'):
+            (self.folder / f'{name}.txt').write_text(name)
+        (self.folder / 'answered.txt').write_text('1')
+        with patch.object(parity, 'run_macro', return_value=parity.Outcome('done', 0., '')) as macro:
+            with self.assertRaisesRegex(ValueError, 'Incomplete'):
+                adapter.launch(self.folder / 'profile', self.folder, 10., requests=2)
+            self.assertEqual(adapter.launch(self.folder, self.folder, 0., requests=2).status, 'timeout')
+            macro.assert_called_once()
+
+    def test_primary_oracle_is_immutable(self) -> None:
+        def overwrite(*args: object, **kwargs: object) -> parity.Outcome:
+            (self.folder / 'expected.txt').write_text('')
+            return parity.Outcome('done', 1., '')
+
+        (self.folder / 'manifest.txt').write_text('tools_tree ' + quote.tools_tree() + '\n')
+        for name in ('started', 'done'):
+            (self.folder / f'{name}.txt').write_text(name)
+        (self.folder / 'answered.txt').write_text('2')
+        with patch.object(parity, 'run_macro', side_effect=overwrite):
+            with self.assertRaisesRegex(ValueError, 'Changed quote fixture'):
                 adapter.launch(self.folder / 'profile', self.folder, 10., requests=2)
 
     def test_partition_and_contract(self) -> None:
