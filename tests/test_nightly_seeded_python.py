@@ -1,5 +1,6 @@
 """N8 input coverage, receipt integrity and planted failures. Never start Calc or Excel."""
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, replace
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import nightly_parity as runner
 import nightly_seeded_python as suite
@@ -70,14 +71,17 @@ class SeededNightly(unittest.TestCase):
         return seeds.Attempt(spec, seeds.Case(recipe, spec.state, SimpleNamespace(), ()), tries=Counter(built=1))
 
     @staticmethod
-    def check(case: seeds.Case, *, probe: bool) -> seeds.Checked:
+    def check(case: seeds.Case, *, probe: bool, solve: Callable[..., object]) -> seeds.Checked:
         if not probe:
             raise AssertionError('probe omitted')
+        solve()
         return seeds.Checked(case, outcome='funded', swept_cents=10)
 
     def test_unbuilt_named_and_zero_outcomes_explicit(self) -> None:
         with patch.object(seeds, 'attempt', self.attempt), patch.object(seeds, 'check', self.check):
-            result = suite.run(2, 4, 30.)
+            with patch.object(seeds, 'solve_funding_counted', return_value=(None, [SimpleNamespace(convert=True)])), patch.object(
+                    suite, 'reached', return_value='unclassified'):
+                result = suite.run(2, 4, 30.)
         self.assertEqual((result.compared, result.counts['unbuilt']), (2555, 1))
         self.assertEqual(result.counts['seeds'], 2556)
         self.assertEqual(result.counts['no_aim_point'], 1)
@@ -90,6 +94,9 @@ class SeededNightly(unittest.TestCase):
         self.assertEqual(sum(row['attempted'] for row in strata), 2556)
         self.assertTrue(all(row['outcomes']['unfunded'] == 0 and row['outcomes']['review'] == 0 for row in strata))
         self.assertEqual(set(result.between_dollars), set(seeds.STATES))
+        self.assertTrue(all(row['reached']['unclassified'] == row['built'] for row in strata))
+        self.assertEqual(runner.shard_state(asdict(result))[0], 'differ')
+        self.assertIn('ordered unbuilt source IDs', ' '.join(result.named))
 
     def test_a_bad_try_or_unbuilt_identity_is_red_without_replacement(self) -> None:
         def planted(seed: int) -> seeds.Attempt:
@@ -99,20 +106,82 @@ class SeededNightly(unittest.TestCase):
                 return self.attempt(9)
             return self.attempt(seed)
         with patch.object(seeds, 'attempt', planted), patch.object(seeds, 'check', self.check):
-            result = suite.run(2, 4, 30.)
+            with patch.object(seeds, 'solve_funding_counted', return_value=(None, [SimpleNamespace(convert=True)])), patch.object(
+                    suite, 'reached', return_value='unclassified'):
+                result = suite.run(2, 4, 30.)
         self.assertNotEqual(runner.shard_state(asdict(result))[0], 'pass')
         for text in ('planted', 'seed 5'):
             self.assertIn(text, ' '.join(result.named))
 
     def test_red_case_and_exception_keep_seed_and_exact_recipe(self) -> None:
-        def planted(case: seeds.Case, *, probe: bool) -> seeds.Checked:
+        def planted(case: seeds.Case, *, probe: bool, solve: Callable[..., object]) -> seeds.Checked:
             if case.recipe.seed == 5:
                 raise ValueError('planted E3')
             if case.recipe.seed == 9:
+                solve()
                 return seeds.Checked(case, 'unfunded', known=[(seeds.W2, 'planted W2')])
-            return self.check(case, probe=probe)
+            return self.check(case, probe=probe, solve=solve)
         with patch.object(seeds, 'attempt', self.attempt), patch.object(seeds, 'check', planted):
-            result = suite.run(2, 4, 30.)
+            with patch.object(seeds, 'solve_funding_counted', return_value=(None, [SimpleNamespace(convert=True)])), patch.object(
+                    suite, 'reached', return_value='unclassified'):
+                result = suite.run(2, 4, 30.)
         self.assertNotEqual(runner.shard_state(asdict(result))[0], 'pass')
         for text in ('planted E3', 'W2', 'seed 5', 'seed 9', '0x0.0p+0'):
             self.assertIn(text, ' '.join(result.named))
+
+    def test_actual_draw_diagnostics_do_not_echo_the_aim(self) -> None:
+        facts = SimpleNamespace(allocation=SimpleNamespace(mandatory=4., capacity=20.))
+        case = self.attempt(5).case
+        self.assertIsNotNone(case)
+        case = replace(case, year=SimpleNamespace(facts=facts))
+        actual = seeds.Checked(case, 'funded', 7.)
+        pieces = (seeds.Piece(4., 7., 0., False, frozenset({seeds.STAIRCASE})),
+                  seeds.Piece(7., 15., 1., False, frozenset()),
+                  seeds.Piece(15., 20., 0., False, frozenset()))
+        points = [SimpleNamespace(name='roth_layer_1', draw=9.), SimpleNamespace(name='brokerage', draw=17.)]
+        with patch.object(seeds, 'points_of', return_value=points), patch.object(
+                seeds, 'pieces', return_value=pieces) as lookup:
+            for draw, target in [(4., 'mandatory'), (5., 'interior'), (7., 'staircase'), (9., 'roth layer'),
+                                 (10., 'quadratic'), (15., 'knot'), (17., 'exhaustion'),
+                                 (20., 'capacity'), (21., 'unclassified')]:
+                with self.subTest(draw=draw):
+                    self.assertEqual(suite.reached(replace(actual, draw=draw), False), target)
+            self.assertIn(call(facts, False), lookup.call_args_list)
+            with patch.object(seeds, 'pieces', side_effect=seeds.NeedsReview('unclassified')):
+                self.assertEqual(suite.reached(actual, True), 'unclassified')
+
+    def test_final_pass_is_observed_from_one_actual_solve(self) -> None:
+        case = self.attempt(5).case
+        result = seeds.Checked(case, 'funded', 10.)
+
+        def check(given: seeds.Case, *, probe: bool, solve: Callable[..., object]) -> seeds.Checked:
+            self.assertIs(given, case)
+            self.assertTrue(probe)
+            solve('tax', 'income', 'cash', exact=False)
+            return result
+
+        passes = (SimpleNamespace(convert=True), SimpleNamespace(convert=False))
+        with patch.object(seeds, 'check', check), patch.object(
+                seeds, 'solve_funding_counted', return_value=('answer', passes)) as compute:
+            self.assertEqual(suite.checked(case), (result, False))
+            compute.assert_called_once_with('tax', 'income', 'cash', exact=False)
+        with patch.object(seeds, 'check', return_value=result), self.assertRaisesRegex(ValueError, 'Missing final'):
+            suite.checked(case)
+
+    def test_the_minimum_is_checked_per_stratum_and_unbuilt_swaps_are_detected(self) -> None:
+        def thin(seed: int) -> seeds.Attempt:
+            if seed % 90 == 1 and seed > 24 * 90:
+                return seeds.Attempt(seeds.derive(seed), reason='no aim point', tries=Counter({'no aim point': 20}))
+            return self.attempt(seed)
+
+        for fn, expected in ((thin, 'Incomplete stratum'), (self.attempt, 'ordered unbuilt source IDs')):
+            ids = [s.seed for s in suite.partition(suite.population(), 2, 4) if fn(s.seed).case is None]
+            witness = ids if fn is thin else [ids[0] + 4]
+            pins = list(suite.NO_AIM)
+            pins[1] = suite.digest(witness)
+            with patch.object(seeds, 'attempt', fn), patch.object(seeds, 'check', self.check), patch.object(
+                    seeds, 'solve_funding_counted', return_value=(None, [SimpleNamespace(convert=True)])), patch.object(
+                    suite, 'reached', return_value='unclassified'), patch.object(suite, 'NO_AIM', tuple(pins)):
+                result = suite.run(2, 4, 30.)
+            self.assertEqual(result.differing, 1)
+            self.assertIn(expected, result.first[0]['actual'])
