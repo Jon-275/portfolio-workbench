@@ -34,6 +34,7 @@ runs them. The same run is the test ``MutantReviewInLibreOffice`` with
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -683,11 +684,22 @@ def _check_report(folder: Path, total: int, label: str, stage: str, report: pari
         raise ValueError(f'{stage}/{label}: wrong household population or order. {report.summary()}')
     # The full review deliberately includes a shifted opening year. Keep that keys verdict
     # distinct from a field move, even when some of the remaining common values differ.
-    shifted = label in MISKEYED and report.count('missing') > 0 and report.count('extra') > 0
+    shifted = (stage in ('pinned', 'whole') and label in MISKEYED and report.count('missing') > 0
+               and report.count('differing') > 0)
     if report.expected_total != total or report.count('compared') + report.count('missing') != total:
         raise ValueError(f'{stage}/{label}: wrong number of facts. {report.summary()}')
     for name, one in report.households.items():
-        if ((not shifted and not one.complete) or one.repeated
+        if shifted and name == LATE_OPEN:
+            # Ignoring row 130 shifts the only late opening from 2028 to 2026.
+            # Opening facts retain their zero year. Only the annual keys move.
+            expected, _ = fixture.read_ledger(folder / name / 'expected_facts.txt', FACT_FIELDS)
+            actual, _ = fixture.read_ledger(folder / name / 'actual_facts.txt', FACT_FIELDS)
+            if set(actual) != {(t, k, y - 2 if y else 0, i) for t, k, y, i in expected}:
+                raise ValueError(f'{stage}/{label}: unexpected shifted keys for {name}.')
+        elif not one.complete:
+            raise ValueError(f'{stage}/{label}: incomplete facts for {name}. {one.summary()}')
+        if (one.compared <= 0 or one.repeated
+                or one.missing != one.extra
                 or (one.subnormal and name not in parity.SUBNORMAL_HOUSEHOLDS)
                 or not 0 <= one.differing <= one.compared or sum(one.by_field.values()) != one.differing
                 or any(count <= 0 for count in one.by_field.values())):
@@ -697,14 +709,16 @@ def _check_report(folder: Path, total: int, label: str, stage: str, report: pari
     # change an answer, but must still supply one answer for every current case, in order.
     refusals = folder / fixture.REFUSALS
     cases = fixture.REFUSAL_CASES
-    if (report.refusal_cases != len(cases)
+    manifest = fixture.read_manifest(folder, FACT_FIELDS)
+    if (report.refusal_cases != len(cases) or manifest.counts.get('refusals') != len(cases)
             or (refusals / 'cases.txt').read_text(encoding='ascii').splitlines() != [case.line() for case in cases]):
         raise ValueError(f'{stage}/{label}: wrong refusal inputs or count.')
     for filename in ('expected.txt', 'actual.txt'):
         path = refusals / filename
         lines = path.read_text(encoding='ascii').splitlines() if path.is_file() else []
         answers = [line.partition(': ') for line in lines]
-        labels = [key for key, _, answer in answers if answer.strip()]
+        labels = [key for key, _, answer in answers
+                  if answer == 'none' or re.fullmatch(r'Error -?[0-9]+: \S.*', answer)]
         if len(lines) != len(cases) or labels != [case.label for case in cases]:
             raise ValueError(f'{stage}/{label}: missing, extra or out-of-order refusal answers in {filename}.')
 

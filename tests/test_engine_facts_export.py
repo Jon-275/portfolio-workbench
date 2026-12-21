@@ -70,6 +70,7 @@ from io import StringIO
 from pathlib import Path
 from shutil import copyfile, copytree
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import CodeType, MappingProxyType, ModuleType
 from typing import Any
 from unittest import SkipTest, TestCase, TestResult, main
@@ -1161,7 +1162,17 @@ def _stage_runs(profile: Path, folder: Path, total: int, labels: tuple[str, ...]
         return
 
     with TemporaryDirectory(prefix='facts-workers-') as scratch:
+        stopped = Event()
+
         def worker(index: int) -> list[mutants.Run]:
+            """Signal a failure immediately, then let the pool join every in-flight call."""
+            try:
+                return run_lane(index)
+            except BaseException:
+                stopped.set()
+                raise
+
+        def run_lane(index: int) -> list[mutants.Run]:
             """Own one disposable profile and a complete private copy including refusal inputs."""
             lane = Path(scratch).resolve() / f'lane-{index:02d}'
             home = lane / 'profile'
@@ -1171,6 +1182,8 @@ def _stage_runs(profile: Path, folder: Path, total: int, labels: tuple[str, ...]
                 raise RuntimeError(f'{home}: {ready.status} {ready.detail}')
             results = []
             for label in labels[index::count]:
+                if stopped.is_set():
+                    break
                 result = evaluate(home, data, label)
                 if result.status != 'field':
                     raise RuntimeError(f'{stage}/{label}: {result.status} {result.detail}')
@@ -1262,7 +1275,7 @@ class Mutants(TestCase):
             (refusals / 'cases.txt').write_text(''.join(case.line() + '\n' for case in cases), encoding='ascii')
             answers = [f'{case.label}: none\n' for case in cases]
             (refusals / 'expected.txt').write_text(''.join(answers), encoding='ascii')
-            key, year = (0, 0, 0, 1), (0, 0, 2027, 2)
+            key, year = (0, 0, 0, 1), (0, 0, 2029, 2)
             expected = {key: 1., year: 2.}
             for name in (*mutants.HOUSEHOLDS, *mutants.PAYROLL_HOUSEHOLDS):
                 fixture.write_ledger(folder / name / 'expected_facts.txt', expected)
@@ -1271,7 +1284,7 @@ class Mutants(TestCase):
                 """Only replace the host. Run the actual stale cleanup, decoder and classifier."""
                 names = mutants.PAYROLL_HOUSEHOLDS if stage == 'payroll' else mutants.HOUSEHOLDS
                 label = next(iter(mutants.PAYROLL_PINNED if stage == 'payroll' else mutants.PINNED))
-                if change == 'keys':
+                if change.startswith('keys'):
                     label, = mutants.MISKEYED
                 ordered = list(names)
                 if change == 'order':
@@ -1294,6 +1307,13 @@ class Mutants(TestCase):
                         lines.pop()
                     if change == 'empty':
                         lines[-1] = f'{cases[-1].label}: \n'
+                    if change == 'malformed':
+                        lines[-1] = f'{cases[-1].label}: Error 20810:  \n'
+                    if change == 'unknown':
+                        lines[-1] = f'{cases[-1].label}: ?\n'
+                    if change == 'count':
+                        original = fixture.read_manifest(folder, parity_fields.FACT_FIELDS)
+                        fixture.write_manifest(folder, replace(original, counts={'refusals': len(cases) + 1}))
                     if change != 'stale':
                         actual.write_text(''.join(lines), encoding='ascii')
                     for i, name in enumerate(names):
@@ -1301,10 +1321,16 @@ class Mutants(TestCase):
                         rows = expected.copy()
                         if i == 0 and change not in ('passes', 'answers'):
                             rows[key] = 3.
-                            if change == 'keys':
-                                rows[(0, 0, 2028, 2)] = rows.pop(year)
+                            if change == 'keys other' or (change == 'keys' and stage == 'payroll'):
+                                rows[(0, 0, 2027, 2)] = rows.pop(year)
                             if change == 'subnormal':
                                 rows[key] = 5e-324
+                        if name == mutants.LATE_OPEN and change.startswith('keys'):
+                            rows[(0, 0, 2028 if change == 'keys year' else 2027, 2)] = rows.pop(year)
+                        if i == 1 and change == 'keys empty':
+                            rows.clear()
+                        if i == 1 and change == 'keys short':
+                            rows.pop(year)
                         if i == 1 and change == 'absent':
                             continue
                         fixture.write_ledger(path, rows)
@@ -1322,8 +1348,12 @@ class Mutants(TestCase):
             for name, status in (('changed', 'field'), ('answers', 'answers'), ('passes', 'passes'), ('keys', 'keys')):
                 self.assertEqual(execute(name).status, status)
             self.assertEqual(execute('changed', 'payroll').status, 'field')
-            for defect in ('repeated', 'unlisted', 'absent', 'order', 'subnormal', 'stale', 'short', 'duplicate',
-                           'order of answers', 'empty'):
+            with self.assertRaises(ValueError):
+                execute('keys', 'payroll')
+            for defect in ('keys other', 'keys year', 'keys empty', 'keys short',
+                           'repeated', 'unlisted', 'absent', 'order',
+                           'subnormal', 'stale', 'short', 'duplicate',
+                           'order of answers', 'empty', 'malformed', 'unknown', 'count'):
                 with self.subTest(defect=defect), self.assertRaises(ValueError):
                     execute(defect)
 
@@ -1413,6 +1443,25 @@ class Mutants(TestCase):
                         with self.assertRaises(RuntimeError):
                             runs()
                         self.assertEqual(list(root.iterdir()), [folder])
+                ready = Barrier(4, timeout=10)
+                stopped = Event()
+
+                def fail_one(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                    """One lane fails while its three siblings still hold private fixtures."""
+                    if change.label in labels[:4]:
+                        ready.wait()
+                        if change.label == labels[3]:
+                            raise RuntimeError('original fault')
+                        stopped.wait(timeout=2)
+                        if not data.exists():
+                            raise RuntimeError('premature cleanup')
+                    return mutants.Run(change.label, stage, 'field')
+
+                with patch(f'{__name__}.Event', return_value=stopped), patch.object(
+                        mutants, 'run_mutant', side_effect=fail_one) as calls:
+                    with self.assertRaisesRegex(RuntimeError, 'original fault'):
+                        runs()
+                    self.assertEqual(calls.call_count, 4)
                 with self.assertRaises(ValueError):
                     list(_stage_runs(profile, folder, 17, (*labels, labels[0]), 'pinned'))
             self.assertEqual(list(root.iterdir()), [folder])
