@@ -55,9 +55,10 @@ SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unpro
                  'autofill', 'filldown', 'merge', 'sort', 'replace')
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')
 # Functions that hand back a range: assigning to their result with no property writes the cells.
-RANGE_MAKERS = ('enginesheetread_area', 'ledgerarea', 'contextarea', 'range', 'cells')
+AREA_READERS = ('enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
+RANGE_MAKERS = (*AREA_READERS, 'ledgerarea', 'contextarea', 'range', 'cells')
 # Other ways to reach a sheet or to run code by a text. Only the sheet reader and the Writer may use the first group.
-SHEET_ACCESS = ('enginesheetread_area', 'range', 'cells', 'names', 'thisworkbook', 'activeworkbook', 'worksheets',
+SHEET_ACCESS = (*AREA_READERS, 'range', 'cells', 'names', 'thisworkbook', 'activeworkbook', 'worksheets',
                 'sheets', 'activesheet', 'activecell', 'selection', 'workbooks')
 BY_TEXT = ('callbyname', 'evaluate', 'executeexcel4macro', 'run', 'ontime', 'onkey')
 BLOCK_OPENERS = ('for', 'do', 'while', 'select', 'with')
@@ -233,12 +234,15 @@ class Sources(TestCase):
                               if any(word in text.lower() for word in ('enginetest', 'runengine', 'enginewriter_'))],
                              [], name)
         self.assertEqual(sorted(identifiers(self.engine['EngineSheetRead']) & set(SHEET_ACCESS)),
-                         ['cells', 'enginesheetread_area', 'names', 'range', 'thisworkbook', 'workbooks', 'worksheets'])
+                         ['cells', 'enginesheetread_area', 'enginesheetread_directarea', 'enginesheetread_marketarea',
+                          'names', 'range', 'thisworkbook', 'workbooks', 'worksheets'])
 
     def test_only_the_writer_changes_a_sheet(self) -> None:
         changed = {name: sheet_changes(source) for name, source in self.engine.items()}
         self.assertEqual({name: lines for name, lines in changed.items() if lines and name != 'EngineWriter'}, {})
         self.assertGreaterEqual(len(changed['EngineWriter']), 5)
+        for function in AREA_READERS:
+            self.assertEqual(sheet_changes(f'Sub A()\n    {function}(label) = output\nEnd Sub\n'), [2])
         self.assertEqual(sheet_changes('Option Explicit\nSub A()\n    Range("A1").Value2 = 1\n    x.Clear\nEnd Sub\n'),
                          [3, 4])
         self.assertEqual(sheet_changes('Option Explicit\nSub A()\n    held = Range("A1").Value2\nEnd Sub\n'), [])
