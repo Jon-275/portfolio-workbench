@@ -103,10 +103,11 @@ class Equivalence(unittest.TestCase):
         self.counts[b13.DETAIL] -= len(b13.GRID)
         self.detail = {'named': {'!'.join(key): [None, ['str', '']]
                                  for key in b13.BANNERS | b13.GUIDE | b13.CAPTIONS},
+                       'market_checks': {f'Risk_Data!Z{r}': ['b', str(int(r <= 40))] for r in range(15, 45)},
                        'unexpected': {}, 'ledger': {'positions': 1210, 'unused': 65,
                        'empty_as_blank': [], 'writer_normalizations': [], 'source_review': {},
                        'raw_changes': {}, 'unexpected': {}}}
-        self.summary = dict(formulas=33489, release_formulas=34611, converted=1122, literal_slots=1210,
+        self.summary = dict(market_checks=30, formulas=33489, release_formulas=34611, converted=1122, literal_slots=1210,
                             blank_ledger=0, raw_ledger_changes=0, source_review=0, writer_zeros=0,
                             exceptions=8, differences=0, subcent_unfunded=0, normalized=[])
 
@@ -117,6 +118,7 @@ class Equivalence(unittest.TestCase):
         for name in reports.PLANS:
             reports._report(found, name, self.counts, self.detail, dict(self.summary, plan=name))
         self.assertEqual(found.compared, 451087)
+        self.assertEqual(found.counts['market_checks'], 390)
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         for key, value in reports.REPORT_PINS.items():
             self.assertEqual(found.counts[key], value, key)
@@ -128,7 +130,7 @@ class Equivalence(unittest.TestCase):
             root = Path(folder)
             book, release = root / 'candidate.xlsm', root / 'release-example.xlsx'
             common = {(sheet, str(i)) for sheet, count in self.counts.items() for i in range(count)}
-            formulas = (common | b13.GRID, common | b13.BANNERS | b13.CAPTIONS)
+            formulas = (common | b13.GRID, common | b13.BANNERS | b13.CAPTIONS | b13.MARKET_CHECKS)
 
             def perform(name: str, candidate: Path, original: Path, scope: Any, out: Path) -> dict[str, Any]:
                 """Return correct counts but omit the final evidence file."""
@@ -146,7 +148,11 @@ class Equivalence(unittest.TestCase):
 
     def test_cannot_replace_a_named_exception_or_drop_a_slot(self) -> None:
         """Reject equal-sized but different scopes and an unsupported shortfall."""
-        for item in [dict(self.summary, literal_slots=1209), dict(self.summary, subcent_unfunded=1),
+        for missing in ({}, {**self.detail['market_checks'], 'Risk_Data!Z41': ['b', '1']}):
+            with self.assertRaises(ValueError):
+                reports._report(nightly.Measured(), 'ca-single', self.counts, dict(self.detail, market_checks=missing),
+                                dict(self.summary, plan='ca-single'))
+        for item in [dict(self.summary, market_checks=29), dict(self.summary, literal_slots=1209), dict(self.summary, subcent_unfunded=1),
                      dict(self.summary, plan='tx-joint')]:
             with self.assertRaises(ValueError):
                 reports._report(nightly.Measured(), 'ca-single', self.counts, self.detail, dict(plan='ca-single') | item)
