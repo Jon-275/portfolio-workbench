@@ -417,6 +417,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
             End Select
         End If
     Next r
+    If held(25, 1) = 0# And held(51, 1) > 0# Then Refuse "Check taxable basis at Inputs!B25/B51."
     jurisdiction = held(136, 1)
     If held(137, 1) <> "Single" And held(137, 1) <> "Joint" Then Refuse "Check the profile at Inputs!B137."
     For k = 1 To 2
@@ -488,6 +489,69 @@ Private Sub ValidateExpenseLinks(ByRef held As Variant, ByRef expressions As Var
     Next c
 End Sub
 
+' Rule: labels, selected profiles and the base correlation tolerances agree with the input reader.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.scenario:_allocation
+Private Sub CheckAssetInputs(ByRef plan As Variant)
+    Dim matrix As Variant
+    Dim i As Long
+    Dim j As Long
+    Dim selector As Long
+    Dim first As Long
+    Dim value As Double
+    Dim expected As Double
+    Dim difference As Double
+    Dim absTol As Double
+    Dim relTol As Double
+    Dim label As String
+    Dim location As String
+    Dim numerator As Double
+    numerator = 1#
+    absTol = numerator / 10000000000#
+    relTol = numerator / 1000000000#
+    matrix = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
+    location = "Check asset names at Asset_Allocation!A6:A10."
+    On Error GoTo Invalid
+    For i = 1 To 5
+        If VarType(matrix(5 + i, 1)) <> vbString Then GoTo Invalid
+        label = matrix(5 + i, 1)
+        If Len(Trim$(label)) = 0 Then GoTo Invalid
+        For j = 1 To i - 1
+            If StrComp(label, matrix(5 + j, 1), vbBinaryCompare) = 0 Then GoTo Invalid
+        Next j
+    Next i
+    For i = 1 To 5
+        label = matrix(5 + i, 1)
+        location = "Check correlation labels at Asset_Allocation!A15:F20."
+        If VarType(matrix(15, i + 1)) <> vbString Or VarType(matrix(15 + i, 1)) <> vbString Then GoTo Invalid
+        If StrComp(label, matrix(15, i + 1), vbBinaryCompare) <> 0 Then GoTo Invalid
+        If StrComp(label, matrix(15 + i, 1), vbBinaryCompare) <> 0 Then GoTo Invalid
+        location = "Check correlations at Asset_Allocation!B16:F20."
+        For j = 1 To 5
+            If VarType(matrix(15 + i, 1 + j)) <> vbDouble Then GoTo Invalid
+            If VarType(matrix(15 + j, 1 + i)) <> vbDouble Then GoTo Invalid
+            value = matrix(15 + i, 1 + j)
+            expected = matrix(15 + j, 1 + i)
+            If i = j Then expected = 1#
+            If Abs(value) > 1# Then GoTo Invalid
+            difference = Abs(value - expected)
+            If difference > absTol And difference > relTol * Abs(value) And difference > relTol * Abs(expected) Then GoTo Invalid
+        Next j
+        For selector = 15 To 16
+            location = "Check allocation profile at Inputs!B" & CStr(selector) & "."
+            If plan(selector, 1) < 1 Or plan(selector, 1) > 3 Or Fix(plan(selector, 1)) <> plan(selector, 1) Then GoTo Invalid
+            first = 26 + 9 * (CLng(plan(selector, 1)) - 1)
+            location = "Check profile labels at Asset_Allocation!A" & CStr(first) & ":A" & CStr(first + 4) & "."
+            If VarType(matrix(first + i - 1, 1)) <> vbString Then GoTo Invalid
+            If StrComp(label, matrix(first + i - 1, 1), vbBinaryCompare) <> 0 Then GoTo Invalid
+        Next selector
+    Next i
+    Exit Sub
+Invalid:
+    On Error GoTo 0
+    Refuse location
+End Sub
+
 ' Gather one area only after checking its workbook, sheet and full address.
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
@@ -506,6 +570,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     Select Case blockLabel
         Case "Plan"
             ReadPlanEntries held, jurisdiction
+            CheckAssetInputs held
         Case "Law"
             expressions = area.Formula
             ReadLiterals held, expressions
@@ -718,7 +783,7 @@ End Sub
 ' End of generated product setup.
 
 ' Check the exact binary value read from each literal, never the precision of a derived range.
-Private Sub CheckEntries(ByRef held As Variant, ByVal sheetLabel As String, ByVal places As String)
+Private Sub CheckEntries(ByRef held As Variant, ByRef expressions As Variant, ByVal sheetLabel As String, ByVal places As String)
     Dim addresses() As String
     Dim i As Long
     Dim r As Long
@@ -732,6 +797,7 @@ Private Sub CheckEntries(ByRef held As Variant, ByVal sheetLabel As String, ByVa
         c = Asc(Mid$(addresses(i), 1, 1)) - 64
         value = held(r, c)
         If IsError(value) Then Refuse "Check the input at " & place
+        If FormulaEntry(expressions(r, c)) Then Refuse "Remove the formula at " & place
         If VarType(value) = vbDouble Then
             If CDbl(Format$(value, "0.00000000000000E+00")) <> value Then
                 Refuse "Enter at most 15 significant digits at " & place
@@ -743,52 +809,56 @@ End Sub
 ' Generated by tests/entry_precision.py.
 Private Sub CheckEntryPrecision()
     Dim held As Variant
+    Dim expressions As Variant
     held = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F128").Value2
-    CheckEntries held, "Plan Inputs", "B4 F11 E11 D11 F12 E12 D12 F13 E13 D13 F14 E14 D14 F17 E17 D17 F18 E18 D18 F40"
-    CheckEntries held, "Plan Inputs", "E40 D40 F41 E41 D41 F38 E38 D38 F39 E39 D39 F22 E22 D22 F23 E23 D23 F24 E24 D24"
-    CheckEntries held, "Plan Inputs", "F57 E57 D57 F58 E58 D58 F59 E59 D59 F25 E25 D25 F26 E26 D26 F27 E27 D27 F28 E28"
-    CheckEntries held, "Plan Inputs", "D28 F29 E29 D29 F31 E31 D31 F32 E32 D32 F52 E52 D52 F53 E53 D53 F54 E54 D54 F44"
-    CheckEntries held, "Plan Inputs", "E44 D44 F33 E33 D33 F34 E34 D34 F19 E19 D19 F20 E20 D20 F50 E50 D50 F71 E71 D71"
-    CheckEntries held, "Plan Inputs", "F70 E70 D70 F72 E72 D72 F73 E73 D73 F60 E60 D60 F46 E46 D46 F15 E15 D15 F112 E112"
-    CheckEntries held, "Plan Inputs", "D112 F10 E10 D10 D113 E113 F113 F114 E114 D114 F115 E115 D115 F116 E116 D116 F117 E117 D117 F118"
-    CheckEntries held, "Plan Inputs", "E118 D118 F77 E77 D77 F102 E102 D102 F74 E74 D74 F75 E75 D75 F76 E76 D76 F110 E110 D110"
-    CheckEntries held, "Plan Inputs", "F47 E47 D47 F48 E48 D48 F49 E49 D49 F51 E51 D51 F62 E62 D62 F63 E63 D63 F64 E64"
-    CheckEntries held, "Plan Inputs", "D64 F65 E65 D65 F66 E66 D66 F67 E67 D67 F68 E68 D68 F61 E61 D61 F69 E69 D69 F81"
-    CheckEntries held, "Plan Inputs", "E81 D81 F82 E82 D82 F83 E83 D83 F84 E84 D84 F85 E85 D85 F86 E86 D86 F87 E87 D87"
-    CheckEntries held, "Plan Inputs", "F88 E88 D88 F89 E89 D89 F90 E90 D90 F91 E91 D91 F92 E92 D92 F93 E93 D93 F94 E94"
-    CheckEntries held, "Plan Inputs", "D94 F95 E95 D95 F96 E96 D96 F97 E97 D97 F98 E98 D98 F99 E99 D99 F100 E100 D100 F101"
-    CheckEntries held, "Plan Inputs", "E101 D101 F105 E105 D105 F108 E108 D108 F109 E109 D109 F55 E55 D55 F78 E78 D78 F9 E9 D9"
-    CheckEntries held, "Plan Inputs", "F79 E79 D79 B8 B42 B43 F103 E103 D103 F106 E106 D106 F104 E104 D104 F107 E107 D107 B121 C121"
-    CheckEntries held, "Plan Inputs", "B122 C122 B123 C123 B124 C124 B125 C125 B126 C126 B127 C127 B128 C128"
+    expressions = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F128").Formula
+    CheckEntries held, expressions, "Plan Inputs", "B4 F11 E11 D11 F12 E12 D12 F13 E13 D13 F14 E14 D14 F17 E17 D17 F18 E18 D18 F40"
+    CheckEntries held, expressions, "Plan Inputs", "E40 D40 F41 E41 D41 F38 E38 D38 F39 E39 D39 F22 E22 D22 F23 E23 D23 F24 E24 D24"
+    CheckEntries held, expressions, "Plan Inputs", "F57 E57 D57 F58 E58 D58 F59 E59 D59 F25 E25 D25 F26 E26 D26 F27 E27 D27 F28 E28"
+    CheckEntries held, expressions, "Plan Inputs", "D28 F29 E29 D29 F31 E31 D31 F32 E32 D32 F52 E52 D52 F53 E53 D53 F54 E54 D54 F44"
+    CheckEntries held, expressions, "Plan Inputs", "E44 D44 F33 E33 D33 F34 E34 D34 F19 E19 D19 F20 E20 D20 F50 E50 D50 F71 E71 D71"
+    CheckEntries held, expressions, "Plan Inputs", "F70 E70 D70 F72 E72 D72 F73 E73 D73 F60 E60 D60 F46 E46 D46 F15 E15 D15 F112 E112"
+    CheckEntries held, expressions, "Plan Inputs", "D112 F10 E10 D10 D113 E113 F113 F114 E114 D114 F115 E115 D115 F116 E116 D116 F117 E117 D117 F118"
+    CheckEntries held, expressions, "Plan Inputs", "E118 D118 F77 E77 D77 F102 E102 D102 F74 E74 D74 F75 E75 D75 F76 E76 D76 F110 E110 D110"
+    CheckEntries held, expressions, "Plan Inputs", "F47 E47 D47 F48 E48 D48 F49 E49 D49 F51 E51 D51 F62 E62 D62 F63 E63 D63 F64 E64"
+    CheckEntries held, expressions, "Plan Inputs", "D64 F65 E65 D65 F66 E66 D66 F67 E67 D67 F68 E68 D68 F61 E61 D61 F69 E69 D69 F81"
+    CheckEntries held, expressions, "Plan Inputs", "E81 D81 F82 E82 D82 F83 E83 D83 F84 E84 D84 F85 E85 D85 F86 E86 D86 F87 E87 D87"
+    CheckEntries held, expressions, "Plan Inputs", "F88 E88 D88 F89 E89 D89 F90 E90 D90 F91 E91 D91 F92 E92 D92 F93 E93 D93 F94 E94"
+    CheckEntries held, expressions, "Plan Inputs", "D94 F95 E95 D95 F96 E96 D96 F97 E97 D97 F98 E98 D98 F99 E99 D99 F100 E100 D100 F101"
+    CheckEntries held, expressions, "Plan Inputs", "E101 D101 F105 E105 D105 F108 E108 D108 F109 E109 D109 F55 E55 D55 F78 E78 D78 F9 E9 D9"
+    CheckEntries held, expressions, "Plan Inputs", "F79 E79 D79 B8 B42 B43 F103 E103 D103 F106 E106 D106 F104 E104 D104 F107 E107 D107 B121 C121"
+    CheckEntries held, expressions, "Plan Inputs", "B122 C122 B123 C123 B124 C124 B125 C125 B126 C126 B127 C127 B128 C128"
     held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Value2
-    CheckEntries held, "Tax_Tables", "A6 B6 C6 E6 A7 B7 C7 E7 A8 B8 C8 E8 A9 B9 C9 E9 A10 B10 C10 E10"
-    CheckEntries held, "Tax_Tables", "A11 B11 C11 E11 A12 B12 C12 E12 A17 B17 C17 E17 A18 B18 C18 E18 A19 B19 C19 E19"
-    CheckEntries held, "Tax_Tables", "B23 B24 B25 B26 A30 B30 C30 E30 A31 B31 C31 E31 A32 B32 C32 E32 A33 B33 C33 E33"
-    CheckEntries held, "Tax_Tables", "A34 B34 C34 E34 A35 B35 C35 E35 A36 B36 C36 E36 A37 B37 C37 E37 A38 B38 C38 E38"
-    CheckEntries held, "Tax_Tables", "B42 B43 B44 B45 B46 B50 B51 B52 B53 B54 B57 B58 B59 B60 B61 B62 B63 B64 B67 B68"
-    CheckEntries held, "Tax_Tables", "B69 B74 B75 B76 B80 B81 B82 B83 B84 B85 A89 B89 C89 D89 A90 B90 C90 D90 A91 B91"
-    CheckEntries held, "Tax_Tables", "C91 D91 A92 B92 C92 D92 A93 B93 C93 D93 A94 B94 C94 D94 A99 B99 G99 H99 A100 B100"
-    CheckEntries held, "Tax_Tables", "G100 H100 A101 B101 G101 H101 A102 B102 G102 H102 A103 B103 G103 H103 A104 B104 G104 H104 A105 B105"
-    CheckEntries held, "Tax_Tables", "G105 H105 A106 B106 G106 H106 A107 B107 G107 H107 A108 B108 G108 H108 A109 B109 G109 H109 A110 B110"
-    CheckEntries held, "Tax_Tables", "G110 H110 A111 B111 G111 H111 A112 B112 G112 H112 A113 B113 G113 H113 A114 B114 A115 B115 A116 B116"
-    CheckEntries held, "Tax_Tables", "A117 B117 A118 B118 A119 B119 A120 B120 A121 B121 A122 B122 A123 B123 A124 B124 A125 B125 A126 B126"
-    CheckEntries held, "Tax_Tables", "A127 B127 A128 B128 A129 B129 A130 B130 A131 B131 B135 B136 B137 B138 A144 B144 C144 E144 A145 B145"
-    CheckEntries held, "Tax_Tables", "C145 E145 A146 B146 C146 E146 A147 B147 C147 E147 A148 B148 C148 E148 A149 B149 C149 E149 A150 B150"
-    CheckEntries held, "Tax_Tables", "C150 E150 A154 B154 C154 E154 A155 B155 C155 E155 A156 B156 C156 E156 A160 B160 C160 E160 A161 B161"
-    CheckEntries held, "Tax_Tables", "C161 E161 A162 B162 C162 E162 A163 B163 C163 E163 A164 B164 C164 E164 A165 B165 C165 E165 A166 B166"
-    CheckEntries held, "Tax_Tables", "C166 E166 A167 B167 C167 E167 A168 B168 C168 E168 B171 B172 B173 B174 B175 B176 B177 B178 B179 A182"
-    CheckEntries held, "Tax_Tables", "B182 A183 B183 A184 B184 A185 B185 A186 B186 A187 B187 B190 B191 B192 B193 B194 B195 A204 B204 C204"
-    CheckEntries held, "Tax_Tables", "D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209 C209"
-    CheckEntries held, "Tax_Tables", "D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223 D223"
-    CheckEntries held, "Tax_Tables", "A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237 B238"
-    CheckEntries held, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263"
+    expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Formula
+    CheckEntries held, expressions, "Tax_Tables", "A6 B6 C6 E6 A7 B7 C7 E7 A8 B8 C8 E8 A9 B9 C9 E9 A10 B10 C10 E10"
+    CheckEntries held, expressions, "Tax_Tables", "A11 B11 C11 E11 A12 B12 C12 E12 A17 B17 C17 E17 A18 B18 C18 E18 A19 B19 C19 E19"
+    CheckEntries held, expressions, "Tax_Tables", "B23 B24 B25 B26 A30 B30 C30 E30 A31 B31 C31 E31 A32 B32 C32 E32 A33 B33 C33 E33"
+    CheckEntries held, expressions, "Tax_Tables", "A34 B34 C34 E34 A35 B35 C35 E35 A36 B36 C36 E36 A37 B37 C37 E37 A38 B38 C38 E38"
+    CheckEntries held, expressions, "Tax_Tables", "B42 B43 B44 B45 B46 B50 B51 B52 B53 B54 B57 B58 B59 B60 B61 B62 B63 B64 B67 B68"
+    CheckEntries held, expressions, "Tax_Tables", "B69 B74 B75 B76 B80 B81 B82 B83 B84 B85 A89 B89 C89 D89 A90 B90 C90 D90 A91 B91"
+    CheckEntries held, expressions, "Tax_Tables", "C91 D91 A92 B92 C92 D92 A93 B93 C93 D93 A94 B94 C94 D94 A99 B99 G99 H99 A100 B100"
+    CheckEntries held, expressions, "Tax_Tables", "G100 H100 A101 B101 G101 H101 A102 B102 G102 H102 A103 B103 G103 H103 A104 B104 G104 H104 A105 B105"
+    CheckEntries held, expressions, "Tax_Tables", "G105 H105 A106 B106 G106 H106 A107 B107 G107 H107 A108 B108 G108 H108 A109 B109 G109 H109 A110 B110"
+    CheckEntries held, expressions, "Tax_Tables", "G110 H110 A111 B111 G111 H111 A112 B112 G112 H112 A113 B113 G113 H113 A114 B114 A115 B115 A116 B116"
+    CheckEntries held, expressions, "Tax_Tables", "A117 B117 A118 B118 A119 B119 A120 B120 A121 B121 A122 B122 A123 B123 A124 B124 A125 B125 A126 B126"
+    CheckEntries held, expressions, "Tax_Tables", "A127 B127 A128 B128 A129 B129 A130 B130 A131 B131 B135 B136 B137 B138 A144 B144 C144 E144 A145 B145"
+    CheckEntries held, expressions, "Tax_Tables", "C145 E145 A146 B146 C146 E146 A147 B147 C147 E147 A148 B148 C148 E148 A149 B149 C149 E149 A150 B150"
+    CheckEntries held, expressions, "Tax_Tables", "C150 E150 A154 B154 C154 E154 A155 B155 C155 E155 A156 B156 C156 E156 A160 B160 C160 E160 A161 B161"
+    CheckEntries held, expressions, "Tax_Tables", "C161 E161 A162 B162 C162 E162 A163 B163 C163 E163 A164 B164 C164 E164 A165 B165 C165 E165 A166 B166"
+    CheckEntries held, expressions, "Tax_Tables", "C166 E166 A167 B167 C167 E167 A168 B168 C168 E168 B171 B172 B173 B174 B175 B176 B177 B178 B179 A182"
+    CheckEntries held, expressions, "Tax_Tables", "B182 A183 B183 A184 B184 A185 B185 A186 B186 A187 B187 B190 B191 B192 B193 B194 B195 A204 B204 C204"
+    CheckEntries held, expressions, "Tax_Tables", "D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209 C209"
+    CheckEntries held, expressions, "Tax_Tables", "D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223 D223"
+    CheckEntries held, expressions, "Tax_Tables", "A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237 B238"
+    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263"
     held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
-    CheckEntries held, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"
-    CheckEntries held, "Asset_Allocation", "B16 C16 D16 E16 F16 B17 C17 D17 E17 F17 B18 C18 D18 E18 F18 B19 C19 D19 E19 F19"
-    CheckEntries held, "Asset_Allocation", "B20 C20 D20 E20 F20 B26 B35 B44 B27 B36 B45 B28 B37 B46 B29 B38 B47 B30 B39 B48"
-    CheckEntries held, "Asset_Allocation", "C26 C35 C44 C27 C36 C45 C28 C37 C46 C29 C38 C47 C30 C39 C48 D26 D35 D44 D27 D36"
-    CheckEntries held, "Asset_Allocation", "D45 D28 D37 D46 D29 D38 D47 D30 D39 D48 E26 E35 E44 E27 E36 E45 E28 E37 E46 E29"
-    CheckEntries held, "Asset_Allocation", "E38 E47 E30 E39 E48"
+    expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Formula
+    CheckEntries held, expressions, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"
+    CheckEntries held, expressions, "Asset_Allocation", "B16 C16 D16 E16 F16 B17 C17 D17 E17 F17 B18 C18 D18 E18 F18 B19 C19 D19 E19 F19"
+    CheckEntries held, expressions, "Asset_Allocation", "B20 C20 D20 E20 F20 B26 B35 B44 B27 B36 B45 B28 B37 B46 B29 B38 B47 B30 B39 B48"
+    CheckEntries held, expressions, "Asset_Allocation", "C26 C35 C44 C27 C36 C45 C28 C37 C46 C29 C38 C47 C30 C39 C48 D26 D35 D44 D27 D36"
+    CheckEntries held, expressions, "Asset_Allocation", "D45 D28 D37 D46 D29 D38 D47 D30 D39 D48 E26 E35 E44 E27 E36 E45 E28 E37 E46 E29"
+    CheckEntries held, expressions, "Asset_Allocation", "E38 E47 E30 E39 E48"
 End Sub
 ' End of generated entry precision mask.
 

@@ -21,13 +21,14 @@ def render(entries: tuple[tuple[str, str], ...]) -> str:
         if sheet not in ('Plan Inputs', 'Asset_Allocation', 'Tax_Tables') or not re.fullmatch('[A-Z][1-9][0-9]*', address):
             raise ValueError(f'Unexpected entry location {sheet}!{address}')
         grouped.setdefault(sheet, []).append(address)
-    lines = [START, 'Private Sub CheckEntryPrecision()', '    Dim held As Variant']
+    lines = [START, 'Private Sub CheckEntryPrecision()', '    Dim held As Variant', '    Dim expressions As Variant']
     for sheet, addresses in grouped.items():
         last = max(a[0] for a in addresses) + str(max(int(a[1:]) for a in addresses))
         lines.append(f'    held = ThisWorkbook.Worksheets("{sheet}").Range("A1:{last}").Value2')
+        lines.append(f'    expressions = ThisWorkbook.Worksheets("{sheet}").Range("A1:{last}").Formula')
         for i in range(0, len(addresses), 20):
             batch = ' '.join(addresses[i:i + 20])
-            lines.append(f'    CheckEntries held, "{sheet}", "{batch}"')
+            lines.append(f'    CheckEntries held, expressions, "{sheet}", "{batch}"')
     return '\n'.join([*lines, 'End Sub', END])
 
 
