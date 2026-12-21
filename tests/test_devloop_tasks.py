@@ -10,6 +10,11 @@ from __future__ import annotations
 from graphlib import TopologicalSorter
 from hashlib import sha256
 import json
+import os
+import sys
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 import shlex
 import unittest
 from pathlib import Path
@@ -258,9 +263,11 @@ ACCEPTANCE: dict[str, list[str]] = {
     "cp2-log1p-stage": ["test_risk_ls_record", "test_risk_shared_forms"],
     "cp3-k6": ["test_engine_base_plan_parity"],
     "cp3-k7a": ["test_engine_sum_sites", "test_engine_market_refusals", "test_engine_market_parity"],
-    "cp3-k7": ["test_engine_market_parity"],
+    "cp3-k7": ["test_devloop_market"],
     "cp3-k8a": ["test_engine_conversion_parity"],
-    "cp3-k8b": ["test_engine_conversion_workbook", "test_engine_product_state"],
+    "cp3-k8b": ["test_devloop_comparison"],
+    "cp3-market-matrix": ["test_market_matrix_receipts"],
+    "cp3-state-matrix": ["test_product_state_receipts"],
     "cp3-k9-1": ["test_engine_cutover"],
     "cp3-k5g": ["test_risk_reconcile_shown_run", "test_risk_funding_direct"],
     "cp3-k9": ["test_workbook_budget", "test_engine_cutover"],
@@ -362,17 +369,21 @@ class AcceptanceModuleTests(unittest.TestCase):
             "test_risk_ls_record", "test_risk_shared_forms", "test_engine_sum_sites",
             "test_engine_market_refusals", "test_engine_market_parity", "test_engine_conversion_parity", "test_engine_conversion_workbook", "test_audit_witness",
             "test_boundary_bridge", "test_engine_opening", "test_reachable_seeds",
-            "test_product_state_receipts", "test_market_matrix_receipts",
+            "test_product_state_receipts", "test_market_matrix_receipts", "test_engine_product_state",
+            "test_devloop_market", "test_devloop_comparison", "test_conversion_transaction",
         }
         self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
 
     def test_every_planned_module_stays_in_its_acceptance(self) -> None:
         """An allowed module must also be selected, even after its file lands."""
         tasks = load_tasks()
+        from devloop_selection import MODULES
+
         for name, owners in PLANNED.items():
             for owner in sorted(owners):
                 with self.subTest(task=owner, module=name):
-                    self.assertIn(name, acceptance_modules(tasks[owner]["acceptance"]))
+                    selected = acceptance_modules(tasks[owner]["acceptance"])
+                    self.assertIn(name, [*selected, *MODULES.get(owner, ())])
 
     def test_the_parser_reads_the_modules(self) -> None:
         """Read the modules after `-m unittest` and skip options such as `-v`."""
@@ -384,6 +395,148 @@ class AcceptanceModuleTests(unittest.TestCase):
         self.assertTrue((ROOT / "tools" / "engine_fields.py").is_file())
         self.assertFalse(module_exists("engine_fields"))
         self.assertTrue(module_exists("test_devloop_tasks"))
+
+
+class FocusedCommands(unittest.TestCase):
+    """Exercise the actual unittest selectors without building or running either host."""
+
+    @staticmethod
+    def ids(suite: unittest.TestSuite) -> list[str]:
+        """Flatten the suite the CLI would hand to the runner."""
+        return [name for item in suite for name in
+                (FocusedCommands.ids(item) if isinstance(item, unittest.TestSuite) else [item.id()])]
+
+    def selected(self, task: str, focused: bool) -> list[str]:
+        """Use each task's real modules in both modes, recording every selected ID."""
+        import engine_parity
+
+        command = load_tasks()[task]["acceptance"]
+        env = {"ENGINE_PARITY_REQUIRE_CALC": "1", "ENGINE_MARKET_MUTANTS": "1",
+               "ENGINE_READER_EVIDENCE": "/reader", "ENGINE_NATIVE_EVIDENCE": "/native"}
+        if focused:
+            env = {"ENGINE_PARITY_REQUIRE_CALC": "1", "FM_FOCUSED": "1"}
+        with patch.dict(os.environ, env, clear=True), patch.object(engine_parity, "SOFFICE", sys.executable):
+            with redirect_stdout(StringIO()) as log:
+                suite = unittest.TestLoader().loadTestsFromNames(acceptance_modules(command))
+        ids = self.ids(suite)
+        self.assertTrue(ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        for name in ids:
+            self.assertIn(name, log.getvalue())
+        return ids
+
+    def test_market_selects_both_pair_paths_and_interruption(self) -> None:
+        """Do not rerun K7a or silently skip the planted defects in the exhaustive lane."""
+        market = "test_engine_market_parity."
+        self.assertEqual(self.selected("cp3-k7", True), [
+            market + "MarketRuns.test_market_batch_equals_python_end_state",
+            market + "PairedBatch.test_independent_full_batches_with_and_without_substitution",
+            market + "PairedBatch.test_preflight_and_between_legs",
+            market + "BatchOutcomes.test_review_precedence_and_invalid_transitions",
+        ])
+        full = self.selected("cp3-k7", False)
+        self.assertEqual(len(full), 25)
+        self.assertIn(market + "MarketRuns.test_each_planted_defect_ends_as_the_table_says", full)
+        self.assertEqual(full, self.ids(unittest.TestLoader().loadTestsFromName("test_engine_market_parity")))
+
+    def test_comparison_keeps_real_base_and_two_phase_recovery(self) -> None:
+        """The focused command must execute real VBA across success, refusal and cancellation."""
+        layout = self.ids(unittest.TestLoader().loadTestsFromName("test_engine_conversion_workbook"))
+        self.assertEqual(len(layout), 9)
+        self.assertEqual(self.selected("cp3-k8b", True), [*layout,
+            "test_engine_product_state.ProductState.test_base_success",
+            "test_engine_product_state.ProductState.test_base_stops_before_write",
+            "test_engine_product_state.ProductState.test_inputs_not_ready_is_invalid",
+            "test_conversion_transaction.LiveConversionTransaction.test_two_phase_publication_and_recovery",
+        ])
+        full = self.selected("cp3-k8b", False)
+        with patch.dict(os.environ, ENGINE_NATIVE_EVIDENCE="/native", ENGINE_READER_EVIDENCE="/reader"):
+            expected = unittest.TestLoader().loadTestsFromNames(
+                ["test_engine_conversion_workbook", "test_engine_product_state", "test_conversion_transaction"])
+        self.assertEqual(full, self.ids(expected))
+        self.assertEqual(len(full), 53)
+
+    def test_both_matrix_routes_still_require_complete_independent_evidence(self) -> None:
+        """Focused IDs earn no credit towards either exhaustive receipt count."""
+        import market_matrix_receipts
+        import product_state_receipts
+
+        self.assertEqual(len(market_matrix_receipts.expected_names()), 156)
+        self.assertEqual(product_state_receipts.inventory(), {
+            "base": 28, "market": 15, "comparison": 26, "view": 25, "native-base": 12, "native-actions": 20,
+        })
+        for task, gate in (("cp3-market-matrix", "test_market_matrix_receipts.Acceptance.test_all_receipts"),
+                           ("cp3-state-matrix", "test_product_state_receipts.ProductStateReceipts.test_reconcile")):
+            command = load_tasks()[task]["acceptance"]
+            self.assertNotIn("FM_FOCUSED", command)
+            suite = unittest.TestLoader().loadTestsFromNames(acceptance_modules(command))
+            self.assertEqual(self.ids(suite).count(gate), 1)
+            with patch.dict(os.environ, {"FM_FOCUSED": "1"}, clear=True):
+                result = unittest.TestResult()
+                unittest.TestLoader().loadTestsFromName(gate).run(result)
+                self.assertEqual((result.testsRun, len(result.failures), len(result.errors)), (1, 1, 0))
+
+    def test_missing_host_and_incomplete_evidence_cannot_run(self) -> None:
+        """Do not rely on the product module's reader mapping or native-case fallback."""
+        import devloop_selection as selection
+        import engine_parity
+
+        for task in ("cp3-k7", "cp3-k8b"):
+            with patch.dict(os.environ, {"FM_FOCUSED": "1"}, clear=True):
+                with self.assertRaisesRegex(ValueError, "ENGINE_PARITY_REQUIRE_CALC"):
+                    selection.load(unittest.TestLoader(), task)
+                os.environ["ENGINE_PARITY_REQUIRE_CALC"] = "1"
+                with patch.object(engine_parity, "SOFFICE", None), self.assertRaisesRegex(ValueError, "soffice"):
+                    selection.load(unittest.TestLoader(), task)
+        with patch.dict(os.environ, {"ENGINE_PARITY_REQUIRE_CALC": "1"}, clear=True), \
+                patch.object(engine_parity, "SOFFICE", sys.executable):
+            filtered = unittest.TestLoader()
+            filtered.testNamePatterns = ["*positive*"]
+            with self.assertRaisesRegex(ValueError, "filters"):
+                selection.load(filtered, "cp3-k7")
+            with self.assertRaisesRegex(ValueError, "ENGINE_MARKET_MUTANTS"):
+                selection.load(unittest.TestLoader(), "cp3-k7")
+            for key in ("ENGINE_NATIVE_EVIDENCE", "ENGINE_READER_EVIDENCE"):
+                with self.assertRaisesRegex(ValueError, key):
+                    selection.load(unittest.TestLoader(), "cp3-k8b")
+                os.environ[key] = "/evidence"
+
+    def test_exact_selection_and_zero_skips(self) -> None:
+        """A small corpus must partition without duplicates, missing methods or skipped runs."""
+        import devloop_selection as selection
+
+        executed: list[str] = []
+
+        class Cases(unittest.TestCase):
+            def test_success(self) -> None:
+                """Record an answered positive case."""
+                executed.append(self.id())
+
+            def test_refusal(self) -> None:
+                """Record an answered refusal case."""
+                executed.append(self.id())
+
+            def test_skip(self) -> None:
+                """An absent host must make the gate fail."""
+                self.skipTest("unavailable")
+
+        cases = list(unittest.TestLoader().loadTestsFromTestCase(Cases))
+        names = [case.id() for case in cases]
+        for bad in ([], names * 2, ["missing"]):
+            with self.assertRaises(ValueError):
+                selection.choose(cases, bad)
+        with self.assertRaises(ValueError):
+            selection.choose(cases * 2, names)
+        selected, deferred = selection.choose(cases, names[::2])
+        self.assertEqual([item.id() for item in selected], names[::2])
+        self.assertEqual(deferred, names[1::2])
+        result = selection.RequiredSuite(selected).run(unittest.TestResult())
+        self.assertTrue(result.wasSuccessful())
+        self.assertEqual(executed, names[::2])
+        all_cases, none = selection.choose(cases, None)
+        self.assertEqual((all_cases, none), (cases, []))
+        with self.assertRaisesRegex(AssertionError, "skipped"):
+            selection.RequiredSuite(cases).run(unittest.TestResult())
 
 
 class RefreshRulingTests(unittest.TestCase):
