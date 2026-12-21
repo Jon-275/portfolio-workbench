@@ -191,6 +191,21 @@ def _index(rate: float, periods: float) -> float:
     return compound(1 + rate, int(periods))
 
 
+def _report_ratio(amount: float, basis: float, index: float, legacy: bool, *, row: int) -> float:
+    """Keep the original operation order. Refuse an unrepresentable result before publishing any ledger."""
+    field = ledger.PROJECTION_MAGI_TO_FPL if legacy else ledger.PROJECTION_FI_TARGET
+    place = f'{field.sheet}!{field.column}{row}'
+    if not (isfinite(index) and index > 0 and isfinite(basis) and basis > 0):
+        raise ValueError(f'{place} needs a positive finite index and divisor.')
+    divisor = basis * index if legacy else basis
+    if divisor == 0 or not isfinite(divisor):
+        raise ValueError(f'{place} has an unrepresentable indexed divisor.')
+    result = amount / divisor * 4 if legacy else amount * index / divisor
+    if not isfinite(result) or (amount != 0 and result == 0):
+        raise ValueError(f'{place} is not representable.')
+    return result
+
+
 def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     """Return row 5 of the five ledgers: the opening row, by the v1.7.0 row-5 formulas."""
     b = plan.b
@@ -230,7 +245,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['BH'] = proj['BC'] + proj['BE'] + proj['BF'] + proj['BG']
     proj['BI'] = b(26) * b(61)
     proj['BJ'] = proj['BH'] - proj['BI']
-    proj['BK'] = (max(0.0, b(37) - b(38)) + b(42)) / b(41)
+    proj['BK'] = _report_ratio(max(0.0, b(37) - b(38)) + b(42), b(41), 1.0, False, row=FIRST_ROW)
     proj['BN'] = proj['BH']
     proj['BQ'] = 1e12
     proj['BW'], proj['BY'] = b(127), b(128)
@@ -298,8 +313,9 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     working = proj['E'] == 'Working'
     proj['AB'] = float(proj_before['BD']) / float(proj_before['BC']) if float(proj_before['BC']) > 0 else 0.0
     proj['BI'] = float(proj['BE']) * b(61)
-    proj['BK'] = (max(0.0, b(37) - b(38)) + b(42)) * float(proj['G']) / b(41)
-    proj['BM'] = 0.0 if working else float(proj['BL']) / (b(62) * float(proj['G'])) * 4
+    row = FIRST_ROW + 1 + position
+    proj['BK'] = _report_ratio(max(0.0, b(37) - b(38)) + b(42), b(41), float(proj['G']), False, row=row)
+    proj['BM'] = 0.0 if working else _report_ratio(float(proj['BL']), b(62), float(proj['G']), True, row=row)
     net = (float(proj['J']) + float(proj['K']) + float(proj['L']) + float(proj['M']) + float(proj['BB'])
            - (float(proj['V']) + float(proj['W'])) - float(proj['Y']) - float(proj['P']))
     proj['BO'] = net

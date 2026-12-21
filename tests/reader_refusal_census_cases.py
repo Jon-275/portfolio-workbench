@@ -18,6 +18,8 @@ PLAN = input_order.SHEET
 MIX = 'Asset_Allocation'
 RISK = 'Risk_Settings'
 INVALID = 'Check the active plan inputs.'
+RATE = 'Enter a positive safe withdrawal rate on Plan Inputs row 44.'
+REFERENCE = 'Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement.'
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
 CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
@@ -38,7 +40,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -116,6 +118,9 @@ PROBES = (
           'Check profile labels at Asset_Allocation!A26:A30.'),
     Probe('weights', MIX, {'B26': 0}, 'Asset_Allocation!B26:B30: allocation weights must be nonnegative and total 100%.'),
     Probe('matched-labels', MIX, RENAMED | IDENTITY, VALID, VALID),
+    plan('withdrawal-zero', {'D41': 0}, 'Inputs!B41: enter a positive safe withdrawal rate.', RATE),
+    plan('reference-zero', {'D62': 0}, 'Inputs!B62: enter a positive legacy Marketplace income reference for retirement.',
+         REFERENCE),
 )
 
 

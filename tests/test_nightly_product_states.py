@@ -27,8 +27,8 @@ class ProductShards(unittest.TestCase):
     def test_exact_partition_excludes_excel_only_cases(self) -> None:
         states.inventory()
         self.assertEqual(states.SHARDS, 6)
-        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 49, 'sessions': 12,
-                                       'read': 37816, 'changed_on_read': 1, 'compared': 224})
+        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 51, 'sessions': 12,
+                                       'read': 37816, 'changed_on_read': 1, 'compared': 228})
         with patch.dict(states.TAGS, {'market': states.TAGS['market'].replace('retry', 'missing')}):
             with self.assertRaises(ValueError):
                 states.inventory()
@@ -140,7 +140,8 @@ class ProductShards(unittest.TestCase):
     def test_no_proof_without_execution_or_live_reader(self) -> None:
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            with patch('reader_refusal_census_live.exercise'), self.assertRaises(FileNotFoundError):
+            with patch('reader_refusal_census_live.exercise'), self.assertRaisesRegex(
+                    ValueError, r'^reader: missing or different Calc build\.$'):
                 states.reader_groups(root / 'missing.xlsm', root)
             with patch.object(engine_parity, 'create_profile', return_value=engine_parity.Outcome(
                     'timeout', 0., 'host timed out')):

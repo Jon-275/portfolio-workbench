@@ -384,6 +384,17 @@ Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long, ByVal
     ReturnUsed = (held(105, 1) < 126# And held(9, 1) + position >= held(105, 1))
 End Function
 
+' Rule: the opening always needs the FI target. The selected retirement years alone use the reference ratio.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.plan_inputs:_entered
+Private Sub CheckReportDivisors(ByVal rate As Double, ByVal referenceAmount As Double, ByVal openingAge As Double, _
+                               ByVal retirementAge As Double, ByVal lastAge As Double)
+    If rate <= 0 Then Refuse "Enter a positive safe withdrawal rate on Plan Inputs row 44 (Inputs!B41)."
+    If referenceAmount < 0 Or (lastAge > openingAge And lastAge >= retirementAge And referenceAmount = 0) Then
+        Refuse "Check the legacy Marketplace income reference on Plan Inputs row 102 (Inputs!B62)."
+    End If
+End Sub
+
 ' Rule: keep the resolved survivor amount. Default only an unentered medical rate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
@@ -419,6 +430,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
             End Select
         End If
     Next r
+    CheckReportDivisors held(41, 1), held(62, 1), held(8, 1), held(10, 1), held(53, 1)
     If held(25, 1) = 0# And held(51, 1) > 0# Then Refuse "Check taxable basis at Inputs!B25/B51."
     jurisdiction = held(136, 1)
     If held(137, 1) <> "Single" And held(137, 1) <> "Joint" Then Refuse "Check the profile at Inputs!B137."
@@ -912,6 +924,17 @@ Public Function EngineSheetRead_PrepareBase() As Long
     CheckEntryPrecision
     ready = EngineSheetRead_Area("Engine_InputsReady").Value2
     If VarType(ready) <> vbDouble Then Refuse "Check the active plan inputs."
+    If ready = 0 Then
+        ready = ThisWorkbook.Worksheets("Inputs").Range("B71").Value2
+        If VarType(ready) = vbString Then
+            Select Case ready
+                Case "Enter a positive safe withdrawal rate on Plan Inputs row 44.", _
+                     "Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement."
+                    Refuse ready
+            End Select
+        End If
+        Refuse "Check the active plan inputs."
+    End If
     If ready < 1 Or ready > 126 Or Fix(ready) <> ready Then Refuse "Check the active plan inputs."
     jurisdiction = EngineSheetRead_BaseInputs()
     code = CatalogPolicy(jurisdiction)

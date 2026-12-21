@@ -204,6 +204,11 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     # Keep both dated returns needed by the longest stress. Only the calendar uses the selected end age.
     _history(sheet, values, column, max(last_age, state_filing.MAX_STRESS_END_AGE))
     reader._validate_assumptions(values | {70: last_age - opening_age + 1})
+    # The FI target includes the opening. Only the selected base report uses the legacy ratio.
+    if values[41] == 0:
+        reader._invalid('Inputs!B41', 'enter a positive safe withdrawal rate')
+    if last_age >= max(retirement_age, opening_age + 1) and values[62] == 0:
+        reader._invalid('Inputs!B62', 'enter a positive legacy Marketplace income reference for retirement')
     return values
 
 

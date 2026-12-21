@@ -26,7 +26,7 @@ class ProductStateReceipts(unittest.TestCase):
         self.assertTrue(root, 'Set ENGINE_STATE_RECEIPTS to the complete product receipt root.')
         reader = os.environ.get('ENGINE_READER_EVIDENCE')
         result = receipts.verify(candidate.candidate(build=False), Path(root), Path(reader) if reader else None)
-        self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 49,
+        self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 51,
                                   'native-base': 12, 'native-actions': 20, 'visible': 17,
                                   'flags': 6, 'native-flags': 6})
 
@@ -203,7 +203,7 @@ class ReceiptControls(unittest.TestCase):
                 receipts.verify(source, self.root)
             collect.assert_called_once_with(source, groups)
             calc.assert_not_called()
-            collect.return_value = {'probes': 49, 'unmatched': 0}
+            collect.return_value = {'probes': 51, 'unmatched': 0}
             native.reset_mock()
             with patch.object(receipts, 'comparison_sessions', return_value={'visible': 17, 'flags': 6,
                                                                             'native-flags': 6}) as extra:

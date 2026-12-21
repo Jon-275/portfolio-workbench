@@ -100,6 +100,18 @@
    "case": "fee-range",
    "reason": "Plan Inputs!B42 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "plan_inputs:_entered:_invalid:enter a positive safe withdrawal rate": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "withdrawal-zero",
+   "reason": "Plan Inputs!D44 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_invalid:enter a positive legacy Marketplace income reference for": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "reference-zero",
+   "reason": "Plan Inputs!D102 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
   "plan_inputs:_risk:_number:Risk_Settings!B{}": {
    "count": 1,
    "mapping": "vba",

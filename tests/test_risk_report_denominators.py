@@ -83,6 +83,11 @@ class Divisors(TestCase):
         self.assertIn('CheckReportDivisors held(41, 1), held(62, 1), held(8, 1), held(10, 1), held(53, 1)', reader)
         self.assertIn('If ready = 0 Then', reader)
         self.assertIn('Range("B71").Value2', reader)
+        # Other invalid plans already have a named refusal contract, independent of B71 text.
+        import engine_denominators as rules
+        self.assertIn(f'Case "{rules._RATE}", _', reader)
+        self.assertIn(f'"{rules._REFERENCE}"', reader)
+        self.assertNotIn('Then Refuse ready', reader)
 
     def test_ledger_numerical_guards_in_both_engines(self) -> None:
         """Exercise actual VBA arithmetic in process with no Excel or Calc application."""
@@ -95,8 +100,9 @@ class Divisors(TestCase):
         vm.initialise()
         for legacy in (False, True):
             column = 'BM' if legacy else 'BK'
+            extra = ((1., 1.e-300, 1.e-30), (1.e308, 1., 1.)) if legacy else ((1.e308, 1., 4.),)
             for amount, basis, index in ((1., 0., 1.), (1., -1., 1.), (1., 1., 0.), (1., inf, 1.),
-                                         (1.e5, 1.e-307, 1.), (1., 1., inf)):
+                                         (1.e5, 1.e-307, 1.), (1., 1., inf), *extra):
                 args = (amount, basis, index, legacy)
                 with self.subTest(args=args), self.assertRaisesRegex(ValueError, column):
                     ledger_view._report_ratio(*args, row=6)
