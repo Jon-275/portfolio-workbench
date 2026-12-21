@@ -48,6 +48,7 @@ class ProductState(unittest.TestCase):
         else:
             cls.root = Path(parent).resolve()
             cls.root.mkdir(parents=True, exist_ok=False)
+        cls.states_root = Path(os.environ.get('ENGINE_PRODUCT_BASE_DIR', cls.root / 'states')).resolve()
         for batch in (cls.states, cls.faults, cls.context, cls.review, cls.native):
             cls.addClassCleanup(batch.cache_clear)
 
@@ -59,7 +60,7 @@ class ProductState(unittest.TestCase):
     @classmethod
     @cache
     def states(cls) -> dict[str, cases.Snapshot]:
-        root = cls.root / 'states'
+        root = cls.states_root
         root.mkdir()
         return cases.execute(cls.book, root)
 
@@ -140,7 +141,7 @@ class ProductState(unittest.TestCase):
 
     def test_status_precedence(self) -> None:
         self.states()
-        log = self.root / 'states/captured/results.txt'
+        log = self.states_root / 'captured/results.txt'
         self.assertEqual(log.read_text('ascii').splitlines()[-16:], cases.precedence())
 
     def test_review_year(self) -> None:
@@ -196,7 +197,7 @@ class ProductState(unittest.TestCase):
     def test_shown_verdict_and_age_from_engine(self) -> None:
         check = verdict.ShownVerdict()
         check.book = self.book
-        check.check('following')
+        check.check('following', destination=self.root / 'shown')
 
     def test_logical_value_replaced_by_its_text_turns_stale(self) -> None:
         self.assertIn('logical-value-replaced-by-its-text-turns-stale', self.native())

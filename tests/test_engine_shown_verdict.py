@@ -1,6 +1,8 @@
 """K6 end-state 9. Read the live summary and its year and position controls after CalculatePlan."""
 
+from contextlib import nullcontext
 from pathlib import Path
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -45,6 +47,42 @@ class Offline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verdict.alias(changed)
 
+    def test_following_receipt_must_replay_from_intact_inputs(self) -> None:
+        """The summary, source plan and raw evidence are all part of the receipt."""
+        with TemporaryDirectory() as tmp:
+            outer = Path(tmp)
+            book = outer / 'source.xlsm'
+            book.write_bytes(b'candidate')
+            folder = outer / 'shown'
+            folder.mkdir()
+            (folder / 'profile').mkdir()
+            (folder / 'plan.xlsm').write_bytes(b'edited')
+            captured = folder / 'captured'
+            captured.mkdir()
+            raw = captured / 'shown.txt'
+            raw.write_bytes(b'original')
+            with patch.object(verdict, 'recheck', return_value='summary') as replay:
+                verdict.record(book, folder, 'following', 'summary')
+                self.assertEqual(verdict.verify_capture(book, folder, 'following'), 'summary')
+                with self.assertRaises(FileExistsError):
+                    verdict.record(book, folder, 'following', 'summary')
+                for file in (book, raw, folder / 'plan.xlsm', folder / 'verdict.json'):
+                    before = file.read_bytes()
+                    file.write_bytes(before + b' ')
+                    with self.assertRaises(ValueError):
+                        verdict.verify_capture(book, folder, 'following')
+                    file.write_bytes(before)
+                with self.assertRaises(ValueError):
+                    verdict.verify_capture(book, folder, 'texas')
+                replay.return_value = 'different summary'
+                with self.assertRaises(ValueError):
+                    verdict.verify_capture(book, folder, 'following')
+                replay.return_value = 'summary'
+                raw.unlink()
+                raw.symlink_to(book)
+                with self.assertRaises(ValueError):
+                    verdict.verify_capture(book, folder, 'following')
+
 
 class ShownVerdict(unittest.TestCase):
     """Exercise each plan on a separate candidate copy. Check the mutant after ordinary controls."""
@@ -62,15 +100,21 @@ class ShownVerdict(unittest.TestCase):
         if verdict.digest(cls.book) != cls.digest:
             raise ValueError('Source candidate changed.')
 
-    def check(self, name: str) -> None:
+    def check(self, name: str, *, destination: Path | None = None) -> None:
         """A missing or timed-out host cannot satisfy any verdict case."""
-        with TemporaryDirectory(prefix='shown-verdict-') as tmp:
+        if destination is not None:
+            destination.mkdir()
+        with (TemporaryDirectory(prefix='shown-verdict-') if destination is None else nullcontext(destination)) as tmp:
             folder = Path(tmp).resolve()
             profile = folder / 'profile'
             outcome = engine_parity.create_profile(profile)
             self.assertEqual(outcome.status, 'done', outcome)
             verdict.install(profile)
-            print(verdict.run(self.book, folder, profile, name), flush=True)
+            self.assertFalse(outcome.detail)
+            summary = verdict.run(self.book, folder, profile, name)
+            if destination is not None:
+                verdict.record(self.book, folder, name, summary)
+            print(summary, flush=True)
 
     def test_texas_example(self) -> None:
         """The unchanged example is funded."""

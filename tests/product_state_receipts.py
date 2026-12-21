@@ -84,6 +84,9 @@ def regenerate(profile: Path, name: str) -> None:
     (profile / 'user').mkdir(parents=True)
     if name == 'comparison':
         compare.install(profile)
+    elif name == 'shown':
+        import shown_verdict
+        shown_verdict.install(profile)
     elif name in ('base', 'reader'):
         instrument = base.instrument if name == 'base' else reader_live.instrument
         driver = profile / 'product.bas'
