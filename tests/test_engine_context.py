@@ -252,6 +252,12 @@ class CandidateContextTest(unittest.TestCase):
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2},
             'Targeting_Calc': {'Income_Targeting': 7, 'Conversion Detail': 816}})
         self.assertFalse(order.unresolved(graph, first + later))
+        controls = order.market_controls(self.view)
+        self.assertFalse(order.unresolved(controls, first + later))
+        self.assertEqual({cell for sheet, cell in controls if sheet == 'Trial_Inputs'}, {'B136', 'B137'})
+        stale = order.unresolved(controls, first + [name for name in later if name != 'Trial_Inputs'])
+        self.assertIn(('Market_Paths', 'AL3'), stale)
+        self.assertLess(later.index('Market_Paths'), later.index('Risk_Data'))
         for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Targeting_Calc', 'Market_Paths'):
             with self.subTest(removed=removed):
                 missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])

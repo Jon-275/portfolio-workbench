@@ -67,3 +67,23 @@ def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[Ce
             else:
                 graph[node].update((area.sheet, a) for a in area.cells() if (area.sheet, a) in formulas)
     return graph, users
+
+
+def market_controls(view: FormulaView) -> Dependencies:
+    """Prove the state/household check and risk context without assuming a completed market run."""
+    pending = {('Market_Paths', 'AL3'), ('Market_Paths', 'BB3')}
+    allowed = SHEETS | {'Plan Inputs', 'Risk_Settings', 'Trial_Inputs', 'Market_Paths', 'Risk_Trials'}
+    graph: Dependencies = {}
+    while pending:
+        node = pending.pop()
+        sheet, address = node
+        formula = view.cell(sheet, address).formula
+        if not formula:
+            raise FormulaError(f'Missing control formula in {sheet}!{address}.')
+        graph[node] = set()
+        for area in references(formula, sheet, view):
+            if area.sheet not in allowed or area.size > 20_000:
+                raise FormulaError(f'Unexpected market control source {area!r}.')
+            graph[node].update((area.sheet, cell) for cell in area.cells() if view.cell(area.sheet, cell).is_formula)
+        pending.update(graph[node] - graph.keys())
+    return graph
