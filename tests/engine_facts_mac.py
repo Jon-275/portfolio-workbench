@@ -78,7 +78,8 @@ WORKBOOK = 'engine-facts.xlsm'
 FIXTURE = 'fixture'
 # The files of one household that decide what is compared. Run files (actual values, done) are not hashed.
 HOUSEHOLD_FILES = ('inputs.txt', 'identity.txt', 'expected_facts.txt')
-SOURCES = (Path(__file__), engine_state_mac.SCRIPT, Path(str(engine_fixture.__file__)),
+SOURCES = (Path(__file__), engine_state_mac.SCRIPT, Path(engine_state_mac.__file__),
+           Path(str(engine_fixture.__file__)),
            Path(str(parity.__file__)), Path(str(engine_fixture_workbook.__file__)))
 SHOWN = 20
 
@@ -110,31 +111,61 @@ class ExcelHost:
     """The real Excel for Mac, driven through the state cases' AppleScript launcher."""
 
     name = EXCEL
+    action = 'facts'
+    workbook_name = WORKBOOK
+    safe_to_discard = True
+    owner: str | None = None
 
     def session(self, out: Path) -> Path:
-        """A new folder inside Excel's container, so Excel asks for no file access."""
+        """Bind the existing Excel process before writing a new private fixture."""
         from mac_funding_proof_driver import excel_working_copy
 
-        return excel_working_copy(WORKBOOK).parent
+        self.owner = engine_state_mac.Excel().pid()
+        if not self.owner:
+            raise ValueError('No single Excel process owns this run.')
+        return excel_working_copy(self.workbook_name).parent
 
     def run(self, workbook: Path, folder: Path) -> str:
-        """Open the one workbook, run the facts mode, close it unsaved; one Excel process throughout."""
+        """Send events only to the original process and require a confirmed unsaved close."""
         excel = engine_state_mac.Excel()
-        opened = excel.call('open', workbook, digest(workbook))
+        before = digest(workbook)
         pid = excel.pid()
+        if not pid or (self.owner is not None and pid != self.owner):
+            raise ValueError('No single original Excel process owns this run.')
+        # Allow one minute for transport beyond each existing Apple event timeout.
+        limit = {'facts': 1860, 'funding': 3660, 'market': 1860}[self.action]
+        self.safe_to_discard = False
+        opened = excel.call('open', workbook, before, timeout=660)
+        if not opened.startswith('policy-unchanged|/') or excel.pid() != pid:
+            raise ValueError('Unconfirmed Excel process or policy after opening.')
         try:
-            excel.call('facts', workbook, str(folder))
-            if excel.pid() != pid:
-                raise ValueError('The run changed Excel processes.')
-        finally:
-            excel.call('close', workbook)
+            if excel.call(self.action, workbook, str(folder), timeout=limit) != 'ran':
+                raise ValueError(f'Excel did not confirm the {self.action} run.')
+        except ValueError:
+            # Only clean up a completed call. Subprocess failures can leave Excel busy.
+            self.close(excel, workbook, pid, before)
+            raise
+        self.close(excel, workbook, pid, before)
         return engine_state_mac.excel_build(opened)
 
+    def close(self, excel: engine_state_mac.Excel, workbook: Path, pid: str, before: str) -> None:
+        """Keep the private files on any uncertainty about process, close or workbook identity."""
+        if excel.pid() != pid:
+            raise ValueError('Excel process changed. No close attempted.')
+        if excel.call('close', workbook, timeout=660) != 'closed' or excel.pid() != pid:
+            raise ValueError('Excel did not confirm closing the disposable workbook.')
+        if digest(workbook) != before:
+            raise ValueError('Excel changed a workbook that should have closed unsaved.')
+        self.safe_to_discard = True
+
     def discard(self, session: Path) -> None:
-        """Remove the session folder: only one the harness made in Excel's container."""
+        """Remove only an unused or safely closed session inside Excel's container."""
         from mac_funding_proof_driver import discard_working_copy
 
-        discard_working_copy(session / WORKBOOK)
+        if self.safe_to_discard:
+            discard_working_copy(session / self.workbook_name)
+        else:
+            print(f'Excel session preserved at {session}', file=sys.stderr)
 
 
 class CalcHost:

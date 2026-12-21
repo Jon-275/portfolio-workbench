@@ -71,10 +71,10 @@ class Excel:
 
         return MacExcel().pid()
 
-    def call(self, action: str, workbook: Path, *arguments: str) -> str:
+    def call(self, action: str, workbook: Path, *arguments: str, timeout: float | None = None) -> str:
         """Send one Apple event for the exact file and return its text."""
         return check_output(['/usr/bin/osascript', str(SCRIPT), action, workbook.name, str(workbook), *arguments],
-                            text=True).strip()
+                            text=True, timeout=timeout).strip()
 
 
 def digest(path: Path) -> str:

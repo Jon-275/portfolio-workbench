@@ -1166,8 +1166,10 @@ On commit `2df728a7` (the commit after it changes only this paragraph), Excel fo
 ### Record the Excel for Mac facts receipt
 
 LibreOffice runs the VBA facts on every pull request; this run shows them in Excel, where a
-`Double` that overflows stops the macro with error 6 instead of giving infinity. Close every
-workbook in Excel, set calculation to Automatic, and name a folder that does not exist yet:
+`Double` that overflows stops the macro with error 6 instead of giving infinity. Run the facts, funding and market drivers with one existing Excel process, no open
+workbooks and Automatic calculation. Use a fresh output directory each time. On an uncertain
+open, timeout, process change or unconfirmed close, stop and inspect the retained private session.
+The driver prints the session path. Verify Excel has released the workbook before cleanup.
 
 ```sh
 PYTHONPATH=tools:tests python3 tests/engine_facts_mac.py scratch/engine-facts-mac
