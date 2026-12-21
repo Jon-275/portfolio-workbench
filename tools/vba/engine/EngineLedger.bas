@@ -157,14 +157,40 @@ Private Sub OpeningRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r, PROJECTION_FILING_STATUS)
 End Sub
 
+' Rule: no arbitrary minimum rate. Reject a zero indexed divisor or an unrepresentable report value.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.ledger_view:_report_ratio
+Private Function ReportRatio(ByVal amount As Double, ByVal basis As Double, ByVal price As Double, _
+                             ByVal legacy As Boolean) As Double
+    Dim denominator As Double
+    Dim result As Double
+    On Error GoTo Invalid
+    If Not EngineMath_Finite(basis) Or Not EngineMath_Finite(price) Or basis <= 0 Or price <= 0 Then GoTo Invalid
+    denominator = basis
+    If legacy Then denominator = basis * price
+    If denominator = 0 Or Not EngineMath_Finite(denominator) Then GoTo Invalid
+    If legacy Then
+        result = amount / denominator * 4
+    Else
+        result = amount * price / denominator
+    End If
+    If Not EngineMath_Finite(result) Or (amount <> 0 And result = 0) Then GoTo Invalid
+    ReportRatio = result
+    Exit Function
+Invalid:
+    On Error GoTo 0
+    If legacy Then Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot represent the Projection BM income ratio. Check row 102 and inflation."
+    Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot represent the Projection BK savings target. Check row 44 and inflation."
+End Function
+
 ' Rule: reconcile all flows to a cent and preserve the distinction between funding and balance checks.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_checks
 Private Sub SharedRow(ByVal r As Long, ByRef grid() As Double)
     Dim j As Long
     Dim cent As Double
-    grid(r, PROJECTION_FI_TARGET) = (PyMax(0, InputValue(37) - InputValue(38)) + InputValue(42)) * grid(r, _
-            PROJECTION_INFLATION_INDEX) / InputValue(41)
+    grid(r, PROJECTION_FI_TARGET) = ReportRatio(PyMax(0, InputValue(37) - InputValue(38)) + InputValue(42), _
+            InputValue(41), grid(r, PROJECTION_INFLATION_INDEX), False)
     cent = 1
     cent = cent / 100
     grid(r, PROJECTION_DEFERRED_TAX_ON_TRADITIONAL) = grid(r, PROJECTION_TRADITIONAL_BALANCE) * InputValue(61)
@@ -410,8 +436,8 @@ Private Sub InvestmentRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Doub
     working = (grid(r, PROJECTION_PHASE) = CODE_PHASE_WORKING)
     If grid(r - 1, PROJECTION_TAXABLE_BALANCE) > 0 Then grid(r, PROJECTION_BASIS_PER_TAXABLE_DOLLAR) = grid(r - 1, _
             PROJECTION_TAXABLE_COST_BASIS) / grid(r - 1, PROJECTION_TAXABLE_BALANCE)
-    If Not working Then grid(r, PROJECTION_MAGI_TO_FPL) = grid(r, PROJECTION_ACA_MAGI) / (InputValue(62) * grid(r, _
-            PROJECTION_INFLATION_INDEX)) * 4
+    If Not working Then grid(r, PROJECTION_MAGI_TO_FPL) = ReportRatio(grid(r, PROJECTION_ACA_MAGI), _
+            InputValue(62), grid(r, PROJECTION_INFLATION_INDEX), True)
     inflows = grid(r, PROJECTION_DEFERRALS_401K) + grid(r, PROJECTION_HSA_CONTRIBUTION) + grid(r, _
             PROJECTION_EMPLOYER_MATCH) + grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) + grid(r, _
             PROJECTION_TAXABLE_SAVINGS_DEPOSITED)

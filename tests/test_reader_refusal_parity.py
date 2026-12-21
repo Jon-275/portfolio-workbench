@@ -12,7 +12,7 @@ class ReaderRefusalCensusTests(unittest.TestCase):
         sites = census.sites()
         self.assertEqual(len(set(sites)), len(sites))
         self.assertEqual(Counter(sites), {site: entry['count'] for site, entry in census.census().items()})
-        self.assertEqual(sum(site.startswith('plan_inputs:_entered:') for site in sites), 13)
+        self.assertEqual(sum(site.startswith('plan_inputs:_entered:') for site in sites), 15)
         self.assertEqual(sum(site.startswith('scenario:_risk_inputs:_number:') for site in sites), 3)
 
     def test_every_site_has_a_witness_or_a_specific_reason(self):
@@ -55,7 +55,7 @@ class ReaderProofControls(unittest.TestCase):
             accepted = stopped + live.READ[case.route]
             lines.append(accepted if case.vba == live.VALID else stopped + case.vba)
             state = '61|stale|OK'
-            if case.vba == live.INVALID:
+            if case.mapping == 'invalid':
                 state = '0|invalid|Extend or correct the plan'
             if case.name == 'selector':
                 state = '0|invalid|Check Medicare return history inputs'
