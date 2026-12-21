@@ -55,7 +55,7 @@ def run(case):
     case.assertEqual(sources['ParityMarket'].count(hook), 1)
     sources['ParityMarket'] = sources['ParityMarket'].replace(
         hook, hook + '\n    RunRecords = ProbeReruns(folderName, vec)\n    Exit Function') + PROBE
-    scenario = '    PrepareScenario code, settings, False, planned, rates'
+    scenario = '    PrepareScenario code, settings, False, planned, rates, baselineEnd, activePeriod'
     case.assertEqual(sources['EngineKernel'].count(scenario), 1)
     sources['EngineKernel'] = sources['EngineKernel'].replace(
         'Private mScenario As Long', 'Public ProbeRuns As Long\nPrivate mScenario As Long').replace(

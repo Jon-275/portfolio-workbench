@@ -47,8 +47,10 @@ def expected(plan):
 def run(case):
     install(case, parity.loader_sources(), COMPLETE)
     raw, base, _ = trial_inputs()
-    for count, end, vary in [(1, 64, False), (5, 72, True)]:
+    for count, end, vary in [(1, 64, False), (5, 72, True), (1, 125, False)]:
         changes = {53: end, 54: min(66, end)}
+        if end == 125:
+            changes.update({8: 124, 9: 123, 10: 124, 54: 125})
         bills = {base.opened[2].calendar_year: 5_000_000.} if vary else {}
         plan = export.run_inputs(fixture.changed_plan(raw, base.name, changes, one_offs=bills),
                                  pairs=count, seed=137, vary=vary, guardrail=(1., .25, .5))
@@ -66,6 +68,19 @@ def run(case):
 
 
 COMMON = """
+Private Sub ShortConstants()
+    Dim values(1 To 1) As Double
+    Dim caught As Long
+    On Error GoTo Rejected
+    EngineYear_SetConstants values, 1
+    On Error GoTo 0
+    Refuse "Accepted incomplete constants."
+Rejected:
+    caught = Err.Number
+    On Error GoTo 0
+    If caught <> 20733 Then Refuse "Unexpected constants failure."
+End Sub
+
 Private Sub CheckLocked(ByVal testAudit As Boolean)
     Dim fields() As Double
     Dim present() As Boolean
@@ -149,7 +164,13 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
         Next k
     Next h
     Close #f
-    EngineMarket_Cancel
+    If UBound(results, 1) = 1 Then
+        EngineMarket_Cancel
+    ElseIf report(MB_PAIRS) = 1 Then
+        EngineLegal_SetConstants EngineLegal_Constant(7)
+    Else
+        ShortConstants
+    End If
     CheckLocked False
     CheckLocked True
     ProbeBatch = 1
@@ -175,7 +196,7 @@ def failures(case):
     End If
 """ + hook)
     # Flexible paths first price an independent baseline. Arm the refusal only after that succeeds.
-    hook = '    PrepareScenario code, settings, False, planned, rates'
+    hook = '    PrepareScenario code, settings, False, planned, rates, baselineEnd, activePeriod'
     case.assertEqual(sources['EngineKernel'].count(hook), 1)
     sources['EngineKernel'] = sources['EngineKernel'].replace(
         hook, hook + '\n    If code = 1001 And ProbeStop = 3 Then ProbeStop = 1')
@@ -210,8 +231,8 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     Dim note As String
     Dim stage As Long
     Dim j As Long
-    For j = 1 To 7
-        If j > 1 Then ParityFunding_LoadRecord folderName
+    For j = 1 To 11
+        If j > 3 Then ParityFunding_LoadRecord folderName
         ProbeStop = 0
         EngineMarket_Start 35
         If j = 1 Then EngineWalk_TestReview 2029, 2, 13, True, 7
@@ -227,6 +248,21 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
             If report(MB_RULE) <> 2 Or report(MB_PIECE) <> 13 Or report(MB_CONVERT) <> 1 Or report(MB_DETAIL) <> 7 Then Refuse "Wrong review."
             If report(MB_STOP_CODE) <> 1001 Or report(MB_STOP_YEAR) <> 2029 Or report(MB_REASON) <> 18 Then _
                 Refuse "Lost refusal " & CStr(report(MB_STOP_CODE)) & " " & CStr(report(MB_STOP_YEAR)) & " " & CStr(report(MB_REASON)) & note
+        ElseIf j = 10 Or j = 11 Then
+            If j = 10 Then
+                ProbeStop = 1
+            Else
+                EngineWalk_TestReview 2029, 2, 13, True, 7
+            End If
+            stage = EngineMarket_Advance()
+            EngineMarket_Snapshot report, note
+            If j = 10 Then
+                If stage <> MB_FAILED Or report(MB_STOP_CODE) <> 1001 Or report(MB_STOP_YEAR) <> 2029 Or _
+                    report(MB_REASON) <> 18 Or report(MB_STOP) <> MB_REFUSED Then Refuse "Baseline refusal missing."
+            Else
+                If report(MB_FIRST_CODE) <> 1001 Or report(MB_FIRST_YEAR) <> 2029 Or report(MB_DETAIL) <> 7 Then Refuse "Baseline review missing."
+                EngineMarket_Cancel
+            End If
         ElseIf j = 2 Then
             EngineMarket_Snapshot report, note
             If stage <> MB_FAILED Or report(MB_STOP_YEAR) <> 2029 Or report(MB_REASON) <> 6 Or note <> "Late fault." Then Refuse "Lost late fault."
@@ -243,6 +279,10 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
                     EngineInputs_Clear
                 Case 7
                     ParityFunding_LoadRecord folderName
+                Case 8
+                    EngineLegal_SetConstants EngineLegal_Constant(7)
+                Case 9
+                    ShortConstants
             End Select
             If EngineMarket_Next() <> 0 Then Refuse "Mixed households."
             TryAdvance
