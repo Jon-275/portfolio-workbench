@@ -98,6 +98,12 @@ class Controls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'unclean'):
                 review.require_source()
 
+        with (patch.object(review, 'git', side_effect=[review.TREE, '', '']),
+              patch.object(review.matrix, 'tree_id', return_value=review.TREE),
+              patch.object(review.market_full, '__file__', '/another/checkout/tests/market_full.py'),
+              self.assertRaisesRegex(ValueError, 'Foreign')):
+            review.require_source()
+
     def test_preflight_rejects_mixing_before_any_repricing(self) -> None:
         """No legacy batch, prior attempt, completed block or full capture may leak into the new set."""
         with TemporaryDirectory() as tmp:
@@ -109,8 +115,9 @@ class Controls(unittest.TestCase):
                         for mode in review.MODES:
                             setting = f'{slot} seed {seed} vary {vary}'
                             name = setting.replace(' ', '-') + '-' + mode
+                            outputs = {f: sha256(b'data').hexdigest() for f in review.matrix.OUTPUTS + review.matrix.PROBES}
                             origin = dict(python=platform.python_version(), platform=platform.platform(),
-                                          tree=review.TREE, setting=setting, mode=mode, control=False, outputs={})
+                                          tree=review.TREE, setting=setting, mode=mode, control=False, outputs=outputs)
                             files[root / 'observed' / name / 'receipt.json'] = dict(identity=origin)
             for i in [*range(1, 21), None]:
                 name = f'block-{i:02}' if i else 'full'
@@ -120,6 +127,9 @@ class Controls(unittest.TestCase):
             for path, record in files.items():
                 path.parent.mkdir(parents=True)
                 path.write_text(json.dumps(record))
+                if 'identity' in record:
+                    for name in record['identity']['outputs']:
+                        (path.parent / name).write_bytes(b'data')
             first = review.cohort(root)
             self.assertEqual(review.cohort(root), first)
             observed = next(iter(files))
@@ -142,11 +152,21 @@ class Controls(unittest.TestCase):
                       self.assertRaises(ValueError)):
                     review.verify(root)
                 path.write_text(json.dumps(files[path]))
+            for folder in [observed.parent, full.parent / 'capture']:
+                folder.mkdir(exist_ok=True)
+                raw = folder / 'inputs.txt'
+                raw.write_text('changed')
+                self.assertNotEqual(review.cohort(root), first)
+                raw.unlink()
+            (observed.parent / 'numbers.txt').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'identity'):
+                review.cohort(root)
+            (observed.parent / 'numbers.txt').write_bytes(b'data')
             observed.write_text(json.dumps(files[observed], indent=2))
             self.assertNotEqual(review.cohort(root), first)
 
     def test_same_checkout_and_receipts_through_repricing(self) -> None:
-        def fake(folder, plan, block):
+        def fake(folder: Path, plan: object, block: int | None) -> dict:
             return dict(binding=review.binding(block), attempt=1, counts={}, macro_s=1.)
         for checkout, manifests in ((['a', 'b'], ['1', '1']), (['a', 'a'], ['1', '2'])):
             with (patch.object(review, 'require_source', side_effect=checkout),

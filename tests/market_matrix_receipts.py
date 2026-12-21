@@ -2,16 +2,20 @@
 
 A final name belongs to a unique case, setting and strategy. The Python inputs are
 regenerated before the answers are repriced. Attempts are reported but cannot fill slots.
+The historical f747e4d2 cohort uses the verifier checkout 1ce5c38f. This verifier
+accepts only the new candidate, even when replaying identical financial results.
 """
 from __future__ import annotations
 
 from collections import Counter
 import fcntl
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
 import platform
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -19,8 +23,11 @@ import market_full
 import market_matrix as matrix
 import market_thousand as runs
 
-COMMIT = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
-TREE = '589cb633a381ff270ba7e509121ed1b59ec84239'
+# The only accepted producer checkout. Never infer these from HEAD, a receipt or an environment setting.
+COMMIT = '75e59338aaef2765e056f2ecb8c288bfbf128775'
+TREE = '35ec00a5ad75a4d6438742252ffdf5f116549a52'
+LOADER = '581dafc83e36ec53ac5e68ba6cddb9ad63043cface5945a1d2daf1e4b4a55edd'
+OBSERVER = 'a8e6be1a33d2f23cafc44c2bdd55b0e92c43a355cf6d8bcc07f5c44c1cccba98'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
@@ -51,18 +58,44 @@ def git(*args: str) -> str:
     return subprocess.check_output(['git', *args], cwd=matrix.ROOT, text=True).strip()
 
 
-def require_source() -> None:
-    """Only compare historical receipts from a descendant with unchanged production and test sources."""
+def require_loaders() -> None:
+    """Rebuild the exact unmodified and instrumented Basic source sets without starting Calc."""
+    def digest(modules: dict[str, str]) -> str:
+        """Bind module names to their full contents regardless of dictionary ordering."""
+        return sha256(json.dumps(modules, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
+
+    if digest(market_full.sources()) != LOADER:
+        raise ValueError('Changed market loader or modules.')
+    for mode in MODES:
+        if digest(matrix.instrument(mode)) != OBSERVER:
+            raise ValueError(f'Changed market observer for {mode}.')
+
+
+def require_source() -> tuple[str, str]:
+    """Require the approved source or a clean descendant with the same complete producer closure."""
     if git('rev-parse', COMMIT + '^{tree}') != TREE:
         raise ValueError('Wrong evidence source tree.')
     changed = git('diff', '--name-only', COMMIT, 'HEAD', '--', *SOURCES)
     if changed:
         raise ValueError(f'Source drift since market measurement: {changed}')
     git('merge-base', '--is-ancestor', COMMIT, 'HEAD')
-    matrix.tree_id()  # clean, including untracked sources
+    tree = matrix.tree_id()  # clean, including untracked sources
+    root = Path(__file__).resolve().parents[1]
+    if matrix.ROOT != root or runs.ROOT != root:
+        raise ValueError('The verifier and market runners belong to different checkouts.')
+    for name in HARNESS:
+        module = sys.modules.get(name)
+        if module is not None and Path(module.__file__).resolve() != root / 'tests' / f'{name}.py':
+            raise ValueError(f'Foreign market harness module: {name}.')
+    for name, module in tuple(sys.modules.items()):
+        if name == 'risk_engine' or name.startswith('risk_engine.'):
+            if not Path(module.__file__).resolve().is_relative_to(root / 'tools/risk_engine'):
+                raise ValueError(f'Foreign market pricing module: {name}.')
+    require_loaders()
+    return git('rev-parse', 'HEAD'), tree
 
 
-def read(path: Path) -> Record:
+def read(path: Path, stamps: dict[Path, str] | None = None) -> Record:
     """Reject duplicate JSON fields and non-finite names before inspecting any record."""
     def unique(pairs: list[tuple[str, Any]]) -> Record:
         """Reject ambiguous maps, even for nested counts and file hashes."""
@@ -74,7 +107,10 @@ def read(path: Path) -> Record:
         """Python's default decoder otherwise permits non-JSON numbers."""
         raise ValueError(f'Invalid receipt number {token}.')
 
-    data = json.loads(path.read_text('ascii'), object_pairs_hook=unique, parse_constant=invalid)
+    raw = path.read_bytes()
+    if stamps is not None:
+        stamps[path] = sha256(raw).hexdigest()
+    data = json.loads(raw.decode('ascii'), object_pairs_hook=unique, parse_constant=invalid)
     if not isinstance(data, dict):
         raise ValueError(f'Expected an object in {path}.')
     return data
@@ -93,10 +129,15 @@ def same(actual: Any, expected: Any, label: str) -> None:
         raise ValueError(f'Wrong {label}.')
 
 
-def expected_names() -> set[str]:
+def settings() -> dict[str, tuple[str, str]]:
     """Build the acceptance population independently from the market runner."""
-    return {f'{name}-seed-{seed}-vary-{vary}-{mode}' for name in NAMES
-            for seed in (2026, 4294967295) for vary in ('on', 'off') for mode in MODES}
+    return {f'{name}-seed-{seed}-vary-{vary}-{mode}': (f'{name} seed {seed} vary {vary}', mode)
+            for name in NAMES for seed in (2026, 4294967295) for vary in ('on', 'off') for mode in MODES}
+
+
+def expected_names() -> set[str]:
+    """Return all 156 final directory names."""
+    return set(settings())
 
 
 def inventory(folder: Path, names: set[str]) -> list[str]:
@@ -211,16 +252,47 @@ def small_batches(root: Path) -> Record:
     return dict(batches=len(seen), seconds=elapsed, counts=dict(totals))
 
 
-def verify(folder: Path) -> Record:
-    """Refuse incomplete populations before spending time re-evaluating paths."""
-    require_source()
+def cohort(folder: Path) -> tuple[list[str], dict[Path, str]]:
+    """Bind every receipt and all successful inputs and outputs across the entire repricing run."""
     matrix_root, texas = folder / 'observed', folder / 'thousand'
-    if any(root.is_symlink() or any(p.is_symlink() for p in root.rglob('*')) for root in (matrix_root, texas)):
+    if folder.is_symlink() or any(root.is_symlink() or any(p.is_symlink() for p in root.rglob('*'))
+                                  for root in (matrix_root, texas)):
         raise ValueError('Market evidence contains symbolic links.')
     stopped = inventory(matrix_root, expected_names())
-    blocks = {f'block-{i:02}' for i in range(1, 21)}
-    if not texas.is_dir() or {p.name for p in texas.iterdir()} != blocks | {'full'}:
+    blocks = {f'block-{i:02}': i for i in range(1, 21)}
+    if not texas.is_dir() or {p.name for p in texas.iterdir()} != set(blocks) | {'full'}:
         raise ValueError('Expected exactly 20 record blocks and one full Texas session.')
+    stamps: dict[Path, str] = {}
+    for name, (setting, mode) in settings().items():
+        path = matrix_root / name / 'receipt.json'
+        identity = read(path, stamps)['identity']
+        # The small-batch producer records a tree and runtime, but no commit or Calc version.
+        files = runs.files(path.parent)
+        stamps.update({path.parent / name: digest for name, digest in files.items() if name != 'receipt.json'})
+        outputs = {name: files[name] for name in matrix.OUTPUTS + matrix.PROBES}
+        same(identity, dict(control=False, tree=TREE, platform=platform.platform(), python=platform.python_version(),
+                            mode=mode, setting=setting, outputs=outputs), f'matrix identity at {path}')
+    for name, block in {**blocks, 'full': None}.items():
+        attempts = sorted(p for p in (texas / name).iterdir() if p.name != '.lock')
+        if not attempts:
+            raise ValueError(f'Missing attempts in {name}.')
+        for i, attempt in enumerate(attempts, 1):
+            path = attempt / 'receipt.json'
+            record = read(path, stamps)
+            same(record['binding'], binding(block), f'binding for {path}')
+            if attempt.name != f'attempt-{i:04}' or record['host'] != HOST:
+                raise ValueError(f'Unexpected attempt or host at {path}.')
+            if i == len(attempts):
+                data = attempt / 'capture'
+                stamps.update({data / name: digest for name, digest in runs.files(data).items()})
+    return stopped, stamps
+
+
+def verify(folder: Path) -> Record:
+    """Only credit raw answers under one checked-out source and an unchanged receipt set."""
+    checkout = require_source()
+    stopped, stamps = cohort(folder)
+    matrix_root, texas = folder / 'observed', folder / 'thousand'
     plan = runs.texas()
     records = []
     for i in range(1, 21):
@@ -231,6 +303,7 @@ def verify(folder: Path) -> Record:
     observed_total = small_batches(matrix_root)
     retries = {str(item['binding']['block'] or 'full'): item['attempt'] - 1 for item in [*records, full]
                if item['attempt'] > 1}
-    require_source()
+    if (stopped, stamps) != cohort(folder) or checkout != require_source():
+        raise ValueError('Market evidence or verifier checkout changed while repricing.')
     return dict(commit=COMMIT, tree=TREE, texas_host=HOST, matrix=observed_total, matrix_attempts=stopped,
                 texas_blocks=total, texas_full=full['counts'], full_macro_s=full['macro_s'], prior_attempts=retries)
