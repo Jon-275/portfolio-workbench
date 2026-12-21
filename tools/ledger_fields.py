@@ -11,6 +11,10 @@ the kernel's own numbers from 0 (``year_policy.state_kind``, ``EngineStatePolicy
 A writer shows ``table[code - base]``. ``python tools/ledger_fields.py --check`` fails when
 the committed constants differ from a fresh write.
 
+Schema 3 registers the separate conversion sheet's grid, separator, custom row,
+setup and summary cells. Annual callers keep their original seven sheets and
+414-field width. Use comparison_fields() for the separate comparison output.
+
 Names follow one convention. A name is ``<sheet>.<field>``: the sheet name in lower case, then
 the row-4 header in lower snake case with its abbreviations spelled out (``Fed`` is
 ``federal``, ``a/c`` is ``account``), symbols dropped, the person first (``primary_age``,
@@ -47,7 +51,9 @@ SHEETS = RELEASE_SHEETS + ENGINE_SHEETS
 UNITS = ('usd_nominal', 'usd_real', 'index', 'rate', 'age', 'year', 'count', 'flag', 'text')
 TYPES = ('number', 'integer', 'text')
 WRITERS = ('facts', 'policy', 'funding', 'settle', 'identity')
-SCHEMA = 2
+SCHEMA = 3
+COMPARISON = 'Conversion Detail'
+COMPARISON_ROWS = {'first_row': 5, 'last_row': 59, 'blank_row': 56, 'custom_row': 57}
 HEADER_ROW, FIRST_ROW, LAST_ROW = 4, 5, 130
 CENSUS = ROOT / 'tests' / 'ledger_coordinate_census.json'
 CENSUS_FOLDERS = ('tools', 'tests')
@@ -60,7 +66,7 @@ CENSUS_RULE = (
 )
 _NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 _COLUMN = re.compile(r'[A-Z]{1,3}')
-_SHEET = f'(?:Trial_)?(?:{"|".join(SHEETS)})'
+_SHEET = f'(?:Trial_)?(?:{"|".join((*SHEETS, COMPARISON))})'
 _COORDINATES = (
     re.compile(_SHEET + r"'?!\$?[A-Z]{1,3}(?![A-Za-z_(])"),
     re.compile(r'Worksheets\("' + _SHEET + r'"\)\.Range\("\$?[A-Z]{1,3}(?![A-Za-z_])'),
@@ -87,6 +93,56 @@ class Field:
     unit: str
     type: str
     written_by: str
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonField:
+    """A conversion column has row 0. Setup and summary fields occupy exactly one row."""
+
+    name: str
+    column: str
+    unit: str
+    row: int = 0
+    header: str = ''
+
+
+def _comparison(record: Mapping[str, Any]) -> tuple[ComparisonField, ...]:
+    """Read the comparison overlay without adding slots to the 414-wide annual transport."""
+    sheets = record.get('sheet_rows')
+    if not isinstance(sheets, dict) or set(sheets) != {COMPARISON}:
+        raise ValueError('Expected the comparison row layout.')
+    layout = sheets[COMPARISON]
+    if not isinstance(layout, dict) or set(layout) != {*COMPARISON_ROWS, 'columns', 'cells'}:
+        raise ValueError('Invalid comparison layout.')
+    for name, row in COMPARISON_ROWS.items():
+        if type(layout[name]) is not int or layout[name] != row:
+            raise ValueError(f'Unexpected comparison {name}.')
+    fields = []
+    names = set()
+    for group, positions in (('columns', [(col, 0) for col in 'ABCDEFGHIJKLMNOPQRSTUV']),
+                             ('cells', [(c, 58) for c in 'ABCDEFGH'] + [(c, 59) for c in 'ABCDEFGHIJKLMNOPQR'])):
+        entries = layout[group]
+        if not isinstance(entries, list) or len(entries) != len(positions):
+            raise ValueError(f'Incomplete comparison {group}.')
+        for entry, (col, row) in zip(entries, positions, strict=True):
+            keys = {'column', 'name', 'unit', 'row' if row else 'header'}
+            if (not isinstance(entry, dict) or set(entry) != keys
+                    or any(not isinstance(entry[k], str) or not entry[k] or not entry[k].isascii() for k in keys - {'row'})):
+                raise ValueError(f'Malformed comparison {group} entry.')
+            field = ComparisonField(**entry)
+            prefix, _, suffix = field.name.partition('.')
+            if (prefix != 'conversion_detail' or not _NAME.fullmatch(suffix) or field.name in names
+                    or type(field.row) is not int or field.row != row or field.column != col
+                    or field.unit not in UNITS or (field.unit == 'text') != (row == 0 and col == 'C')):
+                raise ValueError(f'Invalid comparison field {field.name}.')
+            names.add(field.name)
+            fields.append(field)
+    return tuple(fields)
+
+
+def comparison_fields(path: Path = REGISTRY) -> tuple[ComparisonField, ...]:
+    """The 22 grid columns followed by the eight setup and eighteen summary cells."""
+    return _comparison(json.loads(path.read_text(encoding='ascii')))
 
 
 def column_index(column: str) -> int:
@@ -126,6 +182,7 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
             fields.append(Field(entry['name'], entry['sheet'], entry['column'], entry['v170_column'],
                                 column_index(entry['column']), entry['header'], entry['unit'], entry['type'],
                                 entry['written_by']))
+    _comparison(record)
     found += problems(fields)
     found += code_problems(fields, record.get('codes'))
     if isinstance(record.get('codes'), dict):
@@ -294,6 +351,14 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
         lines += ['', f"' {sheet}"]
         lines += [f'Public Const {constant(field.name)} As Long = {field.index}'
                   for field in fields if field.sheet == sheet]
+    lines.extend(['', "' Comparison rows, repeated grid columns, then single-cell columns and rows."])
+    for name, row in COMPARISON_ROWS.items():
+        lines.append(f'Public Const LEDGER_CONVERSION_{name.upper()} As Long = {row}')
+    for slot in comparison_fields(path):
+        label = constant(slot.name)
+        lines.append(f'Public Const {label} As Long = {column_index(slot.column)}')
+        if slot.row:
+            lines.append(f'Public Const {label}_ROW As Long = {slot.row}')
     if tables:
         lines += ['', "' Code tables: a coded field's texts in code order, joined by |; text (code - base) shows a code"]
     for name, table in tables.items():
@@ -305,9 +370,9 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
 
 
 @cache
-def _by_name(path: Path) -> Mapping[str, Field]:
+def _by_name(path: Path) -> Mapping[str, Field | ComparisonField]:
     """Load a registry file once and index its fields by name."""
-    return {field.name: field for field in load(path)}
+    return {field.name: field for field in (*load(path), *comparison_fields(path))}
 
 
 def ref(name: str, row: int, path: Path = REGISTRY) -> str:
@@ -318,6 +383,12 @@ def ref(name: str, row: int, path: Path = REGISTRY) -> str:
     if name not in fields:
         raise KeyError(f'{name!r} is not a ledger field in {path.name}.')
     field = fields[name]
+    if isinstance(field, ComparisonField):
+        allowed = (row == field.row if field.row else
+                   HEADER_ROW <= row < COMPARISON_ROWS['blank_row'] or row == COMPARISON_ROWS['custom_row'])
+        if not allowed:
+            raise ValueError(f'{name} has no value in row {row}.')
+        return f"'{COMPARISON}'!${field.column}${row}"
     return f'{field.sheet}!${field.column}${row}'
 
 
@@ -434,15 +505,23 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if len(chosen) > 1 or (chosen and chosen[0] not in ('--check', '--vba', '--names', '--census')):
         print('usage: ledger_fields.py [--check | --vba | --names | --census]', file=sys.stderr)
         return 2
+    fields = load(REGISTRY)
     if chosen == ['--census']:
         found, pinned = coordinate_census(), json.loads(CENSUS.read_text())
         print(census_report(found, pinned))
+        detail = comparison_fields(REGISTRY)
+        width = sum(slot.row == 0 for slot in detail)
+        height = COMPARISON_ROWS['last_row'] - COMPARISON_ROWS['first_row'] + 1
+        positions = width * (COMPARISON_ROWS['blank_row'] - COMPARISON_ROWS['first_row']) + len(detail)
+        print(f'{COMPARISON}: {width * height} slots, {positions} field positions, '
+              f'{width * height - positions} reserved blanks')
         return 1 if census_problems(found['files'], pinned) else 0
-    fields = load(REGISTRY)
     if chosen == ['--vba']:
         print(emit_vba(fields, path=REGISTRY), end='')
     elif chosen == ['--names']:
         print('\n'.join(f'{field.name}\t{field.sheet}!{field.column}\t{field.header}' for field in fields))
+        for field in comparison_fields(REGISTRY):
+            print(f'{field.name}\t{COMPARISON}!{field.column}{field.row or ""}\t{field.header}')
     elif chosen == ['--check']:
         if stale(REGISTRY, GENERATED):
             print(f'{GENERATED} is stale: run python tools/ledger_fields.py', file=sys.stderr)

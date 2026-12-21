@@ -330,7 +330,7 @@ class RegistryTests(TestCase):
                 ('header_row is 3, not 4', lambda r: r.update(header_row=3)),
                 ('field 1 must hold exactly the text keys', lambda r: r['fields'][0].pop('unit')),
                 ('codes must be an object of code tables', lambda r: r.pop('codes')),
-                ('schema is 1, not 2', lambda r: r.update(schema=1)),
+                ('schema is 1, not 3', lambda r: r.update(schema=1)),
                 ("column 'a' is not a column letter", lambda r: r['fields'][0].update(column='a')),
                 ('unknown writer', lambda r: r['fields'][0].update(written_by='quote')),
             ):
@@ -416,6 +416,45 @@ class GeneratedTests(TestCase):
         self.assertEqual((ledger.PROJECTION_GROSS_WAGES.column, ledger.PROJECTION_GROSS_WAGES.index), ('I', 9))
         self.assertEqual((ledger.HEADER_ROW, ledger.FIRST_ROW, ledger.LAST_ROW), (4, 5, 130))
 
+    def test_conversion_fields_and_occupied_rows(self) -> None:
+        """One blank separator, a repeated 22-column grid and 26 registered single values."""
+        fields = ledger_fields.comparison_fields()
+        self.assertEqual(len(fields), 48)
+        self.assertEqual([f.name.partition('.')[2] for f in fields[:22]], [
+            'requested', 'modeled', 'status', 'agi', 'aca_magi', 'poverty_ratio', 'taxable_ss', 'taxable_draw',
+            'traditional_draw', 'roth_draw', 'premium_credit', 'net_healthcare', 'federal_regular', 'amt', 'niit',
+            'state_tax', 'current_tax', 'shortfall', 'tax_and_net_healthcare', 'cost_change', 'incremental_rate',
+            'traditional_left'])
+        self.assertEqual([(f.column, f.row) for f in fields],
+                         [(col, row) for row, n in ((0, 22), (58, 8), (59, 18))
+                          for col in 'ABCDEFGHIJKLMNOPQRSTUV'[:n]])
+        for f in fields:
+            for row in (4, 5, 55, 56, 57, 58, 59, 60, 130):
+                if (row == f.row if f.row else row in (4, 5, 55, 57)):
+                    self.assertEqual(ledger_fields.ref(f.name, row), at("'Conversion Detail'", f'${f.column}${row}'))
+                else:
+                    with self.assertRaises(ValueError):
+                        ledger_fields.ref(f.name, row)
+        self.assertEqual([f.name for f in fields[22:30]], ['conversion_detail.' + k for k in (
+            'projection_row', 'year', 'age', 'upper_bound', 'largest_shown', 'spacing', 'grid_outcome', 'custom_outcome')])
+        self.assertEqual([f.name for f in fields[30:]], [f'conversion_detail.{section}_{key}'
+                         for section in ('active', 'custom', 'change') for key in ('modeled', 'current_tax', 'premium_credit',
+                         'tax_and_net_healthcare', 'shortfall', 'withdrawals')])
+
+    def test_conversion_slots_with_collisions_or_a_filled_separator_are_invalid(self) -> None:
+        """No two comparison values can occupy the same cell or use the same name."""
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'broken.json'
+            for mutate in (lambda s: s.update(first_row=6), lambda s: s.update(last_row=130),
+                           lambda s: s['cells'][0].update(row=56), lambda s: s['cells'].pop(),
+                           lambda s: s['columns'][0].update(column='B'),
+                           lambda s: s['columns'][0].update(name=s['cells'][0]['name'])):
+                record = json.loads(ledger_fields.REGISTRY.read_text())
+                mutate(record['sheet_rows']['Conversion Detail'])
+                path.write_text(json.dumps(record))
+                with self.assertRaises(ValueError):
+                    ledger_fields.load(path)
+
     def test_the_vba_constants_are_valid_and_complete(self) -> None:
         """Each field is one ASCII ``Public Const`` with a legal, unique VBA name and its column number."""
         source = ledger_fields.emit_vba(self.fields)
@@ -432,8 +471,15 @@ class GeneratedTests(TestCase):
                      for name, base in ledger_fields.code_bases().items()}
         expected |= {'FLOW_AT': '86', 'CARE_AT': '135', 'ROTH_AT': '167', 'CHECKS_AT': '209',
                      'POLICY_AT': '222', 'DETAIL_AT': '367', 'LEDGER_WIDTH': '414'}
+        expected |= {'LEDGER_CONVERSION_FIRST_ROW': '5', 'LEDGER_CONVERSION_LAST_ROW': '59',
+                     'LEDGER_CONVERSION_BLANK_ROW': '56', 'LEDGER_CONVERSION_CUSTOM_ROW': '57'}
+        for field in ledger_fields.comparison_fields():
+            symbol = ledger_fields.constant(field.name)
+            expected[symbol] = str(ledger_fields.column_index(field.column))
+            if field.row:
+                expected[symbol + '_ROW'] = str(field.row)
         self.assertEqual(constants, expected)
-        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6 + 7, 'VBA names ignore case')
+        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 417 + 6 + 6 + 7 + 78, 'VBA names ignore case')
         for name in [*constants, *texts]:
             self.assertRegex(name, r'^[A-Z][A-Z0-9_]{0,254}$')
             self.assertNotIn(name.lower(), RESERVED)
@@ -453,8 +499,8 @@ class GeneratedTests(TestCase):
                 ledger_fields.ref('projection.gross_wages', row)
 
     def test_the_command_prints_and_rejects(self) -> None:
-        """``--names`` lists 414 fields, ``--vba`` the module, and an unknown option is refused."""
-        for option, lines in (('--names', 414), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
+        """``--names`` lists all 462 fields, ``--vba`` the module, and an unknown option is refused."""
+        for option, lines in (('--names', 462), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(ledger_fields.main([option]), 0)
@@ -465,6 +511,7 @@ class GeneratedTests(TestCase):
         with redirect_stdout(output):
             self.assertEqual(ledger_fields.main(['--census']), 0)
         self.assertIn('hand-written ledger coordinates in', output.getvalue())
+        self.assertIn('Conversion Detail: 1210 slots, 1170 field positions, 40 reserved blanks', output.getvalue())
         self.assertEqual(ledger_fields.CENSUS.read_bytes(), before, 'the census command writes nothing')
 
 
@@ -491,15 +538,18 @@ class CensusTests(TestCase):
         self.assertTrue(all(type(count) is int and count > 0 for count in pinned['files'].values()))
         # Stage S2 and the reconcile ruling of 2026-12-16 add 17, each with its reason; the S4 reconciliation
         # (lead ruling of 2026-12-17, until unit K-5) adds 12: the cells its receipts and refusals print.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 120)
-        self.assertEqual(sorted(pinned['raised']), [
+        # Schema 3 adds the 17 existing references to Conversion Detail now counted for the first time.
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 137)
+        self.assertEqual(sorted(pinned['raised']), sorted([
+            'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
+            'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
             'tests/test_risk_reconcile_walk_undone.py',
             'tools/risk_engine/annual.py',
             'tools/risk_engine/facts.py',
-            'tools/risk_engine/plan_inputs.py'])
+            'tools/risk_engine/plan_inputs.py']))
 
     def test_the_ratchet_lets_a_count_fall_and_refuses_a_rise_or_a_new_file(self) -> None:
         """A lower count passes; one more, an unlisted file and a rise without a reason are each named."""
@@ -525,7 +575,7 @@ class CensusTests(TestCase):
         """Each way of writing a sheet and column counts once; names, words and built references do not."""
         vba = 'Worksheets("{}").Range({})'
         counted = [
-            at('Projection', '$G$5'), at('Projection', 'BN6'), at("'Cash_Flow'", 'C6'), at('Trial_Projection', 'G{row}'),
+            at("'Conversion Detail'", '$C$57'), at('Projection', '$G$5'), at('Projection', 'BN6'), at("'Cash_Flow'", 'C6'), at('Trial_Projection', 'G{row}'),
             at('Healthcare', 'K'), at('Roth_Access', '$T$6:$T$130'), at('Checks', 'J'), at("'Trial_Checks'", 'N6'),
             vba.format('Trial_Projection', '"BH5"'), vba.format('Cash_Flow', '"$D$5"'),
         ]
@@ -546,10 +596,10 @@ class CensusTests(TestCase):
                 (root / skipped).write_text(counted[0])
             census = ledger_fields.coordinate_census(root, pin=root / 'tests' / 'pin.json')
             self.assertEqual(census['files'], {'tools/author.py': len(counted), 'tests/record.json': 1})
-            self.assertEqual((census['total'], census['files_with_coordinates']), (11, 2))
+            self.assertEqual((census['total'], census['files_with_coordinates']), (12, 2))
             self.assertEqual(census['not_text_by_suffix'], {'.gz': 1})
             (root / 'tests' / 'clean.py').write_text(counted[1])
-            self.assertEqual(ledger_fields.coordinate_census(root, pin=root / 'tests' / 'pin.json')['total'], 12)
+            self.assertEqual(ledger_fields.coordinate_census(root, pin=root / 'tests' / 'pin.json')['total'], 13)
 
     def test_nothing_that_builds_the_workbook_reads_the_registry(self) -> None:
         """Invariant 8: limit registry imports to the ledger and one candidate layout adapter."""
@@ -561,7 +611,8 @@ class CensusTests(TestCase):
         self.assertEqual(imports, {'ledger_fields'})
         self.assertEqual({node.module for node in ast.walk(adapter) if isinstance(node, ast.ImportFrom)}, {'functools'})
         self.assertEqual({node.attr for node in ast.walk(adapter) if isinstance(node, ast.Attribute)},
-                         {'HEADER_ROW', 'FIRST_ROW', 'LAST_ROW', 'SHEETS', 'load', 'sheet', 'column', 'header', 'name'})
+                         {'HEADER_ROW', 'FIRST_ROW', 'LAST_ROW', 'SHEETS', 'load', 'sheet', 'column', 'header', 'name',
+                          'comparison_fields', 'row'})
         with TemporaryDirectory() as temporary:
             for line in ('import ledger_fields', 'from ledger_fields import ref', 'import risk_engine.ledger',
                          'from risk_engine import annual, ledger', 'from . import (\n    annual,\n    ledger,\n)',

@@ -15,7 +15,9 @@ sheets already cloned from the formula ledgers). The candidate differs from it o
 - every cell of the report census (``report_census``) is withheld unless the base status is
   ``current``: it shows nothing, or ``NA()`` when a chart reads it, is greyed by one
   conditional format per sheet, and reads the stored plan shape in place of the live one;
-- each sheet that shows figures carries a banner cell that reads ``Engine_Banner``.
+- the conversion comparison has its own status, banner, protected output rows and chart
+  ranges. Its summary reads engine values. Its charts use empty ranges until it is current;
+- the other report sheets carry the base banner.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
 computes from the same ledger values. ``CandidateReport`` lists every change by kind, so the
@@ -39,6 +41,8 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 import engine_context
 import engine_market_layout
 import candidate_layout
+import conversion_context
+import conversion_layout
 import native_package
 import report_census
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
@@ -276,7 +280,10 @@ def check_draft(sheets: Sequence[str], names: Sequence[tuple[str | None, str]],
     scoped = {(int(scope) if scope is not None else None, name.casefold()) for scope, name in names}
     if len(scoped) != len(names) or len(set(relationships)) != len(relationships):
         raise ValueError('Duplicate defined name or relationship ID.')
-    required = {*candidate_layout.RELEASE_SHEETS, *DROPPED}
+    required = {*candidate_layout.RELEASE_SHEETS, *DROPPED, conversion_layout.DETAIL, conversion_layout.VIEW}
+    reserved = {name.casefold() for name in conversion_layout.chart_names()}
+    if any(name.casefold() in reserved for _, name in names):
+        raise ValueError('A draft name conflicts with a conversion chart.')
     keys = {name.casefold() for name in sheets}
     forbidden = {name.casefold() for name in (*candidate_layout.ENGINE_SHEETS, STATE)}
     if (not required.issubset(sheets) or keys & forbidden or len(keys) != len(sheets)
@@ -377,7 +384,10 @@ def build(draft: Path, destination: Path) -> CandidateReport:
             for column, caption in candidate_layout.headers()[sheet]:
                 if view.cell(sheet, column + '4').value != caption:
                     raise ValueError(f'Unexpected ledger header in {sheet}!{column}4.')
-        layout = engine_context.state_layout(view)
+        for column, caption in candidate_layout.comparison_headers():
+            if view.cell(conversion_layout.DETAIL, column + '4').value != caption:
+                raise ValueError(f'Unexpected conversion header in column {column}.')
+        layout = conversion_context.extend(engine_context.state_layout(view))
         found = report_census.census(view)
         if found.unresolved:
             raise ValueError(f'A formula names a sheet the workbook does not hold: {"; ".join(found.unresolved)}.')
@@ -392,7 +402,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         chart_sources = {sheet: set(cells) for sheet, cells in found.chart_sources.items()}
         print_areas = print_area_cells(view)
         shape_keys = set(found.shape)
-        gated_sheets = set(found.cells) | {key.split('!')[0] for key in shape_keys} | set(banners)
+        gated_sheets = {conversion_layout.DETAIL, conversion_layout.VIEW} | set(found.cells) | {key.split('!')[0] for key in shape_keys} | set(banners)
         if 'docProps/core.xml' not in view.archive.namelist():
             raise ValueError('Missing workbook document properties.')
         parts_by_sheet = dict(view.parts)
@@ -409,7 +419,9 @@ def build(draft: Path, destination: Path) -> CandidateReport:
             letters = columns[sheet]
             names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${candidate_layout.FIRST_ROW}:'
                                             f'${letters[-1]}${candidate_layout.LAST_ROW}')
-        report.names_added = tuple(names)
+        report.names_added = (*names, *conversion_layout.chart_names())
+        if not set(conversion_layout.PLOTS) <= set(view.archive.namelist()):
+            raise ValueError('Missing comparison charts.')
         with ZipFile(draft) as source, ZipFile(destination, 'x', ZIP_DEFLATED, compresslevel=6) as output:
             for info in source.infolist():
                 part = info.filename
@@ -433,7 +445,9 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                 elif part == 'docProps/app.xml':
                     data = _app(data, new_order)
                 elif part == 'xl/styles.xml':
-                    data = _styles(data)
+                    data = conversion_layout.styles(_styles(data))
+                elif part in conversion_layout.PLOTS:
+                    data = conversion_layout.bind_chart(part, data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
                     data = _buttons(data, report)
                 elif sheet in candidate_layout.SHEETS or sheet in gated_sheets or sheet == 'Appendix':
@@ -444,6 +458,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                         _expand_shared(root, view, sheet)
                         _gate_sheet(root, view, sheet, found, chart_sources.get(sheet, set()),
                                     print_areas.get(sheet, set()), report)
+                    conversion_layout.apply(root, sheet, report)
                     if sheet == 'Appendix':
                         _drop_links(root, sheet, report)
                     cells = {node.get('r'): node for node in root.iter(x('c'))}
@@ -551,6 +566,9 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], addition
             node.set('localSheetId', str(new_index[int(local)]))
     for name, text in names.items():
         etree.SubElement(defined, x('definedName'), name=name).text = text
+    owner = next(str(i) for i, node in enumerate(sheets) if node.get('name') == conversion_layout.DETAIL)
+    for name, text in conversion_layout.chart_names().items():
+        etree.SubElement(defined, x('definedName'), name=name, localSheetId=owner).text = text
     view = root.find(x('bookViews'))
     for item in view if view is not None else ():
         for attribute in ('activeTab', 'firstSheet'):

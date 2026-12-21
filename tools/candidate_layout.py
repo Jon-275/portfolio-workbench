@@ -29,3 +29,11 @@ def column_range(name: str) -> str:
 
     field, = (item for item in ledger_fields.load() if item.name == name)
     return f'{field.sheet}!${field.column}${FIRST_ROW}:${field.column}${LAST_ROW}'
+
+
+@cache
+def comparison_headers() -> tuple[tuple[str, str], ...]:
+    """Return the comparison grid captions without adding them to the annual ledgers."""
+    import ledger_fields
+
+    return tuple((f.column, f.header) for f in ledger_fields.comparison_fields() if not f.row)
