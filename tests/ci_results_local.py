@@ -292,14 +292,16 @@ def _node_results(job: str, part: str, step: dict[str, Any], raw: bytes) -> dict
 
 # The Linux pipe can flush this field census before its newline. An adjacent
 # progress suffix belongs to this command only, and the census ends in a count.
+FIELD_PREFIX = 'nonzero compared cells by new field: '
 FIELD_CENSUS = '9e9100dcc8a5fba4eaaf1d482ddd83ed847120f4b4730eef0caca8c037ff030b'
 LIMIT_MESSAGE = "Limit 0.0, 234 comparisons, 234 values: {'matched': 9, 'allowance differs': 30}"
 
 
 def _interruption(key: str, text: str, following: list[str], position: int) -> bool:
     """Recognize a diagnostic sharing a progress line, including its required continuation."""
-    if text.startswith('/venv/lib/python3.12/site-packages/openpyxl/reader/workbook.py:118: '
-                       'UserWarning: Print area cannot be set to Defined name: '):
+    if text == ('/venv/lib/python3.12/site-packages/openpyxl/reader/workbook.py:118: '
+                'UserWarning: Print area cannot be set to Defined name: '
+                "'Annual Detail'!$B$2:INDEX('Annual Detail'!$J$5:$J$131,MAX(1,Report_Data!$Q$2+1))."):
         return following[:1] == ['  warn(f"Print area cannot be set to Defined name: {defn.value}.")']
     if key == 'test_nightly_parity_workflow.py':
         return position == 3 and text == LIMIT_MESSAGE
@@ -320,22 +322,27 @@ def _structure_marks(output: str, key: str) -> str:
     """Recover exact unittest order across reviewed interleaving in Linux structure logs."""
     marks = ''
     ended = False
+    seen_census = False
     lines = output.split('\n')
     for i, line in enumerate(lines):
-        if key == 'test_engine_written_view.py' and line.startswith('nonzero compared cells by new field: '):
+        if key == 'test_engine_written_view.py' and line.startswith(FIELD_PREFIX):
             prefix = line.rstrip('.')
-            if prefix != line:
-                if (sha256(prefix.encode()).hexdigest() != FIELD_CENSUS or line[len(prefix):] != '.......'
-                        or not output.endswith(line + '\n') or len(marks) != 30):
-                    raise ValueError('Unexpected field census before progress.')
-                marks += line[len(prefix):]
+            if seen_census or sha256(prefix.encode()).hexdigest() != FIELD_CENSUS:
+                raise ValueError('Unexpected or repeated field census.')
+            seen_census = True
+            suffix = line[len(prefix):]
+            if suffix:
+                if suffix != '.......' or lines[i + 1:] != [''] or len(marks) != 30:
+                    raise ValueError('Unexpected progress after field census.')
+                marks += suffix
             continue
         match = re.match(r'[.sxuFE]+', line)
         if not match:
             continue
         rest = line[match.end():]
         if rest and not _interruption(key, rest, lines[i + 1:i + 3], len(marks) + len(match[0])):
-            if '.' in match[0] or rest.startswith('/'):
+            # Keep words such as "strata", but reject even a lone skip before a misplaced diagnostic.
+            if '.' in match[0] or rest.startswith(('/', 'Limit ', 'Starting ', FIELD_PREFIX)):
                 raise ValueError('Unexpected output attached to unittest progress.')
             continue
         if ended:

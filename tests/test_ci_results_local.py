@@ -221,8 +221,9 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join([*logs[:index], output, *logs[index + 1:]]))
             check_results(job, part, step, self.log)
 
+        area = "'Annual Detail'!$B$2:INDEX('Annual Detail'!$J$5:$J$131,MAX(1,Report_Data!$Q$2+1))."
         warning = ('/venv/lib/python3.12/site-packages/openpyxl/reader/workbook.py:118: '
-                   'UserWarning: Print area cannot be set to Defined name: Annual Detail\n'
+                   f'UserWarning: Print area cannot be set to Defined name: {area}\n'
                    '  warn(f"Print area cannot be set to Defined name: {defn.value}.")\n')
         trace = 'ResourceWarning: Enable tracemalloc to get the object allocation traceback\n'
         resource = ('/usr/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 31200 is still running\n'
@@ -235,6 +236,11 @@ class Results(unittest.TestCase):
         fixture = 'test_engine_fixture.py'
         actual = '.' * 8 + warning + '.' * 18 + 's......'
         replay(fixture, actual)
+        replay(fixture, 'EngineTypes (kernel): 0 findings.\nstrata 90\n' + actual)
+        for bad in (actual.replace(area, area + 's'), actual.replace(area, ''),
+                    's' + limit + actual, 'F' + start + actual):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                replay(fixture, bad)
         replay('test_engine_parity.py', '.' * 11 + 's' * 13 + '.' * 16 + resource + '.' + resource + '.' * 14)
         replay('test_nightly_parity_workflow.py', '...' + limit + '.' * 17 + 's' + '.' * 21)
         with self.assertRaises(ValueError):
@@ -254,6 +260,13 @@ class Results(unittest.TestCase):
         field_marks = '.' * 11 + xml + '.' * 19 + '\n' + census + '.' * 7
         with patch.object(results, 'FIELD_CENSUS', hashlib.sha256(census.encode()).hexdigest()):
             replay(name, field_marks)
+            complete = '.' * 37
+            replay(name, complete + '\n' + census)
+            replay(name, census + '\n' + complete)
+            for bad in (complete + '\n' + census + 's', complete + '\n' + census.replace('663', '664'),
+                        'E' + census + '\n' + complete, census + '\n' + field_marks):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    replay(name, bad)
             for bad in (field_marks[1:], field_marks + '.', field_marks.replace('663', '664'),
                         field_marks.replace(xml, 'message\n'), field_marks[:-1] + 's', field_marks[1:] + '.'):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
