@@ -10,7 +10,7 @@ from typing import Any
 import unittest
 
 import ci_job_local as jobs
-from ci_results_local import check_results
+from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
     'package': (20, 11, 8), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
@@ -72,7 +72,7 @@ class Results(unittest.TestCase):
                 self.assertEqual(result['log_sha256'], hashlib.sha256(raw.encode()).hexdigest())
                 self.assertEqual(json.loads(json.dumps(result)), result)
                 for n in counts:
-                    for bad in ('', summary(0), summary(n + 1), summary(n, (1,)), summary(n, tuple(range(1, n+1)))):
+                    for bad in ('', summary(0), summary(n + 1), summary(n, (1,)), summary(n, tuple(range(1, n + 1)))):
                         with self.assertRaises(ValueError):
                             self.engine(part, raw.replace(summary(n), bad, 1))
 
@@ -143,6 +143,36 @@ class Results(unittest.TestCase):
             self.log.write_text(body + tail)
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
+
+    def test_direct_steps_cover_the_reviewed_discovery_inventory(self) -> None:
+        totals = {job: [0, 0, 0] for job, _ in STEPS}
+        seen = set()
+        for job, part, step in self.steps:
+            if part or 'unittest' not in step['run']:
+                continue
+            key = (job, step['name'])
+            seen.add(key)
+            calls = [line for line in step['run'].splitlines()
+                     if 'unittest' in line or 'python tests/test_' in line]
+            outputs = []
+            for line, n in zip(calls, STEPS[key][1], strict=True):
+                skips = ()
+                if job == 'structure_and_reports':
+                    for module, (positions, _) in SKIPS.items():
+                        if f"'{module}'" in line:
+                            skips = positions
+                outputs.append(summary(n, skips))
+            self.log.write_text(''.join(outputs))
+            result = check_results(job, part, step, self.log)
+            totals[job][0] += len(result['commands'])
+            totals[job][1] += result['ran']
+            totals[job][2] += result['skipped']
+            self.log.write_text(''.join(outputs[:-1]))
+            with self.assertRaises(ValueError):
+                check_results(job, part, step, self.log)
+        self.assertEqual(seen, STEPS.keys())
+        self.assertEqual(totals, {'structure_and_reports': [94, 1586, 60], 'release_workbook': [2, 21, 0],
+                                  'published_workbook_calc': [11, 179, 0]})
 
     def test_all_direct_commands_require_evidence_and_shell_gets_no_credit(self) -> None:
         for job, part, step in self.steps:
