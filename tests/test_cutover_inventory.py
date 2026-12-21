@@ -1,0 +1,87 @@
+"""Offline controls for the K9 preflight. No host, build or parity result is implied."""
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from cutover import collect_ids
+import cutover_record as record
+import parity_fields
+
+
+class Inventory(unittest.TestCase):
+    """A partial census must never become an accepted freeze."""
+
+    def test_scripts_and_modes(self) -> None:
+        """Preserve script arguments across continued lines and both interpreter routes."""
+        commands = ('python -I tools/a.py --flag \\\n "$book"\n'
+                    'exec "$python" tools/check.py\nexec python3 tools/check.py\n'
+                    'node --test tests/run.mjs\nbash .github/scripts/go.sh\n'
+                    "python -m unittest discover -p 'test_a.py'\n")
+        self.assertEqual(collect_ids.scripts(commands), {
+            'script:tools/a.py --flag "$book"', 'script:tools/check.py',
+            'script:tests/run.mjs', 'script:.github/scripts/go.sh'})
+        checks = collect_ids.checks({'jobs': {'a': {'steps': [{'run': commands}, {'uses': 'actions/checkout'}]}}},
+                                    'exec python3 tools/check.py', ['full'], ['--test-states'])
+        self.assertEqual(set(checks), {'step:a:1', 'step:a:2', 'hook:pre-commit', 'nightly:full', 'mode:--test-states'})
+        self.assertEqual(checks['step:a:1']['run'], commands)
+
+    def test_discovery_refuses_a_broken_import(self) -> None:
+        """Fail with the offending module even if other tests load."""
+        with TemporaryDirectory() as folder:
+            Path(folder, 'test_bad_import_c0.py').write_text('raise ImportError("bad import")')
+            with self.assertRaisesRegex(ValueError, 'test_bad_import_c0'):
+                collect_ids.discover(Path(folder))
+
+    def test_discovery_never_launches_a_build(self) -> None:
+        """Refuse an import attempting to launch a subprocess before any command runs."""
+        with TemporaryDirectory() as folder:
+            Path(folder, 'test_import_job.py').write_text('import subprocess\nsubprocess.run(["never-invoke"])')
+            with self.assertRaisesRegex(ValueError, 'process launch during discovery'):
+                collect_ids.discover(Path(folder))
+
+    def test_map_cannot_drop_a_check_or_hide_a_missing_replacement(self) -> None:
+        """Only existing targets can carry a check after it moves."""
+        cases = {'a': {'status': 'kept'}, 'b': {'status': 'retired', 'target': 'c', 'reason': 'renamed'}}
+        record.reconcile({'a', 'b'}, cases, {'a', 'c'})
+        for old, new in [({'a', 'b', 'lost'}, {'a', 'c'}), ({'a', 'b'}, {'a'}), ({'a', 'b'}, {'c'})]:
+            with self.assertRaises(ValueError):
+                record.reconcile(old, cases, new)
+        cases['b']['reason'] = ''
+        with self.assertRaises(ValueError):
+            record.reconcile({'a', 'b'}, cases, {'a', 'c'})
+
+    def test_never_digest_a_fallthrough_as_a_completed_parity_mode(self) -> None:
+        """A newly invented name also takes the default field list."""
+        for mode in ('full', 'conversion', 'unknown'):
+            for fallback in (parity_fields.FIELDS, parity_fields.STUB_FIELDS, ()):
+                with self.assertRaisesRegex(ValueError, mode):
+                    record.mode_digest(mode, fallback)
+        self.assertEqual(record.mode_digest('words', ('a', 'b'))['sha256'], sha256(b'a\nb\n').hexdigest())
+
+    def test_stage_mutation_must_fail(self) -> None:
+        """Require the declared movement file, including supplemental market entries."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, 'stage.json.gz')
+            path.write_bytes(b'valid')
+            stage = {'file': path.name, 'file_sha256': sha256(b'valid').hexdigest()}
+            record.verify_stage(path.parent, stage)
+            path.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'stage.json.gz'):
+                record.verify_stage(path.parent, stage)
+
+    def test_stale_candidate_refused_before_open(self) -> None:
+        """A stale product must not supply frozen formulas, even when its path looks right."""
+        with TemporaryDirectory() as folder:
+            book = Path(folder, 'retirement-model.xlsm')
+            book.write_bytes(b'stale')
+            book.with_name('tree-hash.txt').write_text('old')
+            with self.assertRaisesRegex(ValueError, 'build hash differs'):
+                record.formulas(book, {'builder_sha256': 'current'})
+
+    def test_live_movement_inventory(self) -> None:
+        """Preserve the oracle chain and the separate P6 comparison movement."""
+        manifest = record.movement()
+        self.assertIn('python_ls/MANIFEST.json', manifest['files'])
+        self.assertIn('precision_moves/S1a.market.json.gz', manifest['files'])
+        self.assertEqual(manifest['comparison_moved']['statuses'], 33)
