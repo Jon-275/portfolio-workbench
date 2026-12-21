@@ -173,7 +173,7 @@ def calc_files(launcher: Path) -> dict[str, str]:
         files = (launcher, host, libs / 'libmergedlo.dylib', libs / 'libsclo.dylib')
         return {str(p): digest(p) for p in files}
     files = (host, host.with_name('soffice.bin'), host.with_name('libmergedlo.so'), host.with_name('libsclo.so'))
-    return {str(p): digest(p) for p in files if p.is_file()}
+    return {str(p): digest(p) for p in files}
 
 
 def identity() -> Record:
@@ -275,10 +275,10 @@ def inventory(folder: Path, names: set[str]) -> None:
             f'Unexpected inventory at {folder}.')
 
 
-def request_for(task: str, part: str, source: Record, token: str, prior: str) -> Record:
+def request_for(task: str, part: str, source: Record, token: str, prior: str, gate: bool) -> Record:
     """Bind each part to a unique round and its immediate predecessor."""
     require(isinstance(token, str) and re.fullmatch('[0-9a-f]{32}', token) is not None, 'Bad round ID.')
-    return dict(task=task, part=part, identity=source, token=token, prior=prior, schema=2)
+    return dict(task=task, part=part, identity=source, token=token, prior=prior, gate=gate, schema=3)
 
 
 def receipt(path: Path, request: Record, elapsed_ns: int) -> Record:
@@ -292,7 +292,7 @@ def receipt(path: Path, request: Record, elapsed_ns: int) -> Record:
                 ids=GROUPS[request['task']][request['part']], exit=0)
 
 
-def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...]) -> list[Record]:
+def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...], gate: bool) -> list[Record]:
     """Reconstruct an entire ordered prefix, enforcing exact provenance and file sets."""
     inventory(folder, set(parts))
     previous = ''
@@ -303,7 +303,7 @@ def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...]) -> l
         data = (path / 'receipt.json').read_bytes()
         saved = json.loads(data)
         token = (records[0] if records else saved)['request']['token']
-        request = request_for(task, part, source, token, previous)
+        request = request_for(task, part, source, token, previous, gate)
         rebuilt = receipt(path, request, saved['elapsed_ns'])
         require(encode(rebuilt) == data, 'Receipt or raw transcript changed.')
         require(not records or records[0]['host'] == rebuilt['host'], 'Changed Calc version.')
@@ -312,21 +312,24 @@ def replay(folder: Path, task: str, source: Record, parts: tuple[str, ...]) -> l
     return records
 
 
-def run(task: str, folder: Path, part: str) -> Record:
+def run(task: str, folder: Path, part: str, *, previous: str | None = None) -> Record:
     """Claim a fresh slot. Never reuse a stopped attempt or a prior successful result."""
     require(task in GROUPS and part in GROUPS[task], 'Unknown task or part.')
     require(folder.is_absolute() and ROOT not in (folder.resolve(), *folder.resolve().parents),
             'Choose an absolute directory outside the checkout.')
     start = time.monotonic_ns()
     source = identity()
+    gate = previous is not None
     parts = tuple(GROUPS[task])
     prefix = parts[:parts.index(part)]
     if not prefix:
+        require(not previous, 'Unexpected prior pin.')
         folder.mkdir()
-    records = replay(folder, task, source, prefix)
+    records = replay(folder, task, source, prefix, gate)
     token = records[0]['request']['token'] if records else uuid.uuid4().hex
     prior = sha256(encode(records[-1])).hexdigest() if records else ''
-    request = request_for(task, part, source, token, prior)
+    require(not gate or prior == previous, 'Missing or incorrect predecessor pin.')
+    request = request_for(task, part, source, token, prior, gate)
     path = folder / part
     path.mkdir()
     log = path / 'raw.log'
@@ -345,16 +348,16 @@ def run(task: str, folder: Path, part: str) -> Record:
         dst.write(encode(recorded))
         dst.flush()
         os.fsync(dst.fileno())
-    replay(folder, task, source, (*prefix, part))
+    replay(folder, task, source, (*prefix, part), gate)
     return dict(part=part, tests=len(recorded['ids']), receipt=sha256(encode(recorded)).hexdigest(),
                 elapsed_ns=elapsed, acceptance=False)
 
 
-def verify(task: str, folder: Path) -> Record:
+def verify(task: str, folder: Path, *, gate: bool = False) -> Record:
     """Check exact ordered coverage against the complete round. Never start or retry a host."""
     require(task in GROUPS, 'Unknown task.')
     source = identity()
-    records = replay(folder, task, source, tuple(GROUPS[task]))
+    records = replay(folder, task, source, tuple(GROUPS[task]), gate)
     ids = [name for record in records for name in record['ids']]
     require(len(set(ids)) == len(ids) == (14 if task == 'cp3-k6b' else 34), 'Incomplete coverage.')
     require(identity() == source, 'Changed checkout or runner.')

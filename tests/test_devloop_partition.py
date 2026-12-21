@@ -295,3 +295,73 @@ class Coverage(unittest.TestCase):
         with patch.object(dp, 'launch', side_effect=AssertionError('worker started')):
             with self.assertRaises(ValueError):
                 dp.run(K7, self.folder, 'rest')
+
+    def test_preflight_cannot_seed_acceptance(self) -> None:
+        first = dp.run(K6, self.folder, 'first')
+        with self.assertRaises(ValueError):
+            dp.run(K6, self.folder, 'audit', previous=first['receipt'])
+        self.assertFalse((self.folder / 'audit').exists())
+
+    def test_acceptance_requires_the_actual_prior_hash(self) -> None:
+        first = dp.run(K6, self.folder, 'first', previous='')
+        for wrong in (None, '', 'd' * 64):
+            with self.subTest(previous=wrong), self.assertRaises(ValueError):
+                dp.run(K6, self.folder, 'audit', previous=wrong)
+        audit = dp.run(K6, self.folder, 'audit', previous=first['receipt'])
+        dp.run(K6, self.folder, 'rest', previous=audit['receipt'])
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+        self.assertEqual(dp.verify(K6, self.folder, gate=True)['tests'], 14)
+
+
+class GateChecks(unittest.TestCase):
+    def test_wrapper_selection_is_literal(self) -> None:
+        import devloop_partition_gate as gates
+        import importlib
+        for (task, part), (name, module) in gates.ROUTES.items():
+            self.assertTrue(name.startswith(task))
+            wrapper = importlib.import_module(module)
+            self.assertEqual((wrapper.TASK, wrapper.PART), (task, part))
+            loader = unittest.TestLoader()
+            with patch.dict(os.environ, {}, clear=True):
+                with self.assertRaises(ValueError):
+                    wrapper.load_tests(loader, unittest.TestSuite(), None)
+            with patch.dict(os.environ, dict(ENGINE_PARITY_REQUIRE_CALC='1', ENGINE_MARKET_MUTANTS='1',
+                                             ENGINE_PARTITION_TASK=name), clear=True):
+                self.assertEqual(wrapper.load_tests(loader, unittest.TestSuite(), None).countTestCases(), 1)
+                loader.testNamePatterns = ['*']
+                with self.assertRaises(ValueError):
+                    wrapper.load_tests(loader, unittest.TestSuite(), None)
+
+    def test_budget_with_headroom(self) -> None:
+        import devloop_partition_gate as gates
+        self.assertEqual(gates.budget(2400 * 10**9, 3600), 3600)
+        for elapsed, limit in ((2400 * 10**9 + 1, 3600), (1200 * 10**9, 1799), (0, 1200),
+                               (2400 * 10**9, 3601)):
+            with self.assertRaises(ValueError):
+                gates.budget(elapsed, limit)
+
+    def test_mutant_output_requires_exact_order_and_outcomes(self) -> None:
+        import devloop_partition_gate as gates
+        lines = gates.mutants()
+        self.assertEqual(len(lines), 18)
+        self.assertEqual(sum(': equivalent: ' in line for line in lines), 1)
+        gates.population(K7, 'mutants', lines)
+        for wrong in (lines[:-1], lines[::-1], [*lines, lines[-1]], [*lines[:-1], lines[-1] + ' error']):
+            with self.assertRaises(ValueError):
+                gates.population(K7, 'mutants', wrong)
+
+    def test_ledger_subcases(self) -> None:
+        import devloop_partition_gate as gates
+        names = ['texas-example', 'x-or-joint-retry', 'x-tx-single-retry', *(str(i) for i in range(68))]
+        base = [f'{name}: 1000 written values matched.' for name in names]
+        base[-1] = '67: 1187544 written values matched.'
+        audit = [f'{name}: 160 audit values matched on 4 paths.' for name in names[:3]]
+        audit.extend(f'{name}: 2000 audit values matched on 1 paths.' for name in names[3:])
+        audit[-1] = '67: 3680 audit values matched on 1 paths.'
+        audit.append('facts: 71 plans, 3070 baseline years')
+        for part, rows in (('first', base), ('audit', audit)):
+            gates.population(K6, part, rows)
+            for invalid in (rows[:-1], [rows[1], *rows[1:]], [rows[0].replace('0 ', '1 '), *rows[1:]]):
+                with self.assertRaises(ValueError):
+                    gates.population(K6, part, invalid)
