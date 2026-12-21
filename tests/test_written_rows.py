@@ -174,6 +174,24 @@ class ReportContract(unittest.TestCase):
         self.assertIn('Erase mSample', source)
         self.assertIn('Erase mPayrollNumber', source)
 
+    def test_market_block_contract(self) -> None:
+        """Five raw blocks plus 26 typed settings are a third mode. No View or Samples are implied."""
+        plan = opening.opening_households()['ks-single']
+        market = fixture.plan_blocks(plan, (0.,))['Market']
+        self.assertEqual(len(market), 26)
+        self.assertEqual([len(row) for row in market], [1] * 26)
+        self.assertEqual([i for i, row in enumerate(market, 1) if type(row[0]) is bool], [9])
+        source = parity.loader_sources()['EnginePlan']
+        self.assertIn('Public Sub EnginePlan_LoadMarket()', source)
+        self.assertIn('ReadPlanBlocks True, True', source)
+        self.assertIn('total <> BLOCK_MARKET', source)
+        self.assertIn('EngineInputs_ColumnTotal(b) <> 1', source)
+        self.assertIn('EngineInputs_RowTotal(b) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES', source)
+        self.assertIn('EngineInputs_Kind(b, k, 1)', source)
+        body = source.split('Private Sub ReadPlanBlocks(', 1)[1].split('End Sub', 1)[0]
+        self.assertLess(body.index('EnginePlan_Reset'), body.index('EngineInputs_BlockTotal()'))
+        self.assertGreater(body.index('mLoaded = True'), body.index('LoadRules'))
+
     def test_eager_price_refusal(self) -> None:
         """The candidate fixture prices its first year. A second year fails before any solver runs."""
         name = 'ks-single'
@@ -775,7 +793,15 @@ End Sub
         nine = opening._blocks(full)
         base = fixture.base_blocks(plan)
         self.assertEqual(len(nine), 9)
+        market = fixture.plan_blocks(plan, (0.,))['Market']
+        six = {**base, 'Market': market}
         for filename, blocks in (
+            ('six', six), ('six_short', {**base, 'Market': market[:-1]}),
+            ('six_long', {**base, 'Market': [*market, [0.]]}),
+            ('six_wide', {**base, 'Market': [[*row, 0.] for row in market]}),
+            ('six_flag', {**base, 'Market': [*market[:8], [1.], *market[9:]]}),
+            ('six_text', {**base, 'Market': [*market[:-1], ['0.06']]}),
+            ('six_name', {**base, 'market': market}),
             ('nine', nine), ('five', base), ('invalid', {**base, 'Rules': [[False]] * 3}),
             ('extra', {**nine, 'Unexpected': [[1.]]}),
             ('seven', dict(list(nine.items())[:7])),
@@ -862,6 +888,75 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     ParityLoader_ReadBlocks folderName & "/nine.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() < 1 Then Refuse "Lost payroll."
+    CheckProductMarket folderName
+End Sub
+
+' Refusal must come from this loader, and neither a prior plan nor a partial one may be read.
+Private Sub WrongProductMarket(ByVal path As String, ByVal fragment As String)
+    Dim failure As Long
+    Dim reason As String
+    Dim probe As Double
+    ParityLoader_ReadBlocks path
+    On Error Resume Next
+    EnginePlan_LoadMarket
+    failure = Err.Number
+    reason = Err.Description
+    Err.Clear
+    probe = EnginePlan_Number(8)
+    If Err.Number <> ENGINE_ERROR Then failure = 0
+    Err.Clear
+    On Error GoTo 0
+    If failure <> ENGINE_ERROR Or InStr(1, reason, fragment) = 0 Then Refuse "Wrong market refusal " & path & ": " & reason
+    If EngineFacts_Ready() Or EngineStatePolicy_Ready() Or EngineMarket_Next() <> 0 Then Refuse "Leaked market state."
+End Sub
+
+' Preserve the selected jurisdiction, law and annual constants through the sixth-block reload.
+Private Sub CheckProductMarket(ByVal folderName As String)
+    Dim rates(0 To 0) As Double
+    Dim probe As Double
+    Dim rejected As Long
+    EngineStatePolicy_Select SP_KANSAS
+    ParityLoader_ReadBlocks folderName & "/six.txt"
+    EnginePlan_LoadMarket
+    If EnginePlan_PayrollTotal() <> 0 Then Refuse "Carried payroll into a market plan."
+    On Error Resume Next
+    probe = EnginePlan_SampleTotal()
+    If Err.Number = ENGINE_ERROR Then rejected = rejected + 1
+    Err.Clear
+    probe = EnginePlan_Sample(1)
+    If Err.Number = ENGINE_ERROR Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 2 Then Refuse "A market plan acquired Samples."
+    EngineFacts_Build False
+    EnginePolicy_Build
+    EngineStatePolicy_Build
+    If EngineStatePolicy_Value(1, SPV_STATE_KIND) <> SK_KANSAS Then Refuse "Lost market jurisdiction."
+    If EngineKernel_Project(2, False, rates) <> 0 Then Refuse "Annual constants missing after loading Market."
+    EngineMarket_Start 2033
+    If EngineMarket_Next() <> 1 Then Refuse "Market did not start."
+    On Error Resume Next
+    EnginePlan_LoadBase
+    If InStr(1, Err.Description, "five input blocks") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    EnginePlan_Load
+    If InStr(1, Err.Description, "eight input blocks") <> 0 Then rejected = rejected + 1
+    Err.Clear
+    On Error GoTo 0
+    If rejected <> 4 Or EngineMarket_Next() <> 0 Then Refuse "Market crossed input modes."
+    WrongProductMarket folderName & "/five.txt", "six input blocks"
+    WrongProductMarket folderName & "/seven.txt", "six input blocks"
+    WrongProductMarket folderName & "/nine.txt", "six input blocks"
+    WrongProductMarket folderName & "/six_name.txt", "load order"
+    WrongProductMarket folderName & "/six_short.txt", "market block size"
+    WrongProductMarket folderName & "/six_long.txt", "market block size"
+    WrongProductMarket folderName & "/six_wide.txt", "market block size"
+    WrongProductMarket folderName & "/six_flag.txt", "market setting type"
+    WrongProductMarket folderName & "/six_text.txt", "market setting type"
+    ParityLoader_ReadBlocks folderName & "/six.txt"
+    EnginePlan_LoadMarket
+    EngineMarket_Start 2033
+    If EngineMarket_Next() <> 1 Then Refuse "No recovery after invalid Market."
 End Sub
 """
         parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
