@@ -13,7 +13,7 @@ import calc_binary
 import engine_parity as parity
 import engine_state_calc as calc
 from input_order import ENTRIES
-from market_transaction import parse
+from market_transaction import check_success, parse
 from package_macro import verify_engine_candidate
 from risk_engine.annual import PathResult
 from risk_engine.plan_inputs import load_plan_inputs
@@ -136,6 +136,13 @@ def check(cells: Cells, path: PathResult, name: str) -> str:
     return f'{name}: {len(years)} years, {len(subs)} sub-cent Unfunded, {cells["Summary", "B8"]}'
 
 
+def check_completion(results: list[str] | tuple[str, ...]) -> None:
+    """Reject partial calculations and restoration warnings on both live execution and replay."""
+    if len(results) != 1:
+        raise ValueError('Expected exactly one CalculatePlan completion.')
+    check_success(results[0], 'CalculatePlan')
+
+
 def run(book: Path, root: Path, profile: Path, name: str) -> str:
     """Run CalculatePlan, then read its live formulas and literals before any save or explicit recalculation."""
     plan = root / 'plan.xlsm'
@@ -148,9 +155,9 @@ def run(book: Path, root: Path, profile: Path, name: str) -> str:
     folder = root / 'captured'
     commands = ['call CalculatePlan', ' '.join(('capture', 'shown', *AREAS))]
     result = calc.run_commands(profile, plan, folder, commands, limit=420)
-    if result.outcome.status != 'done' or result.outcome.detail or len(result.results) != 1 or not result.results[0].startswith(
-            'call CalculatePlan -> done|'):
+    if result.outcome.status != 'done' or result.outcome.detail:
         raise ValueError(result)
+    check_completion(result.results)
     _, cells = parse((folder / 'shown.txt').read_text(encoding='ascii').splitlines(), AREAS)
     return check(cells, path, name)
 
@@ -170,7 +177,8 @@ def recheck(book: Path, folder: Path, name: str) -> str:
         verify_engine_candidate(plan)
         results, _, _ = state.artifacts(folder, 'shown', plan, commands, flags)
         _, path = base_population.price(load_plan_inputs(plan))
-    if len(results) != 1 or not results[0].startswith('call CalculatePlan -> done|') or len(path.years) != 2:
+    check_completion(results)
+    if len(path.years) != 2:
         raise ValueError('Expected exactly one successful calculation of the two-year plan.')
     lines = (folder / 'captured/shown.txt').read_text('ascii').splitlines()
     _, cells = parse(lines, AREAS)

@@ -49,6 +49,12 @@ class Offline(unittest.TestCase):
 
     def test_following_receipt_must_replay_from_intact_inputs(self) -> None:
         """The summary, source plan and raw evidence are all part of the receipt."""
+        verdict.check_completion(['call CalculatePlan -> done|'])
+        for log in ([], ['call CalculatePlan -> done|settings restoration failed'],
+                    ['call CalculatePlan -> done|refresh failed'], ['call CalculateMarket -> done|'],
+                    ['call CalculatePlan -> done|'] * 2):
+            with self.assertRaises(ValueError):
+                verdict.check_completion(log)
         with TemporaryDirectory() as tmp:
             outer = Path(tmp)
             book = outer / 'source.xlsm'
