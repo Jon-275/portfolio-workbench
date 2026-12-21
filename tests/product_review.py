@@ -32,8 +32,9 @@ from workbook_formulas import FormulaView
 STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
-GATE_DIGEST = 'a3fa1a33c91b341c40eb5c23c870f4edd15fa280b1c743d52708e62743a51593'
-COUNTS = {'blank': 3793, 'zero': 1, 'chart': 630, 'banner': 11}
+# The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
+GATE_DIGEST = '81afa0dfed358a269e6c232ca19f6fe687e95a48fa5bb255e10d484ed9d02a79'
+COUNTS = {'blank': 3794, 'zero': 1, 'chart': 630, 'banner': 11}
 
 
 def expected(model: annual.AnnualModel) -> ledger_view.View:

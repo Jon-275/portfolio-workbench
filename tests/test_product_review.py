@@ -8,7 +8,35 @@ import engine_parity as parity
 import product_review as review
 import review_seam
 from risk_engine import annual
+from workbook_formulas import Cell
 import test_risk_conversion_grid as households
+
+
+def report_formulas() -> dict[str, dict[str, Cell]]:
+    """Recreate the pre-denominator report gates from the tracked workbook in memory."""
+    from lxml import etree
+    import conversion_layout
+    import engine_candidate as candidate
+    import python_baseline
+    import report_census
+    from workbook_formulas import X
+
+    tables: dict[str, dict[str, Cell]] = {}
+    with review.FormulaView(python_baseline.WORKBOOK) as book:
+        found = report_census.census(book)
+        zeros = candidate.print_area_cells(book)
+        report = candidate.CandidateReport()
+        for name in found.cells:
+            root = etree.fromstring(book.archive.read(book.parts[name]))
+            candidate._expand_shared(root, book, name)
+            candidate._gate_sheet(root, book, name, found, set(found.chart_sources.get(name, ())),
+                                  zeros.get(name, set()), report)
+            conversion_layout.apply(root, name, report)
+            tables[name] = {c.attrib['r']: Cell(c.findtext(X + 'f'), None, 'f') for c in root.iter(X + 'c')
+                            if c.find(X + 'f') is not None}
+    for sheet in candidate.SHOWN_BANNERS:
+        tables.setdefault(sheet, {})['B1'] = Cell('Engine_Banner', None, 'f')
+    return tables
 
 
 class ReviewControls(unittest.TestCase):
@@ -17,6 +45,32 @@ class ReviewControls(unittest.TestCase):
         self.assertLess(commands.index('gates stale banner Summary B1'), commands.index('arm'))
         self.assertEqual(len([c for c in commands if c.startswith('plan 4 15 ')]), 2)
         self.assertIn('gates stale zero Report_Data Q2', commands)
+
+        # Only the current-base, positive-rate FI target joins the original report census.
+        import engine_denominators
+        import python_baseline
+
+        tables = report_formulas()
+        metrics = tables['Planning Metrics']
+        original = metrics['B8'].formula
+        assert original is not None
+        target = engine_denominators.formula('Planning Metrics', 'B8', original)
+        with patch.object(review, 'FormulaView') as view:
+            view.return_value.__enter__.return_value.sheet.side_effect = lambda name: tables.get(name, {})
+            with self.assertRaisesRegex(ValueError, 'Review census changed'):
+                review.gates(python_baseline.WORKBOOK)
+            metrics['B8'] = Cell(target, None, 'f')
+            cells = review.gates(python_baseline.WORKBOOK)
+            self.assertEqual(len(cells), 4436)
+            self.assertEqual(cells['Planning Metrics!B8'], 'blank')
+            metrics['XFD1'] = metrics.pop('B8')
+            with self.assertRaisesRegex(ValueError, 'Review census changed'):
+                review.gates(python_baseline.WORKBOOK)
+        commands = review.commands(cells)
+        for phase in ('stale', 'live', 'reopened'):
+            addresses = [a for line in commands if line.startswith(f'gates {phase} blank Planning~Metrics ')
+                         for a in line.split()[4:]]
+            self.assertEqual(addresses.count('B8'), 1)
 
     """Reject absent hooks, stale tails, missing withheld cells and fabricated review metadata."""
 
