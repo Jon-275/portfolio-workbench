@@ -74,7 +74,8 @@ def capture(test: TestCase, profile: Path | None, target: Path, inputs: Path, ex
         if budget <= 0:
             raise fixture.HostStopped(parity.Outcome('timeout', 0., 'Matrix time budget exhausted.'))
         print(f'Starting {target.name} at {limit:g}.', flush=True)
-        actual = fixture.execute(test, profile, folder, expected, 'matrix-slice', int(inputs.name), limit=budget)
+        actual = fixture.execute(test, profile, folder, expected, 'matrix-slice', int(inputs.name),
+                                 limit=budget, deadline=deadline)
         seconds = time.monotonic() - started
         check_time(seconds, budget)
         _validate(folder, identity)

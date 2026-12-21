@@ -495,6 +495,14 @@ def market_pairs(shard: int, of: int, limit: float) -> Measured:
 CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49': 121_968,
                      'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
 
+# The first shard owns one uninterrupted 52-household run. Each middle shard
+# owns all 13 plans for one display. The last owns both probes, in order.
+CONVERSION_GROUPS = (('recorded',), ('matrix-250000',), ('matrix-0.49',), ('matrix-0',), ('decimal', 'challenge'))
+# Ordered (household[/selector], I9f verdict) pairs from the recorded openings.
+# A permutation can leave the aggregate 75 matches / 94 allowance differences intact.
+RECORDED_ACTIVE = 'eeaba09539250a65f64b6ece664b281f10449cf9e9c9ad0669b542b28952633d'
+MATRIX_ACTIVE = '34048f11ce7a09fc49dfca59530c0ec3c9ed623995471d28e96283d0729b3e90'
+
 
 QUOTE_PINS = dict(compared=4_139_908, cases=4421, households=55, requests=164069, values=3363749,
                   refused=14213, places=481494, replayed=13986, again_values=288498, purity=4421,
@@ -625,8 +633,37 @@ def ledger(shard: int, of: int, limit: float) -> Measured:
     return result
 
 
+def conversion_issue(suite: Suite, row: Receipt) -> str:
+    """Bind a successful receipt to its own work before summing the five jobs."""
+    shard = row.get('shard')
+    if (type(shard) is not int or type(row.get('of')) is not int or
+            not 1 <= shard <= row['of'] == suite.shards == len(CONVERSION_GROUPS)):
+        return 'Invalid conversion shard number or total.'
+    if row.get('state') in HOST_RED or any(row.get(key) for key in ('differing', 'missing', 'extra', 'repeated')):
+        return ''  # The ordinary failure path retains the original host verdict or field diagnostics.
+    seconds = row.get('seconds')
+    if (type(seconds) not in (float, int) or not 0 < seconds <= suite.limit_s
+            or row.get('limit_s') != suite.limit_s):
+        return f'Conversion shard {shard} has invalid timing or a different limit.'
+    groups = CONVERSION_GROUPS[shard - 1]
+    fields = {name: CONVERSION_VALUES[name] for name in groups}
+    total = sum(fields.values())
+    counts = {'compared': total, **fields}
+    names = []
+    if shard < 5:
+        matches, apart, stamp = (48, 4, RECORDED_ACTIVE) if shard == 1 else (9, 30, MATRIX_ACTIVE)
+        counts.update({'I9f matched': matches, 'I9f allowance differs': apart})
+        names = [f'{groups[0]} I9f {stamp}']
+    if (row.get('state') != 'pass' or type(row.get('compared')) is not int or row['compared'] != total
+            or row.get('counts') != counts or row.get('compared_by_field') != fields or row.get('named') != names
+            or any(type(n) is not int for key in ('counts', 'compared_by_field') for n in row[key].values())):
+        return f'Conversion shard {shard} does not prove {", ".join(groups)} and its exact I9f ownership.'
+    return ''
+
+
 def conversion(shard: int, of: int, limit: float) -> Measured:
     """Compare the recorded requests, one complete display limit, or decimal and recovery probes."""
+    started = time.monotonic()
     from unittest import TestCase
 
     import conversion_challenge as challenge
@@ -635,39 +672,44 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
     import engine_parity as parity
     import review_seam
 
-    if of != 5 or not 1 <= shard <= of:
+    if type(shard) is not int or type(of) is not int or of != 5 or not 1 <= shard <= of:
         raise ValueError('The conversion suite requires five groups.')
     test = TestCase()
     test.assertEqual(matrix.LIMITS, (250000., .49, 0.))
     manifest = {'tools_tree': fixture.quote.tools_tree()}
     test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
-    started = time.monotonic()
+    deadline = started + limit
+
+    def remaining() -> float:
+        """Charge the profile, fixture setup and earlier calls to this same shard."""
+        left = deadline - time.monotonic()
+        if not 0 < left <= limit:
+            raise fixture.HostStopped(parity.Outcome('timeout', 0., 'Conversion shard time budget exhausted.'))
+        return left
+
     with TemporaryDirectory(prefix='nightly-conversion-') as scratch, every_difference(parity):
         folder = Path(scratch).resolve()
         profile = folder / 'profile'
-        created = parity.create_profile(profile)
-        if created.status != 'done':
-            return from_outcome(created)
-        modules = parity.loader_sources()
-        review_seam.assert_unarmed(modules)
-        parity.install_profile(profile, modules)
         try:
+            created = parity.create_profile(profile, limit=min(parity.PROFILE_LIMIT, remaining()))
+            if created.status != 'done':
+                return from_outcome(created)
+            modules = parity.loader_sources()
+            review_seam.assert_unarmed(modules)
+            parity.install_profile(profile, modules)
             if shard == 1:
-                actual, active = fixture.run(test, profile, folder / 'recorded', limit=limit)
+                actual, active = fixture.run(test, profile, folder / 'recorded', limit=remaining(), deadline=deadline)
                 verified = {'recorded': len(actual)}
                 test.assertEqual(Counter(active.values()), {'matched': 48, 'allowance differs': 4})
             elif shard <= 4:
                 bound = matrix.LIMITS[shard - 2]
-                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, matrix.population(),
-                                                  timeout=limit)
+                plans = matrix.population()
+                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, plans, timeout=remaining())
                 verified = {f'matrix-{bound:g}': len(actual)}
                 test.assertEqual(Counter(active.values()), {'matched': 9, 'allowance differs': 30})
             else:
-                decimal = fixture.probes(test, profile, folder / 'decimal', limit=limit)
-                remaining = limit - (time.monotonic() - started)
-                if remaining <= 0:
-                    return Measured(state='timeout', detail='Conversion decimal probes exhausted the shard limit.')
-                recovery = challenge.run(test, profile, folder / 'challenge', limit=remaining)
+                decimal = fixture.probes(test, profile, folder / 'decimal', limit=remaining(), deadline=deadline)
+                recovery = challenge.run(test, profile, folder / 'challenge', limit=remaining(), deadline=deadline)
                 verified = {'decimal': len(decimal), 'challenge': len(recovery)}
                 active = {}
         except fixture.HostStopped as stopped:
@@ -692,11 +734,18 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
             return measured
         finally:
             fixture.quote.check_tree(manifest)
+    test.assertEqual(tuple(verified), CONVERSION_GROUPS[shard - 1])
     for group, count in verified.items():
         test.assertEqual(count, CONVERSION_VALUES[group], group)
     total = sum(verified.values())
     counts = {'compared': total, **verified, **Counter(f'I9f {reason}' for reason in active.values())}
-    return Measured(compared=total, counts=counts, compared_by_field=verified)
+    found = Measured(compared=total, counts=counts, compared_by_field=verified)
+    if active:
+        raw = json.dumps(list(active.items()), separators=(',', ':')).encode('ascii')
+        stamp = hashlib.sha256(raw).hexdigest()
+        test.assertEqual(stamp, RECORDED_ACTIVE if shard == 1 else MATRIX_ACTIVE, 'I9f membership or order changed')
+        found.named.append(f'{next(iter(verified))} I9f {stamp}')
+    return found
 
 
 LEDGER_TESTS = ('test_the_kernel_base_plan_equals_python',
@@ -867,12 +916,45 @@ def host(needs_calc: bool) -> dict[str, str]:
             'image': os.environ.get('ImageVersion') or os.environ.get('NIGHTLY_IMAGE') or 'not named'}
 
 
+def host_issue(stamp: object, needs_calc: bool) -> str:
+    """Check the host used by this shard, allowing different machines and releases across jobs."""
+    if not isinstance(stamp, dict):
+        return 'missing host record'
+    for key in ('os', 'arch', 'image', 'python', 'libreoffice'):
+        value = stamp.get(key)
+        if (not isinstance(value, str) or not value.strip() or not value.isprintable()
+                or value.strip().lower() in ('missing', 'unknown', 'none')
+                or (key != 'image' and value.strip().lower() == 'not named')
+                or (key != 'libreoffice' and value.strip().lower() == 'not used')):
+            return f'invalid host {key}'
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-z]+[0-9]+)?', stamp['python']):
+        return 'invalid host python version'
+    if needs_calc:
+        if not re.fullmatch(r'LibreOffice [0-9]+(?:\.[0-9]+){1,3}(?: .+)?', stamp['libreoffice']):
+            return 'invalid host libreoffice version'
+    elif stamp['libreoffice'] != 'not used':
+        return 'unexpected host libreoffice version for a Python-only shard'
+    return ''
+
+
+def valid_examples(receipt: Receipt) -> bool:
+    """A clean comparison has no differences to show. Every example must be printable."""
+    examples = receipt.get('first')
+    fields = ('path', 'year', 'field', 'impact', 'expected', 'actual')
+    return (isinstance(examples, list) and type(receipt.get('differing')) is int
+            and len(examples) <= min(FIRST, receipt['differing'])
+            and all(isinstance(one, dict) and one.get('impact') in IMPACTS
+                    and all(isinstance(one.get(key), str) for key in fields) for one in examples))
+
+
 def shard_state(receipt: Receipt) -> tuple[str, list[str]]:
     """One receipt's state and reasons from its own counts; the state it recorded is trusted only when red."""
     state = receipt['state']
     if state not in ('pass', 'differ', 'read-changed'):
         return (state if state in HOST_RED else 'error'), [receipt['detail'] or f'state {state}']
     reasons = []
+    if not valid_examples(receipt):
+        reasons.append('the first differences are malformed or exceed the differing count')
     if receipt['compared'] <= 0:
         reasons.append('no value was compared')
     for what in ('differing', 'missing', 'extra', 'repeated'):
@@ -895,6 +977,10 @@ def shard_state(receipt: Receipt) -> tuple[str, list[str]]:
 
 def suite_state(suite: Suite, receipts: Sequence[Receipt]) -> tuple[str, list[str]]:
     """A suite's state from all its shards: each shard's own state, then the pins over their sum."""
+    if suite.id == 'conversion':
+        errors = [issue for row in receipts if (issue := conversion_issue(suite, row))]
+        if errors:
+            return 'differ', errors
     states, reasons = [], []
     for receipt in receipts:
         state, found = shard_state(receipt)
@@ -929,10 +1015,17 @@ def verify(receipts: Sequence[Receipt], registry: Sequence[Suite] = REGISTRY, *,
     expected = {'schema': schema, 'commit': commit, 'tree': tree, 'registry': registry_digest(registry), 'clean': True}
     for receipt in receipts:
         gaps += [f'{receipt.get("suite")} shard {receipt.get("shard")}: {name} is {receipt.get(name)}, not {value}'
-                 for name, value in expected.items() if receipt.get(name) != value]
+                 for name, value in expected.items()
+                 if type(receipt.get(name)) is not type(value) or receipt.get(name) != value]
+        suite = built.get(receipt.get('suite'))
+        if suite and (issue := host_issue(receipt.get('host'), suite.needs_calc)):
+            gaps.append(f'{suite.id} shard {receipt.get("shard")}: {issue}')
     usable = [receipt for receipt in receipts if receipt.get('schema') == schema and receipt.get('suite') in built]
     for name, suite in built.items():
         mine = [receipt for receipt in usable if receipt['suite'] == name]
+        if name == 'conversion' and any(type(r.get(k)) is not int for r in mine for k in ('shard', 'of')):
+            suites[name] = ('differ', ['Invalid conversion shard number or total.'])
+            continue
         shards = sorted(receipt['shard'] for receipt in mine if receipt['of'] == suite.shards)
         if shards == list(range(1, suite.shards + 1)) and len(mine) == suite.shards:
             suites[name] = suite_state(suite, mine)
@@ -971,10 +1064,12 @@ def run_shard(suite: Suite, shard: int, out: Path, *, registry: Sequence[Suite] 
     if measured.state == 'pass' and seconds > suite.limit_s:
         measured.state, measured.detail = 'timeout', f'{seconds:.0f} s is over the limit of {suite.limit_s:.0f} s.'
     receipt: Receipt = {'schema': SCHEMA_VERSION, 'suite': suite.id, 'shard': shard, 'of': suite.shards,
-                        **(named or identity()), 'registry': registry_digest(registry),
-                        'host': dict(on or host(suite.needs_calc)), 'limit_s': suite.limit_s,
+                        **(identity() if named is None else named), 'registry': registry_digest(registry),
+                        'host': dict(host(suite.needs_calc) if on is None else on), 'limit_s': suite.limit_s,
                         'seconds': round(seconds, 1), **asdict(measured)}
     receipt['state'], receipt['reasons'] = suite_state(suite, [receipt]) if suite.shards == 1 else shard_state(receipt)
+    if suite.id == 'conversion' and receipt['state'] == 'pass' and (issue := conversion_issue(suite, receipt)):
+        receipt['state'], receipt['reasons'] = 'differ', [issue]
     out.mkdir(parents=True, exist_ok=True)
     stem = f'{suite.id}-{shard}-{suite.shards}'
     (out / f'receipt-{stem}.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='ascii')
@@ -1051,8 +1146,8 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
     """The run's summary: every count of every built suite (N7), then the suites not built and those near a limit."""
     known = sum(len(receipt['failures']) for receipt in receipts if receipt.get('suite') in run.suites)
     headline = f'green with {known} known differences' if run.state == 'green' and known else run.state
-    hosts = sorted({', '.join(f'{name} {value}' for name, value in receipt.get('host', {}).items())
-                    for receipt in receipts})
+    hosts = sorted({', '.join(f'{name} {value}' for name, value in receipt['host'].items())
+                    for receipt in receipts if isinstance(receipt.get('host'), dict)})
     named = sorted({f'commit {receipt.get("commit")}, tree {receipt.get("tree")}' for receipt in receipts})
     rows = [f'# Nightly parity: {headline}', '', LIBREOFFICE_ONLY, '', *(f'- {row}' for row in (*named, *hosts)),
             f'- impact classes: {IMPACT_RULE}', *(f'- {reason}' for reason in run.reasons)]
@@ -1065,13 +1160,18 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
         vba, python = ([key for receipt in mine for key in receipt[name]] for name in ('near_zero_vba', 'near_zero_python'))
         impact = _sum(mine, 'by_impact')
         changed, failed = ([name for receipt in mine for name in receipt[what]] for what in ('changed_on_read', 'failures'))
-        seconds = sum(receipt['seconds'] for receipt in mine)
-        if any(receipt['seconds'] > NEAR_LIMIT * suite.limit_s for receipt in mine):
-            near.append(suite.id)
+        clocks = [receipt.get('seconds') for receipt in mine]
+        if suite.id == 'conversion' and any(type(s) not in (float, int) or not 0 <= s < math.inf for s in clocks):
+            duration = 'invalid'
+        else:
+            duration = f'{sum(clocks):.1f}'
+            if any(seconds > NEAR_LIMIT * suite.limit_s for seconds in clocks):
+                near.append(suite.id)
         refused, between = (_sum(mine, 'refused_vba'), _sum(mine, 'refused_python')), _sum(mine, 'between_dollars')
         # A measure the suite does not fill is named as not measured, unless a receipt holds a figure for it anyway.
         fills = {name: name in suite.measures or bool(held) for name, held in
                  zip(MEASURES, (vba or python, refused[0] or refused[1], between))}
+        examples = [one for receipt in mine if valid_examples(receipt) for one in receipt['first']]
         rows += ['', f'## {suite.id}: {state}', '', f'- {suite.what}; inputs by {suite.input_route}; unit {suite.unit}',
                  f'- values: {_pairs(count)}',
                  f'- pinned counts: {_pairs({name: sum(r["counts"].get(name, 0) for r in mine) for name in suite.pins})}',
@@ -1085,10 +1185,10 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
                  f'- changed on read: {len(changed)}{"".join(f"; {name}" for name in changed)}',
                  f'- known failures: {len(failed)}{"".join(f"; {name}" for name in failed)}',
                  f'- years between two dollars, by state: {_pairs(between) if fills[MEASURES[2]] else NOT_MEASURED}',
-                 f'- seconds: {seconds:.1f} against a limit of {suite.limit_s:.0f} a shard, {len(mine)} shards',
+                 f'- seconds: {duration} against a limit of {suite.limit_s:.0f} a shard, {len(mine)} shards',
                  *(f'- reason: {reason}' for reason in reasons),
                  *(f'- stopped: {receipt["detail"]}' for receipt in mine if receipt['detail']),
-                 *(f'    - {difference_line(one)}' for one in by_rank([one for receipt in mine for one in receipt['first']]))]
+                 *(f'    - {difference_line(one)}' for one in by_rank(examples))]
     later = [suite for suite in registry if not suite.built]
     rows += ['', f'## Not built: {len(later)} suites, {sum(suite.shards for suite in later)} planned shards', '',
              *(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}' for suite in later),
@@ -1132,6 +1232,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
         if not (suite.shards == int(of) and 1 <= int(shard) <= suite.shards):
             parser.error(f'{name} has {suite.shards} shards')
         receipt = run_shard(suite, int(shard), options.out, registry=REGISTRY, named=here)
+        if receipt['state'] == 'pass':
+            issue = host_issue(receipt.get('host'), suite.needs_calc)
+            if receipt.get('clean') is not True or issue:
+                reason = issue or 'checkout is not attested clean'
+                print(f'{options.shard}: incomplete in {receipt["seconds"]} s', reason, sep='\n  ')
+                return 1
         print(f'{options.shard}: {receipt["state"]} in {receipt["seconds"]} s', *receipt['reasons'], sep='\n  ')
         if receipt['state'] == 'missing-host' and not required():
             print(f'skipped ({receipt["detail"]}); {REQUIRE}=1 makes this a failure, and the run cannot be green')
