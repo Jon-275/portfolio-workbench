@@ -32,6 +32,9 @@ class Credit(unittest.TestCase):
 
         # Do not construct a large schedule on a version without the descriptor.
         descriptor = sch.ForecastCredit
+        for n in (1, 21, 4096):
+            with self.subTest(n=n), self.assertRaisesRegex(ValueError, 'dense'):
+                _schedule_rows(descriptor(n, 100000., 2500., float(6 * n), 6., 2))
         ordinary = states.california_schedules(replace(self.state, credit=4096. * 6.))[1]
         self.assertIsInstance(ordinary, sch.Schedule)
         self.assertEqual(len(ordinary.knots), 4096)

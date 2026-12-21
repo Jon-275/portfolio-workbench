@@ -100,7 +100,9 @@ class EngineCiWiringTests(unittest.TestCase):
                   'grid-*': {'test_conversion_matrix'},
                   'market': {'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
-                  'recovery': {'test_engine_product_state', 'test_california_schedule_capacity'}, 'reports': {'test_engine_report_equivalence'},
+                  'recovery': {'test_engine_product_state', 'test_california_schedule_capacity',
+                               'test_california_forecast_year'},
+                  'reports': {'test_engine_report_equivalence'},
                   'reader-*': {'test_product_reader_groups'}}
         for group, expected in owners.items():
             section = body.split(f'              {group})\n', 1)[1].split(';;', 1)[0]

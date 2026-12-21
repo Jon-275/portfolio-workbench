@@ -57,7 +57,7 @@ from risk_engine.owned_brokerage import BrokerageAmounts, BrokerageOwnership  # 
 from risk_engine.funding_direct import PAYING, REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
 from risk_engine.quote import QuoteFacts, quote, quote_cash, quote_facts  # noqa: E402
 from risk_engine.quote_local import local_quote  # noqa: E402
-from risk_engine.schedule import BIG, JUMP, NEAR, T0, ForecastCredit, NeedsReview, Schedule  # noqa: E402
+from risk_engine.schedule import BIG, DENSE_CREDIT_STEPS, JUMP, NEAR, T0, ForecastCredit, NeedsReview, Schedule  # noqa: E402
 from risk_engine.schedule_rules import RULES  # noqa: E402
 from risk_engine.shared_state_quote import SharedStateQuote  # noqa: E402
 from risk_engine.state_quote import CaliforniaQuote, KansasQuote, NoStateIncomeTax  # noqa: E402
@@ -401,6 +401,8 @@ def _first_year(state: SharedStateQuote) -> int:
 def _schedule_rows(sch: Schedule | ForecastCredit) -> list[float]:
     """Write one schedule: rule code, knot count, knots, values, slopes, owners, then the anchors if any."""
     if isinstance(sch, ForecastCredit):
+        if sch.count <= DENSE_CREDIT_STEPS:
+            raise ValueError('A small California forecast must use the dense wire format.')
         return [float(rule_code(sch.rule)), -1., float(sch.count), sch.threshold, sch.interval,
                 sch.credit, sch.reduction, float(sch.claimants)]
     count = len(sch.knots)
