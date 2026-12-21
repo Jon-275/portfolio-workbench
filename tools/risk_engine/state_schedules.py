@@ -272,6 +272,35 @@ def _formula_credit(state: CaliforniaQuote, federal_agi: float) -> float:
     return state.credit_count * max(0.0, state.credit - state.credit_reduction * ceil(excess / state.credit_step))
 
 
+def _forecast_count(state: CaliforniaQuote) -> int:
+    """Check the same numerical bounds before either storage choice and before annual funding."""
+    first, interval, reduction = state.credit_threshold, state.credit_step, state.credit_reduction
+    credit, people = state.credit, state.credit_count
+    if not all(map(isfinite, (first, interval, credit, reduction, people))):
+        raise ValueError('California forecast parameters are unrepresentable.')
+    if first != floor(first) or interval != floor(interval) or interval <= 0 or reduction < 0:
+        raise NeedsReview('CaliforniaExemptionSteps: the credit steps need a whole-dollar threshold and '
+                          'interval and a reduction that is not negative.')
+    quotient = credit / reduction if reduction > 0 and credit > 0 else 0.
+    if not isfinite(quotient) or quotient > 2**53 or (credit > 0 and not isfinite(people * credit)):
+        raise ValueError('California forecast count or credit is unrepresentable.')
+    count = ceil(quotient)
+    if count and not (isfinite(first + (count - 1) * interval + 0.5) and isfinite(reduction * count)):
+        raise ValueError('California forecast endpoints are unrepresentable.')
+    return count
+
+
+def check_annual_forecast(tax: YearTax) -> None:
+    """Even a zero-draw year must have representable policy, independent of the point quote."""
+    state = tax.state
+    if isinstance(state, CaliforniaQuote) and state.exemption is None and state.policy != CALIFORNIA_POLICY_V1:
+        try:
+            _forecast_count(state)
+        except NeedsReview:
+            # Off-dollar policies retain their established point price and conditional walk review.
+            return
+
+
 @lru_cache(maxsize=_KEPT)
 def california_schedules(state: CaliforniaQuote) -> tuple[Schedule | schedule.ForecastCredit, ...]:
     """Return California's chart and, unless the credit phases out continuously, its credit staircase.
@@ -290,13 +319,7 @@ def california_schedules(state: CaliforniaQuote) -> tuple[Schedule | schedule.Fo
         return (chart,)
     else:
         first, interval, reduction = state.credit_threshold, state.credit_step, state.credit_reduction
-        if first != floor(first) or interval != floor(interval) or interval <= 0 or reduction < 0:
-            raise NeedsReview('CaliforniaExemptionSteps: the credit steps need a whole-dollar threshold and '
-                              'interval and a reduction that is not negative.')
-        quotient = state.credit / reduction if reduction > 0 and state.credit > 0 else 0.
-        if not isfinite(quotient):
-            raise ValueError('California forecast step count is not finite.')
-        count = ceil(quotient)
+        count = _forecast_count(state)
         if count > schedule.DENSE_CREDIT_STEPS:
             return chart, schedule.ForecastCredit(count, first, interval, state.credit, reduction, state.credit_count)
         values = tuple(state.credit_count * max(0.0, state.credit - reduction * step) for step in range(count + 1))

@@ -109,3 +109,35 @@ class Credit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'more changes'):
             sch.lookup(tr, compact, (nextafter(first, -inf), 1., 0.))
         self.assertEqual(tr.changes, [])
+
+    def test_dense_and_constant_descriptors_share_numerical_guards(self) -> None:
+        for fields in (dict(credit_threshold=1.e308, credit_step=1.e308, credit=2., credit_reduction=1.),
+                       dict(credit=1.5e308, credit_reduction=1.e308, credit_count=1),
+                       dict(credit=1.e308, credit_reduction=0.), dict(credit=-inf),
+                       dict(credit_step=inf), dict(credit_reduction=inf), dict(credit_count=inf)):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'unrepresentable'):
+                states.california_schedules(replace(self.state, **fields))
+        for fields in (dict(credit=0.), dict(credit=-5.), dict(credit_reduction=0.)):
+            state = replace(self.state, **fields)
+            steps = states.california_schedules(state)[1]
+            self.assertEqual(steps.knots, ())
+            self.assertEqual(steps.value_at(0.), max(0., state.credit) * state.credit_count)
+
+    def test_unrepresentable_zero_draw_fails_before_annual_posting(self) -> None:
+        import python_baseline as baseline
+        from risk_engine.annual import AnnualModel
+        from risk_engine.facts import plan_facts
+        from risk_engine.plan_inputs import load_plan_inputs
+
+        inputs = dict(baseline.read('ca-single')['entered']['overrides']['Plan Inputs'])
+        inputs.update(B8=3385, F14=37, F15=36)
+        plan = load_plan_inputs(baseline.WORKBOOK, overrides={'Plan Inputs': inputs})
+        model = AnnualModel.from_facts(plan, plan_facts(plan))
+        with self.assertRaisesRegex(ValueError, 'unrepresentable'):
+            model.run(model.baseline_returns, audit=True)
+
+    def test_exhaustive_oracle_refuses_oversize_inventory_before_materializing(self) -> None:
+        import jump_inventory
+        for credit in (6. * 4097, inf):
+            with self.subTest(credit=credit), self.assertRaisesRegex(ValueError, 'exhaustive'):
+                jump_inventory._california(replace(self.state, credit=credit))
