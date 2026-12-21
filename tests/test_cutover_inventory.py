@@ -144,8 +144,12 @@ class Readers(unittest.TestCase):
             rule = DataValidation(type='custom', formula1='Market_Paths!AL3="OK"')
             wb.active.add_data_validation(rule)
             rule.add('D1')
-            wb.save(book)
-            with ZipFile(book, 'a') as held:
+            # Mirror the candidate's omitted caches instead of openpyxl's empty numeric <v>.
+            draft = Path(directory, 'draft.xlsx')
+            wb.save(draft)
+            with ZipFile(draft) as source, ZipFile(book, 'w') as held:
+                for name in source.namelist():
+                    held.writestr(name, source.read(name).replace(b'<v></v>', b''))
                 held.writestr('xl/charts/chart1.xml', '<c:chart xmlns:c="urn:chart">'
                               '<c:f>Market_Paths!$BB$3</c:f></c:chart>')
             with FormulaView(book) as view:

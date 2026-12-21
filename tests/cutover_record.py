@@ -17,6 +17,7 @@ from typing import Any
 from workbook_formulas import Cell
 
 from cutover import collect_ids
+from cutover.workbook_readers import inventory_workbook
 import engine_candidate_workbook as build
 from nightly_parity import REGISTRY
 import parity_fields as fields
@@ -105,15 +106,27 @@ def movement() -> dict:
 
 def readers() -> dict:
     """Locate script, source and driver sites to review before redirecting or removing dependencies."""
-    pattern = re.compile(r'\b(native_bootstrap|native_random|Market_Paths|Trial_\w+|Funding_Calc|Targeting_Calc|'
-                         r'BB3|Engine_LiveMarketContext|Engine_MarketContext|reconciled_runs|known_walk_values)\b')
+    labels = (
+        'native_bootstrap native_random native_capture native_capture_layout native_risk native_funding_paths '
+        'native_results build_captures planned_openings MarketTapeReceipt Market_Paths Funding_Paths '
+        'Funding_Path_Data Risk_Trials Risk_Data Risk_Settings Path_Ledger Random_Numbers Funding_Calc Targeting_Calc '
+        'AL3 AL4 AL5 AL6 BB3 AB2 BB20 Engine_LiveMarketContext Engine_MarketContext Engine_MarketReady '
+        'Engine_MarketStatus Engine_ViewContext Engine_ViewStatus Engine_ViewSelector Engine_Out_Path_Ledger '
+        'RunMarketRisk MarketRiskRunner reconciled_runs reconcile_current known_walk_values '
+        'known_walk_values_differing known_walk_max_difference'
+    ).split()
+    labels.extend(f'Z{i}' for i in range(1, 12))
+    canonical = {label.casefold(): label for label in labels}
+    pattern = re.compile(r'\b(?:' + '|'.join(labels) + r'|Trial_\w+|Engine_Out_Market\w+|base_known_walk_\w+)\b', re.I)
+    suffixes = {'.py', '.sh', '.bas', '.md', '.mjs', '.applescript', '.fragment', '.yml', '.yaml'}
     found = {}
-    for name in subprocess.check_output(['git', 'ls-files', 'tests', 'tools', 'docs/publishing.md'],
-                                        cwd=ROOT, text=True).splitlines():
-        if Path(name).suffix not in ('.py', '.sh', '.bas', '.md', '.mjs'):
+    paths = ['tests', 'tools', 'docs/publishing.md', '.github/workflows', '.github/scripts', '.githooks']
+    for name in subprocess.check_output(['git', 'ls-files', *paths], cwd=ROOT, text=True).splitlines():
+        if Path(name).suffix.lower() not in suffixes and not name.startswith('.githooks/'):
             continue
         for index, line in enumerate((ROOT / name).read_text().splitlines(), 1):
-            for token in set(pattern.findall(line)):
+            tokens = pattern.findall(line.replace('$', ''))
+            for token in {canonical.get(t.casefold(), t) for t in tokens}:
                 found.setdefault(token, {}).setdefault(name, []).append(index)
     return found
 
@@ -132,18 +145,17 @@ def formulas(path: Path, identity: dict) -> dict:
         for key, target in names(view).items():
             if view.names.get(key, '').replace("'", '') != target:
                 raise ValueError(f'Market binding differs at {key}')
-        cells = {f'{sheet}!{address}': cell.formula for sheet in view.sheetnames
-                 for address, cell in view.sheet(sheet).items() if cell.is_formula}
+        inventory = inventory_workbook(view)
         controls = {f'Z{i}': control(view.cell('Risk_Data', f'Z{i}')) for i in range(1, 12)}
     if digest(path) != before:
         raise ValueError('Candidate changed while collecting.')
-    return {**identity, 'candidate_sha256': before, 'formulas': cells, 'risk_controls': controls}
+    return {**identity, 'candidate_sha256': before, **inventory, 'risk_controls': controls}
 
 
 def control(cell: Cell) -> dict:
     """Keep raw control values distinct from formula text and cached results."""
     return {'kind': cell.kind, 'formula': cell.formula, 'length': len(cell.formula or ''),
-            'literal': None if cell.is_formula else cell.value}
+            'literal': None if cell.is_formula else cell.value, 'cached': cell.value if cell.is_formula else None}
 
 
 def collect(out: Path, candidate: Path | None) -> int:
@@ -176,7 +188,10 @@ def collect(out: Path, candidate: Path | None) -> int:
                                 'mapping': {key: {'status': 'pending'} for key in ids.union(checks)}},
              'readers.json': readers(), 'movement.json': movement()}
     if candidate:
-        files['frozen_formulas.json'] = formulas(candidate, identity)
+        captured = formulas(candidate, identity)
+        files['frozen_formulas.json'] = captured
+        if captured['unresolved']:
+            outstanding.append(f"Review {len(captured['unresolved'])} unresolved workbook references in frozen_formulas.json")
     else:
         outstanding.append('No candidate supplied for formula inventory')
     if identity != source():
