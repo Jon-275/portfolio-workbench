@@ -164,6 +164,15 @@ class ContextGeneratorTest(unittest.TestCase):
             ref = f'{ec.LAW_SHEET}!{ec.absolute(address)}'
             self.assertIn(f'ISNUMBER({ref}),SIGN({ref}-{value})=0', ec.catalog_ready())
 
+    def test_bad_range_bounds_never_disappear_from_the_graph(self) -> None:
+        """An invalid source cannot look like a literal because its rectangle iterates zero cells."""
+        for address in ('B3:B2', 'B2:A3', 'B3:A2', 'A0', 'XFE1', 'A1048577', 'B:A', '3:2',
+                        '0:1', 'XFD:XFE', '1048576:1048577'):
+            with self.subTest(address=address), self.assertRaises(FormulaError):
+                references('SUM(' + address + ')', ec.STATE_SHEET)
+        edge, = references('$XFD$1048576', ec.STATE_SHEET)
+        self.assertEqual(list(edge.cells()), ['XFD1048576'])
+
     def test_mix_cells_are_plain_references(self) -> None:
         """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
         cells = mix_cells()
@@ -227,7 +236,7 @@ class CandidateContextTest(unittest.TestCase):
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""
         import base_calculation_order as order
 
-        for formula in ('Summary!A1', 'Inputs!A:A', 'B2', 'MissingName'):
+        for formula in ('Summary!A1', 'Inputs!A:A', 'B2', 'MissingName', 'SUM(B3:B2)'):
             with self.subTest(formula=formula), FormulaView(self.view.path) as view:
                 state = dict(view.sheet(ec.STATE_SHEET))
                 state['B2'] = Cell(formula, None, 'f')
