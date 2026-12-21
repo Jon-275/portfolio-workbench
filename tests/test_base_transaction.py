@@ -28,6 +28,30 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Public Sub EngineWriter_Open', 'mLast = ENGINE_BASE_LAST',
                      'If Not mProduct Then mLast = ENGINE_FIXTURE_LAST')
 
+    def test_no_global_calculation_or_mode_change_in_a_shared_session(self) -> None:
+        """All outcome paths must recheck the current workbook set, including after a yield."""
+        reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
+        self.assertNotIn('Application.Calculate', self.runner + self.writer)
+        self.assertEqual(reader.count('Application.Calculate'), 1)
+        self.ordered(reader, 'Public Function EngineSheetRead_Alone()', 'Workbooks.Count <> 1',
+                     'Workbooks(1).FullName', 'ThisWorkbook.FullName')
+        self.ordered(reader, 'Public Sub EngineSheetRead_Refresh(', 'If EngineSheetRead_Alone() Then',
+                     'Application.Calculate', 'Exit Sub', 'End If', 'If Not product Then',
+                     'RefreshSheet "Engine_Inputs"', 'RefreshSheet "Engine_State"', 'Exit Sub',
+                     'RefreshSheet "Inputs"', 'RefreshSheet "Asset_Allocation"', 'RefreshSheet "Tax_Tables"',
+                     'RefreshSheet "Inputs"', 'RefreshSheet "Engine_State"', 'RefreshReports')
+        self.assertNotIn('ActiveWorkbook', reader)
+        self.ordered(reader, 'Private Sub RefreshSheet(', 'ThisWorkbook.Worksheets(', '.EnableCalculation',
+                     'Refuse', '.Calculate')
+        self.assertEqual(self.runner.count('Application.Calculation = xlCalculationManual'), 1)
+        self.ordered(self.runner, 'Private Sub RunEngine(', 'DoEvents', 'CheckCancelled',
+                     'If EngineSheetRead_Alone()', 'Application.Calculation = xlCalculationManual',
+                     'EngineSheetRead_Refresh product, False', 'EngineSheetRead_PrepareBase()',
+                     'EngineSheetRead_Refresh product, False', 'EngineSheetRead_Matches(',
+                     'EngineWriter_Commit(', 'CleanExit:', 'EngineSheetRead_Refresh product, True')
+        self.assertIn('If mModeChanged Then Application.Calculation = mCalculation', self.runner)
+        self.assertEqual(self.writer.count('EngineSheetRead_Refresh mProduct, True'), 3)
+
     def test_all_metadata_names_match_the_worksheet(self) -> None:
         for row, name in enumerate(engine_context.STORED, 6):
             self.assertEqual(engine_context.CELLS[name], f'B{row}')
@@ -41,7 +65,7 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'ClearContext',
                      'LedgerArea(k).ClearContents', 'LedgerArea(k).Value2 = ledgers(k)',
                      'StateArea().Value2 = metadata', 'RequireBlock StateArea(), metadata',
-                     'ContextArea().Value2 = context', 'Application.Calculate',
+                     'ContextArea().Value2 = context', 'EngineSheetRead_Refresh mProduct, True',
                      'EngineSheetRead_Matches(EngineSheetRead_LiveContext(), context)',
                      'EngineSheetRead_Status(mRunKind) <> expected', 'RestorePrior(faultStage)')
         self.ordered(self.writer, 'Private Function RestorePrior(', 'StateArea().Value2 = mPriorState',
@@ -54,7 +78,7 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Private Function LedgerArea(', 'Set LedgerArea = mAreas(ledgerIndex)',
                      'Private Function ContextArea()', 'Set ContextArea = mStored')
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'RequireDestinations',
-                     'ContextArea().Value2 = context', 'Application.Calculate', 'RequireDestinations')
+                     'ContextArea().Value2 = context', 'EngineSheetRead_Refresh mProduct, True', 'RequireDestinations')
         self.ordered(self.writer, 'Private Function RestorePrior(', 'ClearContext', 'LedgerArea(k).ClearContents',
                      'RequireDestinations', 'ContextArea().Value2 = mPriorContext')
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'written + 2 = faultCount',
@@ -64,7 +88,7 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Private Function NamedContext()', 'If mProduct Then RequireDirectContext',
                      'Set NamedContext = EngineSheetRead_Area("Engine_BaseContext")')
         self.ordered(self.writer, 'Private Sub RequireDirectContext(', '.RefersTo', 'vbBinaryCompare', 'Refuse')
-        self.ordered(self.writer, 'Cleared:', 'ClearContext', 'Application.Calculate',
+        self.ordered(self.writer, 'Cleared:', 'ClearContext', 'EngineSheetRead_Refresh mProduct, True',
                      'EngineSheetRead_Status(mRunKind)', 'RestorePrior = PRIOR_LEFT')
 
     def test_every_normalized_zero_is_named(self) -> None:
