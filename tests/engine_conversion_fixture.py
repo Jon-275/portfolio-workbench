@@ -186,22 +186,28 @@ def remaining_time(deadline: float, now: float) -> float:
     return left
 
 
-def within_limit(outcome: parity.Outcome, limit: float) -> parity.Outcome:
+def within_limit(outcome: parity.Outcome, limit: float, start: float, deadline: float | None) -> parity.Outcome:
     """Keep host failures and enforce the observed time even when a late marker looks successful."""
     if outcome.status != 'done':
         return outcome
-    if not valid_time(outcome.seconds):
+    end = time.monotonic()
+    elapsed = end - start
+    if not valid_time(outcome.seconds) or not isfinite(elapsed) or elapsed < 0:
         return parity.Outcome('failed', 0., 'Invalid conversion host duration.')
-    if outcome.seconds > limit:
-        return parity.Outcome('timeout', outcome.seconds, f'Conversion host exceeded {limit:g} s.')
+    if max(elapsed, outcome.seconds) > limit or (deadline is not None and end > deadline):
+        return parity.Outcome('timeout', max(elapsed, outcome.seconds), f'Conversion host exceeded {limit:g} s.')
     return outcome
 
 
-def create_profile(profile: Path, *, limit: float = parity.PROFILE_LIMIT) -> parity.Outcome:
+def create_profile(profile: Path, *, limit: float = parity.PROFILE_LIMIT,
+                   deadline: float | None = None) -> parity.Outcome:
     """Apply the conversion clock to profile creation on every host entry route."""
     if not valid_time(limit):
         raise ValueError('Invalid conversion profile budget.')
-    return within_limit(parity.create_profile(profile, limit=limit), limit)
+    start = time.monotonic()
+    if deadline is not None:
+        limit = min(limit, remaining_time(deadline, start))
+    return within_limit(parity.create_profile(profile, limit=limit), limit, start, deadline)
 
 
 def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger, mode: str, count: int, *,
@@ -217,11 +223,12 @@ def execute(test: TestCase, profile: Path, folder: Path, expected_cells: Ledger,
     target = folder / 'actual.txt'
     target.unlink(missing_ok=True)
     # Request generation, profile changes and the manifest consume the same nightly budget.
+    start = time.monotonic()
     if deadline is not None:
-        limit = min(limit, remaining_time(deadline, time.monotonic()))
+        limit = min(limit, remaining_time(deadline, start))
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)},
                                done=folder / 'done.txt', started=folder / 'started.txt', limit=limit)
-    outcome = within_limit(outcome, limit)
+    outcome = within_limit(outcome, limit, start, deadline)
     if outcome.status != 'done':
         raise HostStopped(outcome)
     test.assertEqual(outcome.detail, '')

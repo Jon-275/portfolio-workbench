@@ -726,6 +726,24 @@ class ConversionNightly(TestCase):
         self.assertIn('profile fault', self.suite.run(1, 5, 1800.).detail)
         self.create.return_value = parity.Outcome('done', .1)
 
+        # The subprocess duration omits the setup before launch. Check the entire call.
+        for job_limit, elapsed, status in ((1800., 120., 'pass'), (1800., 120.01, 'timeout'),
+                                           (10., 11., 'timeout')):
+            now = 0.
+
+            def delayed_profile(profile: Path, *, limit: float) -> parity.Outcome:
+                """Report a timely subprocess despite a possible late return to its caller."""
+                nonlocal now
+                now += elapsed
+                return parity.Outcome('done', limit - .01)
+
+            with (self.subTest(job_limit=job_limit, elapsed=elapsed),
+                  patch.object(nightly.time, 'monotonic', side_effect=lambda: now),
+                  patch.object(parity, 'create_profile', side_effect=delayed_profile),
+                  patch.object(parity, 'install_profile') as install):
+                self.assertEqual(self.suite.run(1, 5, job_limit).state, status)
+                self.assertEqual(install.call_count, int(status == 'pass'))
+
         for status, state in (('timeout', 'timeout'), ('failed', 'error'), ('missing', 'missing-host')):
             self.challenge.side_effect = fixture.HostStopped(parity.Outcome(status, 1., 'challenge stopped'))
             measured = self.suite.run(5, 5, 1800.)
@@ -775,19 +793,18 @@ class ConversionNightly(TestCase):
             with self.subTest(shard=shard):
                 call.reset_mock()
                 self.create.reset_mock()
-                with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([0., 1800.]).__next__)):
+                with patch.object(nightly.time, 'monotonic', side_effect=[0., 1800.]):
                     self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'timeout')
                 call.assert_not_called()
                 self.create.assert_not_called()
         self.matrix.return_value = range(121968), self.active
         for shard, call, key in ((1, self.recorded, 'limit'), (3, self.matrix, 'timeout')):
-            clock = SimpleNamespace(monotonic=iter([3., 5., 10.]).__next__)
-            with self.subTest(shard=shard), patch.object(nightly, 'time', clock):
+            with self.subTest(shard=shard), patch.object(nightly.time, 'monotonic', side_effect=[3., 5., 6., 7., 10.]):
                 self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')
                 self.assertEqual(call.call_args.kwargs[key], 1793.)
                 self.assertEqual(call.call_args.kwargs['deadline'], 1803.)
         self.challenge.reset_mock()
-        with patch.object(nightly, 'time', SimpleNamespace(monotonic=iter([17., 19., 26., 1817.]).__next__)):
+        with patch.object(nightly.time, 'monotonic', side_effect=[17., 19., 20., 21., 26., 1817.]):
             self.assertEqual(self.suite.run(5, 5, 1800.).state, 'timeout')
         self.assertEqual(self.decimal.call_args.kwargs['limit'], 1791.)
         self.challenge.assert_not_called()
@@ -898,6 +915,19 @@ class ConversionNightly(TestCase):
                         execute()
                     state = 'timeout' if math.isfinite(seconds) and seconds > 77. else 'failed'
                     self.assertEqual(stopped.exception.outcome.status, state)
+
+        seconds = 76.99
+        for elapsed in (77., math.nextafter(77., math.inf)):
+            with (self.subTest(elapsed=elapsed), TemporaryDirectory() as tmp,
+                  patch.object(fixture.time, 'monotonic', side_effect=[0., elapsed])):
+                folder = Path(tmp)
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if elapsed == 77.:
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaisesRegex(fixture.HostStopped, 'timeout'):
+                        execute()
 
 
 class PairNightly(TestCase):
