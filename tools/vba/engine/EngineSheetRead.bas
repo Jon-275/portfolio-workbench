@@ -1128,7 +1128,7 @@ Public Sub EngineSheetRead_RefreshMarket()
 End Sub
 
 ' Read the exact live assumption text. AL3 checks both dated returns through the longest stress.
-Private Function MarketIdentity() As String
+Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
     Dim area As Range
     Dim keyText As String
     Dim checks As Range
@@ -1153,6 +1153,9 @@ Private Function MarketIdentity() As String
     Set checks = ThisWorkbook.Worksheets("Risk_Data").Range("Z15:Z40")
     markers = checks.Value2
     expressions = checks.Formula
+    ' Defer a false flag until the typed reader has had a chance to name the input.
+    ' A damaged formula can also arrive as zero in Calc.
+    failedCheck = False
     orderedRows = MarketRows()
     For k = 1 To UBound(orderedRows) + 1
         If Not FormulaEntry(expressions(k, 1)) Then Refuse "Missing market input check."
@@ -1163,7 +1166,10 @@ Private Function MarketIdentity() As String
             Refuse "Calculation error at Risk_Settings!" & inputAddress
         ElseIf VarType(markers(k, 1)) = vbDouble Then
             If markers(k, 1) <> 0 And markers(k, 1) <> 1 Then Refuse "Check the market input diagnostics."
-        ElseIf VarType(markers(k, 1)) <> vbBoolean Then
+            If markers(k, 1) = 0 Then failedCheck = True
+        ElseIf VarType(markers(k, 1)) = vbBoolean Then
+            If Not markers(k, 1) Then failedCheck = True
+        Else
             Refuse "Check the market input diagnostics."
         End If
     Next k
@@ -1223,15 +1229,17 @@ Public Function EngineSheetRead_PrepareMarket(ByRef baseKey As Variant, ByRef ma
     Dim b As Long
     Dim k As Long
     Dim reason As String
+    Dim failedCheck As Boolean
     On Error GoTo Rejected
     EnginePlan_Reset
     EngineInputs_Clear
     EngineSheetRead_RefreshMarket
-    marketKey = MarketIdentity()
+    marketKey = MarketIdentity(failedCheck)
     years = EngineSheetRead_PrepareBase()
     baseKey = EngineSheetRead_LiveContext()
     If Not IsArray(baseKey) Then Refuse "Expected the complete plan context."
     ReadMarketValues marketValues
+    If failedCheck Then Refuse "Check the market input diagnostics."
     pairs = CLng(marketValues(MARKET_ROW_PAIRS))
     seed = marketValues(MARKET_ROW_SEED)
     b = EngineInputs_AddBlock("Market", UBound(marketValues), 1)
@@ -1264,15 +1272,17 @@ End Function
 ' Revalidate the frozen keys and every literal without invalidating an in-memory batch.
 Public Sub EngineSheetRead_CheckMarket(ByRef baseKey As Variant, ByVal marketKey As String, _
         ByVal pairs As Long, ByVal seed As Double, ByRef marketValues() As Double)
+    Dim failedCheck As Boolean
     Dim currentValues() As Double
     Dim k As Long
     EngineSheetRead_RefreshMarket
     CheckInputErrors
     CheckEntryPrecision
-    If StrComp(MarketIdentity(), marketKey, vbBinaryCompare) <> 0 Then Refuse "The market assumptions changed."
+    If StrComp(MarketIdentity(failedCheck), marketKey, vbBinaryCompare) <> 0 Then Refuse "The market assumptions changed."
     If Not IsArray(baseKey) Then Refuse "Expected the complete plan context."
     If Not EngineSheetRead_Matches(EngineSheetRead_LiveContext(), baseKey) Then Refuse "The plan changed."
     ReadMarketValues currentValues
+    If failedCheck Then Refuse "Check the market input diagnostics."
     If LBound(marketValues) <> 1 Or UBound(marketValues) <> UBound(currentValues) Then Refuse "Check the market inputs."
     If currentValues(MARKET_ROW_PAIRS) <> pairs Or currentValues(MARKET_ROW_SEED) <> seed Then Refuse "The batch changed."
     For k = 1 To UBound(currentValues)

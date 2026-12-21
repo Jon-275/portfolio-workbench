@@ -164,6 +164,9 @@ class LiveMarketFreshness(TestCase):
                 'run 100 0',
                 engine_state_calc.command(('set', 'Risk_Settings', 'B33', risk.inflation_sd)),
                 'capture recovered ' + ' '.join(view.AREAS),
+                # A damaged check must stop both actions before their read-stage fault.
+                engine_state_calc.command(('formula', 'Risk_Data', 'Z28', '=1/0')),
+                'run 101 0', 'run 201 0',
             ))
             created = engine_parity.create_profile(profile)
             self.assertEqual(created.status, 'done', created)
@@ -175,6 +178,8 @@ class LiveMarketFreshness(TestCase):
                 'run 100 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B29',
                 'run 200 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B14',
                 'run 100 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B33',
+                'run 101 0 -> failed|Calculation stopped. Check the market input diagnostics.',
+                'run 201 0 -> failed|Calculation stopped. Check the market input diagnostics.',
             ))
             for action, line in zip(commands[:3], result.results[:3], strict=True):
                 market.check_success(line, action.split()[1])
