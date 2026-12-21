@@ -184,22 +184,32 @@ Public Function EnginePaths_Log1p(ByVal x As Double) As Double
     End If
 End Function
 
-' True when a * b rounds past the largest double, for finite a, b >= 0: when both pass 1, the product is formed at
-' 2^-600 scale, where it is normal and exact to scale, and compared with 2^424.
+' Detect a product above the largest Double for finite nonnegative factors. Two factors of at least
+' 2^600 overflow even before rounding. Otherwise scaling by 2^-600 leaves a finite product no larger
+' than the larger factor. Compare at the scaled overflow boundary 2^424.
 ' Rule: never produce infinity (port rule 12); an overflow Python meets is found before it happens.
 ' Source: record:vba-port-rules
 Private Function ProductOverflows(ByVal a As Double, ByVal b As Double) As Boolean
     If a <= 1 Or b <= 1 Then Exit Function
+    If a * mDown >= 1 And b * mDown >= 1 Then
+        ProductOverflows = True
+        Exit Function
+    End If
     ProductOverflows = ((a * mDown) * b >= mTop)
 End Function
 
-' True when a / b rounds past the largest double, for finite a >= 0 and b > 0: only a divisor below 1 can overflow,
-' and a dividend below 2^-400 cannot; otherwise the quotient is formed at 2^-600 scale and compared with 2^424.
+' Detect an overflowing quotient for finite a >= 0 and b > 0. Only b < 1 and a >= 2^-400 need
+' checking. Both scaled operands are normal and exact, even for the smallest b. Reject a ratio
+' above 2^424 before dividing, then compare the bounded rounded result at the same scale.
 ' Rule: never produce infinity (port rule 12); an overflow Python meets is found before it happens.
 ' Source: record:vba-port-rules
 Private Function QuotientOverflows(ByVal a As Double, ByVal b As Double) As Boolean
     If b >= 1 Then Exit Function
     If a < mFloor Then Exit Function
+    If a * mDown > b * mTop Then
+        QuotientOverflows = True
+        Exit Function
+    End If
     QuotientOverflows = ((a * mDown) / b >= mTop)
 End Function
 
@@ -384,6 +394,7 @@ Private Sub CheckBaseline(ByVal retirement As Double, ByVal firstAge As Double, 
     Next account
 End Sub
 
+' Retire the prior settings and path.
 ' Rule: invalidate both prior path and run before even checking the next vector's bounds.
 ' Source: record:vba-port-rules
 Public Sub EnginePaths_Reset()
@@ -403,6 +414,8 @@ End Sub
 ' Python: risk_engine.market:path_specs
 Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim place As Long
+    Dim stride As Double
+    Dim allocationWidth As Double
     Dim k As Long
     Dim i As Long
     Dim j As Long
@@ -442,7 +455,10 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     If Not (setting(place) >= 1 And setting(place) <= ASSET_LIMIT) Then Fault "PathDomain: the asset count is outside the model."
     If setting(place) <> Fix(setting(place)) Then Fault "PathDomain: the asset count must be whole."
     mSize = setting(place)
-    If length <> place + mSize * (2 + mSize + 2 * ACCOUNTS) + 2 * ACCOUNTS Then
+    ' The stride is a whole number from one to six. Keep index products in Double throughout.
+    stride = mSize
+    allocationWidth = ACCOUNTS * stride
+    If length <> place + 2 * stride + stride * stride + 2 * allocationWidth + ACCOUNTS + ACCOUNTS Then
         Fault "PathDomain: the setting's length is not its asset count's."
     End If
     ReDim mMeans(1 To mSize)
@@ -455,20 +471,20 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
         mMeans(k) = setting(place + k)
         mVols(k) = setting(place + mSize + k)
     Next k
-    place = place + 2 * mSize
+    place = place + 2 * stride
     For i = 1 To mSize
         For j = 1 To mSize
-            matrix(i, j) = setting(place + (i - 1) * mSize + j)
+            matrix(i, j) = setting(place + (i - 1) * stride + j)
         Next j
     Next i
-    place = place + mSize * mSize
+    place = place + stride * stride
     For account = 1 To ACCOUNTS
         For k = 1 To mSize
-            work(account, k) = setting(place + (account - 1) * mSize + k)
-            retire(account, k) = setting(place + ACCOUNTS * mSize + (account - 1) * mSize + k)
+            work(account, k) = setting(place + (account - 1) * stride + k)
+            retire(account, k) = setting(place + allocationWidth + (account - 1) * stride + k)
         Next k
     Next account
-    place = place + 2 * ACCOUNTS * mSize
+    place = place + 2 * allocationWidth
     For account = 1 To ACCOUNTS
         mPlanWorking(account) = setting(place + account)
         mPlanRetired(account) = setting(place + ACCOUNTS + account)
@@ -784,7 +800,7 @@ End Sub
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Count() As Long
     If Not mReady Then Fault "PathDomain: the paths are not set up."
-    EnginePaths_Count = 2 * mPairs + 2 * PATH_RETURN_STRESSES + PATH_FIXED_STRESSES
+    EnginePaths_Count = mPairs + mPairs + PATH_RETURN_STRESSES + PATH_RETURN_STRESSES + PATH_FIXED_STRESSES
 End Function
 
 ' The specified path's years.
