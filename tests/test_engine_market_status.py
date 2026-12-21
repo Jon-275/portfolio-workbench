@@ -28,10 +28,12 @@ class Binding(TestCase):
         formulas = status.formulas(old['Z1'], RANKS)
         self.assertEqual(set(formulas), {'Z1', *(f'Z{r}' for r in range(15, 45))})
         self.assertTrue(all(0 < len(f) <= 800 for f in formulas.values()))
-        self.assertEqual(len(set(layout.SETTING_ROWS)), 26)
+        ordered = (*range(5, 10), *range(29, 37), *range(14, 27))
+        self.assertEqual(tuple(layout.SETTING_ROWS), ordered)
         for row, source in enumerate(layout.SETTING_ROWS, 15):
             rule = formulas[f'Z{row}']
             address = f'Risk_Settings!$B${source}'
+            self.assertTrue(rule.startswith(f'IF(ISERROR({address}),"B{source}",'), rule)
             self.assertIn(f'ISNUMBER({address})', rule)
             self.assertIn(f'ISFORMULA({address})', rule)
             self.assertIn(f'SIGN({address}-TEXT({address}', rule)
@@ -80,7 +82,8 @@ class Live(calc.CalcTestCase):
                  ('missing', {'Z6': None}), ('missing', {'Y1': 'none', 'Z6': None}),
                  *((x, {'Y1': 'invalid', 'Z6': x}) for x in ('running', 'failed', 'cancelled')),
                  ('invalid', {'B30': True}), ('invalid', {'B30': '137'}), ('invalid', {'B30': None}),
-                 ('invalid', {'B30': '=1/0'}), ('invalid', {'B24': -1}),
+                 ('invalid', {'B24': -1}),
+                 *(('invalid', {f'B{row}': '=1/0'}) for row in layout.SETTING_ROWS),
                  *(('invalid', {f'B{row}': f'={values[row]}'}) for row in layout.SETTING_ROWS)]
         rules = status.formulas(prior()['Z1'], RANKS)
         for i, (_, changes) in enumerate(cases):
@@ -98,7 +101,15 @@ class Live(calc.CalcTestCase):
         read = load_workbook(self.recalculated(path), data_only=True)
         for i, (expected, changes) in enumerate(cases):
             with self.subTest(case=i, edits=list(changes)):
-                self.assertEqual(read[f'Trial{i}']['Z1'].value, expected)
+                trial = read[f'Trial{i}']
+                self.assertEqual(trial['Z1'].value, expected)
+                for slot, source in enumerate(layout.SETTING_ROWS, 15):
+                    address = f'B{source}'
+                    marker = trial[f'Z{slot}'].value
+                    if changes.get(address) == '=1/0':
+                        self.assertEqual(marker, address)
+                    else:
+                        self.assertIs(type(marker), bool)
 
 
 class LiveMarketFreshness(TestCase):
@@ -113,6 +124,7 @@ class LiveMarketFreshness(TestCase):
         import engine_parity
         import engine_state_calc
         import market_transaction as market
+        import view_transaction as view
 
         if not engine_parity.calc_required():
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
@@ -130,17 +142,41 @@ class LiveMarketFreshness(TestCase):
         commands = ['call CalculatePlan', 'call CalculateMarket']
         for tag, action, _, _ in steps:
             commands.extend((action, f'capture {tag} ' + ' '.join(areas)))
+        # Input order is B5..9, B29..36, B14..26. A stale base must win over bad settings.
+        error = '="x"+1'
+        commands.extend((
+            'capture baseline ' + ' '.join(view.AREAS),
+            'plan 4 11 t Alternate',
+            engine_state_calc.command(('formula', 'Risk_Settings', 'B14', error)),
+            engine_state_calc.command(('formula', 'Risk_Settings', 'B29', error)),
+            'run 100 0', 'plan 4 11 t Example%20plan', 'run 100 0',
+            engine_state_calc.command(('set', 'Risk_Settings', 'B29', 1.0)),
+            'run 200 0',
+        ))
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             profile, plan, folder = root / 'profile', root / 'plan.xlsm', root / 'observed'
-            market.plan_copy(book, plan)
+            risk = market.plan_copy(book, plan).risk
+            self.assertFalse(risk.vary_inflation)
+            commands.extend((
+                engine_state_calc.command(('set', 'Risk_Settings', 'B14', risk.stress_returns[0])),
+                engine_state_calc.command(('formula', 'Risk_Settings', 'B33', error)),
+                'run 100 0',
+                engine_state_calc.command(('set', 'Risk_Settings', 'B33', risk.inflation_sd)),
+                'capture recovered ' + ' '.join(view.AREAS),
+            ))
             created = engine_parity.create_profile(profile)
             self.assertEqual(created.status, 'done', created)
             calc_binary.install(profile, market=True)
             result = engine_state_calc.run_commands(profile, plan, folder, commands, limit=600)
             self.assertEqual(result.outcome.status, 'done', result)
-            self.assertEqual(len(result.results), 3, result.results)
-            for action, line in zip(commands[:3], result.results, strict=True):
+            self.assertEqual(result.results[3:], (
+                'run 100 0 -> failed|Calculation stopped. Calculate the plan before the market results.',
+                'run 100 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B29',
+                'run 200 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B14',
+                'run 100 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B33',
+            ))
+            for action, line in zip(commands[:3], result.results[:3], strict=True):
                 market.check_success(line, action.split()[1])
             snapshots = {}
             for tag, _, base, market_state in steps:
@@ -166,4 +202,8 @@ class LiveMarketFreshness(TestCase):
                     self.assertNotIn(('Summary', 'F12'), cells, tag)
                 self.assertEqual('Run market risk' in cells['Funding_Paths', 'A2'], not current, tag)
             self.assertEqual(snapshots['restore'], snapshots['priced'])
+            before, after = (market.parse((folder / f'{tag}.txt').read_text('ascii').splitlines(), view.AREAS)
+                             for tag in ('baseline', 'recovered'))
+            self.assertEqual(before[0], after[0])
+            market.identical('recovered', before[1], after[1])
             self.assertEqual(snapshots['undo'], snapshots['priced'])

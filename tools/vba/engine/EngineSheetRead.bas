@@ -1131,14 +1131,44 @@ End Sub
 Private Function MarketIdentity() As String
     Dim area As Range
     Dim keyText As String
+    Dim checks As Range
+    Dim markers As Variant
+    Dim expressions As Variant
+    Dim orderedRows As Variant
+    Dim k As Long
+    Dim inputAddress As String
     CheckMarketTargets
-    If ThisWorkbook.Worksheets("Risk_Data").Range("Z2").Value2 <> "retirement-risk-native-v6" Then Refuse "Check the market schema."
+    Set area = ThisWorkbook.Worksheets("Risk_Data").Range("Z2")
+    If VarType(area.Value2) <> vbString Then Refuse "Check the market schema."
+    If area.Value2 <> "retirement-risk-native-v6" Then Refuse "Check the market schema."
     Set area = EngineSheetRead_DirectArea("Engine_BaseStatus", "Engine_State", "$B$2")
+    If VarType(area.Value2) <> vbString Then Refuse "Calculate the plan before the market results."
     If Not FormulaEntry(area.Formula) Or area.Value2 <> "current" Then Refuse "Calculate the plan before the market results."
     Set area = EngineSheetRead_MarketArea("Engine_MarketStatus")
     If Not FormulaEntry(area.Formula) Then Refuse "Missing market status formula."
     Set area = EngineSheetRead_MarketArea("Engine_MarketReady")
-    If Not FormulaEntry(area.Formula) Or area.Value2 <> "OK" Then Refuse "Check the market assumptions."
+    If Not FormulaEntry(area.Formula) Then Refuse "Check the market assumptions."
+    ' Check all 26 entries even if an optional input does not affect readiness.
+    ' Calc can return a number for a cell error. The sheet names the affected cell.
+    Set checks = ThisWorkbook.Worksheets("Risk_Data").Range("Z15:Z40")
+    markers = checks.Value2
+    expressions = checks.Formula
+    orderedRows = MarketRows()
+    For k = 1 To UBound(orderedRows) + 1
+        If Not FormulaEntry(expressions(k, 1)) Then Refuse "Missing market input check."
+        If IsError(markers(k, 1)) Then Refuse "Check the market input diagnostics."
+        If VarType(markers(k, 1)) = vbString Then
+            inputAddress = "B" & CStr(orderedRows(k - 1))
+            If StrComp(markers(k, 1), inputAddress, vbBinaryCompare) <> 0 Then Refuse "Check the market input diagnostics."
+            Refuse "Calculation error at Risk_Settings!" & inputAddress
+        ElseIf VarType(markers(k, 1)) = vbDouble Then
+            If markers(k, 1) <> 0 And markers(k, 1) <> 1 Then Refuse "Check the market input diagnostics."
+        ElseIf VarType(markers(k, 1)) <> vbBoolean Then
+            Refuse "Check the market input diagnostics."
+        End If
+    Next k
+    If VarType(area.Value2) <> vbString Then Refuse "Check the market assumptions."
+    If area.Value2 <> "OK" Then Refuse "Check the market assumptions."
     Set area = EngineSheetRead_MarketArea("Engine_LiveMarketContext")
     If Not FormulaEntry(area.Formula) Then Refuse "Missing market assumption formula."
     If VarType(area.Value2) <> vbString Then Refuse "Check the market assumption record."

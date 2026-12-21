@@ -12,8 +12,10 @@ import native_results
 def _literal(row: int) -> str:
     """Match ReadMarketValues on the kind, formula flag and precision of each entered number."""
     entry = f'Risk_Settings!$B${row}'
-    return (f'IFERROR(AND(ISNUMBER({entry}),NOT(_xlfn.ISFORMULA({entry})),'
-            f'SIGN({entry}-TEXT({entry},"{engine_context.NUMBER_FORMAT}"))=0),FALSE())')
+    # Calc can expose spreadsheet errors to VBA as ordinary numbers.
+    return (f'IF(ISERROR({entry}),"B{row}",'
+            f'IFERROR(AND(ISNUMBER({entry}),NOT(_xlfn.ISFORMULA({entry})),'
+            f'SIGN({entry}-TEXT({entry},"{engine_context.NUMBER_FORMAT}"))=0),FALSE()))')
 
 
 def _complete() -> str:
