@@ -707,3 +707,103 @@ Incomplete:
     If failure <> 0 Then Err.Raise failure, "EngineKernel", reason
     EngineKernel_Pair = ended
 End Function
+
+' Rule: round a zero-based percentile index half up, then convert to a one-based position.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: risk_engine.report:_representative_trials
+Private Function RankPosition(ByVal percentile As Long, ByVal fixedCount As Long) As Long
+    Dim numerator As Long
+    Dim rankDivisor As Long
+    numerator = CLng(CDbl(percentile) * (fixedCount - 1) + 50)
+    rankDivisor = 100
+    RankPosition = 1 + numerator \ rankDivisor
+End Function
+
+' Rule: missing first failures sort last. Equal gaps leave the trial ID as the final key.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: risk_engine.report:_representative_trials
+Private Function RankBefore(ByVal a As Long, ByVal b As Long, ByRef keys() As Double) As Boolean
+    Dim j As Long
+    For j = 1 To 4
+        If keys(a, j) <> keys(b, j) Then
+            RankBefore = (keys(a, j) < keys(b, j))
+            Exit Function
+        End If
+    Next j
+    RankBefore = (a < b)
+End Function
+
+' Rule: only the completed fixed rows participate. Return trial IDs, never physical row numbers.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: risk_engine.report:_representative_trials
+Public Sub EngineKernel_Rank(ByRef data() As Double, ByRef present() As Boolean, ByVal fixedCount As Long, ByRef rankedCodes() As Long)
+    Dim keys() As Double
+    Dim used() As Boolean
+    Dim ids() As Long
+    Dim k As Long
+    Dim j As Long
+    Dim code As Long
+    Dim age As Double
+    Dim low As Long
+    Dim high As Long
+    Dim pivot As Long
+    Dim rankDivisor As Long
+    Erase rankedCodes
+    If fixedCount < 1 Or fixedCount > PATH_PAIRS_LIMIT Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong fixed path count."
+    If LBound(data, 1) <> 1 Or LBound(data, 2) <> 1 Or UBound(data, 1) < fixedCount Or UBound(data, 2) < 7 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Incomplete fixed path values."
+    End If
+    If LBound(present, 1) <> 1 Or LBound(present, 2) <> 1 Or UBound(present, 1) < fixedCount Or UBound(present, 2) < 7 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Incomplete fixed path flags."
+    End If
+    ReDim keys(1 To fixedCount, 1 To 4)
+    ReDim used(1 To fixedCount)
+    ReDim ids(1 To fixedCount)
+    rankDivisor = 2
+    For k = 1 To fixedCount
+        If Not present(k, 1) Or Not present(k, 3) Or Not present(k, 4) Or Not present(k, 6) Or Not present(k, 7) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Missing fixed path result."
+        End If
+        If data(k, 3) <> 1 Or Not (data(k, 1) >= 1 And data(k, 1) <= fixedCount) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Expected a completed fixed trial."
+        End If
+        code = CLng(data(k, 1))
+        If data(k, 1) <> code Or used(code) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid fixed trial ID."
+        used(code) = True
+        If Not EngineMath_Finite(data(k, 7)) Or data(k, 7) < 0 Or Not EngineMath_Finite(data(k, 6)) Or data(k, 6) < 0 Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid ending or unpaid amount."
+        End If
+        keys(code, 1) = Int(data(k, 7) * 100 + 0.5)
+        If Not EngineMath_Finite(keys(code, 1)) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Ending cents overflow."
+        If present(k, 5) Then
+            age = data(k, 5)
+            If data(k, 4) <> 0 Or Not (age >= 1 And age <= 125) Then
+                Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid first shortfall age."
+            End If
+            If Int(age) <> age Then Err.Raise ENGINE_ERROR, "EngineKernel", "Fractional first shortfall age."
+            keys(code, 3) = age
+        Else
+            If data(k, 4) <> 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Missing first shortfall age."
+            keys(code, 2) = 1
+        End If
+        keys(code, 4) = -data(k, 6)
+        low = 1
+        high = k
+        Do While low < high
+            pivot = (low + high) \ rankDivisor
+            If RankBefore(code, ids(pivot), keys) Then
+                high = pivot
+            Else
+                low = pivot + 1
+            End If
+        Loop
+        For j = k To low + 1 Step -1
+            ids(j) = ids(j - 1)
+        Next j
+        ids(low) = code
+    Next k
+    ReDim rankedCodes(1 To 3)
+    rankedCodes(1) = ids(RankPosition(10, fixedCount))
+    rankedCodes(2) = ids(RankPosition(50, fixedCount))
+    rankedCodes(3) = ids(RankPosition(90, fixedCount))
+End Sub

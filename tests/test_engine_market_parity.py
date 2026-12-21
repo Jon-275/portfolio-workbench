@@ -604,3 +604,19 @@ EQUIVALENT: dict[str, str] = {
         'a * (b / 2^32) round once and alike: the mutant cannot differ'),
 }
 MUTANT_COUNT = 18
+
+
+class FixedRanking(MarketInLibreOffice):
+    def test_fixed_codes_match_python_at_all_three_positions(self) -> None:
+        """Run the actual rank helper on fixed records and sweep every supported batch size."""
+        import market_rank_probes as ranks
+
+        sources = parity.loader_sources()
+        self.assertIn('Public Sub EngineKernel_Rank(', sources['EngineKernel'])
+        expected = ranks.write(self.folder)
+        ranks.instrument(sources)
+        parity.install_profile(self.profile, sources)
+        self.ran(limit=300)
+        self.assertEqual((self.folder / 'chosen.txt').read_text().splitlines(), expected)
+        self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(len(expected) - 1000))
+        print(f'{len(expected) - 1000} fixed populations and 3,000 rank positions matched.')
