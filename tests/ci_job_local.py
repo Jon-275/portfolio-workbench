@@ -30,7 +30,7 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
          'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3')
 # Pin the reviewed shell dispatcher including selectors and failure handling.
 # A case label and a unittest substring alone do not prove that its tests run.
-ENGINE_DISPATCH = '3e6504d88ddc60b303af2c83b5199620f24d695b2b9115340c1537f723e233b5'
+ENGINE_DISPATCH = '7ddfed1bbee05935ecbc603d99a723012462c04c1a0ba13ef826e597b35210c5'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
 JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
@@ -54,7 +54,7 @@ JOB_PINS = {
     'release_workbook': '130f7939cbb1fb384b47945afba1c74a3febad524589951e82ab8f0e2b9d8894',
     'published_workbook_calc': '0b118f66d39a91a6794a792f3adb3ec73e4a1fd14aef99b5eda446365f114cb7',
     'structure_and_reports': '51e02063797de354bbb695b538980dfcd409f9dd6e238bd2b3fb8534d27733a5',
-    ENGINE: 'dd556459da23ca4f7a284d5b727bd971c7dda5cbe98bfe5d91a47df1324cb8dc',
+    ENGINE: 'f7beaa80f9f752fb38c550fa7753786f4f48ac9b65ab8a1f9cbc3e53aa9e2255',
 }
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '2aa50efc042b58bffb560e6383dc5438584e4cb46a8bd3ff42b798c5323891a0'

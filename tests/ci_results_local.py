@@ -6,6 +6,7 @@ unittest credit. The caller checks the exit status and retains the same log.
 """
 from __future__ import annotations
 
+import ast
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -13,11 +14,11 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = '3e6504d88ddc60b303af2c83b5199620f24d695b2b9115340c1537f723e233b5'
+ENGINE_SHA = '7ddfed1bbee05935ecbc603d99a723012462c04c1a0ba13ef826e597b35210c5'
 PART_COUNTS = {
-    'package': (20, 11, 8), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
-    'market': (5, 6, 4, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 12, 1), 'reports': (10,),
+    'package': (21, 11, 8, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
+    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }
@@ -57,7 +58,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         '7710f1c4401b5794bece13144e3a5a0eb8025028619aea939079c532f1be6c94',
         (39, 9, 28, 15, 33, 55, 35, 11, 8, 15, 19, 42, 21, 9, 3, 7, 3, 3, 6, 5,
-         8, 1, 6, 4, 3, 2, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
+         8, 1, 6, 6, 3, 4, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
          37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 42, 6, 9, 7, 13, 10), {}),
 }
 
@@ -81,6 +82,44 @@ SKIPS = {
     'test_engine_funding_mac.py': ((8,), NO_CALC),
     'test_nightly_parity_workflow.py': ((21,), 'planted Calc change runs in the host lane'),
 }
+
+
+# Nonverbose logs identify counts, not individual methods. Check the reviewed
+# additions against the detached sources on execution and replay, without
+# importing test modules into the verifier. The offline discovery test checks
+# actual unittest selection and order for every invocation, including these.
+REVIEWED = {
+    ("test_engine_chart_cache", ""): ("package", (
+        "SummaryChartCache.test_only_the_series_caches_are_removed",
+        "SummaryChartCache.test_unexpected_sources_are_refused")),
+    ("test_engine_market_status", ""): ("market", (
+        "Binding.test_candidate_replaces_the_decision_only",
+        "Live.test_precedence_and_invalid_equal_value_edits",
+        "Live.test_selected_trial_is_a_literal",
+        "LiveMarketFreshness.test_displays_follow_edits_without_a_second_batch")),
+    ("test_live_market", "RankReload"): ("market", ("RankReload.test_two_pair_rank_survives_save",)),
+    ("test_engine_denominators", ""): ("recovery", (
+        "DenominatorTransitions.test_edited_plan_withholds_both_undefined_results_and_recovers",)),
+    ("test_engine_calendar", ""): ("recovery", ("CalendarRecovery.test_refuse_unrepresentable_cpi_and_restore",)),
+}
+
+
+def reviewed_cases(part: str, command: str) -> list[str]:
+    """Bind the new full-route selectors to the required methods and matrix parts."""
+    match = re.fullmatch(r"python -m unittest discover -s tests -p '(test_\w+)[.]py'(?: -k (\w+))?", command)
+    if not match or match.groups('') not in REVIEWED:
+        return []
+    module, selector = match.groups('')
+    owner, expected = REVIEWED[module, selector]
+    path = Path(__file__).with_name(module + '.py')
+    source = ast.parse(path.read_text(encoding='utf-8'))
+    methods = sorted(f'{cls.name}.{node.name}' for cls in source.body if isinstance(cls, ast.ClassDef)
+                     for node in cls.body if isinstance(node, ast.FunctionDef)
+                     and node.name.startswith('test_') and selector in f'{cls.name}.{node.name}')
+    if owner != part or methods != list(expected) or any(
+            isinstance(node, ast.FunctionDef) and node.name == 'load_tests' for node in source.body):
+        raise ValueError(f'Unreviewed selector or case ownership for {module} in {part}.')
+    return [f'{module}.{method}' for method in methods]
 
 
 def _commands(job: str, part: str, step: dict[str, Any]) -> list[tuple[str, int]]:
@@ -115,7 +154,7 @@ def _witnesses(part: str, text: str) -> list[str]:
     expected: list[str] = []
     if part.startswith('reader-'):
         n = int(part[-1])
-        expected = [f'Reader group {n}: {13 if n == 0 else 12} edits and restores verified.']
+        expected = [f'Reader group {n}: {12 if n == 3 else 13} edits and restores verified.']
     elif part.startswith('grid-'):
         n = int(part[-1])
         positions = list(range(n + 1, 14, 4))
@@ -171,7 +210,8 @@ def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[
         if not valid:
             raise ValueError(f'{command}: progress disagrees with required tests and skipped positions {skips}')
         start = match.end()
-        report['commands'].append({'command': command, 'ran': count, 'passed': count - len(skips),
+        report['commands'].append({'command': command, 'reviewed_cases': reviewed_cases(part, command) if part else [],
+                                   'ran': count, 'passed': count - len(skips),
                                    'skipped': len(skips), 'expected_failures': 0,
                                    'skip_positions': list(skips), 'skip_reason': reason})
         report['ran'] += count
