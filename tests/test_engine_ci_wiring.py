@@ -12,6 +12,7 @@ from importlib import import_module
 import re
 import unittest
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
@@ -82,17 +83,15 @@ class EngineCiWiringTests(unittest.TestCase):
 
     def test_receipt_controls_run_without_requiring_private_host_evidence(self) -> None:
         """Exercise falsifiers on CI. Reprice the retained captures locally under Devloop."""
-        body = step(jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports'], ENGINE_STEP)
+        workflow = WORKFLOW.read_text(encoding='utf-8')
+        structure = jobs(workflow)['structure_and_reports']
+        body = step(structure, ENGINE_STEP)
         for module, selector in [('test_market_matrix_receipts', 'Controls'),
                                  ('test_product_state_receipts', 'ReceiptControls')]:
             commands = [line.strip() for line in body.splitlines() if module in line]
             self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{module}.py' -k {selector}"])
 
-        previews = [line.strip() for line in body.splitlines()
-                    if 'test_market_b3_pilot' in line or 'test_cutover_market_preview' in line]
-        self.assertEqual(previews, ["python -m unittest discover -s tests -p 'test_market_b3_pilot.py'",
-                                    "python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls"])
-        structure = jobs(WORKFLOW.read_text(encoding='utf-8'))['structure_and_reports']
+        self.assert_preview_inventory(workflow, body)
         commands = [line.strip() for line in structure.splitlines() if 'test_devloop_' in line]
         counts = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}
         self.assertEqual(commands, [f"python -m unittest discover -s tests -p '{name}.py'" for name in counts])
@@ -101,6 +100,54 @@ class EngineCiWiringTests(unittest.TestCase):
             suite = loader.loadTestsFromName(module)
             self.assertEqual(loader.errors, [])
             self.assertEqual(suite.countTestCases(), total)
+
+    def assert_preview_inventory(self, workflow: str, offline: str) -> None:
+        """Check the three hosted selectors against the reviewed replay IDs without running any case."""
+        from ci_results_local import STRUCTURE, reviewed_cases
+        import test_market_b3_pilot as pilot
+        import test_cutover_market_preview as preview
+
+        routes = (
+            (pilot, '', STRUCTURE, {'EvidenceControls': 12, 'PilotControls': 10}),
+            (preview, 'PreviewControls', STRUCTURE, {'PreviewControls': 5}),
+            (preview, 'CandidateInCalc', 'cutover', {'CandidateInCalc': 1}),
+        )
+        commands = []
+        owned: list[str] = []
+        for module, selector, owner, counts in routes:
+            command = f"python -m unittest discover -s tests -p '{module.__name__}.py'"
+            if selector:
+                command += f' -k {selector}'
+            commands.append(command)
+            expected = reviewed_cases(owner, command)
+            self.assertEqual(Counter(name.split('.')[1] for name in expected), counts)
+            self.assertEqual(self.preview_cases(module, selector), expected)
+            if module is preview:
+                owned.extend(expected)
+        # Neither filter may leave behind an unowned class or run the same case twice.
+        self.assertEqual(self.preview_cases(preview, ''), sorted(owned))
+        for section, required in ((offline, commands[:2]), (workflow, commands)):
+            actual = [line.strip() for line in section.splitlines()
+                      if pilot.__name__ in line or preview.__name__ in line]
+            self.assertEqual(actual, required)
+
+    def preview_cases(self, module: ModuleType, selector: str) -> list[str]:
+        """Apply unittest's -k substring matching and reject optional methods or loader redirection."""
+        self.assertFalse(hasattr(module, 'load_tests'), module.__name__)
+        loader = unittest.TestLoader()
+        if selector:
+            loader.testNamePatterns = [f'*{selector}*']
+        suite = loader.loadTestsFromModule(module)
+        self.assertEqual(loader.errors, [])
+        cases = []
+        for group in suite:
+            for case in group:
+                method = getattr(case, case.id().rsplit('.', 1)[1])
+                for item in (type(case), method):
+                    self.assertFalse(getattr(item, '__unittest_skip__', False), case.id())
+                    self.assertFalse(getattr(item, '__unittest_expecting_failure__', False), case.id())
+                cases.append(case.id())
+        return cases
 
     def test_the_product_matrix_has_one_owner_for_every_candidate_check(self) -> None:
         """Check exact grouping, in particular the long-running recovery and refusal witnesses."""
