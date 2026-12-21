@@ -75,11 +75,16 @@ class ProductShards(unittest.TestCase):
             with self.assertRaises(ValueError):
                 states.verify_receipts(rows)
         for key, value in (('named', []), ('state', 'timeout'), ('compared', 0), ('compared_by_field', {}),
+                           ('differing', 1), ('missing', 1), ('failures', ['reader']),
                            ('counts', {}), ('refused_vba', {}), ('changed_on_read', ['extra'])):
             rows = self.receipts()
             rows[2][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 states.verify_receipts(rows)
+        rows = self.receipts()
+        del rows[0]['named']
+        with self.assertRaises(ValueError):
+            states.verify_receipts(rows)
         for key in ('parts', 'build', 'tools', 'cases', 'sessions', 'joins'):
             rows = self.receipts()
             record = json.loads(rows[3]['named'][0])
@@ -124,7 +129,7 @@ class ProductShards(unittest.TestCase):
     def test_no_proof_without_execution_or_live_reader(self) -> None:
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            with patch('reader_refusal_census_live.exercise'), self.assertRaises(Exception):
+            with patch('reader_refusal_census_live.exercise'), self.assertRaises(FileNotFoundError):
                 states.reader_groups(root / 'missing.xlsm', root)
             with patch.object(engine_parity, 'create_profile', return_value=engine_parity.Outcome(
                     'timeout', 0., 'host timed out')):
@@ -134,3 +139,82 @@ class ProductShards(unittest.TestCase):
                 self.assertEqual(result.state, 'timeout')
             with self.assertRaises(ValueError), states.witnesses(nightly.Measured(), 'base', root, float('inf')):
                 pass
+
+    def test_real_driver_shape_and_raw_session_guards(self) -> None:
+        done = engine_parity.Outcome('done', 1.)
+
+        def simulate(*, omit: str = '') -> nightly.Measured:
+            with TemporaryDirectory() as temp:
+                folder = Path(temp)
+                book = folder / 'product.xlsm'
+                book.write_bytes(b'product')
+                profile = folder / 'profile'
+                states.proof.regenerate(profile, 'base')
+                found = nightly.Measured()
+                log = 'run 0 0 -> done|'
+
+                def execute(driver: Path, source: Path, capture: Path, commands: list[str], *,
+                            limit: float) -> states.calc.StateRun:
+                    self.assertEqual(driver, profile)
+                    self.assertEqual(source, book)
+                    self.assertLessEqual(limit, states.calc.RUN_LIMIT)
+                    self.assertEqual(commands, ['run 0 0', 'inputs loaded.txt'])
+                    capture.mkdir()
+                    (capture / book.name).write_bytes(b'wrong' if omit == 'source' else book.read_bytes())
+                    (capture / 'commands.txt').write_text('\n'.join([book.name, *commands]) + '\n')
+                    (capture / 'started.txt').write_text('started\n')
+                    (capture / 'results.txt').write_text('missing\n' if omit == 'result' else log + '\n')
+                    if omit != 'inputs':
+                        engine_fixture.write_blocks(capture / 'loaded.txt', {'Plan': [[1.]]})
+                    (capture / 'done.txt').write_text('failed\n' if omit == 'done' else 'done\n')
+                    return states.calc.StateRun(done, (log,))
+
+                with (patch.object(engine_parity, 'create_profile', return_value=done),
+                      patch.object(states.calc, 'run_commands', execute),
+                      patch.object(states.market, 'load_plan_inputs', return_value=object()),
+                      patch.object(engine_fixture, 'base_blocks', return_value={'Plan': [[1.]]}),
+                      states.witnesses(found, 'base', book, float('inf'))):
+                    engine_parity.create_profile(profile)
+                    states.calc.run_commands(profile, book, folder / 'receipt', ['run 0 0'])
+                return found
+
+        self.assertEqual(simulate().counts, {'sessions': 1, 'read': 1})
+        for omit in ('done', 'result', 'source', 'inputs'):
+            with self.subTest(omit=omit), self.assertRaises((ValueError, FileNotFoundError)):
+                simulate(omit=omit)
+
+    def test_actual_scripts_are_ordered_and_keep_existing_reads(self) -> None:
+        compare = states.compare.commands(states.market.AREAS)
+        with_reads = states.script('comparison', compare)
+        self.assertEqual(compare, [line for line in with_reads if not line.startswith('inputs ')])
+        self.assertEqual(with_reads[with_reads.index('phases initial') + 1], 'inputs base-loaded.txt')
+        self.assertEqual(with_reads[with_reads.index('call CalculateMarket') + 1], 'inputs first-loaded.txt')
+        for name, module in (('market', states.market), ('view', states.view)):
+            commands = module.commands()
+            self.assertEqual(commands, states.script(name, commands))
+        with self.assertRaises(ValueError):
+            states.script('comparison', ['call CalculateMarket'])
+        context = states.contract.product_context.commands()
+        self.assertEqual(states.script('context', context), context)
+        context.remove('plan 4 52 n 1 0 0 0')
+        with self.assertRaises(ValueError):
+            states.script('context', context)
+
+    def test_shard_summary_reports_read_drift_and_skipped_cases(self) -> None:
+        suite = nightly.Suite('product-states', 'cp3-k6', 'product', 'sheet', run=states.run,
+                              shards=states.SHARDS, pins=states.PINS, read_changes=states.READ_CHANGES)
+        rows = self.receipts()
+        self.assertEqual(nightly.suite_state(suite, rows), ('pass', []))
+        rows[1]['changed_on_read'].append('extra')
+        self.assertEqual(nightly.suite_state(suite, rows)[0], 'read-changed')
+        rows[1]['changed_on_read'].clear()
+        self.assertEqual(nightly.suite_state(suite, rows)[0], 'differ')
+        with TemporaryDirectory() as temp:
+            book = Path(temp) / 'book'
+            book.touch()
+            with (patch.dict(states.METHODS, {'base': ['base_success']}),
+                  patch.object(states.contract.ProductState, 'test_base_success', unittest.skip('no evidence')(lambda _: None)),
+                  patch.object(states.contract.ProductState, 'states', side_effect=AssertionError('blocked')) as block,
+                  self.assertRaises(ValueError)):
+                states.product_cases(book, Path(temp), 'base')
+            block.assert_not_called()
