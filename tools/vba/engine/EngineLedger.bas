@@ -711,12 +711,14 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:_funding_year
 Public Sub EngineLedger_AuditPath(ByVal n As Long, ByRef savedFacts() As Double, ByRef amounts() As Double, _
-                                 ByRef selections() As Double, ByRef outputRows() As Double)
+                                 ByRef selections() As Double, ByRef outputRows() As Double, _
+                                 Optional ByRef unreconciledYear As Long = 0)
     Dim grid() As Double
     Dim k As Long
     Dim r As Long
     Dim cent As Double
     Erase outputRows
+    unreconciledYear = 0
     If n < 0 Or n > LEDGER_LAST_ROW - LEDGER_FIRST_ROW Then Err.Raise ENGINE_ERROR, "EngineLedger", "Invalid prefix."
     If UBound(savedFacts, 1) <> n Or UBound(amounts, 1) <> n Or UBound(selections, 1) <> n Then
         Err.Raise ENGINE_ERROR, "EngineLedger", "Unmatched audit inputs."
@@ -730,6 +732,7 @@ Public Sub EngineLedger_AuditPath(ByVal n As Long, ByRef savedFacts() As Double,
         PostedAmounts r, k, savedFacts, amounts, grid
         If Abs(grid(r, FLOW_AT + CASH_FLOW_CASH_RESIDUAL)) > cent Or Abs(grid(r, FLOW_AT + _
             CASH_FLOW_SPENDING_OBLIGATION_RECONCILIATION)) > cent Then
+            unreconciledYear = grid(r, PROJECTION_CALENDAR_YEAR)
             Err.Raise ENGINE_ERROR, "EngineLedger", "Unreconciled audit row."
         End If
         outputRows(k, 1) = grid(r, PROJECTION_CALENDAR_YEAR)

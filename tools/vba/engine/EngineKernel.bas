@@ -530,7 +530,8 @@ End Sub
 ' Rule: capture the annual audit once so summary and annual outputs belong to the same run.
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:_trial_row
-Private Sub CaptureTrial(ByRef fields() As Double, ByRef present() As Boolean, ByRef audit() As Double)
+Private Sub CaptureTrial(ByRef fields() As Double, ByRef present() As Boolean, ByRef audit() As Double, _
+                         Optional ByRef unreconciledYear As Long = 0)
     Dim n As Long
     Dim k As Long
     Dim j As Long
@@ -547,7 +548,7 @@ Private Sub CaptureTrial(ByRef fields() As Double, ByRef present() As Boolean, B
         Err.Raise ENGINE_ERROR, "EngineKernel", "A trial needs one complete market scenario."
     End If
     EngineLedger_PathInputs n, savedFacts, amounts, selections
-    EngineLedger_AuditPath n, savedFacts, amounts, selections, audit
+    EngineLedger_AuditPath n, savedFacts, amounts, selections, audit, unreconciledYear
     ReDim fields(1 To 285)
     ReDim present(1 To 285)
     ReDim cuts(1 To n)
@@ -811,3 +812,116 @@ Public Sub EngineKernel_Rank(ByRef data() As Double, ByRef present() As Boolean,
     rankedCodes(2) = ids(RankPosition(50, fixedCount))
     rankedCodes(3) = ids(RankPosition(90, fixedCount))
 End Sub
+
+' Rule: row zero holds the opening balances and no cash flow. Only the first 38 columns are funding amounts.
+' Source: record:the-year-opening-in-vba
+' Python: native_bootstrap:_opening_year
+Private Sub RankedRows(ByVal openingAge As Double, ByRef audit() As Double, ByRef original() As Double, _
+                       ByRef results() As Double, ByRef badYear As Long)
+    Dim roth(1 To 4) As Double
+    Dim k As Long
+    Dim j As Long
+    Dim n As Long
+    n = UBound(audit, 1)
+    ReDim results(0 To n, 1 To 38)
+    For j = 1 To 4
+        roth(j) = EngineFacts_Opening(OPENING_ROTH_IRA_PRIMARY + j - 1)
+    Next j
+    results(0, 1) = EngineFacts_Opening(OPENING_YEAR)
+    results(0, 2) = openingAge
+    results(0, 3) = 1
+    results(0, 24) = EngineFacts_Opening(OPENING_TAXABLE)
+    results(0, 25) = EngineFacts_Opening(OPENING_TRADITIONAL)
+    results(0, 26) = EngineMath_Sum(roth, 1, 4)
+    results(0, 27) = EngineFacts_Opening(OPENING_HSA)
+    results(0, 28) = results(0, 24) + results(0, 25) + results(0, 26) + results(0, 27)
+    If results(0, 28) <> original(34) Or results(0, 28) <> original(160) Then
+        badYear = results(0, 1)
+        Err.Raise ENGINE_ERROR, "EngineKernel", "The ranked opening changed."
+    End If
+    For k = 1 To n
+        If audit(k, 28) <> original(160 + k) Or (k = n And audit(k, 28) <> original(8)) Then
+            badYear = audit(k, 1)
+            Err.Raise ENGINE_ERROR, "EngineKernel", "The ranked closing changed."
+        End If
+        For j = 1 To 38
+            results(k, j) = audit(k, j)
+        Next j
+    Next k
+End Sub
+
+' Rule: every rank requires a new fixed audit, including repeats. Reject drift before returning its ledger.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: native_bootstrap:build_captures
+Public Function EngineKernel_RankedAudit(ByVal code As Long, ByRef settings() As Double, ByVal trigger As Double, _
+        ByVal cutRate As Double, ByVal flexibleShare As Double, ByRef original() As Double, ByRef flags() As Boolean, _
+        ByRef results() As Double, ByRef badYear As Long, ByRef whyCode As Long, ByRef review() As Double) As Long
+    Dim fields() As Double
+    Dim present() As Boolean
+    Dim audit() As Double
+    Dim ended As Long
+    Dim failure As Long
+    Dim reason As String
+    Dim j As Long
+    Dim unreconciledYear As Long
+    Dim running As Boolean
+    On Error GoTo Failed
+    Erase results
+    Erase review
+    badYear = 0
+    whyCode = 0
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If code < 1 Or code > PATH_PAIRS_LIMIT Or code > settings(PS_PAIRS) Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Rank outside the fixed population."
+    End If
+    If LBound(original) <> 1 Or UBound(original) <> 285 Or LBound(flags) <> 1 Or UBound(flags) <> 285 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Incomplete ranked record."
+    End If
+    If Not flags(1) Or Not flags(3) Or original(1) <> code Or original(3) <> 1 Then
+        Err.Raise ENGINE_ERROR, "EngineKernel", "Expected the completed fixed record."
+    End If
+    running = True
+    ended = EngineKernel_Scenario(code, settings, trigger, cutRate, flexibleShare)
+    running = False
+    If ended <> 0 Then
+        badYear = EngineFacts_Year(mPosted + 1, FACT_YEAR)
+        whyCode = EngineFunding_Code()
+        If ended = ENGINE_PATH_REVIEW Then
+            ReDim review(1 To FUNDING_DETAIL_REVIEW_DETAIL)
+            For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
+                review(j) = mDetail(mPosted + 1, j)
+            Next j
+        End If
+        GoTo AuditDone
+    End If
+    CaptureTrial fields, present, audit, unreconciledYear
+    RankedRows settings(PS_OPENING), audit, original, results, badYear
+    For j = 1 To 285
+        If flags(j) <> present(j) Or (present(j) And fields(j) <> original(j)) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "The ranked record changed."
+        End If
+    Next j
+    GoTo AuditDone
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    Resume AuditDone
+AuditDone:
+    On Error GoTo 0
+    If failure <> 0 Or ended <> 0 Then Erase results
+    If failure <> 0 Then
+        Erase review
+        whyCode = 0
+        If unreconciledYear <> 0 Then
+            badYear = unreconciledYear
+            reason = "Unreconciled ranked funding year."
+        ElseIf running And EngineFacts_Ready() Then
+            If mPosted < EngineFacts_YearTotal() Then badYear = EngineFacts_Year(mPosted + 1, FACT_YEAR)
+        End If
+    End If
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If failure <> 0 Then Err.Raise failure, "EngineKernel", reason
+    EngineKernel_RankedAudit = ended
+End Function
