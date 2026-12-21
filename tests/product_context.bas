@@ -45,6 +45,12 @@ Private Sub ContextEdit(ByVal tag As String)
     holder = plan.getCellRangeByName("D22")
     formula = "=""x""+1"
     Select Case tag
+        Case "imported"
+            ' Calc imports an OOXML Boolean as a formula. Check its type before entering the
+            ' literal numeric value seen by Value2. Native Excel tests own logical admission.
+            If entry.getType() <> 3 Or entry.getValue() <> 1 Then Err.Raise 20820, "Context", "Expected Calc logical import"
+            If helper.getCellRangeByName("L35").getString() <> "fn1.00000000000000E+00|" Then Err.Raise 20820, "Context", "Logical kind changed"
+            entry.setValue(1)
         Case "text"
             entry.setString("TRUE")
             mDocument.calculateAll()
@@ -54,7 +60,13 @@ Private Sub ContextEdit(ByVal tag As String)
             target.setFormula("=1")
         Case "resultback"
             If target.getFormula() <> "=1" Or target.getValue() <> 1 Then Err.Raise 20820, "Context", "Result formula lost"
+            Dim resultSheet As Object
+            resultSheet = mDocument.Sheets.getByName("Projection")
+            If Not resultSheet.isProtected() Then Err.Raise 20820, "Context", "Expected protected ledger"
+            resultSheet.unprotect("")
             target.clearContents(23)
+            If target.getType() <> 0 Then Err.Raise 20820, "Context", "Formula was not removed"
+            resultSheet.protect("")
         Case "joint"
             plan.getCellRangeByName("D10").setFormula("=""Joint""")
             mDocument.calculateAll()

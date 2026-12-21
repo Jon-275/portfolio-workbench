@@ -108,7 +108,7 @@ def install(profile: Path) -> None:
 def commands() -> list[str]:
     """Interleave direct status readings, macro actions and exact protected ledger snapshots."""
     # Move off +0 first so an equal-value edit cannot mask the signed input.
-    result = [f'plan 4 52 n {fixture.encode(1.)}']
+    result = ['probe imported', f'plan 4 52 n {fixture.encode(1.)}']
     for case in CASES:
         result.append('plan 4 52 n 1 0 0 0' if case.tag == 'base' else f'probe {case.tag}')
         result.extend((f'status {case.tag}-before', CALL, f'status {case.tag}-after'))
