@@ -29,6 +29,12 @@ NODE = {
 }
 
 
+def host_record(scope: dict[str, str], node: dict[str, str] | None = None, *, probe: bool = False) -> dict:
+    """Build the complete expected preflight without invoking a runtime."""
+    return dict(scope, **ARM, probe=probe, node=node, locks=local.LOCKS, installed=local.PACKAGES,
+                yaml_version='6.0.4', yaml_sha256=local.YAML_DIGEST, wrapper=local.digest(Path(local.__file__)))
+
+
 class LocalContainer(unittest.TestCase):
     """Verify independent identity checks and the exact offline entry command."""
 
@@ -47,6 +53,10 @@ class LocalContainer(unittest.TestCase):
         git('config', 'user.email', 'test@example.org')
         git('config', 'user.name', 'B4 test')
         (self.source / 'tracked').write_text('baseline')
+        workflow = self.source / '.github/workflows/workbook-checks.yml'
+        workflow.parent.mkdir(parents=True)
+        workflow.write_bytes(b'fixture with trailing newlines\n\n')
+        git('add', '.github')
         git('add', 'tracked')
         git('commit', '-qm', 'baseline')
         git('tag', 'anchor')
@@ -94,6 +104,12 @@ class LocalContainer(unittest.TestCase):
             self.assertFalse((checkout / '.git/objects/info/alternates').exists())
             self.assertTrue(all(p.stat().st_nlink == 1 for p in (checkout / '.git/objects').rglob('*') if p.is_file()))
             local.clean(checkout, self.sha, self.tree)
+        workflow = self.source / '.github/workflows/workbook-checks.yml'
+        expected = local.digest(workflow)
+        workflow.write_text('unrelated working copy')
+        self.assertEqual(local.workflow_digest(self.source, self.sha, self.tree), expected)
+        with self.assertRaises(ValueError):
+            local.workflow_digest(self.source, self.sha, 'e' * 40)
         self.assertEqual((self.source / 'tracked').read_text(), 'dirty')
         (self.work / 'untracked').touch()
         with self.assertRaisesRegex(ValueError, 'clean'):
@@ -162,7 +178,8 @@ class LocalContainer(unittest.TestCase):
                   patch('subprocess.check_output', side_effect=['unix:///test.sock', daemon, image]) as probe):
                 if daemon == 'aarch64' and image == IMAGE + ' linux arm64':
                     start.return_value.returncode = 0
-                    self.assertEqual(local.launch(self.source, self.out, target), 0)
+                    with self.assertRaises((ValueError, OSError)):
+                        local.launch(self.source, self.out, target)
                     self.assertEqual(probe.call_args_list[1].args[0],
                                      ['docker', 'info', '--format', '{{.Architecture}}'])
                     self.assertEqual(probe.call_args.args[0][3], IMAGE)
@@ -223,6 +240,25 @@ class LocalContainer(unittest.TestCase):
             self.assertEqual(('B4_NODE_SHA256=' + NODE['sha256']) in cmd, node)
             self.assertNotIn(str(binary), cmd)
             self.assertEqual(cmd[-len(target):], target)
+
+        # A real probe has a preflight and its own matching raw process status, never a job.
+        with (patch.dict(os.environ, {}, clear=True), patch.object(local, 'paths', return_value=(self.source, self.out)),
+              patch.object(local, 'stage'), patch.object(local, 'stage_node'), patch('subprocess.run') as child,
+              patch('subprocess.check_output', side_effect=['unix:///test.sock', 'aarch64', IMAGE + ' linux arm64'])):
+            def probe(argv: list[str]) -> SimpleNamespace:
+                """Simulate a fresh guest that observed the exact selected runtime."""
+                record = host_record(dict(sha='a' * 40, tree='b' * 40, route='full'), NODE, probe=True)
+                (self.out / local.HOST).write_text(local.render(record))
+                return SimpleNamespace(returncode=0)
+
+            child.side_effect = probe
+            self.assertEqual(local.launch(self.source, self.out, target, binary), 0)
+            local.check_exit(self.out, target, repo=self.source, node=True)
+            with self.assertRaises(ValueError):
+                local.check_exit(self.out, target, repo=self.source, node=False)
+            (self.out / 'local-jobs').mkdir()
+            with self.assertRaises(ValueError):
+                local.check_exit(self.out, target, repo=self.source, node=True)
 
     def test_guest_rechecks_node_before_use(self) -> None:
         """A missing, shadowed or changed runtime is rejected before any command is run."""
@@ -386,7 +422,7 @@ class ReceiptCompletion(unittest.TestCase):
         jobs.evidence(self.base / 'plan.json', dict(scope=asdict(self.scope), requested=requested, target=target,
                       workflow=local.digest(jobs.WORKFLOW), jobs=[asdict(item) for item in items]))
         artifacts = {}
-        jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), **ARM, probe=False, node=None))
+        jobs.evidence(self.out / local.HOST, host_record(asdict(self.scope)))
         if any(item.job == jobs.FRESH for item in items):
             for folder in examples(self.base / 'artifacts', jobs.ROOT):
                 artifacts[folder.name] = jobs.manifest(folder)
@@ -422,7 +458,7 @@ class ReceiptCompletion(unittest.TestCase):
         """Replaying an early target must verify the measured Node runtime."""
         self.write(['structure_and_reports'], 'Test Gemini review outcomes')
         path = self.out / local.HOST
-        host = dict(asdict(self.scope), **ARM, probe=False, node=NODE)
+        host = host_record(asdict(self.scope), NODE)
         self.jobs.evidence(path, host)
         self.verify()
         for fault in (*({key: 'different'} for key in ARM), {'host_key': KEY | {'fp': 1}}, {'probe': True},
@@ -431,7 +467,22 @@ class ReceiptCompletion(unittest.TestCase):
             self.jobs.evidence(path, host | fault)
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.verify()
-        path.unlink()
+        for key in ('locks', 'installed', 'yaml_version', 'yaml_sha256', 'wrapper'):
+            for record in (host | {key: 'wrong'}, {k: v for k, v in host.items() if k != key}):
+                with self.subTest(field=key), self.assertRaises(ValueError):
+                    self.jobs.evidence(path, record)
+                    self.verify()
+        for bad in (local.render(host | {'unknown': True}), local.render(host).replace('{', '{"probe":true,', 1)):
+            path.write_text(bad)
+            with self.assertRaises(ValueError):
+                self.verify()
+        path.write_text(local.render(host))
+        linked = path.rename(self.out / 'other')
+        for link in (path.symlink_to, path.hardlink_to):
+            link(linked)
+            with self.assertRaises(ValueError):
+                self.verify()
+            path.unlink()
         with self.assertRaises((OSError, ValueError)):
             self.verify()
 
@@ -440,7 +491,7 @@ class ReceiptCompletion(unittest.TestCase):
         with patch.dict('sys.modules', ci_results_local=results):
             from test_ci_results_local import node_output
             self.write(['structure_and_reports'], 'Test Gemini review outcomes')
-            self.jobs.evidence(self.out / local.HOST, dict(asdict(self.scope), **ARM, probe=False, node=NODE))
+            self.jobs.evidence(self.out / local.HOST, host_record(asdict(self.scope), NODE))
             for item in self.jobs.plan(self.jobs.read(), self.scope, self.requested, self.target):
                 path = self.base / item.job / 'steps.json'
                 rows = json.loads(path.read_text())
@@ -496,6 +547,24 @@ class ReceiptCompletion(unittest.TestCase):
                 self.jobs.evidence(path, records)
                 with self.assertRaises(ValueError):
                     self.verify()
+        # Only the observed prefix before a command can prove the budget was exhausted.
+        timeout = next(x.timeout for x in self.jobs.plan(self.jobs.read(), self.scope, self.requested, self.target)
+                       if x.job == 'release_workbook')
+        for value in (timeout + 1., .0001, -0.0):
+            records = json.loads(original)
+            records[0]['seconds'] = value
+            self.jobs.evidence(path, records)
+            with self.subTest(prefix=value), self.assertRaises(ValueError):
+                self.verify()
+        records = json.loads(original)
+        last = max(r['index'] for r in records if r['status'] == 'passed')
+        # The final row includes untimed parsing. A rounded prefix can sum to the exact limit.
+        for row in records[:last]:
+            row['seconds'] = .001
+        records[0]['seconds'] = timeout - (last - 1) * .001
+        records[last]['seconds'] = timeout + 1.
+        self.jobs.evidence(path, records)
+        self.verify()
         self.jobs.evidence(path, rows[:-1])
         with self.assertRaises(ValueError):
             self.verify()
@@ -517,6 +586,39 @@ class ReceiptCompletion(unittest.TestCase):
         requested = ['structure_and_reports', 'engine_base_calc']
         self.write(requested, local.TWO_ROUTES)
         self.verify()
+        argv = ['--sha', self.scope.sha, '--tree', self.scope.tree, '--route', 'full', '--two-routes']
+        self.enterContext(patch.object(local, 'workflow_digest', return_value=local.digest(self.jobs.WORKFLOW)))
+        result = self.out / 'container-result.json'
+        status = dict(image=IMAGE, arguments=argv, returncode=0)
+        with self.assertRaises((ValueError, OSError)):
+            local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+        for change in ({'image': 'wrong'}, {'arguments': argv[:-1]}, {'returncode': False}, {'returncode': 1},
+                       {'other': 1}, {'arguments': argv + ['--probe']}):
+            self.jobs.evidence(result, status | change)
+            with self.subTest(outer=change), self.assertRaises(ValueError):
+                local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+        result.write_text(local.render(status).replace('{', '{"returncode":1,', 1))
+        with self.assertRaises(ValueError):
+            local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+        self.jobs.evidence(result, status)
+        local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+        with self.assertRaises(ValueError):
+            local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=True)
+        for name, field, wrong in [('plan', 'requested', requested[::-1]), ('plan', 'target', None),
+                                   ('plan', 'workflow', '0' * 64), ('plan', 'jobs', [{}, {}, {}]),
+                                   ('finished', 'jobs', True), ('finished', 'scope', {}), ('finished', 'cutover_accepted', True)]:
+            path = self.base / (name + '.json')
+            saved = path.read_bytes()
+            self.jobs.evidence(path, json.loads(saved) | {field: wrong})
+            with self.subTest(post_exit=(name, field)), self.assertRaises(ValueError):
+                local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+            path.write_bytes(saved)
+        victim = self.base / 'engine_base_calc-package'
+        victim.rename(self.base / 'omitted')
+        with self.assertRaises(ValueError):
+            local.check_exit(self.out, argv, repo=self.jobs.ROOT, node=False)
+        (self.base / 'omitted').rename(victim)
+        result.unlink()
         for name, step in local.TWO_ROUTES:
             with self.subTest(job=name), self.assertRaises(ValueError):
                 local.completed(self.out, asdict(self.scope), [name], step)
@@ -560,7 +662,7 @@ class ReceiptCompletion(unittest.TestCase):
         jobs = self.jobs
         self.base.rmdir()
         workspaces = []
-        host = dict(asdict(self.scope), **ARM, probe=False, node=None)
+        host = host_record(asdict(self.scope))
         jobs.evidence(self.out / local.HOST, host)
 
         def checkout(repo: Path, scope: object) -> None:
