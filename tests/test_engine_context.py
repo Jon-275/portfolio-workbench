@@ -30,7 +30,7 @@ from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
-from workbook_formulas import Cell, FormulaView, column_letter
+from workbook_formulas import Cell, FormulaError, FormulaView, column_letter, references
 
 # The K-1 value set (``engine_fixture_workbook``): values that read the same in some way.
 K1_VALUES: tuple[tuple[object, bool], ...] = (
@@ -201,6 +201,40 @@ class CandidateContextTest(unittest.TestCase):
     def tearDownClass(cls) -> None:
         """Close the candidate."""
         cls.view.close()
+
+    def test_scoped_base_order(self) -> None:
+        """Check dependencies of the state cells and derived inputs, not Excel execution or report freshness."""
+        from collections import Counter
+        import base_calculation_order as order
+
+        graph = order.precedents(self.view)
+        self.assertEqual(Counter(s for s, _ in graph), {
+            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 995})
+        visits = ('Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State')
+        self.assertFalse(order.unresolved(graph, visits))
+        for i in range(len(visits)):
+            with self.subTest(omit=i):
+                self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i+1:]))
+
+    def test_order_rejects_an_unexpected_read_or_cycle(self) -> None:
+        """A report input, oversized range or circular state formula cannot silently pass the schedule."""
+        import base_calculation_order as order
+
+        for formula in ('Summary!A1', 'Inputs!A:A', 'B2', 'MissingName'):
+            with self.subTest(formula=formula), FormulaView(self.view.path) as view:
+                state = dict(view.sheet(ec.STATE_SHEET))
+                state['B2'] = Cell(formula, None, 'f')
+                view._sheets[ec.STATE_SHEET] = state
+                with self.assertRaises(ValueError):
+                    order.precedents(view)
+
+    def test_broken_or_cyclic_defined_names_are_rejected(self) -> None:
+        with FormulaView(self.view.path) as view:
+            view.names.update(FirstSource='SecondSource', SecondSource='FirstSource', BrokenSource='#REF!')
+            for expr in ('FirstSource', 'BrokenSource', 'IF(TRUE,1,#REF!)'):
+                with self.subTest(expr=expr), self.assertRaises(FormulaError):
+                    references(expr, ec.STATE_SHEET, view)
+            self.assertEqual(references('"#REF!"', ec.STATE_SHEET, view), [])
 
     def test_document_version(self) -> None:
         from xml.etree import ElementTree
