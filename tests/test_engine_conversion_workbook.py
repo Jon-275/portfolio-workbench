@@ -51,7 +51,7 @@ class ComparisonContext(unittest.TestCase):
                          layout.cells['B101'][1:])
         status = layout.cells['B101']
         order = ['"invalid"', '"none"', 'Engine_BaseStatus<>"current"', 'EXACT(', '"stale"', '"current"']
-        positions = [status.index(token) for token in order]
+        positions = [status.index(token) for token in order[:-1]] + [status.rindex(order[-1])]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('SUMPRODUCT(--EXACT(Engine_ConversionLiveContext,Engine_ConversionContext))<>7', status)
 

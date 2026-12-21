@@ -61,6 +61,7 @@ ENGINE: tuple[VbaModule, ...] = (
     VbaModule('EngineMarket', VBA / 'engine' / 'EngineMarket.bas', 'kernel'),
     VbaModule('EngineConversion', VBA / 'engine' / 'EngineConversion.bas', 'kernel'),
     VbaModule('EngineSheetRead', VBA / 'engine' / 'EngineSheetRead.bas', 'excel'),
+    VbaModule('EngineCompare', VBA / 'engine' / 'EngineCompare.bas', 'excel'),
     VbaModule('EngineRunner', VBA / 'engine' / 'EngineRunner.bas', 'excel'),
     VbaModule('EngineWriter', VBA / 'engine' / 'EngineWriter.bas', 'excel'),
 )
