@@ -241,6 +241,28 @@ class CompactCalifornia(unittest.TestCase):
         self.assertTrue(self.call('EngineQuote_Pure'))
         self.assertEqual(self.call('SchValueAt', [2, 100000.5]), 49152.)
 
+    def test_large_forecast_cannot_be_disguised_as_a_dense_or_missing_schedule(self) -> None:
+        """The QF inputs require the descriptor even if the caller strips the version marker."""
+        from pyopenvba.exceptions import VBARuntimeError
+
+        valid = self.vector()
+        chart_only = valid[:-8]
+        chart_only[120] = 1.
+        for wrong in (valid[:-8] + [42., 0., 100., 0., 0.], valid[:-8] + self.rows(18.),
+                      chart_only, valid[:120] + [0.]):
+            self.load(valid)
+            with self.subTest(tail=wrong[-8:]), self.assertRaises(VBARuntimeError):
+                self.load(wrong)
+            self.assertFalse(self.call('EngineQuote_Pure'))
+        for flag in (89, 90):
+            # V1 and a table needing review legitimately carry the chart only.
+            chart_only[flag] = 1.
+            self.load(chart_only)
+            self.assertTrue(self.call('EngineQuote_Pure'))
+            chart_only[flag] = 0.
+        self.load(valid)
+        self.assertEqual(self.call('SchValueAt', [2, 0.]), 49164.)
+
     def test_seal_and_reload(self) -> None:
         """Changing any descriptor field is detectable and dense reuse retains no stale fields."""
         vector = self.vector()
@@ -249,7 +271,9 @@ class CompactCalifornia(unittest.TestCase):
             descriptor = self.vm.module('EngineSchedule').variables['mca'].get()
             descriptor.set([2, field], descriptor.get([2, field]) + 1.)
             self.assertFalse(self.call('EngineQuote_Pure'))
-        self.load(vector[:-8] + self.rows(18.))
+        dense = vector[:-8] + self.rows(18.)
+        dense[83] = 18.
+        self.load(dense)
         self.assertEqual(self.call('SchKnotCount', [2]), 3)
         self.assertEqual(self.call('SchValueAt', [2, 100000.5]), 24.)
         self.assertTrue(self.call('EngineQuote_Pure'))
