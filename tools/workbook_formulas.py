@@ -69,6 +69,11 @@ class Area:
     max_col: int
     max_row: int
 
+    def __post_init__(self) -> None:
+        """Reject unordered or off-sheet bounds before either size or iteration can hide a reference."""
+        if not (1 <= self.min_col <= self.max_col <= MAX_COLUMN and 1 <= self.min_row <= self.max_row <= MAX_ROW):
+            raise FormulaError(f'Invalid or reversed formula range: {self!r}.')
+
     def cells(self) -> Iterator[str]:
         """Each address of the rectangle, row by row."""
         for row in range(self.min_row, self.max_row + 1):
