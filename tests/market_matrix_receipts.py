@@ -24,8 +24,8 @@ import market_matrix as matrix
 import market_thousand as runs
 
 # The only accepted producer checkout. Never infer these from HEAD, a receipt or an environment setting.
-COMMIT = 'b65902767e57f9770b9aa342510bf59a0f15cfe4'
-TREE = 'e5e4b0b0895959d7a553879562caba305d3047ea'
+COMMIT = 'd97774b8341c44608a63d1413a46edf43e26882d'
+TREE = '7861ac85239c652f02ec3e0852e313f57cff46e7'
 LOADER = 'acab6faab353f1e214c0d194a39d42c81085211ab5a510cbd58c7ba6aac6d896'
 OBSERVER = '58dc5cd8dcfd95336b87fe08a57d1c6fd63f88cee04df1f718923fdb23819390'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
