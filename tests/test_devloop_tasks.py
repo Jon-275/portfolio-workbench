@@ -528,6 +528,11 @@ class FocusedCommands(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True), patch.object(engine_parity, "SOFFICE", sys.executable):
             with redirect_stdout(StringIO()) as log:
                 suite = unittest.TestLoader().loadTestsFromNames(acceptance_modules(command))
+                if task == "cp3-k8b" and focused:
+                    import devloop_product_union as union
+                    import test_devloop_comparison as wrapper
+                    self.assertEqual(self.ids(suite), [wrapper.run_focused.__name__])
+                    suite = union.suite("focus")
         ids = self.ids(suite)
         self.assertTrue(ids)
         self.assertEqual(len(ids), len(set(ids)))
@@ -559,18 +564,33 @@ class FocusedCommands(unittest.TestCase):
         """The focused command must execute real VBA across success, refusal and cancellation."""
         layout = self.ids(unittest.TestLoader().loadTestsFromName("test_engine_conversion_workbook"))
         self.assertEqual(len(layout), 9)
-        self.assertEqual(self.selected("cp3-k8b", True), [*layout,
+        focus = self.selected("cp3-k8b", True)
+        original = [*layout,
             "test_engine_product_state.ProductState.test_base_success",
             "test_engine_product_state.ProductState.test_base_stops_before_write",
             "test_engine_product_state.ProductState.test_inputs_not_ready_is_invalid",
             "test_conversion_transaction.LiveConversionTransaction.test_two_phase_publication_and_recovery",
-        ])
+        ]
+        added = ["test_engine_product_state.ProductState.test_" + name for name in (
+            "law_edit_turns_stale", "market_setting_edit_keeps_base_current", "plan_input_edit_turns_stale",
+            "restore_brings_back_blank_cells", "restore_fails_too", "second_request_is_busy", "status_precedence",
+            "stopped_write_is_not_current", "write_fails_and_restores")]
+        self.assertEqual(focus, [*original[:-1], *added, original[-1]])
+        self.assertEqual([name for name in focus if name in original], original)
         full = self.selected("cp3-k8b", False)
         with patch.dict(os.environ, ENGINE_NATIVE_EVIDENCE="/native", ENGINE_READER_EVIDENCE="/reader"):
             expected = unittest.TestLoader().loadTestsFromNames(
                 ["test_engine_conversion_workbook", "test_engine_product_state", "test_conversion_transaction"])
         self.assertEqual(full, self.ids(expected))
         self.assertEqual(len(full), 53)
+        for ids, count, expected_hash in (
+            (full, 53, "0b125a60e503cd184770b6f63666317f148858c415d611bfb2064b2cf0f2ce11"),
+            (original, 13, "af547344342665ace86a3ca98757933d50a4e167554e991ff5648a1c9f942115"),
+            ([n for n in full if n not in original], 40, "0abc283c86d78b5bbc5a13030cd56ce3f56f2b05769ab4902f44875c4ca638dc"),
+            (focus, 22, "c61dbe5513f232b934955765eda9174b9e339f3cc8ff43265c82a1fa53fd3f92"),
+            ([n for n in full if n not in focus], 31, "baba82124155585a6a51d69fe72cee1cd33d45934b6b6beff49a9ed4bdb7fdbc"),
+        ):
+            self.assertEqual((len(ids), sha256(("\n".join(ids) + "\n").encode()).hexdigest()), (count, expected_hash))
 
     def test_both_matrix_routes_still_require_complete_independent_evidence(self) -> None:
         """Focused IDs earn no credit towards either exhaustive receipt count."""

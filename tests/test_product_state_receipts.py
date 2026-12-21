@@ -25,7 +25,10 @@ class ProductStateReceipts(unittest.TestCase):
         root = os.environ.get('ENGINE_STATE_RECEIPTS')
         self.assertTrue(root, 'Set ENGINE_STATE_RECEIPTS to the complete product receipt root.')
         reader = os.environ.get('ENGINE_READER_EVIDENCE')
-        result = receipts.verify(candidate.candidate(build=False), Path(root), Path(reader) if reader else None)
+        import devloop_product_union as union
+        book = candidate.candidate(build=False)
+        with union.verified(Path(root), book):
+            result = receipts.verify(book, Path(root), Path(reader) if reader else None)
         self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 51,
                                   'native-base': 12, 'native-actions': 20, 'visible': 17,
                                   'flags': 6, 'native-flags': 6})
