@@ -341,6 +341,7 @@ Public Sub EngineMarket_Start(ByVal capacity As Long)
     Dim reason As String
     EngineMarket_Reset
     On Error GoTo Failed
+    EngineFacts_Build False
     EngineMarket_Settings vec
     EnginePaths_Setup vec, UBound(vec)
     EngineMarket_Begin EnginePlan_Count(vec(PS_PAIRS)), capacity

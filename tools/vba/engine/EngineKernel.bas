@@ -99,9 +99,11 @@ End Function
 ' earlier posted years. Refusal, fault or an interrupted run cannot expose a partial answer.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel.run
-Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double) As Long
+Public Function EngineKernel_Project(ByVal years As Long, ByVal supplied As Boolean, ByRef rates() As Double, _
+                                     Optional ByRef activePeriod As Long = 0) As Long
     Dim unused(0 To 0) As Double
-    EngineKernel_Project = ProjectRows(years, supplied, rates, False, unused, 0, 0, 0, 0)
+    activePeriod = 0
+    EngineKernel_Project = ProjectRows(years, supplied, rates, False, unused, 0, 0, 0, 0, activePeriod)
 End Function
 
 ' Rule: an exported setting must use the loaded household's asset model and fee-adjusted account returns.
@@ -142,8 +144,13 @@ Public Function EngineKernel_Scenario(ByVal code As Long, ByRef settings() As Do
                                       ByVal flexibleShare As Double, Optional ByRef activePeriod As Long = 0) As Long
     Dim planned() As Double
     Dim rates() As Double
+    Dim baselineEnd As Long
     activePeriod = 0
-    PrepareScenario code, settings, False, planned, rates
+    PrepareScenario code, settings, False, planned, rates, baselineEnd, activePeriod
+    If baselineEnd <> 0 Then
+        EngineKernel_Scenario = baselineEnd
+        Exit Function
+    End If
     EngineKernel_Scenario = EngineKernel_Market(EnginePaths_Years(), rates, EnginePaths_Flexible(), planned, _
                                                 trigger, cutRate, flexibleShare, EnginePaths_MedicalFloor(), activePeriod)
     If EngineKernel_Scenario = 0 Then mScenario = code
@@ -153,13 +160,14 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:planned_openings
 Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVal pairRun As Boolean, _
-                            ByRef planned() As Double, ByRef rates() As Double)
+                            ByRef planned() As Double, ByRef rates() As Double, ByRef baselineEnd As Long, _
+                            Optional ByRef activePeriod As Long = 0)
     Dim years As Long
     Dim k As Long
     Dim j As Long
-    Dim ended As Long
     Dim prices() As Double
     Dim prior As Double
+    baselineEnd = 0
     EngineFacts_Reset
     EnginePaths_Reset
     If LBound(settings) <> 1 Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid market settings."
@@ -181,11 +189,8 @@ Private Sub PrepareScenario(ByVal code As Long, ByRef settings() As Double, ByVa
         EngineStatePolicy_Build
         EngineYear_Start
         planned(1) = InvestedOpening()
-        ended = EngineKernel_Project(years, False, rates)
-        If ended <> 0 Then
-            EngineKernel_Invalidate
-            Err.Raise ENGINE_ERROR, "EngineKernel", "Baseline unavailable for the flexible path."
-        End If
+        baselineEnd = EngineKernel_Project(years, False, rates, activePeriod)
+        If baselineEnd <> 0 Then Exit Sub
         For k = 2 To years
             If Not EngineKernel_Entry(k - 1, 30, prior) Then
                 EngineKernel_Invalidate
@@ -666,7 +671,8 @@ Public Function EngineKernel_Pair(ByVal code As Long, ByRef settings() As Double
     EngineFacts_Reset
     EnginePaths_Reset
     If code < 1 Or code > PATH_PAIRS_LIMIT Then Err.Raise ENGINE_ERROR, "EngineKernel", "Expected a fixed random trial."
-    PrepareScenario code, settings, True, planned, rates
+    PrepareScenario code, settings, True, planned, rates, ended
+    If ended <> 0 Then GoTo Incomplete
     years = EnginePaths_Years()
     ended = EngineKernel_Market(years, rates, False, planned, trigger, cutRate, flexibleShare, 0)
     If ended <> 0 Then GoTo Incomplete

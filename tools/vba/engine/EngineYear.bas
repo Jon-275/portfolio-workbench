@@ -193,6 +193,7 @@ End Function
 ' Source: record:vba-port-rules
 Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long)
     Dim k As Long
+    EngineMarket_InputsChanged
     EngineKernel_Invalidate
     InvalidateOpening
     mConstantsSet = False
