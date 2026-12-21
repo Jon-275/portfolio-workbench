@@ -39,7 +39,7 @@ PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
 ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full', 'conversion')
+BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words', 'full', 'pairs', 'conversion')
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -462,12 +462,11 @@ class Registry(TestCase):
         self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
             ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
             ('ledger', 'cp3-k6', 1), ('base-plan', 'cp3-k6', 1), ('product-states', 'cp3-k6', 2),
-            ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1),
-            ('pairs', 'cp3-k7', 20)])
+            ('report-equivalence', 'cp3-k6', 1), ('shown-verdict', 'cp3-k6', 1)])
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 9 suites, 33 planned shards\n', text)
+        self.assertIn('## Not built: 8 suites, 13 planned shards\n', text)
         for suite in later:
             self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
 
@@ -622,13 +621,65 @@ class ConversionNightly(TestCase):
                         execute()
 
 
+class PairNightly(TestCase):
+    """The 20 scheduled groups must use fresh record captures and cover every ranked replay."""
+
+    def setUp(self):
+        import market_thousand as runs
+
+        self.runs = runs
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'pairs')
+        self.plan = object()
+        self.enterContext(patch.object(runs, 'texas', return_value=self.plan))
+        self.enterContext(patch.object(runs, 'invoke', side_effect=AssertionError('unexpected host')))
+        self.capture = self.enterContext(patch.object(runs, 'capture'))
+
+    def test_twenty_fresh_shards_and_the_complete_population(self):
+        seen = []
+
+        def answer(folder, plan, block, limit, *, replay):
+            self.assertIs(plan, self.plan)
+            self.assertFalse(replay)
+            self.assertFalse(folder.exists())
+            self.assertEqual(limit, self.suite.limit_s)
+            seen.append(block)
+            return self.runs.block_counts(block), 12.
+
+        self.assertEqual(self.suite.shards, 20)
+        self.capture.side_effect = answer
+        results = [self.suite.run(i, 20, self.suite.limit_s) for i in range(1, 21)]
+        self.assertEqual(seen, list(range(1, 21)))
+        combined = Counter()
+        for result in results:
+            self.assertEqual(result.state, 'pass')
+            self.assertEqual(result.compared, sum(result.compared_by_field.values()))
+            combined.update(result.counts)
+        self.assertEqual(dict(combined), self.suite.pins)
+        self.assertEqual(dict(combined), dict(compared=5160407, paths=2033, pairs=1000, stresses=33, rows=2036,
+                                              ranked=3, years=122185, trial=273007, audit=4887400, blanks=303181,
+                                              metadata=4072, negative_zeros=0))
+
+    def test_wrong_shard_missing_replay_and_stopped_host(self):
+        for i, count in ((0, 20), (21, 20), (1, 19)):
+            with self.assertRaises(ValueError):
+                self.suite.run(i, count, 600.)
+        self.capture.return_value = (dict(self.runs.block_counts(4), ranked=0), 12.)
+        with self.assertRaises(ValueError):
+            self.suite.run(4, 20, 600.)
+        for status, state in (('missing', 'missing-host'), ('failed', 'error'), ('timeout', 'timeout')):
+            self.capture.side_effect = self.runs.HostStopped(parity.Outcome(status, 1., 'rank replay stopped'))
+            measured = self.suite.run(4, 20, 600.)
+            self.assertEqual((measured.state, measured.compared), (state, 0))
+            self.assertIn('rank replay stopped', measured.detail)
+
+
 class MarketNightly(TestCase):
     """Only a complete normal five-pair run can satisfy one recorded household."""
 
     def setUp(self):
         self.suite = next(s for s in nightly.REGISTRY if s.id == 'full')
 
-    def test_distinct_recorded_households_and_separate_unbuilt_large_batch(self):
+    def test_distinct_recorded_households_and_separate_large_batch(self):
         import python_baseline as baseline
         import test_engine_kernel_parity as kernel
 
@@ -639,7 +690,7 @@ class MarketNightly(TestCase):
         self.assertEqual(self.suite.pins, {'compared': 13 * 595820, 'pairs': 65, 'paths': 13 * 43,
                                           **{name: 1 for name in names}})
         pairs = next(s for s in nightly.REGISTRY if s.id == 'pairs')
-        self.assertFalse(pairs.built)
+        self.assertTrue(pairs.built)
         self.assertIn('1,000', pairs.what)
 
     def test_market_carries_plan_identity_and_counts_only_after_verification(self):

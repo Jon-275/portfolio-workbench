@@ -932,7 +932,7 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Eight suites have runners. The first six are `codec` (100,000 doubles through the transport and
+Nine suites have runners. The first six are `codec` (100,000 doubles through the transport and
 stub kernel), `facts` (all households and refusals), `run-states` (run states and sheet reads),
 `kernel-red` (Texas base, audit and the exact review-path refusal), `seeded-vba` (the second 10,000
 logical slots, including 9,689 built and 311 with no aim point), and `words` (32-bit generator words).
@@ -941,11 +941,18 @@ The seventh suite, `full`, compares all 595,820 market cells per household, incl
 the context and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
 state cases and the Texas Example. Each shard keeps the recorded seed and inflation settings.
 The 900-second limit is provisional. Verification stops at the first invalid batch and records
-the reason as an error. The nine suites awaiting runners include `pairs`, which will check the
-Texas Example at 1,000 pairs in path blocks. This larger run and the separate local 1,000-pair
-end-to-end run still need evidence.
+the reason as an error.
 
-The eighth suite, `conversion`, checks 1,283,551 numeric values by exact hex across five
+The eighth suite, `pairs`, runs the Texas Example at 1,000 pairs and 33 stresses in 20 blocks.
+The first 19 run 51 fixed and flexible pairs each. The last runs 31 pairs and all 33 stresses.
+Separate fresh runs check fixed codes 675, 171 and 299 against the Python audit. These checks
+cover 273,007 trial values and 4,887,400 annual audit values. For each trial, two metadata
+columns (context and date) are reserved for `full`, and the remaining 283 positions include
+every blank. The 1,530-second limit per nightly block is provisional. A fresh local whole
+batch checks the actual ranking, funding rows and metadata. The sheet write requires its own
+workbook evidence.
+
+The ninth suite, `conversion`, checks 1,283,551 numeric values by exact hex across five
 transport shards. The first compares 148 requests from 52 households. For the separate I9f
 active-year check, 48 match and conversion permission differs for the Kansas and Oregon single
 and joint households. Each of the next three shards checks all 13 recorded plans at one display
@@ -958,6 +965,24 @@ per shard is provisional.
 PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts
 PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receipts
 ```
+
+For the separate local Texas checks, use a clean checkout and a folder outside the repository.
+Each `--block N` from 1 through 20 can run independently with a shared output folder.
+Use `--all-blocks --resume` to verify completed blocks and run the missing ones in order.
+A stopped `--full` session restarts from scratch with `--full --resume`. Each attempt keeps its
+own receipt and capture. Verification checks the build, host identity across sessions, inputs
+and saved outputs, then repeats the Python comparison without invoking Calc.
+
+```sh
+PYTHONPATH=tools:tests python tests/market_thousand.py --all-blocks --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --all-blocks --verify-only --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --full --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --full --verify-only --out ../texas-captures
+```
+
+The provisional local macro limits are 600 seconds per block and 10,800 seconds per whole batch.
+Use `--limit SECONDS` to apply a measured limit. The verified block summary suggests a full-run
+limit of 1.5 times the summed macro durations.
 
 `--all` runs every built shard in turn, one LibreOffice process at a time, then judges the receipts
 and prints the summary. The folder must hold no receipts yet. Keep it outside the working copy: a
