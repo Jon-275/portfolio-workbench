@@ -1,0 +1,262 @@
+"""Host-free controls for the cold-run preflight. No task records are written."""
+from __future__ import annotations
+
+from contextlib import redirect_stdout
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import devloop_partition as dp
+
+K6, K7 = 'cp3-k6b', 'cp3-k7a'
+
+
+class Discovery(unittest.TestCase):
+    """Check actual imports in independent interpreters. Never execute a host case."""
+
+    def test_mac_wrapper_includes_actual_calc_files(self) -> None:
+        with TemporaryDirectory() as temp, patch.object(sys, 'platform', 'darwin'):
+            folder = Path(temp).resolve()
+            host = folder / 'Contents' / 'MacOS' / 'soffice'
+            libs = host.parents[1] / 'Frameworks'
+            wrapper = folder / 'soffice'
+            host.parent.mkdir(parents=True)
+            libs.mkdir()
+            host.write_bytes(b'host executable')
+            wrapper.write_text(f'#!/bin/bash\nexec "{host}"  "$@"\n')
+            for name in ('libmergedlo.dylib', 'libsclo.dylib'):
+                (libs / name).write_bytes(name.encode())
+            files = dp.calc_files(wrapper)
+            self.assertEqual(set(files), {str(wrapper), str(host), *map(str, libs.iterdir())})
+            host.write_bytes(b'changed app')
+            self.assertNotEqual(files, dp.calc_files(wrapper))
+            wrapper.write_text('#!/bin/bash\nexec unknown "$@"\n')
+            with self.assertRaises(ValueError):
+                dp.calc_files(wrapper)
+
+    def test_real_cold_inventory(self) -> None:
+        code = """
+import sys, os, unittest
+sys.path[:0] = ['tests', 'tools']
+import devloop_partition as dp
+import devloop_selection as ds
+for key, modules, sizes in [
+    ('cp3-k6b', ['test_engine_ledger_parity'], [1,13]),
+    ('cp3-k7a', ['test_engine_sum_sites','test_engine_market_refusals','test_engine_market_parity'], [21,13])
+]:
+    parts = [[c.id() for c in dp.select(key, part)] for part in ('first', 'rest')]
+    full = [c.id() for c in ds.cases(unittest.TestLoader().loadTestsFromNames(modules))]
+    assert [len(p) for p in parts] == sizes and parts[0] + parts[1] == full
+    assert len(full) == len(set(full))
+    if key == 'cp3-k6b':
+        assert parts[0] == ['test_engine_ledger_parity.LedgerParity.test_all_base_ledgers']
+    else:
+        assert sum('.MarketRuns.' in n for n in parts[0]) == 8
+        assert sum('.MarketRuns.' in n for n in parts[1]) == 0
+        assert set(ds.FOCUS['cp3-k7']) < set(full)
+        assert sys.modules[modules[-1]].MUTANTS_WANTED
+"""
+        self.cold(code)
+
+    def cold(self, code: str) -> None:
+        env = dict(os.environ, ENGINE_PARITY_REQUIRE_CALC='1', ENGINE_MARKET_MUTANTS='1')
+        env.pop('FM_FOCUSED', None)
+        subprocess.run([sys.executable, '-I', '-B', '-c', code], env=env, cwd=dp.ROOT, check=True)
+
+    def test_mutants_must_be_enabled_before_import(self) -> None:
+        self.cold("""
+import os, sys
+sys.path[:0] = ['tests', 'tools']
+os.environ.pop('ENGINE_MARKET_MUTANTS')
+import test_engine_market_parity
+os.environ['ENGINE_MARKET_MUTANTS'] = '1'
+import devloop_partition as dp
+try:
+    dp.select('cp3-k7a', 'rest')
+except ValueError:
+    pass
+else:
+    raise AssertionError('Accepted the disabled mutant table')
+""")
+
+    def test_cli_refuses_arbitrary_task_or_method(self) -> None:
+        for args in (('run', K7, 'first', '-k', 'test_paths'),
+                     ('run', K6, 'test_all_base_ledgers'), ('verify', K7, 'first')):
+            result = subprocess.run([sys.executable, '-I', '-B', dp.__file__, args[0], args[1], '/no-output',
+                                     *args[2:]], cwd=dp.ROOT, capture_output=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_no_filters_injected_or_missing(self) -> None:
+        for args in ((K6, 'test_all_base_ledgers'), ('cp3-k7', 'first'), (K6, '../first')):
+            with self.assertRaises(ValueError):
+                dp.select(*args)
+        for env in ({}, {'ENGINE_PARITY_REQUIRE_CALC': '1', 'FM_FOCUSED': '1'}):
+            with patch.dict(os.environ, env, clear=True), self.assertRaises(ValueError):
+                dp.select(K6, 'first')
+        with patch.dict(os.environ, {'ENGINE_PARITY_REQUIRE_CALC': '1'}, clear=True):
+            with self.assertRaises(ValueError):
+                dp.select(K7, 'rest')
+            with patch.object(unittest.TestLoader, 'loadTestsFromNames', return_value=unittest.TestSuite()):
+                with self.assertRaises(ValueError):
+                    dp.select(K6, 'first')
+
+
+class Coverage(unittest.TestCase):
+    """Use only in-memory sample cases in a temporary, explicitly synthetic round."""
+
+    def setUp(self) -> None:
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve() / 'round'
+        self.identity = dict(tree='sample', commit='recorded', producer='mock', host='fixture')
+        self.outcome = 'pass'
+        self.version = 'LibreOffice 0.0.0.1 synthetic'
+        self.log: list[str] = []
+        self.enterContext(patch.object(dp, 'identity', side_effect=lambda: dict(self.identity)))
+        self.enterContext(patch.object(dp, 'launch', side_effect=self.fake))
+        self.enterContext(patch.object(dp.parity, 'soffice_version', side_effect=lambda: self.version))
+        self.enterContext(patch.object(dp, 'select', side_effect=self.suite))
+
+    def suite(self, task: str, part: str) -> unittest.TestSuite:
+        owner = self
+
+        class Sample(unittest.TestCase):
+            @classmethod
+            def setUpClass(cls) -> None:
+                owner.log.append('setup')
+
+            @classmethod
+            def tearDownClass(cls) -> None:
+                owner.log.append('cleanup')
+                if owner.outcome == 'cleanup':
+                    raise ValueError('broken teardown')
+
+            name: str
+
+            def id(self) -> str:
+                return self.name
+
+            def runTest(self) -> None:
+                owner.log.append(self.name)
+                if owner.outcome == 'skip':
+                    with self.subTest(value='skip'):
+                        self.skipTest('no host')
+                if owner.outcome == 'failure':
+                    self.fail('broken')
+
+        cases = []
+        for name in dp.GROUPS[task][part]:
+            case = Sample()
+            case.name = name
+            cases.append(case)
+        return dp.RequiredSuite(cases)
+
+    def fake(self, path: Path, request: dict) -> int:
+        with path.open('x') as output, redirect_stdout(output):
+            dp.worker(request)
+        return 0
+
+    def pair(self, task: str = K6) -> None:
+        dp.run(task, self.folder, 'first')
+        dp.run(task, self.folder, 'rest')
+
+    def test_complete_runs_keep_order_and_class_fixtures(self) -> None:
+        for task, count in ((K6, 14), (K7, 34)):
+            self.folder = self.folder.parent / task
+            self.log.clear()
+            self.pair(task)
+            self.assertEqual(self.log, [x for p in ('first', 'rest')
+                                       for x in ('setup', *dp.GROUPS[task][p], 'cleanup')])
+            with patch.object(dp.parity, 'soffice_version', side_effect=AssertionError('host started')):
+                self.assertEqual(dp.verify(task, self.folder)['tests'], count)
+            with self.assertRaises((FileExistsError, ValueError)):
+                dp.run(task, self.folder, 'first')
+            with self.assertRaises((FileExistsError, ValueError)):
+                dp.run(task, self.folder, 'rest')
+
+    def test_excess_runtime_is_reported_without_capping(self) -> None:
+        with patch.object(dp.time, 'monotonic_ns', side_effect=[0, 2400 * 10**9, 0, 2400 * 10**9 + 1]):
+            self.pair()
+        result = dp.verify(K6, self.folder)
+        self.assertEqual(result['timeout_s'], [3600, 3601])
+        self.assertTrue(result['split_again'])
+        self.assertFalse(result['acceptance'])
+
+    def test_nonterminal_checkout_changes_reject_publication(self) -> None:
+        with patch.object(dp, 'identity', side_effect=[self.identity, self.identity, {'tree': 'changed'}]):
+            with self.assertRaises(ValueError):
+                dp.run(K6, self.folder, 'first')
+        self.assertFalse((self.folder / 'first' / 'receipt.json').exists())
+
+    def test_failures_cannot_publish(self) -> None:
+        for self.outcome in ('skip', 'failure', 'cleanup'):
+            self.folder = self.folder.parent / self.outcome
+            with self.assertRaises((ValueError, AssertionError)):
+                dp.run(K6, self.folder, 'first')
+            self.assertFalse((self.folder / 'first' / 'receipt.json').exists())
+        with patch.object(dp, 'launch', return_value=1), self.assertRaises(ValueError):
+            dp.run(K6, self.folder.parent / 'exit', 'first')
+
+    def test_wrong_provenance_missing_or_extra_files(self) -> None:
+        dp.run(K6, self.folder, 'first')
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+        for field in self.identity:
+            with patch.dict(self.identity, {field: 'changed'}), self.assertRaises(ValueError):
+                dp.run(K6, self.folder, 'rest')
+        dp.run(K6, self.folder, 'rest')
+        with self.assertRaises(ValueError):
+            dp.verify(K7, self.folder)
+        (self.folder / 'other').mkdir()
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+
+    def test_cross_round_splice_and_host_drift(self) -> None:
+        first = self.folder
+        self.pair()
+        self.folder = first.parent / 'other'
+        self.pair()
+        (first / 'rest').rename(first / 'held')
+        (self.folder / 'rest').rename(first / 'rest')
+        (first / 'held').rename(self.folder / 'rest')
+        with self.assertRaises(ValueError):
+            dp.verify(K6, first)
+        self.folder = first.parent / 'drift'
+        dp.run(K6, self.folder, 'first')
+        self.version = 'LibreOffice 0.0.0.2 synthetic'
+        with self.assertRaises(ValueError):
+            dp.run(K6, self.folder, 'rest')
+
+    def test_missing_duplicate_swapped_events_even_with_updated_hash(self) -> None:
+        self.pair()
+        raw = self.folder / 'rest' / 'raw.log'
+        receipt = raw.with_name('receipt.json')
+        record = json.loads(receipt.read_bytes())
+        original = raw.read_bytes()
+        a, b = (n.encode() for n in dp.GROUPS[K6]['rest'][:2])
+        for changed in (original.replace(a, b), original.replace(a, b''),
+                        original.replace(a, b'@temp').replace(b, a).replace(b'@temp', b)):
+            self.assertNotEqual(original, changed)
+            raw.write_bytes(changed)
+            receipt.write_bytes(dp.encode(dict(record, raw=sha256(changed).hexdigest())))
+            with self.assertRaises(ValueError):
+                dp.verify(K6, self.folder)
+        raw.write_bytes(original)
+        receipt.write_bytes(dp.encode(dict(record, elapsed_ns=record['elapsed_ns'] + 1)))
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+        receipt.write_bytes(dp.encode(dict(record, elapsed_ns=True)))
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
+        receipt.write_bytes(dp.encode(record))
+        outside = self.folder.parent / 'outside'
+        raw.rename(outside)
+        raw.symlink_to(outside)
+        with self.assertRaises(ValueError):
+            dp.verify(K6, self.folder)
