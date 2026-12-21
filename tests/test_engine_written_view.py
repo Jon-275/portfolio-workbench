@@ -363,6 +363,8 @@ class FlatReturnTests(unittest.TestCase):
         self.assertIsNone(implied(0, 100.0, 100.0, flat))
         self.assertIsNone(implied(1, 0.0, 100.0, flat))
         self.assertEqual(implied(1, 0.1, 5.1, flat), 5.1 / 0.1 - 1)
+        for capital in (-0.01, 0.01, math.nextafter(1.0, 0.0), 1.0):
+            self.assertEqual(implied(1, capital, capital, flat).hex(), 0.0.hex())
         for gap in (2 ** -52, -(2 ** -53), -(2 ** -52)):
             close = 1 + gap
             self.assertEqual(implied(1, 1.0, close, flat).hex(), 0.0.hex())
@@ -556,7 +558,20 @@ class FundingDetailTests(unittest.TestCase):
         exactly); the reason shows only on a sub-cent Unfunded year. B12: ``BP`` is blank in the first
         year and where the prior close plus ``BO`` is 0; years where it is within $1 of 0 are counted.
         """
-        plans = [(name, model, years, view) for name, model, years, view in views()]
+        folder = ROOT / 'tests' / 'engine_expected_moves'
+        record = folder / 'k6-m2.json'
+        self.assertTrue(record.is_file(), 'The candidate M2 register is missing.')
+        self.assertFalse(folder.is_symlink() or record.is_symlink())
+        self.assertEqual(list(folder.iterdir()), [record])
+        raw = record.read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), 'ff0c4efd74da688598eaaef33790f1c9fc20e3f15716c9b9e89567b954f2ee6a')
+        register = json.loads(raw)
+        self.assertEqual(register['manifest_sha256'], {
+            source: sha256((ROOT / 'tests' / 'golden' / source / 'MANIFEST.json').read_bytes()).hexdigest()
+            for source in ('ledger_v170', 'python_v170', 'python_ls')})
+        self.assertIsNone(register['new'])
+        changes: list[list[str | int]] = []
+        plans = sorted(views(), key=lambda plan: plan[0])
         column = {name.split('.', 1)[1]: item.column for name, item in ledger.BY_NAME.items()
                   if item.sheet == 'Funding_Detail'}
         blanks = kinds = reasons = m_only = unfunded = 0
@@ -618,13 +633,30 @@ class FundingDetailTests(unittest.TestCase):
                 sub_cent = result.unfunded and 0 < result.nominal_shortfall < annual.SHORTFALL
                 self.assertEqual(reason is not None, sub_cent)
                 reasons += reason is not None
-            for position in range(len(years)):
+            saved = ledger_v170_record.saved(ledger_v170_record.read(name))
+            opening = ('Projection', ledger.FIRST_ROW, 'BP')
+            for layer in (saved, view.values, view.cells):
+                self.assertEqual(layer[opening], 0.0, (name, opening))
+            before = len(changes)
+            for position, year in enumerate(years):
                 row = ledger.FIRST_ROW + 1 + position
-                if view.values['Projection', row, 'BP'] is None:
+                key = ('Projection', row, 'BP')
+                self.assertEqual(saved['Projection', row, 'B'], year.year, (name, key))
+                capital = view.values['Projection', row - 1, 'BH'] + view.values['Projection', row, 'BO']
+                blank = position == 0 or capital == 0
+                for layer in (view.values, view.cells):
+                    if blank:
+                        self.assertIsNone(layer[key], (name, year.year, key, capital))
+                    else:
+                        self.assertIn(type(layer[key]), (int, float), (name, year.year, key))
+                        self.assertTrue(math.isfinite(layer[key]), (name, year.year, key))
+                if blank:
+                    reason = 'first_year' if position == 0 else 'zero_capital_later'
+                    changes.append([name, year.year, f'BP{row}', reason, float(saved[key]).hex()])
                     blanks += 1
-                elif abs(float(view.values['Projection', row - 1, 'BH'])
-                         + float(view.values['Projection', row, 'BO'])) < 1:
-                    small.append(f'{name} {years[position].year} return {view.values["Projection", row, "BP"]!r}')
+                elif abs(capital) < 1:
+                    small.append(f'{name} {year.year} return {view.values[key]!r}')
+            print(f'M2: {name}, {len(changes) - before} blanks in {len(years)} years')
         self.assertEqual(zero_shortfall, [])
         exceptions = {name: dict(found) for name, found in kinds_by_plan.items()
                       if set(found) - {'whole'}}
@@ -634,7 +666,8 @@ class FundingDetailTests(unittest.TestCase):
               f'kinds other than whole, by plan: {exceptions}')
         print(f'M2: blanks of the implied portfolio return {blanks}; years with 0 < |prior close + BO| < $1 '
               f'{len(small)}: {small}')
-        self.assertGreaterEqual(blanks, len(plans))
+        self.assertEqual((len(plans), kinds, blanks, small), (52, 2169, 423, []))
+        self.assertEqual(changes, register['moves'])
 
     def test_each_b11_checker_fails_on_one_planted_unit_in_the_last_place(self) -> None:
         """Ruling 10: the draw identity fails one unit past its bound, and the M-only identity at one unit."""

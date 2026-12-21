@@ -594,6 +594,20 @@ env -u PYTHONPATH python3 -I -m unittest discover -s tests/reference -p 'test_*.
 
 Without Calc the audit replay is skipped; set `AUDIT_REQUIRE_CALC=1` to make that a failure.
 
+### Check implied returns on the engine candidate
+
+Run `PYTHONPATH=tools:tests python -m unittest test_engine_written_view`. The funding detail
+test checks all 2,169 plan years across 52 households. It compares the original v1.7.0 return
+and both layers of the candidate view against `tests/engine_expected_moves/k6-m2.json`.
+Each row identifies the household, calendar year, Projection cell, reason for the blank
+and original value in hexadecimal. There are 52 first years and 371 later years with zero
+capital. The opening value stays zero. A flat return on invested capital stays numeric.
+
+Keep these candidate changes separate from the released workbook and Python precision
+records. For cutover, inventory all files and entries under `tests/engine_expected_moves`,
+`tests/golden/expected_moves` and `tests/golden/precision_moves` recursively and record
+their hashes. Include the conversion grid's `MOVED` values and any market changes separately.
+
 ## Check the VBA port rules, packaging, parity harness and engine skeleton
 
 The v1.8.0 engine starts as a skeleton: run control, an all-or-nothing writer, a sheet reader,
