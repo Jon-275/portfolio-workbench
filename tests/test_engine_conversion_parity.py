@@ -5,6 +5,7 @@ field and the absence of every blank with P-6. No Excel publication is exercised
 """
 from __future__ import annotations
 
+from dataclasses import fields
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -15,6 +16,29 @@ from vba_modules import ENGINE, HARNESS
 
 
 class Offline(unittest.TestCase):
+    def test_conversion_fields_match_the_oracle_and_vba_manifest(self) -> None:
+        """Pin all 52 positions, including the deliberate status/modeled swap and the six summary labels."""
+        import engine_conversion_fixture as fixture
+        import parity_fields as registry
+        from risk_engine import conversion
+
+        held = registry.mode_fields('conversion')
+        self.assertEqual(len(held), 52)
+        self.assertIs(held, registry.CONVERSION_FIELDS)
+        self.assertIs(held, fixture.FIELDS)
+        self.assertEqual(fixture.NAMES, held[:22])
+        row = tuple(field.name for field in fields(conversion.Row))
+        self.assertEqual(row[:3], ('requested', 'status', 'modeled'))
+        self.assertEqual(held[:22], (row[0], row[2], row[1], *row[3:22]))
+        self.assertEqual(held[46:], conversion.SUMMARY_LABELS)
+        digest = 'b709f11a591068a3d1ceb67354df8b429660c0803d0224318f34e5a303e44e9d'
+        self.assertEqual(registry.fields_digest(held), digest)
+        self.assertEqual(fixture.DIGEST, digest)
+        lines = parity.loader_sources()['ParityConversion'].splitlines()
+        self.assertEqual([line for line in lines if line.startswith('Private Const CV_SCHEMA ')],
+                         [f'Private Const CV_SCHEMA As String = "{digest}"'])
+        self.assertTrue(any(line.strip().startswith('If lines(2) <> CV_SCHEMA Or ') for line in lines))
+
     def test_conversion_kernel_and_mode_exist(self) -> None:
         """A missing implementation is red even on a machine without a spreadsheet host."""
         self.assertIn('EngineConversion', {m.name for m in ENGINE if m.kind == 'kernel'})
