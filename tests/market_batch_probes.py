@@ -19,12 +19,17 @@ def install(case, sources, probe):
     parity.install_profile(case.profile, sources)
 
 
-def expected(plan):
+def captures(plan, context, stamp):
+    """Return all typed cells from the independent Python release route."""
     risk = plan.risk
     settings = bootstrap.RunSettings(risk.pairs, risk.seed, risk.volatility, risk.vary_inflation, risk.inflation_sd,
                                      risk.persistence, risk.inflation_lower, risk.inflation_upper)
     calendar = NativeAnnualModel.from_facts(plan, plan_facts(plan))
-    table = bootstrap.build_captures(calendar, settings, int(plan.values[53]), 'market', 12345, progress=None)
+    return bootstrap.build_captures(calendar, settings, int(plan.values[53]), context, stamp, progress=None)
+
+
+def expected(plan):
+    table = captures(plan, 'market', 12345)
     trials, audits = {}, {}
     rows = table[bootstrap.trial.SHEET]
     for h, code in enumerate(export.run_codes(risk.pairs), 1):
