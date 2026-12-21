@@ -68,6 +68,45 @@ class JobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             local.plan(self.workflow, scope, ['fresh_workbooks'], 'Build the engine candidate')
 
+    def test_prerequisites_follow_the_requested_output(self) -> None:
+        """Use only prior setup and exact data producers, never a later unrelated step."""
+        for job, index, wanted in (
+                (local.FRESH, 5, [0, 1, 2, 3, 4, 5]),
+                (local.FRESH, 7, [0, 1, 2, 3, 7]),
+                ('release_workbook', 2, [0, 1, 2]),
+                ('release_workbook', 6, [0, 1, 4, 6]),
+                ('release_workbook', 10, [0, 1, 4, 8, 9, 10]),
+                ('release_workbook', 17, [0, 1, 4, 8, 17]),
+                ('release_workbook', 18, [0, 1, 4, 8, 9, 18])):
+            labels = list(map(local.title, self.workflow['jobs'][job]['steps']))
+            with self.subTest(job=job, index=index):
+                plan = local.plan(self.workflow, self.scope, [job], labels[index])
+                self.assertEqual([labels.index(local.title(s)) for s in plan[-1].steps], wanted)
+        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 8)):
+            target = local.title(self.workflow['jobs'][job]['steps'][index])
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                local.plan(self.workflow, self.scope, [job], target)
+
+    def test_job_substitutions_and_lost_setup_cannot_earn_a_pass(self) -> None:
+        """Reject command loss, switched dependency locks, missing exports and environment injection."""
+        for job, index, command in (
+                ('release_workbook', 3, 'true'), (local.FRESH, 5, 'echo no-op'),
+                ('release_workbook', 4, 'python -m pip install --require-hashes -r tools/requirements.txt'),
+                ('structure_and_reports', 10, "python -m unittest discover -s tests -p 'test_missing.py'"),
+                ('published_workbook_calc', 5, None)):
+            data = deepcopy(self.workflow)
+            steps = data['jobs'][job]['steps']
+            if command is None:
+                steps.pop(index)
+            else:
+                steps[index]['run'] = command
+            with self.subTest(job=job, index=index), self.assertRaises(ValueError):
+                local.plan(data, self.scope, [job])
+        data = deepcopy(self.workflow)
+        data['env']['PATH'] = 'different'
+        with self.assertRaises(ValueError):
+            local.plan(data, self.scope, ['release_workbook'])
+
     def test_changed_workflow_refuses(self) -> None:
         for defect in ('guard', 'action', 'unknown', 'omission', 'transfer', 'duplicate', 'wrong-pin'):
             data = deepcopy(self.workflow)

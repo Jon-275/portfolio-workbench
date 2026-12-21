@@ -44,6 +44,17 @@ SETUP = {'bash .github/scripts/install-calc.sh',
          'python -m pip install --require-hashes -r tools/requirements.txt',
          'python -m pip install --require-hashes -r tools/requirements-test.txt'}
 Step = dict[str, Any]
+# Reviewed job definitions include their setup actions, lock selection, producers,
+# test selectors and ordering. Re-review changed jobs before updating their pins.
+JOB_PINS = {
+    FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
+    'release_workbook': '130f7939cbb1fb384b47945afba1c74a3febad524589951e82ab8f0e2b9d8894',
+    'published_workbook_calc': '0b118f66d39a91a6794a792f3adb3ec73e4a1fd14aef99b5eda446365f114cb7',
+    'structure_and_reports': '51e02063797de354bbb695b538980dfcd409f9dd6e238bd2b3fb8534d27733a5',
+    ENGINE: 'dd556459da23ca4f7a284d5b727bd971c7dda5cbe98bfe5d91a47df1324cb8dc',
+}
+CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
+CALC_SCRIPT = '2aa50efc042b58bffb560e6383dc5438584e4cb46a8bd3ff42b798c5323891a0'
 
 
 @dataclass(frozen=True)
@@ -139,6 +150,24 @@ def validate(step: Step) -> None:
         raise ValueError(f'Unsupported action inputs for {action}')
 
 
+def prerequisites(job: str, steps: list[Step], index: int) -> set[int]:
+    """Retain earlier setup and the actual producers of the selected check's inputs."""
+    run = steps[index].get('run', '')
+    if not run or run in SETUP or (job in ('structure_and_reports', 'published_workbook_calc')
+                                   and 'GITHUB_ENV' in run):
+        raise ValueError('Select an executable check or workbook build.')
+    keep = {index}
+    for position, step in enumerate(steps[:index]):
+        command = step.get('run', '')
+        if step.get('uses') in (CHECKOUT, PYTHON, DOWNLOAD) or command in SETUP:
+            keep.add(position)
+        elif job == FRESH and 'tests/release_example_run.py' in run and 'tools/build_model.sh' in command:
+            keep.add(position)
+        elif 'GITHUB_ENV' in command and (job != 'release_workbook' or '$RELEASE_RUN' in run):
+            keep.add(position)
+    return keep
+
+
 def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> tuple[list[Step], list[str]]:
     """Choose a named command with its prerequisites or one complete matrix instance."""
     steps = obj['steps']
@@ -148,6 +177,7 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
         raise ValueError(f'{job} has ambiguous steps or incomplete setup.')
     if target and (labels.count(target) != 1 or 'run' not in steps[labels.index(target)]):
         raise ValueError(f'Expected one executable step called {target} in {job}.')
+    keep = prerequisites(job, steps, labels.index(target)) if target else set(range(len(steps)))
     selected, excluded = [], []
     for n, step in enumerate(steps):
         validate(step)
@@ -155,10 +185,7 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
         if 'if' in step and not allowed(step['if'], scope):
             excluded.append(f'guard: {label}')
             continue
-        if target and label != target and (
-                (n > labels.index(target) and step.get('run') not in SETUP)
-                or step.get('uses') == UPLOAD or
-                ('run' in step and step['run'] not in SETUP and 'GITHUB_ENV' not in step['run'])):
+        if n not in keep:
             excluded.append(f'outside selection: {label}')
             continue
         selected.append(dict(step, env=environment(step.get('env', {}), part)))
@@ -187,10 +214,18 @@ def plan(workflow: Step, scope: Scope, names: list[str], target: str | None = No
     """Resolve the dependency graph, route, matrix and artifact transfers before execution."""
     if not names or len(set(names)) != len(names) or set(names) - JOBS.keys() or (target and len(names) != 1):
         raise ValueError('Expected distinct supported jobs, or one job with --step.')
+    if workflow['env'] != {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': 'tools', 'RISK_ALL_STAGES': EVENT}:
+        raise ValueError('Unreviewed workflow environment.')
     order = list(dict.fromkeys(x for job in names for x in (*JOBS[job], job)))
     result = []
     for name in order:
         obj = workflow['jobs'][name]
+        digest = sha256(json.dumps(obj, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        if digest != JOB_PINS[name]:
+            raise ValueError(f'Unreviewed job or setup in {name}.')
+        if any(step.get('run') == CALC_INSTALL for step in obj['steps']):
+            if sha256((ROOT / '.github/scripts/install-calc.sh').read_bytes()).hexdigest() != CALC_SCRIPT:
+                raise ValueError('Unreviewed Calc setup script.')
         needs = obj['needs'] if isinstance(obj['needs'], list) else [obj['needs']]
         if (obj.keys() - {'name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'steps', 'env', 'strategy'}
                 or needs != ['scope', *JOBS[name]] or obj['runs-on'] != 'ubuntu-24.04'
