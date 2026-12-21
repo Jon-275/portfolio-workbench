@@ -46,7 +46,7 @@ RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
 REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
 RISK = '879e404073cbddeaa53aa8a714286be2886a5ce2f4ef550205bd649b84cad9bd'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = '4d5e518592b3fd37f22fee5965c6a8151092b6a6ea3718dbfeb88a68b3746038'
+OWNER_PIN = 'f3bd8a50794175ec8d175bd377fc56597f96e98377311d3c75a1fc17575a8f46'
 Row = dict[str, Any]
 
 
@@ -120,28 +120,67 @@ def resolve(ids: list[str], selectors: list[str]) -> list[str]:
     return answer
 
 
+def registered_ids(suite: unittest.TestSuite, cases: dict[str, unittest.TestCase]) -> list[str]:
+    """A delegated suite must keep the exact catalog objects and the no-skip guard."""
+    selected = list(selection.cases(suite))
+    if not isinstance(suite, selection.RequiredSuite) or any(cases.get(t.id()) is not t for t in selected):
+        raise ValueError('Unregistered alias target or missing execution guard.')
+    return [t.id() for t in selected]
+
+
+def product_workers(suite: unittest.TestSuite, cases: dict[str, unittest.TestCase], full: list[str]) -> Row:
+    """Follow the product launcher to the real worker constructors without running its callback."""
+    import devloop_product_union as union
+    import test_devloop_comparison as wrapper
+
+    entries = list(selection.cases(suite))
+    if (not isinstance(suite, selection.RequiredSuite) or len(entries) != 1
+            or not isinstance(entries[0], unittest.FunctionTestCase) or entries[0]._testFunc is not wrapper.run_focused):
+        raise ValueError('Wrong focused product launcher.')
+    groups = union.plan()
+    if tuple(groups) != ('focus', 'faults', 'context', 'review', 'native', 'reader', 'offline'):
+        raise ValueError('Unexpected product roles.')
+    workers = {}
+    for role, expected in groups.items():
+        ids = registered_ids(union.suite(role), cases)
+        if tuple(ids) != expected:
+            raise ValueError(f'Unexpected product worker selection for {role}.')
+        workers[role] = ids
+    if Counter(i for row in workers.values() for i in row) != Counter(full):
+        raise ValueError('Incomplete or repeated product ownership.')
+    return workers
+
+
 def alias(task: str, cases: dict[str, unittest.TestCase]) -> Row:
     """Exercise the actual wrapper over registered objects with discovery-only prerequisites."""
     modules = selection.MODULES[task]
     ordered = resolve(list(cases), list(modules))
     expected = [m + '.ProductState' if m == STATE else m for m in modules]
-    views = {}
+    views: Row = {}
+    cached = [cases[name] for name in ordered]
+
+    def catalog(names: list[str] | tuple[str, ...]) -> unittest.TestSuite:
+        """The wrapper and each worker load the same full module or explicit class inventory."""
+        if list(names) != expected:
+            raise ValueError(f'Changed selector for {task}: {names}')
+        return unittest.TestSuite(cached)
+
     for key in ('full', 'focused'):
         loader = unittest.TestLoader()
-        cached = [cases[name] for name in ordered]
         # No attempt to judge host or evidence availability. No test can execute here.
         env = dict(ENGINE_PARITY_REQUIRE_CALC='1', ENGINE_MARKET_MUTANTS='1', FM_FOCUSED=str(int(key == 'focused')),
                    ENGINE_NATIVE_EVIDENCE='inventory-only', ENGINE_READER_EVIDENCE='inventory-only')
         with patch.dict(os.environ, env), patch.object(selection.engine_parity, 'SOFFICE', 'inventory-only'), \
                 patch.object(selection, 'which', return_value='inventory-only'), \
-                patch.object(loader, 'loadTestsFromNames', return_value=unittest.TestSuite(cached)) as load:
+                patch.object(unittest.TestLoader, 'loadTestsFromNames', side_effect=catalog) as load:
             suite = loader.loadTestsFromName(WRAPPERS[task])
-        if loader.errors or load.call_count != 1 or load.call_args.args != (expected,) or load.call_args.kwargs:
-            raise ValueError(f'Unexpected discovery through {task}: {loader.errors}')
-        selected = list(selection.cases(suite))
-        if not isinstance(suite, selection.RequiredSuite) or any(cases.get(t.id()) is not t for t in selected):
-            raise ValueError('Unregistered alias target or missing execution guard.')
-        views[key] = [t.id() for t in selected]
+            if loader.errors or not load.called or (task == 'cp3-k7' and load.call_count != 1):
+                raise ValueError(f'Unexpected discovery through {task}: {loader.errors}')
+            if task == 'cp3-k8b' and key == 'focused':
+                views['workers'] = product_workers(suite, cases, ordered)
+                views[key] = views['workers']['focus']
+            else:
+                views[key] = registered_ids(suite, cases)
     if views['full'] != ordered:
         raise ValueError(f'Exhaustive selector drift for {task}.')
     _, views['deferred'] = selection.choose([cases[k] for k in ordered], views['focused'])
@@ -232,7 +271,7 @@ def ownership(ids: list[str], tasks: dict[str, list[str]], native: list[str]) ->
     covered = [name for names in matrix.values() for name in names]
     wanted = {name.split('.')[0] for names in tasks.values() for name in names}
     wanted.update(name.split('.')[0] for name in covered)
-    wanted.update((KERNEL, 'test_devloop_tasks', 'test_devloop_partition'))
+    wanted.update((KERNEL, 'test_devloop_tasks', 'test_devloop_partition', 'test_devloop_product_union'))
     primary = resolve(ids, sorted(wanted))
     offline = [name for cmd, count in selected[results.STRUCTURE]
                if any(m in wanted for m in re.findall(r'\btest_\w+', cmd)) for name in expand(cmd, count, visible)]

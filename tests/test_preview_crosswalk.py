@@ -29,17 +29,19 @@ class Crosswalk(unittest.TestCase):
         self.assertEqual(data['ci_gaps'], [])
         self.assertEqual(data['offline'].count(
             'test_base_transaction.CoupledCalculation.test_restore_coupled_mode_before_refresh'), 1)
-        for module, count in [('test_devloop_tasks', 25), ('test_devloop_partition', 20)]:
+        for module, count in [('test_devloop_tasks', 25), ('test_devloop_partition', 20),
+                              ('test_devloop_product_union', 14)]:
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (239, 475))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (257, 495))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
         commands = preview.commands(preview.jobs.read())
         key = preview.results.STRUCTURE
-        for selector in ('-k CoupledCalculation', 'test_devloop_partition.py', 'test_devloop_tasks.py'):
+        for selector in ('-k CoupledCalculation', 'test_devloop_partition.py', 'test_devloop_tasks.py',
+                         'test_devloop_product_union.py', 'test_conversion_isolation.py'):
             changed = [pair for pair in commands[key] if selector not in pair[0]]
             self.assertEqual(len(changed), len(commands[key]) - 1)
             with patch.object(preview, 'commands', return_value={**commands, key: changed}), \
@@ -75,13 +77,65 @@ class Crosswalk(unittest.TestCase):
                 preview.stages(self.data['ids'], modules)
 
     def test_wrappers_preserve_exact_order_and_complement(self) -> None:
-        for task, sizes in (('cp3-k7', [25, 4, 21]), ('cp3-k8b', [53, 13, 40])):
+        for task, sizes in (('cp3-k7', [25, 4, 21]), ('cp3-k8b', [53, 22, 31])):
             group = self.data['aliases'][task]
             self.assertEqual([len(group[n]) for n in ('full', 'focused', 'deferred')], sizes)
             self.assertEqual(group['focused'], self.data['tasks'][task])
             self.assertEqual(group['deferred'], [i for i in group['full'] if i not in group['focused']])
             self.assertEqual(len(set(group['full'])), sizes[0])
             self.assertTrue(set(group['full']).issubset(self.data['ids']))
+
+    def test_product_launcher_and_exhaustive_inventory_have_distinct_owners(self) -> None:
+        product = self.data['aliases']['cp3-k8b']
+        workers = product['workers']
+        self.assertEqual({name: len(ids) for name, ids in workers.items()},
+                         dict(focus=22, faults=4, context=8, review=4, native=5, reader=1, offline=9))
+        self.assertEqual(workers['focus'], product['focused'])
+        self.assertCountEqual([i for k, batch in workers.items() if k != 'focus' for i in batch], product['deferred'])
+        self.assertEqual(set(workers['native']), set(self.data['native']))
+        self.assertEqual(workers['review'][-1],
+                         'test_engine_product_state.ProductState.test_shown_verdict_and_age_from_engine')
+        prior = product['focused'][:12] + product['focused'][-1:]
+        self.assertEqual(preview.ordered_digest(prior),
+                         'af547344342665ace86a3ca98757933d50a4e167554e991ff5648a1c9f942115')
+        self.assertNotIn('workers', self.data['aliases']['cp3-k7'])
+        self.assertTrue(all(i.startswith('test_engine_conversion_parity.') for i in self.data['tasks']['cp3-k8a']))
+
+    def test_product_alias_cannot_substitute_a_launcher_or_complement(self) -> None:
+        import devloop_product_union as union
+        import test_devloop_comparison as wrapper
+
+        def substitute(role: str) -> unittest.TestSuite:
+            """Swap the two four-case workers without changing counts."""
+            return suite({'review': 'faults', 'faults': 'review'}.get(role, role))
+
+        suite = union.suite
+        with patch.object(union, 'suite', side_effect=substitute), self.assertRaises(ValueError):
+            preview.inventory()
+        original = wrapper.load_tests
+
+        def wrong_entry(loader: unittest.TestLoader, tests: unittest.TestSuite,
+                        pattern: str | None) -> unittest.TestSuite:
+            """Select the right IDs, then substitute another single callback."""
+            result = original(loader, tests, pattern)
+            if os.environ.get('FM_FOCUSED') == '1':
+                return preview.selection.RequiredSuite([unittest.FunctionTestCase(lambda: None)])
+            return result
+
+        with patch.object(wrapper, 'load_tests', wrong_entry), self.assertRaisesRegex(ValueError, 'launcher'):
+            preview.inventory()
+
+    def test_conversion_isolation_and_shown_selectors_stay_on_their_own_routes(self) -> None:
+        matrix = self.data['matrix']
+        prefix = 'test_conversion_isolation.'
+        self.assertEqual([i for i in matrix['conversion'] if i.startswith(prefix)],
+                         [prefix + 'InCalc.test_conversion_signed_tie_and_fresh_requests'])
+        self.assertEqual([i for i in self.data['offline'] if i.startswith(prefix)],
+                         [i for i in self.data['ids'] if i.startswith(prefix + 'Offline.')])
+        shown = [i for i in matrix['package'] if i.startswith('test_engine_shown_verdict.')]
+        self.assertEqual(len(shown), 9)
+        self.assertIn('test_engine_shown_verdict.Offline.test_following_receipt_must_replay_from_intact_inputs', shown)
+        self.assertTrue(set(shown).isdisjoint(self.data['offline']))
 
     def test_receipt_methods_and_five_conditional_excel_cases_stay_separate(self) -> None:
         native = self.data['native']
@@ -97,7 +151,7 @@ class Crosswalk(unittest.TestCase):
     def test_matrix_repetitions_have_distinct_shard_ownership(self) -> None:
         matrix = self.data['matrix']
         rows = Counter(name for names in matrix.values() for name in names)
-        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 196, 187))
+        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 198, 189))
         self.assertEqual(sorted(n for n in rows.values() if n > 1), [4, 4, 4])
         groups = self.data['partitions']
         readers = [p for i in range(4) for p in groups[f'reader-{i}']]
@@ -108,6 +162,7 @@ class Crosswalk(unittest.TestCase):
         for address in (('tasks', 'cp3-k7a'), ('matrix', 'market-kernel'), ('matrix', 'recovery'),
                         ('partitions', 'reader-1'), ('partitions', 'grid-0'), ('aliases', 'cp3-k8b', 'full'),
                         ('aliases', 'cp3-k7', 'deferred'), ('aliases', 'cp3-k7', 'focused'),
+                        ('aliases', 'cp3-k8b', 'workers', 'review'),
                         ('kernel',), ('native',), ('nightly',), ('offline',), ('chains', 'cp3-k7a')):
             for mutation in ('swap', 'duplicate', 'substitute', 'missing'):
                 changed = deepcopy(self.data)

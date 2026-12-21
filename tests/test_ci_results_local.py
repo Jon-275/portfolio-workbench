@@ -18,7 +18,7 @@ import ci_results_local as results
 from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
-    'package': (21, 11, 8, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
+    'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -47,6 +47,15 @@ def summary(n: int, skips: tuple[int, ...] = ()) -> str:
 def arm(part: str) -> str:
     """Include the lane-specific prints that accompany a real command."""
     raw = ''.join(map(summary, MATRIX[part]))
+    if part == 'conversion':
+        alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
+        fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
+                        for row in (1, 26, 53))
+        result = ('K8a isolation 421fb1ebf635110f1b9a482fa72116b41c1775df probe '
+                  'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (239, 212). '
+                  '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
+        live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
+        return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
     if part.startswith('reader-'):
         return raw + f'Reader group {part[-1]}: {12 if part == "reader-3" else 13} edits and restores verified.\n'
     if part.startswith('grid-'):
@@ -140,6 +149,22 @@ class Results(unittest.TestCase):
                 self.engine(part, arm(part).replace(before, after))
         self.assertEqual(self.engine('recovery', arm('recovery'))['excluded'], EXCEL.split())
 
+    def test_identical_conversion_footers_need_independent_numerical_witnesses(self) -> None:
+        raw = arm('conversion')
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '421fb1eb', 'bab54111',
+                         '239, 212', '56 standalone', '26 live', '31460'):
+            self.assertIn(original, raw)
+            with self.subTest(original=original), self.assertRaises(ValueError):
+                self.engine('conversion', raw.replace(original, 'other', 1))
+        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 14779 matched by hex.\n',
+                    raw.replace('26 elapsed', '1 elapsed')):
+            with self.assertRaises(ValueError):
+                self.engine('conversion', bad)
+        # A child can flush stdout after unittest writes the footer to stderr.
+        a, b, c = raw.split(summary(1))
+        self.assertEqual(self.engine('conversion', summary(3) + summary(1) + a.removeprefix(summary(3))
+                                     + summary(1) + b + c)['passed'], 5)
+
     def test_unreviewed_dispatch_or_flags_cannot_reuse_good_logs(self) -> None:
         step = self.parts['base']
         self.log.write_text(arm('base'))
@@ -226,7 +251,8 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs))
             result = check_results(job, part, step, self.log)
             records.append(result)
-            for selector, count in (('test_devloop_partition.py', 20), ('-k CoupledCalculation', 1)):
+            for selector, count in (('test_devloop_partition.py', 20), ('-k CoupledCalculation', 1),
+                                    ('test_devloop_product_union.py', 14), ('test_conversion_isolation.py', 4)):
                 if selector not in step['run']:
                     continue
                 self.assertEqual(job, 'structure_and_reports')
@@ -246,11 +272,25 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 145)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2043, 1983, 60])
+        self.assertEqual(sum(len(r['commands']) for r in records), 148)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2063, 2003, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [96, 1611, 60], 'release_workbook': [2, 21, 0],
+        self.assertEqual(totals, {'structure_and_reports': [98, 1629, 60], 'release_workbook': [2, 21, 0],
                                   'published_workbook_calc': [11, 179, 0]})
+
+    def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
+        """A matching count cannot substitute a different local method or workflow owner."""
+        for module, name in (('test_devloop_product_union', 'test_complete_join_and_post_replay_mutation'),
+                             ('test_conversion_isolation', 'test_independent_transport_and_false_greens')):
+            command, = [c for job, part, step in self.steps if job == results.STRUCTURE
+                        for c, _ in results._commands(job, part, step) if module in c]
+            with self.assertRaises(ValueError):
+                results.reviewed_cases('conversion', command)
+            source = Path(__file__).with_name(module + '.py').read_text('utf-8')
+            self.assertIn(name, source)
+            with patch.object(Path, 'read_text', return_value=source.replace(name, 'test_substituted')), \
+                    self.assertRaises(ValueError):
+                results.reviewed_cases(results.STRUCTURE, command)
 
     def test_all_direct_commands_require_evidence_and_shell_gets_no_credit(self) -> None:
         for job, part, step in self.steps:
@@ -272,8 +312,8 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '72e265b9d01adc66f562769ad19815560907de176e50bd003f94445d34abe0d2',
             'published_workbook_calc': 'e83b6e297769fcafe0679d0a603b56021044bf3a5ecbf952ed7c95bfcfc889db',
-            'structure_and_reports': 'f97aa47921427baca35b05efb950d91db31d6bc638eee66aeb592c79d2d2e60f',
-            'engine_base_calc': 'ac7aa355591f5b5c5163626342eaccfed84d28830c6e58e4f3ed1eaff4710e94',
+            'structure_and_reports': '723a47cc2a4ad08d19e82eae2bbe9ae7fac23e949997cf32cb6fe1242aeaa490',
+            'engine_base_calc': '7d25ceb41ddc0458acc5302eb4d15c4655dd545f0a0184cf49e7d391123bc638',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
@@ -288,13 +328,12 @@ class Results(unittest.TestCase):
                     self.assertEqual(len(ids), count, command)
                     self.assertEqual(len(set(ids)), count, command)
                     by_job[job].append((part, command, ids))
-                    if part:
-                        cases = results.reviewed_cases(part, command)
-                        if cases:
-                            self.assertEqual(cases, ids)
-                            reviewed.extend(cases)
-        self.assertEqual(len(reviewed), 9)
-        self.assertEqual(len(set(reviewed)), 9)
+                    cases = results.reviewed_cases(part or job, command)
+                    if cases:
+                        self.assertEqual(cases, ids)
+                        reviewed.extend(cases)
+        self.assertEqual(len(reviewed), 37)
+        self.assertEqual(len(set(reviewed)), 37)
         for job, digest in expected.items():
             raw = json.dumps(by_job[job], separators=(',', ':')).encode()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, job)
@@ -343,6 +382,8 @@ class Results(unittest.TestCase):
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""
         for part, module, method in (
+            ('package', 'test_engine_shown_verdict', 'test_following_receipt_must_replay_from_intact_inputs'),
+            ('conversion', 'test_conversion_isolation', 'test_conversion_signed_tie_and_fresh_requests'),
             ('package', 'test_engine_chart_cache', 'test_only_the_series_caches_are_removed'),
             ('market', 'test_engine_market_status', 'test_displays_follow_edits_without_a_second_batch'),
             ('market', 'test_live_market', 'test_two_pair_rank_survives_save'),

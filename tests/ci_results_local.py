@@ -14,9 +14,9 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = '7ddfed1bbee05935ecbc603d99a723012462c04c1a0ba13ef826e597b35210c5'
+ENGINE_SHA = 'f7b3cc629958ebcba63dc9877be80a4041e4d7cb11bc765b36f8e75a474d2a32'
 PART_COUNTS = {
-    'package': (21, 11, 8, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1),
+    'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -57,12 +57,12 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
         '2489cf6f2c860f270508ef5fa4e0e862488a7d1dbbd58581ee3cf4296a8b9e52', (15, 20, 21, 21, 1, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
-        '707dfea24bf6b855beca44c794eb1c0c111cff8585bd3862fb1edf323d3e9c99',
-        (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 14, 25, 20, 32, 3, 7, 4, 5, 11, 12), {}),
+        'e15a2b77c49b8edc5059d8a2b496d435c3b69417e7570ba6bda64d750ae3044a',
+        (11, 275, 9, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 14, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        '6fb711f32e1b08cf3e5dd4a7ada3e07f57d08fbb9a64ada66ff60cab393d3f92',
+        '60426eb7844844811e9bfc1f4033785d90e2631a24b6e275664da714fbe66850',
         (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 42, 21, 9, 3, 7, 3, 3, 6, 5,
-         8, 1, 6, 6, 3, 4, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
+         4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 14, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
          37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 42, 6, 9, 7, 13, 10), {}),
 }
 
@@ -93,6 +93,33 @@ SKIPS = {
 # importing test modules into the verifier. The offline discovery test checks
 # actual unittest selection and order for every invocation, including these.
 REVIEWED = {
+    ("test_devloop_product_union", ""): (STRUCTURE, (
+        "Inventory.test_offline_driver_requires_exact_disposable_instrumentation",
+        "Inventory.test_reader_partition_cannot_move_two_valid_edits_between_groups",
+        "Inventory.test_real_cold_inventory_and_21_plus_one_contingency",
+        "Inventory.test_real_unittest_lifecycle_including_class_cleanup",
+        "Inventory.test_same_count_substitution_order_or_missing_suite_refused",
+        "Round.test_callbacks_require_success_after_start_and_clean_exit",
+        "Round.test_complete_join_and_post_replay_mutation",
+        "Round.test_external_reader_and_other_input_roots_are_pinned",
+        "Round.test_lost_or_substituted_shown_evidence_refused",
+        "Round.test_missing_wrong_or_reused_role_and_linked_profile",
+        "Round.test_old_live_marker_and_oversized_focus_are_not_current_evidence",
+        "Round.test_session_candidate_and_raw_file_drift",
+        "Round.test_stale_or_interrupted_evidence_cannot_restart",
+        "Round.test_synthetic_summary_cannot_reuse_an_unrelated_worker")),
+    ("test_conversion_isolation", "Offline"): (STRUCTURE, (
+        "Offline.test_conversion_call_tree_state", "Offline.test_disposable_harness",
+        "Offline.test_independent_transport_and_false_greens", "Offline.test_state_drift_fails_by_name")),
+    ("test_conversion_isolation", "InCalc"): ("conversion", (
+        "InCalc.test_conversion_signed_tie_and_fresh_requests",)),
+    ("test_engine_shown_verdict", ""): ("package", (
+        "Offline.test_center_and_adjacent_cents", "Offline.test_driver_only_resolves_the_sheet_name",
+        "Offline.test_every_repointed_reader_and_summary_must_agree",
+        "Offline.test_following_receipt_must_replay_from_intact_inputs",
+        "ShownVerdict.test_mutant_age_from_br", "ShownVerdict.test_short_plan",
+        "ShownVerdict.test_sub_cent_unfunded", "ShownVerdict.test_subcent_then_larger_gap",
+        "ShownVerdict.test_texas_example")),
     ("test_engine_chart_cache", ""): ("package", (
         "SummaryChartCache.test_only_the_series_caches_are_removed",
         "SummaryChartCache.test_unexpected_sources_are_refused")),
@@ -109,7 +136,7 @@ REVIEWED = {
 
 
 def reviewed_cases(part: str, command: str) -> list[str]:
-    """Bind the new full-route selectors to the required methods and matrix parts."""
+    """Bind each reviewed selector to the required methods and specific job or matrix arm."""
     match = re.fullmatch(r"python -m unittest discover -s tests -p '(test_\w+)[.]py'(?: -k (\w+))?", command)
     if not match or match.groups('') not in REVIEWED:
         return []
@@ -153,6 +180,24 @@ def _commands(job: str, part: str, step: dict[str, Any]) -> list[tuple[str, int]
     return list(zip(commands, counts, strict=True))
 
 
+def _conversion_witnesses(text: str) -> list[str]:
+    """Distinguish the two adjacent one-case commands despite buffered stdout."""
+    lines = re.findall(r'^(?:alone[: ]|one-request[: ]|K8a isolation |\d+ live comparison checks,).*',
+                       text, re.MULTILINE)
+    expected = [r'alone: 3 inputs, 14779 matched by hex\.', r'alone alone elapsed \d+\.\d{2}s']
+    for row in (1, 26, 53):
+        expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
+    expected.extend((
+        re.escape('K8a isolation 421fb1ebf635110f1b9a482fa72116b41c1775df probe '
+                  'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (239, 212). '
+                  '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
+        r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
+    if len(lines) != len(expected) or not all(re.fullmatch(pattern, line)
+                                               for pattern, line in zip(expected, lines, strict=True)):
+        raise ValueError('Missing, reordered or wrong isolation or live comparison evidence.')
+    return lines
+
+
 def _witnesses(part: str, text: str) -> list[str]:
     """Check what the selected workers print, including the split of native tests."""
     expected: list[str] = []
@@ -170,6 +215,8 @@ def _witnesses(part: str, text: str) -> list[str]:
                           r'Reader mapping only here\.).*', text)
     if observed != expected:
         raise ValueError(f'{part}: missing, extra or wrong worker or exclusion evidence: {observed}')
+    if part == 'conversion':
+        observed.extend(_conversion_witnesses(text))
     return observed
 
 
@@ -244,7 +291,7 @@ def check_results(job: str, part: str, step: dict[str, Any], log: Path) -> dict[
         if not valid:
             raise ValueError(f'{command}: progress disagrees with required tests and skipped positions {skips}')
         start = match.end()
-        report['commands'].append({'command': command, 'reviewed_cases': reviewed_cases(part, command) if part else [],
+        report['commands'].append({'command': command, 'reviewed_cases': reviewed_cases(part or job, command),
                                    'ran': count, 'passed': count - len(skips),
                                    'skipped': len(skips), 'expected_failures': 0,
                                    'skip_positions': list(skips), 'skip_reason': reason})
