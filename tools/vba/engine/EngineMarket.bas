@@ -644,3 +644,60 @@ Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef
     Next k
     code = mRanked(rankIndex)
 End Sub
+
+' Rule: reprice the selected path from current inputs without using or replacing any batch records.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+' Python: risk_engine.market:path_model
+Public Function EngineMarket_Replay(ByVal code As Long, ByVal pairs As Long, ByVal seed As Double, _
+        ByRef fields() As Double, ByRef present() As Boolean, ByRef grid() As Double, _
+        ByRef badYear As Long, ByRef whyCode As Long) As Long
+    Dim vec() As Double
+    Dim guard(1 To 3) As Double
+    Dim j As Long
+    Dim activePeriod As Long
+    Dim ended As Long
+    Dim failure As Long
+    Dim reason As String
+    Erase fields
+    Erase present
+    Erase grid
+    badYear = 0
+    whyCode = 0
+    If mExecuting Or (mBatch(MB_STAGE) >= MB_PATHS And mBatch(MB_STAGE) <= MB_AUDITS) Then
+        Err.Raise ENGINE_ERROR, "EngineMarket", "Market run in progress."
+    End If
+    mExecuting = True
+    On Error GoTo Failed
+    EngineFacts_Build False
+    EngineMarket_Settings vec
+    If pairs <> vec(PS_PAIRS) Or seed <> vec(PS_SEED) Then Err.Raise ENGINE_ERROR, "EngineMarket", "Market settings changed."
+    For j = 1 To 3
+        guard(j) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_GUARDRAIL_1 + j - 1, 1)
+        If Not (guard(j) >= 0 And guard(j) <= 1) Then Err.Raise ENGINE_ERROR, "EngineMarket", "Invalid guardrail."
+    Next j
+    ended = EngineKernel_Scenario(code, vec, guard(1), guard(2), guard(3), activePeriod)
+    If ended = ENGINE_PATH_POSTED Then
+        EngineKernel_ViewRows code, fields, present, grid, badYear
+    Else
+        whyCode = EngineFunding_Code()
+        badYear = EngineFacts_Year(activePeriod, FACT_YEAR)
+    End If
+    GoTo RetireView
+Failed:
+    failure = Err.Number
+    reason = Err.Description
+    Resume RetireView
+RetireView:
+    On Error GoTo 0
+    mExecuting = False
+    EngineKernel_Invalidate
+    EngineFacts_Reset
+    EnginePaths_Reset
+    If failure <> 0 Then
+        Erase fields
+        Erase present
+        Erase grid
+        Err.Raise failure, "EngineMarket", reason
+    End If
+    EngineMarket_Replay = ended
+End Function
