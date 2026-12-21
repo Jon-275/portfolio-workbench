@@ -52,6 +52,19 @@ on run argv
                 if (count workbooks) is not 0 then error "Excel did not close the exact workbook."
                 return "closed"
             end if
+            if actionName is "base-state" then
+                if expectedName is not "base-plan.xlsm" then error "Unexpected base workbook."
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected base path."
+                end considering
+                if calculation is not calculation automatic then error "Calculation mode changed."
+                set planStatus to value of range "B2" of worksheet "Engine_State" of book
+                set reportCount to value of range "Q2" of worksheet "Report_Data" of book
+                set saveFlag to "dirty"
+                if saved of book then set saveFlag to "saved"
+                return (planStatus as text) & "|" & reportCount & "|" & saveFlag
+            end if
             if actionName is "save" then
                 save book
                 return "saved"

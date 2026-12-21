@@ -141,3 +141,203 @@ class DisposableRun(unittest.TestCase):
                         message.replace(b, a), message + message, ''):
             with self.assertRaises(ValueError):
                 host.base_population.check_zero_notice(invalid, locations)
+
+
+class SavedPlanMatrix(unittest.TestCase):
+    def test_all_twelve_live_witnesses(self) -> None:
+        """A missing, duplicated or stale live status cannot pass for any of the twelve captures."""
+        expected = {
+            'fresh': 'none|0', 'original': 'current|61', 'short': 'current|59', 'reopened': 'current|59',
+            'edited': 'stale|0', 'cancel': 'stale|0', 'failed_restore': 'none|0', 'abandoned': 'none|0',
+            'fault1': 'stale|0', 'fault7': 'stale|0', 'fault8': 'stale|0', 'fault9': 'stale|0'}
+        self.assertEqual(set(host.STATES), set(expected))
+        for name, state in expected.items():
+            trial = Mock(pid='42')
+            for flag in ('dirty', 'saved'):
+                trial.call.return_value = f'{state}.0|{flag}'
+                self.assertEqual(host.observe(trial, name), trial.call.return_value)
+                trial.call.assert_called_with('base-state', '42')
+            for failure in ('wrong|0|saved', state.split('|')[0] + '|99|saved', state + '|unknown'):
+                trial.call.return_value = failure
+                with self.assertRaises(ValueError):
+                    host.observe(trial, name)
+
+    def test_wait_for_the_exact_saved_state(self) -> None:
+        """An initially clean fresh copy still needs Excel's formula caches and a changed file."""
+        with TemporaryDirectory() as folder, patch('builtins.print'), patch.object(host.time, 'sleep'):
+            book = Path(folder) / 'base-plan.xlsm'
+            for name, before, saved in [('fresh', 'none|0|saved', 'none|0|saved'),
+                                        ('original', 'current|61|dirty', 'current|61|saved')]:
+                for case in ('done', 'timeout', 'changed', 'bad-pid'):
+                    with self.subTest(name=name, case=case):
+                        book.write_bytes(b'before')
+                        trial = Mock(book=book, pid='42')
+                        def poll(action: str, pid: str) -> str:
+                            """Only a read of the same open copy may complete a save request."""
+                            self.assertEqual((action, pid), ('base-state', '42'))
+                            if case == 'bad-pid':
+                                raise ValueError('Excel changed.')
+                            if case == 'timeout':
+                                return before
+                            book.write_bytes(b'after')
+                            return saved if case == 'done' else 'stale|0|saved'
+                        trial.call.side_effect = poll
+                        with patch.object(host.time, 'monotonic', side_effect=[0, 1, 900]):
+                            if case == 'done':
+                                self.assertEqual(host.wait_for_save(trial, name, before), saved)
+                            else:
+                                with self.assertRaises(ValueError):
+                                    host.wait_for_save(trial, name, before)
+                        self.assertEqual(trial.call.call_count, 1)
+            trial = Mock()
+            self.assertEqual(host.wait_for_save(trial, 'cancel', 'stale|0|saved'), 'stale|0|saved')
+            trial.call.assert_not_called()
+
+    def test_proc_and_digest_bound_before_open(self) -> None:
+        """Never open a different saved file or transfer a case to another process."""
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'base-plan.xlsm'
+            path.write_bytes(b'owned')
+            excel = Mock()
+            excel.pid.return_value = '42'
+            for pid, digest in [('41', host.native.digest(path)), ('42', 'wrong')]:
+                with self.assertRaises(ValueError):
+                    with host.session(excel, path, owner=pid, pinned=digest):
+                        self.fail('Unexpected open.')
+            excel.call.assert_not_called()
+
+    def test_saved_package_before_open(self) -> None:
+        """Reject altered source, protection or caches even with the matching digest."""
+        protection = {'Plan Inputs': {'sheet': '1', 'selectLockedCells': '0', 'selectUnlockedCells': '0'}}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'fresh.xlsm'
+            path.write_bytes(b'save')
+            digest = host.native.digest(path)
+            for case in ('valid', 'digest', 'source', 'sheet', 'selection', 'cache', 'literal'):
+                with self.subTest(case=case), patch.object(host, 'read_modules') as modules, \
+                        patch.object(host.saved, 'read_protection') as protected, patch.object(host, 'FormulaView') as view:
+                    modules.return_value = {'Sheet1': 'bad' if case == 'source' else ''}
+                    protected.return_value = {'Plan Inputs': {'sheet': '0' if case == 'sheet' else '1'}}
+                    if case == 'selection':
+                        protected.return_value['Plan Inputs']['selectLockedCells'] = '1'
+                    view.return_value.__enter__.return_value.cell.side_effect = [Mock(value='none', is_formula=True),
+                                                         Mock(value=int(case == 'cache'), is_formula=case != 'literal')]
+                    if case == 'valid':
+                        host.check_file(path, 'fresh', digest, {'Sheet1': ''}, protection)
+                    else:
+                        with self.assertRaises(ValueError):
+                            host.check_file(path, 'fresh', 'wrong' if case == 'digest' else digest,
+                                            {'Sheet1': ''}, protection)
+
+    def test_both_save_routes_and_all_reopens(self) -> None:
+        """Mock the full matrix, including an independent short-plan reopen and the read-only sweep."""
+        for in_app in (True, False):
+            with self.subTest(in_app=in_app), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / 'base-plan.xlsm'
+                source.write_bytes(b'candidate')
+                excel = Mock()
+                excel.pid.return_value = '42'
+                matrix = host.Matrix(root, excel, '42', {}, {}, in_app)
+                next_name = iter(host.STATES)
+                calls = []
+                saving = None
+
+                def command(action: str, book: Path, *args: str) -> str:
+                    """Represent a capture by its name and a replay by its actual saved bytes."""
+                    nonlocal saving
+                    calls.append(action)
+                    if action == 'open':
+                        self.assertEqual(args, (host.native.digest(book),))
+                        return 'policy-unchanged|Excel'
+                    if action == 'settings':
+                        return 'sheet A=true'
+                    if action == 'run':
+                        return {'0': 'done|', '3': 'cancelled|', '5': 'failed|prior results were restored',
+                                '6': 'failed|results are marked as not current', '8': 'failed|nothing was put back'}[args[0]]
+                    if action == 'save':
+                        self.assertFalse(in_app)
+                        self.assertIsNotNone(saving)
+                        book.write_text(saving)
+                    if action == 'base-state':
+                        flag = 'saved'
+                        if book == source:
+                            if saving is None:
+                                saving = next(next_name)
+                                flag = 'dirty'
+                            else:
+                                if in_app:
+                                    book.write_text(saving)
+                                self.assertEqual(book.read_text(), saving)
+                            tag = saving
+                            if flag == 'saved':
+                                saving = None
+                        else:
+                            tag = book.read_text()
+                        status, rows = host.STATES[tag]
+                        return f'{status}|{rows}|{flag}'
+                    return 'ok'
+
+                excel.call.side_effect = command
+                copies = []
+                def private(name: str) -> Path:
+                    """Use a different directory for each replay."""
+                    folder = root / str(len(copies))
+                    folder.mkdir()
+                    copies.append(folder / name)
+                    return copies[-1]
+
+                with (patch.object(host, 'check_file') as check, patch.object(host, 'excel_working_copy', private),
+                      patch.object(host.native, 'excel_build', return_value='test'), patch('builtins.print'),
+                      patch.object(host, 'discard_working_copy') as discard, patch.object(host.time, 'sleep')):
+                    host.capture(source, matrix, host.native.digest(source))
+                    self.assertEqual(calls.count('save'), 0 if in_app else 12)
+                    self.assertEqual(calls.count('base-state'), 24)
+                    self.assertEqual(calls.count('open'), 2)
+                    calls.clear()
+                    matrix.reopen()
+                    self.assertEqual(check.call_count, 24)
+                    self.assertEqual(discard.call_count, 12)
+                    self.assertEqual(set(calls), {'base-state', 'open', 'settings', 'close'})
+                    for action in ('open', 'close', 'base-state'):
+                        self.assertEqual(calls.count(action), 12)
+                    for tag, path in zip(host.STATES, copies, strict=True):
+                        self.assertEqual(path.read_text(), tag)
+                        self.assertEqual(set(matrix.observations[tag]), {'before', 'after', 'reopened'})
+
+    def test_read_only_reopen_must_stop_at_first_discrepancy(self) -> None:
+        """No missing, altered, misreported or written-on-close copy can be counted as verified."""
+        for case in ('missing', 'pin', 'protection', 'build', 'status', 'written'):
+            with self.subTest(case=case), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                excel = Mock()
+                excel.pid.return_value = '42'
+                matrix = host.Matrix(root, excel, '42', {}, {}, False, build='1', settings='sheet A=true')
+                for tag in host.STATES:
+                    path = root / f'{tag}.xlsm'
+                    path.write_text(tag)
+                    matrix.observations[tag] = {}
+                    matrix.hashes[path.name] = host.native.digest(path)
+                if case == 'missing':
+                    del matrix.observations['original']
+                if case == 'pin':
+                    matrix.hashes['fresh.xlsm'] = 'wrong'
+                def changed(action: str, path: Path, *args: str) -> str:
+                    """Simulate interference during a single replay."""
+                    if action == 'settings':
+                        return 'sheet A=false' if case == 'protection' else 'sheet A=true'
+                    if action == 'base-state':
+                        return 'stale|0|saved' if case == 'status' else 'none|0|saved'
+                    if action == 'close' and case == 'written':
+                        path.write_bytes(b'unexpected write')
+                    return 'ok'
+                excel.call.side_effect = changed
+                with (patch.object(host, 'excel_working_copy', return_value=root / 'base-plan.xlsm'),
+                      patch.object(host.native, 'excel_build', return_value='2' if case == 'build' else '1'),
+                      patch.object(host, 'check_file'), patch.object(host, 'discard_working_copy') as discard):
+                    with self.assertRaises(ValueError):
+                        matrix.reopen()
+                    discard.assert_not_called()
+                    actions = [call.args[0] for call in excel.call.call_args_list]
+                    self.assertEqual(actions.count('open'), int(case not in ('pin', 'missing')))
+                    self.assertEqual(actions.count('close'), actions.count('open'))
