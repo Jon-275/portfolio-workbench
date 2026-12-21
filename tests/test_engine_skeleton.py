@@ -55,7 +55,7 @@ SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unpro
                  'autofill', 'filldown', 'merge', 'sort', 'replace')
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')
 # Functions that hand back a range: assigning to their result with no property writes the cells.
-AREA_READERS = ('enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
+AREA_READERS = ('engineviewread_area', 'enginesheetread_area', 'enginesheetread_marketarea', 'enginesheetread_directarea')
 RANGE_MAKERS = (*AREA_READERS, 'ledgerarea', 'contextarea', 'range', 'cells')
 # Other ways to reach a sheet or to run code by a text. Only the sheet reader and the Writer may use the first group.
 SHEET_ACCESS = (*AREA_READERS, 'range', 'cells', 'names', 'thisworkbook', 'activeworkbook', 'worksheets',
@@ -182,7 +182,7 @@ class Sources(TestCase):
                           ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
                           ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'),
                           ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'),
-                          ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
+                          ('EngineSheetRead', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])
 
@@ -216,6 +216,10 @@ class Sources(TestCase):
                       if text.lower().startswith('engine_') or (' ' not in text and 'context' in text.lower())}
             if name == 'EngineSheetRead':
                 self.assertEqual(pieces, reads)
+            elif name == 'EngineViewRead':
+                self.assertEqual(pieces, {'Engine_ViewSelector', 'Engine_ViewStatus', 'Engine_Out_Path_Ledger',
+                                          'Engine_Out_MarketHeader', 'Engine_Out_MarketDetails',
+                                          'Engine_Out_MarketIDs', 'Engine_Out_MarketTrials'})
             elif name != 'EngineWriter':
                 self.assertEqual(pieces, set(), name)
         concatenated = self.engine['EngineRunner'].replace(
@@ -228,7 +232,7 @@ class Sources(TestCase):
     def test_only_the_reader_and_the_writer_can_reach_a_sheet_and_nothing_runs_code_by_a_text(self) -> None:
         for name, source in self.engine.items():
             used = identifiers(source)
-            if name not in ('EngineSheetRead', 'EngineWriter'):
+            if name not in ('EngineSheetRead', 'EngineViewRead', 'EngineWriter'):
                 self.assertEqual(sorted(used & set(SHEET_ACCESS)), [], name)
             self.assertEqual(sorted(used & set(BY_TEXT)), [], name)
             self.assertEqual([text for text in literals(source)
@@ -237,6 +241,9 @@ class Sources(TestCase):
         self.assertEqual(sorted(identifiers(self.engine['EngineSheetRead']) & set(SHEET_ACCESS)),
                          ['cells', 'enginesheetread_area', 'enginesheetread_directarea', 'enginesheetread_marketarea',
                           'names', 'range', 'thisworkbook', 'workbooks', 'worksheets'])
+
+        self.assertEqual(sorted(identifiers(self.engine['EngineViewRead']) & set(SHEET_ACCESS)),
+                         ['cells', 'enginesheetread_directarea', 'enginesheetread_marketarea', 'engineviewread_area', 'range'])
 
     def test_only_the_writer_changes_a_sheet(self) -> None:
         changed = {name: sheet_changes(source) for name, source in self.engine.items()}

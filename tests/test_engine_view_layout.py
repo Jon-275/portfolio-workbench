@@ -2,11 +2,9 @@
 from __future__ import annotations
 
 from io import BytesIO
-from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 import unittest
 
-from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.workbook.defined_name import DefinedName
 
@@ -34,9 +32,9 @@ def isolated() -> BytesIO:
     with ZipFile(before) as source, ZipFile(after, 'w', ZIP_DEFLATED) as out:
         style_bytes = engine_candidate._styles(source.read('xl/styles.xml'))
         updated, styles = view.styles(style_bytes)
+        replacements = {'xl/styles.xml': updated, 'xl/worksheets/sheet1.xml': view.worksheet(styles)}
         for item in source.infolist():
-            out.writestr(item, {'xl/styles.xml': updated, 'xl/worksheets/sheet1.xml': view.worksheet(styles)}
-                         .get(item.filename, source.read(item)))
+            out.writestr(item, replacements.get(item.filename, source.read(item)))
     return after
 
 
@@ -53,6 +51,10 @@ class ViewPackage(unittest.TestCase):
         self.assertEqual(sheet.freeze_panes, 'A7')
         self.assertEqual(sheet.data_validations.count, 1)
         self.assertEqual(str(sheet.data_validations.dataValidation[0].sqref), 'B3')
+        validation = sheet.data_validations.dataValidation[0].formula1
+        self.assertLessEqual(len(validation), 255)
+        self.assertIn('$K$4', validation)
+        self.assertIn('Risk_Data!$Z$10', sheet['K4'].value)
         self.assertTrue(sheet.column_dimensions['K'].hidden)
         self.assertEqual(sheet.column_dimensions['K'].max, 14)
         for label in ('Engine_ViewContext', 'Engine_Out_Path_Ledger'):

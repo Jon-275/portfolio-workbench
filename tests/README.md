@@ -609,13 +609,13 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 530 sites in the 35 modules today (448 in the twenty-eight engine
+  lists each place a reviewer must read: 549 sites in the 36 modules today (467 in the twenty-nine engine
   modules, 82 in the seven harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
   checked by review until plan unit D-2a adds their check (see the record's
   [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
-- **Not written yet: 0 modules.** All twenty-eight engine modules and all seven harness modules have a file.
+- **Not written yet: 0 modules.** All twenty-nine engine modules and all seven harness modules have a file.
 - **Excluded: the old runner,** `MarketRiskRunner` (`RunMarketRisk.bas`). The rules would find 54
   things there: 5 under rule 3, 1 under rule 6, 3 under rule 10, 40 under rule 21 and 5 casings.
   It is still part of the project checks, and only its 5 casing findings are left out there.
