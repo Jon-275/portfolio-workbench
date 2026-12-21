@@ -18,6 +18,28 @@ FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close
 class ContinuousContract(unittest.TestCase):
     """The host must calculate all subsequent state itself."""
 
+    def test_savings_avoids_an_overflow_before_the_minimum(self) -> None:
+        """Calc may return infinity where Excel raises error 6, so verify the guard itself."""
+        import math
+        from pyopenvba.interpreter import Interpreter
+
+        modules = parity.loader_sources()
+        source = modules['EngineSettle']
+        self.assertIn('room = LimitByShare(room, mAnnual(95), share)', source)
+        self.assertIn('room = LimitByShare(room, mAnnual(96), otherShare)', source)
+        vm = Interpreter()
+        vm.add_module(modules['EngineQuote'], name='EngineQuote')
+        vm.add_module(source, name='EngineSettle')
+        self.assertEqual(vm.run('LimitByShare', (93200., 7500., 1e-306)), 93200.)
+        self.assertEqual(vm.run('LimitByShare', (93200., 0., 1e-306)), 0.)
+
+        # The rounded product is exactly 525, but dividing it reduces room by one ULP.
+        room, fraction = 7500., .07
+        self.assertEqual(room * fraction, 525.)
+        self.assertLess(525. / fraction, room)
+        for cap in (math.nextafter(525., 0.), 525., math.nextafter(525., math.inf)):
+            self.assertEqual(vm.run('LimitByShare', (room, cap, fraction)), min(room, cap / fraction))
+
     def test_membership_cannot_drop_or_repeat_a_plan(self) -> None:
         """The named cohorts overlap. Membership is checked before comparing any values."""
         households = opening.opening_households()
@@ -216,6 +238,22 @@ class ChainedInCalc(unittest.TestCase):
         if verdict != 'run':
             raise AssertionError(reason)
         parity.install_profile(cls.profile, parity.loader_sources())
+
+    def test_tiny_positive_savings_share_keeps_the_other_owners_limit(self) -> None:
+        """A finite savings limit must not depend on an overflowing intermediate quotient."""
+        import python_baseline
+        import saved_ledger
+
+        source = saved_ledger.plan_inputs(python_baseline.read('tx-joint'))
+        cases = (('primary', 1., 4100.), ('tiny', 1e-306, 7500.), ('split', .5, 15000.), ('spouse', 0., 4100.))
+        plans = []
+        for name, share, limit in cases:
+            inputs = changed_plan(source, name, {91: share, 53: 36})
+            plan = opening.run_household(name, inputs)
+            first = dict(plan.opened[0].audit)
+            self.assertEqual((first[95], first[96], first[55]), (7500., 7500., limit))
+            plans.append(plan)
+        self.compare(tuple(plans))
 
     def run_host(self) -> parity.Outcome:
         """Never reuse an earlier answer."""
