@@ -48,12 +48,12 @@ VBA_WORDS = frozenset({
     'goto', 'if', 'in', 'input', 'integer', 'is', 'let', 'line', 'long', 'loop', 'mod', 'next', 'not', 'on', 'open',
     'option', 'optional', 'or', 'output', 'preserve', 'print', 'private', 'public', 'put', 'redim', 'reset', 'resume',
     'select', 'set', 'static', 'step', 'string', 'sub', 'then', 'to', 'true', 'type', 'until', 'wend', 'while',
-    'with', 'write', 'xor',
+    'variant', 'with', 'write', 'xor',
 })
 VBA_BUILT_INS = frozenset({
     'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
     'instr', 'int', 'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'sin', 'split', 'sqr', 'strcomp', 'ubound',
-    'val',
+    'empty', 'isarray', 'isempty', 'val', 'vartype', 'vbdouble', 'vbempty', 'vbstring',
 })
 # The words that are followed by a label.
 JUMPS = frozenset({'goto', 'gosub', 'resume'})
