@@ -1,4 +1,4 @@
-"""Verify the four native product-state cases without opening Excel.
+"""Verify the five native product-state cases without opening Excel.
 
 Use one clean checkout and one candidate. In a reserved, initially empty Excel
 session run native_base_plan ROOT/precision --precision, native_base_plan
@@ -23,7 +23,8 @@ import native_isolation as isolation
 from package_macro import verify_engine_candidate
 
 CHECKS = ('seventeen-digit-entry-makes-context-error', 'pasted-17-digit-input-is-invalid',
-          'save-and-reopen-stays-current', 'second-workbook-open-and-active')
+          'save-and-reopen-stays-current', 'second-workbook-open-and-active',
+          'logical-value-replaced-by-its-text-turns-stale')
 
 
 def read(path: Path, identity: Mapping[str, Any]) -> dict[str, Any]:
@@ -40,7 +41,8 @@ def read(path: Path, identity: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def precision(record: Mapping[str, Any]) -> None:
-    """Require both 17-digit literal transfers and all earlier precision controls."""
+    """Require the logical entry checks alongside both 17-digit transfers and earlier controls."""
+    base.validate_logical(record.get('logical'))
     if record.get('statuses') != ['current', 'stale'] + ['invalid', 'stale'] * 4 + ['current']:
         raise ValueError('Incomplete live precision controls.')
     rows = record.get('transfers')

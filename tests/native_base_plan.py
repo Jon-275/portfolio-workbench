@@ -160,6 +160,48 @@ def transfers(trial: Trial, original: float) -> list[dict[str, str]]:
     return records
 
 
+LOGICAL_STEPS = {
+    'boolean': 'logical|vl1|stale|0',
+    'committed': 'logical|vl1|current|61',
+    'text': 'text|vt4:TRUE|stale|0',
+    'restored': 'logical|vl1|current|61',
+    'error': 'error|#N/A|invalid|0',
+    'after': 'error|#N/A|invalid|0',
+    'retry': 'logical|vl1|current|61',
+}
+
+
+def validate_logical(record: object) -> None:
+    """Require typed observations, a successful commit and the exact input diagnostic on refusal."""
+    if not isinstance(record, dict) or record.keys() != LOGICAL_STEPS.keys() | {'commit', 'refusal'}:
+        raise ValueError('Missing or unexpected logical entry evidence.')
+    for phase, expected in LOGICAL_STEPS.items():
+        if record[phase] != expected:
+            raise ValueError(f'Unexpected logical entry at {phase}: {record[phase]!r}.')
+    outcome = record['commit']
+    if (not isinstance(outcome, str) or not outcome.startswith('done|') or 'could not be restored' in outcome
+            or 'Could not refresh' in outcome):
+        raise ValueError(f'Logical entry did not commit cleanly: {outcome!r}.')
+    if record['refusal'] != 'failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E22':
+        raise ValueError(f"Wrong error for the inactive entry: {record['refusal']!r}.")
+
+
+def logical_transfer(trial: Trial) -> dict[str, str]:
+    """Commit a literal logical, then verify text and error edits without saving or recalculating by hand."""
+    record = {}
+    for phase, expected in LOGICAL_STEPS.items():
+        if phase == 'committed':
+            record['commit'] = trial.run(0, 0, 'done')
+        elif phase == 'after':
+            record['refusal'] = trial.run(0, 0, 'failed', 'Plan Inputs!E22')
+        line = trial.call('logical-transfer', trial.pid, phase)
+        if line != expected:
+            raise ValueError(f'Wrong live {phase} logical witness: {line!r}, expected {expected!r}.')
+        record[phase] = line
+    validate_logical(record)
+    return record
+
+
 def probe_sources() -> dict[str, str]:
     """Bind both ends of the live test to a clean checkout and the same automation code."""
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=candidate.ROOT):
@@ -186,13 +228,14 @@ def check_input_guard(out: Path) -> None:
         trial.run(0, 0, 'done')
         observed = precision_status(trial, int(initial))
         evidence_rows = transfers(trial, initial)
+        logical = logical_transfer(trial)
     if native.digest(book) != before or native.digest(source) != before:
         raise ValueError('An unsaved input check changed a file.')
     discard_working_copy(book)
     if sources != probe_sources():
         raise ValueError('The checkout or test driver changed during the input check.')
     evidence = dict(**sources, source=before, build=build, statuses=observed, transfers=evidence_rows,
-                    macos=native.macos_build())
+                    logical=logical, macos=native.macos_build())
     with (out / 'precision.json').open('x') as file:
         json.dump(evidence, file, indent=2)
         file.write('\n')

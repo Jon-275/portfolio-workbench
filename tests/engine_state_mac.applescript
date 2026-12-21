@@ -103,6 +103,56 @@ on run argv
                 run VB macro ("'" & expectedName & "'!" & macroName)
                 return (run VB macro ("'" & expectedName & "'!EngineRunner_LastOutcome")) as text
             end if
+            if actionName is "logical-transfer" then
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if expectedName is not "input-check.xlsm" or (name of book) is not expectedName then error "Unexpected logical workbook."
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected logical path."
+                end considering
+                if calculation is not calculation automatic then error "Expected Automatic calculation."
+                set probeAction to item 5 of argv
+                set probeCell to range "E22" of worksheet "Plan Inputs" of book
+                set statusSheet to worksheet "Engine_State" of book
+                if (value2 of range "B4" of worksheet "Plan Inputs" of book) is not 1 then error "Expected scenario one."
+                if (value of range "K35" of statusSheet) is not "Plan Inputs!E22" then error "Logical entry moved."
+                if probeAction is "boolean" then
+                    if (has formula of probeCell) or (value2 of probeCell) is not 15000 then error "Unexpected inactive balance."
+                    if (value of range "B2" of statusSheet) is not "current" then error "Expected current opening plan."
+                    set value2 of probeCell to true
+                else if probeAction is "text" then
+                    set value of probeCell to "'TRUE"
+                else if probeAction is in {"restored", "retry"} then
+                    set value2 of probeCell to true
+                else if probeAction is "error" then
+                    set formula of probeCell to "=NA()"
+                else if probeAction is not in {"committed", "after"} then
+                    error "Unexpected logical entry stage."
+                end if
+                if probeAction is in {"error", "after"} then
+                    if not (has formula of probeCell) then error "Missing error formula."
+                    if (formula of probeCell) is not "=NA()" or (string value of probeCell) is not "#N/A" then error "Expected an error."
+                    set observedKind to "error"
+                    set observedMarker to (string value of range "L35" of statusSheet) & "|"
+                else
+                    if (has formula of probeCell) then error "Expected a literal entry."
+                    set heldValue to value2 of probeCell
+                    if probeAction is "text" then
+                        considering case
+                            if (class of heldValue) is not text or heldValue is not "TRUE" then error "Expected literal TRUE text."
+                        end considering
+                        set observedKind to "text"
+                    else
+                        if (class of heldValue) is not boolean or heldValue is not true then error "Expected a literal logical TRUE."
+                        set observedKind to "logical"
+                    end if
+                    set observedMarker to value2 of range "L35" of statusSheet
+                end if
+                set planStatus to value of range "B2" of statusSheet
+                set reportCount to value2 of range "Q2" of worksheet "Report_Data" of book
+                if (class of reportCount) is not real and (class of reportCount) is not integer then error "Expected report count."
+                if reportCount is not 0 and reportCount is not 61 then error "Wrong logical report count."
+                return observedKind & "|" & observedMarker & planStatus & "|" & (reportCount as integer)
+            end if
             if actionName is "precision-transfer" then
                 if expectedName is not "input-check.xlsm" then error "Unexpected precision workbook."
                 if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
