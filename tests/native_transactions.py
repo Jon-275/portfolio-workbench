@@ -133,8 +133,9 @@ def check_step(step: Step, row: Record, short: bool) -> None:
             or row['live'] != step.expected(2 if short else 61)
             or (not outcome.startswith(step.outcome + '|') if step.outcome else outcome != 'edited')
             or any(message not in outcome for message in step.required)
-            or any(message in outcome for message in ('Could not refresh', 'could not be restored',
-                                                       'results are marked as not current.'))):
+            or any(message in outcome.lower() for message in (
+                'could not refresh', 'could not be restored', 'could not be marked',
+                'results are marked as not current', 'sheets could not be read'))):
         raise ValueError(f'{step.tag}: unexpected live receipt {row!r}.')
 
 

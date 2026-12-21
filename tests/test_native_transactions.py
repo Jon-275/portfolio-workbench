@@ -35,6 +35,14 @@ class Transactions(unittest.TestCase):
             seen = [dict(tag=s.tag, args=list(s.args), outcome=s.outcome + '|' + ' '.join(s.required)
                          if s.outcome else 'edited', phases=s.phases, live=s.expected(rows)) for s in steps]
             driver.check_live(seen, short, False)
+            for step, record in zip(steps, seen, strict=True):
+                if not step.outcome:
+                    continue
+                for message in ('Excel context could not be marked current.', 'COULD NOT REFRESH the workbook.',
+                                'Sheet protection COULD NOT BE RESTORED.', 'Results are marked as not current.',
+                                'The detailed protection settings of 1 sheets could not be read.'):
+                    with self.subTest(tag=step.tag, warning=message), self.assertRaises(ValueError):
+                        driver.check_step(step, dict(record, outcome=record['outcome'] + ' ' + message), short)
             for tag, field, bad in (
                 ('selected', 'live', replace(next(s for s in steps if s.tag == 'selected'), code=1001).expected(rows)),
                 ('stale', 'live', seen[-1]['live']), ('between', 'outcome', 'cancelled|No cells changed.'),
