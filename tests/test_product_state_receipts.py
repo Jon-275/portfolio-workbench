@@ -1,0 +1,185 @@
+"""Acceptance needs real CP3 captures. Run ReceiptControls separately for offline mutations."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
+
+import conversion_transaction as compare
+import engine_candidate_workbook as candidate
+import market_transaction as market
+import product_state_receipts as receipts
+from workbook_formulas import Cell
+
+
+class ProductStateReceipts(unittest.TestCase):
+    """A missing release capture cannot turn this test green."""
+
+    def test_reconcile(self) -> None:
+        root = os.environ.get('ENGINE_STATE_RECEIPTS')
+        self.assertTrue(root, 'Set ENGINE_STATE_RECEIPTS to the complete product receipt root.')
+        reader = os.environ.get('ENGINE_READER_EVIDENCE')
+        result = receipts.verify(candidate.candidate(build=False), Path(root), Path(reader) if reader else None)
+        self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 49,
+                                  'native-base': 12, 'native-actions': 20})
+
+
+class ReceiptControls(unittest.TestCase):
+    """Small falsifiers for the joins between independently verified sessions."""
+
+    def setUp(self) -> None:
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_partition_and_identity(self) -> None:
+        receipts.inventory()
+        with patch.object(market, 'STEPS', (*market.STEPS[:-1], market.STEPS[0])):
+            with self.assertRaisesRegex(ValueError, 'market'):
+                receipts.inventory()
+        with patch.object(compare, 'STEPS', compare.STEPS[:-1]):
+            with self.assertRaisesRegex(ValueError, 'comparison'):
+                receipts.inventory()
+
+    def test_sources_edited_package_bytes_except_archive_times(self) -> None:
+        def archive(tag: str, value: bytes, second: int) -> Path:
+            path = self.root / (tag + '.xlsm')
+            with ZipFile(path, 'w') as out:
+                out.writestr(ZipInfo('xl/vbaProject.bin', (2026, 1, 1, 3, 4, second)), value)
+            return path
+
+        first = archive('expected', b'vba', 0)
+        receipts.same_parts(first, archive('valid', b'vba', 2))
+        with self.assertRaisesRegex(ValueError, 'vbaProject'):
+            receipts.same_parts(first, archive('changed', b'VBA', 2))
+
+    def test_copied_script_missing_stop_and_false_saves(self) -> None:
+        def put(name: str, text: str) -> None:
+            (self.root / (name + '.txt')).write_text(text + '\n', encoding='ascii')
+
+        put('commands', 'plan.xlsm\nsave first.xlsx')
+        put('started', 'started')
+        put('done', 'done')
+        put('results', 'save first.xlsx -> automatic calculation True')
+
+        def read() -> None:
+            receipts.execution(self.root, 'plan.xlsm', ['save first.xlsx'])
+
+        read()
+        for name, value in [('commands', 'other.xlsm\nsave first.xlsx'), ('started', ''), ('done', 'failed'),
+                            ('results', 'save first.xlsx -> automatic calculation False'),
+                            ('results', ''), ('error', 'Calculation failed')]:
+            path = self.root / (name + '.txt')
+            original = path.read_bytes() if path.exists() else None
+            put(name, value)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                read()
+            if original is not None:
+                path.write_bytes(original)
+
+    def test_each_profile_is_the_one_its_commands_require(self) -> None:
+        def install(name: str) -> Path:
+            path = self.root / name
+            receipts.regenerate(path, name)
+            return path
+
+        for name in ('base', 'market', 'comparison', 'reader'):
+            receipts.check_driver(install(name), name)
+        with self.assertRaisesRegex(ValueError, 'driver'):
+            receipts.check_driver(self.root / 'comparison', 'market')
+        driver = self.root / 'market/user/basic/Standard/EngineStateDriver.xba'
+        driver.write_bytes(driver.read_bytes() + b'changed')
+        with self.assertRaisesRegex(ValueError, 'driver'):
+            receipts.check_driver(self.root / 'market', 'market')
+
+    def test_sessions_agree_on_exact_key_but_own_their_clocks(self) -> None:
+        cells = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        cells['Engine_State', 'B14'] = 'engine-context-v2|sample'
+        cells.update({market.KEY: 'native-risk-v6|live', market.LIVE: 'native-risk-v6|live',
+                      market.STAMP: 44000., ('Risk_Trials', 'B8'): 'native-risk-v6|live'})
+        second = cells | {market.STAMP: 44001.}
+        receipts.agree(cells, second)
+        for key in [market.LIVE, market.KEY, ('Risk_Trials', 'B8'), ('Engine_State', 'G14')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                receipts.agree(cells, second | {key: second[key] + 'x'})
+        stale = second | {key: 'native-risk-v6|prior' for key in [market.LIVE, market.KEY, ('Risk_Trials', 'B8')]}
+        with self.assertRaises(ValueError):
+            receipts.agree(cells, stale)
+
+    def test_saved_context_literals_and_formula_caches(self) -> None:
+        live = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        live['Engine_State', 'B14'] = 'engine-context-v2|sample'
+        live.update({market.LIVE: 'native-risk-v6|live', market.KEY: 'native-risk-v6|prior',
+                     ('Risk_Data', 'Z1'): 'stale', ('Risk_Data', 'Z5'): 'incomplete',
+                     ('Risk_Trials', 'B8'): 'native-risk-v6|prior', ('Path_Ledger', 'H3'): 'stale',
+                     ('Path_Ledger', 'L3'): 'native-risk-v6|prior', market.STAMP: 46000.12345678912})
+        expected = receipts.saved_keys(live, path=True)
+        self.assertEqual(expected['Path_Ledger', 'L3'], (False, live[market.KEY]))
+        self.assertEqual(expected['Risk_Data', 'Z1'], (True, 'stale'))
+        self.assertEqual(expected['Engine_State', 'G105'], (False, 'G'))
+        self.assertEqual(expected['Engine_State', 'H105'], (False, ''.join(compare.segments(compare.DEFAULT))))
+        self.assertEqual(expected[market.STAMP], (False, 46000.1234567891))
+        cells = {key: Cell('SUM()' if formula else None, value, 'f' if formula else 's')
+                 for key, (formula, value) in expected.items()}
+        receipts.check_keys(cells, expected)
+        for key in [market.KEY, ('Engine_State', 'H105'), ('Engine_State', 'G104'), ('Path_Ledger', 'L3')]:
+            old = cells[key]
+            for edit in [Cell(old.formula, 'other', old.kind), Cell(None if old.formula else 'A1', old.value, old.kind)]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    receipts.check_keys(cells | {key: edit}, expected)
+
+    def test_reopen_requires_same_household_and_different_comparison(self) -> None:
+        from unittest.mock import Mock
+
+        def saved(amount: float, altered: bool = False) -> Mock:
+            def cell(sheet: str, address: str) -> Cell:
+                self.assertEqual(sheet, 'Engine_State')
+                letter, row = address[0], int(address[1:])
+                value = 'engine-context-v2|sample' if letter == 'B' else letter
+                if altered and letter == 'G':
+                    value += 'changed'
+                if letter == 'H':
+                    value = ''.join(compare.segments((0., amount, 250000.)))
+                return Cell('A1' if row in (13, 104) else None, value, 's')
+            book = Mock()
+            book.cell.side_effect = cell
+            return book
+
+        receipts.native_keys(saved(0.), saved(1235.))
+        for bad in [saved(1235., True), saved(0.), saved(1234.)]:
+            with self.assertRaises(ValueError):
+                receipts.native_keys(saved(0.), bad)
+
+    def test_required_lanes_and_all_four_reader_groups(self) -> None:
+        source = self.root / candidate.NAME
+        source.write_bytes(b'source')
+        groups = [self.root / 'reader' / f'group-{i}' for i in range(4)]
+        for path in [self.root / name for name in receipts.inventory()] + groups[:3]:
+            path.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, 'Distinct'):
+            receipts.verify(source, self.root)
+        groups[3].symlink_to(groups[1])
+        with self.assertRaisesRegex(ValueError, 'Distinct'):
+            receipts.verify(source, self.root)
+        groups[3].unlink()
+        groups[3].mkdir()
+        for group in groups:
+            receipts.regenerate(group / 'profile', 'reader')
+        with patch.object(candidate, 'candidate', return_value=source), patch.object(
+                receipts, 'native_sessions') as native, patch.object(receipts, 'calc_sessions') as calc, patch.object(
+                receipts.readers, 'collect', return_value={'probes': 48, 'unmatched': 0}) as collect:
+            with self.assertRaisesRegex(ValueError, 'reader'):
+                receipts.verify(source, self.root)
+            collect.assert_called_once_with(source, groups)
+            calc.assert_not_called()
+            collect.return_value = {'probes': 49, 'unmatched': 0}
+            native.reset_mock()
+            receipts.verify(source, self.root)
+            native.assert_called_once_with(source, self.root)
+            calc.assert_called_once_with(source, self.root)
+            calc.side_effect = lambda *_: source.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                receipts.verify(source, self.root)
