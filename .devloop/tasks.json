@@ -234,6 +234,65 @@
       "timeout": 3600
     },
     {
+      "id": "cp3-k7a-generator",
+      "title": "Check the VBA market generator, refusal ownership, fixed ranks and host arithmetic",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tests/**",
+        "workbook/**",
+        "docs/decisions/**",
+        "changes/**",
+        ".github/workflows/**"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k7a_generator",
+      "depends_on": [
+        "cp3-k4"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "cp3-k7a-mutants",
+      "title": "Exercise every planted market defect against the draw and arithmetic controls",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tests/**",
+        "workbook/**",
+        "docs/decisions/**",
+        "changes/**",
+        ".github/workflows/**"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k7a_mutants",
+      "depends_on": [
+        "cp3-k4",
+        "cp3-k7a-generator"
+      ],
+      "timeout": 3600
+    },
+    {
+      "id": "cp3-k7a-paths",
+      "title": "Compare recorded words, exact probes, paths and the complete market batch",
+      "tier": 1,
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tests/**",
+        "workbook/**",
+        "docs/decisions/**",
+        "changes/**",
+        ".github/workflows/**"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k7a_paths",
+      "depends_on": [
+        "cp3-k4",
+        "cp3-k7a-mutants"
+      ],
+      "timeout": 3600
+    },
+    {
       "id": "cp3-k7a",
       "title": "K-7a: generator and paths in VBA (EngineRandom, EngineMath_FSum, EnginePaths with the shared log1p and sqrt forms, mode draws, sum-site and refusal lints)",
       "tier": 1,
@@ -246,11 +305,12 @@
         "changes/**",
         ".github/workflows/**"
       ],
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_sum_sites test_engine_market_refusals test_engine_market_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 ENGINE_MARKET_MUTANTS=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k7a_rest",
       "depends_on": [
-        "cp3-k4"
+        "cp3-k4",
+        "cp3-k7a-paths"
       ],
-      "timeout": 1440
+      "timeout": 3600
     },
     {
       "id": "audit-witness",
@@ -435,8 +495,8 @@
       "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_context test_retired_sheet_readers test_engine_ci_wiring test_risk_ledger_fields"
     },
     {
-      "id": "cp3-k6b",
-      "title": "Render the registered VBA base and audited path views",
+      "id": "cp3-k6b-base",
+      "title": "Compare all registered base ledger values for 71 households",
       "depends_on": [
         "cp3-k6a",
         "cp3-k5"
@@ -457,7 +517,59 @@
       ],
       "tier": 1,
       "timeout": 3600,
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_ledger_parity"
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_base"
+    },
+    {
+      "id": "cp3-k6b-audit",
+      "title": "Compare the baseline and supplied path audits for 71 households",
+      "depends_on": [
+        "cp3-k6a",
+        "cp3-k5",
+        "cp3-k6b-base"
+      ],
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tools/ledger_fields.py",
+        "tools/engine_fields.py",
+        "tools/risk_engine/fact_fields.py",
+        "tools/risk_engine/ledger_view.py",
+        "docs/decisions/engine-architecture.md",
+        "tests/**",
+        "contracts/**",
+        ".github/workflows/**",
+        "tests/test_engine_ledger_parity.py",
+        "changes/cp3-k6b.*.md"
+      ],
+      "tier": 1,
+      "timeout": 3600,
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_audit"
+    },
+    {
+      "id": "cp3-k6b",
+      "title": "Render the registered VBA base and audited path views",
+      "depends_on": [
+        "cp3-k6a",
+        "cp3-k5",
+        "cp3-k6b-audit"
+      ],
+      "files": [
+        "tools/vba/**",
+        "tools/vba_modules.py",
+        "tools/ledger_fields.py",
+        "tools/engine_fields.py",
+        "tools/risk_engine/fact_fields.py",
+        "tools/risk_engine/ledger_view.py",
+        "docs/decisions/engine-architecture.md",
+        "tests/**",
+        "contracts/**",
+        ".github/workflows/**",
+        "tests/test_engine_ledger_parity.py",
+        "changes/cp3-k6b.*.md"
+      ],
+      "tier": 1,
+      "timeout": 3600,
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_k6b_rest"
     },
     {
       "id": "cp3-k6d",

@@ -16,6 +16,8 @@ from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import patch
 import shlex
+import subprocess
+from typing import NamedTuple
 import unittest
 from pathlib import Path
 
@@ -112,11 +114,45 @@ PLANNED: dict[str, frozenset[str]] = {
 VENV_PYTHON = "/Users/jon/Documents/projects/financial-model/.venv/bin/python"
 REQUIRE_CALC = "ENGINE_PARITY_REQUIRE_CALC=1"
 
+# These are independent pins, not generated from the partition runner. Each hash
+# covers the ordered full unittest IDs, one per line including the final LF.
+class Stage(NamedTuple):
+    """One mandatory live wrapper and the exact methods it owns."""
+
+    parent: str
+    part: str
+    wrapper: str
+    count: int
+    digest: str
+
+
+STAGES = {
+    "cp3-k6b-base": Stage("cp3-k6b", "first", "test_devloop_k6b_base", 1,
+                          "71489a2e4a160f93d37a2260a7ceabcb56378ff157858df6f39b7c47c4711e7c"),
+    "cp3-k6b-audit": Stage("cp3-k6b", "audit", "test_devloop_k6b_audit", 1,
+                           "e7e01017ba987ef720bf21ed551e020c95b89c1d0a7c06d674e95a8824ea046e"),
+    "cp3-k6b": Stage("cp3-k6b", "rest", "test_devloop_k6b_rest", 12,
+                     "323985e454c9789434af287e2eccc6b14b6fade7abf1608c418ee3402c67f785"),
+    "cp3-k7a-generator": Stage("cp3-k7a", "first", "test_devloop_k7a_generator", 13,
+                               "bbfb9fc9299bcff78a897fcf12eee4079eb60230cb01c8a1a6b7d9f97073d35b"),
+    "cp3-k7a-mutants": Stage("cp3-k7a", "mutants", "test_devloop_k7a_mutants", 1,
+                             "5c801eb1cf667cea1e5e8ff5b1382487094f5a338fba090fae5e94f035aa7826"),
+    "cp3-k7a-paths": Stage("cp3-k7a", "paths", "test_devloop_k7a_paths", 7,
+                           "e558a48ec96def3ee283690e3745b9e327ee7f120f87d9d0c956dad37c473aa2"),
+    "cp3-k7a": Stage("cp3-k7a", "rest", "test_devloop_k7a_rest", 13,
+                     "1960e598d95f2cc7adf4df0fa5ab8e76f86c915e83c19ff273fcdf91306b4737"),
+}
+ORIGINAL_MODULES = {
+    "cp3-k6b": ("test_engine_ledger_parity",),
+    "cp3-k7a": ("test_engine_sum_sites", "test_engine_market_refusals", "test_engine_market_parity"),
+}
+MARKET_STAGES = tuple(key for key, stage in STAGES.items() if stage.parent == "cp3-k7a")
+
 # Engine tasks whose acceptance runs Calc: with the variable set, a missing `soffice`
 # fails the run instead of skipping it (lead rulings 2026-12-19, K-6..K-9 refresh).
 CALC_TASKS = (
-    "cp3-k4", "cp3-k7a", "cp3-k5e", "cp3-k5f", "cp3-k5",
-    "cp3-k6c", "cp3-k6b", "cp3-k6d", "cp3-k6", "cp3-k7b",
+    "cp3-k4", *STAGES, "cp3-k5e", "cp3-k5f", "cp3-k5",
+    "cp3-k6c", "cp3-k6d", "cp3-k6", "cp3-k7b",
     "cp3-k7", "cp3-k8a", "cp3-k8b", "cp3-k9-1", "cp3-k5g",
     "cp3-k9-2", "cp3-k9-3m", "cp3-k9-4", "cp3-k9-5", "cp3-k9-6",
     "cp3-k9", "cp5-h6-2", "cp5-h7-a", "cp5-h7-b", "cp5-c1",
@@ -131,7 +167,7 @@ CALC_TASKS = (
 PROVISIONAL_TIMEOUTS: dict[str, tuple[int, str]] = {
     "cp3-k6": (3510, "design-k6 end-state 8, end-state 1: 13 plans at design-k6's assumed 130 to 180 s per "
                      "candidate case (stated for end-state 3), 2,340 s upper, x 1.5"),
-    "cp3-k7a": (1440, "design-k7 L3: focused tests and 3 short batches, 8 to 16 minutes, 960 s upper, x 1.5"),
+    **{key: (3600, "provisional ceiling pending cold measurement of this complete part") for key in STAGES},
     "cp3-k7": (3600, "design-k7 L5: n = 5 matrix 0.7 to 1.8 hours on four slots, above devloop's 3,600 s maximum"),
     "cp3-k8a": (1500, "combined local parity check about 953 s after excluding the matrix timeout, x 1.5 rounded up"),
     "cp3-market-matrix": (3600, "independent reprice of 156 settings and 20 blocks plus full run, pending cold replay"),
@@ -164,7 +200,10 @@ RULED_EDGES: dict[str, frozenset[str]] = {
     "cp2-p6c": frozenset({"cp2-p6b"}),
     "cp2-log1p-stage": frozenset({"cp2-p5", "fix-oregon-tax-tables"}),
     "cp3-k4": frozenset({"cp3-k3", "cp2-s3", "cp2-input-cap"}),
-    "cp3-k7a": frozenset({"cp3-k4"}),
+    "cp3-k7a-generator": frozenset({"cp3-k4"}),
+    "cp3-k7a-mutants": frozenset({"cp3-k4", "cp3-k7a-generator"}),
+    "cp3-k7a-paths": frozenset({"cp3-k4", "cp3-k7a-mutants"}),
+    "cp3-k7a": frozenset({"cp3-k4", "cp3-k7a-paths"}),
     "audit-witness": frozenset({"plan-register"}),
     "cp2-boundaries": frozenset({"audit-witness", "cp2-h3-2", "fix-oregon-tax-tables"}),
     "cp3-k5e": frozenset({"plan-register", "cp3-k4", "cp2-p5"}),
@@ -173,7 +212,9 @@ RULED_EDGES: dict[str, frozenset[str]] = {
     "cp3-k5": frozenset({"cp3-k4", "cp2-p5", "cp3-k5f"}),
     "cp3-k6a": frozenset({"plan-register", "cp3-k4"}),
     "cp3-k6c": frozenset({"cp3-k6a"}),
-    "cp3-k6b": frozenset({"cp3-k6a", "cp3-k5"}),
+    "cp3-k6b-base": frozenset({"cp3-k6a", "cp3-k5"}),
+    "cp3-k6b-audit": frozenset({"cp3-k6a", "cp3-k5", "cp3-k6b-base"}),
+    "cp3-k6b": frozenset({"cp3-k6a", "cp3-k5", "cp3-k6b-audit"}),
     "cp3-k6d": frozenset({"cp3-k6b", "cp3-k6c"}),
     "cp3-k6": frozenset({"cp3-k5", "cp3-k6d", "audit-witness"}),
     "cp3-k7b": frozenset({"cp3-k7a", "cp3-k6", "cp2-log1p-stage"}),
@@ -262,7 +303,7 @@ ACCEPTANCE: dict[str, list[str]] = {
     "cp2-p6c": ["test_risk_conversion_grid"],
     "cp2-log1p-stage": ["test_risk_ls_record", "test_risk_shared_forms"],
     "cp3-k6": ["test_engine_base_plan_parity"],
-    "cp3-k7a": ["test_engine_sum_sites", "test_engine_market_refusals", "test_engine_market_parity"],
+    **{key: [stage.wrapper] for key, stage in STAGES.items()},
     "cp3-k7": ["test_devloop_market"],
     "cp3-k8a": ["test_engine_conversion_parity"],
     "cp3-k8b": ["test_devloop_comparison"],
@@ -276,7 +317,7 @@ ACCEPTANCE: dict[str, list[str]] = {
 # The tier of each task the rulings added or changed.
 TIERS: dict[str, int] = {
     "audit-witness": 1, "cp2-boundaries": 1, "cp3-k5e": 1,
-    "cp2-p6b": 2, "cp2-p6c": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, "cp3-k7a": 1, "cp3-k7": 1,
+    "cp2-p6b": 2, "cp2-p6c": 2, "cp2-log1p-stage": 1, "cp3-k6": 1, **dict.fromkeys(STAGES, 1), "cp3-k7": 1,
     "cp3-k8a": 1, "cp3-k8b": 1, "cp3-k9-1": 1, "cp3-k5g": 1, "cp3-k9": 1,
 }
 
@@ -285,8 +326,10 @@ TIERS: dict[str, int] = {
 # market route and K-7c's job, design-k8 rev 5 5.3 and section 9, design-k9 section 6).
 ENGINE_BASE = frozenset({"tools/vba/**", "tests/**", "workbook/**"})
 REQUIRED_FILES: dict[str, frozenset[str]] = {
-    "cp3-k6b": frozenset({"tools/engine_fields.py", "tools/risk_engine/fact_fields.py",
-                           "tools/risk_engine/ledger_view.py", "tools/ledger_fields.py", "docs/decisions/engine-architecture.md"}),
+    "cp3-k6b": frozenset({"tools/vba/**", "tests/**", "tools/engine_fields.py", "tools/risk_engine/fact_fields.py",
+                           "tools/vba_modules.py", "tools/risk_engine/ledger_view.py", "tools/ledger_fields.py",
+                           "docs/decisions/engine-architecture.md", "contracts/**", ".github/workflows/**",
+                           "tests/test_engine_ledger_parity.py", "changes/cp3-k6b.*.md"}),
     "cp3-seeds": frozenset({"tests/test_engine_quote_parity.py", "tests/test_nightly_parity_workflow.py",
                             "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
                             "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),
@@ -346,6 +389,60 @@ def module_exists(name: str) -> bool:
     return (ROOT / "tests" / f"{name}.py").is_file()
 
 
+def ordered_digest(names: list[str]) -> str:
+    """Digest ordered IDs independently of the live worker and its receipts."""
+    return sha256(("\n".join(names) + "\n").encode("ascii")).hexdigest()
+
+
+def probe_stage(key: str) -> list[str]:
+    """Inspect the actual wrapper and selection in a cold process without running a test."""
+    from importlib import import_module
+
+    stage = STAGES[key]
+    with patch("subprocess.Popen", side_effect=AssertionError("Unexpected process during discovery")):
+        import devloop_partition as partition
+        import devloop_partition_gate as gate
+
+        if gate.ROUTES != {(s.parent, s.part): (task, s.wrapper) for task, s in STAGES.items()}:
+            raise ValueError("The live route table differs from the registered wrappers")
+        wrapper = import_module(stage.wrapper)
+        if (Path(wrapper.__file__).resolve() != ROOT / "tests" / (stage.wrapper + ".py")
+                or (wrapper.TASK, wrapper.PART) != (stage.parent, stage.part)
+                or not callable(wrapper.load_tests)):
+            raise ValueError(f"Wrong wrapper for {key}")
+        loader = unittest.TestLoader()
+        entry = loader.loadTestsFromModule(wrapper)
+        if loader.errors or not isinstance(entry, partition.RequiredSuite) or entry.countTestCases() != 1:
+            raise ValueError(f"Missing live entry for {key}: {loader.errors}")
+        parts = [s.part for s in STAGES.values() if s.parent == stage.parent]
+        if (partition.MODULES[stage.parent] != ORIGINAL_MODULES[stage.parent]
+                or list(partition.GROUPS[stage.parent]) != parts):
+            raise ValueError(f"Wrong inventory for {key}")
+        ids = [case.id() for case in partition.cases(partition.select(stage.parent, stage.part))]
+        if len(ids) != stage.count or ordered_digest(ids) != stage.digest:
+            raise ValueError(f"Changed selection for {key}: {ids}")
+        if key in MARKET_STAGES:
+            import test_engine_market_parity as market
+            digest = "0e3a2c287b8167a62645f68d0a660dc190f0cdf8e35532e9d75cf96489cf9b20"
+            if not market.MUTANTS_WANTED or ordered_digest(list(market.MUTANTS)) != digest:
+                raise ValueError(f"Wrong market mutation table for {key}")
+    return ids
+
+
+def staged_ids(key: str) -> list[str]:
+    """Set the registered flags before any module import and preserve the full discovery order."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FM_", "ENGINE_"))}
+    command = shlex.split(load_tasks()[key]["acceptance"])
+    for flag in (REQUIRE_CALC, "ENGINE_MARKET_MUTANTS=1"):
+        if flag in command[:command.index(VENV_PYTHON)]:
+            env[flag.split("=")[0]] = "1"
+    env["ENGINE_PARTITION_TASK"] = key
+    probe = ("import json, sys; sys.path[:0] = ['tools', 'tests']; "
+             "from test_devloop_tasks import probe_stage; print(json.dumps(probe_stage(sys.argv[1])))")
+    raw = subprocess.check_output([sys.executable, "-I", "-B", "-c", probe, key], cwd=ROOT, env=env, text=True)
+    return json.loads(raw)
+
+
 class AcceptanceModuleTests(unittest.TestCase):
     """Each acceptance module exists or is a later unit's planned module."""
 
@@ -371,6 +468,7 @@ class AcceptanceModuleTests(unittest.TestCase):
             "test_boundary_bridge", "test_engine_opening", "test_reachable_seeds",
             "test_product_state_receipts", "test_market_matrix_receipts", "test_engine_product_state",
             "test_devloop_market", "test_devloop_comparison", "test_conversion_transaction",
+            "test_engine_ledger_parity", *(stage.wrapper for stage in STAGES.values()),
         }
         self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
 
@@ -379,11 +477,23 @@ class AcceptanceModuleTests(unittest.TestCase):
         tasks = load_tasks()
         from devloop_selection import MODULES
 
+        # Each final gate still owns its entire original set through the required chain.
+        expanded = {}
+        for parent, original in ORIGINAL_MODULES.items():
+            ids = []
+            for key, stage in STAGES.items():
+                if stage.parent != parent:
+                    continue
+                self.assertEqual(acceptance_modules(tasks[key]["acceptance"]), [stage.wrapper])
+                ids.extend(staged_ids(key))
+            self.assertEqual(len(ids), len(set(ids)))
+            expanded[parent] = tuple(dict.fromkeys(name.split(".")[0] for name in ids))
+            self.assertEqual(expanded[parent], original)
         for name, owners in PLANNED.items():
             for owner in sorted(owners):
                 with self.subTest(task=owner, module=name):
                     selected = acceptance_modules(tasks[owner]["acceptance"])
-                    self.assertIn(name, [*selected, *MODULES.get(owner, ())])
+                    self.assertIn(name, [*selected, *MODULES.get(owner, ()), *expanded.get(owner, ())])
 
     def test_the_parser_reads_the_modules(self) -> None:
         """Read the modules after `-m unittest` and skip options such as `-v`."""
@@ -426,9 +536,10 @@ class FocusedCommands(unittest.TestCase):
         return ids
 
     def test_generator_gate_enables_all_mutants_at_import(self) -> None:
-        command = load_tasks()["cp3-k7a"]["acceptance"]
-        self.assertIn("ENGINE_MARKET_MUTANTS=1", command.split(" -m unittest ")[0].split())
-        self.assertIn("ENGINE_PARITY_REQUIRE_CALC=1", command.split(" -m unittest ")[0].split())
+        for key in MARKET_STAGES:
+            command = load_tasks()[key]["acceptance"]
+            self.assertIn("ENGINE_MARKET_MUTANTS=1", command.split(" -m unittest ")[0].split())
+            self.assertIn("ENGINE_PARITY_REQUIRE_CALC=1", command.split(" -m unittest ")[0].split())
 
     def test_market_selects_both_pair_paths_and_interruption(self) -> None:
         """Do not rerun K7a or silently skip the planted defects in the exhaustive lane."""
@@ -565,6 +676,7 @@ class RefreshRulingTests(unittest.TestCase):
     def test_all_units_reach_release_once(self) -> None:
         """Fail on duplicate tasks or edges, missing prerequisites, cycles and stranded gates."""
         raw = json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]
+        self.assertEqual(len(raw), 85)
         self.assertCountEqual([task["id"] for task in raw], list(RULED_EDGES))
         tasks = load_tasks()
         graph = {task["id"]: task.get("depends_on", []) for task in raw}
@@ -597,7 +709,7 @@ class RefreshRulingTests(unittest.TestCase):
                 for module in modules:
                     self.assertRegex(module, r"^test_[a-z0-9_]+$")
                 flags = [REQUIRE_CALC] if key in CALC_TASKS else []
-                if key == "cp3-k7a":
+                if key in MARKET_STAGES:
                     flags.append("ENGINE_MARKET_MUTANTS=1")
                 if key in {"cp3-k7", "cp3-k8b"}:
                     flags.append("FM_FOCUSED=1")
@@ -607,7 +719,8 @@ class RefreshRulingTests(unittest.TestCase):
 
     def test_k7a_does_not_wait_for_k6(self) -> None:
         """K-7a needs only merged code, so no chain of dependencies reaches `cp3-k6`."""
-        self.assertFalse(reaches(load_tasks(), "cp3-k7a", "cp3-k6"))
+        for key in MARKET_STAGES:
+            self.assertFalse(reaches(load_tasks(), key, "cp3-k6"))
 
     def test_k5g_lands_after_k9_1_and_before_the_rest_of_k9(self) -> None:
         """K-5g follows K9-1, and the whole of K-9 waits for it (K-6 L1 and K-9 L1 option (a))."""
@@ -646,6 +759,8 @@ class RefreshRulingTests(unittest.TestCase):
     def test_widened_globs_are_present(self) -> None:
         """Each task in `REQUIRED_FILES` lists every glob held there (P-6b is held whole above)."""
         tasks = load_tasks()
+        for key, stage in STAGES.items():
+            self.assertEqual(tasks[key]["files"], tasks[stage.parent]["files"])
         missing = {task_id: sorted(globs - set(tasks[task_id]["files"])) for task_id, globs in REQUIRED_FILES.items()}
         self.assertEqual({task_id: gaps for task_id, gaps in missing.items() if gaps}, {})
 
