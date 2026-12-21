@@ -57,6 +57,37 @@ class ConversionControls(unittest.TestCase):
                 self.assertNotEqual(cells['Engine_State', 'H104'], cells['Engine_State', 'H105'])
                 self.assertEqual(cells['Engine_State', 'B105'], 'chunk-B')
 
+    def test_explicit_input_errors_and_independent_caps(self):
+        steps = {s.tag: s for s in cv.STEPS}
+        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFG'}
+        for name, address in [('error-age', 'B5'), ('again', 'B21'), ('error-limit', 'B36')]:
+            step = steps[name]
+            self.assertEqual(step.phases, 'base=skipped;compare=refused')
+            self.assertEqual(step.required, (f'Check Income_Targeting!{address}',))
+            self.assertEqual(step.before[-1], cv.calc.command(('formula', cv.TARGET, address, '=NA()')))
+            self.assertIsNotNone(step.stored)
+            self.assertEqual(step.stored, step.physical)
+            cells = cv.comparison(step, base, {})
+            self.assertEqual(cells[cv.TARGET, 'A2'], f'Check Income_Targeting!{address}.')
+        import input_order
+        import python_baseline
+        from risk_engine.plan_inputs import load_plan_inputs
+
+        entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
+        inputs = load_plan_inputs(python_baseline.WORKBOOK, overrides={input_order.SHEET: entries})
+        model = cv.AnnualModel.from_facts(inputs, cv.plan_facts(inputs))
+        over = cv.price(model, steps['above'].live)
+        self.assertEqual((over['G58'], over['H58']), (4., 3.))
+        self.assertEqual(cv.summary(over)['C31'], 'B21 exceeds $1 trillion')
+        self.assertTrue(all(f'B{r}' in cv.summary(over) for r in range(24, 30)))
+        self.assertFalse(any(f'{c}{r}' in cv.summary(over) for r in range(24, 30) for c in 'CD'))
+        custom = cv.price(model, steps['bad-limit'].live)
+        self.assertEqual((custom['G58'], custom['H58']), (2., 4.))
+        self.assertEqual(custom['A57'], 1235.)
+        for cell in ('B35', 'B37', 'B38', 'B39', 'B40'):
+            self.assertNotIn(cell, cv.summary(custom))
+        self.assertIn('B34', cv.summary(custom))
+
     def test_precise_failure_sites_and_no_rebase(self) -> None:
         lines = []
         for step in cv.STEPS:
@@ -73,7 +104,10 @@ class ConversionControls(unittest.TestCase):
         for old, new in [('base=skipped', 'base=done'), ('compare=refused', 'compare=done'),
                          ('run 305 2', 'run 305 1'), ('the context was written.', 'something failed'),
                          ('gridrows grid 1', 'gridrows grid 51'), ('cancelled|', 'failed|'), ('done|', 'done|Could not refresh the workbook.'),
-                         ('Check Income_Targeting!B21', 'Check Income_Targeting!B36')]:
+                         ('Check Income_Targeting!B21', 'Check Income_Targeting!B36'),
+                         ('1 negative zeros written', '2 negative zeros written'),
+                         (cv.ZERO_PLACE, cv.ZERO_PLACE.replace('A5', 'A6'))]:
+            self.assertTrue(any(old in line for line in lines), old)
             with self.subTest(old=old), self.assertRaises(ValueError):
                 cv.outcomes([line.replace(old, new) for line in lines])
         for changed in (lines[:-1], [*lines, lines[-1]]):
