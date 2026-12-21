@@ -92,6 +92,24 @@ class Crosswalk(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview.check(changed)
 
+    def test_omitted_or_extra_catalog_case_is_rejected(self) -> None:
+        for extra in (False, True):
+            changed = deepcopy(self.data)
+            if extra:
+                changed['ids'].append('test_engine_market_parity.PythonSide.test_unowned')
+            else:
+                changed['ids'].remove(self.data['native'][1])
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                preview.check(changed)
+
+    def test_positive_kernel_selector_cannot_become_an_expected_failure_or_skip(self) -> None:
+        from test_engine_kernel_parity import KernelInLibreOffice
+
+        method = KernelInLibreOffice.test_the_kernel_base_plan_equals_python
+        for attr in ('__unittest_skip__', '__unittest_expecting_failure__'):
+            with patch.object(method, attr, True, create=True), self.assertRaises(ValueError):
+                preview.inventory()
+
     def test_actual_changed_dispatch_or_owner_fails(self) -> None:
         workflow = preview.jobs.read()
         job = workflow['jobs']['engine_base_calc']
