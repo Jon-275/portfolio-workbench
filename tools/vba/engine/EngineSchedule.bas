@@ -76,6 +76,13 @@ Private mChOwner(1 To 1024) As Long
 Private mChTotal As Long
 Private mQuadratic As Boolean
 
+' A compact California forecast keeps six scalars and one physical placeholder piece.
+' mCa holds the logical knot count, threshold, interval, credit, reduction and multiplier.
+' A zero logical count here means the ordinary dense storage, including a constant schedule.
+Public Const CA_DENSE_KNOTS As Long = 4096
+Private mCa(1 To 64, 1 To 6) As Double
+Private mSealCa(1 To 64, 1 To 6) As Double
+Private mCaFiniteBound As Double
 Private mSchTotal As Long
 Private mSchRule(1 To 64) As Long
 Private mSchKnotFirst(1 To 64) As Long
@@ -412,6 +419,7 @@ End Sub
 ' Start a schedule of knotCount knots for the rule; its knots, pieces and anchors are set next.
 Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anchored As Boolean) As Long
     Dim needed As Long
+    Dim j As Long
     If mSchTotal >= SCHEDULE_LIMIT Or knotCount < 0 Then Fault "Invalid schedule count."
     ' The piece count includes one extra row per schedule and bounds the knot count.
     needed = mPieceTotal + knotCount + 1
@@ -424,6 +432,9 @@ Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anch
         mBandCapacity = needed
     End If
     mSchTotal = mSchTotal + 1
+    For j = 1 To 6
+        mCa(mSchTotal, j) = 0
+    Next j
     mSchRule(mSchTotal) = rule
     mSchKnotFirst(mSchTotal) = mKnotTotal + 1
     mSchKnotCount(mSchTotal) = knotCount
@@ -451,14 +462,66 @@ Public Sub SchAnchor(ByVal sch As Long, ByVal p As Long, ByVal x As Double)
     mAnchor(mSchPieceFirst(sch) + p) = x
 End Sub
 
+' Both the policy writer and quote reader validate the formula before sizing or looking up a step.
+' The count is integral through 2^53 inclusive, the same exact binary64 bound as EngineLegal.
+' Check the extremes of each monotone expression. A host arithmetic overflow is a domain fault.
+' Rule: reject nonfinite arithmetic and inexact index domains before storing a forecast.
+' Source: record:vba-port-rules
+Public Function EngineSchedule_CaCount(ByVal first As Double, ByVal interval As Double, ByVal credit As Double, _
+                                       ByVal reduction As Double, ByVal people As Double) As Double
+    Dim steps As Double
+    Dim limit As Double
+    If mCaFiniteBound = 0 Then mCaFiniteBound = EngineMath_LargestDouble()
+    limit = mCaFiniteBound
+    On Error GoTo NumericFault
+    If Not (Abs(first) <= limit And Abs(interval) <= limit And Abs(credit) <= limit And _
+            Abs(reduction) <= limit And Abs(people) <= limit) Then GoTo NumericFault
+    If first <> Int(first) Or interval <> Int(interval) Or interval <= 0 Or reduction < 0 Then GoTo NumericFault
+    If reduction > 0 And credit > 0 Then steps = -Int(-(credit / reduction))
+    If Not (steps >= 0 And steps <= EngineLegal_Constant(6)) Then GoTo NumericFault
+    If credit > 0 Then
+        If Not (Abs(people * credit) <= limit) Then GoTo NumericFault
+    End If
+    If steps > 0 Then
+        If Not (Abs(first + (steps - 1) * interval + 0.5) <= limit) Then GoTo NumericFault
+        If Not (Abs(reduction * steps) <= limit) Then GoTo NumericFault
+    End If
+    EngineSchedule_CaCount = steps
+    Exit Function
+NumericFault:
+    On Error GoTo 0
+    Fault "CaliforniaExemptionSteps: the forecast schedule cannot be represented."
+End Function
+
+' Keep only the six validated scalars. No logical knot count ever sizes an array.
+' Rule: the compact wire count must equal the count independently derived from the facts.
+' Source: record:parity-contract
+Public Sub EngineSchedule_CaLoad(ByRef values() As Double, ByVal at As Long)
+    Dim steps As Double
+    Dim sch As Long
+    Dim j As Long
+    steps = EngineSchedule_CaCount(values(at + 1), values(at + 2), values(at + 3), values(at + 4), values(at + 5))
+    If steps <= CA_DENSE_KNOTS Or values(at) <> steps Then Fault "Wrong California exemption step count."
+    sch = SchBegin(RULE_CALIFORNIA_EXEMPTION_STEPS, 0, False)
+    SchPiece sch, 0, 0, 0
+    For j = 1 To 6
+        mCa(sch, j) = values(at + j - 1)
+    Next j
+End Sub
+
 ' The number of knots of a schedule.
-Public Function SchKnotCount(ByVal sch As Long) As Long
+Public Function SchKnotCount(ByVal sch As Long) As Double
     SchKnotCount = mSchKnotCount(sch)
+    If mCa(sch, 1) > 0 Then SchKnotCount = mCa(sch, 1)
 End Function
 
 ' Knot k (1-based) of a schedule.
-Public Function SchKnotAt(ByVal sch As Long, ByVal k As Long) As Double
-    SchKnotAt = mKnot(mSchKnotFirst(sch) + k - 1)
+Public Function SchKnotAt(ByVal sch As Long, ByVal k As Double) As Double
+    If mCa(sch, 1) > 0 Then
+        SchKnotAt = mCa(sch, 2) + (k - 1) * mCa(sch, 3) + 0.5
+    Else
+        SchKnotAt = mKnot(mSchKnotFirst(sch) + CLng(k) - 1)
+    End If
 End Function
 
 ' The rule code of a schedule.
@@ -467,9 +530,16 @@ Public Function SchRule(ByVal sch As Long) As Long
 End Function
 
 ' Piece p (0-based) of a schedule at the measure x. Python: Schedule.piece_value.
-Public Function SchPieceValue(ByVal sch As Long, ByVal p As Long, ByVal x As Double) As Double
+Public Function SchPieceValue(ByVal sch As Long, ByVal p As Double, ByVal x As Double) As Double
     Dim at As Long
-    at = mSchPieceFirst(sch) + p
+    Dim amount As Double
+    If mCa(sch, 1) > 0 Then
+        amount = mCa(sch, 4) - mCa(sch, 5) * p
+        If amount <= 0 Then amount = 0
+        SchPieceValue = mCa(sch, 6) * amount + 0# * x
+        Exit Function
+    End If
+    at = mSchPieceFirst(sch) + CLng(p)
     If mSchAnchored(sch) Then
         SchPieceValue = mPieceA(at) + mPieceB(at) * (x - mAnchor(at))
     Else
@@ -479,10 +549,14 @@ End Function
 
 ' The index of the piece that owns the measure x. Python: Schedule.piece_at (bisect_left, then the
 ' knots equal to x that the piece above owns).
-Public Function SchPieceAt(ByVal sch As Long, ByVal x As Double) As Long
+Public Function SchPieceAt(ByVal sch As Long, ByVal x As Double) As Double
     Dim index As Long
     Dim first As Long
     Dim knotTotal As Long
+    If mCa(sch, 1) > 0 Then
+        SchPieceAt = CaBound(sch, x, True, 0)
+        Exit Function
+    End If
     first = mSchKnotFirst(sch)
     knotTotal = mSchKnotCount(sch)
     index = 0
@@ -503,11 +577,62 @@ Public Function SchValueAt(ByVal sch As Long, ByVal x As Double) As Double
 End Function
 
 ' Whether the value jumps at knot k (1-based) by more than JUMP. Python: Schedule.jumps.
-Private Function SchJumps(ByVal sch As Long, ByVal k As Long) As Boolean
+Private Function SchJumps(ByVal sch As Long, ByVal k As Double) As Boolean
     Dim knot As Double
-    knot = mKnot(mSchKnotFirst(sch) + k - 1)
+    knot = SchKnotAt(sch, k)
     SchJumps = Abs(SchPieceValue(sch, k, knot) - SchPieceValue(sch, k - 1, knot)) > mJump
 End Function
+
+' Count the prefix below a point (or at the point when requested). For a direct local lookup
+' compare with the same Standing terms as ChoosePiece on a constant denominator of one.
+' The half-open search never adds one to the final count, including at 2^53.
+' Rule: use the original direct-measure predicate and right owner, including coincident knots.
+' Source: record:the-walk-in-vba
+Private Function CaBound(ByVal sch As Long, ByVal point As Double, ByVal includeEqual As Boolean, _
+                         ByVal slot As Long) As Double
+    Dim lo As Double
+    Dim hi As Double
+    Dim middle As Double
+    Dim knot As Double
+    Dim passed As Boolean
+    hi = mCa(sch, 1)
+    Do While lo < hi
+        middle = lo + Int((hi - lo) * 0.5)
+        knot = SchKnotAt(sch, middle + 1)
+        If slot = 0 Then
+            passed = knot < point Or (includeEqual And knot = point)
+        Else
+            passed = Standing(mV(slot) - knot, mS(slot) - knot * 0#, mQ(slot) - knot * 0#) >= 0
+        End If
+        If passed Then
+            lo = middle + 1
+        Else
+            hi = middle
+        End If
+    Loop
+    CaBound = lo
+End Function
+
+' Equal knots have the same distance but may have different jump flags. Record all of them
+' in schedule order, only when a root exists, and check the shared trace capacity first.
+' Rule: the trace retains each crossing, in knot order, at the original distance.
+' Source: record:the-walk-in-vba
+Private Sub CaChanges(ByVal sch As Long, ByVal slot As Long, ByVal knot As Double)
+    Dim found As Boolean
+    Dim crossing As Double
+    Dim lo As Double
+    Dim hi As Double
+    crossing = FirstRootAfter(mV(slot) - knot, CDbl(mSide) * (mS(slot) - knot * 0#), _
+                              mQ(slot) - knot * 0#, mT0, found)
+    If Not found Then Exit Sub
+    lo = CaBound(sch, knot, False, 0)
+    hi = CaBound(sch, knot, True, 0)
+    If hi - lo > CHANGE_LIMIT - mChTotal Then Fault "A quote noted more changes than the kernel holds."
+    Do While lo < hi
+        lo = lo + 1
+        NoteChange crossing, mSchRule(sch), SchJumps(sch, lo), OWNER_RIGHT
+    Loop
+End Sub
 
 ' Choose the piece for the ratio num / den and note the knots on either side of it. Python: schedule._piece.
 Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As Long) As Long
@@ -558,9 +683,17 @@ End Function
 ' or Schedule.value_at in plain mode.
 Public Function Lookup(ByVal sch As Long, ByVal x As Long) As Long
     Dim index As Long
+    Dim piece As Double
     Dim b As Double
     If mPlain Then
         Lookup = LConst(SchValueAt(sch, mV(x)))
+        Exit Function
+    End If
+    If mCa(sch, 1) > 0 Then
+        piece = CaBound(sch, 0, True, x)
+        If piece > 0 Then CaChanges sch, x, SchKnotAt(sch, piece)
+        If piece < mCa(sch, 1) Then CaChanges sch, x, SchKnotAt(sch, piece + 1)
+        Lookup = LNew(SchPieceValue(sch, piece, mV(x)), 0# * mS(x), 0# * mQ(x))
         Exit Function
     End If
     index = ChoosePiece(sch, x, LNew(1, 0, 0))
@@ -614,6 +747,7 @@ End Function
 ' schedules and never writes them). EngineSchedule_Unchanged compares the store with it.
 Public Sub EngineSchedule_Seal()
     Dim k As Long
+    Dim j As Long
     If mPieceTotal > mSealCapacity Then
         ReDim mSealKnot(1 To mPieceTotal, 1 To 2)
         ReDim mSealPiece(1 To mPieceTotal, 1 To 3)
@@ -623,6 +757,9 @@ Public Sub EngineSchedule_Seal()
     mSealKnotTotal = mKnotTotal
     mSealPieceTotal = mPieceTotal
     For k = 1 To mSchTotal
+        For j = 1 To 6
+            mSealCa(k, j) = mCa(k, j)
+        Next j
         mSealSch(k, 1) = mSchRule(k)
         mSealSch(k, 2) = mSchKnotFirst(k)
         mSealSch(k, 3) = mSchKnotCount(k)
@@ -644,10 +781,14 @@ End Sub
 ' knot, owner, piece and anchor. Compared with =, so a zero whose sign changed is not seen.
 Public Function EngineSchedule_Unchanged() As Boolean
     Dim k As Long
+    Dim j As Long
     Dim anchored As Double
     EngineSchedule_Unchanged = False
     If mSealSchTotal <> mSchTotal Or mSealKnotTotal <> mKnotTotal Or mSealPieceTotal <> mPieceTotal Then Exit Function
     For k = 1 To mSchTotal
+        For j = 1 To 6
+            If mSealCa(k, j) <> mCa(k, j) Then Exit Function
+        Next j
         If mSchAnchored(k) Then anchored = 1 Else anchored = 0
         If mSealSch(k, 1) <> mSchRule(k) Or mSealSch(k, 2) <> mSchKnotFirst(k) Or mSealSch(k, 3) <> mSchKnotCount(k) _
             Or mSealSch(k, 4) <> mSchPieceFirst(k) Or mSealSch(k, 5) <> anchored Then Exit Function

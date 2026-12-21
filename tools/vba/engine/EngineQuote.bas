@@ -415,7 +415,8 @@ Private Function ReadChart(ByRef values() As Double, ByVal total As Long, ByVal 
 End Function
 
 ' Read one schedule from the vector at place into EngineSchedule; return the place after it.
-Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByVal place As Long) As Long
+Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByVal place As Long, _
+                              Optional ByVal allowCa As Boolean = False) As Long
     Dim rule As Long
     Dim itemCount As Long
     Dim sch As Long
@@ -424,7 +425,23 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     Dim anchored As Boolean
     If place + 1 > total Then Fault "The facts vector ends before a schedule."
     rule = WholeAt(values, place, RULE_MISSOURI_CHART_SPOUSE)
-    ' No schedule can carry more knots than its own four fields per breakpoint allow.
+    ' The only compact tail is the formula credit after a California chart. The copied scalars
+    ' must describe this year's own credit, including the exact count derived from those facts.
+    If values(place + 1) = -1 Then
+        If Not allowCa Or total - place <> 7 Or rule <> RULE_CALIFORNIA_EXEMPTION_STEPS Or _
+                mStateKind <> STATE_CALIFORNIA Or mF(QF_CA_POLICY_V1) <> 0 Or mF(QF_CA_STEPS_REVIEW) <> 0 Then
+            Fault "Unexpected compact California schedule."
+        End If
+        If SchRule(1) <> RULE_CALIFORNIA_CHART Or values(place + 3) <> mF(QF_CA_CREDIT_THRESHOLD) Or _
+                values(place + 4) <> mF(QF_CA_CREDIT_STEP) Or values(place + 5) <> mF(QF_CA_CREDIT) Or _
+                values(place + 6) <> mF(QF_CA_CREDIT_REDUCTION) Or values(place + 7) <> mF(QF_CA_CREDIT_COUNT) Then
+            Fault "The California schedule differs from its fixed facts."
+        End If
+        EngineSchedule_CaLoad values, place + 2
+        ReadSchedule = place + 8
+        Exit Function
+    End If
+    ' Dense schedules need four fields per breakpoint before any optional anchors.
     If total - place < 4 Then Fault "A schedule does not fit the facts vector."
     itemCount = WholeAt(values, place + 1, (total - place - 4) \ 4)
     at = place + 2
@@ -578,7 +595,7 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     itemCount = WholeAt(values, place, 16)
     place = place + 1
     For k = 1 To itemCount
-        place = ReadSchedule(values, total, place)
+        place = ReadSchedule(values, total, place, (k = 2 And itemCount = 2))
     Next k
     If place <> total + 1 Then Fault "The facts vector holds numbers after its last schedule."
     EngineState_Bind itemCount
