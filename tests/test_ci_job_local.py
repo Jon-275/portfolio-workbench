@@ -5,6 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import shutil
 from unittest.mock import patch
 import json
 
@@ -51,6 +52,32 @@ class JobTests(unittest.TestCase):
             data['jobs'][local.ENGINE]['steps'][-1]['env'][key] = '0'
             with self.subTest(variable=key), self.assertRaises(ValueError):
                 local.plan(data, self.scope, [local.ENGINE])
+
+    def test_selecting_node_requires_a_measured_runtime_before_the_job_chain(self) -> None:
+        """A missing runtime blocks its checks but leaves the targeted Python step available."""
+        full = local.plan(self.workflow, self.scope, ['structure_and_reports'])
+        with self.assertRaisesRegex(ValueError, 'Node'):
+            local.require_runtime(full, {'node': None})
+        local.require_runtime(full, {'node': 'v22.17.0'})
+        selected = local.plan(self.workflow, self.scope, ['structure_and_reports'],
+                              'Lint the VBA port rules and test the engine packaging, skeleton and parity harness')
+        local.require_runtime(selected, {'node': None})
+
+    def test_structure_command_path_without_calc(self) -> None:
+        """Keep shell tools available in jobs that have no LibreOffice setup step."""
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tools = base / 'tools'
+            tools.mkdir()
+            for program in ('bash', 'git', 'soffice', 'libreoffice', 'python'):
+                file = tools / program
+                file.touch()
+                file.chmod(0o700)
+            path = local.without_calc(base / 'filtered', str(tools))
+            for name in ('bash', 'git', 'python'):
+                self.assertEqual(Path(shutil.which(name, path=path)).resolve(), (tools / name).resolve())
+            self.assertIsNone(shutil.which('soffice', path=path))
+            self.assertIsNone(shutil.which('libreoffice', path=path))
 
     def test_env_setup_steps_and_route_guards(self) -> None:
         jobs = local.plan(self.workflow, self.scope, ['structure_and_reports'],

@@ -330,6 +330,32 @@ def evidence(file: Path, data: Any) -> None:
     file.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
 
+def require_runtime(jobs: list[Instance], host: dict[str, object]) -> None:
+    """Check for a required Node runtime before starting any prerequisite build."""
+    for job in jobs:
+        for step in job.steps:
+            if re.search(r'(?m)^\s*node\s', step.get('run', '')) and not host.get('node'):
+                raise ValueError(f'Node is required for {title(step)}.')
+
+
+def without_calc(folder: Path, path: str) -> str:
+    """Match PATH lookup in jobs without a Calc install. Keep the virtualenv intact."""
+    hidden = {'soffice', 'libreoffice'}
+    pieces = []
+    for index, part in enumerate(path.split(os.pathsep)):
+        directory = Path(part)
+        if not any((directory / name).exists() for name in hidden):
+            pieces.append(part)
+            continue
+        target = folder / str(index)
+        target.mkdir(parents=True)
+        for source in directory.iterdir():
+            if source.name not in hidden and source.is_file() and os.access(source, os.X_OK):
+                (target / source.name).symlink_to(source)
+        pieces.append(str(target))
+    return os.pathsep.join(pieces)
+
+
 def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, dict[str, str]]) -> None:
     """Use a new workspace, home and runner temp, sharing only verified artifacts."""
     name = instance.job + ('-' + instance.part if instance.part else '')
@@ -346,6 +372,8 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
         env = {'PATH': '/venv/bin:' + os.environ['PATH'], 'HOME': str(home), 'LANG': 'C.UTF-8',
                'GITHUB_WORKSPACE': str(repo), 'GITHUB_SHA': scope.sha, 'GITHUB_EVENT_NAME': 'pull_request',
                'RUNNER_TEMP': str(temp), 'TMPDIR': str(temp), 'PIP_NO_INDEX': '1', **instance.environment}
+        if instance.job == 'structure_and_reports':
+            env['PATH'] = without_calc(root / 'commands', env['PATH'])
         for index, step in enumerate(instance.steps):
             before = time.monotonic()
             row: Step = {'step': title(step), 'index': index, 'status': 'failed'}
@@ -393,9 +421,10 @@ def main() -> None:
     parser.add_argument('jobs', nargs='+')
     args = parser.parse_args()
     import ci_container_local
-    ci_container_local.require_preflight(args.out, args.sha, args.tree, args.route)
+    host = ci_container_local.require_preflight(args.out, args.sha, args.tree, args.route)
     scope = Scope(args.sha, args.tree, args.route)
     jobs = plan(read(), scope, args.jobs, args.step)
+    require_runtime(jobs, host)
     out = args.out / 'local-jobs'
     out.mkdir()
     evidence(out / 'plan.json', dict(scope=asdict(scope), jobs=[asdict(x) for x in jobs],
