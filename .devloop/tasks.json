@@ -547,7 +547,7 @@
         "AGENTS.md",
         "changes/cp3-k7.*.md"
       ],
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 FM_FOCUSED=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_market_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 FM_FOCUSED=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_market",
       "depends_on": [
         "cp3-k7a",
         "cp3-k5",
@@ -599,7 +599,7 @@
         "AGENTS.md",
         "changes/cp3-k8b.*.md"
       ],
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 FM_FOCUSED=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_conversion_workbook test_engine_product_state",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 FM_FOCUSED=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_devloop_comparison",
       "depends_on": [
         "cp3-k8a",
         "cp3-k6"
