@@ -1,0 +1,236 @@
+"""Offline K7 evidence for one measured checkout. Never start or retry a spreadsheet job.
+
+A final name belongs to a unique case, setting and strategy. The Python inputs are
+regenerated before the answers are repriced. Attempts are reported but cannot fill slots.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import fcntl
+import json
+import math
+from pathlib import Path
+import platform
+import subprocess
+from tempfile import TemporaryDirectory
+from typing import Any
+
+import market_full
+import market_matrix as matrix
+import market_thousand as runs
+
+COMMIT = 'f747e4d2df064dc14af10d34091de66c4b8b0660'
+TREE = '589cb633a381ff270ba7e509121ed1b59ec84239'
+HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
+NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
+MODES = ('normal', 'no-reuse', 'no-facts-reuse')
+FULL = dict(cells=595820, numbers=281601, texts=4075, blanks=310144, negative_zeros=0, pairs=1000, stresses=33,
+            paths=2033, audits=3, skipped=0, reviews=0, refusals=0)
+# Test modules reachable from the two pinned drivers, including function-local imports
+# and importlib's funding controls. Changes outside these modules do not invalidate a run.
+HARNESS = """
+audit_cases brokerage_movement dashboard_acceptance engine_fixture engine_funding_export
+engine_funding_years engine_market_export engine_parity engine_policy_fixture engine_quote_fixture
+engine_year_opening funding_s3 funding_seam funding_selection_witness funding_stages h2_undone
+jump_inventory ls_undone market_batch_probes market_full market_matrix market_order_probes
+market_outcome_probes market_pair_probes market_rank_probes market_rerun_probes market_thousand
+model_acceptance native_capture_acceptance older_layout_baseline or1_undone or2_undone parity_fields
+precision_moves price_routes python_baseline python_baseline_model report_tables review_seam saved_ledger
+schedule_cases seeded_cases shared_state_baseline state_gap state_plain test_engine_market_parity
+test_market_path_run test_market_rows test_risk_cent_selector_sweep test_risk_funding_direct
+test_risk_h3_jump_inventory test_risk_quote_pure test_risk_state_schedules test_risk_tax_funding
+test_written_rows v170_precision v170_price_path walk_synthetic xlsx_acceptance xlsx_read
+""".split()
+SOURCES = ('tools', 'workbook', 'contracts', 'tests/audit', 'tests/reference', 'tests/golden',
+           'docs/development/six-state-mac-release-spec.json', *(f'tests/{name}.py' for name in HARNESS))
+Record = dict[str, Any]
+
+
+def git(*args: str) -> str:
+    """Read checkout state without changing index or working files."""
+    return subprocess.check_output(['git', *args], cwd=matrix.ROOT, text=True).strip()
+
+
+def require_source() -> None:
+    """Only compare historical receipts from a descendant with unchanged production and test sources."""
+    if git('rev-parse', COMMIT + '^{tree}') != TREE:
+        raise ValueError('Wrong evidence source tree.')
+    changed = git('diff', '--name-only', COMMIT, 'HEAD', '--', *SOURCES)
+    if changed:
+        raise ValueError(f'Source drift since market measurement: {changed}')
+    git('merge-base', '--is-ancestor', COMMIT, 'HEAD')
+    matrix.tree_id()  # clean, including untracked sources
+
+
+def read(path: Path) -> Record:
+    """Reject duplicate JSON fields and non-finite names before inspecting any record."""
+    def unique(pairs: list[tuple[str, Any]]) -> Record:
+        """Reject ambiguous maps, even for nested counts and file hashes."""
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError(f'Duplicate receipt field in {path}.')
+        return dict(pairs)
+
+    def invalid(token: str) -> None:
+        """Python's default decoder otherwise permits non-JSON numbers."""
+        raise ValueError(f'Invalid receipt number {token}.')
+
+    data = json.loads(path.read_text('ascii'), object_pairs_hook=unique, parse_constant=invalid)
+    if not isinstance(data, dict):
+        raise ValueError(f'Expected an object in {path}.')
+    return data
+
+
+def seconds(value: Any) -> float:
+    """A measured time must be a positive, finite number, never a logical flag."""
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f'Invalid elapsed time: {value!r}.')
+    return value
+
+
+def same(actual: Any, expected: Any, label: str) -> None:
+    """Preserve distinctions such as 0 versus false when comparing JSON records."""
+    if json.dumps(actual, sort_keys=True, allow_nan=False) != json.dumps(expected, sort_keys=True, allow_nan=False):
+        raise ValueError(f'Wrong {label}.')
+
+
+def expected_names() -> set[str]:
+    """Build the acceptance population independently from the market runner."""
+    return {f'{name}-seed-{seed}-vary-{vary}-{mode}' for name in NAMES
+            for seed in (2026, 4294967295) for vary in ('on', 'off') for mode in MODES}
+
+
+def inventory(folder: Path, names: set[str]) -> list[str]:
+    """Require every final directory. Retain stopped attempts, never two successes for one setting."""
+    if not folder.is_dir():
+        raise ValueError(f"Missing market directory: {folder}.")
+    entries = set()
+    stopped = []
+    for path in folder.iterdir():
+        if path.is_symlink() or not path.is_dir():
+            raise ValueError(f'Unexpected entry: {path}')
+        if path.name in names:
+            entries.add(path.name)
+            continue
+        prefix, _, suffix = path.name.partition('.attempt-')
+        if prefix not in names or not suffix or (path / 'receipt.json').exists():
+            raise ValueError(f'Unexpected market capture: {path}')
+        stopped.append(path.name)
+    if missing := sorted(names - entries):
+        raise ValueError(f'Missing {len(missing)} sessions in {folder}, including {missing[:3]}.')
+    return sorted(stopped)
+
+
+def observed(path: Path, setting: matrix.export.DrawSetting, mode: str, household: Any,
+             tapes: dict, meta: Record) -> Record:
+    """Compare an observed batch to fresh Python rows, tapes and strategy-specific counters."""
+    receipt = read(path / 'receipt.json')
+    seconds(receipt['seconds'])
+    runs.marker_check(path, 5)
+    files = runs.files(path)
+    with TemporaryDirectory(prefix='fresh-matrix-') as tmp:
+        request = Path(tmp)
+        market_full.write_request(request, household, mode)
+        inputs = runs.files(request)
+    outputs = {*matrix.OUTPUTS, *matrix.PROBES, 'started.txt', 'receipt.json'}
+    if set(files) != set(inputs) | outputs or inputs.items() - files.items():
+        raise ValueError(f'Matrix request or inventory changed: {path}.')
+    identity = matrix.identity(path, TREE, mode, setting.name)
+    same(receipt['identity'], identity, f'matrix identity at {path}')
+    measured = matrix.check(path, mode, tapes, meta, setting.inputs, False)
+    same(receipt, dict(identity=identity, measured=measured, seconds=receipt['seconds']), f'result at {path}')
+    if runs.files(path) != files:
+        raise ValueError(f'Changed while comparing: {path}.')
+    return receipt
+
+
+def binding(block: int | None) -> Record:
+    """Full and record jobs must all identify this same source, platform and Texas cohort."""
+    return dict(commit=COMMIT, tree=TREE, python=platform.python_version(), platform=platform.platform(),
+                household='texas-example', block=block, ranks=[675, 171, 299], schema=1)
+
+
+def session(folder: Path, plan: Any, block: int | None) -> Record:
+    """Validate each attempt, reusing the original offline comparison only for the final successful capture."""
+    with (folder / '.lock').open('rb') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        attempts = sorted(p for p in folder.iterdir() if p.name != '.lock')
+        if not attempts:
+            raise ValueError(f'Missing session at {folder}.')
+        for i, path in enumerate(attempts, 1):
+            record = read(path / 'receipt.json')
+            same(record['binding'], binding(block), f'binding for {path}')
+            budget = seconds(record['limit_s'])
+            if (path.name != f'attempt-{i:04}' or type(record['attempt']) is not int or record['attempt'] != i
+                    or record['host'] != HOST or budget > (21600 if block is None else 1500)):
+                raise ValueError(f'Invalid attempt or budget at {path}.')
+            if i < len(attempts):
+                if record['status'] not in ('failed', 'running'):
+                    raise ValueError(f'Unexpected prior completion at {path}.')
+                continue
+            if record['status'] != 'passed' or seconds(record['macro_s']) > min(budget, seconds(record['total_s'])):
+                raise ValueError(f'Incomplete or over budget: {path}.')
+            data = path / 'capture'
+            same(runs.files(data), record['files'], f'files at {path}')
+            if block is not None:
+                starts = {f'start-{job.start}-{len(job.codes)}' for job in runs.jobs(block)}
+                if {p.name for p in data.iterdir()} != starts:
+                    raise ValueError(f'Wrong path block at {path}.')
+            counts, _ = runs.capture(data, plan, block, budget, replay=True)
+            same(counts, FULL if block is None else runs.block_counts(block), f'population at {path}')
+            same(counts, record['counts'], f'counts at {path}')
+            same(runs.files(data), record['files'], f'final files at {path}')
+            same(read(path / 'receipt.json'), record, f'final receipt at {path}')
+        return record
+
+
+def small_batches(root: Path) -> Record:
+    """Account for all three controls over 52 real plans, with independent population totals."""
+    totals = Counter()
+    elapsed = 0.
+    seen = set()
+    for setting in matrix.settings():
+        tapes, meta = matrix.oracle(setting.inputs)
+        household = market_full.opening.run_household(setting.name.split()[0], setting.inputs)
+        for mode in MODES:
+            name = f'{setting.name.replace(" ", "-")}-{mode}'
+            if name in seen:
+                raise ValueError(f'Duplicate setting: {name}')
+            result = observed(root / name, setting, mode, household, tapes, meta)
+            seen.add(name)
+            elapsed += result['seconds']
+            measured = result['measured']
+            totals.update({key: measured[key] for key in ('numbers', 'texts', 'blanks', 'negative_zeros', 'reused',
+                                                          'paths', 'audits', 'skipped', 'reviews', 'refusals')})
+            totals['tape'] += measured['compared']['matrix_tape.txt']
+        print(f'Repriced {len(seen)}/156 market batches.', flush=True)
+    if seen != expected_names():
+        raise ValueError('Incomplete five-pair market settings.')
+    same(dict(totals), dict(numbers=544058 * 3, texts=4940 * 3, blanks=30433642 * 3, negative_zeros=0, reused=129,
+                            tape=695736 * 3, paths=43 * 156, audits=3 * 156, skipped=0, reviews=0, refusals=0),
+         'aggregate market results')
+    return dict(batches=len(seen), seconds=elapsed, counts=dict(totals))
+
+
+def verify(folder: Path) -> Record:
+    """Refuse incomplete populations before spending time re-evaluating paths."""
+    require_source()
+    matrix_root, texas = folder / 'observed', folder / 'thousand'
+    if any(root.is_symlink() or any(p.is_symlink() for p in root.rglob('*')) for root in (matrix_root, texas)):
+        raise ValueError('Market evidence contains symbolic links.')
+    stopped = inventory(matrix_root, expected_names())
+    blocks = {f'block-{i:02}' for i in range(1, 21)}
+    if not texas.is_dir() or {p.name for p in texas.iterdir()} != blocks | {'full'}:
+        raise ValueError('Expected exactly 20 record blocks and one full Texas session.')
+    plan = runs.texas()
+    records = []
+    for i in range(1, 21):
+        records.append(session(texas / f'block-{i:02}', plan, i))
+        print(f'Repriced Texas block {i}/20.', flush=True)
+    total = runs.aggregate(records)
+    full = session(texas / 'full', plan, None)
+    observed_total = small_batches(matrix_root)
+    retries = {str(item['binding']['block'] or 'full'): item['attempt'] - 1 for item in [*records, full]
+               if item['attempt'] > 1}
+    require_source()
+    return dict(commit=COMMIT, tree=TREE, texas_host=HOST, matrix=observed_total, matrix_attempts=stopped,
+                texas_blocks=total, texas_full=full['counts'], full_macro_s=full['macro_s'], prior_attempts=retries)

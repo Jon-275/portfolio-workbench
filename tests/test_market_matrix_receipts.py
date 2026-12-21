@@ -42,6 +42,30 @@ class Controls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.inventory(root, names)
 
+    def test_harness_dependencies_include_indirect_imports(self) -> None:
+        """Require every test module reachable from a producer, even under a local import."""
+        import ast
+
+        files = {p.stem: p for p in Path(__file__).parent.glob('*.py')}
+        todo = ['market_matrix', 'market_thousand']
+        seen = set()
+        while todo:
+            name = todo.pop()
+            if name not in files or name in seen:
+                continue
+            seen.add(name)
+            for node in ast.walk(ast.parse(files[name].read_text())):
+                if isinstance(node, ast.Import):
+                    todo.extend(i.name.split('.')[0] for i in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    todo.append(node.module.split('.')[0])
+                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    if node.func.attr == 'import_module':
+                        todo.append(ast.literal_eval(node.args[0]))
+        self.assertCountEqual(review.HARNESS, seen)
+        self.assertIn('tools', review.SOURCES)
+        self.assertNotIn('tests', review.SOURCES)
+
     def test_source_binding(self) -> None:
         with patch.object(review, 'git', side_effect=[review.TREE, 'tools/vba/engine/EnginePaths.bas']):
             with self.assertRaisesRegex(ValueError, 'EnginePaths'):
@@ -106,6 +130,40 @@ class Controls(unittest.TestCase):
             receipt.write_text(json.dumps(record))
             with self.assertRaisesRegex(ValueError, 'differ'):
                 review.observed(*args)
+
+    def test_raw_texas_block_and_missing_ranked_replay(self) -> None:
+        """The fourth block includes rank 171, which must have its own exact independent audit."""
+        import market_thousand as runs
+        import engine_fixture as fixture
+
+        plan = runs.texas()
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / '.lock').touch()
+            attempt = root / 'attempt-0001'
+            data = attempt / 'capture'
+            jobs = runs.jobs(4)
+            self.assertEqual(jobs[1].codes, (171,))
+            for job in jobs:
+                folder = data / f'start-{job.start}-{len(job.codes)}'
+                runs.write_record(folder, plan, job)
+                for name, token in zip(runs.MARKERS, ('started', 'done', str(len(job.codes))), strict=True):
+                    (folder / name).write_text(token)
+                _, audit, trial = runs.scenario_audit(plan, job.codes, pairs=1000)
+                fixture.write_ledger(folder / 'path_audit.txt', audit)
+                fixture.write_ledger(folder / 'trial.txt', trial)
+            record = dict(binding=review.binding(4), host=review.HOST, attempt=1, limit_s=1500.,
+                          status='passed', total_s=850., macro_s=830., counts=runs.block_counts(4),
+                          files=runs.files(data))
+            receipt = attempt / 'receipt.json'
+            receipt.write_text(json.dumps(record))
+            with patch.object(runs, 'invoke', side_effect=AssertionError('Unexpected host call')):
+                self.assertEqual(review.session(root, plan, 4), record)
+                (data / 'start-341-1').rename(data / 'start-342-1')
+                record['files'] = runs.files(data)
+                receipt.write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, 'Wrong path block'):
+                    review.session(root, plan, 4)
 
     def test_recovery_and_full_identity(self) -> None:
         with TemporaryDirectory() as temp:
