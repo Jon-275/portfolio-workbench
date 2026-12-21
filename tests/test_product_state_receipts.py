@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 import conversion_transaction as compare
+import conversion_transaction_flags as flags
 import engine_candidate_workbook as candidate
 import market_transaction as market
 import product_state_receipts as receipts
@@ -24,7 +26,8 @@ class ProductStateReceipts(unittest.TestCase):
         reader = os.environ.get('ENGINE_READER_EVIDENCE')
         result = receipts.verify(candidate.candidate(build=False), Path(root), Path(reader) if reader else None)
         self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 49,
-                                  'native-base': 12, 'native-actions': 20})
+                                  'native-base': 12, 'native-actions': 20, 'visible': 17,
+                                  'flags': 6, 'native-flags': 6})
 
 
 class ReceiptControls(unittest.TestCase):
@@ -177,9 +180,76 @@ class ReceiptControls(unittest.TestCase):
             calc.assert_not_called()
             collect.return_value = {'probes': 49, 'unmatched': 0}
             native.reset_mock()
-            receipts.verify(source, self.root)
+            with patch.object(receipts, 'comparison_sessions', return_value={'visible': 17, 'flags': 6,
+                                                                            'native-flags': 6}) as extra:
+                result = receipts.verify(source, self.root)
+                extra.assert_called_once_with(source, self.root)
+                self.assertEqual(result['visible'], 17)
             native.assert_called_once_with(source, self.root)
             calc.assert_called_once_with(source, self.root)
             calc.side_effect = lambda *_: source.write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError, 'changed'):
+            with patch.object(receipts, 'comparison_sessions', return_value={}), self.assertRaisesRegex(
+                    ValueError, 'changed'):
                 receipts.verify(source, self.root)
+
+    def test_visible_and_logical_captures_cannot_be_aliased_or_dropped(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'case'):
+            receipts.comparison_folders(self.root)
+        for lane, names in receipts.COMPARISONS.items():
+            for name in names:
+                (self.root / lane / name).mkdir(parents=True)
+        self.assertEqual(len(receipts.comparison_folders(self.root)), 26)
+        path = self.root / 'native-flags/B21-true'
+        path.rmdir()
+        path.symlink_to(self.root / 'flags/B21-true')
+        with self.assertRaisesRegex(ValueError, 'case'):
+            receipts.comparison_folders(self.root)
+        path.unlink()
+        path.mkdir()
+        (self.root / 'visible/extra').mkdir()
+        with self.assertRaisesRegex(ValueError, 'case'):
+            receipts.comparison_folders(self.root)
+
+    def test_excel_logicals_have_a_distinct_result_for_each_input(self) -> None:
+        plan = self.root / 'plan.xlsm'
+        plan.write_bytes(b'private fixture')
+        script = self.root / 'read.applescript'
+        script.write_text(flags.reader(flags.native.SCRIPT.read_text()))
+        output = self.root / 'verified.json'
+        for name, (address, value) in flags.CASES.items():
+            valid = dict(case=name, host='Excel', candidate='source', plan=flags.native.digest(plan),
+                         build='16.1.2', result='done|complete', observed=flags.native_answer(address, value))
+            output.write_text(json.dumps(valid))
+            receipts.logical_excel(self.root, name, 'source', '16.1.2')
+            for key, bad in [('case', 'other'), ('candidate', '-'), ('host', 'Calc'), ('plan', '-'),
+                             ('observed', flags.native_answer(address, not value)), ('build', '16.2.1'),
+                             ('result', 'failed|'), ('result', 'done|Excel settings could not be restored')]:
+                output.write_text(json.dumps({**valid, key: bad}))
+                with self.subTest(case=name, key=key), self.assertRaises(ValueError):
+                    receipts.logical_excel(self.root, name, 'source', '16.1.2')
+        output.write_text(json.dumps(valid))
+        script.write_text('wrong')
+        with self.assertRaises(ValueError):
+            receipts.logical_excel(self.root, name, 'source', '16.1.2')
+
+    def test_missing_or_extra_report_output_refuses_replay(self) -> None:
+        source = self.root / 'plan.xlsm'
+        with ZipFile(source, 'w') as archive:
+            archive.writestr('stub', 'test')
+        receipts.regenerate(self.root / 'profile', 'visible')
+        folder = self.root / 'captured'
+        folder.mkdir()
+        (folder / source.name).write_bytes(source.read_bytes())
+        commands = ['reports Conversion_Detail 5 59 1 22 active-detail.txt']
+        for name, value in {'commands': 'plan.xlsm\n' + commands[0], 'results': '', 'started': 'started',
+                            'done': 'done'}.items():
+            (folder / (name + '.txt')).write_text(value)
+        def replay():
+            return receipts.artifacts(self.root, 'visible', source, commands, 'protected 1')
+        with self.assertRaises(ValueError):
+            replay()
+        (folder / 'active-detail.txt').write_text('raw')
+        self.assertEqual(replay()[0], [])
+        (folder / 'extra.txt').touch()
+        with self.assertRaises(ValueError):
+            replay()

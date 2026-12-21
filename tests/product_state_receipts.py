@@ -4,7 +4,8 @@ Set ENGINE_STATE_RECEIPTS to a directory containing the original output folders
 from product_cases.execute (base), market_transaction.run (market),
 conversion_transaction.run (comparison), view_transaction.run (view),
 native_product_receipts.verify (native-base), native_transactions (native-actions,
-default 60-year run), and reader/group-{0,1,2,3} (or set ENGINE_READER_EVIDENCE).
+default 60-year run), conversion_transaction_visible (visible), both
+conversion_transaction_flags hosts (flags and native-flags), and reader/group-{0,1,2,3} (or set ENGINE_READER_EVIDENCE).
 Keep Calc profile sources and marker mtimes intact. Replay in the capture timezone.
 Use one clean revision and one cached candidate for the entire set.
 """
@@ -22,6 +23,8 @@ from openpyxl.utils.datetime import to_excel
 
 import calc_binary
 import conversion_transaction as compare
+import conversion_transaction_flags as logical
+import conversion_transaction_visible as visible
 import engine_candidate_workbook as candidate
 import engine_context
 import engine_state_calc as calc
@@ -212,7 +215,7 @@ def artifacts(root: Path, name: str, source: Path, commands: list[str], flags: s
             with (folder / filename).open(encoding='ascii') as stream:
                 if stream.readline().rstrip() != flags:
                     raise ValueError(f'{name}: {filename} has unexpected protection.')
-        if line.startswith(('save ', 'inputs ', 'detail ')):
+        if line.startswith(('save ', 'inputs ', 'detail ', 'reports ')):
             expected.add(line.split()[-1])
     # Some producers retain redundant expected input block files. They cannot satisfy an observation.
     found = {path.name for path in folder.iterdir() if path.suffix in ('.txt', '.xlsx', '.xlsm')}
@@ -302,6 +305,110 @@ def native_keys(before: FormulaView, after: FormulaView) -> None:
         actions.check_cell(key, after.cell(*key), ''.join(compare.segments(actions.SETTINGS)), formula=row == 104)
 
 
+_LOGICAL_CASES = tuple(f'{key}-{value}' for key in ('B5', 'B21', 'B36') for value in ('false', 'true'))
+COMPARISONS = {
+    'flags': _LOGICAL_CASES,
+    'native-flags': _LOGICAL_CASES,
+    'visible': ('texas-example', *(f'{state}-{status}' for state in ('ca', 'fl', 'tx', 'ks', 'or', 'mo')
+                                    for status in ('single', 'joint')), 'active-positive'),
+}
+
+
+def comparison_folders(root: Path) -> dict[tuple[str, str], Path]:
+    """Require one distinct capture for every named plan and each host's six logical inputs."""
+    if tuple(logical.CASES) != _LOGICAL_CASES or tuple(visible.cases()) != COMPARISONS['visible']:
+        raise ValueError('Comparison case definitions changed.')
+    result = {}
+    for lane, names in COMPARISONS.items():
+        folder = root / lane
+        if not folder.is_dir() or {p.name for p in folder.iterdir() if p.is_dir()} != set(names):
+            raise ValueError(f'Incomplete or unexpected {lane} cases.')
+        result.update({(lane, name): folder / name for name in names})
+    if len({p.resolve() for p in result.values()}) != len(result):
+        raise ValueError('Comparison cases must use distinct captures.')
+    return result
+
+
+def logical_excel(folder: Path, name: str, source: str, build: str) -> None:
+    """Require the actual editor value, separate live and saved keys, and both leg statuses."""
+    address, flag = logical.CASES[name]
+    script = logical.reader(logical.native.SCRIPT.read_text())
+    if (folder / 'read.applescript').read_text() != script:
+        raise ValueError('Unexpected native comparison reader.')
+    expected = dict(host='Excel', build=build, candidate=source, case=name,
+                    plan=logical.native.digest(folder / 'plan.xlsm'), observed=logical.native_answer(address, flag))
+    record = native_base.read(folder / 'verified.json', expected)
+    result = record.get('result')
+    if (not build or not isinstance(result, str) or not result.startswith('done|')
+            or 'could not be restored' in result or 'Could not refresh' in result):
+        raise ValueError(f'Incomplete native comparison at {name}.')
+
+
+def logical_calc(folder: Path, name: str, plan: Path, source: str, protection: str) -> None:
+    """Calc imports a formula. Recheck its refusal and require the whole grid to be empty."""
+    address, flag = logical.CASES[name]
+    part = 'BCD'[logical.ENTRIES.index(address)]
+    areas = ('?Engine_State!B2', '?Engine_State!B101', f'?Engine_State!{part}103',
+             'Engine_State!B105:H105', f'?{compare.TARGET}!{address}')
+    commands = [compare.PUBLIC, ' '.join(('capture', 'flag', *areas)),
+                'reports Conversion_Detail 5 59 1 22 detail.txt']
+    results, _, _ = artifacts(folder, 'flags', plan, commands, protection)
+    line, = results
+    raw = folder / 'captured'
+    _, cells = market.parse((raw / 'flag.txt').read_text('ascii').splitlines(), areas)
+    logical.require_refusal(line, cells, address, flag)
+    compare.check_detail(address, {}, (raw / 'detail.txt').read_text('ascii').splitlines())
+    record = native_base.read(folder / 'verified.json', dict(case=name, candidate=source, host='Calc',
+                              plan=logical.native.digest(folder / 'plan.xlsm'), result=line,
+                              marker=cells[STATE, part + '103']))
+    if record.get('native_boolean') is not False:
+        raise ValueError('Calc import is not native Excel evidence.')
+
+
+def visible_calc(folder: Path, name: str, plan: Path, source: str, protection: str) -> int:
+    """Reprice every visible result and all detail slots before accepting the retained session."""
+    answers = visible.questions(name)
+    tags = ['active', 'text', 'above', 'last'] if name == 'texas-example' else ['active']
+    if list(answers) != tags:
+        raise ValueError(f'{name}: selector coverage changed.')
+    results, _, _ = artifacts(folder, 'visible', plan, visible.commands(answers), protection)
+    raw = folder / 'captured'
+    for (tag, answer), line in zip(answers.items(), results, strict=True):
+        if not line.startswith(f'{compare.PUBLIC} -> done|') or any(token in line for token in (
+                'Could not refresh', 'could not be marked', 'could not be restored')):
+            raise ValueError(f'{name} {tag}: {line}')
+        visible.population.check_zero_notice(line, answer.zeros if tag == 'active' else [])
+        _, cells = market.parse((raw / f'{tag}.txt').read_text('ascii').splitlines(), visible.AREAS)
+        visible.check(answer, cells, (raw / f'{tag}-detail.txt').read_text('ascii').splitlines())
+    native_base.read(folder / 'verified.json', dict(name=name, source=source, detail_slots=len(answers) * 1210,
+                     selectors={tag: list(answer.request) for tag, answer in answers.items()}))
+    return len(answers)
+
+
+def comparison_sessions(book: Path, root: Path) -> dict[str, int]:
+    """Regenerate disposable inputs, compare their package contents and replay the host evidence."""
+    source = logical.native.digest(book)
+    build = native_base.read(root / 'native-base/matrix/capture.json', {})['build']
+    protection = 'protected ' + ''.join('1' if v else '0' for v in visible.population.saved.read_protection(book).values())
+    counts = dict.fromkeys(COMPARISONS, 0)
+    cases = visible.cases()
+    for (lane, name), folder in comparison_folders(root).items():
+        with TemporaryDirectory() as temp:
+            plan = Path(temp) / 'plan.xlsm'
+            if lane == 'visible':
+                visible.write_values(book, plan, cases[name])
+                counts[lane] += visible_calc(folder, name, plan, source, protection)
+            else:
+                logical.prepare(book, plan, *logical.CASES[name])
+                if lane == 'flags':
+                    logical_calc(folder, name, plan, source, protection)
+                else:
+                    same_parts(plan, folder / 'plan.xlsm')
+                    logical_excel(folder, name, source, build)
+                counts[lane] += 1
+    return counts
+
+
 def verify(book: Path, root: Path, reader: Path | None = None) -> dict[str, int]:
     """Resolve all required capture roots before undertaking the more expensive offline replay."""
     counts = inventory()
@@ -322,6 +429,7 @@ def verify(book: Path, root: Path, reader: Path | None = None) -> dict[str, int]
     if checked['unmatched'] or checked['probes'] != 49:
         raise ValueError('Incomplete reader evidence.')
     calc_sessions(book, root)
+    additional = comparison_sessions(book, root)
     if before != sha256(book.read_bytes()).digest():
         raise ValueError('Candidate changed during replay.')
-    return {**counts, 'reader': checked['probes']}
+    return {**counts, 'reader': checked['probes'], **additional}
