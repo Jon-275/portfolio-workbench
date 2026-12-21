@@ -53,6 +53,26 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 For a release that changes filing or state support, check the exact candidate against the reviewed design. Verify the same ordinary household inputs across the state or filing choices that the release claims to support. Include input changes, failures, and state-specific tax thresholds. Base the README, guide, site and release note claims on the combinations that were independently verified. Confirm that the workbook and tagged PDF show the same opening filing status and state as the public example. Use the relevant Mac print outputs to check captions, page breaks and values. Keep the example figures and previews tied to the exact release workbook and PDF.
 
+### Parity evidence for v1.8
+
+For v1.8.0, retain green Mac and native Ubuntu 24.04 ARM64 Linux
+[nightly runs](../tests/README.md#the-nightly-parity-run) on the exact integration tree
+that merges to `main`. For each host, record the clean commit and tree, environment,
+complete receipts, command logs and successful `--all` and `--verify` results.
+Check the merged tree against both receipts. A different tree needs fresh evidence.
+Keep native Excel for Mac qualification and artifact hashes separately.
+
+At release, keep the six core integration jobs, all ten workbook jobs on the
+integration-to-`main` pull request and the full release qualification from protected
+`main`. Require the [independent hosted x86-64 reference for I1](decisions/engine-architecture.md#native-arm64-qualification).
+A missing reference or comparison failure blocks release. Local ARM64 results cannot
+supply that reference. Record the hosted run and tested revision separately from
+the local receipts.
+
+From v1.8.1, a green hosted nightly or manual parity run on that exact tree
+replaces the Linux container receipt for release. Keep the Mac receipt and all
+other qualification checks. Continue using native ARM64 for local Linux work.
+
 ### Qualify the reviewed release source
 
 From the release worktree, set `source_sha` to the manifest's full source

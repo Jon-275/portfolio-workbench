@@ -1018,7 +1018,7 @@ then review, invalidation and recovery with a disposable test hook. The 1,800-se
 per shard is provisional.
 
 ```sh
-PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts
+ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1 PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts
 PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receipts
 ```
 
@@ -1065,32 +1065,41 @@ years, refusals by code, years between two dollars) as not measured, never as ze
 `differences-SUITE-I-N.txt` lists the same differences as text. Every summary says that it covers
 LibreOffice only: the Excel for Mac receipts are separate.
 
-**The Linux container.** CI runs Ubuntu 24.04 on x86-64. From a full clone (not a linked worktree),
-with a container runtime, this runs the same shards on the same Ubuntu release and LibreOffice
-package. On an Apple silicon Mac the container is emulated, so its times are an upper bound:
+**Local Linux runs.** Use native ARM64 Linux on Apple silicon. Ordinary development
+can run on the Mac or in an ARM container. A quick check of one module or suite
+cannot qualify the release. Reserve x86-64 checks for hosted release runs.
+
+For qualification, use the reviewed image built from `ubuntu:24.04` for
+`linux/arm64`, with Ubuntu's archive LibreOffice, Git and a Python environment
+installed from the locked requirements. Pin the exact local image ID. Check the
+guest architecture, Python, glibc, Calc and package versions before running. Keep
+the host record and image ID with the receipts. Use a local ARM64 daemon with
+`--platform=linux/arm64`, `--pull=never` and `--network=none`. Supply a read-only
+full clone and a fresh external output folder mounted at `/out`. From a clean,
+detached full-history clone inside the guest, verify the requested commit and tree.
+Set `NIGHTLY_IMAGE` to the verified image ID. Run the two Python commands as
+separate steps with the same environment.
 
 ```sh
-docker run --rm --platform linux/amd64 -v "$PWD":/src:ro -v "$PWD/../nightly-receipts":/out ubuntu:24.04 bash -ec '
-  apt-get update
-  apt-get install -y --no-install-recommends sudo git ca-certificates procps python3 python3-venv
-  git config --global --add safe.directory "*"
-  git clone -q /src /work
-  cd /work
-  bash .github/scripts/install-calc.sh
-  python3 -m venv /venv
-  /venv/bin/python -m pip install --require-hashes -r tools/requirements-test.txt
-  export PYTHONPATH=tools:tests ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1
-  export NIGHTLY_IMAGE="ubuntu:24.04 linux/amd64 container"
-  /venv/bin/python -m unittest test_nightly_parity_workflow
-  /venv/bin/python tests/nightly_parity.py --all --out /out'
+export PYTHONPATH=tools:tests ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1
+export NIGHTLY_IMAGE="${NIGHTLY_IMAGE:?missing verified ARM64 image ID}"
+/venv/bin/python tests/nightly_parity.py --all --out /out/receipts
+/venv/bin/python tests/nightly_parity.py --verify /out/receipts
 ```
+
+Keep both exit statuses and logs outside the receipt folder. Require both commands
+to succeed, and check that verification left all receipts unchanged. Use a separate
+folder for the Mac run. Keep each host's complete set together. Apply the
+[native ARM64 qualification rule](../docs/decisions/engine-architecture.md#native-arm64-qualification)
+at each registration and checkpoint. Keep the [release evidence](../docs/publishing.md#parity-evidence-for-v18)
+on the exact tree to be merged. The local Linux time measures this guest only.
 
 **The workflow.** `.github/workflows/nightly-parity.yml` runs the same shards on GitHub's Ubuntu
 24.04 runners, at 09:41 UTC or by hand, against the highest `integration/<version>` branch (or the
 branch given when starting it by hand). GitHub starts a schedule or a manual run only from the copy
-of the file on `main`, so the workflow does nothing until the release merge puts it there. Until
-then the evidence is a green container receipt and a green Mac receipt, and release qualification
-needs both on the exact tree that merges to `main`. The workflow only reads the repository. It
+of the file on `main`, so the workflow does nothing until the release merge puts it there.
+For v1.8.0 keep both local receipts. From v1.8.1 a green hosted run on the release tree
+replaces the Linux release receipt. The workflow only reads the repository. It
 opens no issue: GitHub mails a failed scheduled run to the last person who edited the schedule.
 GitHub turns a schedule off after 60 days without activity in a public repository; turn it on again
 with `gh workflow enable nightly-parity.yml`.
