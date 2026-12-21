@@ -85,5 +85,6 @@ class MarketRun(unittest.TestCase):
                      'EngineSheetRead_CheckMarket ', 'EngineMarketRows_Build ', 'EngineWriter_Open ',
                      'EngineWriter_Commit('):
             pos = body.index(call, pos) + len(call)
+        self.assertLess(body.index('YieldMarket tick, done, total, True'), body.index('faultCount = total + 1'))
         self.assertNotIn('DoEvents', body.split('HoldCalculation')[1])
         self.assertIn('EngineMarket_Reset', entry.split('CleanExit:', 1)[1])

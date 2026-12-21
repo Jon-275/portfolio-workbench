@@ -460,8 +460,8 @@ Private Sub RunProductMarket(ByVal faultStage As Long, ByVal faultCount As Long)
         If mCancelRequested Then Exit Do
     Loop
     If stage <> MB_FAILED And stage <> MB_INCOMPLETE Then
-        If faultStage = ENGINE_FAULT_CANCEL And faultCount = total + 1 Then CancelCalculate
         If Not mCancelRequested Then YieldMarket tick, done, total, True
+        If faultStage = ENGINE_FAULT_CANCEL And faultCount = total + 1 Then CancelCalculate
         If mCancelRequested Then
             EngineMarket_Cancel
             EngineMarket_Snapshot receipt, failureNote
