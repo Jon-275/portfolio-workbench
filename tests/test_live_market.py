@@ -36,7 +36,7 @@ class RankReload(unittest.TestCase):
     """Check the raw trial order, the actual saved file, and a forced 15-digit round trip."""
 
     AREAS = ('?Risk_Data!Z1', '?Risk_Data!Z5', 'Risk_Data!Z12:Z14', '?Risk_Data!AX5:AX7',
-             'Funding_Path_Data!A8:A10', 'Risk_Trials!G8:G9')
+             'Funding_Path_Data!A8:A10', 'Risk_Trials!G8:G9', '?Summary!K22', '?Summary!F12')
 
     def check_capture(self, folder: Path, *, mismatch: bool = False) -> list[float]:
         """The trial IDs must agree across the raw rank, audit and displayed path."""
@@ -48,6 +48,11 @@ class RankReload(unittest.TestCase):
             expected['Risk_Data', f'Z{i + 12}'] = 1. if mismatch else code
             if not mismatch:
                 expected['Risk_Data', f'AX{i + 5}'] = code
+        expected['Summary', 'K22'] = ('The risk run is incomplete. Run it again.' if mismatch
+                                      else 'Risk results are current.')
+        if not mismatch:
+            count = observed.pop(('Summary', 'F12'))
+            self.assertRegex(count, r'^[012] of 2 paths$')
         market.identical(folder.name, expected, observed)
         self.assertTrue(all(isinstance(v, float) for v in balances))
         return balances
@@ -80,9 +85,9 @@ class RankReload(unittest.TestCase):
             self.assertEqual([line.split('|')[0] for line in run.results[:2]],
                              ['call CalculatePlan -> done', 'call CalculateMarket -> done'])
             self.assertEqual(len(run.results), 3)
-            self.assertTrue(run.results[-1].startswith('save market.xlsx -> automatic calculation '))
-            for warning in ('could not refresh', 'could not be restored', 'could not be marked'):
-                self.assertNotIn(warning, ' '.join(run.results).lower())
+            self.assertEqual(run.results[-1], 'save market.xlsx -> automatic calculation True')
+            market.check_success(run.results[0], 'CalculatePlan')
+            market.check_success(run.results[1], 'CalculateMarket')
             self.assertEqual(self.check_capture(first), balances)
 
             # The saved .xlsx has no VBA. Recalculate without a writer or any rerun of the market.
@@ -156,6 +161,20 @@ class MarketControls(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 market.parse(change, [area])
 
+    def test_success_with_cleanup_warning_is_refused(self) -> None:
+        """Allow only the known Calc notice for the affected action."""
+        prefix = 'call CalculateMarket -> done|'
+        notice = ('The detailed protection settings of 3 sheets could not be read, '
+                  'so they were protected again without them.')
+        for details in ('', notice):
+            market.check_success(prefix + details, 'CalculateMarket')
+        for extra in (' Could not refresh.', ' Excel settings could not be restored.',
+                      ' Results are marked as not current.', ' Unknown warning.'):
+            with self.assertRaises(ValueError):
+                market.check_success(prefix + notice + extra, 'CalculateMarket')
+        with self.assertRaises(ValueError):
+            market.check_success(prefix + notice.replace('3 sheets', '1 sheets'), 'CalculateMarket')
+
     def test_saved_rank_receipt_checks_display_and_funding_ids(self) -> None:
         """A correct status alone cannot hide a stale report or substituted funding path."""
         one, two = (market.fixture.encode(v) for v in (1., 2.))
@@ -163,7 +182,8 @@ class MarketControls(unittest.TestCase):
                  'Risk_Data!Z12:Z14', f'12 26 n {two}', f'13 26 n {one}', f'14 26 n {one}',
                  '?Risk_Data!AX5:AX7', f'5 50 n {two}', f'6 50 n {one}', f'7 50 n {one}',
                  'Funding_Path_Data!A8:A10', f'8 1 n {two}', f'9 1 n {one}', f'10 1 n {one}',
-                 'Risk_Trials!G8:G9', f'8 7 n {two}', f'9 7 n {one}', 'end']
+                 'Risk_Trials!G8:G9', f'8 7 n {two}', f'9 7 n {one}',
+                 '?Summary!K22', '22 11 t Risk results are current.', '?Summary!F12', '12 6 t 2 of 2 paths', 'end']
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
             file = folder / 'ranks.txt'

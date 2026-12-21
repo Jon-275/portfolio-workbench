@@ -96,6 +96,15 @@ def commands() -> list[str]:
     return rows
 
 
+def check_success(line: str, action: str) -> None:
+    """A successful Calc action must never conceal a warning about refresh or cleanup."""
+    sizes = {'CalculatePlan': ((8, 2), (2,)), 'CalculateMarket': ((3,),), 'ViewPath': ((1,),)}
+    notice = 'The detailed protection settings of {} sheets could not be read, so they were protected again without them.'
+    allowed = {''} | {'  '.join(notice.format(n) for n in counts) for counts in sizes[action]}
+    if line not in {f'call {action} -> done|{text}' for text in allowed}:
+        raise ValueError(f'Unexpected result for {action}: {line!r}.')
+
+
 def outcomes(lines: Sequence[str]) -> None:
     """Require the planned fault, including the exact path or publication boundary."""
     yields = [line for line in lines if line.startswith('yields ')]

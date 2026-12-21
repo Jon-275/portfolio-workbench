@@ -28,7 +28,7 @@ TARGET = ledger.PROJECTION_FI_TARGET.column + '5'
 MAGI = ledger.PROJECTION_ACA_MAGI.column + '30'
 WORKING = ledger.PROJECTION_MAGI_TO_FPL.column + '29'
 RETIRED = ledger.PROJECTION_MAGI_TO_FPL.column + '30'
-AREAS = ('Plan Inputs!D15', 'Plan Inputs!D44:E44', 'Plan Inputs!D102', 'Plan Inputs!F102',
+AREAS = ('?Summary!B8', 'Plan Inputs!D15', 'Plan Inputs!D44:E44', 'Plan Inputs!D102', 'Plan Inputs!F102',
          '?Inputs!B70:B71', '?Engine_State!B2', 'Engine_State!B14:G14',
          '?Planning Metrics!B8', '?Planning Metrics!B17', '?Planning Metrics!B23',
          f'Projection!{INDEX}', f'Projection!{TARGET}:{RETIRED}')
@@ -51,7 +51,7 @@ class DenominatorTransitions(TestCase):
             for line, (tag, _, end, rate, reference, prompt) in zip(run.results, STEPS, strict=True):
                 valid = prompt == 'OK'
                 if valid:
-                    self.assertTrue(line.startswith('call CalculatePlan -> done|'), line)
+                    market.check_success(line, 'CalculatePlan')
                 else:
                     self.assertEqual(line, f'call CalculatePlan -> failed|Calculation stopped. {prompt}')
                 for name in ([tag] if valid else [tag + '-edit', tag]):
@@ -66,6 +66,10 @@ class DenominatorTransitions(TestCase):
                         self.assertEqual(cells['Inputs', 'B71'], prompt)
                         self.assertEqual(cells['Inputs', 'B70'], end - 34 if valid else 0)
                         self.assertEqual(cells['Engine_State', 'B2'], 'current' if valid else 'invalid')
+                        if valid:
+                            self.assertRegex(cells['Summary', 'B8'], r'^(Base plan covers spending and taxes through age |First shortfall at age )')
+                        else:
+                            self.assertNotIn(('Summary', 'B8'), cells)
                         committed = {k: v for k, v in cells.items() if k[0] == 'Projection'
                                      or k[0] == 'Engine_State' and k[1].endswith('14')}
                         if valid:

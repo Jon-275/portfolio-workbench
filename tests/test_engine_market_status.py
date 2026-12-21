@@ -118,7 +118,7 @@ class LiveMarketFreshness(TestCase):
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
         book = engine_candidate_workbook.candidate()
         areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Funding_Paths!A2', '?Funding_Paths!A6',
-                 '?Risk_Data!AG5', '?Summary!K22', '?Path_Ledger!H3', 'Risk_Data!Z8', 'Risk_Data!Z12:Z14')
+                 '?Risk_Data!AG5', '?Summary!K22', '?Summary!F12', '?Path_Ledger!H3', 'Risk_Data!Z8', 'Risk_Data!Z12:Z14')
         steps = (
             ('priced', 'call ViewPath', 'current', 'current'),
             ('rename', 'plan 4 11 t Alternate', 'stale', 'stale'),
@@ -141,10 +141,10 @@ class LiveMarketFreshness(TestCase):
             self.assertEqual(result.outcome.status, 'done', result)
             self.assertEqual(len(result.results), 3, result.results)
             for action, line in zip(commands[:3], result.results, strict=True):
-                self.assertTrue(line.startswith(action + ' -> done|'), line)
+                market.check_success(line, action.split()[1])
             snapshots = {}
             for tag, _, base, market_state in steps:
-                flags, cells = market.parse((folder / (tag + '.txt')).read_text('ascii').splitlines(), areas)
+                flags, cells = market.parse((folder / (tag + '.txt')).read_text('utf-8').splitlines(), areas)
                 snapshots[tag] = flags, cells
                 self.assertEqual(cells['Engine_State', 'B2'], base, tag)
                 self.assertEqual(cells['Risk_Data', 'Z1'], market_state, tag)
@@ -156,7 +156,14 @@ class LiveMarketFreshness(TestCase):
                 current = market_state == 'current'
                 self.assertEqual(cells.get(('Funding_Paths', 'A6')), 'Low' if current else None, tag)
                 self.assertEqual(('Risk_Data', 'AG5') in cells, current, tag)
-                self.assertEqual(cells.get(('Summary', 'K22')) == 'Risk results are current.', current, tag)
+                messages = {'current': 'Risk results are current.',
+                            'stale': 'Risk results are out of date. Run market risk to update them.',
+                            'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.'}
+                self.assertEqual(cells.get(('Summary', 'K22')), messages[market_state] if base == 'current' else None, tag)
+                if current:
+                    self.assertRegex(cells['Summary', 'F12'], r'^[01] of 1 paths$')
+                else:
+                    self.assertNotIn(('Summary', 'F12'), cells, tag)
                 self.assertEqual('Run market risk' in cells['Funding_Paths', 'A2'], not current, tag)
             self.assertEqual(snapshots['restore'], snapshots['priced'])
             self.assertEqual(snapshots['undo'], snapshots['priced'])
