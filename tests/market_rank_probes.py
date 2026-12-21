@@ -67,6 +67,11 @@ def instrument(sources: dict[str, str]) -> None:
 PROBE = """
 Private Sub ProbeRefusal(ByRef data() As Double, ByRef mask() As Boolean, ByVal n As Long, ByRef probeCodes() As Long)
     Dim code As Long
+    ' Seed every refusal, even after a previous invalid call.
+    ReDim probeCodes(1 To 3)
+    probeCodes(1) = 3
+    probeCodes(2) = 4
+    probeCodes(3) = 5
     On Error GoTo Caught
     EngineKernel_Rank data, mask, n, probeCodes
     On Error GoTo 0
@@ -79,13 +84,16 @@ Caught:
 End Sub
 
 Private Sub ProbeEmpty(ByRef probeCodes() As Long)
-    Dim old As Long
-    On Error GoTo Cleared
-    old = probeCodes(1)
-    On Error GoTo 0
-    Err.Raise ENGINE_ERROR, "Probe", "Stale rank."
-Cleared:
-    On Error GoTo 0
+    Dim oldCode As Long
+    Dim j As Long
+    ' Erase may leave zero-initialized slots in Calc. A real trial ID is always positive.
+    For j = 1 To 3
+        oldCode = 0
+        On Error Resume Next
+        oldCode = probeCodes(j)
+        On Error GoTo 0
+        If oldCode <> 0 Then Err.Raise ENGINE_ERROR, "Probe", "Stale rank at position " & CStr(j)
+    Next j
 End Sub
 
 Public Function ProbeRanks(ByVal folderName As String) As Long
