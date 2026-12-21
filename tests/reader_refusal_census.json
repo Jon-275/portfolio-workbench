@@ -1,659 +1,862 @@
 {
- "schema": 1,
+ "schema": 2,
  "modules": [
   "tools/risk_engine/plan_inputs.py",
   "tools/risk_engine/scenario.py"
  ],
  "sites": {
+  "plan_inputs:__post_init__:check_fields:": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "PlanInputs.__post_init__ repeats the selected cap check. Only row 55 (a share times capped row 44) and eight capped expenses per year are derived. Neither can exceed its corresponding cap."
+  },
   "plan_inputs:__init__:ScenarioError:{}: the workbook has no such sheet to": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "_Book checks override sheet names supplied by Python callers. The editor can supply cell values but cannot add an override sheet key."
   },
-  "plan_inputs:read_plan_inputs:ScenarioError:Plan inputs need the native workbook layout of": {
-   "count": 2,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+  "plan_inputs:_history:_number:Inputs!B130": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "_entered already validated B130 as an integer from 2026 to 9874 and passes that same value to _history."
+  },
+  "plan_inputs:_history:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "history",
+   "reason": "Plan Inputs!D12,D81,D84,D103,D105,D104,D106,D108,D107 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_integer:Inputs!B4": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "_state_runtime_layout reads this same B4 and enforces 1 through 3 before _entered. See selector."
+  },
+  "plan_inputs:_entered:_invalid:plan inputs need the opening year and the": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The dated history check is installed at Inputs!B133. The editable history cells do not change that formula or the protected return layout."
+  },
+  "plan_inputs:_entered:_integer:Inputs!B101": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "care",
+   "reason": "Plan Inputs!D81 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_integer:Inputs!{}{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "age",
+   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_invalid:expected a scenario name": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "title",
+   "reason": "Plan Inputs!D11 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "blank-pay",
+   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_invalid:expected a share from zero to one": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "survivor",
+   "reason": "Plan Inputs!D10,D113 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:Inputs!{}44": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "Row 44 was required to be numeric in this same selected-column loop before the survivor benefit in row 55."
+  },
+  "plan_inputs:_entered:_integer:Inputs!B130": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "year",
+   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:Inputs!B131": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "fee",
+   "reason": "Plan Inputs!B42 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:Inputs!B132 [1]": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "medical",
+   "reason": "Plan Inputs!B43 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:Inputs!B132 [2]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The nonblank branch required a numeric B132 on the preceding line. Otherwise the stored fallback is row 14, already numeric."
+  },
+  "plan_inputs:_entered:_invalid:fee or healthcare inflation is outside the supported": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "fee-range",
+   "reason": "Plan Inputs!B42 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_risk:_number:Risk_Settings!B{}": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "pairs-text",
+   "reason": "Risk_Settings!B29 triggers Check the market assumptions."
+  },
+  "plan_inputs:_risk:_integer:Risk_Settings!B29": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "pair-count",
+   "reason": "Risk_Settings!B29 triggers Check the market assumptions."
+  },
+  "plan_inputs:_risk:_integer:Risk_Settings!B30": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "seed",
+   "reason": "Risk_Settings!B30 triggers Check the market assumptions."
+  },
+  "plan_inputs:read_plan_inputs:ScenarioError:Plan inputs need the native workbook layout of [1]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The package includes Risk_Settings and Risk_Data. No entry can remove a sheet."
+  },
+  "plan_inputs:read_plan_inputs:refuse_entries_above_cap:": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "cap",
+   "reason": "Plan Inputs!D22 triggers InputAboveCap: an Inputs money row is above the cap or not a number."
+  },
+  "plan_inputs:read_plan_inputs:_invalid:workbook layout is incompatible with the plan inputs": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "Inputs!A129,A13, Tax_Tables!A230 and Projection!CG4 are locked header text."
+  },
+  "plan_inputs:read_plan_inputs:_invalid:unknown taxable basis treatment": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "Projection!CF4 holds the protected retained-investment basis header."
+  },
+  "plan_inputs:read_plan_inputs:ScenarioError:Plan inputs need the native workbook layout of [2]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The candidate pins the native version, filing and catalog markers, and the formula at Asset_Allocation!B99. None are entry cells."
   },
   "plan_inputs:load_plan_inputs:ScenarioError:Could not read the plan inputs of this": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The exception handler wraps archive, XML, filesystem and schema errors during load. Entry mutations exercise read_plan_inputs on an already open package."
+  },
+  "scenario:__post_init__:check_fields:": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The product constructs PlanInputs, never the saved-results Scenario dataclass."
   },
   "scenario:_invalid:ScenarioError:{}: {}.": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "selector",
+   "reason": "Plan Inputs!B4 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_number:_invalid:expected a finite number": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "blank-pay",
+   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_integer:_number:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "missing-year",
+   "reason": "Plan Inputs!C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_integer:_invalid:integer outside the supported range": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "age",
+   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_matches:_number:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "With reconcile_yields=False the only numeric comparison is B70 calculated by _entered from the validated integer ages."
   },
   "scenario:_matches:_invalid:saved calculation differs from the active assumptions; recalculate": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "_entered supplies B70 as end minus start plus one. _validate_assumptions compares the identical integer expression. Yield reconciliation is disabled."
   },
   "scenario:_cell:_invalid:formula error or expected a literal value": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "age-formula",
+   "reason": "Plan Inputs!D12 triggers Remove the formula at Plan Inputs!D12"
   },
   "scenario:_cell:_invalid:unsupported cell type": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "logical",
+   "reason": "Risk_Settings!B5 triggers Check the market assumptions."
   },
   "scenario:_cell:_invalid:expected a finite number": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The Excel editor stores a nonfinite result as an error. _cell rejects that type before inspecting its value as a float."
   },
   "scenario:_require_legacy_california_layout:_invalid:cannot identify the legacy California tax layout": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "_require_legacy_california_layout applies only to the old single-state release. The product requires the combined filing catalog."
   },
   "scenario:validate_native_state_policy_format:ScenarioError:Use the explicit multi-state reader for this native": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy schema reader inspects the draft or California-only format. Product input loading uses _state_runtime_layout with the current catalog."
   },
   "scenario:validate_native_state_policy_format:ScenarioError:The v2 draft needs complete state tax schema": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy schema reader inspects the draft or California-only format. Product input loading uses _state_runtime_layout with the current catalog."
   },
   "scenario:validate_native_state_policy_format:ScenarioError:Use a supported native schema for this workbook": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy schema reader inspects the draft or California-only format. Product input loading uses _state_runtime_layout with the current catalog."
   },
   "scenario:_require_multi_state_sheets:_invalid:the multi-state workbook requires this worksheet": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "_MULTI_STATE_SHEETS is a required set of package worksheets. Editing entries leaves all sheet names and parts intact."
   },
   "scenario:_multi_state_layout:_invalid:missing or unsupported multi-state policy marker": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The policy and catalog marker cells returned by _multi_state_markers(True) are protected tax table metadata."
   },
   "scenario:_multi_state_layout:_invalid:expected the combined filing profile marker": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The filing schema and its label are locked cells in Tax_Tables. The editable profile is a separate control."
   },
   "scenario:_multi_state_layout:_invalid:incompatible filing profile marker in a state-only workbook": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "read_plan_inputs explicitly calls _state_runtime_layout with with_state_filing=True, which excludes this state-only branch."
   },
   "scenario:_multi_state_layout:_invalid:expected the multi-state native schema": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Risk_Data!Z2 is the protected native schema ID. No user entry writes that cell."
   },
   "scenario:_multi_state_layout:_invalid:missing state tax jurisdiction label": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The label at Inputs!A136 is protected. The active jurisdiction is checked separately by jurisdiction."
   },
   "scenario:_multi_state_layout:_invalid:expected the authored selection formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Inputs!B136 and B128 are protected selectors. Input edits change their results, never their authored expressions."
   },
   "scenario:_multi_state_layout:_invalid:unsupported or missing state tax jurisdiction": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "jurisdiction",
+   "reason": "Plan Inputs!D9 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_state_filing_controls:_invalid:expected the combined household filing profile": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Inputs!A137 and Projection!CH4 are locked profile headers. The editable profile is tested by filing."
   },
   "scenario:_state_filing_controls:_invalid:expected the authored filing selection formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The B-column filing selector expressions are locked. Plan Inputs entries supply values through separate relays."
   },
   "scenario:_state_filing_controls:_invalid:expected Joint or Single": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "filing",
+   "reason": "Plan Inputs!D10 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_saved_multi_state_selection:_integer:Inputs!B4": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved selection reader checks cached B4 and B128. The product reads only literals and resolves effective California losses in _entered."
   },
   "scenario:_validate_saved_multi_state_selection:_number:Inputs!B128": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved selection reader checks cached B4 and B128. The product reads only literals and resolves effective California losses in _entered."
   },
   "scenario:_validate_saved_multi_state_selection:_invalid:{} requires zero effective California loss": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved selection reader checks cached B4 and B128. The product reads only literals and resolves effective California losses in _entered."
   },
   "scenario:_state_pilot_policy:_invalid:the preview requires a calculated invalid market status": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:the preview must not carry saved run metadata": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:saved state policy marker differs from the catalog": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:expected the authored catalog inspection check formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:the preview must block saved market runs": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:expected the preview annual inspection check formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_pilot_policy:_invalid:the preview must not carry a saved risk": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The preview policy prohibits live market runs and inspects cached pilot gates. Product loading uses _state_runtime_layout and permits live runs."
   },
   "scenario:_state_runtime_layout:_invalid:the state catalog preview or runtime requires a": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "read_plan_inputs compares the catalog flag to workbook_has_state_catalog before calling _state_runtime_layout with that flag."
   },
   "scenario:_state_runtime_layout:_integer:Inputs!B4": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "selector",
+   "reason": "Plan Inputs!B4 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_state_runtime_layout:_invalid:expected the authored combined market validation formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Market_Paths!AL3:AL6 are locked readiness formulas. The market tests vary their referenced literals."
   },
   "scenario:_state_runtime_layout:_invalid:expected the authored state and market validation formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The caller always requests with_state_filing=True. This is the alternative state-only AL3 branch."
   },
   "scenario:_state_runtime_layout:_invalid:expected the authored assumption record formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Market_Paths!BB3 is the protected context expression. The settings change its inputs only."
   },
   "scenario:_ordered_workbook:_invalid:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "OrderedInputWorkbook checks Inputs!J1 and each hidden relay expression. All are protected. Edits replace the visible source values."
   },
   "scenario:_native_inputs:_invalid:build the ordered native layout to run market": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "_native_inputs serves legacy native market loading. read_plan_inputs invokes _ordered_workbook directly on the ordered candidate."
   },
   "scenario:_state_runtime_policy:_invalid:recalculate and review the market assumptions": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached runtime policy reader reconciles saved status and trial records. The product calls _state_runtime_layout on the formula view only."
   },
   "scenario:_state_runtime_policy:_invalid:recalculate and review the dated returns before running": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached runtime policy reader reconciles saved status and trial records. The product calls _state_runtime_layout on the formula view only."
   },
   "scenario:_state_runtime_policy:ScenarioError:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached runtime policy reader reconciles saved status and trial records. The product calls _state_runtime_layout on the formula view only."
   },
   "scenario:_state_runtime_policy:_invalid:the record does not match the selected scenario": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached runtime policy reader reconciles saved status and trial records. The product calls _state_runtime_layout on the formula view only."
   },
   "scenario:_workbook_state_policy:_invalid:use an explicit multi-state preview or runtime reader": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_workbook_state_policy:_invalid:unsupported or missing state tax workbook schema": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_workbook_state_policy:_invalid:missing state tax jurisdiction label": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_workbook_state_policy:_invalid:expected the active state jurisdiction formula": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_workbook_state_policy:_invalid:unsupported or missing California policy version": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_workbook_state_policy:_invalid:unsupported or missing state tax jurisdiction": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The legacy jurisdiction selector predates the catalog. Product loading dispatches to _multi_state_layout through _state_runtime_layout."
   },
   "scenario:_one_offs:_invalid:move one-time expenses to rows 75\u201382": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "extra-expense",
+   "reason": "Inputs!B83 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_one_offs:_integer:Inputs!B{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "missing-year",
+   "reason": "Plan Inputs!C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_one_offs:_number:Inputs!C{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "expense-text",
+   "reason": "Plan Inputs!B121,C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_one_offs:_invalid:expected a nonnegative expense": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "expense",
+   "reason": "Plan Inputs!B121,C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_filing_profile:ScenarioError:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached diagnostic profile route is not called. The selected profile goes through _state_filing_controls and _entered."
   },
   "scenario:_filing_profile:_invalid:unsupported or incomplete diagnostic household format": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached diagnostic profile route is not called. The selected profile goes through _state_filing_controls and _entered."
   },
   "scenario:_filing_profile:_invalid:expected Joint or Single": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The cached diagnostic profile route is not called. The selected profile goes through _state_filing_controls and _entered."
   },
   "scenario:_has_irmaa_history:_invalid:unsupported or incomplete Medicare return history layout": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The history schema requires the locked A142 label, B142 check and B138:B141 selectors. The history probes edit only the dated entries."
   },
   "scenario:_read_irmaa_history:_invalid:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records twice in plan_inputs._history."
   },
   "scenario:_read_irmaa_history:_invalid:Medicare return history has not passed validation": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records twice in plan_inputs._history."
   },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_integer:Inputs!B101": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:dated Medicare returns require an opening year": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_integer:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:expected a scenario name": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:saved calculation differs from the empty input; recalculate": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
-  "scenario:_inputs:_number:{}": {
-   "count": 2,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+  "scenario:_inputs:_number:{} [1]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:expected a share from zero to one": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_number:Asset_Allocation!{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
-  "scenario:_inputs:_invalid:scenario validation has not passed": {
-   "count": 2,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+  "scenario:_inputs:_invalid:scenario validation has not passed [1]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_number:Inputs!B{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_integer:Inputs!B130": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_number:Inputs!B131": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_number:Inputs!B132": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:fee or healthcare inflation is outside the supported": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_invalid:planning assumptions have not passed validation": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
+  },
+  "scenario:_inputs:_invalid:scenario validation has not passed [2]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
+  },
+  "scenario:_inputs:_number:{} [2]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:integer:_integer:Inputs!B{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "end",
+   "reason": "Plan Inputs!D15 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "pay",
+   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a fraction from zero to one": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "fraction",
+   "reason": "Plan Inputs!D77 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:wage growth or inflation is outside the supported": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "inflation",
+   "reason": "Plan Inputs!D41,B43 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:outside income ends before it starts": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "outside",
+   "reason": "Plan Inputs!D48,D49 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:accessible Roth IRA basis exceeds its opening balance": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "roth",
+   "reason": "Plan Inputs!D59 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:taxable basis requires an opening taxable account": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "taxable",
+   "reason": "Plan Inputs!D22 triggers Check taxable basis at Inputs!B25/B51."
   },
   "scenario:_validate_assumptions:_invalid:a Single plan requires the primary account owner": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "single",
+   "reason": "Plan Inputs!D61 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:numbers:_number:Asset_Allocation!{}{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "asset-text",
+   "reason": "Asset_Allocation!B6 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_allocation:_invalid:expected five distinct asset labels": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "duplicate",
+   "reason": "Asset_Allocation!A6 triggers Check asset names at Asset_Allocation!A6:A10."
   },
   "scenario:_allocation:_invalid:return, volatility or yield is outside the supported": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "return",
+   "reason": "Asset_Allocation!B6 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_allocation:_invalid:correlation labels differ from the asset order": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "order",
+   "reason": "Asset_Allocation!A16 triggers Check correlation labels at Asset_Allocation!A15:F20."
   },
   "scenario:_allocation:_invalid:correlations must be symmetric with unit diagonals": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "asymmetric",
+   "reason": "Asset_Allocation!C16 triggers Check correlations at Asset_Allocation!B16:F20."
   },
   "scenario:profile:_invalid:profile labels differ from the asset order": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "profile",
+   "reason": "Asset_Allocation!A26 triggers Check profile labels at Asset_Allocation!A26:A30."
   },
   "scenario:profile:_invalid:allocation weights must be nonnegative and total 100%": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "invalid",
+   "case": "weights",
+   "reason": "Asset_Allocation!B26 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_tax_tables:_number:Tax_Tables!{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario tax reader checks cached table values. Product loading uses plan_inputs._law and excludes calculated cells."
   },
   "scenario:_tax_tables:_number:Tax_Tables!B{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario tax reader checks cached table values. Product loading uses plan_inputs._law and excludes calculated cells."
   },
   "scenario:_tax_tables:_number:Tax_Tables!{}{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved scenario tax reader checks cached table values. Product loading uses plan_inputs._law and excludes calculated cells."
   },
   "scenario:_validate_irmaa_year:_invalid:saved Medicare filing status is present without Medicare": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This reconciles posted Medicare rows. The product reads history entries before a projection exists."
   },
   "scenario:_validate_year:_invalid:annual workbook reconciliation has not passed": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This checks saved annual reconciliation and healthcare results. Product input loading never reads those result rows."
   },
   "scenario:_validate_year:_invalid:healthcare assumptions need review": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This checks saved annual reconciliation and healthcare results. Product input loading never reads those result rows."
   },
   "scenario:_model_rows:_invalid:saved results extend beyond the active horizon": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_number:Projection!{}{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_invalid:expected zero California amounts outside California": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_invalid:missing saved calculation; recalculate the workbook": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_invalid:expected saved text": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_number:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
   "scenario:_model_rows:_invalid:assumptions exceed the supported numeric range": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "The saved projection reader inspects postings and totals after calculation. Product loading constructs inputs before any projection."
   },
-  "scenario:_risk_inputs:_number:{}!B{}": {
-   "count": 2,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+  "scenario:_risk_inputs:_number:{}!B{} [1]": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "guard-text",
+   "reason": "Risk_Settings!B6 triggers Check the market assumptions."
   },
   "scenario:_risk_inputs:_integer:{}!B5": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "stress-years",
+   "reason": "Risk_Settings!B5 triggers Check the market assumptions."
   },
   "scenario:_risk_inputs:_invalid:expected a fraction from zero to one": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "guard-fraction",
+   "reason": "Risk_Settings!B6 triggers Check the market assumptions."
+  },
+  "scenario:_risk_inputs:_number:{}!B{} [2]": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "stress-text",
+   "reason": "Risk_Settings!B14 triggers Check the market assumptions."
   },
   "scenario:_risk_inputs:_number:{}!{}13": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "Only Sequence_Risk uses horizontal G13:S13. The candidate requires Risk_Settings and reads the vertical stress list."
   },
   "scenario:_risk_inputs:_invalid:expected strictly increasing returns of at least minus": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "stress-order",
+   "reason": "Risk_Settings!B14 triggers Enter strictly increasing stress returns."
   },
   "scenario:_risk_inputs:_integer:{}!B{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "vba",
+   "case": "basis",
+   "reason": "Risk_Settings!B9 triggers Check the market assumptions."
   },
   "scenario:_load_scenario:ScenarioError:Could not read the required Phase 2 workbook": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This file-open exception belongs to the saved Scenario loader. Product loading opens the workbook via load_plan_inputs."
+  },
+  "scenario:_read:refuse_entries_above_cap:": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:use the native market route for this ordered": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:workbook layout is incompatible with this risk engine": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:unknown taxable basis treatment": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:the state catalog preview cannot produce a market": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:use the native state catalog reader for market": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:use the combined workbook reader for the state": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:expected a combined workbook preview": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_integer:Inputs!B4": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:the combined preview cannot produce a market run": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:the filing candidate needs the complete explicit California": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:the filing candidate needs Single and the dated": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_number:{}": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:enter retirement spending for the longer market tests": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:unknown wage growth convention": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_number:Tax_Tables!B251": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:expected a fraction from zero to one": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:unknown Social Security benefit index": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
   "scenario:_read:_invalid:missing Social Security benefit index for the diagnostic": {
    "count": 1,
-   "mapping": "unmatched",
-   "reason": "mapped by K-6d with EngineSheetRead"
+   "mapping": "unreachable",
+   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   }
  }
 }

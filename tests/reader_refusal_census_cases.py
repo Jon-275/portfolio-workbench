@@ -1,0 +1,180 @@
+"""B7b examples. Edit physical inputs on the opening plan and require the exact Python rejection site."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from traceback import extract_tb
+from typing import Any
+
+import input_order
+from openpyxl import load_workbook
+
+from risk_engine import plan_inputs
+from risk_engine.money_cap import InputAboveCap
+from risk_engine.scenario import ScenarioError
+
+PLAN = input_order.SHEET
+MIX = 'Asset_Allocation'
+RISK = 'Risk_Settings'
+INVALID = 'Check the active plan inputs.'
+MARKET = 'Check the market assumptions.'
+CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
+VALID = 'accepted'
+
+
+@dataclass(frozen=True)
+class Probe:
+    name: str
+    sheet: str
+    edits: dict[str, Any]
+    python: str
+    vba: str = INVALID
+
+    @property
+    def route(self) -> str:
+        return 'market' if self.sheet == RISK else 'base'
+
+    @property
+    def mapping(self) -> str:
+        return 'invalid' if self.vba == INVALID else 'vba'
+
+
+def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
+    """Author logical addresses, then enter each value at its visible address on Plan Inputs."""
+    return Probe(name, PLAN, input_order.fixture_entries(edits), python, vba)
+
+
+NUMBER = 'expected a finite number.'
+INTEGER = 'integer outside the supported range.'
+RANGE = 'expected a fraction from zero to one.'
+HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140': 2025,
+           'D139': 'Single', 'D123': 0, 'D141': 2026}
+RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
+IDENTITY = {f'{col}{row}': int(i == row) for i, col in enumerate('BCDEF', 16) for row in range(16, 21)}
+PROBES = (
+    Probe('logical', RISK, {'B5': True}, 'Risk_Settings!B5: unsupported cell type.', MARKET),
+    Probe('guard-text', RISK, {'B6': 'bad'}, f'Risk_Settings!B6: {NUMBER}', MARKET),
+    Probe('stress-years', RISK, {'B5': 126}, f'Risk_Settings!B5: {INTEGER}', MARKET),
+    Probe('guard-fraction', RISK, {'B6': 1.1}, f'Risk_Settings!B6: {RANGE}', MARKET),
+    Probe('stress-text', RISK, {'B14': 'bad'}, f'Risk_Settings!B14: {NUMBER}', MARKET),
+    Probe('stress-order', RISK, {'B14': -0.18},
+          'Risk_Settings!B14:B26: expected strictly increasing returns of at least minus 100%.',
+          'Enter strictly increasing stress returns.'),
+    Probe('basis', RISK, {'B9': 3}, f'Risk_Settings!B9: {INTEGER}', MARKET),
+    Probe('pairs-text', RISK, {'B29': 'bad'}, f'Risk_Settings!B29: {NUMBER}', MARKET),
+    Probe('pair-count', RISK, {'B29': 1000001}, f'Risk_Settings!B29: {INTEGER}', MARKET),
+    Probe('seed', RISK, {'B30': -1}, f'Risk_Settings!B30: {INTEGER}', MARKET),
+    plan('selector', {'B4': 4}, f'Inputs!B4: {INTEGER}'),
+    plan('jurisdiction', {'D136': 'ZZ'}, 'Inputs!D136: unsupported or missing state tax jurisdiction.'),
+    plan('filing', {'D137': 'Other'}, 'Inputs!D137: expected Joint or Single.'),
+    plan('age', {'D8': 126}, f'Inputs!D8: {INTEGER}'),
+    plan('age-formula', {'D8': '=35'}, 'Inputs!D8: formula error or expected a literal value.',
+         'Remove the formula at Plan Inputs!D12'),
+    plan('title', {'D7': None}, 'Inputs!D7: expected a scenario name.'),
+    plan('blank-pay', {'D12': None}, f'Inputs!D12: {NUMBER}'),
+    plan('care', {'D101': 2}, f'Inputs!B101: {INTEGER}'),
+    plan('survivor', {'D137': 'Joint', 'D55': 1.25}, 'Inputs!D55: expected a share from zero to one.'),
+    plan('year', {'B130': 2025}, f'Inputs!B130: {INTEGER}'),
+    plan('fee', {'B131': 'bad'}, f'Inputs!B131: {NUMBER}'),
+    plan('medical', {'B132': 'bad'}, f'Inputs!B132: {NUMBER}'),
+    plan('fee-range', {'B131': 1}, 'Inputs!B131:B132: fee or healthcare inflation is outside the supported range.'),
+    plan('history', {**HISTORY, 'D138': None},
+         'Inputs!D138: Enter MFJ (married filing jointly) or Single for the return before the opening year.'),
+    plan('history-income', {**HISTORY, 'D122': -1}, 'Inputs!D122: Enter Medicare income for the return before the opening year.'),
+    plan('history-year', {**HISTORY, 'D141': 2025}, 'Inputs!D141: Enter the matching tax year for the opening-year return.'),
+    plan('end', {'D53': 34}, f'Inputs!B53: {INTEGER}'),
+    plan('pay', {'D12': -1}, 'Inputs!B12: expected a nonnegative amount.'),
+    plan('fraction', {'D61': 1.25}, f'Inputs!B61: {RANGE}'),
+    plan('inflation', {'D14': -1, 'B132': 0}, 'Inputs!B13:B14: wage growth or inflation is outside the supported range.'),
+    plan('outside', {'D87': 70, 'D88': 69}, 'Inputs!B87:B88: outside income ends before it starts.'),
+    plan('roth', {'D30': 8001}, 'Inputs!B27:B30: accessible Roth IRA basis exceeds its opening balance.'),
+    plan('taxable', {'D25': 0}, 'Inputs!B25/B51: taxable basis requires an opening taxable account.',
+         'Check taxable basis at Inputs!B25/B51.'),
+    plan('single', {'D97': 2}, 'Inputs!B97: a Single plan requires the primary account owner.'),
+    plan('cap', {'D25': 1000000000001},
+         'InputAboveCap: Inputs!D25 is 1,000,000,000,001. A money input must be a number from -1,000,000,000,000 to 1,000,000,000,000 dollars.',
+         'InputAboveCap: an Inputs money row is above the cap or not a number.'),
+    Probe('extra-expense', 'Inputs', {'B83': 2028}, 'Inputs!B83:C83: move one-time expenses to rows 75–82.'),
+    plan('missing-year', {'C75': 10}, f'Inputs!B75: {NUMBER}'),
+    plan('expense-year', {'B75': 1800}, f'Inputs!B75: {INTEGER}'),
+    plan('expense-text', {'B75': 2028, 'C75': 'bad'}, f'Inputs!C75: {NUMBER}'),
+    plan('expense', {'B75': 2028, 'C75': -1}, 'Inputs!C75: expected a nonnegative expense.'),
+    Probe('asset-text', MIX, {'B6': 'bad'}, f'Asset_Allocation!B6: {NUMBER}'),
+    Probe('duplicate', MIX, {'A6': 'International equity'}, 'Asset_Allocation!A6:A10: expected five distinct asset labels.',
+          'Check asset names at Asset_Allocation!A6:A10.'),
+    Probe('return', MIX, {'B6': -1}, 'Asset_Allocation!B6:E10: return, volatility or yield is outside the supported range.'),
+    Probe('order', MIX, {'A16': 'Changed'}, 'Asset_Allocation!A15:F20: correlation labels differ from the asset order.',
+          'Check correlation labels at Asset_Allocation!A15:F20.'),
+    Probe('asymmetric', MIX, {'C16': 0.12}, 'Asset_Allocation!B16:F20: correlations must be symmetric with unit diagonals.',
+          CORRELATIONS),
+    Probe('diagonal', MIX, {'B16': 0.9}, 'Asset_Allocation!B16:F20: correlations must be symmetric with unit diagonals.',
+          CORRELATIONS),
+    Probe('profile', MIX, {'A26': 'Changed'}, 'Asset_Allocation: profile labels differ from the asset order.',
+          'Check profile labels at Asset_Allocation!A26:A30.'),
+    Probe('weights', MIX, {'B26': 0}, 'Asset_Allocation!B26:B30: allocation weights must be nonnegative and total 100%.'),
+    Probe('matched-labels', MIX, RENAMED | IDENTITY, VALID, VALID),
+)
+
+
+def python_probe(book: Any, probe: Probe) -> tuple[str, set[tuple[str, int, int]]]:
+    """Run the actual formula-view reader. Preserve formula type on deliberately inserted expressions."""
+    view = plan_inputs._Book(book, {probe.sheet: probe.edits})
+    for cell in view[probe.sheet].entries.values():
+        if isinstance(cell.value, str) and cell.value.startswith('='):
+            cell.data_type = 'f'
+    try:
+        plan_inputs.read_plan_inputs(view)
+    except (ScenarioError, InputAboveCap) as error:
+        calls = {(Path(frame.filename).stem, frame.lineno, frame.colno) for frame in extract_tb(error.__traceback__)}
+        return str(error), calls
+    return VALID, set()
+
+
+def check_protected(path: Path, book: Any) -> None:
+    """Prove that the layout and policy metadata excluded from plan edits are actually locked."""
+    from openpyxl.utils.cell import coordinate_to_tuple
+    from engine_fixture_workbook import read_protection
+    from risk_engine import scenario as reader
+
+    controls = {
+        'Inputs': ('A129', 'A13', 'A136', 'B136', 'B128', 'B133', 'A137', 'A142', 'B142', input_order.MARKER,
+                   *(f'B{r}' for r in reader.irmaa_history.HISTORY_ENTRY_ROWS),
+                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS), *input_order.ENTRIES),
+        'Tax_Tables': ('A230', reader.WORKBOOK_FILING_SCHEMA_LABEL_CELL, reader.WORKBOOK_FILING_SCHEMA_CELL,
+                       *(r for r, _ in reader._multi_state_markers(True))),
+        'Projection': ('CG4', 'CF4', 'CH4'),
+        'Market_Paths': ('AL3', 'AL4', 'AL5', 'AL6', 'BB3'),
+        'Risk_Data': ('Z2',),
+        MIX: ('B99',),
+    }
+    settings = read_protection(path)
+    for sheet, cells in controls.items():
+        if settings[sheet].get('sheet') != '1':
+            raise ValueError(f'{sheet} must be protected.')
+        rows, columns = zip(*(coordinate_to_tuple(address) for address in cells), strict=True)
+        saved = book[sheet].iter_rows(max_row=max(rows), max_col=max(columns))
+        locked = {cell.coordinate for row in saved for cell in row
+                  if hasattr(cell, 'coordinate') and cell.protection.locked}
+        if missing := set(cells) - locked:
+            raise ValueError(f'Editable schema entries on {sheet} require a fresh refusal mapping: {sorted(missing)}')
+
+
+def prove_python(book: Path) -> dict[str, set[str]]:
+    """Check the reason and the actual call site, including where two guards share a message or a line."""
+    import reader_refusal_census as census
+
+    locations = census.locations()
+    source = load_workbook(book, read_only=True, keep_links=False)
+    try:
+        plan_inputs.read_plan_inputs(source)
+        check_protected(book, source)
+        result = {}
+        for probe in PROBES:
+            reason, calls = python_probe(source, probe)
+            if reason != probe.python:
+                raise AssertionError(f'{probe.name}: expected {probe.python!r}, got {reason!r}.')
+            result[probe.name] = {site for site, location in locations.items() if location in calls}
+        return result
+    finally:
+        source.close()

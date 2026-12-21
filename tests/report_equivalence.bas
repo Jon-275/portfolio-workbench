@@ -14,11 +14,18 @@ End Sub
 
 ' Before serialization, retain the release's full binary values, including signed zeros.
 Private Sub ExportBlock(ByVal f As Integer, ByVal sheetName As String, ByVal blockName As String)
+    Dim region As Object
+    Dim zeros As Integer
     Dim rows As Variant
     Dim fields As Variant
     Dim r As Long
     Dim c As Long
-    rows = mBook.Sheets.getByName(sheetName).getCellRangeByName(blockName).getDataArray()
+    region = mBook.Sheets.getByName(sheetName).getCellRangeByName(blockName)
+    rows = region.getDataArray()
+    If sheetName = "Conversion Detail" Or sheetName = "Income_Targeting" Then
+        zeros = FreeFile
+        Open mFolder & "/zeros.txt" For Append As #zeros
+    End If
     For r = 0 To UBound(rows)
         fields = rows(r)
         For c = 0 To UBound(fields)
@@ -26,11 +33,16 @@ Private Sub ExportBlock(ByVal f As Integer, ByVal sheetName As String, ByVal blo
                 Print #f, "text"
             ElseIf VarType(fields(c)) = vbDouble Then
                 Print #f, ParityCodec_Encode(fields(c))
+                If zeros > 0 And fields(c) = 0 Then
+                    Print #zeros, blockName & " " & CStr(r) & " " & CStr(c) & " " & _
+                        ParityCodec_Encode(region.getCellByPosition(c, r).getValue())
+                End If
             Else
                 Err.Raise 20820, "B13", "Unexpected release value on " & sheetName & " " & blockName
             End If
         Next c
     Next r
+    If zeros > 0 Then Close #zeros
 End Sub
 
 Private Sub ExportRelease()
@@ -80,6 +92,7 @@ End Sub
 Public Sub RunReports()
     Dim options(0 To 2) As New com.sun.star.beans.PropertyValue
     Dim target(0 To 0) As New com.sun.star.beans.PropertyValue
+    Dim request() As String
     Dim source As String
     Dim detail As String
     On Error GoTo Failed
@@ -98,6 +111,10 @@ Public Sub RunReports()
         ExportRelease
     Else
         BindContext
+        ParityCodec_Begin mFolder
+        request = Split("reports Conversion_Detail 5 59 1 22 ledger.txt", " ")
+        ReportRead request
+        ParityCodec_End
     End If
     target(0).Name = "FilterName"
     target(0).Value = "Calc MS Excel 2007 XML"

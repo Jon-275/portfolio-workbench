@@ -124,6 +124,22 @@
    "count": 3,
    "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
   },
+  "tests/shown_verdict.py": {
+   "count": 7,
+   "reason": "The independent displayed-verdict check follows saved shortfall amounts, years and flags and constructs the legacy one-cent age mutant."
+  },
+  "tests/product_faults.py": {
+   "count": 4,
+   "reason": "The disposable fault runner plants and verifies a signed zero and a subnormal value at the same first-year shortfall cell. It must check the exact address in the user message."
+  },
+  "tests/test_product_faults.py": {
+   "count": 2,
+   "reason": "The independent expected messages name the planted shortfall address so a change to the fault target cannot silently change the expected location."
+  },
+  "tests/reader_refusal_census.json": {
+   "count": 3,
+   "reason": "Three reasons document the locked Projection row-four headers that the loader uses for format and feature checks. They are labels outside the row registry."
+  },
   "tests/conversion_transaction.py": {
    "count": 1,
    "reason": "The independent transaction receipt checks the on-sheet comparison warning in A2 even when a price is unavailable."

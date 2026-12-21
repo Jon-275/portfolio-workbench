@@ -36,6 +36,19 @@ class LiveViewTransaction(unittest.TestCase):
             driver = root / 'mode.bas'
             driver.write_text(source.replace(marker, """        Case "automatic"
             mDocument.enableAutomaticCalculation(CBool(CLng(words(1))))
+        Case "missing"
+            Dim displaySheet As Object
+            Dim markerCell As Object
+            displaySheet = mDocument.Sheets.getByName("Path_Ledger")
+            markerCell = displaySheet.getCellRangeByName("H3").getCellByPosition(0, 0)
+            If markerCell.getType() <> 3 Then Err.Raise 20820, "Marker", "Expected a formula before the edit."
+            If Not displaySheet.isProtected() Then Err.Raise 20820, "Marker", "Display not protected."
+            displaySheet.unprotect("")
+            markerCell.setString("")
+            displaySheet.protect("")
+            mDocument.calculateAll()
+            If markerCell.getType() <> 0 Then Err.Raise 20820, "Marker", "Could not remove the status formula."
+            If Not displaySheet.isProtected() Then Err.Raise 20820, "Marker", "Protection lost."
         Case "mode"
             LogLine textLine & " " & CStr(mDocument.isAutomaticCalculationEnabled())
 """ + marker), encoding='ascii')
@@ -44,7 +57,7 @@ class LiveViewTransaction(unittest.TestCase):
             capture = 'reports Engine_State 14 14 2 7 '
             commands = [capture + 'initial.txt', 'automatic 0', 'mode before', 'call CalculatePlan', 'mode refused',
                         capture + 'manual.txt', 'automatic 1', 'call CalculatePlan', 'mode recovered',
-                        capture + 'current.txt', 'set Path_Ledger 8 3 b', 'call CalculatePlan', 'mode missing',
+                        capture + 'current.txt', 'missing status', 'call CalculatePlan', 'mode missing',
                         capture + 'missing.txt']
             result = calc.run_commands(profile, book, run, commands, limit=420)
             self.assertEqual(result.outcome.status, 'done', result)
