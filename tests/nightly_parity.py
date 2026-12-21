@@ -693,11 +693,12 @@ def conversion(shard: int, of: int, limit: float) -> Measured:
         folder = Path(scratch).resolve()
         profile = folder / 'profile'
         try:
-            created = fixture.create_profile(profile, limit=min(parity.PROFILE_LIMIT, remaining()))
+            created = fixture.create_profile(profile, deadline=deadline)
             if created.status != 'done':
                 return from_outcome(created)
             modules = parity.loader_sources()
             review_seam.assert_unarmed(modules)
+            remaining()
             parity.install_profile(profile, modules)
             if shard == 1:
                 actual, active = fixture.run(test, profile, folder / 'recorded', limit=remaining(), deadline=deadline)

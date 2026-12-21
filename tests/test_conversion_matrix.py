@@ -245,7 +245,7 @@ class OfflineSlices(unittest.TestCase):
                     run(Path('profile'), deadline=1801.)
                 host.assert_not_called()
                 self.assertFalse(target.exists())
-                with patch.object(capture.time, 'monotonic', side_effect=[1., 101., 102.]):
+                with patch.object(capture.time, 'monotonic', side_effect=[1., 101., 101.5, 102.]):
                     self.assertEqual(run(Path('profile'), deadline=1801.), expected)
                 self.assertEqual(host.call_args.kwargs['limit'], 850.)
                 with self.assertRaises(ValueError):
