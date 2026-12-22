@@ -38,3 +38,44 @@ class ExamplePackage(unittest.TestCase):
                 self.assertEqual(destination.read_bytes(), b'packaged')
                 with self.assertRaises(FileExistsError):
                     writer.build_example(source, destination)
+
+    def test_template_to_workbook(self) -> None:
+        """The command authors the draft once and withholds the workbook on audit failure."""
+        from contextlib import ExitStack
+        import check_workbook_commit
+
+        with TemporaryDirectory() as folder, ExitStack() as patches:
+            root = Path(folder)
+            template, output = root / 'template.xlsx', root / 'plan.xlsm'
+            template.write_bytes(b'input')
+            steps = []
+
+            def invoke(command: list, *, check: bool) -> None:
+                self.assertTrue(check)
+                steps.append(Path(command[1]).name)
+                if len(steps) == 1:
+                    self.assertEqual(command[2:4], ['--test-ordered-state-catalog-runtime', template])
+                self.assertTrue(Path(command[-2]).is_file())
+                Path(command[-1]).write_bytes(b'draft')
+
+            def publish(draft: Path, destination: Path, *, owner_pin: dict | None) -> str:
+                self.assertEqual(draft.read_bytes(), b'draft')
+                self.assertIsNone(owner_pin)
+                destination.write_bytes(b'packaged')
+                return 'receipt'
+
+            patches.enter_context(patch.object(writer.subprocess, 'run', invoke))
+            patches.enter_context(patch.object(writer, 'build_example', publish))
+            audit = patches.enter_context(patch.object(check_workbook_commit, 'audit_engine_candidate',
+                                                      side_effect=[1, 0]))
+            with self.assertRaisesRegex(ValueError, 'audit'):
+                writer.build_from_template(template, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(steps, ['model_plan.py', 'author_model.py', 'package_model.py'])
+            self.assertEqual(writer.build_from_template(template, output), 'receipt')
+            self.assertTrue(audit.call_args.kwargs['shipped'])
+            self.assertEqual(output.read_bytes(), b'packaged')
+            self.assertEqual(set(root.iterdir()), {template, output})
+            with self.assertRaises(FileExistsError):
+                writer.build_from_template(template, output)
+            self.assertEqual(len(steps), 6)
