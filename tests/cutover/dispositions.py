@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
 FIRST_SALE = 'test_risk_reconcile_first_sale.ShippedExampleTests.'
 WALK = 'test_risk_reconcile_walk_undone.'
@@ -159,8 +160,46 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # Unit K9-3: what became of each command the release workflow ran against the formula model.
 # A command is written 'job: command line', as the job's run step has it. Nothing is dropped
 # without a row here; test_cutover_phase_3 holds the rows and the counts to the workflow.
-# A command that reads the formula model only inside its own script or test is not listed:
-# those stay until K9-4 and K9-5 delete the model.
+# A command that reads the formula model only inside its own script or test has no row: those
+# stay until K9-4 and K9-5 delete the model. They are counted by the text of the files each
+# command names, so a file that reaches the model only through an import is not found, and a
+# reader of the ordered variant is not counted (OPEN names its build). test_cutover_phase_3
+# holds both lists and the counts to the workflow.
+# The seven test modules that name the fixture fresh_formula_workbook(): six read the v1.7.0
+# workbook through it, and test_cutover_phase_2 holds its refusal of any other file.
+FIXTURE_MODULES = ('test_cutover_phase_2', 'test_macro_runner_contract', 'test_r1_one_model', 'test_risk_annual',
+                   'test_risk_payroll_annual_cash', 'test_risk_scenario', 'test_risk_workbook')
+# The other files a workflow command names that name the tracked v1.7.0 workbook in their own text. Some read
+# its formula sheets and others its saved values, its bytes, its size or its privacy: which is not sorted here.
+TRACKED_FILES = (
+    'tests/reference/test_isolation.py', 'tests/test_california_release_audit.py', 'tests/test_cutover_phase_3.py',
+    'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
+    'tests/test_engine_report_equivalence.py', 'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
+    'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
+    'tests/test_reader_refusal_parity.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
+    'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
+    'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
+    'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
+# Five commands run the fixture's modules, 18 others run the other files: 23 commands without a row.
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 5, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 23}
+# Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
+# expectation, by law. A figure the test only implies by arithmetic is not counted.
+HELD = {'survivor': 20, 'marketplace': 149}
+# The audit's checks: those whose recorded value is held to the frozen v1.7.0 ledger, and those with no frozen value.
+AUDIT = {'checks': 190, 'replayed': 167, 'not_replayed': 23}
+# Replacement tests whose Calc leg runs only in the full route, in engine_funding or engine_base_calc. The steps
+# they replace ran on integration pull requests too, and each row that names one says so.
+FULL_ROUTE_ONLY = ('test_engine_funding_years.YearsInLibreOffice.', 'test_conversion_matrix.LiveMatrix.',
+                   'test_market_path_run.RecordInCalc.', 'test_market_path_run.ScenarioInCalc.',
+                   'test_market_path_run.SpendingInCalc.', 'test_engine_opening.OpeningInCalc.')
+
+
+def full_route(job: str, *classes: str) -> str:
+    """Say that a row's Calc replacement runs only in the full route, where the retired step ran on integration too."""
+    return (f' {" and ".join(classes)} run{"s" if len(classes) == 1 else ""} in Calc only in the full route ({job}); '
+            'the retired step ran on integration pull requests too.')
+
+
 PHASE_2 = ('test_cutover_phase_2.FixturesOnPython.test_phase2_ledger_expectations',
            'test_cutover_phase_2.FixturesOnPython.test_moved_cases_hold_under_the_named_rule',
            'test_cutover_phase_2.FixturesOnPython.test_invalid_inputs_are_refused_by_cell',
@@ -178,7 +217,8 @@ TEXAS = ('test_risk_texas_policy.TexasPolicyTests.test_texas_keeps_federal_wage_
 TEXAS_REASON = ('Built two formula previews and reconciled them in Calc. Texas and Florida owing no state tax for both '
                 'profiles, the dormant California loss and the refused state are held on the Python engine, and the '
                 'VBA years equal Python. The 30,000 conversion with a Marketplace credit, Texas equal to Florida, has '
-                'no test of its own: it is held only by the VBA conversion matching Python.')
+                'no test of its own: it is held only by the VBA conversion matching Python.'
+                + full_route('engine_funding and engine_base_calc', 'YearsInLibreOffice', 'LiveMatrix'))
 # Each command that no longer runs: the tests that hold the same law or behaviour, and why it went.
 RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     'release_workbook: python -c \'import os; from package_macro import verify_released_project; '
@@ -199,12 +239,13 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'Recalculated a run of the formula workbook for California, Florida and Texas, joint and single, and '
         'compared its formula sheets with Python. That run can no longer be made, and the engine build has no '
         'formula sheets to compare. Each state\'s tax, payroll and dormant loss are held on the Python engine and '
-        'the VBA years equal Python. Nothing else compares these six combinations with a second calculation.'),
+        'the VBA years equal Python. Nothing else compares these six combinations with a second calculation.'
+        + full_route('engine_funding', 'YearsInLibreOffice')),
     'release_workbook: python tests/native_capture_acceptance.py "$RELEASE_RUN" --codes 1,1001,2205': (
         ('test_market_path_run.RecordInCalc.test_pair_reuse_and_full_recalculation_agree',
          'test_market_thousand.Blocks.test_pair_aligned_execution_and_exact_stress_population'),
         'Recalculated three trials with the formula trial model, which K9-4 removes. The engine\'s saved trial rows '
-        'are held to Python.'),
+        'are held to Python.' + full_route('engine_base_calc', 'RecordInCalc')),
     'release_workbook: python tests/native_flexible_policy_acceptance.py "$RELEASE_WORKBOOK"': (
         ('test_risk_paths.SpendingAndReportTests.test_only_flexible_living_spending_is_cut_after_threshold',
          'test_market_path_run.ScenarioInCalc.test_reserve_excludes_care_and_counts_surcharge_once',
@@ -213,7 +254,8 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
          'test_the_vba_facts_equal_python_for_every_value_of_every_household'),
         'Recalculated the Market_Paths cut formulas, which K9-4 removes. The strict trigger, no cut while working '
         'and the cut rate are held on the Python rule and the VBA paths. The mortgage and survivor shares of the '
-        'living costs a cut applies to have no literal test: they are held only by the VBA facts matching Python.'),
+        'living costs a cut applies to have no literal test: they are held only by the VBA facts matching Python.'
+        + full_route('engine_base_calc', 'ScenarioInCalc', 'SpendingInCalc')),
     'release_workbook: python tests/native_closing_acceptance.py "$RELEASE_WORKBOOK" --detailed-status': (
         ('test_engine_funding_years.YearExport.test_python_identities_hold_on_every_population',
          'test_engine_kernel_parity.KernelInLibreOffice.'
@@ -253,20 +295,39 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     "published_workbook_calc: python -m unittest discover -s tests -p 'test_audit_cases.py'": (
         ('test_cutover_phase_3.ReleaseJobs.test_audit_replay_on_frozen_record',
          'test_audit_cases.EngineLegTests.test_the_engine_checks_are_the_six_h2_cells_with_a_correct_value'),
-        'Its Calc class recalculated 22 audit cases on the v1.7.0 formula workbook. The 23 households and 190 '
-        'checks are held to the recorded v1.7.0 ledgers, and the Python engine to the audit\'s correct values. '
-        'structure_and_reports still runs the module\'s 45 tests that need no Calc.'),
+        'Its Calc class recalculated 22 audit cases on the v1.7.0 formula workbook and ran the Python engine on '
+        'each recalculated workbook for a receipt. Nothing is recalculated now, and that receipt for each of the 22 '
+        'cases is no longer produced. The 23 households are mapped in full on the recorded v1.7.0 ledgers. '
+        f'{AUDIT["replayed"]} of the {AUDIT["checks"]} checks have a frozen ledger value and are replayed: the '
+        f'recorded value equals the frozen one exactly. The other {AUDIT["not_replayed"]} are Summary cells, which '
+        'the recorded ledgers do not hold: they have no frozen value and are not replayed. The Python engine is '
+        'held to the audit\'s correct values on the six H2 cells. structure_and_reports still runs the module\'s 45 '
+        'tests that need no Calc.'),
     'release_workbook: python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"': (
         ('test_engine_release_laws.SurvivorShare.test_survivor_pays_the_entered_share_of_medical_costs_and_reserve',),
-        'Recalculated two survivor households on the formula workbook\'s trial sheets. The same entries are priced '
-        'by the Python engine on the engine build, on the medical reserve stress: the survivor\'s filing status, '
-        'Social Security, medical cost, reserve and gross medical costs at ages 67 and 68, 24 figures.'),
+        'Recalculated two survivor households on the formula workbook\'s trial sheets and compared 40 figures. The '
+        'same entries are priced by the Python engine on the engine build, on the medical reserve stress, and '
+        f'{HELD["survivor"]} figures of its output are held exactly, as the script compared them: the reader\'s '
+        'survivor benefit and healthcare share, and at ages 67 and 68 the survivor\'s filing status, Social '
+        'Security, medical cost before the reserve and gross medical costs. The other 20 are not held. '
+        'Risk_Trials!B3 and C7, the selected trial and its valid flag (4): the engine has no trial selector, and '
+        'the test asks for the path by its code. Inputs!D55, D57, B55 and B57 (8): entry cells and the workbook\'s '
+        'own selection of them, which need a recalculation; the reader\'s values of rows 55 and 57 are the held '
+        'figures. Trial_Healthcare!AH, the medical cash reserve (4): the engine adds the reserve inside the year '
+        'and writes gross medical costs only, so the reserve is the difference of two held figures, checked and '
+        'not counted. The script\'s second reading of gross medical costs (4) is the same engine figure.'),
     'release_workbook: python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"': (
         ('test_engine_release_laws.MarketplaceGuideline.test_guideline_follows_each_path_s_prior_year_prices',),
-        'Recalculated four households on the formula workbook\'s trial sheets under three unequal inflation rates. '
-        'The same entries and rates are priced by the Python engine on the engine build\'s first market path: '
-        '137 figures. The trial sheet\'s opening row has no engine counterpart, because the engine writes no '
-        'healthcare ledger for a path; the base plan\'s opening row is held instead.'),
+        'Recalculated four households on the formula workbook\'s trial sheets under three unequal inflation rates '
+        'and compared 181 figures. The same entries and rates are priced by the Python engine on the engine '
+        f'build\'s first market path, and {HELD["marketplace"]} figures of its output are held within 0.0000001, as '
+        'the script compared them. For each coverage year: the year, the year and value of the price index the '
+        'guideline follows, the filing status, the inflation the path\'s prices show, the base and path guidelines, '
+        'the credit, the credit funding spending and the credit by the tax rule. The 400% limit is decided on the '
+        'script\'s own guideline. The other 32 are not held. Risk_Trials!C7, the trial\'s status (4): the engine has '
+        'no trial selector. Trial_Healthcare!M5, N5, O5 and R5, the trial\'s opening row (16): the engine writes no '
+        'opening row for a path, and the base plan\'s opening row is held, with its year and price index. The '
+        'script\'s second reading of the path guideline (12) is the same engine figure.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -277,7 +338,7 @@ RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
          'test_engine_opening.OpeningInCalc.test_every_opening'),
         'Recalculated the formula workbook\'s payroll column for California and Oregon and compared it with the '
         'Python rule. The rule keeps its own tests, the Python engine charges it by year, and the VBA year\'s '
-        'payroll equals Python.'),
+        'payroll equals Python.' + full_route('engine_funding', 'OpeningInCalc')),
     'release_workbook: test_state_payroll.PayrollCalcTests.test_oregon_caps_paid_leave_and_charges_transit': (
         ('test_state_payroll.OregonTwinTests.test_paid_leave_cap_is_the_social_security_wage_base',
          'test_risk_shared_state_quote.SharedStateQuoteTests.test_oregon_charges_transit_and_capped_paid_leave'),
@@ -314,13 +375,87 @@ RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
         ('release_workbook: python tests/example_pdf_acceptance.py "$RISK_FRESH_WORKBOOK" '
          'docs/examples/retirement-plan-example.pdf --run "$RISK_FRESH_RUN" '
          '--run-h2-undone "$RELEASE_RUN_H2_UNDONE"',),
-        'Ties both runs to the engine build, which opens with market risk not run.'),
+        'Ties the run to the engine build, which opens with market risk not run, on its plan cells and its '
+        'assumption record, pair count and seed. The run under the v1.7.0 rules prices the plan by those rules '
+        'too, so none of its plan cells is compared with the build: it is tied by the assumption record, the pair '
+        'count and the seed only. The PDF is held to that run, because it was printed from the v1.7.0 workbook.'),
     'release_workbook: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"': (
         ('release_workbook: python tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"',),
         'Passes on the engine build: Year_Policy, Funding_Detail, Engine_State and Path_Ledger are protected with '
         'the permissions of every other sheet, and Path_Ledger!B3 is that sheet\'s entry cell in the contract. The '
         'tracked check still holds the tracked workbook\'s protection.'),
 }
+
+
+class LawCase(NamedTuple):
+    """One case of a retired law check, and the test of its row that prices it.
+
+    ``words`` are pieces of that test's source that spell the case; with no test, the reason.
+    """
+
+    household: str
+    states: str
+    filing: str
+    law_years: str
+    test: str | None
+    words: tuple[str, ...] | str
+
+
+# Invariant I14: the case set of each retired payroll and Texas check, the law checks this unit retires
+# (test_state_rules_equivalence and the test_risk_mfs_workbook reconcile still run in Calc).
+# test_cutover_phase_3 reads each named test's source for the words. Two departures from the design: the sets are
+# kept here beside their rows, not in check_map.json, and no source citation is recorded, because neither retired
+# check carried one.
+PAYROLL, CAPPED = RETIRED_TESTS
+QUOTE = RETIRED_TESTS[PAYROLL][0][2]
+OWN_PAYROLL = 'The retired check\'s own household: opening at 40, wages of 400,000 with 80% to the primary earner'
+TEXAS_CASES = (
+    LawCase('A wage earner paid 125,000 with an opening California loss of 12,000: Texas equals Florida',
+            'TX and FL', 'Single and MFJ', '2026 and 2027', TEXAS[0],
+            ("(2026, 'Single', 18_734, 9_562.50), (2027, 'Single', 18_389.50, 9_562.50)",
+             "(2026, 'MFJ', None, 9_562.50), (2027, 'MFJ', None, 9_562.50)", 'opening_ca_loss=12_000',
+             'equivalent.evaluate(income, 0, 0, 0)')),
+    LawCase('A retiree of 63 paying 60,000 of spending from a traditional account: the same draw in both states',
+            'TX and FL', 'Single', '2027', TEXAS[1],
+            ("self.texas.for_year(2027, 0, 1, 'Single', 63, 0)", 'required_spending=60_000',
+             'solve_funding(florida, income, funding)')),
+    LawCase('An opening California loss of 12,000: carried in California, dormant in Florida',
+            'CA and FL', 'Single', '2027', TEXAS[2],
+            ('opening_ca_loss=12000', "self.fl.for_year(2027, 0, 1, 'Single', 60, 0)", 'before.ca_loss, 18000')),
+    LawCase('A state the workbook does not support (the retired check entered NY, the census case enters ZZ)',
+            'NY, refused', 'any', 'any', TEXAS[3], ('reader_refusal_census_cases', 'PROBES')),
+    LawCase('The retired check\'s own households: wages of 90,000, retiring at 64, an opening California loss of '
+            '12,000, on market paths 1 and 1001', 'CA, FL and TX', 'Joint and Single',
+            'four plan years from 2026', None,
+            'No Python test of this row prices these households by their own figures.'),
+    LawCase('A single household retiring at 61 that converts 30,000 with a Marketplace credit: Texas equals Florida',
+            'TX and FL', 'Single', '2027, after a 2026 opening', None,
+            'No test prices this conversion by its own figures: only the VBA conversion matching Python holds it.'))
+LAW_CASES: dict[str, tuple[LawCase, ...]] = {
+    PAYROLL: (
+        LawCase('Two earners paid 250,000 and 60,000, one above the wage base; one paid 90,000; no wages',
+                'OR', 'Joint', '2026 and 2027', RETIRED_TESTS[PAYROLL][0][0],
+                ('_EMPLOYEE_PAYROLL_RULES.items()', '(250_000, 60_000), (90_000, 0), (0, 0)', 'state_payroll.OREGON')),
+        LawCase('Two earners paid 270,000 and 30,000', 'CA', 'MFJ', '2026 and 2027', RETIRED_TESTS[PAYROLL][0][1],
+                ("'MFJ'", '(2026, 18099, 3900), (2027, 18582.60, 4200)', 'california.payroll_taxes(270000, 30000)')),
+        LawCase('Two earners paid 250,000 and 40,000', 'OR', 'MFJ', '2027', QUOTE,
+                ('OREGON_SHARED_POLICY, 2027', 'employee_payroll(OREGON, 250_000.0, 40_000.0, tax._payroll_wage_cap)')),
+        LawCase(OWN_PAYROLL + ', every plan year', 'CA and OR', 'Joint',
+                '2026, 2027 and each later year at the indexed wage base', None,
+                'No Python test of this row prices this household or a year after 2027.')),
+    CAPPED: (
+        LawCase('The cap itself: the Social Security wage base of each published year', 'OR', 'any', '2026 and 2027',
+                RETIRED_TESTS[CAPPED][0][0], ('_EMPLOYEE_PAYROLL_RULES[2026][0]', '_EMPLOYEE_PAYROLL_RULES[2027][0]')),
+        LawCase('Two earners paid 250,000 and 40,000: the cap binds on the first, under the uncapped charge',
+                'OR', 'MFJ', '2027', QUOTE,
+                ('payroll_taxes(250_000.0, 40_000.0)', 'state, 290_000.0 * (OREGON.all_wages + OREGON.capped_wages)')),
+        LawCase(OWN_PAYROLL + ', its first working year', 'OR', 'Joint', 'the first plan year', None,
+                'No Python test of this row prices this household.')),
+    **{row: TEXAS_CASES for row, (targets, _) in RETIRED.items() if targets is TEXAS},
+}
+# Distinct cases: those a named test prices, and those none does.
+LAW_CASE_COUNTS = (9, 4)
+
 # Commands this unit adds to the workflow.
 ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_cutover_phase_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",

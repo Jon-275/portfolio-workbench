@@ -4,11 +4,13 @@ The release ships with empty market results (R1), so the PDF is checked against 
 the shipped release for the plan content, and a run of that same release with the independent
 runner for the market content. The run is tied to the release by its saved assumption record.
 
-The independent runner's engine taxes brokerage income by the H2 rule; the workbook's VBA engine
-and formulas keep the rule before H2 until they are ported (owner ruling A). So the PDF's market
-content is held to the run with H2 undone (``release_example_run.py --h2-undone``), which is what
-the workbook computes, and every market figure where the run with H2 differs is printed by name
-with both values. Any other difference from the run with H2 undone fails.
+The published PDF was printed from the v1.7.0 workbook, which taxed brokerage income by the rule
+before H2 and asked each draw to the cent. So the PDF's market content is held to a run of the
+release under those rules, the run with H2 undone (``release_example_run.py --h2-undone``), and
+every market figure where the run with H2 differs is printed by name with both values. Any other
+difference from the run with H2 undone fails. An engine build prices its plan by the H2 rule, so
+its run with H2 undone is tied to it by the assumption record, the pair count and the seed, and
+no plan cell of that run is compared with the build.
 """
 
 from __future__ import annotations
@@ -257,15 +259,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     for label, run, undone in (('run', args.run, False), ('run with H2 undone', args.run_h2_undone, True)):
         plan = check_run_of_release(args.release, run, rules_undone=undone)
-        print(f'PASS the {label} matches the release on {plan} plan cells and uses its assumption record.')
+        if undone and not plan:
+            print(f'PASS the {label} uses the release\'s assumption record, pair count and seed. No plan cell is '
+                  'compared: that run prices the plan by the v1.7.0 rules, and the release by its own.')
+        else:
+            print(f'PASS the {label} matches the release on {plan} plan cells and uses its assumption record.')
     moved = h2_moved_figures(args.run, args.run_h2_undone)
     if not moved:
         raise AssertionError('The run with H2 and the run with H2 undone agree: no market figure differs, so --run '
                              'is not the run with H2. Pass the run from tests/release_example_run.py without --h2-undone.')
     print(f'{len(moved)} market figure{" differs" if len(moved) == 1 else "s differ"} between the run with H2 and the '
-          'workbook (the run with H2 undone); the PDF is held to the workbook until the VBA engine carries H2:')
+          'run with H2 undone. The PDF was printed from the v1.7.0 workbook, so it is held to the run with H2 undone:')
     for name, cell, h2, kept in moved:
-        print(f'  {name}!{cell} {h2} with H2, {kept} in the workbook')
+        print(f'  {name}!{cell} {h2} with H2, {kept} with H2 undone')
     check(args.run_h2_undone, args.pdf, volatile=True)
 
 
