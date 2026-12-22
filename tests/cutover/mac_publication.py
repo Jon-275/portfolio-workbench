@@ -22,12 +22,8 @@ def require_transition(outcome: str, phases: str, live: str, last: int, count: i
         raise ValueError(f'Plan through age {end_age}: {outcome}, {phases}, {live}, {count} rows through {last}')
 
 
-def live_ledger(trial: Trial, view, output: Path | None = None) -> dict:
-    """Read Value2 arrays in one operation and compare each typed cell, including unused rows."""
-    headers = candidate_layout.headers()
-    args = []
-    for sheet, columns in headers.items():
-        args.extend([sheet, f'A5:{columns[-1][0]}130'])
+def read_blocks(trial: Trial, args: list[str], output: Path | None = None) -> list:
+    """Read Value2 blocks in one operation without converting numbers to display text."""
     if trial.excel.pid() != trial.pid:
         raise ValueError('Excel session ended')
     command = ['/usr/bin/osascript', str(Path(__file__).with_suffix('.applescript')), str(trial.book), *args]
@@ -35,6 +31,21 @@ def live_ledger(trial: Trial, view, output: Path | None = None) -> dict:
     if output is not None:
         with output.open('x') as file:
             json.dump([shape, *blocks], file)
+    return [shape, *blocks]
+
+
+def live_ledger(trial: Trial, view, output: Path | None = None) -> dict:
+    """Read and check every live ledger position, including unused rows."""
+    args = []
+    for sheet, columns in candidate_layout.headers().items():
+        args.extend([sheet, f'A5:{columns[-1][0]}130'])
+    return compare_ledger(view, read_blocks(trial, args, output))
+
+
+def compare_ledger(view, captured: list) -> dict:
+    """Independently compare the typed capture to the same-host expected values."""
+    shape, *blocks = captured
+    headers = candidate_layout.headers()
     # Excel for Mac returns "" for an empty cell in an Apple event Value2 range.
     metadata = [None if row[0] == '' else row[0] for row in shape]
     if metadata[:3] != [None, None, view.rows + 1] or metadata[3:] != [35, 35 + view.rows]:
@@ -56,8 +67,9 @@ def live_ledger(trial: Trial, view, output: Path | None = None) -> dict:
     return dict(positions=count, shape=metadata, differences=len(differences), first=differences[:6])
 
 
-def change_plan(trial: Trial, view, *, end_age: int, output: Path | None = None) -> dict:
-    """Use the button's runner with dialogs suppressed and no fault injection."""
+def change_plan(trial: Trial, view, *, end_age: int, output: Path | None = None,
+                product: bool = False) -> dict:
+    """Use the real button for qualification and the no-fault diagnostic route for previews."""
     if end_age not in (93, 95):
         raise ValueError('Expected the shortened or restored example')
     initial = trial.call('settings')
@@ -66,7 +78,7 @@ def change_plan(trial: Trial, view, *, end_age: int, output: Path | None = None)
     if trial.call('observe').split('|')[0] != 'stale':
         raise ValueError('The input edit did not invalidate the base plan')
     start = monotonic()
-    outcome = trial.call('run', '0', '0')
+    outcome = trial.call('call', 'CalculatePlan') if product else trial.call('run', '0', '0')
     seconds = monotonic() - start
     phases, live = trial.call('phases'), trial.call('observe')
     if trial.call('settings') != initial:
