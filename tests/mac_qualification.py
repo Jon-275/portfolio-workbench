@@ -93,7 +93,27 @@ def _complete(result: dict) -> None:
         raise ValueError(f'Base values differ: {result}')
 
 
-def capture(book: Path, folder: Path, approved: dict) -> None:
+def require_build(actual: str, expected: str) -> None:
+    """Stop before the first product action on an unapproved build."""
+    if not expected or actual != expected:
+        raise ValueError('Unexpected Excel build for release qualification.')
+
+
+def require_saved_state(book: Workbook, chunks: list[str]) -> None:
+    """Read saved status and context caches directly, before any reopen can change them."""
+    state = {'B2': 'current', 'B5': len(chunks), 'B6': None, 'B7': None,
+             'B8': 61, 'B9': 35, 'B10': 95, 'B101': 'current'}
+    for index, text in enumerate(chunks, 2):
+        for row in (13, 14):
+            state[f'{get_column_letter(index)}{row}'] = text
+    for sheet, fields in [('Engine_State', state), ('Risk_Data', {'Z1': 'none'}), ('Path_Ledger', {'H3': 'none'})]:
+        for address, expected in fields.items():
+            cell = book[sheet][address]
+            if cell.data_type == 'e' or isinstance(cell.value, bool) or cell.value != expected:
+                raise ValueError(f'Saved {sheet}!{address} differs from the restored plan.')
+
+
+def capture(book: Path, folder: Path, approved: dict, expected_build: str) -> None:
     """Collect exact values at first open, on both product actions and after a save and reopen."""
     chunks, models = _source(book, approved)
     pid = Excel().pid()
@@ -105,6 +125,7 @@ def capture(book: Path, folder: Path, approved: dict) -> None:
     excel = Guarded(pid, working)
     with session(excel, working, owner=pid, pinned=approved['sha256']) as trial:
         build = excel_build(trial.opened)
+        require_build(build, expected_build)
         settings = trial.call('settings')
         observed = trial.call('observe')
         context = f'B13:{get_column_letter(1 + len(chunks))}14'
@@ -120,7 +141,9 @@ def capture(book: Path, folder: Path, approved: dict) -> None:
         if Excel().call('save', working) != 'saved' or trial.call('saved') != 'saved':
             raise ValueError('Excel did not confirm the restored plan save.')
         copy_new(working, folder / 'saved.xlsm')
-    saved_hash = digest(folder / 'saved.xlsm')
+    with Workbook(folder / 'saved.xlsm') as stored:
+        require_saved_state(stored, chunks)
+        saved_hash = stored.package_sha256()
     with session(excel, working, owner=pid, pinned=saved_hash) as trial:
         if excel_build(trial.opened) != build or not settings or trial.call('settings') != settings:
             raise ValueError('The Excel build, settings or protection changed on reopen.')
@@ -171,6 +194,7 @@ def verify(book: Path, folder: Path, approved: dict, build: str) -> dict:
     if load_plan_inputs(book) != load_plan_inputs(saved):
         raise ValueError('The saved workbook did not restore the entered plan.')
     with Workbook(saved) as restored:
+        require_saved_state(restored, chunks)
         for (sheet, row, column), expected in models[95].cells.items():
             require_cell(sheet, restored[sheet][f'{column}{row}'], expected)
     return dict(source=approved, excel_build=build, first_open=opening, positions=52_164,
@@ -188,7 +212,7 @@ def main() -> None:
     args = parser.parse_args()
     source = read_json(args.approved)
     if args.action == 'capture':
-        capture(args.book, args.folder, source)
+        capture(args.book, args.folder, source, args.excel_build)
     report = verify(args.book, args.folder, source, args.excel_build)
     if args.action == 'capture':
         write_json(args.folder / 'base.json', report)
