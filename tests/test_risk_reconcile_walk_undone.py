@@ -480,8 +480,8 @@ class EndedRuleTests(TestCase):
                       'the certified search, TypeError, ArithmeticError) each refuse a held year naming the year and '
                       'the reason; another error is not relabelled')
 
-    def test_no_report_is_made_when_the_rule_ends_in_a_held_year(self) -> None:
-        """The shipped example with the rule ending in 2030: ``run_analysis`` raises and returns no figure."""
+    def test_the_comparison_refuses_a_rule_that_ends_in_a_held_year(self) -> None:
+        """The historical comparison still catches a rule that ends in 2030."""
         scenario = load_scenario(SHIPPED)
         model = AnnualModel(scenario)
         years = {period.sheet.year for period in model.periods}
@@ -497,8 +497,7 @@ class EndedRuleTests(TestCase):
             return original(year_tax, income, cash)
         with patch.object(workbook_cent_requests, 'request_to_the_cent', ending), \
                 self.assertRaisesRegex(ValueError, r'it ended in 2030 \(the search ended in Check funding convergence\)'):
-            report.run_analysis(scenario, trials=1, seed=1, volatility=1, source_sha256=scenario.workbook_sha256,
-                                workbook_calculation='Test')
+            reconcile(model, model.run(model.baseline_returns, audit=True))
 
     def test_a_rule_that_ends_at_or_after_the_first_yielding_sale_is_counted_not_refused(self) -> None:
         """The shipped example: ending in 2051 (its first sale year) or 2060 holds the 24 years; in 2050 it is refused."""
@@ -617,8 +616,8 @@ class ShownResultsTests(TestCase):
         return report.run_analysis(self.scenario, trials=trials, seed=1, volatility=1,
                                    source_sha256=self.scenario.workbook_sha256, workbook_calculation='Test')
 
-    def test_the_cent_search_runs_once_per_reconciliation_whatever_the_trial_count(self) -> None:
-        """One and five trials call the cent search the same number of times: the plan's years plus the retries."""
+    def test_only_the_historical_control_runs_the_cent_search(self) -> None:
+        """One and five trials skip the old requests. A positive control still counts them."""
         original = workbook_cent_requests.solve_funding
         calls = [0]
 
@@ -637,10 +636,10 @@ class ShownResultsTests(TestCase):
             model.run(model.baseline_returns, audit=True)
             walk_alone = calls[0]
             workbook_cent_requests.run(model, model.baseline_returns)
-        self.assertEqual((counts[0], counts[1], walk_alone, calls[0]), (60, 60, 0, 60))
+        self.assertEqual((counts[0], counts[1], walk_alone, calls[0]), (0, 0, 0, 60))
         self.assertEqual(len(model.periods), 60)
         REPORT.append(f'the cent search is called {counts[0]} times in a report of 1 trial and {counts[1]} in a report of '
-                      '5 (60 plan years, one request each); 0 times by a run with the walk')
+                      '5. The historical control asks for 60 requests.')
 
     def test_the_rule_is_set_on_a_copy_and_the_model_runs_the_same_before_and_after(self) -> None:
         """T8: no ``_request_rule`` on the model or the class after ``reconcile``; the run is equal by hex."""
@@ -665,27 +664,14 @@ class ShownResultsTests(TestCase):
         self.assertNotEqual([year.audit for year in after.years], [year.audit for year in before.years])
 
     def test_the_report_s_figures_do_not_depend_on_the_cent_run(self) -> None:
-        """Every part of the report but its reconciliation equals a report whose model was never reconciled."""
-        real = self.analysed(2)
-        with patch.object(report, 'reconcile', lambda model, base, returns=None: dict(real['reconciliation'])) as _:
-            never = self.analysed(2)
-        self.assertEqual({key: value for key, value in real.items() if key != 'reconciliation'},
-                         {key: value for key, value in never.items() if key != 'reconciliation'})
-        self.assertEqual(real['reconciliation']['statement'], reconciled_line(real['reconciliation']))
+        """The base shown in every year is the direct run with no cent requests."""
+        with patch.object(workbook_cent_requests, 'run', side_effect=AssertionError('Unexpected cent run')):
+            result = self.analysed(2)
         model = AnnualModel(self.scenario)
-        self.assertEqual(real['baseline']['first_shortfall_age'],
-                         model.run(model.baseline_returns, audit=True).first_failure_age)
-        original = workbook_cent_requests.run
-
-        def moved(model: Any, returns: Any) -> Any:
-            """Return the cent run with every audited value a dollar higher."""
-            held = original(model, returns)
-            return replace(held, years=tuple(replace(year, audit=cells)
-                                             for year, cells in zip(held.years, shifted(held.years, 1.0))))
-        with patch.object(workbook_cent_requests, 'run', moved), \
-                self.assertRaisesRegex(ValueError, 'The workbook first sells from the brokerage account with a yield in '
-                                       '2051 and the engine in 2027'):
-            self.analysed(1)
+        base = model.run(model.baseline_returns, audit=True)
+        self.assertEqual(result['baseline']['first_shortfall_age'], base.first_failure_age)
+        self.assertEqual([row['base'].hex() for row in result['annual']],
+                         [row.real_balance.hex() for row in base.years])
 
 
 class OnlyCallerTests(TestCase):
@@ -794,7 +780,7 @@ HOLDERS = {
     'tools/native_bootstrap.py': (RECONCILE,),
     'tools/risk_engine/annual.py': (RECONCILE,),
     'tools/risk_engine/market.py': (NONE,),
-    'tools/risk_engine/report.py': (RECONCILE,),
+    'tools/risk_engine/report.py': (NONE,),
     'tools/risk_engine/workbook_cent_requests.py': (NONE,),
 }
 # What a file of each kind must name: the route by which the cent run is what the workbook is held to.

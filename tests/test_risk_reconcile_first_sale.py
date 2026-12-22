@@ -27,7 +27,7 @@ States and invariants:
    later years differ from the workbook by H2 alone, which is what "known H2 differences" says.
 6. ``reconciled_line`` states what was proved and names the known H2 differences; a plan whose
    first plan year sells with a yield compares no year, and the line says so. The risk report
-   carries the same statement, and ``render_risk.mjs`` prints it.
+   identifies the Python base plan separately and ``render_risk.mjs`` prints its statement.
 
 Synthetic rows keep each case small and fictional.
 """
@@ -299,20 +299,30 @@ class ShippedExampleTests(TestCase):
         self.assertEqual((found['known_h2_values_differing'], found['known_walk_values_differing']), (0, 0))
         self.assertLess(largest, SHORTFALL)
 
-    def test_the_risk_report_states_the_reconciliation_as_the_run_does(self) -> None:
-        """The report's reconciliation carries the run's line, and the renderer prints that line and no other claim."""
+    def test_the_risk_report_states_the_engine_run(self) -> None:
+        """One base plan identity, independent of the release comparisons, reaches JSON, CLI and Overview."""
         scenario = load_scenario(SHIPPED)
+        lines: list[str] = []
         report = run_analysis(scenario, trials=1, seed=1, volatility=1, source_sha256=scenario.workbook_sha256,
-                              workbook_calculation='Test')
-        self.assertEqual(report['reconciliation']['statement'], SHIPPED_LINE)
+                              workbook_calculation='Test', progress=lines.append)
+        statement = ("These figures are the Python engine's base plan. "
+                     "The workbook's figures are checked against it by the release checks.")
+        self.assertEqual(report['engine_run'], {'engine': 'Python', 'inputs_sha256': scenario.digest,
+                                                'statement': statement})
+        self.assertNotIn('reconciliation', report)
+        self.assertEqual(lines, [statement, 'Completed 1 of 1 paired paths.'])
         render = (ROOT / 'tools' / 'render_risk.mjs').read_text()
-        self.assertEqual(re.findall(r'paragraph\(overview, "A22:E22", ([^,]+)', render), ['check.statement'])
+        self.assertIn('engine_run: engine', render)
+        self.assertIn('engine.inputs_sha256 !== run.inputs_sha256', render)
+        self.assertEqual(re.findall(r'paragraph\(overview, "A22:E22", ([^,]+)', render), ['engine.statement'])
         self.assertNotIn('matched the workbook', render)
+        self.assertNotIn('Workbook baseline', render)
+        self.assertNotIn('reconciliation', render.lower())
 
     def test_the_report_row_grows_with_the_statement(self) -> None:
         """The statement's row height is computed from its length: 18 px a line of 95 characters, never under 64 px."""
         render = (ROOT / 'tools' / 'render_risk.mjs').read_text()
-        self.assertIn('paragraph(overview, "A22:E22", check.statement, statementHeight(check.statement));', render)
+        self.assertIn('paragraph(overview, "A22:E22", engine.statement, statementHeight(engine.statement));', render)
         found = re.search(r'function statementHeight\(text\) \{\n  return Math\.max\((\d+), (\d+) \+ (\d+) \* '
                           r'Math\.ceil\(text\.length / (\d+)\)\);\n\}', render)
         assert found is not None
