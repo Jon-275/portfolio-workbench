@@ -61,7 +61,7 @@ JOB_PINS = {
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
 PAIR_PIN = '7befef88ff074910ee81f55cc33314bf06ba23ab70a9af46244209a51d1cb78b'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
-CALC_SCRIPT = '2aa50efc042b58bffb560e6383dc5438584e4cb46a8bd3ff42b798c5323891a0'
+CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
 
 @dataclass(frozen=True)

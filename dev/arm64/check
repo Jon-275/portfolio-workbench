@@ -14,6 +14,7 @@ dev/arm64/run bash -euc '
   test ! -e .git/objects/info/alternates
   python --version
   git --version
+  /usr/bin/python3 -I -c "import uno"
   soffice --version
   node --version
   python -c "import yaml, lxml, openpyxl, pyopenvba"
