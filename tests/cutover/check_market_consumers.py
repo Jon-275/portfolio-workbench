@@ -38,3 +38,19 @@ class MarketConsumers(unittest.TestCase):
         self.assertIs(engine_market_layout.trial, trial)
         self.assertIs(engine_market_layout.funding, funding_paths)
         self.assertIs(engine_market_status.funding, funding_paths)
+
+    def test_retained_headers(self):
+        from cutover.generator_headers import resolve_market_header
+        from risk_engine import market_batch
+        from collections import Counter
+        import re
+
+        names = Counter()
+        for path in (ROOT / 'tools/vba/engine').glob('*.bas'):
+            for key in re.findall(r"^' Python: (native_bootstrap:\w+)", path.read_text(), re.M):
+                names[key] += 1
+                self.assertIs(resolve_market_header(key), getattr(market_batch, key.split(':')[1]))
+        self.assertEqual(sum(names.values()), 26)
+        self.assertEqual(len(names), 6)
+        with self.assertRaises(ValueError):
+            resolve_market_header('native_bootstrap:bootstrap')
