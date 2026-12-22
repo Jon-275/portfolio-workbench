@@ -4,15 +4,17 @@ import re
 
 
 _DIGEST = re.compile(r'[0-9a-f]{64}')
-_RECEIPT = ast.dump(ast.parse(
+_CATALOG_RECEIPT = ast.dump(ast.parse(
     'ReleaseWorkbookReceipt(False, state_catalog_preflight=True)', mode='eval').body)
+_ENGINE_RECEIPT = ast.dump(ast.parse("EngineReleaseReceipt('v1.8.0')", mode='eval').body)
 _RELEASE = re.compile(
     r'^## (?:v?1\.8\.0|\[v?1\.8\.0\])(?: - \d{4}-\d{2}-\d{2})?[ \t]*\r?$',
     re.MULTILINE)
 _BOUNDARY = re.compile(r'^ {0,3}#{1,2}(?:[ \t]|\r?$)', re.MULTILINE)
 
 
-def _registry(data: bytes) -> tuple[set[str], int, str, bytes, bytes]:
+def _registry(data: bytes, engine_digest: str | None = None
+              ) -> tuple[set[str], int, str, bytes, bytes]:
     """Extract literal approvals, the surrounding syntax and the exact external bytes."""
     source = data.decode('utf-8')
     try:
@@ -35,7 +37,8 @@ def _registry(data: bytes) -> tuple[set[str], int, str, bytes, bytes]:
                 and _DIGEST.fullmatch(key.value)
                 and ast.get_source_segment(source, key) in {repr(key.value), f'"{key.value}"'}):
             raise ValueError('Expected a literal workbook SHA-256')
-        if key.value in digests or ast.dump(receipt) != _RECEIPT:
+        expected = _ENGINE_RECEIPT if key.value == engine_digest else _CATALOG_RECEIPT
+        if key.value in digests or ast.dump(receipt) != expected:
             raise ValueError('Duplicate workbook or unexpected release receipt')
         digests.add(key.value)
     del module.body[index]
@@ -47,11 +50,11 @@ def _registry(data: bytes) -> tuple[set[str], int, str, bytes, bytes]:
 
 
 def validate_approval(before: bytes, after: bytes, digest: str) -> None:
-    """Require exactly one new catalog receipt for the qualified workbook."""
+    """Require exactly one new v1.8.0 engine receipt for the qualified workbook."""
     if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
         raise ValueError('Expected a lowercase workbook SHA-256')
     old, *original = _registry(before)
-    new, *edited = _registry(after)
+    new, *edited = _registry(after, digest)
     if original != edited:
         raise ValueError('Change outside APPROVED_WORKBOOKS in release_workbook.py')
     if digest in old or new != old | {digest}:
