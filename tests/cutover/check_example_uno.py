@@ -80,6 +80,7 @@ class Uno(TestCase):
         state.getCellRangeByName.side_effect = {'B2': base, 'B5': count}.__getitem__
         state.getCellRangeByPosition.side_effect = lambda *key: live if key == (1, 12, 2, 12) else stored
         live.getDataArray.return_value = (('a', 'b'),)
+        stored.getDataArray.return_value = live.getDataArray.return_value
         state.isProtected.return_value = True
         market = risk.getCellRangeByName.return_value
         market.getString.return_value = 'none'
@@ -99,6 +100,10 @@ class Uno(TestCase):
             with self.assertRaisesRegex(ValueError, name):
                 worker.snapshot(doc, addresses)
             status.getString.return_value = original
+        stored.getDataArray.return_value = (('a', 'changed'),)
+        with self.assertRaisesRegex(ValueError, 'Engine_State!B14'):
+            worker.snapshot(doc, addresses)
+        stored.getDataArray.return_value = live.getDataArray.return_value
         field.getDataArray.return_value = ((None, 1., 'x', -0.),)
         with self.assertRaisesRegex(ValueError, 'Report!A1'):
             worker.snapshot(doc, addresses)
