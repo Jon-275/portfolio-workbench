@@ -5,7 +5,17 @@ import re
 
 FIRST_SALE = 'test_risk_reconcile_first_sale.ShippedExampleTests.'
 WALK = 'test_risk_reconcile_walk_undone.'
+FILING = 'test_native_filing_bootstrap.FilingBootstrapTest.test_'
 MOVES = {
+    FILING + 'default_command_remains_on_the_release_bootstrap': (
+        FILING + 'default_command_uses_current_engine_fixture',
+        'The default filing input now uses the freshly built engine example.'),
+    FILING + 'each_base_field_of_the_filing_receipt_is_its_own_reconcile_figure': (
+        FILING + 'exact_base_cells',
+        'Compare the literal type and exact value in place of the retired reconciliation summary.'),
+    FILING + 'the_comparator_writes_the_base_fields_of_the_reconciliation_it_ran': (
+        'test_engine_cutover.Cutover.test_shipped_values_equal_python',
+        'Read every published position against the full Python written view from the same inputs.'),
     FIRST_SALE + 'test_the_risk_report_states_the_reconciliation_as_the_run_does': (
         FIRST_SALE + 'test_the_risk_report_states_the_engine_run',
         'The report identifies the engine and input digest used for the base plan.'),
