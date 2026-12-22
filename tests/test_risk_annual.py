@@ -5,7 +5,7 @@ from math import sqrt
 from types import SimpleNamespace
 import unittest
 
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
 from risk_engine.annual import AnnualModel, PathResult, YearResult, reconcile
 from risk_engine.facts import plan_facts, scenario_inputs
 from risk_engine.market import PathSpec, path_model
@@ -19,7 +19,7 @@ from risk_engine.tax import TaxInputs, TaxTables
 class AnnualRiskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenario = load_scenario(fresh_risk_workbook())
+        cls.scenario = load_scenario(fresh_formula_workbook())
         cls.model = AnnualModel(cls.scenario)
 
     def test_baseline_reconciles_and_guardrail_does_not_cut_it(self):
@@ -97,7 +97,7 @@ class AnnualRiskTests(unittest.TestCase):
     def test_native_no_shock_retains_state_policy_and_reconciles(self) -> None:
         """Pricing a native path at the entered rate must preserve the effective state policy."""
         # Native pricing requires the published planning-input layout.
-        scenario = load_scenario(fresh_risk_workbook())
+        scenario = load_scenario(fresh_formula_workbook())
         calendar = NativeAnnualModel(scenario)
         path = path_model(calendar.plan_inputs, PathSpec(0, (), (scenario.inputs[14],) * len(calendar.periods),
                                                          calendar.ages[-1], 0.0, False))

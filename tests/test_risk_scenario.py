@@ -12,7 +12,7 @@ from zipfile import ZipFile
 from lxml import etree
 
 import state_catalog
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
 from risk_engine.scenario import ScenarioError, load_scenario, load_state_runtime_scenario
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import CALIFORNIA_POLICY, MULTI_STATE_NATIVE_SCHEMA
@@ -22,7 +22,7 @@ from xlsx_read import Workbook, q, sheet_parts
 from xlsx_values import X, update_sheet, write_values
 
 
-_WORKBOOK = fresh_risk_workbook()
+_WORKBOOK = fresh_formula_workbook()
 
 
 def _replace_saved_number(source: Path, destination: Path, sheet: str, coordinate: str, value: float) -> None:

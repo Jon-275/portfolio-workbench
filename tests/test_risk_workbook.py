@@ -9,7 +9,7 @@ from zipfile import ZipFile
 from openpyxl import Workbook, load_workbook
 
 import risk_workbook
-from fresh_risk_fixture import fresh_risk_run, fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook, fresh_risk_run
 from risk_engine.report import run_analysis
 from risk_engine.scenario import load_scenario
 from run_risk import _check_closed, _encode_completed_native_source, _publish
@@ -19,7 +19,7 @@ from xlsx_values import write_values
 class RiskWorkbookTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenario = load_scenario(fresh_risk_workbook())
+        cls.scenario = load_scenario(fresh_formula_workbook())
         cls.report = run_analysis(cls.scenario, trials=3, seed=2**64 - 1, volatility=1,
                                   source_sha256=cls.scenario.workbook_sha256,
                                   workbook_calculation='Test')

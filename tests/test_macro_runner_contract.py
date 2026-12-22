@@ -22,7 +22,7 @@ from pyopenvba.vba import compress, decompress
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
 import native_balance_checks
 import native_capture
 import native_funding_paths
@@ -57,7 +57,7 @@ class _TaxSheet:
 class MacroPublicationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with ZipFile(fresh_risk_workbook()) as archive:
+        with ZipFile(fresh_formula_workbook()) as archive:
             cls.payload = archive.read('xl/vbaProject.bin')
             book = ElementTree.fromstring(archive.read('xl/workbook.xml'))
         sheet_count = len(book.find('{*}sheets'))
