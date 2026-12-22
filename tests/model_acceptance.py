@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 import math
 from pathlib import Path
 import sys
@@ -86,6 +87,34 @@ def check_chart_structure(workbook: Path) -> None:
                     raise AssertionError(f"Broken chart formula in {path}")
 
 
+ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
+
+
+def engine_layout(sheets: Iterable[str]) -> bool:
+    """Distinguish the four engine tabs from the historical formula solver."""
+    names = set(sheets)
+    if not names.intersection(ENGINE_TABS):
+        return False
+    required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
+                                  'Funding_Path_Data', 'Funding_Paths', 'Projection', 'Roth_Access',
+                                  'Checks', 'Cash_Flow', 'Healthcare'))
+    if required - names or 'Funding_Calc' in names:
+        raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
+                             f'old solver present {"Funding_Calc" in names}.')
+    return True
+
+
+def check_core_properties(core: ET.Element, *, engine: bool) -> None:
+    """Allow only the generator's product version on the engine package."""
+    from product_version import PRODUCT_VERSION
+
+    tag = '{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}version'
+    if (core.attrib or (core.text or '').strip() or len(core) != int(engine)
+            or engine and (core[0].tag != tag or core[0].text != PRODUCT_VERSION
+                           or core[0].attrib or len(core[0]) or (core[0].tail or '').strip())):
+        raise AssertionError('Unexpected workbook properties or product version.')
+
+
 def check_release_package(workbook: Path) -> None:
     """Check release structure, sheet visibility and document metadata."""
     with ZipFile(workbook) as archive:
@@ -113,7 +142,9 @@ def check_release_package(workbook: Path) -> None:
                     target = "xl/calcChain.xml"
                 if target in discarded:
                     raise AssertionError(f"Release workbook still references removed metadata in {part}.")
-        if len(ET.fromstring(archive.read("docProps/core.xml"))) or book.find("{*}revisionPtr") is not None:
+        engine = engine_layout(sheet.attrib['name'] for sheet in sheets)
+        check_core_properties(ET.fromstring(archive.read('docProps/core.xml')), engine=engine)
+        if book.find("{*}revisionPtr") is not None:
             raise AssertionError("Release workbook contains document history or author properties.")
 
 
@@ -149,6 +180,8 @@ def check_plan_print_layout(workbook: Path) -> None:
             technical = ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail',
                          'Report_Data', 'Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Risk_Trials',
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
+            if engine_layout(tabs):
+                technical = tuple(name for name in technical if name != 'Funding_Calc') + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',
@@ -207,6 +240,8 @@ def check_schedule_layout(archive, parts):
         'Funding_Calc': ('A2:AR15376', '$A2', 'D15376'),
         'Targeting_Calc': ('A2:AS6397', '$A2', 'D6397'),
     }
+    if engine_layout(parts):
+        del sheets['Funding_Calc']
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
         sheets['Cash_Flow'] = ('A5:AW130', '$A5', 'C130')
@@ -265,7 +300,8 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
     modern = "Risk_Settings" in wb.parts
     legacy_risk = ("Monte_Carlo", "Sequence_Risk")
     risk_sheets = ("Risk_Settings", "Report_Data") if modern else legacy_risk
-    for name in ("Inputs", "Projection", "Cash_Flow", "Roth_Access", "Funding_Calc", "Checks", "Summary", *risk_sheets):
+    schedules = ENGINE_TABS if engine_layout(wb.parts) else ('Funding_Calc',)
+    for name in ("Inputs", "Projection", "Cash_Flow", "Roth_Access", *schedules, "Checks", "Summary", *risk_sheets):
         if name not in wb.parts:
             raise AssertionError(f"Missing worksheet: {name}")
     if modern:
