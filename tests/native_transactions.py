@@ -32,7 +32,7 @@ from input_order import ENTRIES
 from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
 from market_transaction import KEY, LIVE, STAMP
 import native_base_plan as base
-import native_bootstrap as bootstrap
+from risk_engine import market_batch as bootstrap
 from package_macro import verify_engine_candidate
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_model, path_specs

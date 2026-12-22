@@ -15,7 +15,8 @@ from lxml import etree
 
 from fresh_risk_fixture import fresh_risk_workbook
 from irmaa_return_history_acceptance import COMMON, build
-from native_bootstrap import MarketTapeReceipt, _read_plan, compare_filing_candidate, read_filing_candidate
+from risk_engine.market_batch import MarketTapeReceipt
+from native_bootstrap import _read_plan, compare_filing_candidate, read_filing_candidate
 from native_capture import CAPACITY, FIRST, LAST, SHEET, SIGNATURE
 from native_funding_paths import DATA_SHEET, FIRST_ROW, LAST_ROW
 from risk_engine.annual import reconcile

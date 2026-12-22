@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from multi_state_native_acceptance import reconcile_current
-from native_bootstrap import MarketTapeReceipt, bootstrap
+from risk_engine.market_batch import MarketTapeReceipt
+from native_bootstrap import bootstrap
 from risk_engine.scenario import ScenarioError
 from six_state_release_matrix import FILINGS, OUTCOMES, PAIRS, STATES, independent_result
 from xlsx_values import write_values

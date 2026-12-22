@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 import unittest
 
-import native_bootstrap
-import native_funding_paths
+from risk_engine import market_batch
+from risk_engine.market_layout import funding_paths
 import engine_fixture as fixture
 import engine_parity as parity
 import review_seam
@@ -24,7 +24,7 @@ from state_policy import KANSAS_CANDIDATE_POLICY
 
 FIELDS = tuple(item for group in ledger.COLUMNS.values() for item in group)
 NAMES = tuple(item.name for item in FIELDS)
-AUDIT = tuple(label for label, _, _ in native_funding_paths.FIELDS) + ('short', 'real_shortfall')
+AUDIT = tuple(label for label, _, _ in funding_paths.FIELDS) + ('short', 'real_shortfall')
 STATUS = {'Opening balances': 3, 'Funded': 1, 'Unfunded': 2}
 CHECK = {'OK': 1, 'Review': 2}
 COVER = {**CODES['coverage'], 'Opening balances': 9}
@@ -90,10 +90,10 @@ def path_rows(name: str, plan: Any, tapes: tuple[Any, ...], sample: int) -> dict
         model = AnnualModel.from_facts(plan, plan_facts(plan, price),
                                        confirmed_payroll=fixture.confirmed_payroll(name, plan))
         result = model.run(model.baseline_returns if tape is None else tape, audit=True)
-        native = native_bootstrap._funding_row(h, model, result, 'comparison')
+        native = market_batch._funding_row(h, model, result, 'comparison')
         for k, year in enumerate(result.years, 1):
-            start = 3 + k * native_funding_paths.FIELD_COUNT
-            amounts = (*native[start:start + native_funding_paths.FIELD_COUNT], year.short, year.real_shortfall)
+            start = 3 + k * funding_paths.FIELD_COUNT
+            amounts = (*native[start:start + funding_paths.FIELD_COUNT], year.short, year.real_shortfall)
             for j, value in enumerate(amounts, 1):
                 rows[h, 0, k, j] = float(value)
     return rows

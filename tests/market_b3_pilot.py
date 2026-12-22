@@ -34,8 +34,8 @@ import market_full as full
 import market_matrix as matrix
 import market_matrix_receipts as receipts
 import market_thousand as runs
-import native_capture as trial
-import native_funding_paths as funding
+from risk_engine.market_layout import trial
+from risk_engine.market_layout import funding_paths as funding
 import python_baseline as baseline
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from test_market_rows import KEY, STAMP, SHAPES

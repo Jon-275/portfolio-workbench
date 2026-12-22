@@ -29,7 +29,7 @@ if sys.version_info < (3, 12):
 
 # The files the market batch runs (design M17's inventory).
 FILES = ('risk_engine/paths.py', 'risk_engine/native_paths.py', 'risk_engine/market.py', 'risk_engine/generator.py',
-         'native_bootstrap.py', 'risk_engine/annual.py')
+         'risk_engine/market_batch.py', 'risk_engine/annual.py')
 # Each site: (file, function, place among the function's sums) -> (the VBA that computes it, its owner).
 FSUM = 'EngineMath_FSum'
 SUM = 'EngineMath_Sum'
@@ -44,11 +44,9 @@ SITES: dict[tuple[str, str, int], tuple[str, str]] = {
         'not ported', 'out of scope: the covariance of the report allocations'),
     ('risk_engine/native_paths.py', 'NativeReturnModel.market_path', 1): (
         FSUM, 'K-7a (EnginePaths.MarketPath, the correlated shock)'),
-    ('native_bootstrap.py', '_trial_row', 1): (COUNT, 'K-7b (the cut years of a trial row)'),
-    ('native_bootstrap.py', '_trial_row', 2): (SUM, 'K-7b (the total real cut of a trial row)'),
-    ('native_bootstrap.py', '_opening_year', 1): (SUM, 'K-7b (the opening Roth)'),
-    ('native_bootstrap.py', 'bootstrap', 1): ('not ported', 'outside the batch: the layout preflight (a count)'),
-    ('native_bootstrap.py', '_stress_years_past', 1): ('not ported', 'outside the batch: the stress years'),
+    ('risk_engine/market_batch.py', '_trial_row', 1): (COUNT, 'K-7b (the cut years of a trial row)'),
+    ('risk_engine/market_batch.py', '_trial_row', 2): (SUM, 'K-7b (the total real cut of a trial row)'),
+    ('risk_engine/market_batch.py', '_opening_year', 1): (SUM, 'K-7b (the opening Roth)'),
     ('risk_engine/annual.py', 'State.balance', 1): (SUM, "K-5's year loop (the invested Roth)"),
     ('risk_engine/annual.py', 'AnnualModel._surcharge', 1): (COUNT, "K-5's year loop (the IRMAA tier)"),
     ('risk_engine/annual.py', 'AnnualModel._advance', 1): (SUM, "K-5's year loop (sum(access))"),

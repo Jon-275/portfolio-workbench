@@ -30,7 +30,7 @@ class PilotControls(unittest.TestCase):
                 identity = pilot.identity('ks-single', leg)
                 self.assertEqual(identity['source'], {'tree': 'local'})
                 self.assertEqual('ParityMatrix' in identity['installed'], leg == 'observed')
-            for name in ('risk_engine', 'risk_engine.plan_inputs', 'native_bootstrap', 'market_full',
+            for name in ('risk_engine', 'risk_engine.plan_inputs', 'risk_engine.market_batch', 'market_full',
                          'market_matrix_receipts', 'test_market_rows', 'engine_fixture'):
                 module = sys.modules[name]
                 foreign = root.parent / 'other' / Path(module.__file__).relative_to(root)

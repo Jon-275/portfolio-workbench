@@ -15,7 +15,7 @@ from xlsx_read import Workbook, col_letter
 from funding_search import ROWS as FUNDING_ROWS_PER_YEAR
 import native_capture as trials
 import native_funding_paths as funding
-from native_bootstrap import _funding_row
+from risk_engine.market_batch import _funding_row
 from risk_engine.market import PathSpec, path_model
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.native_paths import NativeReturnModel

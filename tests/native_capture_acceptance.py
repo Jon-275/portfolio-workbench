@@ -160,7 +160,7 @@ def engine_rows(workbook: Path, codes: Collection[int], representatives: Collect
     """
     import funding_s3
     import h2_undone
-    from native_bootstrap import RunSettings, _funding_row, _run_inputs, _trial_row, planned_openings
+    from risk_engine.market_batch import RunSettings, _funding_row, _run_inputs, _trial_row, planned_openings
     from risk_engine.annual import first_yielding_sale
     from risk_engine.facts import assumptions
     from risk_engine.market import path_model, path_specs

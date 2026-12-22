@@ -38,7 +38,7 @@ import v170_precision
 import python_baseline_model
 import saved_ledger
 from baseline_diff import ROOT, TEXAS_FILE
-from native_bootstrap import MarketTapeReceipt
+from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine import market
 from risk_engine.annual import PathResult
 from risk_engine.facts import Assumptions, PlanFacts, compound, plan_facts

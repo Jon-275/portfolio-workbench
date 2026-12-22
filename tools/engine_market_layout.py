@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import native_capture as trial
-import native_funding_paths as funding
+from risk_engine.market_layout import trial
+from risk_engine.market_layout import funding_paths as funding
 import native_results as results
 from risk_engine.plan_inputs import RISK_RUN_ROWS
 from risk_engine.scenario import RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, RISK_STRESS_ROWS

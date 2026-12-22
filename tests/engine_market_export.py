@@ -95,7 +95,7 @@ class HostProbe:
 
 
 def run_inputs(inputs: Any, *, pairs: int, seed: int, vary: bool, **changes: Any) -> Any:
-    """The plan's inputs with this market run's settings (``native_bootstrap._run_inputs``'s fields)."""
+    """The plan's inputs with this market run's settings (``risk_engine.market_batch._run_inputs``'s fields)."""
     return replace(inputs, risk=replace(inputs.risk, pairs=pairs, seed=seed, vary_inflation=vary, **changes))
 
 

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 import engine_context
 import engine_market_layout
-import native_funding_paths as funding
+from risk_engine.market_layout import funding_paths as funding
 import native_results
 
 

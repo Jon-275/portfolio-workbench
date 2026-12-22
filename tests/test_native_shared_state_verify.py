@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from lxml import etree
 
 import shared_state_verify
-from native_bootstrap import MarketTapeReceipt
+from risk_engine.market_batch import MarketTapeReceipt
 from six_state_release_matrix import OUTCOMES
 from xlsx_read import Workbook, q, sheet_parts
 from xlsx_values import write_values

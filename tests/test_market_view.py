@@ -8,7 +8,7 @@ import engine_fixture as fixture
 import engine_parity as parity
 import market_batch_probes as batch
 import market_pair_probes as paired
-import native_capture_layout as layout
+from risk_engine import market_layout as layout
 from openpyxl.utils.cell import get_column_letter
 from risk_engine.facts import assumptions
 from risk_engine.market import path_model, path_specs

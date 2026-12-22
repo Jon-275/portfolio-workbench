@@ -24,7 +24,7 @@ import engine_fixture_workbook as saved
 import engine_parity as parity
 import engine_state_calc as calc
 import input_order
-import native_bootstrap as native
+from risk_engine import market_batch as native
 from package_macro import verify_engine_candidate
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs

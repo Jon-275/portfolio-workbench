@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lxml import etree
 
-from native_capture_layout import ANNUAL_CAPACITY, TRIAL_ANNUAL_FIRST
+from risk_engine.market_layout import ANNUAL_CAPACITY, TRIAL_ANNUAL_FIRST
 from risk_engine import market
 from state_catalog import NATIVE_CONTEXT
 from workbook_formulas import X

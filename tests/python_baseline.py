@@ -480,7 +480,7 @@ def endings_digest(endings: Iterable[tuple[str, int, PathResult]], pairs: int) -
 def market(model: NativeAnnualModel, settings: Mapping[str, Any]) -> Record:
     """Digest the ending of each paired market path as the v1.7.0 release run computed it.
 
-    The release run (``native_bootstrap.build_captures``) priced the plan through
+    The release run (``risk_engine.market_batch.build_captures``) priced the plan through
     ``price_path`` at the entered inflation rate and ran every trial, and the guardrail's
     base plan, on that priced plan. The Example holds inflation fixed, so one priced plan
     serves all 2,000 paths.

@@ -17,7 +17,7 @@ import engine_parity as parity
 import engine_state_calc as calc
 import market_transaction as market
 from market_transaction import Cells
-import native_bootstrap as bootstrap
+from risk_engine import market_batch as bootstrap
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_model, path_specs
 from risk_engine.paths import Guardrail

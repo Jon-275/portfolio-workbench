@@ -10,8 +10,8 @@ import engine_fixture as fixture
 import engine_parity as parity
 import market_batch_probes as batch
 import market_pair_probes as paired
-import native_capture as trial
-import native_funding_paths as funding
+from risk_engine.market_layout import trial
+from risk_engine.market_layout import funding_paths as funding
 import state_catalog
 import test_engine_market_parity as market
 import vba_modules

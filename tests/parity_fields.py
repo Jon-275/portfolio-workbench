@@ -33,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from risk_engine.fact_fields import FIELDS as FACT_FIELDS, VALUES as _FACT_VALUES  # noqa: E402
-import native_funding_paths as _funding  # noqa: E402
+from risk_engine.market_layout import funding_paths as _funding  # noqa: E402
 from risk_engine import ledger as _ledger  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'harness' / 'ParityHarness.bas'

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import native_bootstrap
+from risk_engine.market_batch import MarketTapeReceipt
 
 
 class FilingBootstrapTest(unittest.TestCase):
@@ -21,7 +22,7 @@ class FilingBootstrapTest(unittest.TestCase):
             *, code: int = 1, year: int = 2027, cpi: float = 1.02,
             rates: tuple[float, float, float, float] = (.05, .04, .03, 0.0),
         ) -> dict[str, str]:
-            receipt = native_bootstrap.MarketTapeReceipt()
+            receipt = MarketTapeReceipt()
             receipt.record(0, code, ((year, cpi),), (rates,))
             return receipt.fingerprints(1)
 
@@ -43,10 +44,10 @@ class FilingBootstrapTest(unittest.TestCase):
     def test_fingerprints_use_every_saved_position_once_in_saved_order(self) -> None:
         """Interleaved independent pricing matches the saved-order digest."""
         prices, market = ((2027, 1.02),), ((.05, .04, .03, 0.0),)
-        saved_order = native_bootstrap.MarketTapeReceipt()
+        saved_order = MarketTapeReceipt()
         saved_order.record(0, 1, prices, market)
         saved_order.record(1, 1001, prices, market)
-        interleaved = native_bootstrap.MarketTapeReceipt()
+        interleaved = MarketTapeReceipt()
         interleaved.record(1, 1001, prices, market)
         with self.assertRaisesRegex(ValueError, 'every saved outcome'):
             interleaved.fingerprints(2)

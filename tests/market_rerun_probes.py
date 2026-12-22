@@ -4,7 +4,7 @@ from __future__ import annotations
 import engine_fixture as fixture
 import engine_market_export as export
 import engine_parity as parity
-import native_bootstrap as bootstrap
+from risk_engine import market_batch as bootstrap
 from openpyxl.utils.cell import get_column_letter
 from parity_fields import TRIAL_FIELDS
 from risk_engine.facts import plan_facts

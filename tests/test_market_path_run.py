@@ -130,8 +130,8 @@ def trial_inputs(retirement=61):
 
 def trial_audit(plan, base, tapes):
     import engine_fixture as fixture
-    import native_bootstrap
-    import native_funding_paths
+    from risk_engine import market_batch
+    from risk_engine.market_layout import funding_paths
     from risk_engine.facts import plan_facts
     from risk_engine.native_annual import NativeAnnualModel
     from risk_engine.paths import Guardrail
@@ -153,8 +153,8 @@ def trial_audit(plan, base, tapes):
             planned = model.planned_openings(trial)
         if flexible and (trial.years[0].real_cut != 0 or not any(y.real_cut > 0 for y in trial.years[1:])):
             raise AssertionError('Expected equality at opening, then a retirement cut.')
-        native = native_bootstrap._funding_row(h, model, trial, 'market')
-        width = native_funding_paths.FIELD_COUNT
+        native = market_batch._funding_row(h, model, trial, 'market')
+        width = funding_paths.FIELD_COUNT
         for k, year in enumerate(trial.years, 1):
             start = 3 + k * width
             amounts = (*native[start:start + width], year.short, year.real_shortfall)
@@ -349,8 +349,8 @@ class MarketCalendar(unittest.TestCase):
 
 def scenario_audit(plan, codes, *, pairs=1):
     """Compute fresh, separately priced expected rows for each path, including repeated codes."""
-    import native_bootstrap
-    import native_funding_paths
+    from risk_engine import market_batch
+    from risk_engine.market_layout import funding_paths
     from risk_engine import market as paths
     from risk_engine.facts import assumptions, plan_facts
     from risk_engine.native_annual import NativeAnnualModel
@@ -369,14 +369,14 @@ def scenario_audit(plan, codes, *, pairs=1):
                           guardrail=Guardrail(*plan.risk.guardrail) if spec.flexible else None,
                           planned_openings=planned if spec.flexible else None)
         lengths.append(len(trial.years))
-        row = native_bootstrap._trial_row(code, model, trial, 'market', 12345)
+        row = market_batch._trial_row(code, model, trial, 'market', 12345)
         if len(row) != 286 or (row[1], row[27], row[-1]) != ('market', 12345, 'market'):
             raise AssertionError('Trial layout changed.')
         for j, value in enumerate(row[:285], 1):
             if j not in (2, 28) and value is not None:
                 records[h, 0, 0, j] = float(value)
-        native = native_bootstrap._funding_row(h, model, trial, 'market')
-        width = native_funding_paths.FIELD_COUNT
+        native = market_batch._funding_row(h, model, trial, 'market')
+        width = funding_paths.FIELD_COUNT
         for k, year in enumerate(trial.years, 1):
             start = 3 + k * width
             amounts = (*native[start:start + width], year.short, year.real_shortfall)
@@ -573,7 +573,7 @@ class RecordInCalc(market.MarketInLibreOffice):
     def test_two_pairs_then_all_stresses(self) -> None:
         """Block two starts on the second fixed path. Compare every slot including blanks."""
         import engine_fixture as fixture
-        import native_bootstrap as bootstrap
+        from risk_engine import market_batch as bootstrap
         from openpyxl.utils.cell import get_column_letter
         from parity_fields import TRIAL_FIELDS
         from risk_engine.facts import plan_facts
