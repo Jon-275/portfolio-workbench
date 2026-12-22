@@ -55,6 +55,8 @@ class BlockReader(TestCase):
     def test_corrupt_dumps(self) -> None:
         """Reject noncanonical tokens, missing cells, route confusion and wrong dimensions at intake."""
         pin = self.observe()
+        with self.assertRaises(ValueError):
+            block_inventory(iter([('shipped', self.path)]), route='market', host_key=HOST)
         data = self.path.read_bytes()
         for bad in [data[:-5], data + data, data.replace(b'b\n', b'b \n', 1),
                     data.replace(b'block Plan 141 1', b'block Plan 1 141')]:
@@ -78,6 +80,8 @@ class BlockReader(TestCase):
                 compare_readers(python, different, python, different)
         self.blocks.update(View=[[1.0]], Samples=[[0.03]])
         facts = self.observe('facts')
+        with self.assertRaisesRegex(ValueError, 'loader echo'):
+            compare_readers(python, facts, python, facts)
         self.blocks['Payroll'] = [[None] * len(fields.LAYOUT_PAYROLL)]
         with self.assertRaises(ValueError):
             compare_blocks(facts, self.observe('payroll'))
