@@ -7,7 +7,7 @@ formula caches after saving. Only publish after the final exact ledger rewrite.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
@@ -192,7 +192,7 @@ def write_example(source: Path, destination: Path, *, recalculate: Callable[[Pat
     values = literals(view)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as folder:
-        initial, saved, final = (Path(folder) / name for name in ('initial.xlsm', 'saved.xlsm', 'final.xlsm'))
+        initial, saved, final = (Path(folder) / (name + source.suffix) for name in ('initial', 'saved', 'final'))
         first = write_values(source, initial, values)
         caches = recalculate(initial, saved)
         check_saved(saved, values[state.STATE_SHEET])
@@ -208,3 +208,31 @@ def write_example(source: Path, destination: Path, *, recalculate: Callable[[Pat
                                  tuple(caches.type_changes) if isinstance(caches, CacheNumbers) else ())
         os.link(final, destination)
     return receipt
+
+
+def build_example(draft: Path, destination: Path, *,
+                  owner_pin: Mapping[str, object] | None = None) -> ExampleReceipt:
+    """Prepare one engine example directly from the authored input and policy draft."""
+    from engine_candidate import build
+    from package_macro import package_engine_candidate
+
+    if destination.exists():
+        raise FileExistsError(destination)
+    if draft.suffix.lower() != '.xlsx' or destination.suffix.lower() != '.xlsm':
+        raise ValueError('Build the example from an .xlsx draft into a new .xlsm file.')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as work:
+        engine, priced = (Path(work) / name for name in ('engine.xlsx', 'priced.xlsx'))
+        build(draft, engine, distinguish_unrun=True)
+        receipt = write_example(engine, priced, owner_pin=owner_pin)
+        package_engine_candidate(priced, destination)
+    return receipt
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description='Build the example with a current base plan and an empty market.')
+    parser.add_argument('draft', type=Path)
+    parser.add_argument('destination', type=Path)
+    args = parser.parse_args()
+    print(json.dumps(asdict(build_example(args.draft, args.destination)), sort_keys=True))
