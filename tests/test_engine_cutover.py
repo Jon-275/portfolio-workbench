@@ -14,3 +14,9 @@ class Cutover(TestCase):
         self.assertEqual((receipt['positions'], receipt['differences']), (52_164, 0))
         self.assertEqual((receipt['base'], receipt['market'], receipt['conversion']), ('current', 'none', 'none'))
         self.assertEqual(receipt['last_age'] - receipt['first_age'], receipt['years'])
+
+    def test_reconciled_runs_from_the_mac_evidence(self) -> None:
+        """The site must count one audited Example and the twelve ordered Mac market cases."""
+        from cutover.check_site_runs import check_site_runs
+
+        check_site_runs(self)
