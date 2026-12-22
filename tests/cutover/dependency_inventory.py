@@ -391,7 +391,7 @@ def source_report() -> Report:
         raise ValueError('Incomplete preview')
     report = inventory(sources)
     report['routes'] = supplemental(sources, report)
-    census = sources['tests/test_risk_reconcile_walk_undone.py']
+    census = sources['tests/test_risk_reconcile_shown_run.py']
     report['declared'] = declared_holders(census)
     if report['declared'].keys() != report['holders'].keys():
         raise ValueError(f"Unmapped holder changes: {sorted(report['declared'].keys() ^ report['holders'].keys())}")

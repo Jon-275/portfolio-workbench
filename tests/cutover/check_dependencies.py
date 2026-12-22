@@ -189,7 +189,7 @@ class Challenge(unittest.TestCase):
             wrapper_sites(sample.replace('with cent_run():', 'if True:'), expected, {})
 
     def test_declared_holders(self) -> None:
-        text = (Path(__file__).parents[1] / 'test_risk_reconcile_walk_undone.py').read_text()
+        text = (Path(__file__).parents[1] / 'test_risk_reconcile_shown_run.py').read_text()
         roles = declared_holders(text)
         self.assertEqual(len(roles), 39)
         self.assertEqual(sum('RECONCILE' in v for v in roles.values()), 14)
@@ -198,7 +198,7 @@ class Challenge(unittest.TestCase):
             declared_holders(text.replace('tests/california_policy_parity.py', 'tests/florida_policy_parity.py'))
 
     def test_divergence_controls(self) -> None:
-        text = (Path(__file__).parents[1] / 'test_risk_reconcile_walk_undone.py').read_text()
+        text = (Path(__file__).parents[1] / 'test_risk_reconcile_shown_run.py').read_text()
         self.assertEqual((len(divergences(text)), sum(divergences(text).values())), (6, 1496))
         for edit in ("'or-single': 90", "'audit-control-smaller': 39", "'x-ks-joint-survivor-health': 934"):
             with self.subTest(case=edit), self.assertRaises(ValueError):

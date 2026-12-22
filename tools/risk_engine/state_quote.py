@@ -131,14 +131,6 @@ class StateQuote(Protocol):
         """Return the employee state payroll charge on the two earners' wages."""
         ...
 
-    def chart_rates(self) -> tuple[float, ...]:
-        """Return every marginal rate the quote applies, for the certified search's monotone check.
-
-        Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes
-        this member and every quote's ``chart_rates`` with that module.
-        """
-        ...
-
 
 @dataclass(frozen=True, slots=True)
 class NoStateIncomeTax:
@@ -159,10 +151,6 @@ class NoStateIncomeTax:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """No employee state payroll charge."""
         return 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """No state rates."""
-        return ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,10 +178,6 @@ class CaliforniaQuote:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """Employee SDI on all wages, with no wage cap."""
         return (primary_wages + spouse_wages) * self.sdi_rate if self.sdi_rate is not None else 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """California bracket rates and the surcharge rate."""
-        return (*self.brackets.rates, self.surtax_rate)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +208,3 @@ class KansasQuote:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """Kansas has no employee state payroll charge in this model."""
         return 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """Kansas rates are checked inside its own schedule."""
-        return ()

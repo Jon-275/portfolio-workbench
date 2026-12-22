@@ -353,12 +353,6 @@ def filing_base_fields(receipt: Mapping[str, Any]) -> dict[str, Any]:
         'base_known_h2_years': receipt['known_h2_years'],
         'base_known_h2_values': receipt['known_h2_values'],
         'base_known_h2_values_differing': receipt['known_h2_values_differing'],
-        # Lead ruling of 2026-12-17, until unit K-5: the base years are held to the engine under the
-        # workbook's own cent requests; what the whole-dollar walk moves is counted here.
-        'base_held_to': receipt['held_to'],
-        'base_known_walk_values': receipt['known_walk_values'],
-        'base_known_walk_values_differing': receipt['known_walk_values_differing'],
-        'base_known_walk_max_difference': receipt['known_walk_max_difference'],
     }
 
 

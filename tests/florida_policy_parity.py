@@ -17,6 +17,7 @@ from risk_engine.tax import TaxInputs
 from state_policy import (
     CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, MULTI_STATE_PREVIEW_MARKET_DISABLED, StatePolicy,
 )
+from workbook_cent_requests import cent_run
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Sheet, Workbook, q, sheet_parts
@@ -58,7 +59,9 @@ def verify_annual(path: Path, policy: StatePolicy) -> str:
     scenario = load_scenario(path, allow_state_pilot=True)
     assert scenario.state_policy is policy
     model = AnnualModel(scenario)
-    receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
+    # A formula workbook: its rows are requests to the cent, so the run and the check use the cent rule.
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
     assert receipt['years'] == 7
     with Workbook(path) as book:
         assert book['Inputs']['D128'].value == 12000

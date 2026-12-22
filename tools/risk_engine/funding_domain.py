@@ -1,7 +1,7 @@
 """The cash quote of one draw.
 
-The certified cent search that lived here, and the income cutoffs it located, are the
-workbook's own request rule: they live in ``workbook_cent_requests`` until unit K-5 deletes it.
+The certified cent search that lived here, and the income cutoffs it located, were the
+formula workbook's request rule. They are a test-side oracle now and no part of the engine.
 """
 
 from dataclasses import dataclass

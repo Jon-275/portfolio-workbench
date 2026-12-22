@@ -13,10 +13,11 @@ path.insert(0, str(ROOT / 'tools'))
 
 from filing_inputs import BASE
 from filing_profile import MARKET_DISABLED_REASON
-from risk_engine.annual import AnnualModel, reconcile
+from risk_engine.annual import AnnualModel, first_yielding_sale, reconcile
 from risk_engine.facts import plan_facts, scenario_inputs
 from risk_engine.report import run_analysis
 from risk_engine.scenario import ScenarioError, load_scenario
+from workbook_cent_requests import cent_run
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 
@@ -64,8 +65,12 @@ def verify_profile(path: Path, *, solo: bool) -> None:
     if solo:
         assert all(not p.has_spouse and not p.survivor for p in model.periods)
         assert facts[1].aca[2] == scenario.years[1].health['O'] == 15_960
+    # The results shown (the whole-dollar walk) first sell with a yield in the second year, as the receipt below says.
     rollforward = model.run(model.baseline_returns, audit=True)
-    receipt = reconcile(model, rollforward)
+    assert first_yielding_sale([y.audit['Projection'] for y in rollforward.years]) == 1
+    # A formula workbook: its rows are requests to the cent, so the run held to it and the check use the cent rule.
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
     # The years from the first brokerage sale with a yield are known H2 differences, counted, not compared.
     # Both profiles first sell with a yield in their second year: one year of 96 values is compared.
     assert (receipt['years'], receipt['years_reconciled'], receipt['values_compared'], receipt['known_h2_values']) \
