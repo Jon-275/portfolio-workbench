@@ -297,7 +297,7 @@ def reader_groups(book: Path, root: Path) -> None:
     for i in range(4):
         group = root / f'group-{i}'
         live.exercise(book, group, cases=groups.probes(str(i)))
-        proof.check_driver(group / 'profile', 'reader')
+        proof.check_driver(group / 'profile', 'reader', nightly=True)
 
 
 def product_cases(book: Path, root: Path, role: str) -> None:
@@ -357,14 +357,14 @@ def checkpoints(book: Path, root: Path, role: str) -> dict[str, str]:
     with FormulaView(book) as sheets:
         flags = 'protected ' + '1' * len(sheets.sheetnames)
     if role == 'base':
-        proof.artifacts(path, role, book, script(role, base.commands()), flags)
+        proof.artifacts(path, role, book, script(role, base.commands()), flags, nightly=True)
         return {key: digest(proof.chunks(proof.snapshot(folder, tag, base.AREAS)[1]))
                 for key, tag in (('full', 'base'), ('short', 'short'))}
     with TemporaryDirectory() as scratch:
         plan = Path(scratch) / 'plan.xlsm'
         market.plan_copy(book, plan)
         commands = compare.commands(market.AREAS) if role == 'comparison' else lane.commands()
-        proof.artifacts(path, role, plan, script(role, commands), flags)
+        proof.artifacts(path, role, plan, script(role, commands), flags, nightly=True)
     if role == 'comparison':
         step = next(s for s in compare.STEPS if s.tag == 'market')
         first = proof.snapshot(folder, 'market', compare.areas(step, market.AREAS))[1]

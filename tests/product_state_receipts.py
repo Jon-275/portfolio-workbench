@@ -97,7 +97,7 @@ def regenerate(profile: Path, name: str) -> None:
         calc_binary.install(profile, market=True)
 
 
-def check_driver(profile: Path, name: str) -> None:
+def check_driver(profile: Path, name: str, *, nightly: bool = False) -> None:
     """Include the codec and the host translations used to run and read the product."""
     def modules(folder: Path) -> dict[str, bytes]:
         library = folder / 'user/basic/Standard'
@@ -105,7 +105,17 @@ def check_driver(profile: Path, name: str) -> None:
 
     # Calc writes the exact build into every isolated profile on first launch.
     stamp = profile / 'user/extensions/buildid'
-    if not stamp.is_file() or stamp.read_bytes() != HOST.split()[-1].encode('ascii'):
+    expected = HOST
+    if nightly and stamp.is_file():
+        # Only a live nightly can select the Linux build. Offline CP3 replay stays Mac-only.
+        import platform
+        import engine_parity
+
+        approved = {'Darwin': HOST, 'Linux': 'LibreOffice 24.2.7.2 420(Build:2)'}
+        expected = approved.get(platform.system(), '')
+        if not expected or engine_parity.soffice_version() != expected:
+            raise ValueError(f'{name}: missing or different Calc build.')
+    if not stamp.is_file() or stamp.read_bytes() != expected.split()[-1].encode('ascii'):
         raise ValueError(f'{name}: missing or different Calc build.')
     with TemporaryDirectory() as temp:
         regenerate(Path(temp), name)
@@ -203,10 +213,11 @@ def loaded(folder: Path, inputs: PlanInputs) -> None:
         market.verify_loaded(Path(temp), inputs)
 
 
-def artifacts(root: Path, name: str, source: Path, commands: list[str], flags: str) -> tuple[list[str], float, float]:
+def artifacts(root: Path, name: str, source: Path, commands: list[str], flags: str, *,
+              nightly: bool = False) -> tuple[list[str], float, float]:
     """Reject foreign candidates, scripts, extra snapshots, truncated coverage and disabled protection."""
     folder = root / 'captured'
-    check_driver(root / 'profile', name)
+    check_driver(root / 'profile', name, nightly=nightly)
     file = {'base': source.name, 'view': 'view.xlsm'}.get(name, 'plan.xlsm')
     if name == 'base':
         if (folder / file).read_bytes() != source.read_bytes():

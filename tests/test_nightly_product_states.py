@@ -152,6 +152,31 @@ class ProductShards(unittest.TestCase):
             with self.assertRaises(ValueError), states.witnesses(nightly.Measured(), 'base', root, float('inf')):
                 pass
 
+        # The product nightly runs on Linux too. The separate CP3 capture stays Mac-only.
+        with TemporaryDirectory() as temp:
+            profile = Path(temp) / 'profile'
+            proof.regenerate(profile, 'reader')
+            stamp = profile / 'user/extensions/buildid'
+            stamp.parent.mkdir()
+            linux = 'LibreOffice 24.2.7.2 420(Build:2)'
+            mac = proof.HOST
+            for system, approved, other in (('Linux', linux, mac), ('Darwin', mac, linux)):
+                with self.subTest(system=system), patch('platform.system', return_value=system), \
+                        patch.object(engine_parity, 'soffice_version', return_value=approved) as version:
+                    stamp.write_bytes(approved.split()[-1].encode('ascii'))
+                    proof.check_driver(profile, 'reader', nightly=True)
+                    if system == 'Linux':
+                        with self.assertRaisesRegex(ValueError, 'Calc build'):
+                            proof.check_driver(profile, 'reader')
+                    for invalid in (other.split()[-1].encode('ascii'), b'', stamp.read_bytes() + b'0'):
+                        stamp.write_bytes(invalid)
+                        with self.assertRaisesRegex(ValueError, 'Calc build'):
+                            proof.check_driver(profile, 'reader', nightly=True)
+                    stamp.write_bytes(approved.split()[-1].encode('ascii'))
+                    version.return_value = approved.replace('LibreOffice ', 'LibreOffice 99.')
+                    with self.assertRaisesRegex(ValueError, 'Calc build'):
+                        proof.check_driver(profile, 'reader', nightly=True)
+
     def test_real_driver_shape_and_raw_session_guards(self) -> None:
         done = engine_parity.Outcome('done', 1.)
 
