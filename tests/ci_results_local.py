@@ -16,7 +16,7 @@ ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
 ENGINE_SHA = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 PART_COUNTS = {
-    'cutover': (1,), 'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -39,7 +39,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '1d71e1f7e0f1d5c11a735f1da702a6b432d22acbe0cc2b400e30fd4a6adfe785', (3, 2), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        '73540270b052ba1e2e881f066332f41f43a886883ca78ea80e4f8b29ab29f46b', (8, 15),
+        '2833c309a59e9a4970dfc09c5063f1a97d226545202906258714883e22c61e53', (8, 2, 15),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Compare the six states' released figures with the recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (14,), {}),
@@ -58,7 +58,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         '2489cf6f2c860f270508ef5fa4e0e862488a7d1dbbd58581ee3cf4296a8b9e52', (15, 20, 21, 21, 1, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         'e15a2b77c49b8edc5059d8a2b496d435c3b69417e7570ba6bda64d750ae3044a',
-        (11, 274, 14, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 15, 25, 20, 14, 32, 3, 7, 4, 5, 11, 12), {}),
+        (11, 274, 14, 21, 23, 12, 10, 46, 6, 6, 27, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 5, 11, 12), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'd7a0d90a30942261e269721aa74a7c74ab1a11b167b522ff5dbbcf984d47172f',
         (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
@@ -222,7 +222,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation ec12324da0afd56542dd6f46225af3d8bc3054fa probe '
+        re.escape('K8a isolation 3678edf78acb9c6178a098530bd8f784e2ce3ef2 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))

@@ -18,7 +18,7 @@ import ci_results_local as results
 from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
-    'cutover': (1,), 'package': (21, 11, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation ec12324da0afd56542dd6f46225af3d8bc3054fa probe '
+        result = ('K8a isolation 3678edf78acb9c6178a098530bd8f784e2ce3ef2 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -191,8 +191,10 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, '1c6913186ab9b2278c72916586020765aec4b5bc'))
         with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, 'ec12324da0afd56542dd6f46225af3d8bc3054fa'))
+        with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'ec12324d', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '3678edf7', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -390,10 +392,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 154)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2089, 2029, 60])
+        self.assertEqual(sum(len(r['commands']) for r in records), 155)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2093, 2033, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [101, 1679, 60], 'release_workbook': [5, 42, 0],
+        self.assertEqual(totals, {'structure_and_reports': [101, 1680, 60], 'release_workbook': [6, 44, 0],
                                   'published_workbook_calc': [10, 133, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -430,10 +432,10 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '7cf84252ff8682182d579a983559e2e39c911b133ed97aa7b066c3900158ef12',
+            'release_workbook': '03a5430d3f1f777ff5cac3dfed51178d8cb30eb8e4ad6d4b657c437185023571',
             'published_workbook_calc': '9b7ee2594eb008ded3507dae2b3fb512e5dad49c29d20d5bc7a30aec3d69e9c1',
-            'structure_and_reports': '8f8f8bd5374ee09be8b2094ef3fbfcbfc55f5b233a43323b98ae94a0fdf662ab',
-            'engine_base_calc': 'f084b854b81ffba64ad922a68bcee0e81e7435532a74252c0868dbc7a4e894ca',
+            'structure_and_reports': 'a49aac1689285d1adcc167d95a69deaca89d51404bd8938976c5385d1773a432',
+            'engine_base_calc': '530838366c0ae52c7fec91d43f8f1cf033c5c785c63b08beb061ce6c1ba13037',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
