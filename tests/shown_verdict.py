@@ -169,6 +169,10 @@ def recheck(book: Path, folder: Path, name: str, *, nightly: bool = False) -> st
     if name != 'following':
         raise ValueError('The product verdict must include the year following the sub-cent gap.')
     commands = ['call CalculatePlan', ' '.join(('capture', 'shown', *AREAS))]
+    if nightly:
+        # The worker records the input blocks immediately after the calculation.
+        from nightly_product_states import script
+        commands = script('shown', commands)
     with FormulaView(book) as sheets:
         flags = 'protected ' + '1' * len(sheets.sheetnames)
     with TemporaryDirectory() as scratch:
