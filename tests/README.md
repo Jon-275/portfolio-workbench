@@ -430,15 +430,16 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   earlier one and both are reported only when the two taxable withdrawals agree within a cent
   there (`annual.compared_prefix`); any other disagreement is refused, naming both years. With H2 undone the shipped example
   reconciles all 60 years, 0 of 5,760 values beyond a cent (printed by the same test), which
-  backs the label "known H2 differences". The run's progress line
+  backs the label "known H2 differences". The historical comparison
   and the filing receipt carry the counts. On the shipped example, 24 of 60 years (2,304 values)
   reconcile and 36 years (3,456 values) from 2051 are reported, 551 of them beyond a cent
   (printed by `test_risk_reconcile_first_sale`).
   18 of 52 recorded base plans and 5 of the 23 audit cases sell with a yield in their first
   plan year, so they reconcile no year; their line says that no year was compared, not that the
-  reconciliation passed (printed by `test_risk_reconcile_first_sale`). The risk report states
-  the same line (`statement` in its reconciliation, printed by `tools/render_risk.mjs`, whose row
-  height follows the statement's length).
+  reconciliation passed (printed by `test_risk_reconcile_first_sale`).
+  The risk report prices the base plan directly in Python. Its `engine_run` records the engine,
+  active input digest and statement shown in command output and Overview row 22. The renderer
+  checks the digest against the report's assumptions. Release comparisons are recorded separately.
   Held to the cent run (lead ruling of 2026-12-17, until unit K-5): the workbook's formulas
   choose draws to the cent and the engine walks whole dollars, so `annual.reconcile` holds the
   saved rows to a second run of the plan under the workbook's own request rule
