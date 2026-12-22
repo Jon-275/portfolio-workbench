@@ -134,3 +134,13 @@ class Cutover(TestCase):
         facts.ownership = object()
         with self.assertRaisesRegex(ValueError, '2027'):
             require_request(2027, facts, (capacity,), 2_100.75, 2_100.75)
+
+    def test_visible_scenario_warnings(self) -> None:
+        """A missing required age must take priority over the selected plan fill."""
+        from cutover.input_formatting import inventory
+        from workbook_formulas import FormulaView
+
+        with FormulaView(fresh_risk_workbook()) as view:
+            found = inventory(view)
+        self.assertEqual(len(found['editable']), 294)
+        self.assertEqual([len(row['warnings']) for row in found['scenarios'].values()], [3, 3, 3])
