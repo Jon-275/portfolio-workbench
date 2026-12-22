@@ -2,7 +2,6 @@
 
 from json import dumps
 from pathlib import Path
-from shutil import copyfile
 from sys import executable
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -11,6 +10,7 @@ from zipfile import ZipFile
 
 from openpyxl import Workbook as DraftWorkbook
 
+from package_macro import package_engine_candidate
 from prepare_report_print import report_tax_scope
 from six_state_release_matrix import (
     CASES, EDITOR_SHEETS, SHARED_FIXTURE_MODE, _ordinary_controls, case_route, checked_matrix, digest, equal_package,
@@ -25,7 +25,7 @@ from fresh_risk_fixture import fresh_risk_run
 RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'retirement-model.xlsm'
 
 
-REPORT = dumps({'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000, 'base_years': 43,
+REPORT = dumps({'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823, 'base_years': 43,
                 'base_compared_fields': 5000, 'return_tape_sha256': 'a' * 64, 'inflation_tape_sha256': 'b' * 64},
                separators=(',', ':'))
 
@@ -65,7 +65,8 @@ class SixStateMatrixEvidenceTests(TestCase):
         """The check after each Excel save reads only sheets the release has (a run of its Texas Single example)."""
         with TemporaryDirectory() as temporary:
             # Excel saves each Mac case as an .xlsm, which the runner's identity check reads.
-            release = Path(copyfile(fresh_risk_run(), Path(temporary) / 'release-run.xlsm'))
+            release = Path(temporary) / 'release-run.xlsm'
+            package_engine_candidate(fresh_risk_run(), release)
             source = Path(temporary) / 'input.xlsm'
             write_values(release, source, {'Risk_Data': {'Z7': 1.0}})
             self.assertEqual(len(verify_batch(source, release, 'TX', 'Single', 1, 2026)), 3)
@@ -155,10 +156,11 @@ class SixStateMatrixEvidenceTests(TestCase):
                          'US federal and California taxes')
 
     def test_financial_comparison_must_cover_the_complete_batch(self) -> None:
-        """Require the verifier to report actual compared paths and positive field counts."""
+        """Require all trial positions, all ranked history positions, metadata and three rank IDs."""
         full = REPORT
-        self.assertEqual(independent_result(full)['compared_fields'], 50000)
-        for incomplete in (full.replace('2033', '2032'), full.replace(':3,', ':2,'), full.replace(':43,', ':42,'),
+        self.assertEqual(independent_result(full)['compared_fields'], 595823)
+        for incomplete in (full.replace('595823', '595820'), full.replace('595823', '595824'),
+                           full.replace('2033', '2032'), full.replace(':3,', ':2,'), full.replace(':43,', ':42,'),
                            full.replace('"' + 'b' * 64, '"' + 'b' * 63), 'Passed'):
             with self.assertRaisesRegex(ValueError, 'Independent'):
                 independent_result(incomplete)
@@ -190,5 +192,5 @@ class SixStateMatrixEvidenceTests(TestCase):
             self.assertFalse(log.exists())
             self.assertEqual(len(tuple(directory.glob('financial-attempt-*.txt'))), 1)
             recipe = [executable, '-c', f'print({REPORT!r})']
-            self.assertEqual(run_comparison(directory, directory, recipe, log)['compared_fields'], 50000)
+            self.assertEqual(run_comparison(directory, directory, recipe, log)['compared_fields'], 595823)
             self.assertEqual(log.read_text().strip(), REPORT)
