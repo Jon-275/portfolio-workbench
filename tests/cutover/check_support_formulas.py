@@ -55,8 +55,15 @@ class SupportFormulas(TestCase):
                     grid[new] = Cell('A1', 0, 'f')
                 with self.assertRaisesRegex(ValueError, sheet):
                     support.inventory(view)
-        with self.assertRaisesRegex(ValueError, 'catalog'):
-            support.inventory(_view())
+        # Match both counts. Only the reviewed content digest can reject this substitution.
+        view = _view()
+        prefix = 'COUNT($A$1:INDEX($A$1:$A$2,1))'
+        for index, (grid, address) in enumerate((grid, key) for grid in view._sheets.values()
+                                              for key in grid):
+            text = prefix + '+' + prefix if index < 911 else prefix
+            grid[address] = Cell(text, 0, 'f')
+        with self.assertRaisesRegex(ValueError, 'catalog drift .*7090 cells, 8001 prefixes'):
+            support.inventory(view)
 
     def test_dependencies(self) -> None:
         """Bind the INDEX start, full physical range, setting and resolved banner."""
