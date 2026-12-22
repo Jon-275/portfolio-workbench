@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite
+from sys import float_info
 from types import MappingProxyType
 
 from filing_profile import PROFILE_ROW
@@ -327,17 +328,31 @@ def _phase(age: int, retirement_age: float) -> str:
     return 'Bridge' if age < 60 else 'Pre-Medicare' if age < 65 else 'Medicare'
 
 
+def projection_age(value: float) -> int:
+    """Validate the primary opening or ending age before allocating any annual series."""
+    if type(value) not in (int, float) or not 0 <= value <= 125 or int(value) != value:
+        raise ValueError('Projection ages must be whole numbers from 0 to 125.')
+    return int(value)
+
+
+def _index(value: float, field: str, year: int) -> float:
+    """Require a positive normal binary64 price before it is used or written."""
+    if not float_info.min <= value <= float_info.max:
+        raise ValueError(f'The {field} cannot be represented in {year}.')
+    return value
+
+
 def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: int | None) -> list[_Row]:
     """Build every plan row's calendar and price indexes, the opening row first.
 
     With no inflation path, or one that repeats a single rate, an index is that rate
     compounded (``compound``); otherwise it compounds year by year, which is the same rule. Healthcare prices move with the path as they
     do with the entered rate. Pay follows the entered rate on every path. The entered rate
-    and every rate of the path must be finite and greater than -100%: one plus such a rate
-    is never zero, so no index divides by zero.
+    and every rate of the path must be finite and greater than -100%. Even a positive
+    annual factor can compound outside the range of a normal binary64 index.
     """
-    opening_age = int(_number(inputs, 8))
-    years = int(_number(inputs, 53) if end_age is None else end_age) - opening_age
+    opening_age = projection_age(_number(inputs, 8))
+    years = projection_age(_number(inputs, 53) if end_age is None else end_age) - opening_age
     opening_year = int(_number(inputs, 130)) if 130 in inputs.values else BASE_YEAR
     base = _number(inputs, 14)
     if not isfinite(base) or base <= -1:
@@ -350,7 +365,7 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     if any(not isfinite(rate) or rate <= -1 for rate in rates):
         raise ValueError('Each inflation rate must be finite and greater than -100%.')
     constant = len(set(rates)) <= 1
-    opening_index = compound(1 + base, opening_year - BASE_YEAR)
+    opening_index = _index(compound(1 + base, opening_year - BASE_YEAR), 'opening tax index', opening_year)
     first_claim = max(0, int(_number(inputs, 45)) - opening_age)
     rows = [_Row(0, opening_year, opening_age, 0 if single else int(_number(inputs, 9)),
                  'Single' if single else 'Joint', 'Start', 1.0, opening_index, opening_index, 1.0, 1.0, 1.0, base)]
@@ -359,19 +374,21 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     cpi = medical_index = 1.0
     for step, rate in enumerate(rates, 1):
         age, year = opening_age + step, opening_year + step
+        cpi = _index(compound(1 + rate, step) if constant else cpi * (1 + rate), 'CPI', year)
         medical_rate = medical if rate == base else (1 + medical) * (1 + rate) / (1 + base) - 1
-        if constant:
-            cpi, medical_index = compound(1 + rate, step), compound(1 + medical_rate, step)
-        else:
-            cpi, medical_index = cpi * (1 + rate), medical_index * (1 + medical_rate)
-        tax_index = compound(1 + base, year - BASE_YEAR) if constant and rate == base else cpi * opening_index
+        factor = _index(1 + medical_rate, 'medical price factor', year)
+        medical_index = _index(compound(factor, step) if constant else medical_index * factor,
+                               'medical index', year)
+        tax_index = _index(compound(1 + base, year - BASE_YEAR) if constant and rate == base else cpi * opening_index,
+                           'tax index', year)
+        wage_index = _index(compound(1 + base, step), 'wage index', year) if inputs.conventions.real_wage_growth else 1.0
         indexes.append(cpi)
         household = 'Single' if single else 'Survivor' if age > _number(inputs, 54) else 'Joint'
         rows.append(_Row(
             step, year, age, 0 if single else int(_number(inputs, 9)) + step, household,
             _phase(age, _number(inputs, 10)), cpi, tax_index, rows[-1].tax_index, medical_index,
             max(indexes[min(step, first_claim):]),
-            compound(1 + base, step) if inputs.conventions.real_wage_growth else 1.0, dating_rate))
+            wage_index, dating_rate))
     return rows
 
 

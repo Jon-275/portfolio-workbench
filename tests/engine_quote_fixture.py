@@ -57,7 +57,7 @@ from risk_engine.owned_brokerage import BrokerageAmounts, BrokerageOwnership  # 
 from risk_engine.funding_direct import PAYING, REPRICE, REPRICE_ULPS, reprice_threshold, year_scale  # noqa: E402
 from risk_engine.quote import QuoteFacts, quote, quote_cash, quote_facts  # noqa: E402
 from risk_engine.quote_local import local_quote  # noqa: E402
-from risk_engine.schedule import BIG, JUMP, NEAR, T0, NeedsReview, Schedule  # noqa: E402
+from risk_engine.schedule import BIG, DENSE_CREDIT_STEPS, JUMP, NEAR, T0, ForecastCredit, NeedsReview, Schedule  # noqa: E402
 from risk_engine.schedule_rules import RULES  # noqa: E402
 from risk_engine.shared_state_quote import SharedStateQuote  # noqa: E402
 from risk_engine.state_quote import CaliforniaQuote, KansasQuote, NoStateIncomeTax  # noqa: E402
@@ -398,8 +398,13 @@ def _first_year(state: SharedStateQuote) -> int:
     return state_schedules._FIRST_YEARS[state.policy][1]
 
 
-def _schedule_rows(sch: Schedule) -> list[float]:
+def _schedule_rows(sch: Schedule | ForecastCredit) -> list[float]:
     """Write one schedule: rule code, knot count, knots, values, slopes, owners, then the anchors if any."""
+    if isinstance(sch, ForecastCredit):
+        if sch.count <= DENSE_CREDIT_STEPS:
+            raise ValueError('A small California forecast must use the dense wire format.')
+        return [float(rule_code(sch.rule)), -1., float(sch.count), sch.threshold, sch.interval,
+                sch.credit, sch.reduction, float(sch.claimants)]
     count = len(sch.knots)
     rows = [float(rule_code(sch.rule)), float(count), *sch.knots, *(a for a, _ in sch.pieces),
             *(b for _, b in sch.pieces), *(float(OWNER_CODES[owner]) for owner in sch.inclusive)]
@@ -452,7 +457,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
                  ACA_BENCHMARK=cash.aca_benchmark, ACA_FPL=cash.aca_fpl)
     if cash.opening_brokerage_basis is not None:
         place.update(HAS_OPENING_BASIS=1.0, OPENING_BROKERAGE_BASIS=cash.opening_brokerage_basis)
-    schedules: tuple[Schedule, ...] = ()
+    schedules: tuple[Schedule | ForecastCredit, ...] = ()
     if kind == STATE_CALIFORNIA:
         place.update(CA_DEDUCTION=state.deduction, CA_SURTAX_THRESHOLD=state.surtax_threshold,
                      CA_SURTAX_RATE=state.surtax_rate, CA_CREDIT=state.credit, CA_CREDIT_COUNT=float(state.credit_count),
@@ -1044,7 +1049,14 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
                                            'social_security': 0.0},
                      cash={'taxable_available': 0.0, 'opening_brokerage_basis': None})
         start = quote_cash(flat.facts, float(flat.facts.allocation.mandatory), False).federal_agi
-        knots = [knot for sch in state_schedules.year_schedules(flat.facts.tax) for knot in sch.knots if knot > start + 1]
+        knots = []
+        for sch in state_schedules.year_schedules(flat.facts.tax):
+            if isinstance(sch, ForecastCredit):
+                index = sch.piece_at(start + 1)
+                if index < sch.count:
+                    knots.append(sch.knot(index))
+            else:
+                knots.extend(knot for knot in sch.knots if knot > start + 1)
         if knots:
             for gap in NEAR_GAPS:
                 made.append(Case(f'constructed/changes-{gap:.1e}-apart {case.name}',

@@ -7,7 +7,7 @@ Option Explicit
 ' by another engine version shows them as out of date. The workbook's version cell must
 ' equal it, or no run starts.
 
-Public Const ENGINE_VERSION As String = "1.8.0-skeleton"
+Public Const ENGINE_VERSION As String = "1.8.0"
 Public Const ENGINE_ERROR As Long = 20810
 Public Const ENGINE_CANCELLED As Long = 18
 
@@ -15,8 +15,10 @@ Public Const ENGINE_CANCELLED As Long = 18
 Public Const ENGINE_RUN_BASE As Long = 1
 Public Const ENGINE_RUN_MARKET As Long = 2
 Public Const ENGINE_RUN_VIEW As Long = 3
+Public Const ENGINE_RUN_COMPARE As Long = 4
 
 ' How a run ended.
+Public Const ENGINE_OUTCOME_REVIEW As String = "review"
 Public Const ENGINE_OUTCOME_DONE As String = "done"
 Public Const ENGINE_OUTCOME_FAILED As String = "failed"
 Public Const ENGINE_OUTCOME_CANCELLED As String = "cancelled"
@@ -46,11 +48,12 @@ Public Const ENGINE_FAULT_BUSY As Long = 7
 Public Const ENGINE_FAULT_ABANDON As Long = 8
 Public Const ENGINE_FAULT_RUN_STEP As Long = 100
 
-' The ledger sheets in write order. The base plan writes the first eight, a market batch
-' the next two, and a path view the last one alone.
+' The ledger sheets in write order. The product writes the first seven, a market batch
+' ledgers nine and ten, and a path view the last one alone. Only the fixture writes eight.
 Public Const ENGINE_LEDGER_TOTAL As Long = 11
 Public Const ENGINE_BASE_FIRST As Long = 1
-Public Const ENGINE_BASE_LAST As Long = 8
+Public Const ENGINE_BASE_LAST As Long = 7
+Public Const ENGINE_FIXTURE_LAST As Long = 8
 Public Const ENGINE_MARKET_RESULTS As Long = 9
 Public Const ENGINE_MARKET_PATHS As Long = 10
 Public Const ENGINE_VIEW_LEDGER As Long = 11

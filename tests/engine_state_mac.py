@@ -67,14 +67,14 @@ class Excel:
 
     def pid(self) -> str | None:
         """The sole Excel process, or none."""
-        from mac_funding_proof_driver import MacExcel
+        from excel_session import MacExcel
 
         return MacExcel().pid()
 
-    def call(self, action: str, workbook: Path, *arguments: str) -> str:
+    def call(self, action: str, workbook: Path, *arguments: str, timeout: float | None = None) -> str:
         """Send one Apple event for the exact file and return its text."""
         return check_output(['/usr/bin/osascript', str(SCRIPT), action, workbook.name, str(workbook), *arguments],
-                            text=True).strip()
+                            text=True, timeout=timeout).strip()
 
 
 def digest(path: Path) -> str:
@@ -134,7 +134,7 @@ def run_case(case: Case, fixture: Path, out: Path, excel: Excel, *,
              working_copy: Callable[[str], Path] | None = None,
              discard: Callable[[Path], None] | None = None) -> tuple[CaseResult, dict[str, object]]:
     """Run one case in Excel on a fresh copy of the fixture; return its receipt line and what was observed."""
-    from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
+    from excel_session import copy_new, discard_working_copy, excel_working_copy
 
     working = (working_copy or excel_working_copy)(f'{case.id}.xlsm')
     copy_new(fixture, working)
@@ -303,7 +303,7 @@ def table(found: dict[str, object]) -> str:
 
 def excel_build(opened: str) -> str:
     """The build of the Excel application that answered ``open``."""
-    from mac_funding_proof_driver import MacExcel
+    from excel_session import MacExcel
 
     app = opened.partition('|')[2]
     return str(MacExcel().environment(Path(app), 'local Excel for Mac', 'not observed')['excel_build'])

@@ -5,37 +5,13 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
-from zipfile import ZipFile
-
-from lxml import etree
 
 import shared_state_verify
-from native_bootstrap import MarketTapeReceipt
+from risk_engine.market_batch import MarketTapeReceipt
 from six_state_release_matrix import OUTCOMES
-from xlsx_read import Workbook, q, sheet_parts
+from xlsx_read import Workbook
 from xlsx_values import write_values
 from fresh_risk_fixture import fresh_risk_run
-
-
-# Excel's runner reports how many flexible paths reused their fixed result; the Python bootstrap does not.
-EXCEL_NOTE = 'Updated 1,000 paired paths and 33 stress cases. 0 flexible paths used their verified fixed results.'
-
-
-def excel_save(run: Path, destination: Path) -> None:
-    """Copy a completed run with the note Excel writes and Risk_Settings!A44 displays from its formula."""
-    staged = destination.with_suffix('.staged.xlsm')
-    write_values(run, staged, {'Risk_Data': {'Z9': EXCEL_NOTE}})
-    with ZipFile(staged) as source, ZipFile(destination, 'w') as archive:
-        part = sheet_parts(source)['Risk_Settings']
-        for entry in source.infolist():
-            data = source.read(entry)
-            if entry.filename == part:
-                root = etree.fromstring(data)
-                cell = next(cell for cell in root.iter(q('c')) if cell.get('r') == 'A44')
-                cell.set('t', 'str')
-                cell.find(q('v')).text = EXCEL_NOTE
-                data = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
-            archive.writestr(entry, data)
 
 
 class SharedStateVerifyTests(TestCase):
@@ -49,7 +25,7 @@ class SharedStateVerifyTests(TestCase):
         # The run is saved as Excel saves a Mac case: an .xlsm, which the runner's identity check reads.
         cls.release = Path(copyfile(fresh_risk_run(), Path(directory.name) / 'release-run.xlsm'))
         cls.excel = Path(directory.name) / 'excel.xlsm'
-        excel_save(cls.release, cls.excel)
+        copyfile(cls.release, cls.excel)
         with Workbook(cls.release) as book:
             inputs = book['Inputs']
             cls.years = inputs['B53'].value - inputs['B8'].value
@@ -57,24 +33,24 @@ class SharedStateVerifyTests(TestCase):
             cls.ledger = book['Funding_Path_Data']['D8'].value
 
     def setUp(self) -> None:
-        """Stand in for the LibreOffice bootstrap with the saved run under a later run time."""
+        """Stand in for the reference builder with the saved run under a later run time."""
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         self.tapes: list[MarketTapeReceipt] = []
 
-        def reference(source: Path, destination: Path, soffice: str, timeout: int, *,
-                      state_catalog_candidate: bool, tape: MarketTapeReceipt) -> None:
+        def reference(source: Path, destination: Path, *, soffice: str, timeout: int,
+                      tape: MarketTapeReceipt) -> None:
             """Copy the saved run as the reference and price one leg per saved outcome."""
-            with Workbook(source) as book:
-                self.assertIsNone(book['Risk_Data']['Z6'].value)
-            self.assertTrue(state_catalog_candidate)
-            write_values(self.release, destination, {'Risk_Data': {'Z7': 1.0}})
+            self.assertEqual(source, self.release)
+            with Workbook(self.release) as book:
+                stamp = book['Risk_Data']['Z7'].value
+            write_values(self.release, destination, {'Risk_Data': {'Z7': int(stamp) + (0.25 if stamp % 1 != 0.25 else 0.5)}})
             for index in range(OUTCOMES):
                 tape.record(index, index + 1, ((2026, 1.0),), ((0.0, 0.0, 0.0, 0.0),))
             self.tapes.append(tape)
 
-        self.enterContext(patch.object(shared_state_verify, 'bootstrap', reference))
+        self.enterContext(patch.object(shared_state_verify, 'refresh', reference))
         # The release example ends before age 105, so the matrix's year count is the example's here.
         self.enterContext(patch('six_state_release_matrix.SHARED_BASE_YEARS', self.years))
 
@@ -87,7 +63,7 @@ class SharedStateVerifyTests(TestCase):
         result = self.verify(self.excel)
         self.assertEqual((result['outcomes'], result['ranked_histories'], result['base_years']),
                          (OUTCOMES, 3, self.years))
-        self.assertGreater(result['compared_fields'], OUTCOMES)
+        self.assertEqual(result['compared_fields'], 595_823)
         self.assertGreater(result['base_compared_fields'], self.years)
         # The release example: 335 base values move with whole-dollar requests (the shipped line's count).
         self.assertEqual(result['base_known_walk_values_differing'], 335)

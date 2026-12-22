@@ -7,5 +7,6 @@ ubuntu_sources=(
   -o Dir::Etc::sourceparts=-
 )
 sudo apt-get "${ubuntu_sources[@]}" update --error-on=any
-sudo apt-get "${ubuntu_sources[@]}" install -y --no-install-recommends libreoffice-calc
+sudo apt-get "${ubuntu_sources[@]}" install -y --no-install-recommends libreoffice-calc python3-uno
+/usr/bin/python3 -I -c 'import uno'
 soffice --version

@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -19,11 +20,12 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest import TestCase, main
 from unittest.mock import patch
 
@@ -38,8 +40,12 @@ WORKFLOW = ROOT / '.github' / 'workflows' / 'nightly-parity.yml'
 PULL_REQUESTS = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 TASKS = ROOT / '.devloop' / 'tasks.json'
 NAMED = {'commit': 'c' * 40, 'tree': 'd' * 40, 'clean': True}
-ON = {'libreoffice': 'LibreOffice stand-in', 'os': 'stand-in', 'arch': 'none', 'python': 'none', 'image': 'none'}
-BUILT = ('codec', 'facts', 'run-states', 'kernel-red', 'seeded-vba', 'words')
+ON = {'libreoffice': 'LibreOffice 24.2.7.2 420(Build:2)', 'os': 'Linux-6.8.0-x86_64', 'arch': 'x86_64',
+      'python': '3.12.8', 'image': '20261219.1'}
+PYTHON_ONLY = dict(ON, libreoffice='not used')
+BUILT = ('codec', 'facts', 'run-states', 'kernel', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger',
+         'base-plan', 'product-states', 'report-equivalence', 'shown-verdict', 'full', 'pairs', 'conversion')
+
 KEY = 'path 7 year 31 pass 2 request 5'
 
 
@@ -71,7 +77,7 @@ def receipts(folder: Path) -> list[Receipt]:
     """Run every built stand-in shard into a folder and load the receipts."""
     for suite in REGISTRY:
         for shard in range(1, suite.shards + 1 if suite.built else 1):
-            nightly.run_shard(suite, shard, folder, registry=REGISTRY, named=NAMED, on=ON)
+            nightly.run_shard(suite, shard, folder, registry=REGISTRY, named=NAMED, on=PYTHON_ONLY)
     return nightly.load(folder)
 
 
@@ -136,6 +142,7 @@ CHANGES: dict[str, tuple[str, Callable[[Receipt], object], str, str]] = {
     'one receipt names another registry': ('alpha', lambda r: r.update(registry='0'), 'incomplete', 'registry is 0'),
     'one receipt from a tree with uncommitted changes': ('alpha', lambda r: r.update(clean=False), 'incomplete',
                                                          'clean is False'),
+    'a Python-only job claims a Calc run': ('alpha', lambda r: r.update(host=ON), 'incomplete', 'libreoffice'),
     'one receipt names another schema version': ('alpha', lambda r: r.update(schema=2), 'incomplete', 'schema is 2'),
     'one shard of another split': ('alpha', lambda r: r.update(of=3), 'incomplete', 'alpha: shards'),
     'one suite not in the registry': ('beta', lambda r: r.update(suite='delta'), 'incomplete', 'delta: a receipt'),
@@ -186,13 +193,20 @@ class Verdict(TestCase):
     def test_the_local_run_and_the_merged_shards_give_the_same_receipt(self) -> None:
         """N6: ``--all`` writes what the shards write one by one, in any order, under the command's own identity."""
         with TemporaryDirectory(prefix='nightly-all-') as scratch, patch.object(nightly, 'REGISTRY', REGISTRY), \
-                patch.object(nightly, 'identity', return_value=NAMED), patch.object(nightly, 'host', return_value=ON), \
-                redirect_stdout(io.StringIO()) as printed:
+                patch.object(nightly, 'identity', return_value=NAMED), \
+                patch.object(nightly, 'host', return_value=PYTHON_ONLY), redirect_stdout(io.StringIO()) as printed:
             one, other = Path(scratch) / 'all', Path(scratch) / 'shards'
             self.assertEqual(nightly.main(['--all', '--out', str(one)]), 0)
             for shard in ('beta/1/1', 'alpha/2/2', 'alpha/1/2'):
                 self.assertEqual(nightly.main(['--shard', shard, '--out', str(other / shard.replace('/', '-'))]), 0)
             self.assertEqual(nightly.main(['--verify', str(other)]), 0)
+            for stamp, clean, why in (({}, True, 'host'), (PYTHON_ONLY, 1, 'clean'), (PYTHON_ONLY, False, 'clean')):
+                with (self.subTest(stamp=stamp, clean=clean), patch.object(nightly, 'host', return_value=stamp),
+                      patch.object(nightly, 'identity', return_value=dict(NAMED, clean=clean)),
+                      redirect_stdout(io.StringIO()) as stopped):
+                    self.assertEqual(nightly.main(['--shard', 'beta/1/1', '--out', str(Path(scratch) / 'bad')]), 1)
+                    self.assertIn('beta/1/1: incomplete', stopped.getvalue())
+                    self.assertIn(why, stopped.getvalue())
             with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 nightly.main(['--all', '--out', str(one)])     # a folder that holds receipts is never run into again
             timed = [{**receipt, 'seconds': 0} for receipt in nightly.load(one)]
@@ -331,12 +345,14 @@ class Workflow(TestCase):
         for entry, (name, shard, of) in zip(matrix, expected, strict=True):
             suite = suites[name]
             self.assertEqual(entry, {'suite': suite.id, 'shard': f'{suite.id}/{shard}/{of}',
-                                     'name': f'{suite.id}-{shard}-{of}', 'needs_calc': True,
+                                     'name': f'{suite.id}-{shard}-{of}', 'needs_calc': name != 'seeded-python',
                                      'timeout': entry['timeout']})
             self.assertGreaterEqual(entry['timeout'] * 60, suite.limit_s + nightly.SETUP_MINUTES * 60)
             self.assertLessEqual(suite.limit_s, 5400)
         # Set from the emulated container run, an upper bound: the codec passed 600 s there and the facts took 1,340 s.
-        self.assertEqual([suite.limit_s for suite in nightly.REGISTRY[:4]], [3600, 3600, 1800, 900])
+        self.assertEqual([suites[name].limit_s for name in ('codec', 'facts', 'run-states')], [3600, 3600, 1800])
+        # Allow both 300-second ledgers, the five-path review (900 s) and 300 s of setup and comparison.
+        self.assertEqual(suites['kernel'].limit_s, 1800)
         # A seeded-vba shard: the longest measured shard of the first batch (1,795 s on a Mac with three other
         # LibreOffice runs going) times 1.7 hosted, plus half.
         self.assertEqual(suites['seeded-vba'].limit_s, 4600.0)
@@ -361,11 +377,19 @@ class Workflow(TestCase):
                 self.assertEqual(suite.run.__code__.co_varnames[:suite.run.__code__.co_argcount], ('shard', 'of', 'limit'))
         self.assertEqual(sorted(path.name for path in (ROOT / 'tests').rglob('expected*.txt')), [])
         routes = {suite.id: suite.input_route for suite in nightly.REGISTRY}
-        self.assertEqual({name: routes[name] for name in ('quote', 'kernel', 'seeded-vba', 'conversion', 'full')},
-                         dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full'), 'transport'))
+        self.assertEqual({name: routes[name] for name in ('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs')},
+                         dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs'), 'transport'))
         self.assertEqual({route for route in routes.values()}, {'transport', 'sheet', 'python'})
         sheet_suites = [suite for suite in nightly.REGISTRY if suite.input_route == 'sheet']
-        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2)])
+        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 1), ('report-equivalence', 0),
+                          ('shown-verdict', 0)])
+
+    def test_sheet_adapters_have_offline_controls_in_the_pull_request_checks(self) -> None:
+        workflow = PULL_REQUESTS.read_text(encoding='utf-8')
+        for adapter in ('product_states', 'reports'):
+            command = f"python -m unittest discover -s tests -p 'test_nightly_{adapter}.py'"
+            self.assertEqual(workflow.count(command + '\n'), 1)
+            self.assertNotIn(command, self.text)
 
     def test_the_pull_request_workflow_runs_this_module_once(self) -> None:
         self.assertEqual(PULL_REQUESTS.read_text(encoding='utf-8').count(
@@ -393,15 +417,19 @@ class Registry(TestCase):
         self.assertEqual(dict(suites['facts'].pins), {'compared': facts.VALUES, 'households': facts.HOUSEHOLDS,
                                                       'refusal_cases': facts.REFUSALS})
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
-                         dict.fromkeys(BUILT, []))
+                         {**dict.fromkeys(BUILT, []), 'quote': ['refusals'], 'product-states': ['refusals'],
+                          'seeded-python': ['years between two dollars']})
+        self.assertEqual(suites['quote'].pins['compared'], 4139908)
+        self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
+        self.assertFalse(suites['seeded-python'].needs_calc)
+        self.assertEqual(suites['base-plan'].pins['compared'], 693862)
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))
-        red = sorted(name for name in dir(kernel.KernelInLibreOffice) if name.startswith('test_red_until_'))
-        self.assertEqual([name.split('|')[0] for name in suites['kernel-red'].known_failures], red)
-        self.assertEqual(sorted(name.rsplit(' ', 5)[1] for name in suites['kernel-red'].known_failures),
-                         sorted(kernel.RED_MODES))
-        self.assertEqual(suites['kernel-red'].pins, {'compared': len(nightly.LEDGER_TESTS) + len(red)})
+        self.assertFalse(suites['kernel'].known_failures)
+        self.assertEqual(suites['kernel'].pins, {'compared': 3})
+        self.assertEqual(len(set(nightly.LEDGER_TESTS)), 3)
+        self.assertIn('test_the_kernel_a_path_that_cannot_post_returns_needs_review', nightly.LEDGER_TESTS)
         for name in nightly.LEDGER_TESTS:
             self.assertFalse(getattr(getattr(kernel.KernelInLibreOffice, name), '__unittest_expecting_failure__', False))
         # The nightly seed batch: Python's counts of seeds 10,000 to 19,999 (the compared values hold each shard's
@@ -420,12 +448,12 @@ class Registry(TestCase):
         self.assertNotEqual(nightly.registry_digest(), nightly.registry_digest(
             [replace(suites['codec'], pins={**suites['codec'].pins, 'compared': 362_744}), *nightly.REGISTRY[1:]]))
 
-    def test_kernel_requires_both_ledgers_and_two_specific_unfinished_modes(self) -> None:
+    def test_kernel_requires_both_ledgers_and_the_real_path_mode(self) -> None:
         import test_engine_kernel_parity as kernel
         from unittest import expectedFailure, SkipTest
 
-        suite = next(item for item in nightly.REGISTRY if item.id == 'kernel-red')
-        for defect in ('none', 'audit', 'base', 'skip', 'built', 'wrong', 'unrelated'):
+        suite = next(item for item in nightly.REGISTRY if item.id == 'kernel')
+        for defect in ('none', 'audit', 'base', 'skip', 'paths', 'old-stub', 'masked', 'unexpected'):
             visited = []
 
             class StandIn(TestCase):
@@ -439,39 +467,32 @@ class Registry(TestCase):
                         raise SkipTest('timeout')
                     self.assertNotEqual(defect, 'audit')
 
-                @expectedFailure
-                def test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review(self):
+                def test_the_kernel_a_path_that_cannot_post_returns_needs_review(self):
                     visited.append('paths')
-                    if defect != 'built':
-                        if defect == 'unrelated':
-                            self.fail('Error 20702: Parity mode paths is not built yet.')
-                        raise kernel.ModeNotBuilt('wrong' if defect == 'wrong' else
-                                                  'Error 20702: Parity mode paths is not built yet.')
+                    if defect == 'old-stub':
+                        self.fail('Error 20702: Parity mode paths is not built yet.')
+                    self.assertNotIn(defect, ('paths', 'masked'))
 
-                @expectedFailure
-                def test_red_until_the_kernel_the_full_batch_equals_python(self):
-                    visited.append('full')
-                    raise kernel.ModeNotBuilt('Error 20702: Parity mode full is not built yet.')
+            if defect in ('masked', 'unexpected'):
+                expectedFailure(StandIn.test_the_kernel_a_path_that_cannot_post_returns_needs_review)
 
             with self.subTest(defect=defect), patch.object(kernel, 'KernelInLibreOffice', StandIn), \
                     patch.object(parity, 'SOFFICE', 'stand-in'), TemporaryDirectory() as temp:
                 receipt = nightly.run_shard(suite, 1, Path(temp), named=NAMED, on=ON)
-                self.assertCountEqual(visited, ['base', 'audit', 'paths', 'full'])
-                self.assertEqual(receipt['counts'], {'compared': 4})
-                self.assertEqual(receipt['state'], {'none': 'pass', 'wrong': 'differ', 'skip': 'timeout'}.get(
+                self.assertCountEqual(visited, ['base', 'audit', 'paths'])
+                self.assertEqual(receipt['counts'], {'compared': 3})
+                self.assertEqual(receipt['state'], {'none': 'pass', 'skip': 'timeout'}.get(
                     defect, 'error'), receipt['reasons'])
 
-    def test_every_suite_not_built_is_named_with_its_unit(self) -> None:
-        later = [suite for suite in nightly.REGISTRY if not suite.built]
-        self.assertEqual([(suite.id, suite.unit, suite.shards) for suite in later], [
-            ('quote', 'cp3-k4', 2), ('seeded-python', 'cp2-h3-2', 4), ('kernel', 'cp3-k5', 1),
-            ('full', 'cp3-k7', 13), ('conversion', 'cp3-k8b', 1)])
+    def test_all_sixteen_suites_are_runnable_and_listed(self) -> None:
+        self.assertEqual(len(nightly.REGISTRY), 16)
+        self.assertEqual([s.id for s in nightly.REGISTRY if not s.built], [])
+        jobs = nightly.list_shards()['include']
+        self.assertEqual((len(jobs), sum(job['needs_calc'] for job in jobs)), (63, 59))
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
-        self.assertIn('## Not built: 5 suites, 21 planned shards\n', text)
-        for suite in later:
-            self.assertIn(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}\n', text)
+        self.assertIn('## Not built: 0 suites, 0 planned shards\n', text)
 
     def test_every_unit_is_a_task_of_the_plan(self) -> None:
         if not TASKS.is_file():
@@ -481,6 +502,572 @@ class Registry(TestCase):
 
     def test_the_commands_that_need_no_calc_start_without_the_engine_modules(self) -> None:
         self.assertNotRegex(Path(nightly.__file__).read_text(encoding='utf-8'), r'(?m)^(import|from) (engine|test)_')
+
+
+class ProductNightly(TestCase):
+    """Require evidence across all six workers, with no workbook libraries on the verification job."""
+
+    def test_sheet_routes(self) -> None:
+        import nightly_product_states as states
+        import nightly_reports as reports
+
+        suites = {suite.id: suite for suite in nightly.REGISTRY}
+        for name, run, shards, pins, changes, seconds in (
+                ('product-states', states.run, 6, states.PINS, states.READ_CHANGES, 3600.),
+                ('report-equivalence', reports.equivalence, 1, reports.REPORT_PINS, (), 3600.),
+                ('shown-verdict', reports.verdict, 1, reports.VERDICT_PINS, (), 1800.)):
+            suite = suites[name]
+            self.assertEqual((suite.run, suite.shards, suite.pins, suite.read_changes, suite.limit_s),
+                             (run, shards, pins, changes, seconds))
+            self.assertEqual((suite.unit, suite.needs_calc, suite.input_route), ('cp3-k6', True, 'sheet'))
+        self.assertEqual(states.READ_CHANGES, ('context Plan!R38C1: n 1 0 0 0 -> n 0 0 0 0',))
+
+    def test_discovery_and_candidate_join_with_standard_library_only(self) -> None:
+        from test_nightly_product_states import ProductShards
+
+        matrix = subprocess.run([sys.executable, '-S', nightly.__file__, '--list-shards'], check=True,
+                                capture_output=True, text=True)
+        self.assertEqual(json.loads(matrix.stdout), nightly.list_shards())
+        registry = [suite for suite in nightly.REGISTRY if suite.id == 'product-states']
+        rows = [dict(row, schema=nightly.SCHEMA_VERSION, registry=nightly.registry_digest(registry), host=ON, **NAMED)
+                for row in ProductShards().receipts()]
+
+        def verdict(data: list[Receipt]) -> nightly.Run:
+            return nightly.verify(data, registry, commit=NAMED['commit'], tree=NAMED['tree'])
+
+        self.assertEqual(verdict(rows).state, 'green')
+        program = '''import sys, json, nightly_parity as n
+r = [suite for suite in n.REGISTRY if suite.id == 'product-states']
+result = n.verify(json.load(sys.stdin), r, commit='c' * 40, tree='d' * 40)
+if result.state != 'green':
+    raise ValueError(result)
+'''
+        subprocess.run([sys.executable, '-S', '-c', program], input=json.dumps(rows), cwd=ROOT / 'tests',
+                       text=True, check=True)
+        self.assertEqual(verdict(rows[:-1]).state, 'incomplete')
+        rows[1]['state'] = 'timeout'
+        self.assertEqual(verdict(rows).suites['product-states'][0], 'timeout')
+        rows[1]['state'] = 'pass'
+        rows[1]['changed_on_read'].append('unexpected')
+        self.assertEqual(verdict(rows).suites['product-states'][0], 'read-changed')
+        rows[1]['changed_on_read'].pop()
+        record = json.loads(rows[5]['named'][0])
+        rows[5]['named'] = [json.dumps(dict(record, parts='e' * 64), sort_keys=True)]
+        self.assertEqual(nightly.suite_state(registry[0], rows), ('pass', []))
+        self.assertEqual(verdict(rows).state, 'red')
+        self.assertIn('parts digest', str(verdict(rows).suites['product-states']))
+
+
+class ConversionNightly(TestCase):
+    """Exercise the routes offline. Only real Calc receipts can pass the scheduled suite."""
+
+    def setUp(self):
+        import conversion_challenge as challenge
+        import conversion_matrix as matrix
+        import engine_conversion_fixture as fixture
+
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'conversion')
+        self.create = self.enterContext(patch.object(parity, 'create_profile', return_value=parity.Outcome('done', .1)))
+        self.enterContext(patch.object(parity, 'install_profile'))
+        self.host = self.enterContext(patch.object(parity, 'run_macro', side_effect=AssertionError('unexpected host')))
+        self.tree = self.enterContext(patch.object(fixture.quote, 'tools_tree', return_value='a' * 40))
+        self.recorded = self.enterContext(patch.object(fixture, 'run'))
+        self.recorded_active = {name: 'allowance differs' if name in fixture.APART else 'matched'
+                                for name in fixture.controls.names()}
+        self.recorded.return_value = range(197241), self.recorded_active
+        names = ['texas-example', *(f'{s}-{p}' for s in ('ca', 'fl', 'tx', 'ks', 'or', 'mo') for p in ('single', 'joint'))]
+        self.plans = {name: {'default': 0, 'mandatory': 75, 'last': 95} for name in names}
+        for status in ('single', 'joint'):
+            self.plans['ks-' + status] = {'default': 0, 'last': 68}
+            self.plans['or-' + status] = {'default': 0, 'marketplace': 63, 'mandatory': 75, 'last': 98}
+        self.active = {f'{name}/{selector}': 'matched' if selector == 'default' and name not in fixture.APART
+                       else 'allowance differs' for name, years in self.plans.items() for selector in years}
+        self.enterContext(patch.object(matrix, 'population', return_value=self.plans))
+        self.run_limit = matrix.run_limit
+        self.matrix = self.enterContext(patch.object(matrix, 'run_limit'))
+        self.decimal = self.enterContext(patch.object(fixture, 'probes', return_value=range(855)))
+        self.challenge = self.enterContext(patch.object(challenge, 'run', return_value=range(943)))
+
+    def test_five_groups_and_every_verified_value(self):
+        self.assertEqual((self.suite.unit, self.suite.shards, self.suite.limit_s), ('cp3-k8b', 5, 1800.))
+        self.matrix.side_effect = [(range(n), self.active) for n in (855552, 121968, 106992)]
+        runs = [self.suite.run(i, 5, 1800.) for i in range(1, 6)]
+        self.assertEqual([m.compared for m in runs], [197241, 855552, 121968, 106992, 1798])
+        self.assertEqual([c.args[3] for c in self.matrix.call_args_list], [250000., .49, 0.])
+        for call in (self.recorded, self.decimal, self.challenge):
+            call.assert_called_once()
+            self.assertTrue(0. < call.call_args.kwargs['limit'] <= 1800.)
+        self.assertNotEqual(self.decimal.call_args.args[2], self.challenge.call_args.args[2])
+        counted = Counter()
+        for m in runs:
+            self.assertEqual(m.state, 'pass')
+            self.assertEqual(m.compared, sum(m.compared_by_field.values()))
+            counted.update(m.counts)
+        self.assertEqual(dict(counted), self.suite.pins)
+        self.assertEqual(dict(counted), {'compared': 1283551, 'recorded': 197241, 'matrix-250000': 855552,
+                                         'matrix-0.49': 121968, 'matrix-0': 106992, 'decimal': 855, 'challenge': 943,
+                                         'I9f matched': 75, 'I9f allowance differs': 94})
+
+        # Pass genuine adapter outputs through the normal serializer and verifier.
+        registry = [self.suite]
+
+        def verdict_of(rows):
+            checked = nightly.verify(rows, registry, commit=NAMED['commit'], tree=NAMED['tree'])
+            self.assertIn('Nightly parity: ' + checked.state, nightly.summary_markdown(checked, rows, registry))
+            return checked.state
+
+        clock = iter([1., 1801.] * 5)
+        with (TemporaryDirectory() as scratch, patch.object(parity, 'SOFFICE', 'stand-in'),
+              patch.object(nightly, 'time', SimpleNamespace(monotonic=clock.__next__))):
+            for i in range(1, 6):
+                runner = replace(self.suite, run=lambda index, *_: runs[index - 1])
+                nightly.run_shard(runner, i, Path(scratch), registry=registry, named=NAMED, on=ON)
+            rows = nightly.load(Path(scratch))
+            for i in range(1, 6):
+                clock = iter([0., math.nextafter(1800., math.inf)])
+                with self.subTest(shard=i), patch.object(nightly, 'time', SimpleNamespace(monotonic=clock.__next__)):
+                    late = replace(self.suite, run=lambda index, *_: copy.deepcopy(runs[index - 1]))
+                    stopped = nightly.run_shard(late, i, Path(scratch) / 'late', registry=registry, named=NAMED, on=ON)
+                    self.assertEqual((stopped['seconds'], stopped['state']), (1800., 'timeout'))
+        self.assertEqual(verdict_of(rows[::-1]), 'green')
+        mac = dict(ON, os='macOS-15.2-arm64', arch='arm64', python='3.13.2', image='not named',
+                   libreoffice='LibreOffice 26.8.3.1 ' + 'a' * 40)
+        self.assertEqual(verdict_of([dict(rows[0], host=mac), *rows[1:]]), 'green')
+        bad_hosts = [None, [], {}, dict(ON, python='none'), dict(ON, os='unknown'), dict(ON, arch='none')]
+        bad_hosts.extend(dict(ON, libreoffice=value) for value in (
+            'missing', 'unknown (exit 1)', 'not used', 'LibreOffice stand-in', 'LibreOffice 24x2', '24.2.7.2'))
+        for key in ON:
+            bad_hosts.append({k: v for k, v in ON.items() if k != key})
+            bad_hosts.extend(dict(ON, **{key: bad}) for bad in (' ', False))
+        for bad in bad_hosts:
+            with self.subTest(host=bad):
+                self.assertEqual(verdict_of([*rows[:2], dict(rows[2], host=bad), *rows[3:]]), 'incomplete')
+        for bad in (1, 1., 'true', None):
+            with self.subTest(clean=bad):
+                self.assertEqual(verdict_of([dict(rows[0], clean=bad), *rows[1:]]), 'incomplete')
+        for bad in (None, [{'foreign': 'missing'}], [{'path': 'x', 'year': '0', 'field': 'x', 'impact': nightly.IMPACTS[0],
+                                                     'expected': 'a', 'actual': 'b'}]):
+            with self.subTest(first=bad):
+                self.assertEqual(verdict_of([dict(rows[0], first=bad), *rows[1:]]), 'red')
+        self.assertEqual(verdict_of(rows[:-1]), 'incomplete')
+        self.assertEqual(verdict_of([*rows, rows[0]]), 'incomplete')
+        self.assertEqual(verdict_of([*rows[:4], dict(rows[4], state='timeout')]), 'red')
+        for i in range(5):
+            for field, bad in [('seconds', n) for n in (True, '1', None, 0, -1, 1800.01, float('nan'), float('inf'))] + [
+                    ('limit_s', 0), ('limit_s', 1801), ('of', 5.), ('shard', True), ('named', ['foreign']),
+                    ('compared', float(rows[i]['compared']))]:
+                with self.subTest(shard=i + 1, field=field, bad=bad):
+                    edited = copy.deepcopy(rows)
+                    edited[i][field] = bad
+                    self.assertEqual(verdict_of(edited), 'red')
+        for change in ('swap', 'active', 'foreign', 'counts', 'field', 'combined'):
+            with self.subTest(change=change):
+                edited = copy.deepcopy(rows)
+                first, second, last = edited[1], edited[2], edited[4]
+                if change == 'swap':
+                    first['shard'], second['shard'] = 3, 2
+                if change == 'active':
+                    first['counts']['I9f matched'] += 1
+                    second['counts']['I9f matched'] -= 1
+                if change == 'foreign':
+                    first['counts']['extra'] = 0
+                if change == 'counts':
+                    first['counts']['matrix-250000'] = 855552.
+                if change == 'field':
+                    first['compared_by_field'] = {'unrelated': first['compared']}
+                if change == 'combined':
+                    last['compared_by_field'] = {'decimal': 1798}
+                self.assertEqual(verdict_of(edited), 'red')
+                self.assertEqual(nightly.suite_state(self.suite, edited)[0], 'differ')
+
+    def test_incomplete_capture_or_changed_allowance_split_is_red(self):
+        for shard, total in ((0, 5), (6, 5), (1, 4), (True, 5), (1., 5), (1, 5.)):
+            with self.assertRaises(ValueError):
+                self.suite.run(shard, total, 1800.)
+        self.recorded.return_value = range(197240), self.recorded_active
+        self.matrix.return_value = range(855552), {**self.active, 'texas-example/last': 'matched'}
+        self.challenge.return_value = range(942)
+        for shard in (1, 2, 5):
+            with self.subTest(shard=shard), self.assertRaises(AssertionError):
+                self.suite.run(shard, 5, 1800.)
+
+        for index, count, data, call in ((1, 197241, self.recorded_active, self.recorded),
+                                          (2, 855552, self.active, self.matrix)):
+            for change in ('exchange', 'order', 'foreign'):
+                with self.subTest(shard=index, change=change):
+                    changed = dict(data)
+                    good = next(k for k in data if data[k] == 'matched')
+                    bad = next(k for k in data if data[k] != 'matched')
+                    if change == 'exchange':
+                        changed[bad], changed[good] = changed[good], changed[bad]
+                    elif change == 'order':
+                        changed = dict(reversed(list(changed.items())))
+                    else:
+                        changed['foreign'] = changed.pop(good)
+                    call.return_value = range(count), changed
+                    with self.assertRaisesRegex(AssertionError, 'I9f'):
+                        self.suite.run(index, 5, 1800.)
+
+    def test_host_stops_do_not_credit_an_earlier_success(self):
+        import engine_conversion_fixture as fixture
+
+        for bad in (True, 0., -1., math.nan, math.inf):
+            with self.subTest(limit=bad), self.assertRaises(ValueError):
+                self.suite.run(1, 5, bad)
+        self.create.assert_not_called()
+        for duration, expected in ((120., 'pass'), (math.nextafter(120., math.inf), 'timeout'),
+                                   (True, 'error'), (0., 'error'), (math.nan, 'error'), (math.inf, 'error')):
+            with self.subTest(duration=duration):
+                self.create.return_value = parity.Outcome('done', duration)
+                self.recorded.reset_mock()
+                self.assertEqual(self.suite.run(1, 5, 1800.).state, expected)
+                self.assertEqual(self.recorded.call_count, int(expected == 'pass'))
+        self.create.return_value = parity.Outcome('failed', 121., 'profile fault')
+        self.assertIn('profile fault', self.suite.run(1, 5, 1800.).detail)
+        self.create.return_value = parity.Outcome('done', .1)
+
+        # The subprocess duration omits the setup before launch. Check the entire call.
+        for job_limit, elapsed, status in ((1800., 120., 'pass'), (1800., 120.01, 'timeout'),
+                                           (10., 11., 'timeout')):
+            now = 0.
+
+            def delayed_profile(profile: Path, *, limit: float) -> parity.Outcome:
+                """Report a timely subprocess despite a possible late return to its caller."""
+                nonlocal now
+                now += elapsed
+                return parity.Outcome('done', limit - .01)
+
+            with (self.subTest(job_limit=job_limit, elapsed=elapsed),
+                  patch.object(nightly.time, 'monotonic', side_effect=lambda: now),
+                  patch.object(parity, 'create_profile', side_effect=delayed_profile),
+                  patch.object(parity, 'install_profile') as install):
+                self.assertEqual(self.suite.run(1, 5, job_limit).state, status)
+                self.assertEqual(install.call_count, int(status == 'pass'))
+
+        for status, state in (('timeout', 'timeout'), ('failed', 'error'), ('missing', 'missing-host')):
+            self.challenge.side_effect = fixture.HostStopped(parity.Outcome(status, 1., 'challenge stopped'))
+            measured = self.suite.run(5, 5, 1800.)
+            self.assertEqual((measured.state, measured.compared), (state, 0))
+            self.assertIn('challenge stopped', measured.detail)
+
+        self.challenge.side_effect = None
+        now = 0.
+
+        def prepare(test: TestCase, profile: Path, folder: Path, **kwargs: Any) -> fixture.Ledger:
+            """Charge request generation separately from the checks in the adapter and in transport."""
+            nonlocal now
+            folder.mkdir()
+            now += elapsed
+            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1, **kwargs)
+
+        def tree() -> str:
+            """Consume one fake second for every source check."""
+            nonlocal now
+            now += 1.
+            return 'a' * 40
+
+        self.tree.side_effect = tree
+        self.host.side_effect = None
+        self.host.return_value = parity.Outcome('timeout', 1., 'simulated stop')
+        with patch.object(nightly.time, 'monotonic', side_effect=lambda: now):
+            for shard, worker in ((1, self.recorded), (5, self.decimal), (5, self.challenge)):
+                worker.side_effect = prepare
+                for elapsed in (7., 17., 20.):
+                    with self.subTest(shard=shard, worker=worker, elapsed=elapsed):
+                        self.host.reset_mock()
+                        before = now
+                        result = self.suite.run(shard, 5, 20.)
+                        self.assertEqual((result.state, result.compared), ('timeout', 0))
+                        if elapsed == 7.:
+                            self.host.assert_called_once()
+                            # Three pre-launch tree reads. A fourth check runs during cleanup.
+                            self.assertEqual(now - before, 11.)
+                            self.assertEqual(self.host.call_args.kwargs['limit'], 10.)
+                        else:
+                            self.host.assert_not_called()
+                        self.assertEqual(self.create.call_args.kwargs['limit'], 19.)
+                worker.side_effect = None
+        self.tree.side_effect = None
+        self.host.side_effect = AssertionError('unexpected host')
+        for shard, call in ((1, self.recorded), (2, self.matrix), (5, self.decimal)):
+            with self.subTest(shard=shard):
+                call.reset_mock()
+                self.create.reset_mock()
+                with patch.object(nightly.time, 'monotonic', side_effect=[0., 1800.]):
+                    self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'timeout')
+                call.assert_not_called()
+                self.create.assert_not_called()
+        self.matrix.return_value = range(121968), self.active
+        for shard, call, key in ((1, self.recorded, 'limit'), (3, self.matrix, 'timeout')):
+            with self.subTest(shard=shard), patch.object(nightly.time, 'monotonic', side_effect=[3., 5., 6., 7., 10.]):
+                self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')
+                self.assertEqual(call.call_args.kwargs[key], 1793.)
+                self.assertEqual(call.call_args.kwargs['deadline'], 1803.)
+        self.challenge.reset_mock()
+        with patch.object(nightly.time, 'monotonic', side_effect=[17., 19., 20., 21., 26., 1817.]):
+            self.assertEqual(self.suite.run(5, 5, 1800.).state, 'timeout')
+        self.assertEqual(self.decimal.call_args.kwargs['limit'], 1791.)
+        self.challenge.assert_not_called()
+
+    def test_equal_active_counts_do_not_excuse_exchanging_years(self):
+        import conversion_matrix as matrix
+        import engine_conversion_fixture as fixture
+
+        def capture(test, profile, target, inputs, expected, *args):
+            target.mkdir(parents=True)
+            return expected
+
+        expected = {(i, 1, 1, 1): 0. for i in range(1, 235)}
+        labels = list(self.active.values())
+        for exchanged in (False, True):
+            if exchanged:
+                labels[0], labels[1] = labels[1], labels[0]
+            self.assertEqual(Counter(labels), {'matched': 9, 'allowance differs': 30})
+            with (self.subTest(exchanged=exchanged), TemporaryDirectory() as tmp,
+                  patch.object(matrix, 'export', return_value=expected), patch.object(matrix, 'verify_population'),
+                  patch.object(matrix.conversion_capture, 'capture', side_effect=capture),
+                  patch.object(fixture, 'classify', side_effect=labels) as classify):
+                args = self, Path('profile'), Path(tmp), 0., self.plans
+                if exchanged:
+                    with self.assertRaisesRegex(AssertionError, 'texas-example/default'):
+                        self.run_limit(*args)
+                    self.assertEqual(classify.call_count, 1)
+                    self.assertEqual(classify.call_args.args[1], 6)
+                else:
+                    self.assertEqual(self.run_limit(*args), (expected, self.active))
+                    self.assertEqual([c.args[1] for c in classify.call_args_list], list(range(6, 235, 6)))
+
+    def test_tools_changed_after_installation_voids_a_checked_answer(self):
+        self.tree.side_effect = ['a' * 40, 'b' * 40]
+        with self.assertRaisesRegex(ValueError, 'tools tree'):
+            self.suite.run(1, 5, 1800.)
+        self.recorded.assert_called_once()
+
+    def test_signed_zero_regression_is_a_difference_with_exact_coordinates(self):
+        import engine_conversion_fixture as fixture
+
+        def corrupt(test: TestCase, profile: Path, folder: Path, *, limit: float, deadline: float) -> fixture.Ledger:
+            """Simulate a one-cell signed zero ledger."""
+            folder.mkdir()
+            return fixture.execute(test, profile, folder, {(3, 0, 53, 1): -0.}, 'conversion', 1,
+                                   limit=limit, deadline=deadline)
+
+        def capture(profile, entry, env, *, done, started, limit):
+            started.write_text('started')
+            done.write_text('done')
+            fixture.io.write_ledger(done.parent / 'actual.txt', {(3, 0, 53, 1): 0.})
+            return parity.Outcome('done', 1.)
+
+        before = parity.FIRST_DIFFERENCES
+        self.recorded.side_effect = corrupt
+        self.host.side_effect = capture
+        with TemporaryDirectory() as scratch, patch.object(parity, 'SOFFICE', 'stand-in'):
+            receipt = nightly.run_shard(self.suite, 1, Path(scratch), named=NAMED, on=ON)
+        self.assertEqual(parity.FIRST_DIFFERENCES, before)
+        self.assertEqual((receipt['state'], receipt['differing']), ('differ', 1))
+        self.assertEqual(receipt['first'], [{'path': 'conversion request 3 group 0', 'year': '53',
+                                            'field': 'requested', 'impact': nightly.IMPACTS[0],
+                                            'expected': (-0.).hex(), 'actual': (0.).hex()}])
+
+    def test_transport_rejects_stale_partial_or_sign_changed_capture(self):
+        import engine_conversion_fixture as fixture
+
+        key = (1, 0, 53, 1)
+
+        seconds = 1.
+
+        def substitute(profile, entry, env, *, done, started, limit):
+            self.assertEqual((entry, limit), (fixture.ENTRY, 77.))
+            if change != 'no start':
+                started.write_text('started')
+            done.write_text('failed' if change == 'failed' else 'done')
+            if change == 'error':
+                (done.parent / 'error.txt').write_text('fault')
+            if change == 'manifest':
+                (done.parent / 'manifest.txt').write_text('changed')
+            if change != 'stale':
+                fixture.io.write_ledger(done.parent / 'actual.txt', {key: 0. if change == 'sign' else -0.})
+            return parity.Outcome('done', seconds)
+
+        self.host.side_effect = substitute
+        for change in ('ok', 'failed', 'no start', 'stale', 'error', 'manifest', 'sign'):
+            with self.subTest(change=change), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                fixture.io.write_ledger(folder / 'actual.txt', {key: -0.})
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if change == 'ok':
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaises((AssertionError, FileNotFoundError)):
+                        execute()
+
+        change = 'ok'
+        for seconds in (77., math.nextafter(77., math.inf), True, -1., 0., math.inf, math.nan):
+            with self.subTest(seconds=seconds), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if seconds == 77.:
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaises(fixture.HostStopped) as stopped:
+                        execute()
+                    state = 'timeout' if math.isfinite(seconds) and seconds > 77. else 'failed'
+                    self.assertEqual(stopped.exception.outcome.status, state)
+
+        seconds = 76.99
+        for elapsed in (77., math.nextafter(77., math.inf)):
+            with (self.subTest(elapsed=elapsed), TemporaryDirectory() as tmp,
+                  patch.object(fixture.time, 'monotonic', side_effect=[0., elapsed])):
+                folder = Path(tmp)
+                execute = partial(fixture.execute, self, folder / 'profile', folder, {key: -0.}, 'conversion', 1,
+                                  limit=77.)
+                if elapsed == 77.:
+                    self.assertEqual(execute()[key].hex(), (-0.).hex())
+                else:
+                    with self.assertRaisesRegex(fixture.HostStopped, 'timeout'):
+                        execute()
+
+
+class PairNightly(TestCase):
+    """The 20 scheduled groups must use fresh record captures and cover every ranked replay."""
+
+    def setUp(self):
+        import market_thousand as runs
+
+        self.runs = runs
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'pairs')
+        self.plan = object()
+        self.enterContext(patch.object(runs, 'texas', return_value=self.plan))
+        self.enterContext(patch.object(runs, 'invoke', side_effect=AssertionError('unexpected host')))
+        self.capture = self.enterContext(patch.object(runs, 'capture'))
+
+    def test_twenty_fresh_shards_and_the_complete_population(self):
+        seen = []
+
+        def answer(folder, plan, block, limit, *, replay):
+            self.assertIs(plan, self.plan)
+            self.assertFalse(replay)
+            self.assertFalse(folder.exists())
+            self.assertEqual(limit, self.suite.limit_s)
+            seen.append(block)
+            return self.runs.block_counts(block), 12.
+
+        self.assertEqual(self.suite.shards, 20)
+        self.capture.side_effect = answer
+        results = [self.suite.run(i, 20, self.suite.limit_s) for i in range(1, 21)]
+        self.assertEqual(seen, list(range(1, 21)))
+        combined = Counter()
+        for result in results:
+            self.assertEqual(result.state, 'pass')
+            self.assertEqual(result.compared, sum(result.compared_by_field.values()))
+            combined.update(result.counts)
+        self.assertEqual(dict(combined), self.suite.pins)
+        self.assertEqual(dict(combined), dict(compared=5160407, paths=2033, pairs=1000, stresses=33, rows=2036,
+                                              ranked=3, years=122185, trial=273007, audit=4887400, blanks=303181,
+                                              metadata=4072, negative_zeros=0))
+
+    def test_wrong_shard_missing_replay_and_stopped_host(self):
+        for i, count in ((0, 20), (21, 20), (1, 19)):
+            with self.assertRaises(ValueError):
+                self.suite.run(i, count, 600.)
+        self.capture.return_value = (dict(self.runs.block_counts(4), ranked=0), 12.)
+        with self.assertRaises(ValueError):
+            self.suite.run(4, 20, 600.)
+        for status, state in (('missing', 'missing-host'), ('failed', 'error'), ('timeout', 'timeout')):
+            self.capture.side_effect = self.runs.HostStopped(parity.Outcome(status, 1., 'rank replay stopped'))
+            measured = self.suite.run(4, 20, 600.)
+            self.assertEqual((measured.state, measured.compared), (state, 0))
+            self.assertIn('rank replay stopped', measured.detail)
+
+
+class MarketNightly(TestCase):
+    """Only a complete normal five-pair run can satisfy one recorded household."""
+
+    def setUp(self):
+        self.suite = next(s for s in nightly.REGISTRY if s.id == 'full')
+
+    def test_distinct_recorded_households_and_separate_large_batch(self):
+        import python_baseline as baseline
+        names = tuple(h.name for h in baseline.households() if h.kind in ('state', 'example'))
+        self.assertEqual(nightly.MARKET_CASES, names)
+        self.assertEqual((len(set(names)), self.suite.shards, self.suite.limit_s), (13, 13, 900))
+        self.assertEqual(self.suite.pins, {'compared': 13 * 595823, 'rank_ids': 39, 'pairs': 65, 'paths': 13 * 43,
+                                          **{name: 1 for name in names}})
+        pairs = next(s for s in nightly.REGISTRY if s.id == 'pairs')
+        self.assertTrue(pairs.built)
+        self.assertIn('1,000', pairs.what)
+
+    def test_market_carries_plan_identity_and_counts_only_after_verification(self):
+        import engine_year_opening as opening
+        import python_baseline as baseline
+        from risk_engine import plan_inputs
+
+        @dataclass
+        class Risk:
+            seed: int
+            vary_inflation: bool
+            pairs: int = 1000
+
+        @dataclass
+        class Plan:
+            risk: Risk
+
+        seen = []
+        ok = parity.Outcome('done', 1.)
+
+        def write(folder, household, mode='normal'):
+            name, plan = household
+            self.assertEqual(mode, 'normal')
+            seen.append((name, plan))
+            folder.mkdir()
+            (folder / 'manifest.txt').write_bytes(b'count_strategy 1' if fault == 'strategy' else b'count_strategy 0')
+
+        def read(folder, plan):
+            self.assertEqual(plan, seen[-1][1])
+            self.assertEqual((folder / 'done.txt').read_text(), 'done')
+            if fault == 'difference':
+                raise ValueError('changed market text')
+            return 595820 if fault == 'short' else 595823
+
+        def run(profile, entry, env, *, done, limit, started):
+            self.assertEqual((entry, limit), ('Standard.ParityMarket.ParityMarket_Run', 900))
+            self.assertEqual((done.parent, started), (Path(env[parity.FOLDER_VARIABLE]), done.parent / 'started.txt'))
+            if fault == 'changed':
+                (done.parent / 'manifest.txt').write_bytes(b'other')
+            done.write_text('done')
+            return parity.Outcome('timeout', 1.) if fault == 'timeout' else ok
+
+        fake = SimpleNamespace(sources=lambda: {'EngineMarketRows': 'source'}, write_request=write, read_answer=read)
+
+        def load(book, *, overrides):
+            self.assertEqual(book, baseline.WORKBOOK)
+            index = nightly.MARKET_CASES.index(overrides['name'])
+            return Plan(Risk(100 + index, bool(index % 2)))
+
+        def recorded(name):
+            return {'entered': {'overrides': {'name': name}}}
+
+        with TemporaryDirectory() as tmp, patch.dict(sys.modules, market_full=fake), \
+                patch.object(parity, 'SOFFICE', 'stand-in'), patch.object(parity, 'create_profile', return_value=ok), \
+                patch.object(parity, 'install_profile') as install, patch.object(parity, 'run_macro', run), \
+                patch.object(opening, 'run_household', lambda name, plan: (name, plan)), \
+                patch.object(baseline, 'read', recorded), patch.object(plan_inputs, 'load_plan_inputs', load):
+            fault = ''
+            receipts = [nightly.run_shard(self.suite, i, Path(tmp), named=NAMED, on=ON) for i in range(1, 14)]
+            self.assertEqual(nightly.suite_state(self.suite, receipts), ('pass', []))
+            self.assertEqual(seen, [(name, Plan(Risk(100 + i, bool(i % 2), 5)))
+                                    for i, name in enumerate(nightly.MARKET_CASES)])
+            self.assertEqual([call.args[1] for call in install.call_args_list], [fake.sources()] * 13)
+            self.assertEqual(nightly.suite_state(self.suite, receipts[:-1] + receipts[:1])[0], 'differ')
+            for fault in ('timeout', 'difference', 'short', 'changed', 'strategy'):
+                with self.subTest(fault=fault):
+                    receipt = nightly.run_shard(self.suite, 1, Path(tmp), named=NAMED, on=ON)
+                    self.assertEqual(receipt['state'], 'timeout' if fault == 'timeout' else 'error')
+                    self.assertEqual(receipt['compared'], 0)
+            with self.assertRaises(ValueError):
+                self.suite.run(1, 12, 900)
 
 
 class Summary(TestCase):
@@ -591,6 +1178,8 @@ class Adapters(TestCase):
         import engine_fixture as fixture
         import engine_fixture_workbook as workbook
         import engine_state_calc as calc
+        # Load all generated case methods before replacing fixture inputs for the adapter.
+        import test_engine_state_calc as reader_suite
         import engine_state_cases as cases
 
         def report(**counts: object) -> parity.ParityReport:
@@ -620,6 +1209,53 @@ class Adapters(TestCase):
                              ['count doubles_changed is 1, pinned 0'])
             self.assertEqual(self.reasons(lambda *_: nightly.run_states(2, 2, 60.0), compared=9, cases=9),
                              ['shard 1: 9 values differing'])
+
+        # The shard above excludes the sheet sample. Exercise the actual writer and readers here.
+        from xml.etree import ElementTree
+        from zipfile import ZipFile
+        from openpyxl import Workbook
+        from xlsx_values import X, sheet_parts
+
+        def sample_book(folder: Path, *, variant: str) -> Path:
+            """Supply a blank input sheet without loading any macro package."""
+            folder.mkdir()
+            path = folder / 'fixture.xlsx'
+            book = Workbook()
+            book.active.title = workbook.ENTRY_SHEET
+            book.save(path)
+            return path
+
+        sent = parity.sample_values(2001)
+
+        def inspect(profile: Path, path: Path, folder: Path, commands: list[str]) -> SimpleNamespace:
+            """Read the sheet bytes before simulating the two documented Value2 changes."""
+            self.assertEqual(commands, ['cells Engine_Inputs 5 2 2002 cells.txt', 'inputs inputs.txt'])
+            with ZipFile(path) as archive:
+                sheet = ElementTree.fromstring(archive.read(sheet_parts(archive)['Engine_Inputs']))
+            cells = {cell.attrib['r']: float(cell.findtext(X + 'v')) for cell in sheet.iter(X + 'c')}
+            self.assertEqual(len(cells), 2001)
+            held = [cells[f'E{i}'] for i in range(2, 2003)]
+            self.assertEqual(list(map(fixture.bits, held)), list(map(fixture.bits, sent)))
+            fixture.write_values(folder / 'cells.txt', held)
+            held[1], held[27] = 0.0, 1.0
+            fixture.write_blocks(folder / 'inputs.txt', {'Samples': [[value] for value in held]})
+            return SimpleNamespace(outcome=done)
+
+        with patch.object(parity, 'create_profile', return_value=done), patch.object(calc, 'install'), \
+                patch.object(workbook, 'build_fixture', sample_book), patch.object(cases, 'CASES', ()), \
+                patch.object(calc, 'run_commands', inspect):
+            measured = nightly.run_states(1, 1, 60.0)
+            with patch.object(fixture, 'read_values', return_value=[0.0] * 2001), self.assertRaises(ValueError):
+                nightly.run_states(1, 1, 60.0)
+            for row in (['0.0'], [False], [0.0, 0.0]):
+                with self.subTest(row=row), patch.object(fixture, 'read_blocks', return_value={'Samples': [row] * 2001}), \
+                        self.assertRaisesRegex(ValueError, 'single numeric sample'):
+                    nightly.run_states(1, 1, 60.0)
+        self.assertIs(reader_suite.CASES, cases.CASES)
+        self.assertIs(reader_suite.build_fixture, workbook.build_fixture)
+        self.assertEqual(sum(name.startswith('test_case_') for name in vars(reader_suite.EngineStatesInCalc)), 18)
+        self.assertEqual(measured.counts['read'], 2001)
+        self.assertEqual(measured.changed_on_read, [' -> '.join(pair) for pair in calc.VALUE2_CHANGES])
 
     def test_the_seeded_vba_suite_carries_the_year_receipt_and_the_unbuilt_seeds(self) -> None:
         import engine_funding_years as years
@@ -699,7 +1335,7 @@ class Identity(TestCase):
                     for suite in REGISTRY[:2]:
                         for shard in range(1, suite.shards + 1):
                             nightly.run_shard(suite, shard, Path(out), registry=REGISTRY,
-                                              named=nightly.identity(root), on=ON)
+                                              named=nightly.identity(root), on=PYTHON_ONLY)
                     run = nightly.verify(nightly.load(Path(out)), REGISTRY, commit=named['commit'], tree=named['tree'])
                 self.assertEqual(run.state, 'incomplete')
                 self.assertIn('clean is False, not True', '\n'.join(run.reasons))
@@ -734,6 +1370,294 @@ class PlantedChange(TestCase):
             self.assertIn(row, listed)
         print(f'\nplanted change in LibreOffice: {receipt["compared"]} values compared, {receipt["differing"]} differing, '
               f'both in Stub!echo and less than a cent, in {receipt["seconds"]} s')
+
+
+class LedgerNightly(TestCase):
+    def test_registry_and_bad_partitions(self) -> None:
+        suite = next(s for s in nightly.REGISTRY if s.id == 'ledger')
+        self.assertTrue(suite.built)
+        self.assertEqual(suite.pins['compared'], 1257544)
+        self.assertEqual(suite.pins['years'], 3070)
+        self.assertEqual(suite.pins['plans'], 71)
+        self.assertEqual(suite.pins['negative_zeros'], 61)
+        self.assertEqual(suite.pins['subnormals'], 129)
+        for shard, of in ((0, 1), (1, 2), (2, 1)):
+            with self.assertRaises(ValueError):
+                suite.run(shard, of, 120.)
+
+    def test_controls_must_run_and_pass(self) -> None:
+        from unittest import TestResult
+        self.assertEqual(len(set(nightly.LEDGER_CONTROLS)), 7)
+        self.assertEqual(len(nightly.LEDGER_CONTROLS), 7)
+        for defect in ('omission', 'skipped', 'expectedFailures', 'failures', 'errors', 'unexpectedSuccesses'):
+            result = TestResult()
+            result.testsRun = 6 if defect == 'omission' else 7
+            if defect != 'omission':
+                setattr(result, defect, [('ledger', 'wrong')])
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                nightly.check_ledger_controls(result)
+
+    def test_host_failures_and_exact_written_view(self) -> None:
+        import engine_fixture
+        import engine_parity as parity
+        import engine_year_opening as opening
+        import test_written_rows as rows
+        from types import SimpleNamespace
+
+        key = (1, 1, 8, 1)
+        def check(defect: str) -> Measured:
+            def run(_profile, _entry, env, **options):
+                folder = Path(env[parity.FOLDER_VARIABLE])
+                self.assertTrue(0 < options['limit'] <= 60)
+                if defect == 'timeout':
+                    return parity.Outcome('timeout', 60.)
+                data = {key: 0. if defect == 'sign' else -0.}
+                if defect == 'different key':
+                    data = {(1, 1, 9, 1): -0.}
+                file = folder / 'actual_ledger.txt'
+                engine_fixture.write_ledger(file, data)
+                if defect == 'repeated':
+                    file.write_bytes(file.read_bytes() * 2)
+                (folder / 'answered.txt').write_text('2' if defect == 'posted' else '1')
+                return parity.Outcome('done', .1)
+
+            with (patch.object(opening, 'opening_households', return_value={'tiny': object()}),
+                  patch.object(opening, 'cohorts', return_value={'facts': ['tiny']}),
+                  patch.object(nightly, 'ledger_controls', return_value={'controls': 7}),
+                  patch.object(opening, 'run_household', return_value=SimpleNamespace(opened=[1])),
+                  patch.object(opening, 'write_supplied'),
+                  patch.object(rows, 'expected', return_value={key: -0.}),
+                  patch.object(parity, 'create_profile', return_value=parity.Outcome('done', 0.)),
+                  patch.object(parity, 'install_profile'), patch.object(parity, 'run_macro', side_effect=run)):
+                return nightly.ledger(1, 1, 60.)
+
+        exact = check('')
+        self.assertEqual((exact.compared, exact.counts['negative_zeros']), (1, 1))
+        self.assertEqual(exact.compared_by_field, {rows.NAMES[0]: 1})
+        self.assertEqual(check('timeout').state, 'timeout')
+        self.assertEqual(check('sign').differing, 1)
+        keys = check('different key')
+        self.assertEqual((keys.missing, keys.extra), (1, 1))
+        self.assertEqual(check('repeated').repeated, 1)
+        with self.assertRaises(ValueError):
+            check('posted')
+
+
+class ZPhaseNightly(TestCase):
+    """P1 and P6 need the ordinary nightly plus every original and observed market run."""
+
+    def test_phase_requires_both_populations(self) -> None:
+        """An opt-in phase never falls back to ordinary green or accepts a partial replay."""
+        import hashlib
+        from contextlib import ExitStack
+        from unittest.mock import Mock
+        import nightly_b3 as b
+
+        with TemporaryDirectory() as tmp, ExitStack() as guards:
+            root = Path(tmp).resolve()
+            folder, captures, spec = root / 'raw', root / 'pilot', root / 'phase.json'
+            folder.mkdir()
+            captures.mkdir()
+            source = {key: NAMED[key] for key in ('commit', 'tree')}
+            plan = dict(schema='B3-nightly-1', phase='P1', source=source, nightly=str(folder),
+                        pilot=str(captures), archive_sha256=b.archive_digest(captures), prior=None)
+            spec.write_text(json.dumps(plan))
+            digest = hashlib.sha256(spec.read_bytes()).hexdigest()
+            common = ['--b3-phase', str(spec), '--b3-sha256', digest]
+            collect = ['--all', '--out', str(folder), *common]
+            verify = ['--verify', str(folder), *common]
+            host = dict(ON, os='macOS-test', arch='arm64', libreoffice=b.pilot.receipts.HOST)
+            guards.enter_context(patch.object(b, 'mac_host', return_value=dict(host, build='26A1')))
+            guards.enter_context(patch.object(nightly, 'identity', return_value=NAMED))
+            guards.enter_context(patch.object(b.pilot, 'authorize'))
+            pin = dict(source=source, plans={})
+            replay = guards.enter_context(patch.object(b, 'verify_pilot', return_value=pin))
+            for extra in [['--shard', 'full/1/13'], ['--suite', 'full'], ['--all'], common,
+                          ['--verify', str(folder)], ['--list-shards'], ['--b3-result-sha256', digest]]:
+                with self.subTest(extra=extra), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    nightly.main(collect + extra)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                nightly.main(verify)
+            runner = Mock(return_value=1)
+            self.assertEqual(b.run_phase(collect, runner), 1)
+            replay.assert_not_called()
+            self.assertFalse((root / 'phase.result.json').exists())
+
+            def simulate(args: list[str]) -> int:
+                """Simulate an already judged nightly, leaving all phase checks real."""
+                if '--all' in args:
+                    (folder / 'summary.md').write_text('# Nightly parity: green\n')
+                    for suite in nightly.REGISTRY:
+                        for i in range(1, suite.shards + 1):
+                            stem = f'{suite.id}-{i}-{suite.shards}'
+                            receipt = dict(**NAMED, suite=suite.id, shard=i, of=suite.shards, schema=1,
+                                           registry=nightly.registry_digest(), limit_s=suite.limit_s, seconds=1,
+                                           state='pass', reasons=[], host=host if suite.needs_calc else
+                                           dict(host, libreoffice='not used'))
+                            if suite.id == 'full':
+                                receipt['counts'] = {'compared': 595823, 'rank_ids': 3, 'pairs': 5,
+                                                     'paths': 43, nightly.MARKET_CASES[i-1]: 1}
+                            if suite.id == 'pairs':
+                                counts = b.pilot.runs.block_counts(i)
+                                receipt['counts'] = dict(counts, compared=counts['trial'] + counts['audit'])
+                            (folder / f'receipt-{stem}.json').write_text(json.dumps(receipt))
+                            (folder / f'differences-{stem}.txt').write_text(f'{suite.id} shard {i} of {suite.shards}: pass\n')
+                if '--summary' in args:
+                    Path(args[args.index('--summary') + 1]).write_text('# Nightly parity: green\n')
+                return 0
+
+            with self.assertRaises(ValueError):
+                b.run_phase([*collect[:-1], '0' * 64], simulate)
+            self.assertEqual(b.run_phase(collect, simulate), 0)
+            result = root / 'phase.result.json'
+            verify.extend(['--b3-result-sha256', hashlib.sha256(result.read_bytes()).hexdigest()])
+            output = root / 'judge.md'
+            checked = verify + ['--expect-tree', source['tree'], '--expect-commit', source['commit'],
+                                '--expect-schema', '1', '--summary', str(output)]
+            self.assertEqual(b.run_phase(checked, simulate), 0)
+            self.assertEqual(output.read_bytes(), (folder / 'summary.md').read_bytes())
+            self.assertEqual(replay.call_count, 2)
+            with patch.object(b, 'mac_host', return_value=dict(host, build='26B1')), self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            for key, wrong in (('--expect-tree', 'd' * 39), ('--expect-schema', '2'), ('--expect-commit', 'd' * 40)):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    b.run_phase(verify + [key, wrong], simulate)
+            with self.assertRaises(ValueError):
+                b.run_phase(collect, simulate)
+            file = folder / 'receipt-full-1-13.json'
+            raw = file.read_bytes()
+            original = json.loads(raw)
+            for delta in [dict(seconds=float('nan')), dict(seconds=901), dict(state='differ'), dict(host=ON),
+                          dict(counts=dict(original['counts'], pairs=4)), dict(shard=True), dict(clean=1)]:
+                file.write_text(json.dumps(original | delta))
+                with self.subTest(delta=delta), self.assertRaises(ValueError):
+                    b.run_phase(verify, simulate)
+                file.write_bytes(raw)
+            with patch.object(b, 'verify_pilot', side_effect=ValueError('Missing leg')), self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            guard = captures / 'unreviewed'
+            guard.touch()
+            with self.assertRaises(ValueError):
+                b.run_phase(verify, simulate)
+            guard.unlink()
+            # P6 consumes the externally reviewed P1 result and the P1 financial pin.
+            other = dict(commit='e' * 40, tree='f' * 40)
+            between = dict(plan, phase='P6', source=other, prior=dict(
+                result=str(result), sha256=verify[-1], commit=source['commit']))
+            with patch.object(nightly, 'identity', return_value=dict(other, clean=True)), \
+                    patch.object(b.pilot, 'check_pin') as compare:
+                b.phase_source(between, pin)
+                compare.assert_called_once()
+                guard.touch()
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin)
+                guard.unlink()
+                file.write_bytes(raw + b' ')
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin)
+                file.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    b.phase_source(dict(between, prior=None), pin)
+                with self.assertRaises(ValueError):
+                    b.phase_source(between, pin, outputs=(captures / 'summary.md',))
+            result.unlink()
+            with self.assertRaises((OSError, ValueError)):
+                b.run_phase(verify, simulate)
+
+
+class ZPilotEvidence(TestCase):
+    """Exercise phase replay with disposable inputs, real pilot locks and no host."""
+
+    def test_all_pilot_legs(self) -> None:
+        """All 26 sessions reprice, and even rejected attempts remain in the archive."""
+        import platform
+        from contextlib import ExitStack
+        from hashlib import sha256
+
+        import market_b3_pilot as pilot
+        import nightly_b3_pilot as evidence
+
+        source = dict(commit='a' * 40, tree='b' * 40)
+        identity = dict(source, platform='macOS-26.7.3-arm64-arm-64bit', python='3.12.16')
+        records = {}
+        with TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp).resolve() / 'raw'
+            for name, (numbers, ranks, reuse, years) in pilot.PINS.items():
+                for leg in pilot.LEGS:
+                    folder = root / name / leg
+                    folder.mkdir(parents=True)
+                    (folder / '.lock').touch()
+                    common = dict(host=pilot.receipts.HOST, limit_s=21600.,
+                                  binding=dict(case=name, leg=leg, source=identity))
+                    number = 1
+                    if (name, leg) == ('ks-single', 'original'):
+                        number = 2
+                        prior = folder / 'attempt-0001'
+                        prior.mkdir()
+                        failed = dict(common, status='failed', attempt=1, total_s=21602., error='timeout')
+                        (prior / 'receipt.json').write_text(json.dumps(failed))
+                    attempt = folder / f'attempt-{number:04}'
+                    raw = attempt / 'capture'
+                    raw.mkdir(parents=True)
+                    (raw / 'control').write_bytes(b'disposable')
+                    counts = dict(cells=595823, rank_ids=3, paths=2033, ranked=3, contexts=4073, stresses=33,
+                                  numbers=numbers, texts=4075, blanks=595823-numbers-4075, negative_zeros=0,
+                                  reusable=reuse, ranks=list(ranks), inputs={'plan': 'a' * 64},
+                                  tape_values=6*(2036*years+{4: 106, 36: 16, 60: 25}[years]),
+                                  financial_values='b' * 64, ordered_tape='c' * 64)
+                    record = dict(common, attempt=number, status='passed', counts=counts, files=pilot.runs.files(raw),
+                                  macro_s=21600., total_s=21603.)
+                    records[name, leg] = record
+                    (attempt / 'receipt.json').write_text(json.dumps(record))
+            for key, value in [('system', 'Darwin'), ('machine', 'arm64'), ('platform', identity['platform']),
+                               ('python_version', identity['python'])]:
+                stack.enter_context(patch.object(platform, key, return_value=value))
+            stack.enter_context(patch.object(pilot.runs, 'identity', return_value=identity))
+            stack.enter_context(patch.object(pilot, 'identity', side_effect=lambda n, l: records[n, l]['binding']))
+            stack.enter_context(patch.object(pilot, 'plan_for', side_effect=lambda n: n))
+            for owner, method in [(pilot, 'launch'), (pilot, 'write_pin'), (pilot.parity, 'soffice_version')]:
+                stack.enter_context(patch.object(owner, method, side_effect=AssertionError('read only')))
+            compare = stack.enter_context(patch.object(
+                pilot, 'compare', side_effect=lambda path, n, l, plan: records[n, l]['counts']))
+            session = stack.enter_context(patch.object(pilot, 'session', wraps=pilot.session))
+            pin = evidence.archive_digest(root)
+            self.assertEqual(evidence.verify_pilot(root, source, pin), pilot.phase_pin(records))
+            self.assertEqual(compare.call_count, 26)
+            self.assertEqual(session.call_count, 26)
+            self.assertTrue(all(c.kwargs['verify'] and not c.kwargs['resume'] for c in session.call_args_list))
+            self.assertEqual(evidence.archive_digest(root), pin)
+            for wrong in ('0' * 64, pin.upper()):
+                with self.subTest(pin=wrong), self.assertRaises(ValueError):
+                    evidence.verify_pilot(root, source, wrong)
+            with self.assertRaises(ValueError):
+                evidence.verify_pilot(root, dict(source, tree='d' * 40), pin)
+            with patch.object(platform, 'system', return_value='Linux'), self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, pin)
+            old = root / 'ks-single/original/attempt-0001/receipt.json'
+            final = old.parent.parent / 'attempt-0002/receipt.json'
+            for path, change in [(old, {'limit_s': 21599}), (old, {'host': 'other'}), (final, {'macro_s': 21601}),
+                                 (final, {'limit_s': 21601}), (final, {'host': 'other'})]:
+                saved = path.read_bytes()
+                path.write_text(json.dumps(json.loads(saved) | change))
+                with self.subTest(change=change, path=path), self.assertRaises(ValueError):
+                    evidence.verify_pilot(root, source, evidence.archive_digest(root))
+                path.write_bytes(saved)
+            extra = root / 'unknown'
+            extra.mkdir()
+            with self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, evidence.archive_digest(root))
+            extra.rmdir()
+            extra.hardlink_to(old)
+            with self.assertRaises(ValueError):
+                evidence.archive_digest(root)
+            extra.unlink()
+            extra.symlink_to(old)
+            with self.assertRaises(ValueError):
+                evidence.archive_digest(root)
+            extra.unlink()
+            with patch.object(evidence, 'archive_digest', side_effect=[pin, sha256(b'changed').hexdigest()]), \
+                    self.assertRaises(ValueError):
+                evidence.verify_pilot(root, source, pin)
 
 
 if __name__ == '__main__':

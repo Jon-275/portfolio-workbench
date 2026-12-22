@@ -1,4 +1,4 @@
-"""Check procedure names and Dim declarations without interpreting the module's code."""
+"""Check procedure, parameter and Dim names without interpreting the module's code."""
 
 from itertools import groupby
 import re
@@ -76,17 +76,20 @@ def declaration_sources(source):
         return (plain_source,)
 
 
-def check_dim(tokens):
+def check_names(tokens, *, parameters: bool = False) -> None:
+    """Reject bare keywords where VBA expects an identifier, including parameter lists."""
+    modifiers = ('optional', 'byref', 'byval', 'paramarray') if parameters else ('withevents',)
+    kind = 'parameter' if parameters else 'variable'
     # The first token and those following top-level commas are declaration names.
     depth = 0
     want_name = True
     for token in tokens:
         if want_name:
-            if token.kind == 'ident' and token.lower == 'withevents':
+            if token.kind == 'ident' and token.lower in modifiers:
                 continue
             name = token.lower.rstrip('%&^!#@$')
             if token.kind == 'ident' and name in RESERVED:
-                raise ValueError(f'Line {token.line}: reserved VBA variable name {token.text!r}.')
+                raise ValueError(f'Line {token.line}: reserved VBA {kind} name {token.text!r}.')
             want_name = False
         if token.kind == 'op':
             if token.text == '(':
@@ -98,7 +101,7 @@ def check_dim(tokens):
 
 
 def audit_vba_declarations(source):
-    """Catch duplicate procedures and bare reserved Dim names in each selected compilation branch."""
+    """Catch duplicate procedures and reserved parameter and Dim names in each selected compilation branch."""
     for active in declaration_sources(source):
         procedures = {}
         member_block = None
@@ -125,7 +128,7 @@ def audit_vba_declarations(source):
                 first = index + 1
                 if words[first:first + 1] == ['shared']:
                     first += 1
-                check_dim(statement[first:])
+                check_names(statement[first:])
                 continue
             if declaration in ('sub', 'function'):
                 kind = 'procedure'
@@ -144,3 +147,8 @@ def audit_vba_declarations(source):
                 first = min(previous.values())
                 raise ValueError(f'Line {token.line}: duplicate VBA procedure {name!r} (first at line {first}).')
             previous[kind] = token.line
+            # External declarations can include Lib and Alias strings before the list.
+            for start in range(index + 1, len(statement)):
+                if statement[start].text == '(':
+                    check_names(statement[start + 1:], parameters=True)
+                    break

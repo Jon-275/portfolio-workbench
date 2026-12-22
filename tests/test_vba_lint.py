@@ -387,6 +387,12 @@ class ProjectTests(unittest.TestCase):
 
 
 class UndeclaredNameTests(unittest.TestCase):
+    def test_erase_is_a_statement_and_still_checks_the_array(self) -> None:
+        code = at_top("Private Sub ClearRows()\n    Dim rows() As Long\n    Erase rows\nEnd Sub")
+        self.assertEqual(undeclared_names({'First': code}), [])
+        bad = code.replace('Erase rows', 'Erase rowz')
+        self.assertEqual([item.message.split()[0] for item in undeclared_names({'First': bad})], ['rowz'])
+
     def test_a_name_is_known_only_when_the_installed_set_declares_it(self) -> None:
         first = at_top(
             'Public Const SAMPLE_LIMIT As Long = 3\nPrivate Const SAMPLE_HIDDEN As Long = 4\nPrivate sampleTotal As Double\n'
@@ -488,7 +494,7 @@ class CommandTests(unittest.TestCase):
         self.assertIn('Modules not written yet and not linted: 1 (SampleLater).', text)
         self.assertNotIn('no source file', text)
         self.assertIn('Excluded from the lint: MarketRiskRunner (RunMarketRisk.bas), the old runner. '
-                      'The rules would find 54 there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 5).', text)
+                      'The rules would find 53 there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).', text)
         self.assertIn('Left to review: 13 rules (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23), 1 listed sites.', text)
 
     def test_a_listed_module_with_no_file_fails_unless_it_is_marked_as_not_written(self) -> None:
@@ -546,7 +552,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertFalse(vba_lint.old_runner_counted(Finding('MarketRiskRunner', 1, 'public-name', 'a')))
         self.assertFalse(vba_lint.old_runner_counted(Finding('EngineRunner', 1, 'casing', 'a')))
         self.assertEqual(sorted(finding.message.split(': ')[1] for finding in casing),
-                         ['Areas, areas.', 'Column, column.', 'Count, count.', 'HasFormula, hasFormula.', 'Name, name.'])
+                         ['Areas, areas.', 'Column, column.', 'Count, count.', 'Name, name.'])
         self.assertEqual(Counter(site.rule for site in review_sites(EXCLUDED[0], source)),
                          Counter({'2': 66, '8': 3, '9': 14, '19': 4, '23': 7}))
 
@@ -565,8 +571,9 @@ class RepositorySourceTests(unittest.TestCase):
                           if not vba_lint.old_runner_counted(finding)], [])
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
-        words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
-                 18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three'}
+        words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
+                 18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven',
+                 28: 'twenty-eight', 29: 'twenty-nine', 30: 'thirty', 31: 'thirty-one'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)
@@ -583,7 +590,9 @@ class RepositorySourceTests(unittest.TestCase):
                       f'modules, {modules} in all: 0 findings and {engine_sites + harness_sites} review sites '
                       f'({engine_sites} in the engine modules, {harness_sites} in the harness).', record)
         self.assertIn(f'| The port-rule lint on {modules} modules |', record)
-        self.assertNotIn('nine engine modules', record)
+        kernel_sites = sum(len(review_sites(m, src)) for m, src in engine if m.name == 'EngineKernel')
+        self.assertIn(f'The {engine_sites + harness_sites} sites include {kernel_sites} in `EngineKernel`', record)
+        self.assertNotRegex(record, r'(?<!-)\bnine engine modules')
 
     def test_the_record_says_what_rule_21_checks_today_and_counts_the_headers(self) -> None:
         # The record says rule 21 reads no header field yet. When D-2a makes it read them,
@@ -613,7 +622,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertGreater(qualified, 0)
         self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk\'s '
                       f'procedures, K-5b and K-5c, the quote\'s allocation and conversion readers, K-5b and K-5d, the '
-                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, and the generator and paths, K-7a), and the other '
+                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other '
                       f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '

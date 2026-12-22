@@ -99,6 +99,62 @@
   "tests/test_risk_reconcile_walk_undone.py": {
    "count": 11,
    "reason": "New in v1.8.0 (S4 reconciliation, lead ruling of 2026-12-17; transitional until unit K-5). The receipt names the cell of the walk's largest move and a refusal names the cell that differs; the pins and the two refusal tests hold those printed coordinates (8 pinned largest cells, 3 in refusals)."
+  },
+  "tests/reference/short.json": {
+   "count": 15,
+   "reason": "Independent K6c formula snapshots of Planning Metrics B25 through B27 before and after the switch to the Short flag. The maximum gap remains a dollar value."
+  },
+  "tools/conversion_context.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. The named comparison output must bind a direct range."
+  },
+  "tools/decision_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing comparison navigation destination in the release."
+  },
+  "tools/report_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing release report reference to the comparison sheet."
+  },
+  "tests/phase2-fixtures.json": {
+   "count": 10,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Frozen comparison fixture cells name original coordinates."
+  },
+  "tests/test_decision_layout.py": {
+   "count": 3,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
+  },
+  "tests/test_engine_report_equivalence.py": {
+   "count": 2,
+   "reason": "The Texas signed-zero control must distinguish the saved Conversion Detail address from a wrong-address disclosure."
+  },
+  "tests/product_context.py": {
+   "count": 1,
+   "reason": "The state test snapshots every comparison detail slot in addition to the seven base ledgers when refusing an input."
+  },
+  "tests/shown_verdict.py": {
+   "count": 7,
+   "reason": "The independent displayed-verdict check follows saved shortfall amounts, years and flags and constructs the legacy one-cent age mutant."
+  },
+  "tests/product_faults.py": {
+   "count": 4,
+   "reason": "The disposable fault runner plants and verifies a signed zero and a subnormal value at the same first-year shortfall cell. It must check the exact address in the user message."
+  },
+  "tests/test_product_faults.py": {
+   "count": 2,
+   "reason": "The independent expected messages name the planted shortfall address so a change to the fault target cannot silently change the expected location."
+  },
+  "tests/reader_refusal_census.json": {
+   "count": 3,
+   "reason": "Three reasons document the locked Projection row-four headers that the loader uses for format and feature checks. They are labels outside the row registry."
+  },
+  "tests/conversion_transaction.py": {
+   "count": 1,
+   "reason": "The independent transaction receipt checks the on-sheet comparison warning in A2 even when a price is unavailable."
+  },
+  "tests/test_engine_conversion_workbook.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. An independent test pins the exact comparison rectangle."
   }
  }
 }

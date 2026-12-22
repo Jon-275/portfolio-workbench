@@ -51,6 +51,7 @@ class AnnualRiskTests(unittest.TestCase):
         self.assertEqual(first['provenance']['state_policy_version'], self.scenario.state_policy.version)
         self.assertEqual(first['provenance']['state_quote'], 'state-quote-v1')
         self.assertEqual(first['provenance']['inputs_sha256'], self.scenario.digest)
+        self.assertEqual(first['engine_run']['inputs_sha256'], self.scenario.digest)
         self.assertEqual(first['annual'][-1]['age'], self.scenario.inputs[53])
         self.assertAlmostEqual(first['baseline']['opening_balance_real'],
                                self.scenario.opening_projection['BH'], places=2)

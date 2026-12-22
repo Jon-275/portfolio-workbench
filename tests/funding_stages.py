@@ -25,6 +25,7 @@ from unittest import mock
 
 import jump_inventory
 from funding_s3 import released_age
+from funding_seam import unrecorded
 from reference.cent_oracle import Answer
 from risk_engine import annual, funding
 from risk_engine.funding import FundingInputs, FundingResult
@@ -54,7 +55,8 @@ legal_solve = _poster(jump_inventory.legal_answer, lambda margin: margin >= -1e-
 @contextmanager
 def _solving(solver: Solver, released: bool) -> Iterator[None]:
     """Run the engine with one solver choosing each year's draw, and the released or the new shortfall age."""
-    with mock.patch.object(annual, 'solve_funding', solver), mock.patch.object(funding, 'solve_funding', solver):
+    with mock.patch.object(annual, 'solve_funding_recorded', unrecorded(solver)), \
+            mock.patch.object(funding, 'solve_funding', solver):
         if released:
             with released_age():
                 yield

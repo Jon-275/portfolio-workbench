@@ -70,6 +70,7 @@ Private Const MEDICAL_FLOOR_LOW As Long = 18000
 Private Const MEDICAL_FLOOR_HIGH As Long = 25000
 
 Private mReady As Boolean
+Private mSpecified As Boolean
 ' The setting. Ages are held as Doubles until the checks have placed them from 0 to 125.
 Private mPairs As Long
 Private mSeed As Double
@@ -183,22 +184,32 @@ Public Function EnginePaths_Log1p(ByVal x As Double) As Double
     End If
 End Function
 
-' True when a * b rounds past the largest double, for finite a, b >= 0: when both pass 1, the product is formed at
-' 2^-600 scale, where it is normal and exact to scale, and compared with 2^424.
+' Detect a product above the largest Double for finite nonnegative factors. Two factors of at least
+' 2^600 overflow even before rounding. Otherwise scaling by 2^-600 leaves a finite product no larger
+' than the larger factor. Compare at the scaled overflow boundary 2^424.
 ' Rule: never produce infinity (port rule 12); an overflow Python meets is found before it happens.
 ' Source: record:vba-port-rules
 Private Function ProductOverflows(ByVal a As Double, ByVal b As Double) As Boolean
     If a <= 1 Or b <= 1 Then Exit Function
+    If a * mDown >= 1 And b * mDown >= 1 Then
+        ProductOverflows = True
+        Exit Function
+    End If
     ProductOverflows = ((a * mDown) * b >= mTop)
 End Function
 
-' True when a / b rounds past the largest double, for finite a >= 0 and b > 0: only a divisor below 1 can overflow,
-' and a dividend below 2^-400 cannot; otherwise the quotient is formed at 2^-600 scale and compared with 2^424.
+' Detect an overflowing quotient for finite a >= 0 and b > 0. Only b < 1 and a >= 2^-400 need
+' checking. Both scaled operands are normal and exact, even for the smallest b. Reject a ratio
+' above 2^424 before dividing, then compare the bounded rounded result at the same scale.
 ' Rule: never produce infinity (port rule 12); an overflow Python meets is found before it happens.
 ' Source: record:vba-port-rules
 Private Function QuotientOverflows(ByVal a As Double, ByVal b As Double) As Boolean
     If b >= 1 Then Exit Function
     If a < mFloor Then Exit Function
+    If a * mDown > b * mTop Then
+        QuotientOverflows = True
+        Exit Function
+    End If
     QuotientOverflows = ((a * mDown) / b >= mTop)
 End Function
 
@@ -383,6 +394,14 @@ Private Sub CheckBaseline(ByVal retirement As Double, ByVal firstAge As Double, 
     Next account
 End Sub
 
+' Retire the prior settings and path.
+' Rule: invalidate both prior path and run before even checking the next vector's bounds.
+' Source: record:vba-port-rules
+Public Sub EnginePaths_Reset()
+    mSpecified = False
+    mReady = False
+End Sub
+
 ' Set up a run from its setting vector, in Python's order of checks (market.path_specs, then the first random
 ' path's market_path): the pairs and stress count, the return model (asset returns, volatilities, correlation,
 ' allocations), the entered rate and ages, then the log parameters, the base returns by age, the inflation
@@ -395,6 +414,8 @@ End Sub
 ' Python: risk_engine.market:path_specs
 Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim place As Long
+    Dim stride As Double
+    Dim allocationWidth As Double
     Dim k As Long
     Dim i As Long
     Dim j As Long
@@ -403,7 +424,8 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim work() As Double
     Dim retire() As Double
     Dim stream() As Long
-    mReady = False
+    EnginePaths_Reset
+    If LBound(setting) <> 1 Or UBound(setting) <> length Then Fault "PathDomain: invalid setting bounds."
     mDown = 1
     mFloor = 1
     mTop = 1
@@ -424,14 +446,19 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     End If
     mPairs = setting(PS_PAIRS)
     If setting(PS_STRESS_COUNT) <> PATH_RETURN_STRESSES Then Refuse "A run needs 13 stress returns."
+    If length < PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1 Then Fault "PathDomain: missing stress returns or asset count."
     place = PS_STRESS_COUNT
     For k = 1 To PATH_RETURN_STRESSES
         mStresses(k) = setting(place + k)
     Next k
     place = place + PATH_RETURN_STRESSES + 1
     If Not (setting(place) >= 1 And setting(place) <= ASSET_LIMIT) Then Fault "PathDomain: the asset count is outside the model."
+    If setting(place) <> Fix(setting(place)) Then Fault "PathDomain: the asset count must be whole."
     mSize = setting(place)
-    If length <> place + mSize * (2 + mSize + 2 * ACCOUNTS) + 2 * ACCOUNTS Then
+    ' The stride is a whole number from one to six. Keep index products in Double throughout.
+    stride = mSize
+    allocationWidth = ACCOUNTS * stride
+    If length <> place + 2 * stride + stride * stride + 2 * allocationWidth + ACCOUNTS + ACCOUNTS Then
         Fault "PathDomain: the setting's length is not its asset count's."
     End If
     ReDim mMeans(1 To mSize)
@@ -444,20 +471,20 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
         mMeans(k) = setting(place + k)
         mVols(k) = setting(place + mSize + k)
     Next k
-    place = place + 2 * mSize
+    place = place + 2 * stride
     For i = 1 To mSize
         For j = 1 To mSize
-            matrix(i, j) = setting(place + (i - 1) * mSize + j)
+            matrix(i, j) = setting(place + (i - 1) * stride + j)
         Next j
     Next i
-    place = place + mSize * mSize
+    place = place + stride * stride
     For account = 1 To ACCOUNTS
         For k = 1 To mSize
-            work(account, k) = setting(place + (account - 1) * mSize + k)
-            retire(account, k) = setting(place + ACCOUNTS * mSize + (account - 1) * mSize + k)
+            work(account, k) = setting(place + (account - 1) * stride + k)
+            retire(account, k) = setting(place + allocationWidth + (account - 1) * stride + k)
         Next k
     Next account
-    place = place + 2 * ACCOUNTS * mSize
+    place = place + 2 * allocationWidth
     For account = 1 To ACCOUNTS
         mPlanWorking(account) = setting(place + account)
         mPlanRetired(account) = setting(place + ACCOUNTS + account)
@@ -490,6 +517,9 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     mRetirement = WholeAge(setting(PS_RETIREMENT), "Inputs row 10 must hold a whole age.")
     mLast = WholeAge(setting(PS_LAST), "Inputs row 53 must hold a whole age.")
     mOpening = WholeAge(setting(PS_OPENING), "Inputs row 8 must hold a whole age.")
+    If mOpening < 0 Or mOpening > AGE_LIMIT Or mLast < 0 Or mLast > AGE_LIMIT Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
     If mLast < mOpening + 1 Then Refuse "The last age must be later than the opening age."
     mSeed = setting(PS_SEED)
     mVolatility = setting(PS_VOLATILITY)
@@ -566,6 +596,7 @@ End Sub
 ' Source: record:vba-port-rules
 Private Sub SizePath(ByVal years As Long)
     If years < 1 Then Fault "PathDomain: a path needs a year."
+    If years > AGE_LIMIT Then Fault "PathDomain: a path cannot exceed 125 years."
     mYears = years
     mDrawYears = 0
     ReDim mReturns(1 To years, 1 To ACCOUNTS)
@@ -741,6 +772,7 @@ End Sub
 ' Source: record:s4-generator
 ' Python: risk_engine.market:path_specs
 Public Sub EnginePaths_Spec(ByVal code As Long)
+    mSpecified = False
     If Not mReady Then Fault "PathDomain: the paths are not set up."
     mEndAge = mLast
     mMedicalFloor = 0
@@ -760,6 +792,7 @@ Public Sub EnginePaths_Spec(ByVal code As Long)
     Else
         Fault "PathDomain: the code is not in the run."
     End If
+    mSpecified = True
 End Sub
 
 ' The number of paths of the run: 2n + 33.
@@ -767,13 +800,14 @@ End Sub
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Count() As Long
     If Not mReady Then Fault "PathDomain: the paths are not set up."
-    EnginePaths_Count = 2 * mPairs + 2 * PATH_RETURN_STRESSES + PATH_FIXED_STRESSES
+    EnginePaths_Count = mPairs + mPairs + PATH_RETURN_STRESSES + PATH_RETURN_STRESSES + PATH_FIXED_STRESSES
 End Function
 
 ' The specified path's years.
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Years() As Long
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_Years = mYears
 End Function
 
@@ -781,6 +815,9 @@ End Function
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Return(ByVal year As Long, ByVal account As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mYears Then Fault "PathDomain: no such year."
+    If account < 1 Or account > ACCOUNTS Then Fault "PathDomain: no such account."
     EnginePaths_Return = mReturns(year, account)
 End Function
 
@@ -788,6 +825,8 @@ End Function
 ' Rule: a path has one inflation rate and one set of returns for each year to its last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Inflation(ByVal year As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mYears Then Fault "PathDomain: no such year."
     EnginePaths_Inflation = mPrices(year)
 End Function
 
@@ -795,6 +834,7 @@ End Function
 ' Rule: only 2203, 2204 and 2205 end past the plan's last age (M9).
 ' Source: record:vba-port-rules
 Public Function EnginePaths_EndAge() As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_EndAge = mEndAge
 End Function
 
@@ -802,6 +842,7 @@ End Function
 ' Rule: only 2206 and 2207 hold a medical reserve.
 ' Source: record:vba-port-rules
 Public Function EnginePaths_MedicalFloor() As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_MedicalFloor = mMedicalFloor
 End Function
 
@@ -809,6 +850,7 @@ End Function
 ' Rule: only flexible paths apply the guardrail.
 ' Source: record:vba-port-rules
 Public Function EnginePaths_Flexible() As Boolean
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_Flexible = mFlexible
 End Function
 
@@ -816,6 +858,7 @@ End Function
 ' Rule: only the random codes draw from the generator.
 ' Source: record:s4-generator
 Public Function EnginePaths_DrawYears() As Long
+    If Not mSpecified Then Fault "PathDomain: no completed path."
     EnginePaths_DrawYears = mDrawYears
 End Function
 
@@ -823,6 +866,8 @@ End Function
 ' Rule: a year takes six words in draw order (M7).
 ' Source: record:s4-generator
 Public Function EnginePaths_Word(ByVal year As Long, ByVal which As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
     EnginePaths_Word = mWords(year, which)
 End Function
 
@@ -830,5 +875,7 @@ End Function
 ' Rule: six independent normal shocks a year, in stable column order (M8).
 ' Source: record:s4-generator
 Public Function EnginePaths_Normal(ByVal year As Long, ByVal which As Long) As Double
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
     EnginePaths_Normal = mNormals(year, which)
 End Function

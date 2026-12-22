@@ -63,7 +63,7 @@ def readback(path: Path) -> dict[str, Any]:
 
 def run() -> Path:
     """Use the fixed local driver and retain a new receipt without replacing existing evidence."""
-    from mac_funding_proof_driver import discard_working_copy, excel_working_copy
+    from excel_session import discard_working_copy, excel_working_copy
 
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     receipt = EVIDENCE / 'excel-equals-probe.json'

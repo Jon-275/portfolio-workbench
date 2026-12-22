@@ -11,10 +11,10 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from multi_state_native_acceptance import reconcile_current
-from native_bootstrap import MarketTapeReceipt, bootstrap
+from risk_engine.market_batch import MarketTapeReceipt
+from example_reference import refresh
 from risk_engine.scenario import ScenarioError
 from six_state_release_matrix import FILINGS, OUTCOMES, PAIRS, STATES, independent_result
-from xlsx_values import write_values
 
 
 def verify_case(fixture: Path, saved: Path, state: str, profile: str, *,
@@ -24,11 +24,8 @@ def verify_case(fixture: Path, saved: Path, state: str, profile: str, *,
         raise ValueError('Choose one of the six states and Single or Joint.')
     tape = MarketTapeReceipt()
     with TemporaryDirectory() as directory:
-        # The bootstrap builds only from empty market results; a staged input may keep the
-        # candidate's saved run, so the reference starts from a copy with no completed batch.
-        fresh, reference = Path(directory) / 'fresh.xlsm', Path(directory) / 'reference.xlsx'
-        write_values(fixture, fresh, {'Risk_Data': {'Z6': None}})
-        bootstrap(fresh, reference, soffice, timeout, state_catalog_candidate=True, tape=tape)
+        reference = Path(directory) / 'reference.xlsx'
+        refresh(fixture, reference, soffice=soffice, timeout=timeout, tape=tape)
         batch, counts = reconcile_current(reference, saved, state=state, pairs=PAIRS, profile=profile, catalog=True)
     result = {'state': state, 'profile': profile, 'pairs': batch.count, 'seed': batch.seed,
               **counts, **tape.fingerprints(OUTCOMES)}

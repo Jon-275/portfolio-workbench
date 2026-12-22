@@ -41,7 +41,7 @@ import engine_quote_fixture as quote  # noqa: E402
 from engine_fixture import Key, Manifest, encode, fixture_folder, plan_blocks, price_path, write_blocks  # noqa: E402
 from engine_fixture import ledger_by_name, write_ledger, write_manifest  # noqa: E402
 from parity_fields import ANNUAL_FIELDS, FIELDS, OPENING_FIELDS, STATE_PLACES, fields_digest  # noqa: E402
-from risk_engine import annual  # noqa: E402
+from risk_engine import annual, ledger as registry  # noqa: E402
 
 MODE = 'opening'
 # The places of the opening amounts in OPENING_FIELDS: the SEPP balance after the loop's rule, the surcharge, the
@@ -85,6 +85,8 @@ class OpenedYear:
     year: years.Year
     close: tuple[float, ...]
     audit: tuple[tuple[int, float], ...]
+    detail: tuple[tuple[int, float], ...] = ()
+    policy: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -166,7 +168,7 @@ def cohorts(names: Sequence[str]) -> dict[str, frozenset[str]]:
 
 
 def run_household(name: str, inputs: Any, *,
-                  returns: Sequence[Sequence[float]] | None = None) -> Household:
+                  returns: Sequence[Sequence[float]] | None = None, detail: bool = False) -> Household:
     """Run one household's base path in Python with its loop and funding watched; return its opening state and each
     plan year as opened and solved.
 
@@ -183,7 +185,7 @@ def run_household(name: str, inputs: Any, *,
     held: list[tuple[int, float, float, tuple[float, float]]] = []
     asked: list[tuple[Any, Any, Any, bool]] = []
     advance = model._advance
-    solve = annual.solve_funding
+    solve = annual.solve_funding_recorded
 
     def watched_advance(state: Any, period: Any, rates: Any, cut: Any, audit: bool) -> Any:
         """Keep the year's SEPP balance, surcharge and seasoned conversions, advance, then keep the next top."""
@@ -201,7 +203,7 @@ def run_household(name: str, inputs: Any, *,
         asked.append((year_tax, income, cash, bool(options.get('exact', False))))
         return solve(year_tax, income, cash, **options)
 
-    with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding', watched_solve):
+    with patch.object(model, '_advance', watched_advance), patch.object(annual, 'solve_funding_recorded', watched_solve):
         result = model.run(model.baseline_returns if returns is None else returns, audit=True)
     if not (len(held) == len(asked) == len(result.years) == len(model.baseline_returns)):
         raise ValueError(f'{name}: {len(held)} years opened and {len(asked)} funding questions.')
@@ -214,7 +216,8 @@ def run_household(name: str, inputs: Any, *,
         audit = ledger_by_name(row, fields=ANNUAL_FIELDS)
         entries = tuple((i, audit[f]) for i, f in enumerate(ANNUAL_FIELDS, 1) if f in audit)
         opened.append(OpenedYear(name, calendar_year, position, tops[position - 1], sepp, surcharge, seasoned,
-                                 found, tops[position], entries))
+                                 found, tops[position], entries, detail_row(row) if detail else (),
+                                 policy_row(model, position - 1, row.year) if detail else ()))
     return Household(name, inputs, start, tuple(opened))
 
 
@@ -396,6 +399,8 @@ def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Seque
         (folder / result).unlink(missing_ok=True)
     (folder / base.name / 'years.txt').unlink()
     n = len(base.opened)
+    (folder / 'policy_schema.txt').write_text(fields_digest(POLICY_FIELDS) + '\n', encoding='ascii')
+    (folder / 'detail_schema.txt').write_text(fields_digest(DETAIL_FIELDS) + '\n', encoding='ascii')
     write_manifest(folder, Manifest('supplied', fields_digest(PATH_FIELDS), {'households': 1, 'years': n}))
     lines = [f'count {len(tapes)}\n']
     for i, tape in enumerate(tapes, 1):
@@ -405,3 +410,70 @@ def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Seque
                 lines.append(_line('year', (float(opened.calendar_year), float(opened.position))))
                 lines.append(_line('rates', rates))
     (folder / 'returns.txt').write_text(''.join(lines), encoding='ascii')
+
+
+# Compare coded values instead of formatted workbook labels. The fixture sends only the digest to VBA.
+DETAIL_FIELDS = tuple(field.name for field in registry.COLUMNS['Funding_Detail'])
+POLICY_FIELDS = tuple(field.name for field in registry.COLUMNS['Year_Policy'])
+
+
+def detail_row(row: Any) -> tuple[tuple[int, float], ...]:
+    """Keep the Python writer's populated fields. Blank reason and review columns must stay absent."""
+    from risk_engine.ledger_view import _funding_row
+
+    cells = _funding_row(row)
+    return numeric_entries(DETAIL_FIELDS, cells)
+
+
+def policy_row(model: Any, position: int, year: int) -> tuple[tuple[int, float], ...]:
+    """Read the independent writer's federal, state and policy-source entries."""
+    from risk_engine.ledger_view import _policy_row
+
+    return numeric_entries(POLICY_FIELDS, _policy_row(model, position, year))
+
+
+def numeric_entries(fields: Sequence[str], cells: Mapping[str, Any]) -> tuple[tuple[int, float], ...]:
+    """Serialize only registered keys. A missing entry stays distinct from a zero code."""
+    if set(cells) - {name.split('.')[1] for name in fields}:
+        raise ValueError('Unknown field in a written row.')
+    entries = []
+    for index, name in enumerate(fields, 1):
+        value = cells.get(name.split('.')[1])
+        if value is not None:
+            if name in registry.CODES:
+                value = registry.CODES[name].index(value) + registry.CODE_BASES[name]
+            entries.append((index, float(value)))
+    return tuple(entries)
+
+
+def detail_ledger(plans: Sequence[Household]) -> dict[Key, float]:
+    """Every successful year has two sets of fifteen counters and a possible under-cent reason."""
+    rows = {}
+    for path, plan in enumerate(plans, 1):
+        for opened in plan.opened:
+            indices = tuple(index for index, _ in opened.detail)
+            if indices not in (tuple(range(1, 45)), tuple(i for i in range(1, 45) if i != 14)):
+                raise ValueError('Missing or repeated funding detail.')
+            for index, value in opened.detail:
+                key = path, 0, opened.calendar_year, index
+                if key in rows:
+                    raise ValueError('Duplicate funding detail year.')
+                rows[key] = value
+    return rows
+
+
+def policy_ledger(plans: Sequence[Household]) -> dict[Key, float]:
+    """Federal and state values are always present. The last four years apply only to California."""
+    rows = {}
+    for path, plan in enumerate(plans, 1):
+        for opened in plan.opened:
+            indices = tuple(index for index, _ in opened.policy)
+            end = 145 if dict(opened.policy).get(76) == 1 else 141
+            if indices != tuple(range(1, end + 1)):
+                raise ValueError('Wrong conditional policy columns.')
+            for index, value in opened.policy:
+                key = path, 0, opened.calendar_year, index
+                if key in rows:
+                    raise ValueError('Duplicate policy year.')
+                rows[key] = value
+    return rows

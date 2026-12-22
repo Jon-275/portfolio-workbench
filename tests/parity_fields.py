@@ -33,6 +33,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from risk_engine.fact_fields import FIELDS as FACT_FIELDS, VALUES as _FACT_VALUES  # noqa: E402
+from risk_engine.market_layout import funding_paths as _funding  # noqa: E402
+from risk_engine import ledger as _ledger  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'harness' / 'ParityHarness.bas'
 _DIGEST_LINE = re.compile(r'Private Const [A-Z_]*FIELDS_DIGEST As String = "[0-9a-f]{64}"\n')
@@ -152,8 +154,36 @@ DRAWS_FIELDS: tuple[str, ...] = ('Draws!status', 'Draws!codes', 'Draws!word', 'D
                                  'Draws!inflation', 'Draws!end_age', 'Draws!medical_floor', 'Draws!flexible',
                                  'Draws!years')
 WORDS_FIELDS: tuple[str, ...] = ('Words!word',)
+# Record uses separate ledgers for numbered workbook positions and per-year funding amounts.
+TRIAL_FIELDS = tuple(f'Trial!{index}' for index in range(1, 286))
+RECORD_FIELDS = (*TRIAL_FIELDS, *(f'Audit!{name}' for name, _, _ in _funding.FIELDS),
+                 'Audit!short', 'Audit!real_shortfall')
+# Full uses slot, row, zero, column for numbers and slot, row, column for strings.
+FULL_FIELDS = ('Risk_Trials!B8:JZ2040', 'Risk_Trials!A8:A2040', 'Risk_Data!Z6:Z7', 'Risk_Data!Z9:Z14',
+               'Funding_Path_Data!B8:GBH10', 'Funding_Path_Data!A8:A10', 'Risk_Data!Z8')
 MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EXACT_FIELDS, 'draws': DRAWS_FIELDS,
-                                            'words': WORDS_FIELDS}
+                                            'words': WORDS_FIELDS, 'record': RECORD_FIELDS, 'full': FULL_FIELDS}
+
+# The written view of mode ``ledger`` (unit K-6, ``ParityLedger``): every registered field of the seven result sheets,
+# ``<sheet>!<column>`` in the registry's order (``contracts/ledger_fields.json``, schema 2). ParityLedger holds this
+# list's digest itself (K-6b); the digest is pinned in ``tests/test_engine_written_view.py``.
+LEDGER_FIELDS: tuple[str, ...] = tuple(f'{item.sheet}!{item.column}' for sheet in _ledger.COLUMNS
+                                       for item in _ledger.COLUMNS[sheet])
+LEDGER_MODES: tuple[str, ...] = ('ledger',)
+
+# ParityConversion uses a separate manifest with CV_SCHEMA. Its first 22 columns
+# put modeled before status, followed by opening values, controls and summary labels.
+CONVERSION_FIELDS: tuple[str, ...] = (
+    'requested', 'modeled', 'status', 'agi', 'aca_magi', 'poverty_ratio', 'taxable_ss', 'taxable_draw',
+    'traditional_draw', 'roth_draw', 'premium_credit', 'net_healthcare', 'federal_regular', 'amt', 'niit',
+    'state_tax', 'current_tax', 'shortfall', 'tax_and_net_healthcare', 'cost_change', 'incremental_rate',
+    'traditional_left',
+    'year', 'age', 'working', 'sepp', 'gross', 'funded', 'converted', 'tax', 'credit', 'margin', 'taxable',
+    'traditional', 'roth', 'passes', 'access1', 'access2', 'access3', 'access4',
+    'projection_row', 'bound', 'largest', 'spacing', 'grid_outcome', 'custom_outcome',
+    'Modeled Roth conversion', 'Current-year tax', 'ACA premium credit', 'Tax and net healthcare',
+    'Required cash shortfall', 'Total portfolio withdrawals',
+)
 
 
 def fields_digest(fields: Sequence[str] = FIELDS) -> str:
@@ -173,6 +203,8 @@ def mode_fields(mode: str) -> tuple[str, ...]:
         return PROBE_FIELDS
     if mode in WALK_MODES:
         return WALK_FIELDS
+    if mode == 'conversion':
+        return CONVERSION_FIELDS
     if mode in MARKET_MODES:
         return MARKET_MODES[mode]
     return STUB_FIELDS if mode in STUB_MODES else FIELDS

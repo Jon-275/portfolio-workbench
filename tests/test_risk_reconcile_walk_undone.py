@@ -480,8 +480,8 @@ class EndedRuleTests(TestCase):
                       'the certified search, TypeError, ArithmeticError) each refuse a held year naming the year and '
                       'the reason; another error is not relabelled')
 
-    def test_no_report_is_made_when_the_rule_ends_in_a_held_year(self) -> None:
-        """The shipped example with the rule ending in 2030: ``run_analysis`` raises and returns no figure."""
+    def test_the_comparison_refuses_a_rule_that_ends_in_a_held_year(self) -> None:
+        """The historical comparison still catches a rule that ends in 2030."""
         scenario = load_scenario(SHIPPED)
         model = AnnualModel(scenario)
         years = {period.sheet.year for period in model.periods}
@@ -497,8 +497,7 @@ class EndedRuleTests(TestCase):
             return original(year_tax, income, cash)
         with patch.object(workbook_cent_requests, 'request_to_the_cent', ending), \
                 self.assertRaisesRegex(ValueError, r'it ended in 2030 \(the search ended in Check funding convergence\)'):
-            report.run_analysis(scenario, trials=1, seed=1, volatility=1, source_sha256=scenario.workbook_sha256,
-                                workbook_calculation='Test')
+            reconcile(model, model.run(model.baseline_returns, audit=True))
 
     def test_a_rule_that_ends_at_or_after_the_first_yielding_sale_is_counted_not_refused(self) -> None:
         """The shipped example: ending in 2051 (its first sale year) or 2060 holds the 24 years; in 2050 it is refused."""
@@ -617,8 +616,8 @@ class ShownResultsTests(TestCase):
         return report.run_analysis(self.scenario, trials=trials, seed=1, volatility=1,
                                    source_sha256=self.scenario.workbook_sha256, workbook_calculation='Test')
 
-    def test_the_cent_search_runs_once_per_reconciliation_whatever_the_trial_count(self) -> None:
-        """One and five trials call the cent search the same number of times: the plan's years plus the retries."""
+    def test_only_the_historical_control_runs_the_cent_search(self) -> None:
+        """One and five trials skip the old requests. A positive control still counts them."""
         original = workbook_cent_requests.solve_funding
         calls = [0]
 
@@ -637,10 +636,10 @@ class ShownResultsTests(TestCase):
             model.run(model.baseline_returns, audit=True)
             walk_alone = calls[0]
             workbook_cent_requests.run(model, model.baseline_returns)
-        self.assertEqual((counts[0], counts[1], walk_alone, calls[0]), (60, 60, 0, 60))
+        self.assertEqual((counts[0], counts[1], walk_alone, calls[0]), (0, 0, 0, 60))
         self.assertEqual(len(model.periods), 60)
         REPORT.append(f'the cent search is called {counts[0]} times in a report of 1 trial and {counts[1]} in a report of '
-                      '5 (60 plan years, one request each); 0 times by a run with the walk')
+                      '5. The historical control asks for 60 requests.')
 
     def test_the_rule_is_set_on_a_copy_and_the_model_runs_the_same_before_and_after(self) -> None:
         """T8: no ``_request_rule`` on the model or the class after ``reconcile``; the run is equal by hex."""
@@ -665,27 +664,14 @@ class ShownResultsTests(TestCase):
         self.assertNotEqual([year.audit for year in after.years], [year.audit for year in before.years])
 
     def test_the_report_s_figures_do_not_depend_on_the_cent_run(self) -> None:
-        """Every part of the report but its reconciliation equals a report whose model was never reconciled."""
-        real = self.analysed(2)
-        with patch.object(report, 'reconcile', lambda model, base, returns=None: dict(real['reconciliation'])) as _:
-            never = self.analysed(2)
-        self.assertEqual({key: value for key, value in real.items() if key != 'reconciliation'},
-                         {key: value for key, value in never.items() if key != 'reconciliation'})
-        self.assertEqual(real['reconciliation']['statement'], reconciled_line(real['reconciliation']))
+        """The base shown in every year is the direct run with no cent requests."""
+        with patch.object(workbook_cent_requests, 'run', side_effect=AssertionError('Unexpected cent run')):
+            result = self.analysed(2)
         model = AnnualModel(self.scenario)
-        self.assertEqual(real['baseline']['first_shortfall_age'],
-                         model.run(model.baseline_returns, audit=True).first_failure_age)
-        original = workbook_cent_requests.run
-
-        def moved(model: Any, returns: Any) -> Any:
-            """Return the cent run with every audited value a dollar higher."""
-            held = original(model, returns)
-            return replace(held, years=tuple(replace(year, audit=cells)
-                                             for year, cells in zip(held.years, shifted(held.years, 1.0))))
-        with patch.object(workbook_cent_requests, 'run', moved), \
-                self.assertRaisesRegex(ValueError, 'The workbook first sells from the brokerage account with a yield in '
-                                       '2051 and the engine in 2027'):
-            self.analysed(1)
+        base = model.run(model.baseline_returns, audit=True)
+        self.assertEqual(result['baseline']['first_shortfall_age'], base.first_failure_age)
+        self.assertEqual([row['base'].hex() for row in result['annual']],
+                         [row.real_balance.hex() for row in base.years])
 
 
 class OnlyCallerTests(TestCase):
@@ -741,6 +727,20 @@ class OnlyCallerTests(TestCase):
                       'native_bootstrap; this test module and the walk pins of the Calc tests')
 
 
+# The current VBA engine and its candidate hold their own outputs to S directly. This is distinct
+# from the old formula workbook W, which remains held to U. Name both the reference and the
+# comparison call for each route, including the kernel transfer that runs without a worksheet.
+ENGINE = 'VBA against the walk'
+ENGINE_ROUTES = {
+    'tests/base_population.py': ('ledger_view.written_view', 'rectangle'),
+    'tests/kernel_review.py': ('ledger_view.kernel_values', 'parity.compare_values'),
+    'tests/market_history.py': ('priced_model', 'market.identical'),
+    'tests/native_transactions.py': ('path_model', 'check_cell'),
+    'tests/one_time_expense_acceptance.py': ('market.path_model', 'compare_trial'),
+    'tests/product_review.py': ('ledger_view.written_view', 'base_population.rectangle'),
+    'tests/view_transaction.py': ('path_model', 'market.identical'),
+}
+
 # Every file outside the unit tests that runs the engine with audited rows, or calls one of the holders:
 # what it holds a workbook to. RECONCILE: through ``annual.reconcile`` (the cent run held, the walk counted).
 # SHEET: the trial sheets or worksheet rows to the engine with the cent search put back, the walk counted
@@ -749,6 +749,7 @@ class OnlyCallerTests(TestCase):
 # asks cents and the reference walks, so it waits for unit K-5 (named in the pull request, not verified here).
 RECONCILE, SHEET, NONE, WAITS = 'reconcile', 'sheet to the cent run', 'none', 'waits for K-5'
 HOLDERS = {
+    **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
     'tests/brokerage_reference_check.py': (NONE,),
     'tests/california_policy_parity.py': (RECONCILE, SHEET),
@@ -762,9 +763,7 @@ HOLDERS = {
     'tests/multi_state_native_acceptance.py': (RECONCILE, WAITS),
     'tests/native_capture_acceptance.py': (SHEET,),
     'tests/native_excel_acceptance.py': (WAITS,),
-    'tests/native_filing_bootstrap_acceptance.py': (RECONCILE,),
     'tests/native_model_acceptance.py': (SHEET,),
-    'tests/one_time_expense_acceptance.py': (SHEET,),
     'tests/ordered_inputs_acceptance.py': (RECONCILE,),
     'tests/parity_fields.py': (NONE,),
     'tests/precision_moves.py': (NONE,),
@@ -777,10 +776,12 @@ HOLDERS = {
     'tests/state_filing_preview_acceptance.py': (RECONCILE, SHEET),
     'tests/survivor_floor_acceptance.py': (NONE,),
     'tests/texas_annual_preview_acceptance.py': (RECONCILE, SHEET),
+    'tools/example_values.py': (NONE,),
     'tools/native_bootstrap.py': (RECONCILE,),
     'tools/risk_engine/annual.py': (RECONCILE,),
     'tools/risk_engine/market.py': (NONE,),
-    'tools/risk_engine/report.py': (RECONCILE,),
+    'tools/risk_engine/market_batch.py': (NONE,),
+    'tools/risk_engine/report.py': (NONE,),
     'tools/risk_engine/workbook_cent_requests.py': (NONE,),
 }
 # What a file of each kind must name: the route by which the cent run is what the workbook is held to.
@@ -793,7 +794,7 @@ class HolderCensusTests(TestCase):
     """Every place that compares workbook cells with an engine run is listed with the run it holds."""
 
     def test_every_holder_is_listed_and_names_its_route_to_the_cent_run(self) -> None:
-        """A file that runs audited rows or calls a holder must be in ``HOLDERS``; each kind names its route."""
+        """A file that runs audited rows or calls a holder must be in ``HOLDERS`` with its comparison route."""
         found = sorted(
             str(path.relative_to(ROOT)) for folder in ('tests', 'tools', 'tools/risk_engine')
             for path in (ROOT / folder).glob('*.py')
@@ -801,6 +802,17 @@ class HolderCensusTests(TestCase):
         self.assertEqual(found, sorted(HOLDERS))
         for name, kinds in HOLDERS.items():
             text = (ROOT / name).read_text()
+            if ENGINE in kinds:
+                calls = [n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call)]
+                names = {ast.unparse(call.func) for call in calls}
+                self.assertTrue(any(isinstance(call.func, ast.Attribute) and call.func.attr == 'run'
+                                    and any(kw.arg == 'audit' and isinstance(kw.value, ast.Constant)
+                                            and kw.value.value is True for kw in call.keywords)
+                                    for call in calls), name)
+                self.assertFalse(names.intersection({'funding_s3.undone', 'h2_undone.undone',
+                                                     'workbook_cent_requests.run'}), name)
+                for required in ENGINE_ROUTES[name]:
+                    self.assertIn(required, names, name)
             for kind in kinds:
                 if kind in ROUTES:
                     self.assertTrue(any(route in text for route in ROUTES[kind]), (name, kind))
@@ -820,5 +832,6 @@ class HolderCensusTests(TestCase):
         waiting = sorted(name for name, kinds in HOLDERS.items() if WAITS in kinds)
         REPORT.append(f'holder census: {len(HOLDERS)} files outside the unit tests run audited rows or call a holder: '
                       f'{counts[RECONCILE]} hold through reconcile, {counts[SHEET]} hold sheets to the cent run, '
+                      f'{counts[ENGINE]} compare VBA against the walk, '
                       f'{counts[NONE]} hold no workbook cell a request rule can move, and {counts[WAITS]} compare a Mac '
                       f'Excel capture with the Python reference and wait for K-5 ({", ".join(waiting)})')

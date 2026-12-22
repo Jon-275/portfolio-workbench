@@ -13,7 +13,7 @@ Stage S1c changed how a market path is priced and nothing else: its section of
   ``price_routes``, each in the form of ``price_routes.entry``: first shortfall age, real
   ending, count and digest of every audited amount, and a digest of the path;
 - ``tapes``: the return and inflation tape fingerprints of the Example plan's release run
-  (``native_bootstrap.MarketTapeReceipt``), each price factor the one the path's ledger ran
+  (``market_batch.MarketTapeReceipt``), each price factor the one the path's ledger ran
   on: the facts' ``compound`` rule, one source for the tape and the ledger.
 
 Who may write it. The rule of ``precision_record``: the record names the code commit
@@ -46,7 +46,7 @@ import precision_moves as moves
 import precision_record
 import price_routes
 import python_baseline as baseline
-from native_bootstrap import MarketTapeReceipt
+from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine.facts import assumptions
 from risk_engine.market import path_model, path_specs
 

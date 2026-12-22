@@ -257,9 +257,12 @@ class FactTests(TestCase):
                 with self.subTest(rate=rate, path=rates is not None), self.assertRaisesRegex(
                         ValueError, r'^The entered inflation rate must be finite and greater than -100%\.$'):
                     facts.plan_facts(entered, rates)
-        # The smallest rate above -100% is read: one plus it is not zero, so nothing divides by zero.
+        # The smallest rate above -100% remains admissible. The resulting relative
+        # medical index on this varying path eventually exceeds binary64.
         least = replace(self.inputs, values={**self.inputs.values, 14: math.nextafter(-1.0, 0.0)})
-        self.assertEqual(len(facts.plan_facts(least, path).years), count)
+        self.assertEqual(len(facts.plan_facts(least, path[:1], end_age=36).years), 1)
+        with self.assertRaisesRegex(ValueError, 'medical.*2046'):
+            facts.plan_facts(least, path)
 
     def test_the_account_owner_must_be_the_primary_or_the_spouse(self) -> None:
         """Inputs row 97 is 1 or 2; anything else is refused, as the VBA engine refuses it.

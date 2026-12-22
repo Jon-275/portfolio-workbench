@@ -1,6 +1,10 @@
 Attribute VB_Name = "EngineFacts"
 Option Explicit
 
+Private mPrepared As Boolean
+Private mBasePrices As Boolean
+Private mSavedCells() As Double
+
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
 ' balances or returns. Kernel code: it touches no sheet and no file. A port of
 ' tools/risk_engine/facts.py, procedure by procedure; each header names the function it ports.
@@ -8,7 +12,7 @@ Option Explicit
 ' The facts are one Double grid, plan year by field, indexed by the constants of
 ' EngineFactFields: a whole number, a flag (0 or 1) and a code are whole values. The opening
 ' facts and the assumptions are one row each. Text is a code: household, filing status,
-' phase and coverage. Arrays hold one path: the one EngineFacts_Build last computed.
+' phase and coverage. Arrays hold one path: the latest successful build, including any custom price path.
 '
 ' Arithmetic follows the rules both engines share (docs/decisions/engine-architecture.md):
 '   a price index is Compound(base, n): start at 1 and multiply by base n times, in order;
@@ -21,15 +25,14 @@ Option Explicit
 '   and a row Python never reads may be blank here as there.
 '
 ' What is not ported: saved_rows (no fact), the portfolio returns of input_rows (rows 23
-' and 24, which no fact reads), the end_age argument of plan_facts (the longevity stresses,
-' K-4) and scenario_inputs (the older-layout reader, which runs in Python).
+' and 24, which no fact reads) and scenario_inputs (the older-layout reader, which runs in Python).
+' EngineFacts_PricePath supplies the end_age override for longevity stresses.
 '
 ' Refused here and in Python with one reason each: an entered inflation rate or a rate of
 ' the Samples path that is not finite or not above -100%; a Samples path that is not one
 ' rate a plan year; an opening year before 2026; an account owner (Inputs row 97) that is
 ' not 1 or 2; and an entered coverage choice that is not a whole number from 0 to 4. One
-' plus a rate is never zero once the rate is above -100%, so the three divisions by it need
-' no guard of their own.
+' plus such a rate is positive. Each compounded price must also remain a normal Double.
 '
 ' Refused in both, but worded differently: a blank, a text or a logical value where a number
 ' is read. Python names the Inputs row or the Tax_Tables cell; the kernel turns no number
@@ -121,6 +124,8 @@ Private mCell(1 To 35) As Double
 Private mBudgetHeld As Boolean
 Private mPayHeld() As Boolean
 Private mPay() As Double
+Private mIndexFailureYear As Long
+Private mSmallestIndex As Double
 Private mLargest As Double
 Private mLargestReady As Boolean
 
@@ -216,10 +221,33 @@ Private Function Phase(ByVal age As Double, ByVal retirementAge As Double) As Lo
     End If
 End Function
 
+' Rule: normal binary64 indexes can be stored in Excel. Build the exact lower bound once.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_index
+Private Function UsableIndex(ByVal value As Double) As Boolean
+    Dim k As Long
+    If mSmallestIndex = 0 Then
+        mSmallestIndex = 1
+        For k = 1 To 1022
+            mSmallestIndex = mSmallestIndex * 0.5
+        Next k
+    End If
+    UsableIndex = (value >= mSmallestIndex And value <= LargestNumber())
+End Function
+
+' Rule: report an unrepresentable index before retiring a failed calendar, even before year one.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_index
+Public Function EngineFacts_IndexFailureYear() As Long
+    EngineFacts_IndexFailureYear = mIndexFailureYear
+End Function
+
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
-Private Sub Calendar(ByVal onSamples As Boolean)
+Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
+                     ByRef prices() As Double)
     Dim openingAge As Double
+    Dim endingAge As Double
     Dim openingYear As Double
     Dim years As Double
     Dim baseRate As Double
@@ -230,6 +258,8 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     Dim rates() As Double
     Dim indexes() As Double
     Dim openingIndex As Double
+    Dim indexYear As Double
+    Dim issue As String
     Dim firstClaim As Double
     Dim datingRate As Double
     Dim cpi As Double
@@ -240,8 +270,19 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     Dim fromStep As Long
     Dim stepAt As Long
     Dim k As Long
-    openingAge = EnginePlan_Whole(Entered(8))
-    years = EnginePlan_Whole(Entered(53)) - openingAge
+    openingAge = Entered(8)
+    If customPath Then
+        endingAge = lastAge
+    Else
+        endingAge = Entered(53)
+    End If
+    If openingAge < 0 Or openingAge > 125 Or endingAge < 0 Or endingAge > 125 Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
+    If EnginePlan_Whole(openingAge) <> openingAge Or EnginePlan_Whole(endingAge) <> endingAge Then
+        Refuse "Projection ages must be whole numbers from 0 to 125."
+    End If
+    years = endingAge - openingAge
     If EnginePlan_Has(130) Then
         openingYear = EnginePlan_Whole(Entered(130))
     Else
@@ -256,7 +297,11 @@ Private Sub Calendar(ByVal onSamples As Boolean)
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
-    If onSamples Then
+    If customPath Then
+        If years < 1 Then Refuse "The last age must be later than the opening age."
+        If LBound(prices) <> 1 Then Refuse "Market prices must start at the first plan year."
+        rateTotal = UBound(prices)
+    ElseIf onSamples Then
         rateTotal = EnginePlan_SampleTotal()
     ElseIf years > 0 Then
         rateTotal = EnginePlan_Count(years)
@@ -267,7 +312,9 @@ Private Sub Calendar(ByVal onSamples As Boolean)
     ReDim rates(0 To rateTotal)
     constant = True
     For k = 1 To rateTotal
-        If onSamples Then
+        If customPath Then
+            rates(k) = prices(k)
+        ElseIf onSamples Then
             rates(k) = EnginePlan_Sample(k)
         Else
             rates(k) = baseRate
@@ -276,7 +323,13 @@ Private Sub Calendar(ByVal onSamples As Boolean)
         If rates(k) <= -1 Then Refuse "Each inflation rate must be finite and greater than -100%."
         If rates(k) <> rates(1) Then constant = False
     Next k
+    If openingYear < BASE_YEAR Then Refuse "A price index cannot be compounded a negative number of times."
+    indexYear = openingYear
+    issue = "The opening tax index cannot be represented."
+    On Error GoTo InvalidIndex
     openingIndex = EngineFacts_Compound(1 + baseRate, openingYear - BASE_YEAR)
+    If Not UsableIndex(openingIndex) Then GoTo InvalidIndex
+    On Error GoTo 0
     firstClaim = MaxOf(0, EnginePlan_Whole(Entered(45)) - openingAge)
     mYearTotal = rateTotal
     ReDim mYearOf(0 To rateTotal)
@@ -320,22 +373,37 @@ Private Sub Calendar(ByVal onSamples As Boolean)
         rate = rates(stepAt)
         mAge(stepAt) = openingAge + stepAt
         mYearOf(stepAt) = openingYear + stepAt
+        indexYear = mYearOf(stepAt)
+        issue = "The CPI cannot be represented."
+        On Error GoTo InvalidIndex
+        If constant Then
+            cpi = EngineFacts_Compound(1 + rate, stepAt)
+        Else
+            cpi = cpi * (1 + rate)
+        End If
+        If Not UsableIndex(cpi) Then GoTo InvalidIndex
+        issue = "The medical price factor cannot be represented."
         If rate = baseRate Then
             medicalRate = medical
         Else
             medicalRate = (1 + medical) * (1 + rate) / (1 + baseRate) - 1
         End If
+        If Not UsableIndex(1 + medicalRate) Then GoTo InvalidIndex
+        issue = "The medical index cannot be represented."
         If constant Then
-            cpi = EngineFacts_Compound(1 + rate, stepAt)
             medicalIndex = EngineFacts_Compound(1 + medicalRate, stepAt)
         Else
-            cpi = cpi * (1 + rate)
             medicalIndex = medicalIndex * (1 + medicalRate)
         End If
-        mTaxIndex(stepAt) = cpi * openingIndex
-        If constant Then
-            If rate = baseRate Then mTaxIndex(stepAt) = EngineFacts_Compound(1 + baseRate, mYearOf(stepAt) - BASE_YEAR)
+        If Not UsableIndex(medicalIndex) Then GoTo InvalidIndex
+        issue = "The tax index cannot be represented."
+        If constant And rate = baseRate Then
+            mTaxIndex(stepAt) = EngineFacts_Compound(1 + baseRate, indexYear - BASE_YEAR)
+        Else
+            mTaxIndex(stepAt) = cpi * openingIndex
         End If
+        If Not UsableIndex(mTaxIndex(stepAt)) Then GoTo InvalidIndex
+        On Error GoTo 0
         indexes(stepAt) = cpi
         If singleProfile Then
             mHousehold(stepAt) = CODE_HOUSEHOLD_SINGLE
@@ -360,9 +428,20 @@ Private Sub Calendar(ByVal onSamples As Boolean)
         Next k
         mBenefitIndex(stepAt) = best
         mWageIndex(stepAt) = 1
-        If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then mWageIndex(stepAt) = EngineFacts_Compound(1 + baseRate, stepAt)
+        If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then
+            issue = "The wage index cannot be represented."
+            On Error GoTo InvalidIndex
+            mWageIndex(stepAt) = EngineFacts_Compound(1 + baseRate, stepAt)
+            If Not UsableIndex(mWageIndex(stepAt)) Then GoTo InvalidIndex
+            On Error GoTo 0
+        End If
         mDatingRate(stepAt) = datingRate
     Next stepAt
+    Exit Sub
+InvalidIndex:
+    On Error GoTo 0
+    mIndexFailureYear = EnginePlan_Count(indexYear)
+    Refuse issue
 End Sub
 
 ' Port of facts._sum_product: add the products in sheet order from zero, as SUMPRODUCT does.
@@ -1044,29 +1123,61 @@ End Sub
 ' plan year has the entered inflation rate; with it True each has its rate in the Samples
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
+    Dim unused(0 To 0) As Double
+    PrepareFacts onSamples, False, 0, unused
+End Sub
+
+' Rule: an in-memory path replaces both prices and the end age without modifying the plan or Samples.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.market:priced_model
+Public Sub EngineFacts_PricePath(ByVal lastAge As Double, ByRef prices() As Double)
+    PrepareFacts False, True, lastAge, prices
+End Sub
+
+' Rule: a new calendar invalidates every older quote and annual result, including when the build fails.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:plan_facts
+Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
+                         ByRef prices() As Double)
     Dim k As Long
+    Dim j As Long
+    EngineFacts_Reset
     EnginePolicy_LawCells
-    Calendar onSamples
+    Calendar onSamples, customPath, lastAge, prices
     InputRows
     Assumptions
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
+    ReDim mSavedCells(0 To mYearTotal, 1 To H_SPOUSE_MEDICARE)
     For k = 1 To mYearTotal
         YearCells k
+        For j = 1 To H_SPOUSE_MEDICARE
+            mSavedCells(k, j) = mCell(j)
+        Next j
         YearFacts k
     Next k
     BindPayroll
+    mBasePrices = Not onSamples And Not customPath
+    mPrepared = True
 End Sub
+
+' Rule: neither sample prices nor a market tape can supply a base comparison.
+' Source: record:the-year-opening-in-vba
+Public Function EngineFacts_BasePrices() As Boolean
+    EngineFacts_BasePrices = mPrepared And mBasePrices
+End Function
 
 ' How many plan years the facts hold.
 ' Python: len(PlanFacts.years) of facts.plan_facts.
 Public Function EngineFacts_YearTotal() As Long
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_YearTotal = mYearTotal
 End Function
 
 ' One fact of plan year k (1 to EngineFacts_YearTotal) by its place, FACT_YEAR to FACT_DATING_RATE.
 ' Python: the fields of facts.YearFacts, as engine_fixture.expected_facts writes them.
 Public Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EngineFacts_Year = mFact(k, place)
 End Function
@@ -1074,12 +1185,14 @@ End Function
 ' One opening fact by its place, OPENING_YEAR to OPENING_TAX_PAYABLE.
 ' Python: the fields of facts.OpeningFacts.
 Public Function EngineFacts_Opening(ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Opening = mOpening(place)
 End Function
 
 ' One assumption by its place, ASSUME_RETURNS_WORKING_TAXABLE to ASSUME_YEARS.
 ' Python: the fields of facts.Assumptions.
 Public Function EngineFacts_Assume(ByVal place As Long) As Double
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Assume = mAssume(place)
 End Function
 
@@ -1267,7 +1380,12 @@ Private Sub BindPayroll()
     Dim r As Long
     Dim total As Long
     Dim bound As Long
-    If mYearTotal < 1 Then Exit Sub
+    Erase mPayHeld
+    Erase mPay
+    If mYearTotal < 1 Then
+        If EnginePlan_PayrollTotal() > 0 Then Refuse "Confirm dated payroll for every working year."
+        Exit Sub
+    End If
     ReDim mPayHeld(1 To mYearTotal)
     ReDim mPay(1 To mYearTotal, 1 To PAY_TOTAL)
     total = EnginePlan_PayrollTotal()
@@ -1295,6 +1413,7 @@ End Sub
 ' True when plan year k has confirmed payroll.
 ' Python: "year in AnnualModel.confirmed_payroll", the test of AnnualModel._payroll_for_period.
 Public Function EngineFacts_PayConfirmed(ByVal k As Long) As Boolean
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EngineFacts_PayConfirmed = mPayHeld(k)
 End Function
@@ -1305,4 +1424,29 @@ End Function
 Public Function EngineFacts_Pay(ByVal k As Long, ByVal place As Long) As Double
     If Not EngineFacts_PayConfirmed(k) Then Refuse "The plan year has no confirmed payroll."
     EngineFacts_Pay = mPay(k, place)
+End Function
+
+' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineFacts_Reset()
+    mIndexFailureYear = 0
+    mPrepared = False
+    mBasePrices = False
+    EnginePolicy_Reset
+End Sub
+
+' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
+' Source: record:the-year-opening-in-vba
+Public Function EngineFacts_Ready() As Boolean
+    EngineFacts_Ready = mPrepared
+End Function
+
+' Rule: keep each year's entered and priced cells before constructing the next year.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_year_cells
+Public Function EngineFacts_Saved(ByVal k As Long, ByVal j As Long) As Double
+    If Not mPrepared Or k < 1 Or k > mYearTotal Or j < 1 Or j > H_SPOUSE_MEDICARE Then
+        Err.Raise ENGINE_ERROR, "EngineFacts", "No saved fact cell."
+    End If
+    EngineFacts_Saved = mSavedCells(k, j)
 End Function

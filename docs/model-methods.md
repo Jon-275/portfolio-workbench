@@ -105,7 +105,7 @@ return = (1 + entered return) × exp(log shift + log scale × correlated draw) �
 
 The scale uses annual volatility and the market-variation multiplier. Under **compound growth**, the entered gross return anchors the median and the log shift is zero. Under **simple annual average**, the log shift is minus half the log variance so the entered gross return anchors the mean. Account returns apply the sampled change in the account's asset mix to its base gross return.
 
-Inspect the factor and return parameters on **Market_Paths** beside the annual table. The source defines the exact scale calculations: [workbook formulas](../tools/native_risk.py), [random draws](../tools/native_random.py), [independent comparison](../tools/risk_engine/native_paths.py) and [return parameters](../tools/risk_engine/paths.py).
+Inspect the factor and return parameters on **Market_Paths** beside the annual table. The source defines the exact scale calculations: [workbook formulas](../tools/native_risk.py), [random draws](../tools/risk_engine/generator.py), [independent comparison](../tools/risk_engine/native_paths.py) and [return parameters](../tools/risk_engine/paths.py).
 
 </details>
 

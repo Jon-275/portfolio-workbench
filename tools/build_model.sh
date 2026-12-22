@@ -3,12 +3,13 @@ set -euo pipefail
 
 candidate_mode=
 case ${1:-} in
-  --california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate) candidate_mode=$1; shift ;;
+  --california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate) candidate_mode=$1; shift ;;
 esac
 
 if [[ $# -ne 2 ]]; then
-  printf 'Usage: %s [--california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate] BASELINE.xlsx OUTPUT.xlsm\n' "$0" >&2
+  printf 'Usage: %s [--california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate] BASELINE.xlsx OUTPUT.xlsm\n' "$0" >&2
   printf 'With no flag it builds the release: the plain six-state engine and its state catalog runner.\n' >&2
+  printf 'With --engine-candidate it builds the release, then the engine candidate from it (design K-6).\n' >&2
   exit 2
 fi
 
@@ -18,6 +19,18 @@ input="$input_dir/$(basename -- "$1")"
 output=$2
 [[ "$output" == *.xlsm ]] || { printf 'Choose an .xlsm output for the workbook with the market risk button.\n' >&2; exit 2; }
 [[ -f "$input" && ! -e "$output" ]] || { printf 'Use an existing baseline and a new output path.\n' >&2; exit 2; }
+if [[ "$candidate_mode" == --engine-candidate && -e "$(dirname -- "$output")/release-example.xlsx" ]]; then
+  printf 'Use a new folder for the engine candidate.\n' >&2; exit 2
+fi
+if [[ "$candidate_mode" == --engine-candidate ]]; then
+  # The candidate stays outside the repository or under its ignored scratch/ cache (design K-6, 2.4).
+  root=$(cd -- "$tool_dir/.." && pwd -P)
+  target=$("${PYTHON_BIN:-python3}" -c 'import os, sys; print(os.path.realpath(os.path.dirname(os.path.abspath(sys.argv[1]))))' "$output")
+  case "$target/" in
+    "$root/scratch/"*) ;;
+    "$root/"*) printf 'Build the engine candidate outside the repository or under scratch/.\n' >&2; exit 2 ;;
+  esac
+fi
 python_bin=${PYTHON_BIN:-python3}
 office_bin=${SOFFICE_BIN:-soffice}
 # With no candidate flag, build the release: the plain six-state engine and its state catalog runner.
@@ -27,7 +40,7 @@ mkdir -p -- "$output_dir"
 temp_dir=$(mktemp -d "$output_dir/.workbook-candidate.XXXXXXXX")
 case "$candidate_mode" in
   --ordered-inputs-candidate) set -- --test-ordered-inputs-runtime ;;
-  --release|--ordered-state-catalog-candidate) set -- --test-ordered-state-catalog-runtime ;;
+  --release|--ordered-state-catalog-candidate|--engine-candidate) set -- --test-ordered-state-catalog-runtime ;;
   --state-filing-candidate) set -- --test-state-filing-runtime ;;
   --california-candidate) set -- --test-california-policy ;;
 esac
@@ -51,7 +64,7 @@ PYTHON
 elif [[ "$candidate_mode" == --ordered-inputs-candidate ]]; then
   # The draft already has the ordered editor and uses the combined market schema.
   set -- --test-state-filing-runtime
-elif [[ "$candidate_mode" == --release || "$candidate_mode" == --ordered-state-catalog-candidate ]]; then
+elif [[ "$candidate_mode" == --release || "$candidate_mode" == --ordered-state-catalog-candidate || "$candidate_mode" == --engine-candidate ]]; then
   # R1: the release ships with empty market results; the user runs the market analysis first.
   set -- --test-state-catalog-runtime --empty-market-results
 fi
@@ -59,6 +72,18 @@ fi
   "$temp_dir/example/retirement-model.xlsx" --soffice "$office_bin" "$@"
 "$python_bin" "$tool_dir/../tests/model_acceptance.py" --release "$temp_dir/example/retirement-model.xlsx"
 candidate="$temp_dir/retirement-model.xlsm"
+if [[ "$candidate_mode" == --engine-candidate ]]; then
+  mkdir -- "$temp_dir/engine"
+  PYTHONPATH="$tool_dir" "$python_bin" "$tool_dir/engine_candidate.py" "$temp_dir/example/retirement-model.xlsx" \
+    "$temp_dir/engine/retirement-model.xlsx"
+  "$python_bin" "$tool_dir/package_macro.py" --engine-candidate "$temp_dir/engine/retirement-model.xlsx" "$candidate"
+  "$python_bin" -S -B "$tool_dir/check_workbook_commit.py" --engine-candidate "$candidate"
+  # The release example beside it is what B15 compares the candidate with (design K-6).
+  "$python_bin" -c 'from os import link; import sys; link(*sys.argv[1:])' "$temp_dir/example/retirement-model.xlsx" \
+    "$(dirname -- "$output")/release-example.xlsx"
+  "$python_bin" -c 'from os import link; import sys; link(*sys.argv[1:])' "$candidate" "$output"
+  exit 0
+fi
 runner=--state-policy-preflight
 audit_mode=$candidate_mode
 if [[ "$candidate_mode" == --state-filing-candidate || "$candidate_mode" == --ordered-inputs-candidate ]]; then

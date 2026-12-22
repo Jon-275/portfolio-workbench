@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parents[1]
 path.insert(0, str(ROOT / 'tools'))
 
+from filing_inputs import BASE
 from filing_profile import MARKET_DISABLED_REASON
 from risk_engine.annual import AnnualModel, reconcile
 from risk_engine.facts import plan_facts, scenario_inputs
@@ -19,13 +20,6 @@ from risk_engine.scenario import ScenarioError, load_scenario
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 
-
-BASE = {
-    8: 62, 10: 64, 13: 0, 14: 0, 37: 42_000, 42: 12_000, 43: 8_000, 44: 40_000, 45: 64,
-    53: 66, 54: 63, 55: .6, 56: .7, 57: .6, 101: 1, 102: 1, 104: 65, 106: 8_000,
-    108: 2_500, 110: 1_500, 112: 1_000, 114: 300, 116: 1, 119: 9_000, 121: 1,
-    122: 118_000, 123: 118_000,
-}
 
 
 def calculate(draft: Path, root: Path, name: str, inputs: dict, office: str) -> Path:

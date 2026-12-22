@@ -1,6 +1,8 @@
 Attribute VB_Name = "EngineStatePolicy"
 Option Explicit
 
+Private mPrepared As Boolean
+
 ' The state part of each year's tax policy, from the entered inputs: the state policy the
 ' workbook names, the year's own facts and the law cells. Kernel code: it touches no sheet and
 ' no file. Python: risk_engine.tax.TaxTables.for_year (the state part, the Kansas candidate's
@@ -152,16 +154,16 @@ Private Const COLUMN_D As Long = 4
 Private Const COLUMN_E As Long = 5
 Private Const OWNER_LEFT_CODE As Long = 1
 Private Const OWNER_RIGHT_CODE As Long = 2
-' The most numbers one schedule's rows hold: the Missouri owner share's 100 knots.
-Private Const ROW_LIMIT As Long = 2048
+' The second California schedule uses a fixed record above CA_DENSE_KNOTS.
 
 Private mCode As Long
 Private mLaw(1 To 90) As Double
 Private mLawSet As Boolean
 Private mYearTotal As Long
 Private mValue() As Double
+Private mCaBase() As Long
 Private mStatus() As Long
-Private mRows(1 To 2048) As Double
+Private mRows() As Double
 Private mRowTotal As Long
 
 ' Stop with an internal fault: a use out of order. Never a refusal of a year.
@@ -257,6 +259,8 @@ End Function
 ' Select the plan's state policy before its federal policy is priced: the Kansas candidate sets
 ' the federal factor of its confirmed years to 1 (EnginePolicy_SelectKansas).
 Public Sub EngineStatePolicy_Select(ByVal code As Long)
+    EngineMarket_InputsChanged
+    EngineFacts_Reset
     If code < SP_NONE Or code > SP_KANSAS_PLANNING Then Fault "No such state policy."
     mCode = code
     If code = SP_KANSAS_CANDIDATE Then
@@ -271,7 +275,11 @@ End Sub
 ' Set the state law constants from the exact transport, in STATE_LAW order.
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
+    EngineMarket_InputsChanged
+    EngineStatePolicy_Reset
+    mLawSet = False
     If total <> SL_TOTAL Then Fault "The state law vector does not hold its 90 numbers."
+    If LBound(values) > 1 Or UBound(values) < SL_TOTAL Then Fault "Incomplete state law constants."
     For k = 1 To SL_TOTAL
         mLaw(k) = values(k)
     Next k
@@ -408,6 +416,8 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     Dim firstRow As Long
     Dim j As Long
     caPublished = published And calendarYear >= mLaw(SL_CA_INCOME_YEAR)
+    mCaBase(k) = 2025
+    If caPublished Then mCaBase(k) = 2026
     sdiPublished = published And calendarYear >= mLaw(SL_CA_SDI_YEAR) And EnginePlan_LawHas(251, COLUMN_B)
     mValue(k, SPV_STATE_KIND) = SK_CALIFORNIA
     mValue(k, SPV_CA_HAS_SDI_RATE) = 1
@@ -574,14 +584,20 @@ End Function
 ' Python: TaxTables.for_year for every year of facts.plan_facts.
 Public Sub EngineStatePolicy_Build()
     Dim k As Long
+    EngineStatePolicy_Reset
     If Not mLawSet Then Fault "The state law constants are not set."
     mYearTotal = EngineFacts_YearTotal()
-    If mYearTotal < 1 Then Exit Sub
+    If mYearTotal < 1 Then
+        mPrepared = EnginePolicy_Ready()
+        Exit Sub
+    End If
     ReDim mValue(1 To mYearTotal, 1 To SPV_TOTAL)
+    ReDim mCaBase(1 To mYearTotal)
     ReDim mStatus(1 To mYearTotal)
     For k = 1 To mYearTotal
         YearState k
     Next k
+    mPrepared = EnginePolicy_Ready()
 End Sub
 
 ' The status of plan year k: PS_PRICED or the first reason for_year refuses it.
@@ -599,12 +615,14 @@ End Function
 ' Append one number to the rows of the schedule being written.
 Private Sub AddRow(ByVal x As Double)
     mRowTotal = mRowTotal + 1
-    If mRowTotal > ROW_LIMIT Then Fault "A schedule holds more numbers than its rows."
+    If mRowTotal > UBound(mRows) Then Fault "A schedule holds more numbers than its rows."
     mRows(mRowTotal) = x
 End Sub
 
 ' Begin a schedule's rows: its rule code and its knot count.
 Private Sub BeginRows(ByVal rule As Long, ByVal knots As Long)
+    ' Rule and count, knots, intercepts, slopes, owners, anchor flag and optional anchors.
+    ReDim mRows(1 To 5 * knots + 6)
     mRowTotal = 0
     AddRow rule
     AddRow knots
@@ -662,9 +680,20 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     interval = mValue(k, SPV_CA_CREDIT_STEP)
     reduction = mValue(k, SPV_CA_CREDIT_REDUCTION)
     credit = mValue(k, SPV_CA_CREDIT)
-    steps = 0
-    If reduction > 0 And credit > 0 Then steps = -Int(-(credit / reduction))
-    If 4 * steps + 5 > ROW_LIMIT Then Fault "The California credit staircase holds more steps than its rows."
+    steps = EngineSchedule_CaCount(first, interval, credit, reduction, mValue(k, SPV_CA_CREDIT_COUNT))
+    If steps > CA_DENSE_KNOTS Then
+        ReDim mRows(1 To 8)
+        mRowTotal = 0
+        AddRow RULE_CALIFORNIA_EXEMPTION_STEPS
+        AddRow -1
+        AddRow steps
+        AddRow first
+        AddRow interval
+        AddRow credit
+        AddRow reduction
+        AddRow mValue(k, SPV_CA_CREDIT_COUNT)
+        Exit Sub
+    End If
     stepCount = CLng(steps)
     BeginRows RULE_CALIFORNIA_EXEMPTION_STEPS, stepCount
     For stepNumber = 0 To stepCount - 1
@@ -843,6 +872,8 @@ End Sub
 ' Write schedule s (1 to the year's schedule count) of plan year k as the quote facts carry it; return
 ' how many numbers it holds (EngineStatePolicy_Row reads them).
 Public Function EngineStatePolicy_Schedule(ByVal k As Long, ByVal s As Long) As Long
+    ' Reject access to the preceding schedule if validation stops before the new rows are built.
+    mRowTotal = 0
     If k < 1 Or k > mYearTotal Then Fault "No such plan year."
     If s < 1 Or s > mValue(k, SPV_SCHEDULE_COUNT) Then Fault "No such schedule."
     Select Case mValue(k, SPV_STATE_KIND)
@@ -862,4 +893,26 @@ End Function
 Public Function EngineStatePolicy_Row(ByVal place As Long) As Double
     If place < 1 Or place > mRowTotal Then Fault "No such number in the schedule."
     EngineStatePolicy_Row = mRows(place)
+End Function
+
+' Rule: the California source year applies only to California income policy.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.tax:TaxTables.base_year
+Public Function EngineStatePolicy_CaBase(ByVal k As Long) As Long
+    If EngineStatePolicy_Status(k) <> PS_PRICED Then Fault "Missing state pricing."
+    If mValue(k, SPV_STATE_KIND) <> SK_CALIFORNIA Then Fault "No California source year."
+    EngineStatePolicy_CaBase = mCaBase(k)
+End Function
+
+' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineStatePolicy_Reset()
+    mPrepared = False
+    EngineKernel_Invalidate
+End Sub
+
+' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
+' Source: record:the-year-opening-in-vba
+Public Function EngineStatePolicy_Ready() As Boolean
+    EngineStatePolicy_Ready = mPrepared
 End Function

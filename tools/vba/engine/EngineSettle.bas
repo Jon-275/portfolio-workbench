@@ -140,6 +140,22 @@ Private Function SavingsCapacity(ByVal k As Long, ByVal owner As Long, ByVal mag
     End If
 End Function
 
+' Limit the available contribution by one owner's capacity without dividing by a negligible share.
+' Rule: an owner's limit cannot reduce the available room when it exceeds that owner's share of the room.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.annual:AnnualModel._advance
+Private Function LimitByShare(ByVal room As Double, ByVal capacity As Double, ByVal fraction As Double) As Double
+    ' Both callers pass a positive fraction. Above the rounded product, the exact quotient exceeds room.
+    ' Do not form it: Excel can overflow before PyMin sees it. On equality retain the original division.
+    If fraction < 1 Then
+        If capacity > room * fraction Then
+            LimitByShare = room
+            Exit Function
+        End If
+    End If
+    LimitByShare = PyMin(room, capacity / fraction)
+End Function
+
 ' Rule: only cash left after taxes and spending can fund voluntary IRA savings.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -164,13 +180,13 @@ Private Function Savings(ByVal k As Long, ByVal residual As Double, ByVal share 
     target = EngineFacts_Year(k, FACT_ROTH_TARGET)
     room = PyMax(0, wages)
     If share > 0 Then
-        room = PyMin(room, mAnnual(95) / share)
+        room = LimitByShare(room, mAnnual(95), share)
     Else
         room = PyMin(room, target)
     End If
     If share < 1 Then
         otherShare = 1 - share
-        room = PyMin(room, mAnnual(96) / otherShare)
+        room = LimitByShare(room, mAnnual(96), otherShare)
     Else
         room = PyMin(room, target)
     End If

@@ -1,0 +1,140 @@
+{
+  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; chart_sources and shape as counted.",
+  "formulas": {
+    "Funding_Calc": {
+      "count": 0,
+      "owner": "K-6"
+    },
+    "Targeting_Calc": {
+      "count": 0,
+      "owner": "K-8"
+    },
+    "Trial_*": {
+      "count": 5196,
+      "owner": "K-7"
+    },
+    "Random_Numbers": {
+      "count": 750,
+      "owner": "K-7"
+    },
+    "Risk_Trials": {
+      "count": 1841,
+      "owner": "K-7"
+    }
+  },
+  "python": {
+    "Funding_Calc": {
+      "tools/check_workbook_commit.py": 1,
+      "tools/engine_candidate.py": 1,
+      "tools/model_plan.py": 2,
+      "tools/native_risk.py": 2,
+      "tools/package_model.py": 4,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 3,
+      "tools/report_layout.py": 1,
+      "tools/workbook_guide.py": 1
+    },
+    "Random_Numbers": {
+      "tools/native_random.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 3
+    },
+    "Risk_Trials": {
+      "tools/check_workbook_commit.py": 3,
+      "tools/input_validation.py": 1,
+      "tools/native_capture.py": 1,
+      "tools/native_funding_paths.py": 1,
+      "tools/native_results.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 3,
+      "tools/state_policy_runner.py": 2,
+      "tools/workbook_protection.py": 1
+    },
+    "Targeting_Calc": {
+      "tools/model_plan.py": 1,
+      "tools/package_model.py": 3,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 3,
+      "tools/report_layout.py": 3,
+      "tools/targeting.py": 1,
+      "tools/workbook_guide.py": 1
+    },
+    "Trial_Cash_Flow": {
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    },
+    "Trial_Checks": {
+      "tools/native_balance_checks.py": 1,
+      "tools/native_layout.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    },
+    "Trial_Funding_Calc": {
+      "tools/native_layout.py": 2,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1,
+      "tools/state_policy_runner.py": 1
+    },
+    "Trial_Healthcare": {
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    },
+    "Trial_Inputs": {
+      "tools/model_plan.py": 1,
+      "tools/native_layout.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    },
+    "Trial_Projection": {
+      "tools/native_balance_checks.py": 1,
+      "tools/native_capture.py": 4,
+      "tools/native_layout.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    },
+    "Trial_Roth_Access": {
+      "tools/native_balance_checks.py": 1,
+      "tools/native_risk.py": 1,
+      "tools/plan_report.py": 1,
+      "tools/report_census.py": 1
+    }
+  },
+  "census": {
+    "Annual Detail": 1136,
+    "Conversion Detail": 1122,
+    "Income_Targeting": 42,
+    "Inputs": 1,
+    "Planning Metrics": 32,
+    "Report_Data": 2281,
+    "Risk Results": 768,
+    "Risk_Settings": 2,
+    "Summary": 183
+  },
+  "census_names": [
+    "RMChartPortfolioAge",
+    "RMChartPortfolioBalance",
+    "RMChartRiskBand",
+    "RMChartRiskFloor",
+    "RMChartRiskMedian",
+    "RiskPathCurrent",
+    "RiskPathResults",
+    "RiskPathTrials",
+    "RiskTrialCurrent",
+    "RiskTrialIDs",
+    "RiskTrialResults",
+    "_xlnm.Print_Area"
+  ],
+  "chart_sources": {
+    "Conversion Detail": 203,
+    "Report_Data": 631
+  },
+  "shape": 244
+}

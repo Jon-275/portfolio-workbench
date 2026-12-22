@@ -265,6 +265,8 @@ def _layout_constants(registry: Registry) -> dict[str, int]:
     plan, law = registry.blocks[0], registry.blocks[1]
     mix, rules, market = registry.layout('Mix'), registry.layout('Rules'), registry.layout('Market')
     found = {'PLAN_ROW_TOTAL': plan['rows'], 'LAW_ROW_TOTAL': law['rows'], 'LAW_COLUMN_TOTAL': law['columns']}
+    found |= {constant('BLOCK', entry['name']): position
+              for position, entry in enumerate(registry.blocks, start=1)}
     found |= {constant('MIX_ROW', name): row for row, name in enumerate(mix[:6], start=1)}
     # The correlation rows are one an asset; the two account tables follow, four rows each.
     found |= {'MIX_ACCOUNT_TOTAL': 4, 'MIX_FIXED_ROWS': 13}

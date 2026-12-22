@@ -12,7 +12,7 @@ Option Explicit
 ' EngineYear_SetConstants with the facts vector's transport constants. For each plan year k in order: the state at
 ' the top of the year (EngineYear_Start's for k = 1; the posted state of year k - 1 once K-5f posts, or a state the
 ' caller sets with EngineYear_SetState), then EngineYear_Open k, then EngineYear_Select. Each path uses
-' baseline or supplied returns and a guardrail cut of zero.
+' baseline or supplied returns, with optional market spending cuts and medical reserve.
 
 ' The year's state cannot be opened: a state vector of the wrong length, owned brokerage, a state policy that does
 ' not price the year, or a plan year out of range.
@@ -57,18 +57,22 @@ Public Const YO_TOTAL As Long = 8
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
-Private Const ACCESS_LAYER_COUNT As Long = 4
+Public Const ACCESS_LAYER_COUNT As Long = 4
+Private Const OWNER_COUNT As Long = 2
+Private Const MIDPOINT_DIVISOR As Long = 2
 
 Private mRates(1 To 4) As Double
 Private mRateYear As Long
 Private mState(1 To YS_TOTAL) As Double
 Private mHistory() As Double
 Private mHistoryCount As Long
+Private mStateReady As Boolean
 Private mOpened(1 To YO_TOTAL) As Double
 Private mAccess(1 To ACCESS_LAYER_COUNT) As Double
 Private mVector() As Double
 Private mVectorTotal As Long
 Private mConstants(1 To TRANSPORTED) As Double
+Private mConstantsSet As Boolean
 Private mYear As Long
 Private mSelected As Long
 Private mPosting As Long
@@ -108,7 +112,10 @@ End Function
 Public Sub EngineYear_Start()
     Dim k As Long
     Dim first As Double
+    mStateReady = False
+    EngineKernel_Invalidate
     InvalidateOpening
+    If Not mConstantsSet Then Fault "The year constants are not set."
     For k = 1 To YS_TOTAL
         mState(k) = 0
     Next k
@@ -148,6 +155,7 @@ Public Sub EngineYear_Start()
     ' Slot zero is unused and keeps opening-only plans valid.
     ReDim mHistory(0 To EngineFacts_YearTotal(), 1 To 2)
     mHistoryCount = 0
+    mStateReady = True
 End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
@@ -158,28 +166,35 @@ End Sub
 Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
+    Dim years As Long
+    mStateReady = False
+    EngineKernel_Invalidate
     InvalidateOpening
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
+    If LBound(values) <> 1 Or UBound(values) <> stateSize Then Fault "Wrong state vector bounds."
+    years = EngineFacts_YearTotal()
+    If values(YS_HISTORY) < 0 Or values(YS_HISTORY) > years Then Fault "Conversion history exceeds the plan horizon."
+    If EnginePlan_Whole(values(YS_HISTORY)) <> values(YS_HISTORY) Then Fault "Fractional history count."
+    n = EnginePlan_Count(values(YS_HISTORY))
+    If stateSize <> YS_TOTAL + 2 * n Then Fault "A state vector does not hold its conversion history."
+    ' Reserve the remaining years even for a replacement with no deposits yet.
+    ReDim mHistory(0 To years, 1 To 2)
+    For k = 1 To n
+        mHistory(k, 1) = values(YS_TOTAL + 2 * k - 1)
+        mHistory(k, 2) = values(YS_TOTAL + 2 * k)
+    Next k
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
     Next k
-    n = EnginePlan_Count(mState(YS_HISTORY))
-    If stateSize <> YS_TOTAL + 2 * n Then Fault "A state vector does not hold its conversion history."
-    If n > EngineFacts_YearTotal() Then Fault "Conversion history exceeds the plan horizon."
     mHistoryCount = n
-    If n > 0 Then
-        ReDim mHistory(1 To EngineFacts_YearTotal(), 1 To 2)
-        For k = 1 To n
-            mHistory(k, 1) = values(YS_TOTAL + 2 * k - 1)
-            mHistory(k, 2) = values(YS_TOTAL + 2 * k)
-        Next k
-    End If
+    mStateReady = True
 End Sub
 
 ' One place of the state, YS_TAXABLE to YS_HISTORY (after EngineYear_Open, the SEPP balance is the rule's).
 ' Rule: the year's state is read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_State(ByVal place As Long) As Double
+    If Not mStateReady Then Fault "No valid annual state."
     EngineYear_State = mState(place)
 End Function
 
@@ -189,9 +204,17 @@ End Function
 ' Source: record:vba-port-rules
 Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long)
     Dim k As Long
+    EngineMarket_InputsChanged
+    EngineKernel_Invalidate
+    InvalidateOpening
+    mStateReady = False
+    mConstantsSet = False
+    If first < LBound(values) Or first > 2147483647 - (TRANSPORTED - 1) Then Fault "Incomplete year constants."
+    If first + (TRANSPORTED - 1) > UBound(values) Then Fault "Incomplete year constants."
     For k = 1 To TRANSPORTED
-        mConstants(k) = values(first + k - 1)
+        mConstants(k) = values(first + (k - 1))
     Next k
+    mConstantsSet = True
 End Sub
 
 ' Python's bisect_right of x into six sorted limits(first To first + 5): the number of limits at or below x, found by
@@ -206,7 +229,7 @@ Private Function BisectRight(ByRef limits() As Double, ByVal x As Double) As Lon
     lo = 0
     hi = 6
     Do While lo < hi
-        pivotIndex = (lo + hi) \ 2
+        pivotIndex = (lo + hi) \ MIDPOINT_DIVISOR
         If x < limits(pivotIndex + 1) Then
             hi = pivotIndex
         Else
@@ -510,6 +533,7 @@ End Function
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Sub EngineYear_Open(ByVal k As Long)
     InvalidateOpening
+    If Not mStateReady Then Fault "No valid annual state."
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     EngineYear_OpenRates k, EngineFacts_Year(k, FACT_BASELINE_TAXABLE), EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL), _
                          EngineFacts_Year(k, FACT_BASELINE_ROTH), EngineFacts_Year(k, FACT_BASELINE_HSA)
@@ -519,7 +543,11 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel.run
 Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, ByVal traditionalRate As Double, _
-                                ByVal rothRate As Double, ByVal hsaRate As Double)
+                                ByVal rothRate As Double, ByVal hsaRate As Double, _
+                                Optional ByVal flexible As Boolean = False, Optional ByVal reduction As Double = 0, _
+                                Optional ByVal medicalFloor As Double = 0)
+    Dim targetCare As Double
+    Dim extraCare As Double
     Dim v() As Double
     Dim j As Long
     Dim offset As Long
@@ -554,6 +582,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Dim kind As Double
     Dim rate As Double
     InvalidateOpening
+    If Not mStateReady Then Fault "No valid annual state."
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     If k <> mHistoryCount + 1 Then Fault "The next year must follow the last close."
     mRates(1) = taxableRate
@@ -574,6 +603,12 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     surchargeAmount = YearSurcharge(k)
     mOpened(YO_SURCHARGE) = surchargeAmount
     healthcare = EngineFacts_Year(k, FACT_MEDICAL)
+    If Not working And medicalFloor > 0 Then
+        targetCare = medicalFloor * EngineFacts_Year(k, FACT_MEDICAL_INDEX)
+        If EngineFacts_Year(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * Row(57)
+        extraCare = PyMax(0, targetCare - (healthcare + surchargeAmount - EngineFacts_Year(k, FACT_LONG_TERM_CARE)))
+        healthcare = healthcare + extraCare
+    End If
     If detailed Or Not working Then
         healthcare = healthcare + surchargeAmount
     Else
@@ -585,8 +620,9 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
         qualified = PyMin(healthcare, EngineFacts_Year(k, FACT_QUALIFIED_MEDICAL) + 0)
     End If
     hsaPaid = PyMin(mState(YS_HSA), qualified)
-    ' Path 0 has no guardrail: Python's cut is the integer 0, and adding -0 (an integer) turns a -0.0 into +0.0.
+    ' A fixed path adds integer zero. A flexible path subtracts the nominal reduction, including signed zero.
     cut = 0
+    If flexible Then cut = -reduction
     currentRequired = EngineFacts_Year(k, FACT_CORE_SPENDING) + cut
     currentRequired = currentRequired + EngineFacts_Year(k, FACT_ONE_OFF)
     currentRequired = currentRequired + healthcare
@@ -680,6 +716,7 @@ End Sub
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Opened(ByVal place As Long) As Double
+    If mRateYear = 0 Then Fault "No annual opening."
     EngineYear_Opened = mOpened(place)
 End Function
 
@@ -694,6 +731,7 @@ End Function
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Access(ByVal layer As Long) As Double
+    If mRateYear = 0 Then Fault "No annual opening."
     EngineYear_Access = mAccess(layer)
 End Function
 
@@ -701,6 +739,7 @@ End Function
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_VectorTotal() As Long
+    If mRateYear = 0 Then Fault "No annual opening."
     EngineYear_VectorTotal = mVectorTotal
 End Function
 
@@ -708,6 +747,7 @@ End Function
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Vector(ByVal place As Long) As Double
+    If mRateYear = 0 Then Fault "No annual opening."
     EngineYear_Vector = mVector(place)
 End Function
 
@@ -734,12 +774,8 @@ End Function
 Public Function EngineYear_Select() As Long
     mSelected = 0
     mPosting = 0
-    If EngineYear_Load() <> 0 Then
-        EngineYear_Select = EngineFunding_End()
-    Else
-        EngineYear_Select = EngineFunding_Solve(False, mAccess, ACCESS_LAYER_COUNT)
-        If EngineFunding_End() = 0 Then mSelected = mYear
-    End If
+    EngineYear_Select = EngineFunding_SelectAnnual()
+    If EngineFunding_AnnualSelected() Then mSelected = mYear
 End Function
 
 ' Rule: current spending excludes unpaid obligations carried in from a prior year.
@@ -748,6 +784,7 @@ End Function
 Public Function EngineYear_BeginPost(ByVal k As Long) As Double
     If k < 1 Or k <> mSelected Or k <> mHistoryCount + 1 Then Fault "No matching year to post."
     mSelected = 0
+    If Not EngineFunding_AnnualSelected() Then Fault "No matching year to post."
     mPosting = k
     EngineYear_BeginPost = mCurrentRequired
 End Function
@@ -758,6 +795,15 @@ End Function
 Public Sub EngineYear_Commit(ByVal k As Long, ByRef closing() As Double, ByRef converted() As Double)
     Dim j As Long
     If k <> mYear Or k <> mPosting Or k <> mHistoryCount + 1 Then Fault "Invalid posting order."
+    If Not EngineFunding_AnnualSelected() Then
+        mPosting = 0
+        Fault "The selected settlement changed during posting."
+    End If
+    If LBound(closing) <> 1 Or UBound(closing) <> YS_TOTAL Or LBound(converted) <> 1 Or UBound(converted) <> OWNER_COUNT Then
+        mStateReady = False
+        EngineKernel_Invalidate
+        Fault "Wrong closing state or deposit bounds."
+    End If
     mHistory(k, 1) = converted(1)
     mHistory(k, 2) = converted(2)
     For j = 1 To YS_TOTAL
@@ -772,8 +818,9 @@ End Sub
 ' Rule: history retains a separate pair of owner deposits for every completed year.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_History(ByVal place As Long) As Double
+    If Not mStateReady Then Fault "No valid annual state."
     If place < 1 Or place > 2 * mHistoryCount Then Fault "Invalid conversion history index."
-    EngineYear_History = mHistory((place + 1) \ 2, 1 + (place - 1) Mod 2)
+    EngineYear_History = mHistory((place + 1) \ OWNER_COUNT, 1 + (place - 1) Mod OWNER_COUNT)
 End Function
 
 ' Rule: growth uses the returns of this year in taxable, traditional, Roth and HSA order.
@@ -784,9 +831,16 @@ Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Doubl
     EngineYear_Rate = mRates(account)
 End Function
 
+' Rule: discard the pending year and last checked settlement before validating a replacement transaction.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineYear_Cancel()
+    InvalidateOpening
+End Sub
+
 ' Rule: a rejected opening must revoke the previous selection and its checked results.
 ' Source: record:the-year-opening-in-vba
 Private Sub InvalidateOpening()
+    EngineFunding_ClearDetail
     mYear = 0
     mSelected = 0
     mPosting = 0

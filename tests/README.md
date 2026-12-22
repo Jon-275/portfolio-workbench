@@ -40,7 +40,7 @@ branch's copy of `tools/workbook_ci_scope.py` decides the route, so on an
 integration branch the documentation route starts once that branch holds
 this rule. Until then every pull request into it runs the six core jobs.
 Workbook code, tests, workflows, release files, and
-other changes run all 9 workbook jobs on the verified test merge. The
+other changes run all 10 workbook jobs on the verified test merge. The
 workflow has two more jobs, which run on every route: `scope` chooses the
 route and `workbook` reports the required result.
 Any other pull request into an `integration/<version>` branch runs only the six
@@ -52,8 +52,35 @@ builds (`risk_tests`), the published workbook calculations
 (`release_workbook`). Their result is named
 `Integration workbook checks`, so a pull request retargeted to `main` has
 no passing `Workbook checks` until a new run. The pull request that
-merges the integration branch into `main` runs all 9: the six core jobs,
-`input_validation`, `inputs_and_healthcare` and `engine_funding`. `engine_funding`, the VBA funding
+merges the integration branch into `main` runs all 10: the six core jobs,
+`input_validation`, `inputs_and_healthcare`, `engine_funding` and `engine_base_calc`.
+`engine_base_calc` (K-6c) reads the engine candidate that `fresh_workbooks` builds on that route only
+(`tests/engine_candidate_workbook.py --build`, 103 seconds on a Mac, kept as the `engine-candidate`
+artifact with its tree hash). Each part of the full-route job has a 150-minute limit. It checks
+context, transaction recovery, ledger parity, publication and retired-sheet readers. LedgerParity
+includes the WrittenInCalc checks.
+
+The full route also has a `cutover` part. It compares the downloaded candidate’s Kansas single
+inputs to the tracked fixture and runs five pairs through both the original and instrumented
+Calc loaders. It checks 43 outcomes, three ranked replays, 595,823 output positions per run and
+the observed tape in execution order. The structure job runs 22 offline pilot checks and five
+controls for this comparison. Full 1,000-pair comparisons, cross-version checks, native Excel
+verification and private receipt checks remain separate.
+
+The `market-kernel` part runs 18 Calc methods for the generator, rank selection and batch execution,
+plus the Mac driver route in Calc. The `market-paths` part runs 16 path methods and one physical
+row check. The existing `market` part covers workbook transactions and path views. The corresponding
+23 Python-only checks for the kernel, paths, rows, transaction rules and driver run in
+`structure_and_reports`. The class selectors keep all four draw assertions on one Calc run.
+The full route requires both `ENGINE_PARITY_REQUIRE_CALC=1` and `ENGINE_MARKET_MUTANTS=1`
+so the planted defects also run. Actual Excel evidence and the separate market matrix receipts are still required.
+
+Run `devloop tasks verify --task cp3-k6` for publication alone. Set `ENGINE_BASE_EVIDENCE`
+to a new directory outside the checkout to retain the full run. Each household gets a fresh candidate.
+The 13 reports cover 620 annual postings and 678,132 report positions including blank trailing cells.
+The check compares five input blocks to both the staged and recorded plans. It also verifies each
+published amount, shortfall reason, implied return, status and stored context, and detects unrelated
+edits between saves. Partial runs cannot satisfy this check. `engine_funding`, the VBA funding
 walk and year against Python in Calc (K-5), is not a core job: it runs on that pull request, in the
 nightly run and locally before each merge, as a matrix of seven parts (`walks`, `years`, `paths` and
 four shards of the seeds). The `years` part also runs isolated openings and continuous posting. The timings below predate that addition. On a Mac with up to three other LibreOffice runs going (K-5d's council review, commit 919dcfca),
@@ -103,7 +130,7 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`tests/workbook_budget.json` holds two sets of ceilings. `tracked` limits the released workbook
+`tests/workbook_budget.json` holds three sets of ceilings. `tracked` limits the released workbook
 in the repository. `build` limits a workbook built from the current source, which CI measures
 through `RISK_FRESH_WORKBOOK`; that test is skipped when the variable is not set. Both start at
 the v1.7.0 values. The CI build stores 80 more bytes of worksheet XML than a Mac build of the
@@ -121,6 +148,22 @@ A Mac build then measures 154,544,300 bytes of worksheet XML, 1,650,688 formula 
 48,046,755 formula characters; the CI build measured 154,544,380 bytes. The build ceilings are
 154,550,000 bytes (5,620 above the CI build), 1,650,688 formula cells and 48,046,755 formula
 characters (both exact). The tracked ceilings stay at the v1.7.0 values.
+
+The `engine_candidate` budget includes the annual path display, the conversion grid
+and the protected market checks. Risk_Data adds 26 setting checks, three selected
+trial checks and one completeness check. These bring the candidate from 995,441
+to 995,471 formulas. Using saved trial IDs in 60 selectors lowers the combined
+formula limit by 2,375 characters to 34,924,944 and removes one formula over
+500 characters. Three checks now read the trial sheet and the prior status
+decision no longer reads it directly, a net increase of two readers. The
+candidate retains 37 sheets and a worksheet XML limit of 99,990,168 bytes.
+
+Each of the 26 setting checks now identifies a calculation error in its source
+cell before evaluating the setting. The guards in `Risk_Data!Z15:Z40` add 37
+characters for each of five single-digit rows and 39 for each of 21 two-digit
+rows. Those 1,004 characters bring the candidate limit to exactly 34,925,948,
+still 1,371 below the limit before selector changes. The worksheet XML fits
+the existing limit. Tracked and release workbook ceilings are unchanged.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
@@ -387,15 +430,16 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   earlier one and both are reported only when the two taxable withdrawals agree within a cent
   there (`annual.compared_prefix`); any other disagreement is refused, naming both years. With H2 undone the shipped example
   reconciles all 60 years, 0 of 5,760 values beyond a cent (printed by the same test), which
-  backs the label "known H2 differences". The run's progress line
+  backs the label "known H2 differences". The historical comparison
   and the filing receipt carry the counts. On the shipped example, 24 of 60 years (2,304 values)
   reconcile and 36 years (3,456 values) from 2051 are reported, 551 of them beyond a cent
   (printed by `test_risk_reconcile_first_sale`).
   18 of 52 recorded base plans and 5 of the 23 audit cases sell with a yield in their first
   plan year, so they reconcile no year; their line says that no year was compared, not that the
-  reconciliation passed (printed by `test_risk_reconcile_first_sale`). The risk report states
-  the same line (`statement` in its reconciliation, printed by `tools/render_risk.mjs`, whose row
-  height follows the statement's length).
+  reconciliation passed (printed by `test_risk_reconcile_first_sale`).
+  The risk report prices the base plan directly in Python. Its `engine_run` records the engine,
+  active input digest and statement shown in command output and Overview row 22. The renderer
+  checks the digest against the report's assumptions. Release comparisons are recorded separately.
   Held to the cent run (lead ruling of 2026-12-17, until unit K-5): the workbook's formulas
   choose draws to the cent and the engine walks whole dollars, so `annual.reconcile` holds the
   saved rows to a second run of the plan under the workbook's own request rule
@@ -564,6 +608,20 @@ env -u PYTHONPATH python3 -I -m unittest discover -s tests/reference -p 'test_*.
 
 Without Calc the audit replay is skipped; set `AUDIT_REQUIRE_CALC=1` to make that a failure.
 
+### Check implied returns on the engine candidate
+
+Run `PYTHONPATH=tools:tests python -m unittest test_engine_written_view`. The funding detail
+test checks all 2,169 plan years across 52 households. It compares the original v1.7.0 return
+and both layers of the candidate view against `tests/engine_expected_moves/k6-m2.json`.
+Each row identifies the household, calendar year, Projection cell, reason for the blank
+and original value in hexadecimal. There are 52 first years and 371 later years with zero
+capital. The opening value stays zero. A flat return on invested capital stays numeric.
+
+Keep these candidate changes separate from the released workbook and Python precision
+records. For cutover, inventory all files and entries under `tests/engine_expected_moves`,
+`tests/golden/expected_moves` and `tests/golden/precision_moves` recursively and record
+their hashes. Include the conversion grid's `MOVED` values and any market changes separately.
+
 ## Check the VBA port rules, packaging, parity harness and engine skeleton
 
 The v1.8.0 engine starts as a skeleton: run control, an all-or-nothing writer, a sheet reader,
@@ -573,6 +631,25 @@ workbook, and `test_engine_skeleton` fails if it appears there. The released wor
 and every workbook figure are unchanged.
 [The engine record](../docs/decisions/engine-architecture.md#the-engine-skeleton) has the design,
 and [its results sections](../docs/decisions/engine-architecture.md#harness-results) have what was measured.
+
+**Roth conversion comparison.** Run this check from a clean, committed `tools` tree with
+the project's Python environment and LibreOffice available.
+
+```sh
+ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python -m unittest test_engine_conversion_parity
+```
+
+The structure job runs the offline controls and the comparison workbook checks. The full
+route adds the three host checks in `engine_base_calc`. Time the combined job on the
+release candidate before qualification.
+
+The local check builds 52 fictional base plans in VBA and compares 148 selections and
+5,390 requests with P-6. It checks the exact binary values and which cells are absent.
+For the twelve state cases and the Texas example it repeats the default prices in
+reverse order, first from the VBA opening and then from an independently supplied
+Python opening. A disposable test profile forces a funding review and verifies that a
+new comparison can recover. The check covers the calculation, before workbook routing
+or publication.
 
 **Packaging.** `package_macro` and `verify_project` in `tools/package_macro.py` take `engine=True`.
 The default is off and packages the runner alone, as before. With the flag, each engine module is
@@ -588,16 +665,16 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 370 sites in the 30 modules today (291 in the twenty-three engine
-  modules, 79 in the seven harness modules).
+  lists each place a reviewer must read: 662 sites in the 39 modules today (577 in the thirty-one engine
+  modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
   checked by review until plan unit D-2a adds their check (see the record's
   [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
-- **Not written yet: 0 modules.** All twenty-three engine modules and all seven harness modules have a file.
-- **Excluded: the old runner,** `MarketRiskRunner` (`RunMarketRisk.bas`). The rules would find 54
-  things there: 5 under rule 3, 1 under rule 6, 3 under rule 10, 40 under rule 21 and 5 casings.
-  It is still part of the project checks, and only its 5 casing findings are left out there.
+- **Not written yet: 0 modules.** All thirty-one engine modules and all eight harness modules have a file.
+- **Excluded: the old runner,** `MarketRiskRunner` (`RunMarketRisk.bas`). The rules would find 53
+  things there: 5 under rule 3, 1 under rule 6, 3 under rule 10, 40 under rule 21 and 4 casings.
+  It is still part of the project checks, and only its 4 casing findings are left out there.
 
 **Reproduce a VBA seed.** Python v4 keeps its 90 strata. In the VBA tests, each cycle takes the
 72 supported positions in that order. For slot `i`, `vba_seed_cases.source(i)` returns the original
@@ -637,24 +714,28 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_engine_state_mac` | The Mac driver sends each case's steps in order and closes the workbook on every exit. A receipt verifies only for this commit, these sources and every case passed. Excel is not started (15 tests). | Python |
 | `test_engine_state_calc` | The 18 run-state cases on the fixture workbook. The sheet reader loads each cell as its own type. A cell of every kind shows the context marker of the kind the reader loads. A workbook from another engine version is refused. Every ledger is written by some case (22 tests). | Calc |
 | `test_engine_status_formulas` | The `none`, `current` and `stale` status formulas, and the market batch following the base. What a LibreOffice save does to exact numbers (3 tests). | Calc |
-| `test_engine_facts_export` | The registry `contracts/engine_facts.json` lists every field of the engine's facts in order with its kind, and the two generated files of constants are fresh. The facts fixture: its 71 households (52 recorded, 3 older-layout, 12 constructed, 4 with confirmed payroll) and every count, computed by the exporter and pinned; every household reloaded from its files gives the same inputs and recomputes the same facts bit for bit; every exported field varies or is named as constant with its reason; each federal policy value is read from the year's quote; the constructed households change only the rows they name and hold negative zero, subnormal values, the smallest double, the largest amounts the money-input cap admits, every household and filing code and every entered coverage choice for each person; only the constructed edge household holds subnormal facts, 84 counted by field as the record states, and the comparison allows them there alone (lead ruling of 2026-12-18); the households built for one rule each hold what the rule needs (an asset mix that rounds differently in reverse order, surcharges that depend on their grouping, a rate step that is a tie, an owner at each bound of the early-withdrawal window, the unpublished tax tables for a single and a joint filer); Python's answer to each of the 34 refusal cases is pinned, 28 of them refusals, and no household holds an input the new refusals refuse; all 119 seeded VBA mutants are defined against the modules as written and named to end as caught by field (93), by values written under other keys (1) or by a refusal (4), equivalent (12) or a gap (9), and the review's verdict fails for each one that ends another way; the lines and branch arms of `facts.py` and `plan_inputs.py` that neither a household nor a refusal case runs are named by rule. In Calc, the VBA facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`, with the harness module `ParityFacts`) run every household, and all 656,842 values equal Python's bit for bit, none missing, extra or repeated, within the 300-second limit, and the 34 refusal cases are answered as Python answers them; 31 seeded VBA mutants, at least one for each rule class, each fail by the fields they move in exactly the households named, and 13 payroll mutants, at least one for each payroll amount, do the same on the 4 payroll households, so a household that alone catches a mutant cannot leave the fixture unnoticed; the VBA facts answer every refusal case as Python does (a rate or an entered rate that is not finite or not above -100%, a coverage choice that is not a whole number from 0 to 4, an account owner that is not 1 or 2, an opening year before 2026, a price path of the wrong length, a blank or text where a number belongs, a money input above the cap or not a number), and six wrong ports of a refusal each change exactly the cases named; with `ENGINE_FACTS_ALL_MUTANTS=1` the review run takes all 119 mutants over the whole fixture (about an hour; skipped by name otherwise). A stand-in host shows that only that result passes. No value of the extreme household can overflow: the money-input cap bounds an entry at 10^12 and a year's one-time expenses at 8 x 10^12, every such amount meets one index below 2, and each result stays below 10^14 (Excel's VBA stops on an overflow where Python and LibreOffice give infinity). The block order of `EnginePlan` is the generated one (4 tests in Calc; 35 tests that need no Calc). | Python; Calc for 4 |
+| `test_engine_facts_export` | The registry `contracts/engine_facts.json` lists every field of the engine's facts in order with its kind, and the two generated files of constants are fresh. The facts fixture: its 71 households (52 recorded, 3 older-layout, 12 constructed, 4 with confirmed payroll) and every count, computed by the exporter and pinned; every household reloaded from its files gives the same inputs and recomputes the same facts bit for bit; every exported field varies or is named as constant with its reason; each federal policy value is read from the year's quote; the constructed households change only the rows they name and hold negative zero, subnormal values, the smallest double, the largest amounts the money-input cap admits, every household and filing code and every entered coverage choice for each person; only the constructed edge household holds subnormal facts, 84 counted by field as the record states, and the comparison allows them there alone (lead ruling of 2026-12-18); the households built for one rule each hold what the rule needs (an asset mix that rounds differently in reverse order, surcharges that depend on their grouping, a rate step that is a tie, an owner at each bound of the early-withdrawal window, the unpublished tax tables for a single and a joint filer); Python's answer to each of the 38 refusal cases is pinned, 32 of them refusals, and no household holds an input the new refusals refuse; all 119 seeded VBA mutants are defined against the modules as written and named to end as caught by field (93), by values written under other keys (1) or by a refusal (4), equivalent (12) or a gap (9), and the review's verdict fails for each one that ends another way; the lines and branch arms of `facts.py` and `plan_inputs.py` that neither a household nor a refusal case runs are named by rule. In Calc, the VBA facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`, with the harness module `ParityFacts`) run every household, and all 656,842 values equal Python's bit for bit, none missing, extra or repeated, within the 300-second limit, and the 38 refusal cases are answered as Python answers them; 31 seeded VBA mutants, at least one for each rule class, each fail by the fields they move in exactly the households named, and 13 payroll mutants, at least one for each payroll amount, do the same on the 4 payroll households, so a household that alone catches a mutant cannot leave the fixture unnoticed; the VBA facts answer every refusal case as Python does (a rate or an entered rate that is not finite or not above -100%, a coverage choice that is not a whole number from 0 to 4, an account owner that is not 1 or 2, an opening year before 2026, a price path of the wrong length, a blank or text where a number belongs, a money input above the cap or not a number), and six wrong ports of a refusal each change exactly the cases named; with `ENGINE_FACTS_ALL_MUTANTS=1` the review run takes all 119 mutants over the whole fixture (about an hour; skipped by name otherwise). A stand-in host shows that only that result passes. No value of the extreme household can overflow: the money-input cap bounds an entry at 10^12 and a year's one-time expenses at 8 x 10^12, every such amount meets one index below 2, and each result stays below 10^14 (Excel's VBA stops on an overflow where Python and LibreOffice give infinity). The block order of `EnginePlan` is the generated one (4 tests in Calc; 35 tests that need no Calc). | Python; Calc for 4 |
 | `test_engine_payroll_facts` | Confirmed payroll in the VBA facts (K-3p). The `Payroll` block holds everything a payroll value depends on: values computed from the block and the facts alone equal the ones `AnnualModel` binds from the receipts, bit for bit. Payroll values exist under a confirmed year only, 14 a year and path, and the confirmed years are the working years. A money cell is whole cents below 10^15, and the exporter refuses any other amount. The wage rule the VBA engine uses gives the cents of `annual_payroll._cents` on 40,468 wages, the half-cent bounds and their neighbours among them, where rounding the double's product by 100 differs on 656 of 20,234; both engines refuse a wage of a trillion dollars or more. Each of 22 changed receipts is refused by Python with its one reason, and 2 changed blocks by the Python reader; the cases that isolate one condition of a check are accepted once that condition is undone. In Calc, the VBA facts refuse the same 22 and the same 2 with the same reason, refuse 2 amounts only VBA can meet (half a cent, sixteen digits) and do not refuse the unchanged household; 9 wrong ports of a check, each with one condition dropped or read from the other owner, change exactly the answers named; 4 seeded VBA mutants that break a check or read a blank each stop the households they break, by name (2 tests in Calc; 7 tests that need no Calc). | Python; Calc for 2 |
-| `test_engine_facts_mac` | The Mac facts route up to Excel itself: the packaged workbook holds every engine and harness module as written; the fixture has the pinned 71 households, 656,842 values and 34 refusal cases, and its digest changes with one byte of any file, a refusal file included; on a stand-in host that writes the expected values the receipt passes `--verify`, while one bit changed counts as differing and a dropped line as missing; `--verify` refuses a receipt from another host, of another commit, with a value differing, a count short, a module changed since, a household that stopped with an error, or a refusal case answered differently from Python or not at all, and recomputes the refusal answers from the saved files; the Excel host opens the exact file, runs the facts mode and always closes the workbook. In Calc, the whole route with LibreOffice in Excel's place: every value equal and only the host refused; a household that stops with an error is named and the others still compare, and the refusal cases are still answered (17 tests that need no Calc; 2 in Calc). | Python; Calc for 2 |
+| `test_engine_facts_mac` | The Mac facts route up to Excel itself: the packaged workbook holds every engine and harness module as written; the fixture has the pinned 71 households, 656,842 values and 38 refusal cases, and its digest changes with one byte of any file, a refusal file included; on a stand-in host that writes the expected values the receipt passes `--verify`, while one bit changed counts as differing and a dropped line as missing; `--verify` refuses a receipt from another host, of another commit, with a value differing, a count short, a module changed since, a household that stopped with an error, or a refusal case answered differently from Python or not at all, and recomputes the refusal answers from the saved files; the Excel host opens the exact file, runs the facts mode and always closes the workbook. In Calc, the whole route with LibreOffice in Excel's place: every value equal and only the host refused; a household that stops with an error is named and the others still compare, and the refusal cases are still answered (17 tests that need no Calc; 2 in Calc). | Python; Calc for 2 |
 | `test_engine_quote_parity` | The VBA quote (K-4) against the Python quote. The facts places, rule codes, status codes and plain outputs of `EngineQuote` and `EngineSchedule` are the Python lists they copy, and `ParityQuote` writes the fields of the quote list, whose digest `ParityHarness` holds; no module under `tools` builds, from a workbook, the facts of a quote VBA refuses as not ported (the Kansas candidate, the dated California credit) or that both engines refuse as needing review (owned brokerage and the Missouri at-par quote); the comparison names a one-ulp change, a signed zero, a missing or extra value, a repeated answer that differs, a year whose facts or schedules a quote changed and a shortest decimal that differs, and excuses only a VBA-only refusal where Python answered; a fixture from another `tools` tree is refused; the owner amounts hold 7 decimal half-percent ties that the binary amounts miss, among them ties at 99.5 percent and the constructed Missouri tie year's; a Python mirror of VBA's shortest decimal equals `repr` on all 989 values of the digits check and reaches each of its four rounding branches (printed). The quote fixture (13 recorded years, one of each state kind with and without a premium credit and a conversion, with every rule change Python reports walked on both sides, and 31 constructed years at the boundaries no recorded year reaches, owned brokerage, the Missouri at-par quote, taxable Social Security in Oregon, Kansas and California and a Missouri spouse aged 62 among them) is pinned at 18,271 requests, 324,603 values and 425 refusals; the chained leg's table names, for each of the 112 fixed places of the quote facts, the VBA policy or fact value it is built from (80) or why it still comes from Python (32: the walk's balances and cash, which K-5 builds, and the transport's constants), `ParityQuote` writes the places the table names, and the same assembly in Python equals the quote facts on all 2,195 recorded years of 55 households; the Python quote's outputs on the recorded population (2,195 years, 81,193 requests, 1,665,477 values) are pinned by digest, the one the Python of the integration branch it last merged gives (I8); the rules it reaches are printed and pinned by side (62 of 65 on side +1, 61 on side -1, each one not reached named with the reason), and 24 local quotes that fail the self-check are counted. In Calc, the chained leg (design section 4.2) loads 12 households' entered inputs, builds VBA's own facts, federal policy and state policy and from them each of 13 recorded years' quote facts, and both the assembled facts (3,869 places) and the answers to 874 requests (18,186 values) equal Python's by hex; and `ParityQuote_Run` answers every request and every value equals Python's by hex, none missing, extra or repeated, with 9 refusal statuses answered as Python answers them; VBA's own self-check (I3) agrees with Python's on every local quote, every tenth request asked again gives the same bits and every year keeps its facts and schedules (I6); on the decimal fixture all 748 owner percents and all 989 shortest decimals equal Python's (both runs print their figures and time). With `ENGINE_QUOTE_MUTANTS=1` the 44 seeded mutants of `engine_quote_mutants` run on the decimal fixture (those of `EngineDecimal`) or on the thin, quote and review fixtures in turn, and each must end as `EXPECTED` says: 34 caught by the fields they move, 2 stopped by an error, 4 equivalent and 4 gaps, each with the reason; `EXCLUDED` names the 9 design mutants not seeded and why. With `ENGINE_QUOTE_END_STATE=1` the end-state test (K-4d, `test_vba_quote_parity_end_state`) runs every year the recorded populations quote and the constructed ones (2,226 years, 82,876 requests, 1,698,272 values, 7,221 refusals), all equal by hex with no VBA-only refusal, then the policy fixture and the chained leg on every recorded year (55 households, 2,195 years, 1,665,477 answer values and 481,494 places, held without Calc too), and checks the I8 digest and the mutant tables; it passes only with the receipts of a run of every quote mutant on the same tools tree (`ENGINE_QUOTE_MUTANT_RECEIPTS`, written by `engine_quote_mutants.py OUT` as `OUT/receipt.json`), each mutant ended as `EXPECTED` says; it prints by state the years, quotes and positions, the refusals, the rules reached and not reached, the platform and the tools tree, and names the mutant runs it leaves to their own opt-in tests. K-4c: the seeded batch's VBA refusals as not ported are explained without Calc: a year is not ported exactly when its state quote is the dated California credit or the Kansas quote of `KansasTaxInputs`, on every year of the seeded pool, the quote fixture and the funding populations; the seeded pool (1,726 base years) holds 4 such years, the hand-built variants of `test_risk_state_schedules.california_variants` (a 2026 dated credit in plan year 2027; a joint Kansas return on the 2026 Kansas tables under a Single federal return in 2027), each named with why no workbook builds it; they fill 18 of the 90 seeded strata whole and no other stratum; none of the 4,442 years of the quote fixture and the funding populations holds one; and every candidate in the 72 eligible strata uses a ported quote. | Python; Calc for 3 |
 | `test_engine_state_policy` | The VBA state policy (K-4a, invariant I7) against `TaxTables.for_year`. `EngineStatePolicy`'s value places, state law places, policy codes and statuses are the Python lists they copy, and `ParityHarness` holds the digest of the policy field list; every policy a workbook input names (the six of the shared state table and `ca-individual-v1`) is ported and admitted, while the two Kansas 2027 policies (the candidate and its nominal planning policy) are refused by every resolver, are named in only the 3 modules that define and price them (by name, attribute, import or version text, and by a plain text search), and are priced for parity but refused as not admitted, counted and named; the Missouri owner preview is no `for_year` policy (`TaxTables` refuses it); the statuses no household reaches are named with the reason. The policy fixture (the 71 households of the facts fixture and 20 constructed policy households: California on `ca-individual-v1`, on the unpublished tables, without the published disability rate, with a credit interval off whole dollars, a missing surcharge cell and floors that do not ascend; the Kansas candidate and its planning policy; California with an indexed credit at an even and at an odd dollar and a half, with two equal floors and with a credit reduction of 0; a deflation price path, where the tax index falls below 1, in Oregon (single and joint), Missouri and California) is pinned at 91 households, 7,884 years, 260 refused years and 1,795,938 values. In Calc, `ParityQuote_Run` in mode `policy` builds every year's federal policy, state policy and state schedules from the entered inputs, and every value equals Python's by hex, none missing, extra or repeated, with 4 refusal statuses answered as Python answers them and the 5 households on a Kansas 2027 policy not admitted (it prints its figures by state and its time). With `ENGINE_POLICY_MUTANTS=1` the 9 seeded policy mutants run, and each must end as `POLICY_EXPECTED` says: 8 caught (the SDI year off by one, the Kansas factor set to the tax index, a Kansas projected year using the published table, the Oregon 50 floor set to 5, whole dollars rounded to even, the Oregon floor not held at its 2026 value, equal floors refused, California steps reviewed at a zero reduction) and 1 equivalent with the reason (the Kansas factor not reset to 1: the facts already give a factor of exactly 1 there). K-4c: on every year of the policy fixture, both price paths, the Kansas 2027 policies included, `for_year` builds no dated California credit and a Kansas return only on its own year and filing status (7,624 priced years, 20 of them Kansas; the 260 it refuses are the statuses named above), so it builds none of the seeded years VBA refuses as not ported (2 tests in Calc, 1 opt-in; 10 tests that need no Calc). | Python; Calc for 2 |
 | `test_excel_equals` | Checks the throwaway precision measurement and rejects missing or stale native results. Run `python tests/excel_equals.py` with the Mac funding check, no open workbooks and automatic calculation. Keep the boolean comparison and saved operand precision separate in `private/v18-evidence/k6/excel-equals-probe.json`. | Python |
-| `test_continuous_years` | The continuous baseline fixture supplies plans and year identities. Each VBA year posts a full closing state, including both owners’ conversion history, before the next year opens. Compare each close and each applicable annual field with Python across 71 distinct plans. A second fixture runs baseline and supplied returns against the same plan facts. Test different rates by account, a late shock, a total loss, fixed employer deposits, conversion seasoning and a repeated baseline. Malformed paths and rejected openings must invalidate the affected result. Market-generated inflation, medical reserves and guardrails remain separate checks. | Python and Calc |
+| `test_port_state`, `test_port_paths`, `test_port_transport` | Run with continuous years in the funding job and Devloop K-5f. Check settlement invalidation and recovery, extreme path arithmetic, whole-number selectors and malformed requests in Calc. | Python and Calc |
+| `test_continuous_years` | The continuous baseline fixture supplies plans and year identities. Each VBA year posts a full closing state, including both owners’ conversion history, before the next year opens. Compare each close and each applicable annual field with Python across 71 distinct plans. A second fixture runs baseline and supplied returns against the same plan facts. Test different rates by account, a late shock, a total loss, fixed employer deposits, conversion seasoning and a repeated baseline. For each posted scenario year, compare the 145 registered policy positions, including source years and absent California values. Compare funding detail separately, including selected and posted requests, legal kind, status and both sets of pass counters. Malformed paths and rejected openings must invalidate the affected result. Market-generated inflation, medical reserves and guardrails remain separate checks. | Python and Calc |
 | `test_engine_opening` | K-5e opens the first year from the plan in VBA and takes later opening balances from Python. The `years` job compares every input to the solver, its last pass and the posted answer across 71 households. Two additional Oregon plans require a second pass at a $10 mandatory floor and expose the stale conversion mutation that survives K-5d. A failed input check between successful years must post nothing. Continuous posting belongs to K-5f. | Python and Calc |
 | `test_engine_funding_parity` | The VBA funding walk (K-5) against Python. Unit K-5a1: `ParityFunding` holds the probe codes and the probe field list's digest that `engine_funding_export` writes; the host probes show what they claim (each double-rounding case double-rounds, each product error term is exact), the Ulp probes reach every power of two from 2^0 to 2^1023 and the domain below 1, the sum lists tell a compensated sum from a plain one (22 lists) and the running-sum lists a compensated running sum from the plain one (15), and CPython 3.12 adds a whole-number int term without compensation (the named limit of `EngineMath_Sum`: its terms are floats); the comparison names a one-ulp change; the synthetic-margin pin of red test 3 is the count `test_risk_funding_direct` checks (run here), and `test_risk_seeded_cases` at `RISK_SEEDED_CASES=10000` checks the seeded pin of red test 1. Unit K-5a2: the probe sets of `EngineLegal` are pinned (6,499 exact-cent probes, 18,019 values; 4,456 legal-set probes, 555,683 values), the population probes walk 2,216 years and none of them ends in a fault, the cent probes reach every branch of the proof (the small branch, a rounding tie, a cent outside the range, a product on the cent, the exact distance boundary), the plain-distance probes are where the plain test is wrong, `RefuseLarge` with `>=` is equivalent on every double near the limit, `RefuseLarge` returns below 2^40 before it forms the product by 100 (the mutant without that shortcut changes no compared output, so its place is held here), each equivalent mutant names the test that holds it, each time limit is its measured LibreOffice time times 1.7 hosted plus 50%, the chained-comparison mutant is a lint finding, and each of the design's 17 mutants of K-5a2 is seeded or excluded by name. Unit K-5b1: the walk probes are pinned (8,048 probes, 29,453 values: the walk's constants, the year scale, the reprice threshold on both sides of its 2^30 branch and at negative scales, the public root `EngineSchedule_FirstRootAfter` with the quote's status after it, and the class of every quote status, on 94 constructed cases and on the 7,954 roots, scales and thresholds the Python walk takes on the populations), VBA's SignedZero refusal of a root is reached by 5 constructed roots, named, and by none of the populations', each status has the class of the exception Python raises (status 15 named as mixed: a NeedsReview and a ValueError), and each walk mutant names the checks it moves. Unit K-5b2: `ParityFunding` and `EngineWalk` hold the walk field list's digest and the export's codes (ends, review rules and sites, refusals, trace kinds, counters, the not-built fault and the replay miss), and `EngineQuote` numbers the allocation facts in the order the walk reads them; no packaged module sets the table flag (two planted mutants are named); the table walks are pinned (155: the 120 distinct walks of the 288 synthetic margins, 48 that reach no part K-5c built, 59 with a declared jump and 13 that reach best failed, and 35 constructed walks, each with its end; 7,886 values) and reach eight of the nine review sites (the ninth, a legal request after `r` that is not above it, cannot be reached from a sorted legal set, named), every counter the walk moves and all seven trace kinds, with what the parts K-5c built move pinned (56 jumps' cents of 62 declared jumps, 34 knots on a cent, 2 flat jumps, 5 edges and 42 best-failed candidates priced); the funding walks are every no-tax pass of the populations (1,108, 37,654 values), with their Roth access layers; 747 of the 1,070 that reach no part K-5c built stop at zero (323 walk further, named), and the 38 that do (27 with a declared jump, 11 reaching best failed) list 42 jumps' cents of 43 declared, 2 knots on a cent and 1 flat jump; three constructed convert walks (211 values) reach no part K-5c built, with convert on, and convert decides a plain answer on each; Python's `found` is asked 128 times on the table walks and 350 times on the funding walks, never without a legal request below (which holds an equivalent mutant; the export counts the asks as it records each pass); and each walk mutant names the walks it moves. In Calc, `ParityFunding_Run` in mode `legal` answers 3,220 probes (the direct host probes of the design's section 4.7: the product error term, no fused multiply-add, double rounding, `Int` near 2^52, plain subtraction and comparison, `Sqr`, subnormals kept; `EngineMath_Ulp`, its domain fault, `EngineMath_Sum` and `EngineMath_Accumulate`) and all 6,564 values equal Python's by hex, 14 of them subnormal on purpose and named; it answers the exact-cent probes and the legal-set probes of K-5a2 (`EngineLegal`: `CentOf`, `EdgePair`, `RefuseLarge`, `SumSign`, the legal set and its five lookups, the exhaustion points and the module's constants, on constructed cases and on every call the Python walk makes on the populations), all 573,702 values equal by hex, each fault where Python's mirror of the domain expects it; it answers the walk probes of K-5b1 (`EngineWalk` and K-4's root and status classes for the walk), all 29,453 values equal by hex, 2 of them subnormal on purpose and named, and each fault where Python's mirror expects it; in mode `table` it walks the 155 table walks on Python's replayed quotes (design test 3, unit K-5c: the export counts the 288 synthetic margins `test_risk_funding_direct` checks) and in mode `funding` the 1,108 no-tax walks and the 3 convert walks through K-4's quote, each whole: all 7,886, 37,654 and 211 values equal by hex, each receipt equal to Python's, with no replay miss and one SignedZero refusal of the walk's own (the planted vertex margin, where Python walks); each red test's run (a `funding` run that counts no walks, `base`) and the modes `audit` and `paths` fail by name, naming the unit that removes the test's marker. Every end-state test of the K-5 design is an expected failure until the unit in its name builds its part (6 in Calc, 1 in Python); a stand-in host shows that only a part not built yet (refused naming its unit) or an end state not met is their expected failure: a run that does not finish, a refusal naming no unit, a host error or a typo in the test fails, and a harness that only answers done stays red. The 11 seeded mutants of `MUTANTS` run on the probe set, and each must end as the table says: 9 caught by the checks named (Ulp capped at 2^60, Ulp doubling before its test, Ulp without its domain check, a plain sum, a sum started from its first term, a compensated running sum, a running sum started from 0.0, `Fix` for `Int` and the product error left to the host) and 2 equivalent, each with the reason; the 18 of `CENT_MUTANTS` and `SET_MUTANTS` run on the K-5a2 constructed probes, 16 caught by the checks named and 2 equivalent (`RefuseLarge` with `>=`, and without its 2^40 shortcut); the 8 of `WALK_MUTANTS` run on the K-5b1 constructed probes, all caught by the checks named; the 45 of `TABLE_MUTANTS` (K-5b's 24 and K-5c's 21) run on the table walks, 42 caught by the walks named or the receipt (the listed points read from the second with its replay miss counted once; the SignedZero refusal left out of the walk's count by the receipt alone) and 3 equivalent (`Min` for `PyMin` at a piece end, the request below priced before its test, and a chained comparison in best failed's filter, which `vba_lint` rule 24 finds), each with the reason; the 4 of `FUNDING_MUTANTS` (the allocation facts read out of place, broker low read as broker high, the Roth access layers dropped, the plain quote priced without convert) run on every 20th funding walk and the 3 convert walks, all caught (the first and the last also by the receipt). The module prints each Calc test's time and its skips. | Python and Calc |
 | `test_reachable_seeds` | Enumerate the legal requests and run the cent checks on both eligible batches. Reproduce the original receipts, including both sets of refusals, in Python. | Python |
 | `test_engine_funding_years` | The VBA funding year (K-5d: `EngineFunding`, the passes, the settlement and the posting) against Python's `solve_funding_counted`, each pass's walk and the posted quote by hex. The year field list keeps the walk's fields and `ParityFunding` holds its digest; the fault codes are the module's own, and a fault sets the end record before it is raised; the two named edits of other modules carry full headers; 19 year controls and 10 walk controls priced by hand are Python's answers; the 41 regression cases are pinned by name; Python's receipts of each population and Python's identities S1 to S9 and S11 on 17,840 audited years hold, and a planted failure is counted and named (10 tests that need no Calc). Both 10,000-slot VBA batches draw from 72 reachable strata before construction. Keep all unbuilt slots and require zero positive refusals. Replay the historical refusals separately in the first shard. Check the source order, per-stratum counts and payment probes with `test_reachable_seeds`. In Calc: the seeds (`ENGINE_FUNDING_SEEDS`, by shard with `ENGINE_FUNDING_SEED_SHARD`), the regression cases, the recorded, constructed and stress years, the price paths, the controls, 17 seeded mutants (12 caught by name, 2 equivalent and 3 surviving, each with its reason) and a manifest that counts neither walks nor years (7 tests). | Python; Calc for 7 |
-| `test_engine_funding_mac` | Verify the isolated 280-year route, process ownership, host build, exact results and receipts. Only the lead runs the native driver. | Python and one Calc test |
+| `test_engine_funding_mac` | Verify 280 separate one-year funding cases, process ownership, host build, exact results and receipts. Only the lead runs the native driver. | Python and one Calc test |
 | `test_native_funding_controls` | Offline guards for the separate Mac host, boundary and timing checks. With Excel empty and the local host reserved, the lead runs `PYTHONPATH=tools:tests python tests/native_funding_controls.py OUT` in a clean checkout. Use a new private evidence folder. Only the test driver opens the disposable copies under Excel’s Documents folder. Stop on any failed launch or comparison. | Python |
-| `test_engine_market_parity` | The VBA market generator and paths (K-7a) against Python. `ParityMarket` holds the digests of the four market field lists and the export's operation and field codes, `EnginePaths` the places of the setting vector and Python's code bases, and the nine path constants (1e-12, 0.001, -0.02, 0.04, 0.05, `SHORTFALL` 0.01, pi, 18,000 and 25,000) are Python's literals by hex. In Calc: mode `hostmath` (M19; it lands in the same commit as the path code, so the history does not show it ran first) answers 1,040,318 probes in 13 operand classes (the Box-Muller `Log`, `Sqr`, `Cos` and `Sin`, the `Exp` of every asset shock and the parameter operands of a 1,000-pair Texas Example batch, the other twelve cases' parameters, and 10,000 sampled operands near 1 for the shared `log1p` form), all equal by hex; mode `exact` answers `EngineMath_FSum` on CPython's documented cases, sums near the largest double and 10,000 seeded adversarial lists, and every constant (10,020 probes, 20,048 values), all equal; mode `words` draws the 28 recorded trials of `golden/market_draws_v170.json` (21,000 words) equal to the record; mode `draws` specifies every code of 109 settings (the 13 cases with inflation varied and not at seeds 2026 and 4,294,967,295 at 5 pairs, 21 constructed edges, 35 refused settings and a 1,000-pair subset of codes): 1,044,977 words, normals, account returns, inflation rates, last ages, medical floors, flexible flags and path counts equal by hex, and each of the 35 refusals carries Python's message. The edges include the review's: the symmetry tolerance exactly at 1e-12 (and one unit past it, refused), bounds -0 and +0, weights totalling 99.95%, a near-singular factor, 125 years, correlation -1, seed 0, return basis 2 at multiplier 1e152 (and 1e154, refused), and a no-equity account whose base return r has (1 + r) - 1 != r (the setting gives its own base returns). The 121,856 account returns of random codes equal Python's as it is, now that the CP2 stage LS gives it the shared `log1p` and `sqrt` forms; the end-state test of the market run is red by name until K-7c builds mode `full`. With `ENGINE_MARKET_MUTANTS=1` the 18 planted defects run on eleven sentinel settings and 200 exact probes, each ending as `MUTANTS` says: 17 caught by the settings named and 1 equivalent with the reason (the angle divided before the multiply); skipped by name otherwise, not in CI. Without Calc it pins the workbook's rank position `1 + INT(p * (n - 1) + 0.5)` against Python's `(p * (n - 1) + 50) // 100` for every n in 1..1,000 at the three ranks (3,000 agree), and that each review edge holds the property its name states (9 tests in Calc, 1 red and 1 opt-in; 6 tests that need no Calc). | Python; Calc for 9 |
+| `test_engine_context` | The engine candidate's base context (K-6c, end-state 5). With no workbook: the segment of each K-1 value (blank, empty text, TRUE, the text TRUE, 1, 0, a formula and a literal of equal value) is distinct, a number past 15 digits makes its segment an error, the segment formula has each kind branch and the 15-digit guard, chunks keep order and stay within 800 characters, the status order is invalid, none, stale, review, current, the cap cells cover `money_cap`'s rows and `EnginePlan.IsMoneyRow` agrees, the Plan row mask is what the Python reader reads, every `Mix` cell is a plain reference or a profile choice, and the K-1 fixture shares the branches (10 tests). On the built candidate (it fails, never skips, without one): the closure census with its 7 named locked literals and the mutant of a `Mix` cell that reads a stored chunk, `Engine_State` equal to the generator, 838 segments in 6 chunks within their limits, the generated order, no entry cell past 15 digits, and the `Rules` cells equal to Python's reader (7 tests). | Python |
+| `test_retired_sheet_readers` | Retired-sheet readers, the candidate's differences from the release and the report census (K-6c, end-state 7). With the tracked workbook only: Python literals naming a retired sheet equal `retired_sheet_readers.json`, every family names its unit, the candidate build and audit refuse a path in the repository outside `scratch/`, the tracked workbook has no engine part and a copy with an `Engine_State` sheet is refused, the gate and re-point rules and Summary button placement. On the built candidate and the release example beside it: 0 readers of `Funding_Calc` and 0 `#REF!`, the other families equal the pinned counts, the census pinned, every census cell gated and off the live plan shape, the candidate equal to the release except the listed kinds, the engine modules only, the four Summary actions and their macro targets, the fixed macro notice, the path selector links, and the `engine_candidate` budget. | Python |
+| `test_engine_market_parity` | The VBA market generator and paths (K-7a) against Python. `ParityMarket` holds the digests of the six market field lists and the export's operation and field codes, `EnginePaths` the places of the setting vector and Python's code bases, and the nine path constants (1e-12, 0.001, -0.02, 0.04, 0.05, `SHORTFALL` 0.01, pi, 18,000 and 25,000) are Python's literals by hex. In Calc: mode `hostmath` (M19; it lands in the same commit as the path code, so the history does not show it ran first) answers 1,040,318 probes in 13 operand classes (the Box-Muller `Log`, `Sqr`, `Cos` and `Sin`, the `Exp` of every asset shock and the parameter operands of a 1,000-pair Texas Example batch, the other twelve cases' parameters, and 10,000 sampled operands near 1 for the shared `log1p` form), all equal by hex; mode `exact` answers `EngineMath_FSum` on CPython's documented cases, sums near the largest double and 10,000 seeded adversarial lists, and every constant (10,020 probes, 20,048 values), all equal; mode `words` draws the 28 recorded trials of `golden/market_draws_v170.json` (21,000 words) equal to the record; mode `draws` specifies every code of 109 settings (the 13 cases with inflation varied and not at seeds 2026 and 4,294,967,295 at 5 pairs, 21 constructed edges, 35 refused settings and a 1,000-pair subset of codes): 1,044,977 words, normals, account returns, inflation rates, last ages, medical floors, flexible flags and path counts equal by hex, and each of the 35 refusals carries Python's message. The edges include the review's: the symmetry tolerance exactly at 1e-12 (and one unit past it, refused), bounds -0 and +0, weights totalling 99.95%, a near-singular factor, 125 years, correlation -1, seed 0, return basis 2 at multiplier 1e152 (and 1e154, refused), and a no-equity account whose base return r has (1 + r) - 1 != r (the setting gives its own base returns). The 121,856 account returns of random codes equal Python's as it is, now that the CP2 stage LS gives it the shared `log1p` and `sqrt` forms; mode `full` runs the Texas five-pair batch plus stresses and three ranked audits. The fixture uses a fixed date and identity. The test compares all 595,823 positions with the native Python capture, including blanks, then checks malformed manifests cannot leave prior answers. With `ENGINE_MARKET_MUTANTS=1` the 18 planted defects run on eleven sentinel settings and 200 exact probes, each ending as `MUTANTS` says: 17 caught by the settings named and 1 equivalent with the reason (the angle divided before the multiply); skipped by name otherwise, not in CI. The batch order probe compares active execution codes with independently ordered output positions and rejects inactive codes. The batch state checks preserve the first review through later failures and prevent publication on cancellation, including after the third audit. Two in-memory runs compare the stored records and ranked ledgers against independent Python release captures. Separate refusals and reloads test access to discarded results. A disposable ranking probe checks shuffled trial IDs, half-cent boundaries, ties, malformed rows and all 3,000 positions against Python. Three independent reruns check each selected funding row from opening through the final posting, even when all three ranks select the same trial. Forced failures check diagnostics and recovery. Without Calc it pins the workbook's rank position `1 + INT(p * (n - 1) + 0.5)` against Python's `(p * (n - 1) + 50) // 100` for every n in 1..1,000 at the three ranks (3,000 agree), and that each review edge holds the property its name states (16 tests in Calc, 1 opt-in; 6 tests that need no Calc). | Python; Calc for 16 |
+| `test_market_path_run` | The market kernel runs both spending policies, the medical reserves and the longevity stresses. In `record` mode the test submits one household and a contiguous block of trial codes. Calc reads its settings from that household. Python compares all 285 trial positions, including blanks, and 40 audit values per posted year. The 126 slots per balance hold the opening plus up to 125 postings. An adjacent fixed and flexible pair shares its draw and price path. The test checks each result with and without reuse of a zero-cut year series. The harness leaves context and time blank. Ranking, the published batch and the workbook path view require separate checks. | Python and Calc |
 | `test_engine_market_mac` | The Mac driver of the market modes (`engine_market_mac.py`, mode `hostmath`): a receipt passes only from Excel for Mac, this commit, its modules, driver files and fixture, with the run done and all 1,040,318 probes compared and none differing, missing, extra or repeated, each fault named; the pinned count is the parity test's; the launcher script runs `ParityMarket_RunIn` in one place. The whole route with LibreOffice in Excel's place packages the workbook, runs the probes and writes a receipt the saved evidence gives again (1 test in Calc; 4 that need no Calc). | Python; Calc for 1 |
 | `test_engine_sum_sites` | Every `sum` and `fsum` call (by `ast` name) in the files the market batch runs has its VBA port or owner named in a committed map (18 sites: 4 `EngineMath_FSum` sites of K-7a, 3 of K-7b, 7 of K-5's year loop, 4 not on the batch, each with the reason); the analysis report's 6 sites are counted outside the map; a planted site is found and a textual `decimal_sum` is not a site. | Python |
-| `test_engine_market_refusals` | Every `raise` of the path and settings code (`paths.py`, `native_paths.py`, `market.py`, `native_random.py`: 39) has an owner: 25 ported by K-7a, each met in Python by the constructed setting it names, 4 owned by K-7b, 10 that cannot reach the VBA engine, each with the reason; the refused settings beyond one a raise are named; a planted raise is found. | Python |
-| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. The review path and full batch retain their failure markers. | Python and Calc |
+| `test_engine_market_refusals` | Every `raise` of the path and settings code (`paths.py`, `native_paths.py`, `market.py`, `risk_engine/generator.py`: 40) has an owner. K-7a covers 23 with constructed settings and two with direct checks because the age checks run first. K-7b owns five. Ten cannot reach the VBA engine. Each has a reason. The refused settings beyond one a raise are named; a planted raise is found. | Python |
+| `test_engine_kernel_parity` | Every input block passes the typed store unchanged. A cell read as another type is an error. Base and audit runs must each produce a fresh 5,880-value Texas ledger. Audit also checks transactions and balances. Five California paths must match Python at 4,779 positions, including the third path's review and the restart. | Python and Calc |
 | `test_excel_digits` | The 17-digit measurement up to the host: the 136,001 fictional test doubles are pinned by class and digest; the five line-end files hold their stated bytes; the test workbook holds the shortest exact text of every double and both modules, and values are written last; on a stand-in host an exact run passes `--verify` on every channel and class; a moved bit, a dropped, repeated or extra line, a refused value and a lost negative zero are each counted in their channel and class; cent and dollar flips are counted; `verify` refuses a gated channel that moved, recomputes every count from the saved files, takes the phases and their budgets from the host's table and not from the receipt, and for Excel requires both macros to have read precision as displayed as off; a file that ends a line with CR alone and is not split is a named limit, not a gate; a receipt of an earlier commit verifies only when the host ran the files of this one; the summary counts every moved value by kind; `ParityCodec.bas`, the decision record and the parity tests say what the measurement found: `Line Input` ends a piece at LF and keeps a CR before it (21 tests). | Python |
 | `test_excel_digits_mac` | The two hosts of the measurement. Behind a fake launcher, the Excel host sends its steps in order, each under its limit, and closes the workbook after a failure; a second Excel process, an open workbook, an evidence folder that exists or lies in the repository, and a changed Excel process, also at the last close, are refused; a run started while Excel is already open verifies; a timeout in any phase writes `timeout.json`, closes and removes nothing, and blocks the next run until `--clear-stale`; `tests/ExcelDigits.bas` passes the port-rule lint and the script never quits Excel; the workbook code name LibreOffice's save drops is written back with no cell changed (14 tests that need no Calc). With `EXCEL_DIGITS_CALC=1`, the workbook's own module runs in headless LibreOffice: the whole route on 2,001 doubles with the figures of LibreOffice 26.8.3 pinned, and the macro's refusal of precision as displayed (2 tests, skipped by name otherwise). Excel is not started. | Python; Calc for 2, opt-in |
 | `test_excel_digits_record` | `docs/development/excel-digits.md` equals its evidence figure for figure, names or counts every moved value and states one consequence for each measured channel; the figures of the run in Excel for Mac 16.118 are pinned, the line-end gate and its named limit are stated, the record is stale by test once a file the host ran or the scoring changes; it says plainly that the run failed the designed M6 gate and that the gate was narrowed after it, names the design amendment and the two cell rules, cites the kept receipt with its SHA-256 and pins the evidence's; `--verify` runs on the kept receipt when this machine has it (in `private/`, or the main checkout's `private/` from a worktree) and the record must say whether it verifies here (9 tests; 4 are skipped by name for a record that says "not measured", and the receipt test is skipped by name where the kept receipt is absent). | Python |
@@ -685,14 +766,14 @@ facts parity, so CI leaves it to a local run. The facts parity prints its count 
 running other work the 71 households took 81.8 seconds, the whole module, with its 31 mutants on 16
 households and its 13 payroll mutants on 4, 1,110 seconds, and the facts run of the whole route in
 LibreOffice 80.8 seconds. The three take about 21 minutes in Calc on a Mac, so they have their own job
-(60-minute limit): `published_workbook_calc` took 79.4 of its 90 minutes on the hosted runner without
+(60-minute limit): `published_workbook_calc` previously took 79.4 of its original 90 minutes on the hosted runner without
 them (run 49994636277). On a quiet Mac the 62
 households of the fixture before took 61 seconds and its 23 mutants on 10 households about 9 seconds each.
 Without `soffice` the 13 Calc tests of `test_engine_parity` are skipped and each skip names its
 reason. One test of `test_engine_fixture` is also skipped on a file system that tells casings apart,
-such as the CI runner's. The fourth line is a step of `published_workbook_calc`: 94 tests, 4 of them
-expected failures. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
-It took about 70 seconds on a Mac. The fifth line prints the timings and the comparison for a larger
+such as the CI runner's. The fourth line covers the parity checks in `published_workbook_calc`.
+The kernel suite requires both Texas ledgers and a real five-path review. `ENGINE_PARITY_REQUIRE_CALC=1` makes a missing `soffice` or a timeout a failure.
+The fifth line prints the timings and the comparison for a larger
 sample. Run one LibreOffice process at a time. The quote parity (K-4) and the state policy parity (K-4a) run in
 `engine_facts_calc` as a step of their own after the facts: `test_engine_quote_parity` and
 `test_engine_state_policy` with `ENGINE_PARITY_REQUIRE_CALC=1`, their mutants and the end-state run left out
@@ -819,18 +900,30 @@ age 62, a constant price path off the entered rate, signed zeros, the smallest d
 the money-input cap admits, and
 long-term care on the detailed budget with a fixed expense that ends part way through a year. The branch arms of `facts.py` that still no household
 takes are named in `NOT_TAKEN` with their reason: the refusal of an older layout, `saved_rows`, the
-`end_age` override, an empty price path and a plan year at step 0. Two arms of the VBA port are for a
+`end_age` override, an empty price path, a plan year at step 0 and indexes outside the normal binary64
+range. `test_risk_calendar_indexes` checks those index failures separately in Python and the offline VBA
+interpreter, including the first failing field, calendar year and recovery on the next request.
+Two arms of the VBA port are for a
 plan year before 2027, which no household has: the premium bands of row 204 and the Roth phase-out rows
 256 to 259. Each has a seeded mutant that is named as a gap.
 
-The refusal cases ride in the same fixture (`refusals/`): 34 inputs, each one file of blocks with one
+The refusal cases ride in the same fixture (`refusals/`): 38 inputs, each one file of blocks with one
 number put into it, and Python's answer to each. The harness answers them after the households and the
 comparison names each answer that differs. The VBA engine names no row, cell or value in a reason (port
 rule 16), so seven reasons are worded differently and the fixture holds the VBA wording for them. Five
 of the cases put a money amount into the Plan block: a row above the money-input cap either way, a NaN
 and the survivor row above it are refused as `InputAboveCap` by both engines, and one step under the
 cap is admitted. The cap itself, 10^12, has low bits the refusal transport cannot carry, so the nearest
-carried values either side stand for it.
+carried values either side stand for it. Four cases check negative, fractional and out-of-range
+projection ages. Both engines must refuse them before building a calendar. The opening is a balance
+snapshot. From age zero through age 125, at most 125 annual returns and postings are possible.
+
+The 31 pinned and 13 payroll field checks use one Calc process at a time by default. On a local
+machine you can reserve two, three or four independent Calc slots for the entire command and set
+`ENGINE_FACTS_WORKERS` to that number. Reserve them together before starting the timer and release
+them only after all processes have exited. Each worker uses a private profile and a separate copy
+of every input, including the refusal cases. The pinned checks finish before payroll starts.
+The two full household checks, refusal checks and separate review below still run serially.
 
 Every seeded mutant is in `tests/engine_facts_mutants.py` with what it must end as. The review run
 takes them all, first on the 16 households the pinned mutants need and then, for each one that passes
@@ -862,7 +955,7 @@ other pinned mutants run on; those four changes, the refusal cases and the nine 
 check are in `test_engine_payroll_facts`. The review run takes a payroll mutant past the 16
 households, where it passes, to the whole fixture.
 
-### The tests that stay red until the kernel exists
+### Kernel base, audit and review checks
 
 The loader profile runs `base` and `audit` through `ParityFunding`. The Texas ledger
 in `actual_base.txt` has 60 years of 98 fields. `audit.txt` counts actual
@@ -870,17 +963,20 @@ transactions, balance checks and any unclosed years. The separate continuous
 comparison in `actual_annual.txt` adds only applicable payroll and state fields.
 The 71 distinct plans cover 130 memberships across the facts, taxed states, state
 matrix with Texas, older layouts, and recalculated audit cases. Each plan runs
-once. Checks cover 3,070 years, including years with no payroll field and years
+once. The 3,070 years are the sum across households. The longest case runs from
+age 55 to age 125. The generator also checks the maximum horizon from age 0 to
+age 125. Each 126-row series has one opening and up to 125 annual postings.
+Tests that supply 126 years require rejection before a path is generated.
+Checks include years with no payroll field and years
 with a reported zero. The trajectory includes every conversion-history pair.
 
-The two pending kernel modes remain explicit expected failures.
-
-- `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
-- `test_red_until_the_kernel_the_full_batch_equals_python`
-
-No workbook household in the measured populations has produced the required
-review path. A host timeout cannot satisfy either marker. The full market
-batch waits for K-7.
+The synthetic California household in `kernel_review.py` has two annual postings.
+It starts in 2150 at age 60. The five first-year returns are the baseline, −20%,
+40%, 10% and the baseline again. The second year uses the baseline in each case.
+Only the third path hits the 600-step budget in 2152. The transport supplies the
+typed plan and tapes without naming a failing path. The check requires nine
+posted years, all six review fields and an exact restart, including blank cells.
+A timeout or an expected failure cannot earn a nightly receipt.
 
 ### The nightly parity run
 
@@ -889,19 +985,110 @@ request. Each suite makes its expected values in Python and its actual values in
 LibreOffice on the same host, and writes a receipt. The states and invariants are at the top of
 that file, and `test_nightly_parity_workflow` checks them.
 
-Six suites are built: `codec` (100,000 doubles through the transport and the stub kernel), `facts`
-(every value of every fixture household, and the refusal cases), `run-states` (the run-state cases, and the sample numbers
-read through the sheet), `kernel-red` (the Texas base and audit checks must pass, and both unfinished
-modes must fail for the reasons listed above), `seeded-vba` (the second 10,000 logical slots in four shards with 9,689 built,
-311 with no aim point and zero refusals expected) and `words` (the generator's 32-bit words against the committed
-reference, K-7a). Five are listed as not built, each
-with the plan unit that builds it. A suite that is not
-built is counted in the summary and is never a pass.
+Run `python tests/nightly_parity.py --list-shards` to see the current jobs.
+The transport suites include `codec` (100,000 doubles), `facts` (all households
+and refusals), `kernel` (Texas base, audit and the five California paths), `quote`
+(4,139,908 comparisons), `ledger` (71 plans and 3,070 years), `seeded-vba`
+(9,689 built and 311 with no target) and `words` (32-bit generator words).
+The `seeded-python` suite checks a separate batch of 10,000 seeds in four partitions.
+The sheet checks include `run-states` for input changes and `base-plan` for 13 plans.
+
+The nightly registry has 16 suites and 63 jobs. Four run in Python alone. Six
+`product-states` jobs share a normalized candidate identity and cover the run
+states, input refusals and restores. `report-equivalence` checks 451,087 report
+cells across 13 plans. `shown-verdict` checks the visible result and shortfall
+age under five controls, including an altered result. A missing host, dropped
+job or changed package prevents a complete run. Native Excel receipts are
+required separately.
+
+The `full` suite compares all 595,823 market cells per household, including text,
+the context, three fixed trial IDs and blank tails. It runs five pairs and 33 stresses for each of the 12 recorded
+state cases and the Texas Example. Each shard keeps the recorded seed and inflation settings.
+The 900-second limit is provisional. Verification stops at the first invalid batch and records
+the reason as an error.
+
+The `pairs` suite runs the Texas Example at 1,000 pairs and 33 stresses in 20 blocks.
+The first 19 run 51 fixed and flexible pairs each. The last runs 31 pairs and all 33 stresses.
+Separate fresh runs check fixed codes 675, 171 and 299 against the Python audit. These checks
+cover 273,007 trial values and 4,887,400 annual audit values. For each trial, two metadata
+columns (context and date) are reserved for `full`, and the remaining 283 positions include
+every blank. The 1,530-second limit per nightly block is provisional. A fresh local whole
+batch checks the actual ranking, funding rows and metadata. The sheet write requires its own
+workbook evidence.
+
+The `conversion` suite checks 1,283,551 numeric values by exact hex across five
+transport shards. The first compares 148 requests from 52 households. For the separate I9f
+active-year check, 48 match and conversion permission differs for the Kansas and Oregon single
+and joint households. Each of the next three shards checks all 13 recorded plans at one display
+limit (250,000, 0.49 or 0), with 234 requests and 39 active years. Nine active years match per
+limit and 30 have different permission. The last shard checks decimal ties and signed zero,
+then review, invalidation and recovery with a disposable test hook. The 1,800-second limit
+per shard is provisional.
 
 ```sh
-PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts
+ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1 PYTHONPATH=tools:tests python tests/nightly_parity.py --all --out ../nightly-receipts
 PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receipts
 ```
+
+#### Mac cutover checks at P1 and P6
+
+Keep the standard 63 nightly jobs, including five pairs per plan and all 20 Texas blocks.
+At each of these two checkpoints also capture the 13 plans with 1,000 pairs and 33 stresses
+each. Use the original and observed loaders in separate fresh profiles on the approved Mac
+checkout. Keep the full pilot directory, including unsuccessful attempts. Review the worker
+logs and archive digest independently before starting the nightly. Neither command below
+starts a new pilot session.
+
+Use one reviewed JSON manifest per phase with these exact fields.
+
+| Field | Value |
+| --- | --- |
+| `schema`, `phase` | `B3-nightly-1` and either `P1` or `P6` |
+| `source` | Object with `commit` and `tree`, both full Git object IDs |
+| `nightly`, `pilot` | Separate absolute paths outside the repository for the fresh nightly and the 26 retained pilot sessions |
+| `archive_sha256` | Reviewed pilot archive digest, including paths and all attempts, as computed by `nightly_b3_pilot.archive_digest` |
+| `prior` | At P1 use JSON null. At P6 use an object with the P1 `commit`, absolute P1 `result` file path and approved result `sha256` |
+
+Keep the manifest and both phase outputs outside the raw stores. Supply the reviewed manifest
+path and SHA-256 separately. Run on a clean checkout of the approved phase commit.
+
+```sh
+export ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1 PYTHONPATH=tools:tests
+python tests/nightly_parity.py --all --out "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED"
+```
+
+For `phase.json`, retain `phase.result.pin` and `phase.result.json` next to the manifest.
+After independently checking the successful run, supply the approved SHA-256 of the result
+as `RESULT` and verify the entire phase. Verification repeats the Python comparisons against
+the retained captures. It never writes a phase pin.
+
+```sh
+python tests/nightly_parity.py --verify "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED" --b3-result-sha256 "$RESULT"
+```
+
+Require both successful exits. A green ordinary nightly alone gives no phase credit.
+Keep the P1 manifest, nightly, pilot and result files in place through P6. Preserve
+unsuccessful attempts and investigate before using a fresh destination.
+
+#### Texas checks
+
+For the separate local Texas checks, use a clean checkout and a folder outside the repository.
+Each `--block N` from 1 through 20 can run independently with a shared output folder.
+Use `--all-blocks --resume` to verify completed blocks and run the missing ones in order.
+A stopped `--full` session restarts from scratch with `--full --resume`. Each attempt keeps its
+own receipt and capture. Verification checks the build, host identity across sessions, inputs
+and saved outputs, then repeats the Python comparison without invoking Calc.
+
+```sh
+PYTHONPATH=tools:tests python tests/market_thousand.py --all-blocks --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --all-blocks --verify-only --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --full --out ../texas-captures
+PYTHONPATH=tools:tests python tests/market_thousand.py --full --verify-only --out ../texas-captures
+```
+
+The provisional local macro limits are 600 seconds per block and 10,800 seconds per whole batch.
+Use `--limit SECONDS` to apply a measured limit. The verified block summary suggests a full-run
+limit of 1.5 times the summed macro durations.
 
 `--all` runs every built shard in turn, one LibreOffice process at a time, then judges the receipts
 and prints the summary. The folder must hold no receipts yet. Keep it outside the working copy: a
@@ -928,38 +1115,77 @@ years, refusals by code, years between two dollars) as not measured, never as ze
 `differences-SUITE-I-N.txt` lists the same differences as text. Every summary says that it covers
 LibreOffice only: the Excel for Mac receipts are separate.
 
-**The Linux container.** CI runs Ubuntu 24.04 on x86-64. From a full clone (not a linked worktree),
-with a container runtime, this runs the same shards on the same Ubuntu release and LibreOffice
-package. On an Apple silicon Mac the container is emulated, so its times are an upper bound:
+**Local Linux runs.** Use native ARM64 Linux on Apple silicon. Ordinary development
+can run on the Mac or in an ARM container. A quick check of one module or suite
+cannot qualify the release. Reserve x86-64 checks for hosted release runs.
+
+For qualification, use the reviewed image built from `ubuntu:24.04` for
+`linux/arm64`, with Ubuntu's archive LibreOffice, Git and a Python environment
+installed from the locked requirements. Pin the exact local image ID. Check the
+guest architecture, Python, glibc, Calc and package versions before running. Keep
+the host record and image ID with the receipts. Use a local ARM64 daemon with
+`--platform=linux/arm64`, `--pull=never` and `--network=none`. Supply a read-only
+full clone and a fresh external output folder mounted at `/out`. From a clean,
+detached full-history clone inside the guest, verify the requested commit and tree.
+Set `NIGHTLY_IMAGE` to the verified image ID. Run the two Python commands as
+separate steps with the same environment.
 
 ```sh
-docker run --rm --platform linux/amd64 -v "$PWD":/src:ro -v "$PWD/../nightly-receipts":/out ubuntu:24.04 bash -ec '
-  apt-get update
-  apt-get install -y --no-install-recommends sudo git ca-certificates procps python3 python3-venv
-  git config --global --add safe.directory "*"
-  git clone -q /src /work
-  cd /work
-  bash .github/scripts/install-calc.sh
-  python3 -m venv /venv
-  /venv/bin/python -m pip install --require-hashes -r tools/requirements-test.txt
-  export PYTHONPATH=tools:tests ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1
-  export NIGHTLY_IMAGE="ubuntu:24.04 linux/amd64 container"
-  /venv/bin/python -m unittest test_nightly_parity_workflow
-  /venv/bin/python tests/nightly_parity.py --all --out /out'
+export PYTHONPATH=tools:tests ENGINE_PARITY_REQUIRE_CALC=1 NIGHTLY_REQUIRE=1
+export NIGHTLY_IMAGE="${NIGHTLY_IMAGE:?missing verified ARM64 image ID}"
+/venv/bin/python tests/nightly_parity.py --all --out /out/receipts
+/venv/bin/python tests/nightly_parity.py --verify /out/receipts
 ```
+
+Keep both exit statuses and logs outside the receipt folder. Require both commands
+to succeed, and check that verification left all receipts unchanged. Use a separate
+folder for the Mac run. Keep each host's complete set together. Apply the
+[native ARM64 qualification rule](../docs/decisions/engine-architecture.md#native-arm64-qualification)
+at each registration and checkpoint. Keep the [release evidence](../docs/publishing.md#parity-evidence-for-v18)
+on the exact tree to be merged. The local Linux time measures this guest only.
 
 **The workflow.** `.github/workflows/nightly-parity.yml` runs the same shards on GitHub's Ubuntu
 24.04 runners, at 09:41 UTC or by hand, against the highest `integration/<version>` branch (or the
 branch given when starting it by hand). GitHub starts a schedule or a manual run only from the copy
-of the file on `main`, so the workflow does nothing until the release merge puts it there. Until
-then the evidence is a green container receipt and a green Mac receipt, and release qualification
-needs both on the exact tree that merges to `main`. The workflow only reads the repository. It
+of the file on `main`, so the workflow does nothing until the release merge puts it there.
+For v1.8.0 keep both local receipts. From v1.8.1 a green hosted run on the release tree
+replaces the Linux release receipt. The workflow only reads the repository. It
 opens no issue: GitHub mails a failed scheduled run to the last person who edited the schedule.
 GitHub turns a schedule off after 60 days without activity in a public repository; turn it on again
 with `gh workflow enable nightly-parity.yml`.
 
 **A failing seed.** No built suite draws seeded cases yet. When one does, the failing seed is in
 its receipt, and a person adds it to the kept seeds by hand, because CI writes nothing.
+
+### Check input precision in Excel for Mac
+
+On a clean checkout with the matching candidate built and an empty Excel session,
+run `PYTHONPATH=tools:tests python3 tests/native_base_plan.py --precision scratch/precision`.
+Use a new output folder for each run. A disposable copy checks that a changed
+formula is stale, that the values immediately around 62 used by the probe are
+invalid, and that restoring the original balance returns the plan to current.
+The check closes without saving. A publish, save and reopen test is separate.
+
+### Check base saves and reopening in Excel for Mac
+
+Use a clean checkout, a matching built candidate and one reserved Excel process with no
+workbooks open. Keep Automatic calculation and the existing macro policy. Run
+`PYTHONPATH=tools:tests python3 tests/native_base_plan.py scratch/base-saves` with a new folder.
+The driver opens its own copy and does not overwrite the candidate.
+
+For a build where AppleScript cannot save the model, add `--in-app-save`. The driver prints
+the requested file and waits up to ten minutes for each save. Use Save in Excel for that
+exact file and leave it open. Do not use Save As or edit the file. The fresh workbook needs
+a real save to store formula results. Later steps already marked saved require no action.
+If a check fails, stop and check the remaining Excel session before retrying with a new folder.
+
+Both paths compare the live plan status and report row count before and after saving against
+the twelve expected states. The saved copies must retain the candidate's VBA source and
+protection. The driver checks the saved ledgers, rollback and context,
+then reopens a new disposable copy of each saved file. It reads the live status and row count
+without requesting a calculation or saving the reopened file. Only `reopened.json` records the
+complete check. The separate [workbook isolation check](native_isolation.md) covers a second
+active workbook and manual calculation.
 
 ### Record the Excel for Mac receipt
 
@@ -999,8 +1225,10 @@ On commit `2df728a7` (the commit after it changes only this paragraph), Excel fo
 ### Record the Excel for Mac facts receipt
 
 LibreOffice runs the VBA facts on every pull request; this run shows them in Excel, where a
-`Double` that overflows stops the macro with error 6 instead of giving infinity. Close every
-workbook in Excel, set calculation to Automatic, and name a folder that does not exist yet:
+`Double` that overflows stops the macro with error 6 instead of giving infinity. Run the facts, funding and market drivers with one existing Excel process, no open
+workbooks and Automatic calculation. Use a fresh output directory each time. On an uncertain
+open, timeout, process change or unconfirmed close, stop and inspect the retained private session.
+The driver prints the session path. Verify Excel has released the workbook before cleanup.
 
 ```sh
 PYTHONPATH=tools:tests python3 tests/engine_facts_mac.py scratch/engine-facts-mac
@@ -1029,7 +1257,7 @@ household, path, year and field; each household that stopped with a run-time err
 included, by household and path (a path's facts are built for every year at once, so an error
 names no year or field); and the time. `--verify` exits 0 only for a receipt from Excel for Mac of
 this commit and these files, with the run done, no household error, 71 households and 656,842
-values compared, none differing, missing, extra or repeated, and the 34 refusal cases answered as
+values compared, none differing, missing, extra or repeated, and the 38 refusal cases answered as
 Python answers them. With `--calc` in place of Excel
 the same route runs in headless LibreOffice; its receipt is refused only for its host.
 
@@ -1076,15 +1304,33 @@ and the 2032 projection row.
 
 ## Check a change
 
-Set `workbook` to the tracked file or the new build you want to check.
+Use a clean scratch directory for a fresh engine example. The staged v1.8
+builder needs LibreOffice with its Python UNO bridge. It runs the entered plan
+once and saves the base ledgers with market risk and conversion analysis unrun.
+The JSON log includes the host, normalized zeros and report cache changes.
 
 ```sh
-workbook=workbook/retirement-model.xlsm
-python3 tests/model_acceptance.py --release "$workbook"
-RISK_TEST_WORKBOOK="$workbook" PYTHONPATH=tools python3 -m unittest discover -s tests -p 'test_*.py'
+scratch=$(mktemp -d)
+export RISK_FRESH_WORKBOOK="$scratch/retirement-model.xlsm"
+export PYTHONPATH=tools:tests
+python3 tools/example_values.py workbook/build-template.xlsx "$RISK_FRESH_WORKBOOK" > "$scratch/build.log"
+python3 -m unittest test_engine_cutover.Cutover.test_shipped_values_equal_python \
+  test_release_empty_results.EmptyResultsWidthTests.test_release_ships_empty
 ```
 
-Standalone Python risk tests read a workbook built from the current source. They build it once per run with `tools/build_model.sh`, which needs LibreOffice, or use the build named by `RISK_FRESH_WORKBOOK`. The workbook CI separately runs the active six-state editor and checks its saved Excel results.
+Keep the same `RISK_FRESH_WORKBOOK` for the checks that follow. The first check
+compares all seven ledgers on the build host, including the opening and empty
+tail. The second checks the empty result areas and the prompts shown on first open.
+The engine command produces a development workbook until release qualification.
+
+For the K9 field record, run
+`python3 -IB tests/cutover/host_sensitivity.py "$RISK_FRESH_WORKBOOK" "$scratch/fields.json"`.
+This reads the example without saving it. It compares an ordinary calculation
+with an instrumented one, then moves floating results at one source location
+at a time by one representable step. Integer results, predicates and square
+roots keep their values. The JSON lists the affected columns and the calls
+that reached them. An empty list applies only to the measured example.
+Every saved position still has to match on the build host.
 
 GitHub recalculates sample plans in LibreOffice and compares them with expected results. A failure lists the command and case. Follow the separate annual review for tax changes. [Workbook checks workflow](../.github/workflows/workbook-checks.yml) · [Annual tax review](../docs/annual-tax-review.md)
 
@@ -1133,37 +1379,46 @@ Use a disposable explicit-policy workbook with a completed, independently reconc
 
 On each supported desktop platform, preview Summary in both dollar views on Letter and A4. Confirm the six pages and existing breaks, that the complete scope is readable on page one and that the separately printed Annual Detail shows its scope without clipping. Compare each export’s printed values and chart with the corresponding saved workbook. Distribution also requires the sample PDF acceptance command below and the matching fictional workbook and release checks.
 
-### Verify the Single v3 desktop candidate
+### Check the Single filing example
 
-Use the fictional fixture and the independent comparison from the filing-status work. Run these commands from the repository root with a new scratch directory.
-
-```sh
-python3 tests/native_filing_desktop_candidate.py "$scratch"
-python3 tools/native_bootstrap.py --test-filing-candidate "$scratch/comparison.xlsx" "$scratch/expected.json"
-```
-
-Use `--pairs 1000` on the first command for the release-size case through age 95.
-
-The JSON records the number of reconciled base years and two fingerprints for the independent trial inputs. Each fingerprint covers the dated values priced in all fixed, flexible, and stress outcomes. The return tape contains four account returns per year. The inflation tape contains the cumulative price index used in the annual cash calculation.
-
-Open only `single-v3-qualification.xlsm` in desktop Excel for Mac. Run market risk, save, and reopen the same workbook. Compare the saved result with the independent reference.
+Use the same fresh engine workbook for both checks. The filing case verifies
+the entered household, dated Medicare return history, exact base values and
+independent inflation and return sequences. Use `--pairs 1000` on the first
+command for the release-size case through age 95.
 
 ```sh
-python3 tests/native_filing_desktop_acceptance.py "$scratch/expected.json" "$scratch/single-v3-qualification.xlsm"
+python3 tests/native_filing_bootstrap_acceptance.py "$RISK_FRESH_WORKBOOK"
+python3 tests/native_filing_identity_acceptance.py "$RISK_FRESH_WORKBOOK"
 ```
 
-Keep the first save as a reference. In a disposable copy, change the active 2026 filing status to `MFJ` and confirm that the result becomes stale. Change the year on that record to 2025 and try another run. Confirm that the workbook blocks the run and keeps the prior batch. Compare each saved edit with the first save using `--retained`.
-
-For recovery, pick one of the three ranked trial IDs on **Funding_Paths** and select it on **Risk_Trials**. Record calculation, events, screen updating, status bar, cancellation setting and worksheet protection in the isolated Excel session. Start a new run with the same inputs and use **Cancel** while it is running. Verify the settings and protection are restored. Save the cancelled copy, then retry with the same inputs and save again. Keep each state as a separate file.
-
-```sh
-python3 tests/native_filing_desktop_acceptance.py "$scratch/expected.json" "$scratch/retry.xlsm" \
-  --recovery "$scratch/before.xlsm" "$scratch/cancelled.xlsm"
-```
-
-The comparison checks the cancellation message, suppressed report figures, retained batch and inspection, and the newly completed retry. It compares the retry’s displayed trial and funding figures with the same independently verified captures. Excel for Windows remains unverified.
+The second check covers changes to active and inactive records, stale saved
+values and missing return history. A missing required return must block the
+calculation without publishing a new result. For the Mac checks below, keep
+the first completed run, the state after restoring the inputs, and the
+reopened result. Check that restoring inputs withholds stale figures until
+both the plan and market calculations finish.
 
 ## Share an updated workbook
+
+### Capture the release example on the owner Mac
+
+Use the reviewed owner build. Keep the private approval record, raw input
+blocks, saved workbook and capture folder outside the release source tree.
+The approval JSON supplies the exact build `stamp`, workbook `sha256` and
+`modules` map of module names to SHA-256 values of their UTF-8 source.
+Use the reviewed Excel build number from CFBundleVersion. The preview carries
+a development stamp and cannot be used here.
+
+```sh
+PYTHONPATH=tools:tests python3 tests/mac_qualification.py capture "$book" "$folder" "$approved" "$excel_build"
+```
+
+The driver uses an empty Excel session. It opens a disposable copy, reads
+the unchanged plan and both unrun analyses, then calculates through age
+93 and restores 95. It saves the restored plan and opens it again. The
+original workbook stays untouched. A successful capture writes `base.json`
+in the new folder. To inspect those records without opening Excel, use
+`verify` in place of `capture` on the same Mac.
 
 ### Qualify the six-state Mac release
 
@@ -1267,3 +1522,20 @@ The command prints how many amounts it wrote as 0 because they were negative zer
 - [Maintain the website and downloads](../docs/publishing.md)
 - [Model contracts](../docs/development/model-contracts.md)
 - [Implement and track planner enhancements](../docs/development/enhancement-plan.md)
+
+### Local v1.8 release artifact review
+
+Use `release_workbook.validate_release` from the reviewed source checkout.
+Pass the repository, full candidate commit, verified Mac `base.json` bytes,
+their independently retained SHA-256, the reviewed `build_site.MacRelease`
+and the thirteen audited `MacRun` rows. Hash the host key as UTF-8 JSON with
+sorted keys and compact separators. Keep the raw evidence outside the release.
+
+The build commit precedes the workbook, PDF, three report previews, version
+notes, Mac records, approval and changelog section. Commit those together.
+The next commit changes only the site manifest and points back to that
+workbook commit. This avoids a circular reference to the manifest itself.
+
+Use `PYTHONPATH=tools:tests python3 -m unittest test_release_workbook` for the
+fictional release history. The historical path classification in
+`cutover.check_release_replay` requires the full local Git history.

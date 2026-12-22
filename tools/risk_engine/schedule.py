@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from dataclasses import dataclass, field
-from math import copysign, sqrt
+from collections.abc import Callable
+from math import ceil, copysign, isfinite, sqrt
 
 BIG = 2.0 ** 900   # a distance meaning "no further change"
 T0 = 1e-6          # probe offset: a piece is chosen by the measure this far past the position
@@ -87,6 +88,71 @@ class Schedule:
         """Say, for each knot, whether the value jumps there by more than ``JUMP``."""
         return tuple(abs(self.piece_value(at + 1, knot) - self.piece_value(at, knot)) > JUMP
                      for at, knot in enumerate(self.knots))
+
+
+# Representation switch only. Smaller tables keep the existing explicit transport.
+DENSE_CREDIT_STEPS = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class ForecastCredit:
+    """Right-owned California formula steps. Dated adult/dependent policies use explicit pieces."""
+
+    count: int
+    threshold: float
+    interval: float
+    credit: float
+    reduction: float
+    claimants: int
+    rule = 'CaliforniaExemptionSteps'
+    measure = 'federal_agi'
+
+    def __post_init__(self) -> None:
+        """Reject a broken descriptor before looking up a logical index."""
+        if (type(self.count) is not int or not 1 <= self.count <= 2**53
+                or not all(map(isfinite, (self.threshold, self.interval, self.credit, self.reduction)))
+                or int(self.threshold) != self.threshold or int(self.interval) != self.interval
+                or self.interval <= 0 or self.reduction <= 0 or self.credit <= 0
+                or not isfinite(self.credit / self.reduction) or ceil(self.credit / self.reduction) != self.count
+                or not isfinite(self.claimants) or not isfinite(self.claimants * self.credit)
+                or not isfinite(self.reduction * self.count) or not isfinite(self.knot(self.count - 1))):
+            raise ValueError('The California forecast step descriptor is inconsistent or unrepresentable.')
+
+    @property
+    def period(self) -> tuple[float, float, int]:
+        """Report the same period as a fully expanded schedule."""
+        return self.knot(0), self.interval, self.count
+
+    def knot(self, index: int) -> float:
+        """Use the original expression order, adding the half dollar last."""
+        if not 0 <= index < self.count:
+            raise IndexError(index)
+        return self.threshold + index * self.interval + 0.5
+
+    def bound(self, included: Callable[[float], bool]) -> int:
+        """Find the length of a true prefix of the logical knots, including coincident values."""
+        low, high = 0, self.count
+        while low < high:
+            mid = low + (high - low) // 2
+            if included(self.knot(mid)):
+                low = mid + 1
+            else:
+                high = mid
+        return low
+
+    def piece_at(self, x: float) -> int:
+        """The piece on the right owns an exact boundary."""
+        return self.bound(lambda k: k <= x)
+
+    def piece_value(self, index: int, x: float) -> float:
+        """Price the indexed constant piece, preserving the final partial step."""
+        if not 0 <= index <= self.count:
+            raise IndexError(index)
+        return self.claimants * max(0.0, self.credit - self.reduction * index) + 0.0 * x
+
+    def value_at(self, x: float) -> float:
+        """Return the schedule value. Untraced tax pricing retains its independent formula."""
+        return self.piece_value(self.piece_at(x), x)
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,13 +305,37 @@ def _piece(tr: Trace, sch: Schedule, num: Local, den: Local) -> int:
     return index
 
 
-def lookup(tr: Trace, sch: Schedule, x: Local) -> Local:
+def _forecast_lookup(tr: Trace, sch: ForecastCredit, x: Local) -> Local:
+    """Record both neighboring bounds, keeping every crossing in original knot order."""
+    v, s, q = x
+    piece = sch.bound(lambda k: _standing(tr.side, v - k, s, q) >= 0)
+    # The measure may turn, so a lower and an upper crossing can both matter.
+    bounds = [sch.knot(i) for i in (piece - 1, piece) if 0 <= i < sch.count]
+    for knot in dict.fromkeys(bounds):
+        crossing = _distance(tr.side, v - knot, s, q)
+        if crossing is None:
+            continue
+        left = sch.bound(lambda k: k < knot)
+        right = sch.bound(lambda k: k <= knot)
+        # Keep the same bounded change list as EngineSchedule.NoteChange. Only
+        # actual crossings use a slot, including each event at an equal knot.
+        if right - left > 1024 - len(tr.changes):
+            raise ValueError('A quote noted more changes than the kernel holds.')
+        for at in range(left, right):
+            jump = abs(sch.piece_value(at + 1, knot) - sch.piece_value(at, knot)) > JUMP
+            tr.changes.append(Change(crossing, sch.rule, jump, 'right'))
+    return sch.piece_value(piece, v), 0.0 * s, 0.0 * q
+
+
+def lookup(tr: Trace, sch: Schedule | ForecastCredit, x: Local) -> Local:
     """Return the schedule's value on the local measure ``x`` and note its next knot.
 
     The piece is chosen by the measure at ``side * T0``. The next knot in the direction of
     travel is added to the trace at the first root of ``x - knot`` beyond ``T0``, with the
     schedule's jump flag and owner.
     """
+    if isinstance(sch, ForecastCredit):
+        return _forecast_lookup(tr, sch, x)
     index = _piece(tr, sch, x, (1.0, 0.0, 0.0))
     b = sch.pieces[index][1]
     return sch.piece_value(index, x[0]), b * x[1], b * x[2]

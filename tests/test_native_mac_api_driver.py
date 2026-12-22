@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, call, patch
 
+import excel_session
 import mac_funding_proof_driver as driver
 from desktop_benchmark import digest, read_json
 
@@ -38,7 +39,7 @@ class MemoryExcel(driver.MacExcel):
 
     def call(self, action: str, workbook: Path, expected_identity: str = '') -> str:
         """Refuse alternate paths and write only the emulated session workbook."""
-        assert workbook.name == driver.SESSION and workbook.parent.parent == driver.EXCEL_DOCUMENTS / driver.RUNS
+        assert workbook.name == driver.SESSION and workbook.parent.parent == excel_session.EXCEL_DOCUMENTS / excel_session.RUNS
         assert self.working in (None, workbook)
         self.working = workbook
         self.actions.append(action)
@@ -96,7 +97,7 @@ class MacDriverTests(unittest.TestCase):
                      driver.PROOF, driver.BANK):
             (self.source / name).write_text(name, encoding='ascii')
         self.destination = self.root / 'output'
-        self.enterContext(patch.object(driver, 'EXCEL_DOCUMENTS', self.root / 'excel'))
+        self.enterContext(patch.object(excel_session, 'EXCEL_DOCUMENTS', self.root / 'excel'))
         self.fixture = self.enterContext(patch.object(driver, 'full_scale_fixture', return_value={'pairs': 1000}))
         self.reference = self.enterContext(patch.object(driver, 'reference_file'))
         self.proof_package = self.enterContext(patch.object(driver, 'verify_candidate'))
@@ -209,7 +210,7 @@ class MacDriverTests(unittest.TestCase):
     def test_excel_opens_only_a_copy_inside_its_own_container(self) -> None:
         """Each session gets a new folder in Excel's Documents, so Excel never asks for file access."""
         first, second = (driver.excel_working_copy(driver.SESSION) for _ in range(2))
-        runs = (self.root / 'excel' / driver.RUNS).resolve()
+        runs = (self.root / 'excel' / excel_session.RUNS).resolve()
         self.assertEqual((first.parent.parent, second.parent.parent), (runs, runs))
         self.assertNotEqual(first.parent, second.parent)
         self.assertEqual(first.name, driver.SESSION)

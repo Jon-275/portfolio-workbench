@@ -25,8 +25,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest import TestCase
 
-import native_random
-from native_random import MODULUS, next_word, normal_draws, seed_state
+from risk_engine import generator
+from risk_engine.generator import MODULUS, next_word, normal_draws, seed_state
 
 
 RECORD = Path(__file__).resolve().parent / 'golden' / 'market_draws_v170.json'
@@ -117,7 +117,7 @@ def record() -> dict[str, Any]:
     return {
         'schema': 1,
         'baseline': 'v1.7.0',
-        'generator': 'tools/native_random.py: xoshiro128** 1.1 with MurmurHash3-mixed trial seeds',
+        'generator': 'tools/risk_engine/generator.py: xoshiro128** 1.1 with MurmurHash3-mixed trial seeds',
         'years': YEARS,
         'words_a_year': WORDS_A_YEAR,
         'trials': list(TRIALS),
@@ -243,7 +243,7 @@ def main() -> None:
     parser.add_argument('--write', action='store_true', help='freeze the draws; never overwrites')
     if parser.parse_args().write:
         write()
-        print(f'{RECORD.name}: {sha256(RECORD.read_bytes()).hexdigest()} from {native_random.__file__}')
+        print(f'{RECORD.name}: {sha256(RECORD.read_bytes()).hexdigest()} from {generator.__file__}')
 
 
 if __name__ == '__main__':

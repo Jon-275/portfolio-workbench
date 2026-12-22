@@ -59,6 +59,11 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
     return set()
 
 
+def entry_cells(name: str, root: ET._Element) -> set[str]:
+    """The cells a person may edit on one worksheet of the product build: its unlocked cells."""
+    return _entry_cells(name, root)
+
+
 def require_locked_default_format(styles: ET._Element) -> None:
     """Require a locked style for worksheets whose cells use the default format."""
     formats, inherited = styles.find(X + 'cellXfs'), styles.find(X + 'cellStyleXfs')

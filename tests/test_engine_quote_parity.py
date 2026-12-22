@@ -454,6 +454,68 @@ class Checker(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'export it again'):
             fixture.check_tree({'tools_tree': '0' * 40})
 
+    def test_owner_percent_route_around_every_half_and_magnitude_limit(self) -> None:
+        """Make the fallback observable in memory, even where both paths give the same integer."""
+        from pyopenvba.interpreter import Interpreter
+
+        from risk_engine.missouri_tax import _primary_income_percent
+
+        source = (ENGINE / 'EngineDecimal.bas').read_text(encoding='ascii')
+        anchor = '    ownerPower = ReadAmount(owner, R_OWNER, ownerSign)'
+        self.assertEqual(source.count(anchor), 1)
+        sentinel = '    EngineDecimal_OwnerPercent = -1\n    Exit Function\n'
+        vm = Interpreter()
+        vm.add_module(source.replace(anchor, sentinel + anchor), name='EngineDecimal')
+
+        def check(x: float, y: float, fast: bool) -> None:
+            """The sentinel is outside the range of a valid share."""
+            expected = _primary_income_percent((x, y)) if fast else -1
+            self.assertEqual(vm.run('EngineDecimal_OwnerPercent', [x, y]), expected, (x, y))
+
+        for x, y in ((0., 1.), (1., -0.), (12., 36.), (1e-6, 1e15), (1e15, 1e-6)):
+            check(x, y, True)
+        for k in range(100):
+            x, y = 2. * k + 1, 199. - 2 * k
+            check(x, y, False)
+            for direction in (0., math.inf):
+                check(math.nextafter(x, direction), y, False)
+                check(x, math.nextafter(y, direction), False)
+        # The 2e-9 guard is in percentage points, with room for binary rounding.
+        for sign in (-1., 1.):
+            for power in (28, 29, 30):
+                delta = sign * 2. ** -power
+                check(2.5 + delta, 97.5 - delta, power == 28)
+        # Exactly on the binary guard boundary, the shortest-decimal path must still run.
+        check(0.499999998, 99.500000002, False)
+        check(0.14500000002, 0.85499999998, False)
+        check(0.14500000003, 0.85499999997, True)
+        for x, y in ((2.500000001, 97.499999999), (0.145, 0.855), (99.5, 0.5000000000000001),
+                     (0., -0.), (-1., -3.), (1., -1.), (sys.float_info.max, sys.float_info.max)):
+            check(x, y, False)
+        for limit, inside, outside in ((1e-6, math.inf, 0.), (1e15, 0., math.inf)):
+            for x, fast in ((math.nextafter(limit, inside), True), (math.nextafter(limit, outside), False)):
+                check(x, 1., fast)
+                check(1., x, fast)
+
+    def test_owner_percent_uses_original_amounts_and_preserves_public_digits(self) -> None:
+        """Price ties and their neighbors with the uninstrumented VBA and the rational oracle."""
+        from pyopenvba.interpreter import Interpreter
+
+        from risk_engine.missouri_tax import _primary_income_percent
+
+        vm = Interpreter()
+        vm.add_module((ENGINE / 'EngineDecimal.bas').read_text(encoding='ascii'), name='EngineDecimal')
+        self.assertEqual(vm.run('EngineDecimal_Shortest', [1.23456789, 0]), -8)
+        # The two sums in the last pair of cases round to the same Double.
+        pairs = [(sys.float_info.max, sys.float_info.max), (12., 36.), (0.145, 0.855),
+                 (0.3, 59.7), (math.nextafter(0.3, 0.), 59.7), (math.nextafter(0.3, 1.), 59.7),
+                 (1., -math.nextafter(1., 0.)), (0.14500000002, 0.85499999998),
+                 (99.5, 0.5000000000000001), (99.5, 0.5)]
+        self.assertEqual([_primary_income_percent(p) for p in pairs], [50, 25, 15, 1, 0, 1, 100, 15, 99, 100])
+        for pair in (*pairs, *fixture.SYNTHETIC_PAIRS):
+            self.assertEqual(vm.run('EngineDecimal_OwnerPercent', list(pair)), _primary_income_percent(pair), pair)
+        self.assertEqual([vm.run('EngineDecimal_DigitLimb', [k]) for k in (0, 1)], [3456789, 12])
+
     def test_the_owner_percent_pairs_hold_decimal_ties_the_binary_amounts_miss(self) -> None:
         from fractions import Fraction
         from math import floor

@@ -59,7 +59,8 @@ MODES = ('hostmath',)
 # The probes this commit compares (test_engine_market_parity pins the same count).
 PROBES = 1_040_318
 FIXTURE_FILES = ('manifest.txt', 'probes.txt', 'expected.txt')
-SOURCES = (Path(__file__), engine_state_mac.SCRIPT, Path(str(export.__file__)), Path(str(parity.__file__)),
+SOURCES = (Path(__file__), engine_state_mac.SCRIPT, Path(engine_state_mac.__file__),
+           Path(str(export.__file__)), Path(str(parity.__file__)),
            Path(str(engine_fixture.__file__)), Path(str(engine_facts_mac.__file__)))
 SHOWN = 20
 CALC_LIMIT = 900.0
@@ -68,30 +69,8 @@ CALC_LIMIT = 900.0
 class ExcelHost(engine_facts_mac.ExcelHost):
     """The real Excel for Mac: the facts driver's host, running the market mode."""
 
-    def session(self, out: Path) -> Path:
-        """A new folder inside Excel's container, so Excel asks for no file access."""
-        from mac_funding_proof_driver import excel_working_copy
-
-        return excel_working_copy(WORKBOOK).parent
-
-    def run(self, workbook: Path, folder: Path) -> str:
-        """Open the one workbook, run the market mode, close it unsaved; one Excel process throughout."""
-        excel = engine_state_mac.Excel()
-        opened = excel.call('open', workbook, digest(workbook))
-        pid = excel.pid()
-        try:
-            excel.call('market', workbook, str(folder))
-            if excel.pid() != pid:
-                raise ValueError('The run changed Excel processes.')
-        finally:
-            excel.call('close', workbook)
-        return engine_state_mac.excel_build(opened)
-
-    def discard(self, session: Path) -> None:
-        """Remove the session folder: only one the harness made in Excel's container."""
-        from mac_funding_proof_driver import discard_working_copy
-
-        discard_working_copy(session / WORKBOOK)
+    action = 'market'
+    workbook_name = WORKBOOK
 
 
 class CalcHost(engine_facts_mac.CalcHost):
@@ -152,8 +131,18 @@ def classes_of(folder: Path) -> list[str]:
 
 def counts(folder: Path, classes: Sequence[str]) -> dict[str, Any]:
     """The comparison of a run: counts, and compared and differing by class, and the first differences."""
-    report = parity.compare(folder / 'expected.txt', folder / 'actual.txt', HOST_FIELDS)
-    differing = Counter(classes[d.year - 1] for d in report.first)
+    expected, duplicate_inputs = engine_fixture.read_ledger(folder / 'expected.txt', HOST_FIELDS)
+    actual, duplicate_outputs = engine_fixture.read_ledger(folder / 'actual.txt', HOST_FIELDS)
+    report = parity.compare_values(expected, actual, HOST_FIELDS,
+                                   repeated=len(duplicate_inputs) + len(duplicate_outputs))
+    # The detail list is capped. Class totals must include mismatches after the last example.
+    differing: Counter[str] = Counter()
+    if report.differing:
+        for key, value in expected.items():
+            if key in actual and engine_fixture.bits(value) != engine_fixture.bits(actual[key]):
+                differing[classes[key[2] - 1]] += 1
+        if differing.total() != report.differing:
+            raise ValueError('The market class totals disagree with the ledger comparison.')
     return {'expected': len(classes), 'compared': report.compared, 'differing': report.differing,
             'missing': report.missing, 'extra': report.extra, 'repeated': report.repeated,
             'by_class': dict(sorted(Counter(classes).items())), 'differing_by_class': dict(sorted(differing.items())),

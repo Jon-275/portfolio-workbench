@@ -62,6 +62,7 @@ import sys
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, fields, replace
 from hashlib import sha256
@@ -69,9 +70,10 @@ from io import StringIO
 from pathlib import Path
 from shutil import copyfile, copytree
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import CodeType, MappingProxyType, ModuleType
 from typing import Any
-from unittest import TestCase, TestResult, main
+from unittest import SkipTest, TestCase, TestResult, main
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,7 +100,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 656_842
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 34, 28, 7
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 38, 32, 7
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -400,7 +402,7 @@ class Registry(TestCase):
                  for text, code in names.items()}
         bases = {f'FACTS_BASE_{group.upper()}': base for group, base in fact_fields.BASES.items()}
         self.assertEqual(constants, {**python, **codes, **bases, 'FACTS_FIELD_TOTAL': len(fact_fields.FIELDS)})
-        self.assertEqual(len(constants), 287)
+        self.assertEqual(len(constants), 296)
         # A constant is a value's place in its group, and the base of the group finds it in the harness list.
         for group, prefix in (('year', 'FACT'), ('policy', 'POLICY'), ('opening', 'OPENING'), ('assumptions', 'ASSUME'),
                               ('law', 'LAW'), ('payroll', 'PAY')):
@@ -416,9 +418,12 @@ class Registry(TestCase):
 
     def test_the_plan_loader_takes_the_blocks_in_the_generated_order(self) -> None:
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EnginePlan.bas').read_text(encoding='ascii')
-        places = {name: int(place) for name, place in re.findall(r'Private Const BLOCK_(\w+) As Long = (\d+)', source)}
+        generated = engine_fields.GENERATED_VBA.read_text(encoding='ascii')
+        places = {name: int(place) for name, place in re.findall(r'Public Const BLOCK_(\w+) As Long = (\d+)', generated)}
         named = dict(re.findall(r'BlockAt\(BLOCK_(\w+), "(\w+)"\)', source))
-        self.assertEqual(places.pop('TOTAL'), len(fact_fields.BLOCKS))
+        self.assertEqual(places['SAMPLES'], len(fact_fields.BLOCKS))
+        self.assertEqual(places['RULES'], 5)
+        self.assertIn('Public Sub EnginePlan_LoadBase()', source)
         self.assertEqual(sorted(named), sorted(places))
         self.assertEqual([named[constant] for constant in sorted(places, key=places.__getitem__)],
                          [*fact_fields.BLOCKS, *fact_fields.OPTIONAL_BLOCKS])
@@ -853,14 +858,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 301, 'plan_inputs.py': 139}, {'facts.py': 297, 'plan_inputs.py': 121}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 142}, {'facts.py': 305, 'plan_inputs.py': 122}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (346, 12), 'plan_inputs.py': (136, 45)})
+        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (142, 48)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -873,9 +878,10 @@ class Export(TestCase):
 # wrong price path, an entered rate, a coverage choice and an account owner.
 NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'scenario_inputs refuses an older layout with falling prices, or with an HSA return of its own and no row 134; '
-    'no older plan has either': (('facts.py', 177), ('facts.py', 180)),
+    'no older plan has either': (('facts.py', 178), ('facts.py', 181)),
+    'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 341),),
     'saved_rows, the v1.7.0 saved-cell view, is no fact and the fixture never calls it': (
-        ('facts.py', 518), ('facts.py', 519)),
+        ('facts.py', 535), ('facts.py', 536)),
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 125),),
     'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 147), ('plan_inputs.py', 148)),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 165),),
@@ -885,30 +891,38 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
         ('plan_inputs.py', 188), ('plan_inputs.py', 190)),
     'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 195),),
     'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 203),),
+    'test_risk_report_denominators separately exercises the report divisor refusals': (
+        ('plan_inputs.py', 209), ('plan_inputs.py', 211)),
     'the reader refuses a workbook of another layout': (
-        ('plan_inputs.py', 246), ('plan_inputs.py', 255), ('plan_inputs.py', 258), ('plan_inputs.py', 262)),
+        ('plan_inputs.py', 250), ('plan_inputs.py', 259), ('plan_inputs.py', 262), ('plan_inputs.py', 266)),
     'the reader turns a failed read into one refusal': (
-        ('plan_inputs.py', 294), ('plan_inputs.py', 295), ('plan_inputs.py', 296), ('plan_inputs.py', 297)),
+        ('plan_inputs.py', 298), ('plan_inputs.py', 299), ('plan_inputs.py', 300), ('plan_inputs.py', 301)),
 }
 # The branch arms no household runs, by rule: (file, line, arms not run). A rule of facts.py
 # names a condition a VBA port must still get right without a fixture year to show it.
 NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'facts: a refusal of an older layout, and of a logical value where a number belongs (no file holds one)': (
-        ('facts.py', 176, 3), ('facts.py', 179, 3), ('facts.py', 195, 1)),
-    'facts: saved_rows is never called': (('facts.py', 519, 2),),
+        ('facts.py', 177, 3), ('facts.py', 180, 3), ('facts.py', 196, 1)),
+    'facts: projection_age receives numeric inputs through the reader, never a boolean override': (
+        ('facts.py', 333, 1),),
+    'facts: all parity fixture indexes fall within the normal range': (
+        ('facts.py', 340, 2),),
+    'facts: saved_rows is never called': (('facts.py', 536, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 340, 1), ('facts.py', 357, 1), ('facts.py', 566, 1)),
+        ('facts.py', 355, 1), ('facts.py', 372, 1), ('facts.py', 583, 1)),
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 107, 1),),
     'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 124, 1), ('plan_inputs.py', 146, 1), ('plan_inputs.py', 147, 2), ('plan_inputs.py', 164, 3),
         ('plan_inputs.py', 171, 1), ('plan_inputs.py', 185, 2), ('plan_inputs.py', 194, 2), ('plan_inputs.py', 202, 3),
-        ('plan_inputs.py', 245, 2), ('plan_inputs.py', 247, 2), ('plan_inputs.py', 254, 1), ('plan_inputs.py', 257, 1),
-        ('plan_inputs.py', 260, 2), ('plan_inputs.py', 261, 2), ('plan_inputs.py', 294, 2), ('plan_inputs.py', 296, 2)),
+        ('plan_inputs.py', 249, 2), ('plan_inputs.py', 251, 2), ('plan_inputs.py', 258, 1), ('plan_inputs.py', 261, 1),
+        ('plan_inputs.py', 264, 2), ('plan_inputs.py', 265, 2), ('plan_inputs.py', 298, 2), ('plan_inputs.py', 300, 2)),
+    'plan_inputs: all report denominators used by the parity fixtures are positive': (
+        ('plan_inputs.py', 208, 1), ('plan_inputs.py', 210, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
         ('plan_inputs.py', 170, 1), ('plan_inputs.py', 187, 9), ('plan_inputs.py', 188, 2), ('plan_inputs.py', 193, 2)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
-        ('plan_inputs.py', 214, 1),),
+        ('plan_inputs.py', 218, 1),),
 }
 
 
@@ -1047,6 +1061,7 @@ class Refusals(TestCase):
         self.assertEqual((list(python), list(expected)), ([case.label for case in cases],) * 2)
         reasons = Counter(answer.removeprefix(f'Error {fixture.ENGINE_ERROR}: ') for answer in python.values())
         self.assertEqual(reasons, {
+            'Projection ages must be whole numbers from 0 to 125.': 4,
             'Each inflation rate must be finite and greater than -100%.': 4,
             'The entered inflation rate must be finite and greater than -100%.': 6,
             'An entered coverage choice must be a whole number from 0 to 4.': 3,
@@ -1125,6 +1140,67 @@ class Refusals(TestCase):
             self.assertEqual(fixture.compare_refusals(folder / 'none', 0), (0, []))
 
 
+def _stage_runs(profile: Path, folder: Path, total: int, labels: tuple[str, ...], stage: str) -> Iterator[mutants.Run]:
+    """Run one cohort in order, using only the number of Calc slots reserved before the test."""
+    setting = os.environ.get('ENGINE_FACTS_WORKERS', '1')
+    if setting not in ('1', '2', '3', '4'):
+        raise ValueError('ENGINE_FACTS_WORKERS must be 1, 2, 3 or 4')
+    count = int(setting)
+    if len(set(labels)) != len(labels):
+        raise ValueError('duplicate mutant label')
+
+    def evaluate(home: Path, data: Path, label: str) -> mutants.Run:
+        """Bind each response to its request before accepting any moved fields."""
+        result = mutants.run_mutant(home, data, total, mutants.BY_LABEL[label], stage)
+        if (result.label, result.stage) != (label, stage):
+            raise RuntimeError(f'expected {stage}/{label}, received {result.stage}/{result.label}')
+        return result
+
+    if count == 1:
+        for label in labels:
+            yield evaluate(profile, folder, label)
+        return
+
+    with TemporaryDirectory(prefix='facts-workers-') as scratch:
+        stopped = Event()
+
+        def worker(index: int) -> list[mutants.Run]:
+            """Signal a failure immediately, then let the pool join every in-flight call."""
+            try:
+                return run_lane(index)
+            except BaseException:
+                stopped.set()
+                raise
+
+        def run_lane(index: int) -> list[mutants.Run]:
+            """Own one disposable profile and a complete private copy including refusal inputs."""
+            lane = Path(scratch).resolve() / f'lane-{index:02d}'
+            home = lane / 'profile'
+            data = copytree(folder, lane / 'fixture')
+            ready = parity.create_profile(home)
+            if ready.status != 'done':
+                raise RuntimeError(f'{home}: {ready.status} {ready.detail}')
+            results = []
+            for label in labels[index::count]:
+                if stopped.is_set():
+                    break
+                result = evaluate(home, data, label)
+                if result.status != 'field':
+                    raise RuntimeError(f'{stage}/{label}: {result.status} {result.detail}')
+                results.append(result)
+            return results
+
+        try:
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                lanes = list(pool.map(worker, range(count)))
+        except SkipTest as exc:
+            raise RuntimeError('reserved Calc worker skipped') from exc
+        if sum(map(len, lanes)) != len(labels):
+            raise RuntimeError('wrong number of mutant results')
+    for i in range(len(labels)):
+        yield lanes[i % count][i // count]
+
+
 class Mutants(TestCase):
     """The seeded mutants are defined against today's modules, and the review's verdict fails for each wrong ending."""
 
@@ -1182,6 +1258,223 @@ class Mutants(TestCase):
                          & {*mutants.EQUIVALENT, *mutants.GAPS, *mutants.REFUSED, *mutants.MISKEYED, *mutants.PINNED})
         cases = {case.label for case in fixture.REFUSAL_CASES}
         self.assertTrue(all(named and set(named) <= cases for _, named in mutants.REFUSAL_MUTANTS))
+
+        self._check_mutant_workers()
+        self._check_mutant_classifier()
+
+    def _check_mutant_classifier(self) -> None:
+        """A real ledger mismatch must not mask an incomplete household or refusal report."""
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            folder = root / 'fixture'
+            cases = fixture.REFUSAL_CASES
+            fixture.write_manifest(folder, fixture.Manifest('facts', fixture.fields_digest(parity_fields.FACT_FIELDS),
+                                                            {'refusals': len(cases)}))
+            refusals = folder / fixture.REFUSALS
+            refusals.mkdir()
+            (refusals / 'cases.txt').write_text(''.join(case.line() + '\n' for case in cases), encoding='ascii')
+            answers = [f'{case.label}: none\n' for case in cases]
+            (refusals / 'expected.txt').write_text(''.join(answers), encoding='ascii')
+            key, year = (0, 0, 0, 1), (0, 0, 2029, 2)
+            expected = {key: 1., year: 2.}
+            oregon = 'x-or-single-loss-late-open'
+            later = (0, 0, 2031, 2)
+            fixture.write_ledger(folder / oregon / 'expected_facts.txt', {key: 1., later: 2.})
+            for name in (*mutants.HOUSEHOLDS, *mutants.PAYROLL_HOUSEHOLDS):
+                fixture.write_ledger(folder / name / 'expected_facts.txt', expected)
+
+            def execute(change: str, stage: str = 'pinned') -> mutants.Run:
+                """Only replace the host. Run the actual stale cleanup, decoder and classifier."""
+                names = mutants.PAYROLL_HOUSEHOLDS if stage == 'payroll' else mutants.HOUSEHOLDS
+                label = next(iter(mutants.PAYROLL_PINNED if stage == 'payroll' else mutants.PINNED))
+                if change.startswith('keys'):
+                    label, = mutants.MISKEYED
+                ordered = list(names)
+                if stage == 'whole':
+                    ordered.append(oregon)
+                if change == 'order':
+                    ordered.reverse()
+                (folder / 'households.txt').write_text(''.join(name + '\n' for name in ordered), encoding='ascii')
+                actual = refusals / 'actual.txt'
+                actual.write_text(''.join(answers), encoding='ascii')
+
+                def host(*args: Any, **kwargs: Any) -> parity.Outcome:
+                    """Supply current answer files only, under the copied fixture root."""
+                    self.assertFalse(actual.exists())
+                    lines = answers.copy()
+                    if change in ('changed', 'answers'):
+                        lines[0] = f'{cases[0].label}: Error 20810: Different answer.\n'
+                    if change == 'duplicate':
+                        lines[-1] = lines[0]
+                    if change == 'order of answers':
+                        lines.reverse()
+                    if change == 'short':
+                        lines.pop()
+                    if change == 'empty':
+                        lines[-1] = f'{cases[-1].label}: \n'
+                    if change == 'malformed':
+                        lines[-1] = f'{cases[-1].label}: Error 20810:  \n'
+                    if change == 'unknown':
+                        lines[-1] = f'{cases[-1].label}: ?\n'
+                    if change == 'count':
+                        original = fixture.read_manifest(folder, parity_fields.FACT_FIELDS)
+                        fixture.write_manifest(folder, replace(original, counts={'refusals': len(cases) + 1}))
+                    if change != 'stale':
+                        actual.write_text(''.join(lines), encoding='ascii')
+                    for i, name in enumerate(ordered):
+                        path = folder / name / 'actual_facts.txt'
+                        rows = expected.copy()
+                        if i == 0 and change not in ('passes', 'answers'):
+                            rows[key] = 3.
+                            if change == 'keys other' or (change == 'keys' and stage == 'payroll'):
+                                rows[(0, 0, 2027, 2)] = rows.pop(year)
+                            if change == 'subnormal':
+                                rows[key] = 5e-324
+                        if name == mutants.LATE_OPEN and change.startswith('keys'):
+                            rows[(0, 0, 2028 if change == 'keys year' else 2027, 2)] = rows.pop(year)
+                        if name == oregon:
+                            rows = {key: 1., (0, 0, 2027, 2) if change == 'keys' else later: 2.}
+                        if i == 1 and change == 'keys empty':
+                            rows.clear()
+                        if i == 1 and change == 'keys short':
+                            rows.pop(year)
+                        if i == 1 and change == 'absent':
+                            continue
+                        fixture.write_ledger(path, rows)
+                        if i == 1 and change == 'repeated':
+                            with path.open('a', encoding='ascii') as stream:
+                                stream.write(path.read_text(encoding='ascii').splitlines()[0] + '\n')
+                    if change == 'unlisted':
+                        fixture.write_ledger(folder / 'stray' / 'actual_facts.txt', expected)
+                    return parity.Outcome('done', 0.1)
+
+                with patch.object(parity, 'install_profile'), patch.object(parity, 'run_macro', side_effect=host):
+                    return mutants.run_mutant(root / 'profile', folder, len(ordered) * 2,
+                                              mutants.BY_LABEL[label], stage)
+
+            for name, status in (('changed', 'field'), ('answers', 'answers'), ('passes', 'passes'), ('keys', 'keys')):
+                self.assertEqual(execute(name).status, status)
+            self.assertEqual(execute('changed', 'payroll').status, 'field')
+            with self.assertRaises(ValueError):
+                execute('keys', 'payroll')
+            self.assertEqual(execute('keys', 'whole').status, 'keys')
+            with self.assertRaises(ValueError):
+                execute('keys Texas only', 'whole')
+            for defect in ('keys other', 'keys year', 'keys empty', 'keys short',
+                           'repeated', 'unlisted', 'absent', 'order',
+                           'subnormal', 'stale', 'short', 'duplicate',
+                           'order of answers', 'empty', 'malformed', 'unknown', 'count'):
+                with self.subTest(defect=defect), self.assertRaises(ValueError):
+                    execute(defect)
+
+    def _check_mutant_workers(self) -> None:
+        """Workers have independent profiles, preserve refusal inputs and deliver each label once."""
+        from threading import Barrier
+
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            folder = root / 'fixture'
+            folder.mkdir()
+            (folder / 'refusals').mkdir()
+            (folder / 'refusals' / 'cases').write_text('unchanged')
+            profile = root / 'serial'
+            labels = (*mutants.PINNED, mutants.SHORT_INDEX)
+            paths: dict[str, tuple[Path, Path]] = {}
+            ready = Barrier(4, timeout=10)
+
+            def record(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                """Mark each private output. Overlapping workers would see the same directory."""
+                if home != profile and change.label in labels[:ready.parties]:
+                    (data / 'owner').write_text(change.label)
+                    ready.wait()
+                    if (data / 'owner').read_text() != change.label:
+                        raise ValueError('shared output directory')
+                paths[change.label] = home, data
+                if (data / 'refusals' / 'cases').read_text() != 'unchanged' or total != 17:
+                    raise ValueError('worker changed its fixture')
+                return mutants.Run(change.label, stage, 'field')
+
+            def runs() -> list[mutants.Run]:
+                """Exercise the same population and collector as the live call."""
+                return list(_stage_runs(profile, folder, 17, labels, 'pinned'))
+
+            with patch.object(mutants, 'run_mutant', side_effect=record), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('done', 0.)) as create:
+                with patch.dict(os.environ):
+                    os.environ.pop('ENGINE_FACTS_WORKERS', None)
+                    serial = runs()
+                    os.environ['ENGINE_FACTS_WORKERS'] = '1'
+                    self.assertEqual(runs(), serial)
+                create.assert_not_called()
+                self.assertEqual(set(paths.values()), {(profile, folder)})
+                for count in (2, 3, 4):
+                    ready = Barrier(count, timeout=10)
+                    create.reset_mock()
+                    paths.clear()
+                    with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': str(count)}):
+                        self.assertEqual(runs(), serial)
+                    self.assertEqual(len(set(paths.values())), count)
+                    self.assertEqual(create.call_count, count)
+                    for i, label in enumerate(labels):
+                        home, data = paths[label]
+                        self.assertEqual(paths[labels[i % count]], (home, data))
+                        self.assertEqual(home.parent, data.parent)
+                        self.assertNotIn(home, (profile, data))
+                        self.assertFalse(home.exists() or data.exists())
+                        self.assertFalse(any(home.as_uri() in other.as_uri()
+                                             for other, _ in paths.values() if other != home))
+                self.assertFalse((folder / 'owner').exists())
+                for value in ('', '0', '-1', '1.5', 'True', ' 2', '5'):
+                    with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': value}), self.assertRaises(ValueError):
+                        runs()
+            with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': '3'}), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('timeout', 60.)), patch.object(
+                    mutants, 'run_mutant') as runner, self.assertRaisesRegex(RuntimeError, 'timeout'):
+                runs()
+            runner.assert_not_called()
+            with patch.dict(os.environ, {'ENGINE_FACTS_WORKERS': '4'}), patch.object(
+                    parity, 'create_profile', return_value=parity.Outcome('done', 0.)):
+                for fault in ('swap', 'stage', 'missing', 'timeout', 'skip', 'exception'):
+                    def broken(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                        """Break the last result in one lane after its earlier results succeeded."""
+                        if change.label != labels[-1]:
+                            return mutants.Run(change.label, stage, 'field')
+                        if fault == 'skip':
+                            raise SkipTest()
+                        if fault == 'exception':
+                            raise RuntimeError('worker failed')
+                        if fault in ('timeout', 'missing'):
+                            return mutants.Run(change.label, stage, fault)
+                        if fault == 'swap':
+                            return mutants.Run(labels[0], stage, 'field')
+                        return mutants.Run(change.label, 'payroll', 'field')
+
+                    with self.subTest(fault=fault), patch.object(mutants, 'run_mutant', side_effect=broken):
+                        with self.assertRaises(RuntimeError):
+                            runs()
+                        self.assertEqual(list(root.iterdir()), [folder])
+                ready = Barrier(4, timeout=10)
+                stopped = Event()
+
+                def fail_one(home: Path, data: Path, total: int, change: mutants.Mutant, stage: str) -> mutants.Run:
+                    """One lane fails while its three siblings still hold private fixtures."""
+                    if change.label in labels[:4]:
+                        ready.wait()
+                        if change.label == labels[3]:
+                            raise RuntimeError('original fault')
+                        stopped.wait(timeout=2)
+                        if not data.exists():
+                            raise RuntimeError('premature cleanup')
+                    return mutants.Run(change.label, stage, 'field')
+
+                with patch(f'{__name__}.Event', return_value=stopped), patch.object(
+                        mutants, 'run_mutant', side_effect=fail_one) as calls:
+                    with self.assertRaisesRegex(RuntimeError, 'original fault'):
+                        runs()
+                    self.assertEqual(calls.call_count, 4)
+                with self.assertRaises(ValueError):
+                    list(_stage_runs(profile, folder, 17, (*labels, labels[0]), 'pinned'))
+            self.assertEqual(list(root.iterdir()), [folder])
 
     def test_the_review_fails_for_each_mutant_that_ends_another_way(self) -> None:
         def ended(label: str) -> mutants.Run:
@@ -1301,8 +1594,9 @@ class FactsInLibreOffice(TestCase):
         moved: dict[str, dict[str, list[str]]] = {}
         # The next test needs the modules as written, whatever this one ends with.
         self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
-        for label in (*mutants.PINNED, mutants.SHORT_INDEX):
-            run = mutants.run_mutant(self.profile, folder, total, mutants.BY_LABEL[label], 'pinned')
+        labels = (*mutants.PINNED, mutants.SHORT_INDEX)
+        runs = _stage_runs(self.profile, folder, total, labels, 'pinned')
+        for label, run in zip(labels, runs, strict=True):
             if run.status in ('timeout', 'missing'):
                 self.settled(parity.Outcome(run.status, run.seconds, run.detail))
             self.assertEqual(run.status, 'field', (label, run.detail))
@@ -1319,8 +1613,10 @@ class FactsInLibreOffice(TestCase):
         paid = folder.parent / 'payroll'
         total = mutants.sub_fixture(Fixture.folder, paid, mutants.PAYROLL_HOUSEHOLDS)
         self.assertEqual(total, sum(len(Fixture.rows[name]) for name in mutants.PAYROLL_HOUSEHOLDS))
-        for label, expected in mutants.PAYROLL_PINNED.items():
-            run = mutants.run_mutant(self.profile, paid, total, mutants.BY_LABEL[label], 'payroll')
+        labels = tuple(mutants.PAYROLL_PINNED)
+        runs = _stage_runs(self.profile, paid, total, labels, 'payroll')
+        for label, run in zip(labels, runs, strict=True):
+            expected = mutants.PAYROLL_PINNED[label]
             if run.status in ('timeout', 'missing'):
                 self.settled(parity.Outcome(run.status, run.seconds, run.detail))
             self.assertEqual(run.status, 'field', (label, run.detail))

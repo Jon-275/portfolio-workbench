@@ -102,6 +102,8 @@ class EnginePackagingTests(unittest.TestCase):
     def test_default_package_is_the_runner_alone_with_the_same_text(self) -> None:
         packaged = self.package()
         modules = self.modules(packaged)
+        from review_seam import assert_unarmed
+        assert_unarmed(modules)
         self.assertEqual(set(modules), {MODULE, 'ThisWorkbook', 'Sheet1'})
         self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
         verify_project(packaged)
@@ -112,6 +114,8 @@ class EnginePackagingTests(unittest.TestCase):
     def test_engine_package_adds_each_module_as_its_own_source(self) -> None:
         packaged = self.package(engine=True)
         modules = self.modules(packaged)
+        from review_seam import assert_unarmed
+        assert_unarmed(modules)
         self.assertEqual(set(modules), {MODULE, 'SampleKernel', 'SampleSheet', 'ThisWorkbook', 'Sheet1'})
         self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
         self.assertEqual(modules['SampleKernel'].splitlines(), KERNEL.splitlines())
@@ -264,13 +268,13 @@ class ModuleListTests(unittest.TestCase):
             ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'),
             ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'), ('EngineState', 'kernel'), ('EngineQuote', 'kernel'),
             ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'), ('EngineFunding', 'kernel'),
-            ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineRandom', 'kernel'), ('EnginePaths', 'kernel'), ('EngineSheetRead', 'excel'), ('EngineRunner', 'excel'),
+            ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'), ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'), ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'),
             ('EngineWriter', 'excel'),
         ])
         self.assertEqual([(module.name, module.kind) for module in vba_modules.HARNESS],
                          [('ParityCodec', 'harness'), ('ParityHarness', 'harness'), ('ParityLoader', 'harness'),
                           ('ParityFacts', 'harness'), ('ParityQuote', 'harness'), ('ParityFunding', 'harness'),
-                          ('ParityMarket', 'harness')])
+                          ('ParityMarket', 'harness'), ('ParityConversion', 'harness')])
         # Every listed module has its source: none is marked as not written yet.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.pending], [])
         for module in (*vba_modules.ENGINE, *vba_modules.HARNESS):
@@ -278,7 +282,7 @@ class ModuleListTests(unittest.TestCase):
         # Only the loader, the facts, quote, funding and market modes name the engine, so only they are kept out of a
         # profile that has no engine module.
         self.assertEqual([module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS) if module.needs_engine],
-                         ['ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding', 'ParityMarket'])
+                         ['ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding', 'ParityMarket', 'ParityConversion'])
         self.assertFalse(VbaModule('Sample', ROOT / 'Sample.bas', 'kernel').pending)
         names = [module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS)]
         self.assertEqual(len(names), len(set(names)))

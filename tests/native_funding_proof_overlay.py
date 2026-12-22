@@ -6,8 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from desktop_benchmark import digest
-from desktop_evidence import vba_identity
+from workbook_evidence import digest
+from workbook_evidence import vba_identity
 from desktop_guarded_calculation import overlay as guarded_overlay
 from desktop_stage_profile import RUNNER, VBA_PART
 from native_funding_proof_package import (BREAKPOINT_BANK, FORMULA_BANDS, QUOTE_LAST, RESULT_COLUMN, RESULT_INDEX,

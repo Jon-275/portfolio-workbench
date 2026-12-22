@@ -5,14 +5,10 @@ Option Explicit
 ' CPython 3.12's compensated float sum and the plain running sum of itertools.accumulate; and of the
 ' market paths (unit K-7a, named edit): CPython 3.12's math.fsum.
 ' No sheet, no file, no text: a kernel module. Every constant is a whole number or a power
-' of two built by exact doubling or halving (port rules 10 and 11).
+' of two built by exact arithmetic (port rules 10 and 11).
 
 ' A value outside a procedure's domain: an internal fault, never a refusal of a request.
 Private Const MATH_FAULT As Long = 20723
-' The places of a double's significand after its leading bit: ulp(x) = 2^(e - 52).
-Private Const SIGNIFICAND_BITS As Long = 52
-' The largest exponent of a finite double.
-Private Const TOP_EXPONENT As Long = 1023
 
 ' Stop with an internal fault that names the rule broken.
 ' Rule: a value outside a procedure's domain ends the run with a named fault, never a wrong answer.
@@ -21,36 +17,37 @@ Private Sub Fault(ByVal reason As String)
     Err.Raise MATH_FAULT, "EngineMath", reason
 End Sub
 
-' 2^-52, by 52 exact halvings (port rule 11 forbids its 16-digit literal).
+' 2^-52 by two exact divisions by 2^26. Both operands are runtime Doubles.
 ' Rule: a constant that is not a short whole number is built from whole numbers by exact steps.
 ' Source: record:vba-port-rules
 Private Function UnitRoundoff() As Double
     Dim unit As Double
-    Dim k As Long
+    Dim halfScale As Double
+    halfScale = 67108864
     unit = 1
-    For k = 1 To SIGNIFICAND_BITS
-        unit = unit * 0.5
-    Next k
+    unit = unit / halfScale
+    unit = unit / halfScale
     UnitRoundoff = unit
 End Function
 
-' The largest finite double, (2 - 2^-52) * 2^1023, by exact doubling.
+' The power after step k is 2^(2^k - 1), from a square and a doubling.
 ' Rule: a constant that is not a short whole number is built from whole numbers by exact steps.
 ' Source: record:vba-port-rules
-Private Function LargestDouble() As Double
+Public Function EngineMath_LargestDouble() As Double
     Dim top As Double
     Dim k As Long
     top = 1
-    For k = 1 To TOP_EXPONENT
+    For k = 1 To 10
+        top = top * top
         top = top * 2
     Next k
-    LargestDouble = top * (2 - UnitRoundoff())
+    EngineMath_LargestDouble = top * (2 - UnitRoundoff())
 End Function
 
 ' Rule: a posting with a nonfinite balance may never advance a path.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineMath_Finite(ByVal value As Double) As Boolean
-    EngineMath_Finite = (Abs(value) <= LargestDouble())
+    EngineMath_Finite = (Abs(value) <= EngineMath_LargestDouble())
 End Function
 
 ' The unit in the last place of x, for every finite x of at least 1: 2^(e - 52) when 2^e <= x < 2^(e+1),
@@ -61,7 +58,7 @@ End Function
 Public Function EngineMath_Ulp(ByVal x As Double) As Double
     Dim p As Double
     If Not (x >= 1) Then Fault "UlpDomain: Ulp needs a number of at least 1."
-    If x > LargestDouble() Then Fault "UlpDomain: Ulp needs a finite number."
+    If x > EngineMath_LargestDouble() Then Fault "UlpDomain: Ulp needs a finite number."
     p = 1
     Do While p <= x * 0.5
         p = p * 2
@@ -184,7 +181,7 @@ Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, B
         If n > 0 Then
             If (lo < 0 And partials(n - 1) < 0) Or (lo > 0 And partials(n - 1) > 0) Then
                 y = lo * 2
-                halfTop = LargestDouble() * 0.5
+                halfTop = EngineMath_LargestDouble() * 0.5
                 If Abs(hi) <= halfTop Then
                     x = hi + y
                     yr = x - hi

@@ -25,6 +25,7 @@ class RiskWorkbookTests(unittest.TestCase):
                                   workbook_calculation='Test')
 
     def test_snapshot_preserves_other_parts_and_clears_prior_horizon(self):
+        self.assertEqual(self.report['engine_run']['inputs_sha256'], self.scenario.digest)
         with TemporaryDirectory() as root:
             source, calculated, refreshed = (Path(root) / name for name in
                                             ('source.xlsx', 'calculated.xlsx', 'refreshed.xlsx'))

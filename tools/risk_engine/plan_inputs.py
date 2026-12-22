@@ -201,10 +201,14 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     values[132] = values[14] if entered_medical in (None, '') else reader._number(entered_medical, 'Inputs!B132')
     if not 0 <= fee < 1 or reader._number(values[132], 'Inputs!B132') <= -1:
         reader._invalid('Inputs!B131:B132', 'fee or healthcare inflation is outside the supported range')
-    # The longest market test runs to a later age: its returns must be complete too.
-    _history(sheet, dict(values), column, max(last_age, state_filing.MAX_STRESS_END_AGE))
-    _history(sheet, values, column, last_age)
+    # Keep both dated returns needed by the longest stress. Only the calendar uses the selected end age.
+    _history(sheet, values, column, max(last_age, state_filing.MAX_STRESS_END_AGE))
     reader._validate_assumptions(values | {70: last_age - opening_age + 1})
+    # The FI target includes the opening. Only the selected base report uses the legacy ratio.
+    if values[41] == 0:
+        reader._invalid('Inputs!B41', 'enter a positive safe withdrawal rate')
+    if last_age >= max(retirement_age, opening_age + 1) and values[62] == 0:
+        reader._invalid('Inputs!B62', 'enter a positive legacy Marketplace income reference for retirement')
     return values
 
 

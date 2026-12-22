@@ -225,7 +225,7 @@ def _audit_modules(path: str | Path, document_modules: set[str], expected: Mappi
             if findings := lint_module(module, embedded[module.name]):
                 raise ValueError(f'Engine module {module.name} breaks the VBA port rules. {_findings_text(findings)}')
         if engine:
-            # The old runner's casing findings are not new: Excel already re-cases five of its
+            # The old runner's casing findings are not new: Excel already re-cases four of its
             # identifiers, and `desktop_vba` allows for them. `tools/vba_lint.py` counts them.
             if findings := [finding for finding in lint_project(embedded) if not old_runner_counted(finding)]:
                 raise ValueError(f'The VBA modules cannot be packaged together. {_findings_text(findings)}')
@@ -378,6 +378,58 @@ def package_macro(
         link(build, destination)
 
 
+ENGINE_SHEET = 'Engine_State'
+
+
+def verify_engine_candidate(path: str | Path) -> None:
+    """Require the engine candidate's project: the engine modules, each equal to its source, and nothing else.
+
+    The candidate has no market route (design K-6, 2.2), so the old runner is refused here, and a
+    workbook without the ``Engine_State`` sheet is not a candidate.
+    """
+    engine_sources = _engine_sources(vba_modules.ENGINE)
+    with ZipFile(path) as archive:
+        book = etree.fromstring(archive.read('xl/workbook.xml'))
+        _reject_mfs_diagnostic(book)
+        if book.find(f"{{*}}sheets/{{*}}sheet[@name='{ENGINE_SHEET}']") is None:
+            raise ValueError(f'The engine candidate must have its {ENGINE_SHEET} sheet.')
+        document_modules = set(_vba_codenames(archive).values())
+        audit_project_metadata(archive.read('xl/vbaProject.bin'), document_modules | set(engine_sources))
+    _audit_modules(path, document_modules, engine_sources, 'engine', engine=vba_modules.ENGINE)
+
+
+def package_engine_candidate(source: str | Path, destination: str | Path) -> None:
+    """Package the engine candidate: the engine modules only, with no market runner and no harness module."""
+    source, destination = Path(source), Path(destination)
+    if source.suffix.lower() != '.xlsx' or destination.suffix.lower() != '.xlsm':
+        raise ValueError('Use an .xlsx calculation workbook and a new .xlsm destination.')
+    if destination.exists():
+        raise FileExistsError(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        build = Path(directory) / 'retirement-model.xlsm'
+        with ZipFile(source) as original, ZipFile(build, 'x', ZIP_DEFLATED, compresslevel=5) as output:
+            if 'xl/vbaProject.bin' in original.namelist():
+                raise ValueError('Expected a calculation workbook without an embedded project.')
+            for part in original.namelist():
+                content = original.read(part)
+                if part == '[Content_Types].xml':
+                    root = etree.fromstring(content)
+                    main = root.find("{*}Override[@PartName='/xl/workbook.xml']")
+                    if main is None or main.get('ContentType') != WORKBOOK_TYPE:
+                        raise ValueError('Expected an ordinary Excel workbook.')
+                    main.set('ContentType', MACRO_TYPE)
+                    content = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
+                output.writestr(part, content)
+        with ExcelFile(build) as workbook:
+            project = workbook.add_vba_project()
+            for name, text in _engine_sources(vba_modules.ENGINE).items():
+                project.add_module(name, text.replace('\n', '\r\n'))
+            workbook.save()
+        verify_engine_candidate(build)
+        link(build, destination)
+
+
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
@@ -393,7 +445,12 @@ if __name__ == '__main__':
                            help='Package the release: the plain six-state engine with its state catalog runner.')
     preflight.add_argument('--state-catalog-preflight', action='store_true',
                            help='Package the six-state catalog runner (the same runner as --release).')
+    preflight.add_argument('--engine-candidate', action='store_true',
+                           help='Package the engine candidate: the engine modules only, no market runner.')
     args = parser.parse_args()
+    if args.engine_candidate:
+        package_engine_candidate(args.source, args.destination)
+        raise SystemExit(0)
     package_macro(args.source, args.destination, state_policy_preflight=args.state_policy_preflight,
                   multi_state_preflight=args.multi_state_preflight, state_filing_preflight=args.state_filing_preflight,
                   state_catalog_preflight=args.state_catalog_preflight or args.release)

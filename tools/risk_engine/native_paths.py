@@ -1,7 +1,7 @@
 """Independent market paths using the workbook's documented integer stream."""
 from dataclasses import dataclass
 from math import exp,fsum,isfinite,sqrt
-from native_random import normal_draws
+from .generator import normal_draws
 from .paths import ReturnModel
 
 

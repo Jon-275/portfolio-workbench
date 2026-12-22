@@ -757,10 +757,10 @@ Private Sub ValidateRanges(ByVal current As Range, ByVal results As Range, ByVal
 End Sub
 
 Private Sub RequireNoFormulas(ByVal area As Range)
-    Dim hasFormula As Variant
-    hasFormula = area.HasFormula
-    If IsNull(hasFormula) Then RaiseRunError "A result area overlaps calculation formulas. Use the current workbook release."
-    If CBool(hasFormula) Then RaiseRunError "A result area overlaps calculation formulas. Use the current workbook release."
+    Dim areaFormulaState As Variant
+    areaFormulaState = area.HasFormula
+    If IsNull(areaFormulaState) Then RaiseRunError "A result area overlaps calculation formulas. Use the current workbook release."
+    If CBool(areaFormulaState) Then RaiseRunError "A result area overlaps calculation formulas. Use the current workbook release."
 End Sub
 
 Private Function IsNumericInput(ByVal value As Variant) As Boolean

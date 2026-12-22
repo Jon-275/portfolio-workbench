@@ -49,6 +49,7 @@ on run argv
             if calculation is not calculation automatic then error "Use the existing Automatic calculation setting for the test."
 
             set planEditor to worksheet "Plan Inputs" of book
+            set engineState to worksheet "Engine_State" of book
             set riskData to worksheet "Risk_Data" of book
             set reportSheet to worksheet "Summary" of book
             if actionName is "edit" then
@@ -56,19 +57,30 @@ on run argv
                 set editValue to item 5 of argv as real
                 set value of range editCell of planEditor to editValue
                 calculate full
-                return "edited|" & (value of range "Z1" of riskData as text)
+                return "edited|" & (value of range "B2" of engineState as text) & "|" & (value of range "Z1" of riskData as text)
             end if
             if actionName is "save" then
                 save book
                 return "saved"
             end if
-            if actionName is "run" then
-                run VB Macro ("'" & expectedName & "'!RunMarketRisk")
-                if calculation is not calculation automatic then error "The market runner did not restore Automatic calculation."
-                if value of range "Z1" of riskData is not "current" or value of range "Z6" of riskData is not "complete" then error "The native market batch did not complete."
-                return "returned"
+            if actionName is "plan" or actionName is "run" then
+                if actionName is "plan" then
+                    run VB macro ("'" & expectedName & "'!CalculatePlan")
+                else
+                    if value of range "B2" of engineState is not "current" then error "CalculateMarket requires a current plan."
+                    run VB macro ("'" & expectedName & "'!CalculateMarket")
+                end if
+                set outcomeText to (run VB macro ("'" & expectedName & "'!EngineRunner_LastOutcome")) as text
+                if outcomeText does not start with "done|" then return outcomeText
+                if calculation is not calculation automatic then error "The runner did not restore Automatic calculation."
+                if value of range "B2" of engineState is not "current" then error "The native plan is not current."
+                if actionName is "run" then
+                    if value of range "Z1" of riskData is not "current" or value of range "Z6" of riskData is not "complete" then error "The native market batch did not complete."
+                end if
+                return outcomeText
             end if
             if actionName is "inspect" then
+                if value of range "B2" of engineState is not "current" then error "Expected a current plan during inspection."
                 set ranks to worksheet "Funding_Path_Data" of book
                 set activeInputs to worksheet "Inputs" of book
                 set riskSettings to worksheet "Risk_Settings" of book

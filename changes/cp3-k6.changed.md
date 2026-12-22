@@ -1,0 +1,1 @@
+The local workbook check now compares all seven reports for the example and twelve state plans against the annual calculation. It also checks each input block, the saved status, and cells outside the reports.

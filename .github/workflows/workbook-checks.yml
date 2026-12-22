@@ -187,6 +187,8 @@ jobs:
           env -u PYTHONPATH python -I -m unittest discover -s tests/reference -p 'test_*.py'
           python -m unittest discover -s tests -p 'test_docs_and_glossary.py'
           python -m unittest discover -s tests -p 'test_devloop_tasks.py'
+          python -m unittest discover -s tests -p 'test_devloop_partition.py'
+          python -m unittest discover -s tests -p 'test_devloop_product_union.py'
           python -m unittest discover -s tests -p 'test_workbook_ci_scope.py'
           python -m unittest discover -s tests -p 'test_workbook_ci_receipt.py'
           python -m unittest discover -s tests -p 'test_workbook_protection.py'
@@ -201,7 +203,7 @@ jobs:
         # its two refusal tests, and test_engine_fixture skips one test on a file system that
         # tells casings apart. test_engine_funding_parity runs without host tests in this job.
         # The funding job requires all fourteen Calc checks. test_engine_kernel_parity runs
-        # base and audit in the loader profile on the Calc job. test_engine_funding_years
+        # base, audit and the five paths in the Calc job. test_engine_funding_years
         # runs its Python checks (the controls, the regression pins, the population receipts,
         # Python's identities and, in about 80 seconds, the first seed batch's receipt whole, by
         # shard and by stratum) and skips its seven Calc tests by name. The walks job checks
@@ -209,10 +211,10 @@ jobs:
         # test_engine_state_mac, test_engine_facts_mac and test_engine_funding_mac check the Excel
         # for Mac drivers' own parts; Excel is not started, test_engine_facts_mac skips its two Calc
         # tests by name and test_engine_funding_mac its one.
-        # Unit K-7a: test_engine_market_parity skips its nine Calc tests by name (host math, exact,
-        # words, draws, refusals, the two random-return tests, the end state and the planted defects),
-        # test_engine_market_mac its route test; the sum-site and refusal lints need no Calc. The
-        # market Calc tests run locally until unit K-7c adds the engine_market_calc job (not core).
+        # Market classes are split explicitly. Python contracts run here. The market-kernel
+        # and market-paths parts of engine_base_calc require Calc for all host methods,
+        # including the Mac driver exercised in Calc. Actual Excel evidence stays separate.
+        # K-6 readers that require the built candidate run only in engine_base_calc.
         run: |
           python tools/vba_lint.py
           python tools/engine_fields.py --check
@@ -223,17 +225,63 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_fixture.py'
           python -m unittest discover -s tests -p 'test_engine_parity.py'
           python -m unittest discover -s tests -p 'test_engine_skeleton.py'
+          python -m unittest discover -s tests -p 'test_base_transaction.py' -k BaseTransaction
+          python -m unittest discover -s tests -p 'test_base_transaction.py' -k CoupledCalculation
+          python -m unittest discover -s tests -p 'test_base_population.py' -k Population
           python -m unittest discover -s tests -p 'test_engine_state_mac.py'
           python -m unittest discover -s tests -p 'test_engine_facts_mac.py'
           python -m unittest discover -s tests -p 'test_engine_funding_parity.py'
           python -m unittest discover -s tests -p 'test_engine_funding_years.py'
           python -m unittest discover -s tests -p 'test_engine_funding_mac.py'
           python -m unittest discover -s tests -p 'test_excel_equals.py'
-          python -m unittest discover -s tests -p 'test_engine_market_parity.py'
-          python -m unittest discover -s tests -p 'test_engine_market_mac.py'
+          PYTHONPATH=tools:tests python -m unittest test_engine_market_parity.PythonSide test_engine_market_parity.PairWitness
+          PYTHONPATH=tools:tests python -m unittest test_market_path_run.Access test_market_path_run.MarketContract test_market_path_run.MarketCalendar
+          PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsContract
+          PYTHONPATH=tools:tests python -m unittest test_market_transaction.MarketTransaction test_market_transaction.MarketRun
+          python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_isolation.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Offline
+          python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k Oracle
+          python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k ConversionControls
+          python -m unittest discover -s tests -p 'test_live_market.py' -k MarketControls
+          python -m unittest discover -s tests -p 'test_live_view.py' -k ViewControls
+          python -m unittest discover -s tests -p 'test_full_market.py'
+          python -m unittest discover -s tests -p 'test_plan_guards.py'
+          python -m unittest discover -s tests -p 'test_product_cases.py'
+          python -m unittest discover -s tests -p 'test_market_matrix_receipts.py' -k Controls
+          python -m unittest discover -s tests -p 'test_product_state_receipts.py' -k ReceiptControls
+          python -m unittest discover -s tests -p 'test_product_context.py'
+          python -m unittest discover -s tests -p 'test_conversion_transaction_flags.py'
+          python -m unittest discover -s tests -p 'test_conversion_transaction_visible.py'
+          python -m unittest discover -s tests -p 'test_native_product_receipts.py'
+          python -m unittest discover -s tests -p 'test_native_transactions.py'
+          python -m unittest discover -s tests -p 'test_risk_market_history.py'
+          python -m unittest discover -s tests -p 'test_market_thousand.py'
+          python -m unittest discover -s tests -p 'test_product_faults.py' -k Controls
+          python -m unittest discover -s tests -p 'test_product_review.py'
+          python -m unittest discover -s tests -p 'test_market_matrix.py'
+          python -m unittest discover -s tests -p 'test_engine_conversion_workbook.py'
+          PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.Verify
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
+          python -m unittest discover -s tests -p 'test_engine_written_view.py'
+          python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
+          python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
+          python -m unittest discover -s tests -p 'test_written_rows.py' -k ReportContract
+          python -m unittest discover -s tests -p 'test_kernel_review.py'
+          python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateRulesTest
+          python -m unittest discover -s tests -p 'test_funding_recorded.py'
+          python -m unittest discover -s tests -p 'test_reader_refusal_parity.py'
+          python -m unittest discover -s tests -p 'test_product_version.py'
+          python -m unittest discover -s tests -p 'test_ledger_v170_record.py'
           python -m unittest discover -s tests -p 'test_nightly_parity_workflow.py'
+          python -m unittest discover -s tests -p 'test_nightly_base_plan.py'
+          python -m unittest discover -s tests -p 'test_nightly_product_states.py'
+          python -m unittest discover -s tests -p 'test_nightly_quote.py'
+          python -m unittest discover -s tests -p 'test_nightly_reports.py'
+          python -m unittest discover -s tests -p 'test_nightly_seeded_python.py'
+          python -m unittest discover -s tests -p 'test_market_b3_pilot.py'
+          python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls
 
   risk_tests:
     needs: [scope, fresh_workbooks]
@@ -295,6 +343,20 @@ jobs:
           path: ${{ runner.temp }}/fresh-workbooks
           if-no-files-found: error
           retention-days: 1
+      # The engine candidate (design K-6), on the full route only, so the integration route's time does
+      # not grow. It builds the release again and turns it into the candidate: 103 seconds on a Mac
+      # (unit K-6c), about 3 minutes at 1.7 times that hosted. The folder holds the tree hash.
+      - name: Build the engine candidate
+        if: ${{ needs.scope.outputs.route == 'full' }}
+        run: PYTHON_BIN=python python tests/engine_candidate_workbook.py --build
+      - name: Keep the engine candidate for engine_base_calc
+        if: ${{ needs.scope.outputs.route == 'full' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-candidate
+          path: scratch/engine-candidate
+          if-no-files-found: error
+          retention-days: 1
 
   # Keep the longer Calc checks within the existing job deadlines.
   published_workbook_calc:
@@ -302,7 +364,8 @@ jobs:
     if: ${{ contains(fromJSON('["full", "integration"]'), needs.scope.outputs.route) }}
     name: Workbook calculations and report compatibility
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Reserve 30 minutes for Texas base, audit and the California five-path review.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -353,18 +416,18 @@ jobs:
           AUDIT_CASE_WORKERS: '2'
         run: python -m unittest discover -s tests -p 'test_audit_cases.py'
       - name: Run the parity harness and the engine skeleton in Calc
-        # A missing soffice or a timeout fails here; it is never a skip. Only the path-review
-        # and full-market fixtures retain explicit expected failures.
+        # Base, audit and the five-path ledger must pass. Missing Calc or a timeout fails the job.
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
           python -m unittest discover -s tests -p 'test_engine_parity.py'
           python -m unittest discover -s tests -p 'test_engine_state_calc.py'
+          python -m unittest discover -s tests -p 'test_calc_binary.py'
           python -m unittest discover -s tests -p 'test_engine_status_formulas.py'
           python -m unittest discover -s tests -p 'test_engine_kernel_parity.py'
 
-  # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc took 79.4 of
-  # its 90 minutes on the hosted runner without them, so they run here, beside it. The facts
+  # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc previously took
+  # 79.4 of its original 90 minutes on the hosted runner, so they run here, beside it. The facts
   # need no workbook build, so this job waits for the scope alone. The quote and state policy
   # parity (K-4) runs here too: see tests/README.md for its time and the hosted estimate.
   engine_facts_calc:
@@ -455,7 +518,7 @@ jobs:
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code
               PYTHONPATH=tools:tests python -m unittest test_engine_opening
-              PYTHONPATH=tools:tests python -m unittest test_continuous_years ;;
+              PYTHONPATH=tools:tests python -m unittest test_continuous_years test_port_state test_port_paths test_port_transport ;;
             paths)
               python -m unittest discover -s tests -p 'test_engine_funding_years.py' \
                 -k test_the_vba_years_on_every_price_path ;;
@@ -463,6 +526,116 @@ jobs:
               ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4" python -m unittest discover -s tests \
                 -p 'test_engine_funding_years.py' -k test_the_vba_years_equal_python_on_the_seeded_cases ;;
             *) echo "::error::Unknown part $PART"; exit 1 ;;
+          esac
+
+  # The base context, the candidate build and the report census on the engine candidate (unit K-6c),
+  # and from K-6d the base run on the product. Not a core integration job (lead ruling 3 of
+  # 2026-12-19): it runs on the integration-to-main PR, nightly and locally before every merge. The
+  # candidate readers took about 110 seconds. The 71-plan comparison adds about 15 minutes
+  # locally, plus review and recovery probes. Allow for host variance and setup in this job.
+  engine_base_calc:
+    needs: [scope, fresh_workbooks]
+    if: ${{ needs.scope.outputs.route == 'full' }}
+    name: Engine candidate checks in Calc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3, cutover]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.scope.outputs.tested_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Download the engine candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-candidate
+          path: scratch/engine-candidate
+      - name: Install Python dependencies
+        run: python -m pip install --require-hashes -r tools/requirements-test.txt
+      - name: Install LibreOffice Calc
+        run: bash .github/scripts/install-calc.sh
+      - name: Check the candidate's context, census and retired-sheet readers
+        env:
+          ENGINE_PARITY_REQUIRE_CALC: '1'
+          ENGINE_MARKET_MUTANTS: '1'
+          PART: ${{ matrix.part }}
+        run: |
+          ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
+          export ENGINE_CANDIDATE
+          case "$PART" in
+              package)
+                python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest
+                python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest
+                python -m unittest discover -s tests -p 'test_engine_shown_verdict.py'
+                python -m unittest discover -s tests -p 'test_engine_chart_cache.py'
+                ;;
+              base)
+                python -m unittest discover -s tests -p 'test_base_transaction.py' -k LiveTransaction
+                python -m unittest discover -s tests -p 'test_engine_base_plan_parity.py' -k BasePlanParity
+                ;;
+              ledgers)
+                python -m unittest discover -s tests -p 'test_engine_ledger_parity.py' -k LedgerParity
+                ;;
+              conversion)
+                python -m unittest discover -s tests -p 'test_engine_conversion_parity.py' -k ConversionInCalc
+                python -m unittest discover -s tests -p 'test_conversion_isolation.py' -k InCalc
+                python -m unittest discover -s tests -p 'test_conversion_transaction.py' -k LiveConversionTransaction
+                ;;
+              market)
+                python -m unittest discover -s tests -p 'test_engine_view_layout.py'
+                python -m unittest discover -s tests -p 'test_engine_market_status.py'
+                python -m unittest discover -s tests -p 'test_view_transaction.py'
+                python -m unittest discover -s tests -p 'test_market_view.py'
+                python -m unittest discover -s tests -p 'test_live_market.py' -k LiveMarketTransaction
+                python -m unittest discover -s tests -p 'test_live_market.py' -k RankReload
+                python -m unittest discover -s tests -p 'test_live_view.py' -k LiveViewTransaction
+                ;;
+              market-kernel)
+                # Keep MarketRuns together so its four draw checks use the same observed ledger.
+                PYTHONPATH=tools:tests python -m unittest \
+                  test_engine_market_parity.HostMathInLibreOffice test_engine_market_parity.MarketRuns \
+                  test_engine_market_parity.FixedRanking test_engine_market_parity.RankedAudit \
+                  test_engine_market_parity.BatchOrder test_engine_market_parity.BatchOutcomes \
+                  test_engine_market_parity.ReferenceBatch test_engine_market_parity.PairedBatch
+                PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.RouteInLibreOffice
+                ;;
+              market-paths)
+                PYTHONPATH=tools:tests python -m unittest \
+                  test_market_path_run.PathInCalc test_market_path_run.SpendingInCalc \
+                  test_market_path_run.ScenarioInCalc test_market_path_run.RecordInCalc
+                PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsInCalc
+                ;;
+              recovery)
+                python -m unittest discover -s tests -p 'test_engine_product_state.py'
+                python -m unittest discover -s tests -p 'test_engine_denominators.py'
+                python -m unittest discover -s tests -p 'test_engine_calendar.py'
+                python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
+                python -m unittest discover -s tests -p 'test_california_forecast_year.py'
+                ;;
+              reports)
+                python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'
+                ;;
+              cutover)
+                python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k CandidateInCalc
+                ;;
+              grid-*)
+                export ENGINE_GRID_GROUP="${PART#grid-}"
+                python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k 'test_chained_matrix'
+                if [ "$ENGINE_GRID_GROUP" = 0 ]; then
+                  python -m unittest discover -s tests -p 'test_conversion_matrix.py' -k 'test_positive_active_request'
+                fi
+                ;;
+              reader-*)
+                export ENGINE_READER_GROUP="${PART#reader-}"
+                python -m unittest discover -s tests -p 'test_product_reader_groups.py'
+                ;;
+              *) exit 2 ;;
           esac
 
   input_validation:
@@ -698,6 +871,7 @@ jobs:
       - inputs_and_healthcare
       - input_validation
       - engine_funding
+      - engine_base_calc
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -731,7 +905,7 @@ jobs:
               and (if $event == "pull_request" then
                      (.scope.outputs.base_sha | is_sha) and (.scope.outputs.head_sha | is_sha)
                    else $event == "workflow_dispatch" and $route == "full" end)
-              and ($jobs | length) == 9
+              and ($jobs | length) == 10
               and if $route == "docs" then ($source.focused_check // "") == ""
                         and all($jobs[]; .result == "skipped")
                   elif $route == "matrix-tools" or $route == "gate-migration" then

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import ledger_fields
 import shared_state_baseline as baseline
-from native_bootstrap import planned_openings
+from risk_engine.market_batch import planned_openings
 from risk_engine.annual import SHORTFALL
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, run_path

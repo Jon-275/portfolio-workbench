@@ -29,7 +29,7 @@ from vba_modules import ENGINE, HARNESS, VBA, Kind, VbaModule
 # the rules would find in it.
 EXCLUDED: tuple[VbaModule, ...] = (VbaModule('MarketRiskRunner', VBA / 'RunMarketRisk.bas', 'excel'),)
 # The project findings of the old runner that are counted and not refused: Excel already
-# re-cases five of its identifiers. Every other project finding in it is refused.
+# re-cases four of its identifiers. Every other project finding in it is refused.
 OLD_RUNNER_PROJECT_RULES = frozenset({'casing'})
 FAULT_SEAM = 'RunEngine'
 FAULT_SEAM_TEST_ENTRY = 'EngineTest_Run'
@@ -44,16 +44,16 @@ ASSIGNING_WORDS = frozenset({'let', 'set', 'for'})
 # other name that no module of the installed set declares.
 VBA_WORDS = frozenset({
     'and', 'append', 'as', 'binary', 'boolean', 'byref', 'byval', 'call', 'case', 'close', 'const', 'dim', 'do', 'double',
-    'each', 'else', 'elseif', 'end', 'enum', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
+    'each', 'else', 'elseif', 'end', 'enum', 'erase', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
     'goto', 'if', 'in', 'input', 'integer', 'is', 'let', 'line', 'long', 'loop', 'mod', 'next', 'not', 'on', 'open',
     'option', 'optional', 'or', 'output', 'preserve', 'print', 'private', 'public', 'put', 'redim', 'reset', 'resume',
     'select', 'set', 'static', 'step', 'string', 'sub', 'then', 'to', 'true', 'type', 'until', 'wend', 'while',
-    'with', 'write', 'xor',
+    'variant', 'with', 'write', 'xor',
 })
 VBA_BUILT_INS = frozenset({
     'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
     'instr', 'int', 'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'sin', 'split', 'sqr', 'strcomp', 'ubound',
-    'val',
+    'empty', 'isarray', 'isempty', 'val', 'vartype', 'vbdouble', 'vbempty', 'vbstring',
 })
 # The words that are followed by a label.
 JUMPS = frozenset({'goto', 'gosub', 'resume'})

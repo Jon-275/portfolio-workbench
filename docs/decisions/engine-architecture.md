@@ -6,7 +6,7 @@ This record fixes the design that later engine work is reviewed against. It is t
 
 The record draws on three sources. Where they disagree, the first one listed wins.
 
-1. Owner decisions and spike measurements of December 15, 2026.
+1. Owner decisions, including the later [native ARM64 qualification rule](#native-arm64-qualification), and spike measurements of December 15, 2026.
 2. The v1.8.0 implementation plan (a local planning document, architecture revision of December 15, 2026). This record calls it "the plan".
 3. Earlier owner decisions on the two engines.
 
@@ -297,7 +297,7 @@ None of this was built in the spikes. The tooling was built afterwards, and then
 
 - `tools/vba_modules.py` lists the engine modules and the harness modules, each with its file and where it may run: six skeleton modules and three harness modules at first, and since K-3 the facts modules `EngineFactFields` (the generated constants), `EnginePlan`, `EngineFacts` and `EnginePolicy` and the harness module `ParityFacts` too, and since K-4 the quote modules `EngineSchedule`, `EngineDecimal`, `EngineState` and `EngineQuote` and the harness module `ParityQuote`, and since K-4a the state policy module `EngineStatePolicy`: fifteen engine modules and five harness modules. Every listed module has a source file, and none is marked as not written. Three harness modules, `ParityLoader`, `ParityFacts` and `ParityQuote`, name the engine's kernel modules and are installed only beside them. The other two compile and run without the engine.
 - `tools/package_macro.py` packages the engine list beside the runner when its caller passes `engine=True`, and `verify_project` then requires each module to equal its own source and to pass the port-rule lint. The default is unchanged: the runner alone. The flag is never read from the workbook, so a workbook that carries an engine module fails the default audit.
-- The lint refuses a public name that two modules declare and an identifier spelled with two casings, since Excel keeps one casing per project. The old runner's five casing findings are counted and left out. Any other finding in the old runner is refused.
+- The lint refuses a public name that two modules declare and an identifier spelled with two casings, since Excel keeps one casing per project. The old runner's four casing findings are counted and left out. Any other finding in the old runner is refused.
 - The packaging tests use two sample modules. The skeleton tests package the six engine modules beside the runner into a fixture workbook (`tests/engine_fixture_workbook.py`). The product workbook holds no engine module, and `test_engine_skeleton` fails if one appears there. Excel for Mac opened and ran an earlier commit's fixture workbook. [The skeleton results say what has run](#skeleton-results).
 
 ## Run states and invariants
@@ -436,15 +436,15 @@ The engine's VBA builds no context of its own. It reads the live context that th
 
 **Open: negative zero.** LibreOffice shows negative zero in the context (`n-0.00000000000000E+00`) and its reader loads it as zero, so there the context tells apart two inputs the reader does not. That direction only turns a result `stale`. What Excel shows and reads for negative zero is not measured.
 
-### The tests that stay red until the kernel exists
+### Kernel base, audit and review checks
 
 `test_engine_kernel_parity` runs the Texas base plan and audit through the loader
-profile. Its two pending checks each require a refusal by name. No measured
-household has yet produced a review path from workbook inputs. The full
-market batch waits for K-7.
-
-- `test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review`
-- `test_red_until_the_kernel_the_full_batch_equals_python`
+profile. A two-year California plan reaches StepBudget in the third of five
+return paths. Python and the unmodified kernel must agree on the entire posted
+prefix, review fields, two following paths and blank positions. Neither the plan
+nor the tapes declare the expected outcome. The nightly `full` suite runs separately
+through `ParityMarket` with five pairs and 33 stresses for each of 13 plans.
+The `pairs` suite divides the 1,000 Texas pairs into 20 blocks.
 
 K-5f preserves the 98-field base order. The continuous run adds seven
 conditional fields and a separate digest. Its audit holds the complete
@@ -452,14 +452,14 @@ committed posting and rejects missing mandatory fields. An empty horizon
 has opening state but no annual transactions. A failed settlement invalidates
 its output, including prior successful years in that run. S10 compares the
 funding vector and a fresh price at the posted request in the harness.
-The remaining path and batch files are provisional.
+The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `paths` | `paths.txt`, one `path <n> <outcome>` line per path. The path the manifest names as unable to post ends `review`, and every other path ends `posted`. This is the kernel part of invariant 6. |
-| `full` | `batch.txt` saying `pairs 1000`, and `actual_full.txt` equal to `expected_full.txt` bit for bit. |
+| `ledger` (five paths) | `actual_ledger.txt` with 4,779 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
+| `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
 
@@ -828,6 +828,36 @@ Unit K-5d ports the year around the walk: `funding.solve_funding_counted`, `_che
 
 **What no year reaches.** No year of any population reaches the settlement's faults: `SettlementMismatch`, `NotListed` and `NotLegal` run on no case, and no loaded year has a capacity that is not finite (the money-input cap refuses first). Three seeded mutants therefore survive, each named: the listing check removed, the capacity check removed, and `M` quoted again with the first pass's conversion after a second pass (no two-pass year posts a nonzero `M`). Python's own ledgers hold identities S1 to S9 and S11 on 17,840 years. `tests/engine_funding_mac.py` runs the controls and regression years in Excel for Mac; the lead runs it.
 
+### The year opening in VBA
+
+`EngineYear_Start` initializes the household from the plan and its opening facts. The first year includes
+any existing Roth conversion balances. The list of conversions made during the projection starts empty.
+Each later year opens from the last committed state. The state carries
+account balances and basis, Roth access history, loss carryovers, prior income for Medicare premiums, unpaid
+obligations and the scheduled distribution balance. The isolated test harness can supply that state directly
+with `EngineYear_SetState`. Its vector contains the fixed fields followed by one pair of conversion amounts
+per completed year, in order.
+
+`EngineYear_Open` uses the plan returns. `EngineYear_OpenRates` accepts the rates for a particular path.
+The opening calculation applies the year's policy to the household, including required distributions, medical
+costs and Roth access. It prepares the funding inputs that correspond to the start of `AnnualModel._advance`
+in `tools/risk_engine/annual.py`. `EngineYear_Select` uses those inputs to choose the request. A posted
+request can represent a shortfall. Review, refusal and fault outcomes cannot advance the year.
+
+`EngineSettle_Post` requires a selection for the next year in sequence. It calculates closing balances in a
+separate vector, checks the balance and takes the annual snapshot while the opening and quote are available.
+`EngineYear_Commit` then carries the closing state forward and records both owners' conversions for that year.
+Only after the commit can the report read that year's snapshot.
+
+When a positive savings share is smaller than one, compare each owner's contribution capacity with the
+available room times that share. If capacity exceeds the rounded product, dividing capacity by the share
+cannot reduce the room. Skip that division to avoid overflow for extremely small shares. On equality,
+keep the original division because rounding can still reduce the limit. A zero share retains the existing
+target limit.
+
+See `tests/test_engine_opening.py` for
+individual openings and `tests/test_continuous_years.py` for the handoff between years.
+
 ### The oracle
 
 Selection is proven by exhaustive enumeration of legal requests over the pure quote. Two rules for the oracle come from S1:
@@ -1126,6 +1156,19 @@ States and invariants:
   2026-12-16) halved the worst gap.
 - The Missouri owner share reads the owners' amounts as the return does (shortest decimal
   text, half up), so a half-percent tie takes the higher percent in both forms.
+  For a point quote, `EngineDecimal_OwnerPercent` can establish that same integer by a
+  bounded calculation. Each input must be zero or in the binary64 range from 0.000001
+  through 10^15, with at least one positive. Let `u = 2^-53`. The shortest decimal of a
+  positive input differs from it by at most `u` in relative terms. The nonnegative sum
+  inherits this bound. The binary calculation `(100 * owner) / (owner + spouse)` adds
+  three rounded operations, with no cancellation, underflow or overflow. For positive
+  owner income, the computed percentage divided by the exact decimal percentage lies
+  between `(1-u)^3/(1+u)^2` and `(1+u)^3/(1-u)^2`. The absolute error is below
+  7 × 10^-14 percentage points. A zero numerator gives exactly zero.
+  The proposed integer must be in 0 through 100 and strictly within `0.5 - 2e-9`
+  percentage points of the computed share. That leaves more than 10^-9 points to either
+  rounding boundary even after rounding the distance and the guard. Otherwise both
+  original amounts go through the signed integer calculation. The traced schedule is unchanged.
 - At one point the schedules are the return's own arithmetic. A chart band is read from its
   floor, `base + rate * (amount - floor)`, never as an intercept plus a slope. Missouri reads
   its 2027 chart on taxable income divided by the year's scale, against the unscaled floors,
@@ -1256,7 +1299,7 @@ Each rule says how it is checked:
 - **Review**: a person reads the code.
 - **Review list**: `tools/vba_lint.py --review-sites` prints each place the lint cannot decide, by module, line and rule, and counts them. A person still reads each one.
 
-`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the twenty-three engine modules and the seven harness modules, 30 in all: 0 findings and 370 review sites (291 in the engine modules, 79 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 54 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 5).
+`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-one engine modules and the eight harness modules, 39 in all: 0 findings and 662 review sites (577 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
 
 Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. They have not been seen on the CI image.
 
@@ -1284,7 +1327,7 @@ Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. 
 | 20 | Give every array explicit lower and upper bounds. No `Option Base`. | Token lint |
 | 21 | Every procedure has a header comment directly before it: what it does, a `Rule:` line, a `Source:` line and, for a step, a `Python:` line. See [rule 21 headers](#rule-21-headers). | Raw-text scan for the comment line; review for the fields until plan unit D-2a adds their check |
 | 22 | The engine opens no file and reads no environment variable: no `Environ`. Only the CI harness writes files. Excel for Mac confines file access to its own container folder. | Token lint for `Environ` and file statements in engine modules |
-| 23 | Size arrays for one path, not for the whole batch, so the engine fits the address space of 32-bit Excel. Untested: no 32-bit run exists. | Review |
+| 23 | Size annual working arrays for one path. The market reference run stages the output needed for an atomic write. It uses at most 2,033 × 285 numbers and presence flags, plus three ranked ledgers of 126 × 38 numbers each. This is at most 5,908,962 bytes of typed output before array overhead, assuming eight-byte Doubles and two-byte Booleans. The 126 rows include the opening and at most 125 annual postings. Full-batch annual facts are never allocated. This exception is local to the unqualified reference run. Peak memory and 32-bit Excel remain unverified. | Review |
 | 24 | No chained comparison. VBA reads `a <= b <= c` as `(a <= b) <= c`: a `Boolean`, -1 or 0, compared with `c`, with no error in Excel or LibreOffice. Write a Python chain as two comparisons joined by `And` (unit K-5, design section 2.1a). | Token lint: two comparisons (operators, `Is`, `Like`) in one expression with no `And`, `Or`, `Xor`, `Eqv`, `Imp`, `To`, `Step`, comma or `:=` between them; a bracket is its own expression; the `=` after a clause's target (a name, `.member` and brackets, after an optional `Let`, `Set` or `For`) is an assignment, so a bare call statement's `=` is a comparison; the `Is` of `Case Is` is not one. Review: a bracketed comparison compared again, as in `(owners = 2) <> joint`, is one operand, written on purpose |
 
 Rule 10 is wider than the spike notes. The S4 generator uses the literal `0.5`, which is exact, and it was bit-identical in both hosts.
@@ -1326,9 +1369,9 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks, so no header can cite one yet.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 30 linted modules hold 632 procedures: 239 have a `Rule:` line, 239 a `Source:` line and 157 a `Python:` line; 74 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, and the generator and paths, K-7a), and the other 83 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 39 linted modules hold 907 procedures: 407 have a `Rule:` line, 407 a `Source:` line and 266 a `Python:` line; 182 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
-The old runner, `RunMarketRisk.bas`, is not one of the 30 modules and is not held to this form: the lint finds 40 procedures there with no header comment, counts them and does not refuse them.
+The old runner, `RunMarketRisk.bas`, is not one of the 34 modules and is not held to this form: the lint finds 40 procedures there with no header comment, counts them and does not refuse them.
 
 ## How the VBA engine is checked (decision A9)
 
@@ -1337,7 +1380,7 @@ A9 follows from spike S3. It is to be confirmed on the CI image. It is not decid
 | Where | What runs | When |
 | --- | --- | --- |
 | Headless LibreOffice | Fixture parity: the base plan and a few dozen audited paths, VBA against Python on the same runner, every field | Every engine pull request |
-| Headless LibreOffice | The full batch of 1,000 pairs | Nightly, on a schedule, on the integration branch only (approved by the owner, December 15, 2026). The runner (`tests/nightly_parity.py`) has six built suites covering the codec, facts, run states, kernel checks, seeded VBA years and generator words. The Texas base and audit modes must pass. Paths and full must return their exact unfinished-mode errors. The full batch is one of five suites still to build. |
+| Headless LibreOffice | Nightly parity, including the Texas 1,000-pair block checks | The owner approved scheduled runs against the integration branch on December 15, 2026. The early six-suite runner still expected unfinished modes. Use the [current registry and separate whole-batch checks](../../tests/README.md#the-nightly-parity-run) for qualification. |
 | Excel for Mac | Overflow behaviour, speed, sheet reading and writing, events, the run states, the shipped workbook | A recorded fixture run with each engine pull request that needs one, and Mac qualification. See [the Mac's part](#what-the-mac-must-show). |
 
 ### The CI platform is not the spike platform
@@ -1357,10 +1400,37 @@ A9 follows from spike S3. It is to be confirmed on the CI image. It is not decid
 ### What CI needs that it does not have
 
 - **A job.** The parity check needs a job with Calc installed. `structure_and_reports` has none. Either a new job hosts the check, or `published_workbook_calc` does. Built: `published_workbook_calc` runs the harness tests in Calc, and `structure_and_reports` runs the lint and the tests that need no LibreOffice.
-- **A place in the core jobs.** The workflow has six workbook jobs, plus the `scope` job and the `workbook` job that reports the required result. Pull requests into an integration branch run only the four core jobs (`fresh_workbooks`, `structure_and_reports`, `published_workbook_calc`, `release_workbook`), unless they change documentation alone. The pull request that merges the integration branch into `main` runs all six. The job that hosts parity must be one of the four, or the list in `AGENTS.md` and `tests/README.md` must grow. Since K-3p the list has grown: the VBA facts in Calc run in a core job of their own, `engine_facts_calc`, because they no longer fit the time limit of `published_workbook_calc` (see [K-3p](#confirmed-payroll-results-k-3p)), and since PR 476 the market risk tests run in another, `risk_tests`, because they no longer fit the time limit of `structure_and_reports`. The workflow has eight workbook jobs, six of them core.
+- **A place in the core jobs.** The workflow has six workbook jobs, plus the `scope` job and the `workbook` job that reports the required result. Pull requests into an integration branch run only the four core jobs (`fresh_workbooks`, `structure_and_reports`, `published_workbook_calc`, `release_workbook`), unless they change documentation alone. The pull request that merges the integration branch into `main` runs all six. The job that hosts parity must be one of the four, or the list in `AGENTS.md` and `tests/README.md` must grow. Since K-3p the list has grown: the VBA facts in Calc run in a core job of their own, `engine_facts_calc`, because they no longer fit the time limit of `published_workbook_calc` (see [K-3p](#confirmed-payroll-results-k-3p)), and since PR 476 the market risk tests run in another, `risk_tests`, because they no longer fit the time limit of `structure_and_reports`. The workflow has ten workbook jobs, six of them core; the other four run on the full route only: `input_validation`, `inputs_and_healthcare`, `engine_funding` (K-5d, the VBA funding parity) and `engine_base_calc` (K-6c, the checks of the engine candidate that `fresh_workbooks` builds on that route).
 - **A route.** `tools/workbook_ci_scope.py` decides which jobs a change runs. It needs a route for engine changes. Its documentation route now covers Markdown in `docs/decisions/` and `changes/` as well as the tested guides and development notes, and applies on integration branches as well as on `main`. A pull request that only adds or edits such files, this record included, runs the documentation tests and none of the workbook jobs. The base branch's copy of the classifier decides.
-- **A schedule.** The workflow starts only on a pull request or by hand. The owner approved a nightly full-parity run on the integration branch only. It needs a `schedule` trigger, which the workflow does not have today. The CI unit adds it. A scheduled workflow runs from the default branch's workflow file, so that unit must also make the run check out the integration branch. Built: `.github/workflows/nightly-parity.yml` starts on a schedule or by hand, checks out the highest `integration/<version>` branch by version order, and ends `incomplete` when that branch's runner writes another receipt schema version. It only reads the repository. It cannot start before the file is on `main`, so v1.8.0 gets no hosted night. Its Linux evidence is the same command run in an Ubuntu 24.04 x86-64 container with the archive LibreOffice; on an Apple silicon Mac that container is emulated, so its times are an upper bound and not a reading from GitHub's runner. Release qualification needs a green container receipt and a green Mac receipt on the exact tree that merges to `main` (lead ruling, December 17, 2026). From v1.8.1 a green hosted run on that tree replaces the container receipt.
+- **A schedule.** `.github/workflows/nightly-parity.yml` runs on a schedule or by hand. By default it checks out the highest `integration/<version>` branch by version order. A different receipt schema yields `incomplete`. The workflow only reads the repository. Its first eligible run follows the merge to `main`, so v1.8.0 needs local evidence before that merge.
 - **Failure, not a skip.** In CI, a missing LibreOffice or a timeout fails the check. It is never skipped. The audit replay's `AUDIT_REQUIRE_CALC` setting is the pattern. Built: with `ENGINE_PARITY_REQUIRE_CALC=1` a missing `soffice` or a timeout fails the harness tests, and the Calc job sets it. Without it the tests are skipped and each skip names its reason.
+
+### Native ARM64 qualification
+
+The owner’s v1.8 decision supersedes the local x86-64 container choice in the December 17, 2026 ruling and K9 revision 6 (I1 and L3). Use the Mac, Excel for Mac and native Ubuntu 24.04 ARM64 for local work. Earlier emulation measurements describe those runs only. Reserve x86-64 checks for the hosted release process. Excel for Mac remains authoritative for the shipped workbook. The [parity contract](#parity-contract) still requires exact same-host comparisons, including signed zero.
+
+Keep a complete Mac nightly run for each engine unit’s pull request and ARM Linux receipts for every suite it registers. Run the entire registry on ARM Linux at each CP3 checkpoint. At v1.8.0 release, both hosts must pass on the exact integration tree that merges to `main`. Keep the [release evidence](../publishing.md#parity-evidence-for-v18) separately from native Excel qualification.
+
+**K9 cutover scope, 21 December 2026.** The owner retired the I10 requirement
+to keep the formula model available after the switch. Deliver one engine workbook.
+Do not maintain a second build route, recovery tag, backup workbook or rebuild
+command for the former model. Keep the pre-switch reference values, input and
+formula records and check map for comparing the new engine. Git history and
+published release records stay intact. Recovery from an interrupted calculation
+in the new workbook remains required.
+
+**K9 cutover invariant I1.** Freeze each reference population, input, path and expected count at the pre-cutover state C0. Compare each family against its own reference on the same host. Match the Mac recording machine by macOS version and build, architecture and Python version. Run the Mac Python and ordinary VBA comparisons at every state gate. At P1 and P6 also require the complete Mac nightly receipt and the separate 13-plan, 1,000-pair market proof. On Linux, pin Python only. List each omitted VBA leg as `not taken (I1)` with its count. The other same-host VBA parity checks still run. Preserve all named exclusions and their exact counts.
+
+| Host | Reference and required checks |
+| --- | --- |
+| Local Linux Python | At P1 record the C0 reference under the native ARM key. At P6 verify it. Require glibc major and minor, `aarch64`, Python version including patch, and FP and ASIMD support. Record the pinned image, loader diagnostics and library versions. |
+| Hosted Linux Python | Use a separate x86-64 key with glibc major and minor, Python version including patch, and FMA and AVX2 availability. Before accepting the first hosted result, establish an independent reference from the frozen C0 commit and tree using the reviewed P1 comparison code, inputs and paths on the same hosted runner as the target. Verify all source and fixture identities independently of the target. Require separate review of the reference and digests before use. Compare the target against that approved reference on every applicable hosted run. |
+
+An unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host. The hosted reference is a release prerequisite. A checkout of the target alone cannot supply it.
+
+**Mac market comparison (B3).** At P1 and P6 the [phase run](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) combines the ordinary nightly with independent replay of all 26 retained market captures. Each phase covers 26,429 outcomes and 39 ranked histories across 13 plans. Reconcile the original and observed runs before comparing financial values, inputs and ordered return streams across phases. Keep the twelve-household native Excel release proof separate. The existing Kansas workflow check and five-pair nightly stay in place.
+
+**Local workflow checks (B4).** At P1 and P6 run the engine step of `structure_and_reports` and the `cutover` step of `engine_base_calc`. At P2 and P4 run the changed steps, and do the same at any other intermediate state that changes a workflow step. At P6 also run `fresh_workbooks`, `published_workbook_calc` and `release_workbook` in full. Retain both artifact transfers, the exact tested commit and tree, selectors, counts, timings and failures. A setup probe or a packaging check alone cannot satisfy these steps.
 
 ### How it runs
 
@@ -1402,7 +1472,7 @@ The figures above are from the Mac. The CI image (Linux, with the LibreOffice it
 | The sheet reader on 2,001 doubles | Every cell loads as its own type. LibreOffice holds all 2,001 exactly, and one `Range.Value2` returns 2 changed: negative zero as zero, and the double next above one as one. Any other change fails the test. | `test_the_sheet_reader_loads_every_cell_as_its_own_type_and_every_number_exactly` |
 | The typed input store, through the loader mode | 2,012 cells in 3 blocks (numbers, texts, blanks and both flags) came back with 0 lines changed. A text cell read as a number is an error, not a zero. | `test_every_block_passes_the_typed_store_unchanged`; `test_a_cell_read_as_another_type_is_an_error_not_a_zero` |
 | The status formulas | `none`, `current` and `stale` for the base result; the market batch `current` only under a `current` base with the same context; the engine version is part of the live context. | `test_engine_status_formulas` |
-| The loader profile for `base` and `audit` | Check the Texas ledger and postings. Review path and full batch coverage remain pending. | `test_engine_kernel_parity`, [the red tests](#the-tests-that-stay-red-until-the-kernel-exists) |
+| The loader profile for `base` and `audit` | Check the Texas ledger and postings. Check the California review and path restart. Market batches use a separate harness. | `test_engine_kernel_parity`, [the kernel checks](#kernel-base-audit-and-review-checks) |
 
 The skeleton's Calc tests have not run on Linux. This pull request's CI run is the first.
 
@@ -1465,7 +1535,7 @@ Plan unit K-3p ports confirmed payroll, `annual_payroll.AnnualPay`, to the VBA f
 | The port-rule lint on 24 modules | 0 findings; 213 review sites, 5 of them new with `EngineWalk`'s first part (K-5b1). In `EngineWalk` 2: the `CDbl` of the step budget, a whole Long, in `EngineWalk_Constant` (rule 16), and the `&` of the fault's reason (rule 16: two strings). In `ParityFunding` 3: the `CLng` of a whole status code read from a probe, the `CLng` of a whole prior status and of a whole constant number (rule 9) | `python tools/vba_lint.py --review-sites` |
 | The port-rule lint on 24 modules, with the walk's pass | 0 findings; 243 review sites, 30 of them new with the pass and its two modes (K-5b2). In `EngineWalk` 25: 22 `ReDim` (rule 23: the replay's arrays and the priced map and trace of one pass, each sized by its own counter), the `CDbl` of a trace step's side and kind, whole Longs (rule 16), and the `&` of the not-built fault's reason (rule 16: two strings). In `ParityFunding` 5: three `ReDim` (a line's numbers and the access layers of one walk) and the `CLng` of a whole side and a whole status read from the replay (rule 9) | `python tools/vba_lint.py --review-sites` |
 | The port-rule lint on 24 modules, with the walk's jumps and best failed | 0 findings; 256 review sites, 14 of them new with the jumps, edge cents and best failed (K-5c), and 1 gone. In `EngineWalk` 14: 12 `ReDim` (rule 23: the pieces walked and best failed's candidates of one pass, each sized by its own counter) and 2 divisions (rule 10: a whole cent by 100 in `Edges`, one correctly rounded division as Python's `int / int`; the slope by twice the curvature at a piece's turn in `BestFailed`, as Python divides). Gone: the `&` of the not-built fault's reason (rule 16), with the fault | `python tools/vba_lint.py --review-sites` |
-| The port-rule lint on 30 modules | The 364 sites include ten in `EngineYear` and nine in `EngineSettle`. The history, fixed vector and extended vector allocate by their respective counts. Integer bisection uses nonnegative array offsets. The surcharge calculation rounds indexed thresholds to thousands and adjusts the top index for the dating rate. The harness now has one fewer allocation across both modes. K-5d had 3 new sites with the year's passes and settlement (K-5d). In `EngineFunding` 2: the halving of a power of two in `FiniteBound`, exact (rule 10), and the `ReDim` of the year's Roth access layers, sized by the year's own count (rule 23). In `ParityFunding` 1: the `ReDim` of a year's layers read from the transport (rule 23). 85 new with the market generator and paths (K-7a). In `EngineRandom` and `EnginePaths` 74: 26 `ReDim` (rule 23: a stream's state, a year's draws, the model's arrays (with the flags of an asset whose parameters are infinite) and one path's, each sized by its own count), 16 `Int` (rule 9: splitting a 32-bit word into 16-bit halves, the Double remainders and the whole-number tests), 12 `Xor` of 16-bit halves (rule 14), 7 `CDbl` of a Long half or count (rule 16), 4 `Mod` and 3 `\` of two Longs in the shifts and rotations (rule 8), 4 divisions (rule 10: by a power of two, or by a divisor refused or positive first) and 2 `&` of a refusal's text (rule 16). In `EngineMath` 1: the `ReDim` of `EngineMath_FSum`'s partials. In `ParityMarket` 10: its two entry points (rule 17), six `ReDim` (a probe's operands, a line's numbers, a setting's lines) and the `Int` and division by 65536 that split a word for its hex digits | `python tools/vba_lint.py --review-sites` |
+| The port-rule lint on 39 modules | The 662 sites include 50 in `EngineKernel`, ten in `EngineYear` and seven in `EngineSettle`. The Missouri point quote adds five of the 21 sites in `EngineDecimal`. Two divisions use a local Double and positive literal divisors. `Int` proposes a whole percent before `CLng` converts it. `CDbl` converts that integer exactly for the distance check. The compact California schedule adds seven sites on balance. The policy writer allocates eight numbers, and its step ceiling moves to the schedule reader’s shared count check. The two whole-dollar checks and bisection use `Int`, two `CLng` calls index only dense arrays, and `CDbl` applies the trace direction. The 30 kernel array allocations include conversion snapshots, annual balances, scenario prices, cuts, trial results, review details and rank keys, IDs, outputs and ranked funding rows. The remaining 18 sites cover six `CDbl` calls, five `Int` calls, three `CLng` calls, two integer divisions with positive divisors and two divisions by 100. The history, fixed vector and extended vector allocate by their respective counts. Integer bisection uses nonnegative array offsets. The surcharge calculation rounds indexed thresholds to thousands and adjusts the top index for the dating rate. Record mode adds two public harness helpers and a conversion after the generator validates the pair count. The market module builds the typed setting vector from a validated asset count. It uses a working copy of the settings, one trial and one audit plus the output buffers described under rule 23. EngineMarket divides a positive ordinal plus one by two and takes the remainder of the ordinal modulo two. It checks each review number for range and integrality before conversion, then copies its diagnostics into an array with a fixed width. Today `EngineFunding` also checks for whole-dollar requests with `Int` when classifying a draw. Only a settlement selected for the open year can authorize posting. An independent solve leaves its detail readable without granting that authority. A standalone quote also revokes permission to post. The annual parity check can reprice only the posted request in its selected conversion mode. It compares all 40 encoded fields, including the sign of zero, before posting. K-5d had 3 new sites with the year's passes and settlement (K-5d). In `EngineFunding` 2: the halving of a power of two in `FiniteBound`, exact (rule 10), and the `ReDim` of the year's Roth access layers, sized by the year's own count (rule 23). In `ParityFunding` 1: the `ReDim` of a year's layers read from the transport (rule 23). 85 new with the market generator and paths (K-7a). In `EngineRandom` and `EnginePaths` 74: 26 `ReDim` (rule 23: a stream's state, a year's draws, the model's arrays (with the flags of an asset whose parameters are infinite) and one path's, each sized by its own count), 16 `Int` (rule 9: splitting a 32-bit word into 16-bit halves, the Double remainders and the whole-number tests), 12 `Xor` of 16-bit halves (rule 14), 7 `CDbl` of a Long half or count (rule 16), 4 `Mod` and 3 `\` of two Longs in the shifts and rotations (rule 8), 4 divisions (rule 10: by a power of two, or by a divisor refused or positive first) and 2 `&` of a refusal's text (rule 16). In `EngineMath` 1: the `ReDim` of `EngineMath_FSum`'s partials. The 14 current `ParityMarket` sites include two checked `CLng` conversions and two `Variant` block arrays alongside the original ten sites. These ten cover its two entry points (rule 17), six `ReDim` (a probe's operands, a line's numbers, a setting's lines) and the `Int` and division by 65536 that split a word for its hex digits | `python tools/vba_lint.py --review-sites` |
 | The quote's chained leg (design section 4.2) | VBA loads 12 households' entered inputs, builds its own year facts, federal policy and state policy, and from them the quote facts of 13 recorded years: all 3,869 assembled places and all 18,186 answer values of 874 requests equal Python's by hex. 80 of the 112 fixed places and both bracket charts and the state schedules come from VBA; 32 places come from Python, each named (the walk's balances, losses and cash, which K-5's funding pass builds; the payroll branch; the transport's constants, `PAYING` among them since K-5b1). The Python assembly equals the quote facts on all 2,195 recorded years | `test_engine_quote_parity` (`Chained`, `Calc.test_vba_chained_leg_equals_python_by_hex`) |
 
 Where the engines differ, by name:
@@ -1928,7 +1998,7 @@ Each item is a gap a spike or the review named. None may be assumed closed.
 | Gap | What is known | What is missing |
 | --- | --- | --- |
 | The CI image | CI installs the Ubuntu 24.04 LibreOffice package, 24.2 series. The archive package gave 24.2.7.2 in a local arm64 Ubuntu 24.04 container. The spikes ran 26.8.3 on macOS. | S3, S4 and S6 rerun on the CI image. The version on GitHub's hosted image. Whether a 53 KB module loads. Any timing. |
-| The nightly parity run | Built, with four suites. Each pull request that registers a suite records a Mac receipt and an Ubuntu 24.04 x86-64 container receipt. | A run on a hosted runner, and its time there. The seven suites that later units register. |
+| The nightly parity run | The initial four-suite runner grew to the [current registry](../../tests/README.md#the-nightly-parity-run). The [native ARM64 rule](#native-arm64-qualification) governs local evidence. | A run on a hosted runner and its time there. |
 | Port rules seen on 26.8 only | Silent `Long` overflow, constant folding, Overflow on infinity, `Option VBASupport 1`, the whole-second `Timer` | The same behaviour on the CI image |
 | Windows and 32-bit Excel | Nothing was run there, and no Windows machine is available. `LongLong` will not compile on 32-bit Excel. The documentation will say Excel for Mac is the tested platform. | [The Windows trial](#the-windows-trial) after release: the parity self-check on the reference words, undo behaviour and a full Calculate. The last bits of floating-point results on 32-bit Excel. Memory use. The self-check itself is not built. |
 | Another math library | `Log`, `Cos`, `Sin` and `Sqr` match Python and the worksheet on one Mac | Normal draws on any other host or processor. This is why draws are gated on the 32-bit words. |
@@ -2007,6 +2077,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 | Plan wording | Rule in this record | Source |
 | --- | --- | --- |
+| Local x86-64 Linux surrogate for nightly and cutover checks | Use native ARM64 Linux locally. Keep the hosted release reference separate. See [native ARM64 qualification](#native-arm64-qualification). | Owner, v1.8 |
 | 4.2: a cutoff edge is legal "when no whole dollar lies inside the paying window", and is "the last amount on the paying side" | Cutoff edges are legal whenever they lie above the mandatory amount and at or below capacity. They are the two whole cents of the total draw either side of the jump, computed as `k / 100`. | S1 for dropping the condition. Owner, December 15, 2026, after S8, for cents of the total draw. |
 | 4.2 and 4.3: two different statements of what is chosen | The smallest legal request that pays. The "last amount on the paying side" wording is deleted. | S1 |
 | 4.3 step 3: the walk runs in a request `x` that starts at zero | The priced coordinate is the total draw, from the mandatory amount to the mandatory amount plus capacity. The discretionary request is the draw less the mandatory amount, for reporting. | Owner, December 15, 2026, after the review |
@@ -2030,6 +2101,205 @@ This record changes rules that existing tests encode. The first version of this 
 | 3.2: a failed or cancelled run leaves the prior result | The same, and stricter than today's runner: no status cell is written before the run succeeds. The write clears the fingerprint first and writes it last, and restores on failure. | The review |
 | S5 note: "any VBA write clears Excel's undo history" | Not so in Excel for Mac 16.115.3: a typed edit on another sheet stayed undoable after the macro wrote the ledger, and the macro's own writes were not undoable. The same-sheet case and Windows Excel were not tested. | Observed by hand, December 15, 2026 |
 | A10 "to confirm", A8 "to confirm", A11 "to confirm", D2 "decide explicitly" | Decided as listed under Owner decisions. For A10: the Python engine writes the values on the owner's Mac, base plan only, and market results ship empty. | Owner, December 15, 2026 |
+## Written rows close the display boundary
+
+The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
+
+In development, mode `ledger` uses the registered 414 columns in order and the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+
+Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
+
+These checks run on local, isolated harnesses. They provide no evidence that a candidate workbook button writes these rows.
+
+The annual model binds every year of tax policy before funding starts. A refusal in this phase wins even if a test requests review in an earlier year. A failure raised only while opening a later year cannot interrupt a review that has already ended the run. The isolated review tests exercise both orders. The 2027-only Kansas policy is a test fixture outside the workbook catalog.
+
+The five-block loader accepts Plan, Law, Mix, OneOffs and Rules in registry order. The market harness requires eight blocks, or nine with Payroll. A new or failed plan load revokes the previous facts and payroll, sample and projection results. A base load also refuses sample reads. The legacy synthetic runner still uses its four-block fixture and must not be connected to these five names.
+
+The base reader checks each literal expense before grouping it. Rows 75 through
+82 accumulate in entry order within a year. The typed store receives one row
+per year in increasing order or one empty pair. Row 83 is reserved. On a
+refusal no partial expense block may be appended. The host probe runs the
+same array routine against literal values before Excel range binding.
+
+The product reader takes one snapshot of each of the five named blocks and
+rejects a change in sheet, address or shape. It reads only the generated
+Plan rows. Jurisdiction travels separately. A failed read invalidates the old
+plan, clears partially read blocks and cannot publish a new plan. Numeric law
+literals are distinct from numeric formula results. The four Rules are logical
+values. Inactive return history is independent of dormant entries. The entry
+point is separate from the fixture runner until the base writer is ready.
+
+The ordered workbook forwards literal expenses from Plan Inputs. Verify each
+generated relay against the built workbook and refuse a formula in its editable
+source. For Single profiles the independent reader's dormant values supersede
+the active selectors before validation. An unused blank is zero only where the
+Python reader specifies that convention. Medicare history uses its own sentinel.
+
+A workbook run accepts the current shared six-state catalog only. It requires
+every marker, table heading and version to be a literal matching the catalog
+compiled with the workbook. Use the verified version of the chosen state,
+including the California version on B267. InputsReady must equal the selected
+horizon including its opening row. Set all 90 policy values, the closeness
+limit and the seven opening constants before building facts. Validate the
+generated VBA values by exact transport independently of the workbook.
+Failure at any stage retires the old projection.
+
+The product stores one row of context strings. Retain chunk boundaries through
+comparison, commit and restore. Both named rows must be in the local Engine_State
+sheet, begin in column B and match the declared chunk count. Capture all prior
+chunks before any change. Reject a missing, nontext, truncated, reordered or
+overlong live chunk before writing. Compare strings in binary mode and verify
+readback before declaring success. An interrupted write leaves no current
+context until every result has been written. The old scalar fixture exercises
+the same commit and recovery order.
+
+A product write consumes the seven registry sheets in order. Construct every
+cell in memory before touching any result. The kind selects an empty cell,
+a numeric value or the text of a known integer code. Reject inconsistent
+dimensions and unknown codes. Count and name signed zeros before writing
+ordinary zero. Refuse nonfinite and subnormal values with sheet and address.
+Excel uses two fixed-size user-defined types and LSet to inspect the sign
+and exponent without an API call or file. Check byte order against one
+before use. The native test of this conversion remains a separate gate.
+
+### Version and context on the base candidate
+
+The generated VBA line, Engine_State!B1 and the document version agree with
+`product_version.PRODUCT_VERSION`. Refuse a mismatched module before building.
+Keep the original candidate budget. Encode Boolean entries as zero or one and
+balance the final two context chunks without changing segment order, splitting a
+segment or exceeding either Excel limit. Existing stored chunks with a different
+split will be stale until recalculated.
+
+### Product base transaction
+
+Only the scalar test fixture has its live name at Engine_State!B2 and
+its plan on Engine_Inputs. The product requires the complete context row
+and can request only a base calculation while the market runner is under
+construction. After yielding for cancellation, read the five blocks, run
+the annual projection, then render seven reports before opening any sheet
+for writing. Each report and each state name must belong to this workbook.
+
+The transaction also owns Engine_State!B6:B10. A normal result clears
+the year and rule. A review retains the posted prefix and records the
+next decision from Funding_Detail, including on a first-year stop. The
+opening row counts toward the number of plan rows. Clear the stored
+context before any changes, read back the seven blocks and metadata,
+store the context last and require the expected status. On failure restore
+and check all eight ranges and the context. A failed restore leaves the
+context blank when possible. The fixture keeps its eight synthetic outputs.
+
+Calc can return two different wrapper objects for one worksheet. Bind a
+range to the workbook by its full path and to the sheet by the index of its named sheet,
+then check the absolute address. An empty path or a different workbook
+must fail before any cell is written.
+
+Keep validated worksheet objects for the whole transaction. A name
+depending on the previous result can move when the context is cleared.
+Check the named destinations again before publishing and after calculation.
+A rollback clears the context before its first write even if publication
+already ran. Forced abandonment cannot leave a newly published result marked
+current.
+
+A packaged host can resolve an unqualified public call to a private
+procedure of a different module. Keep private procedure names distinct
+from the public interface. The private draw limit check in EngineLegal
+must never shadow the tier lookup in EngineSchedule.
+
+### Binary word control on the Calc host
+
+Excel copies an eight-byte Double to two 32-bit words using LSet.
+Calc cannot compile that statement. On a disposable test copy only,
+translate that one operation to an in-memory UNO stream and check its
+big-endian bytes against independent binary fixtures. Refuse a changed
+source or an additional replacement. No substitution is allowed in
+the shipped modules. The adapter is not evidence that Excel ran LSet.
+Both hosts use the same classification, value conversion, range checks,
+projection, commit and recovery code. Keep the native Excel receipt
+separate from every Calc report.
+
+Each report owns independent storage. Reusing a Variant array with ReDim
+can clear previously assigned arrays on Calc. Read every cell through
+the host API before saving and compare the result with the Python view,
+including the shape values and untouched trailing blanks.
+
+On the first complete array write Calc reported a discrepancy on
+Cash_Flow!W6. Calc's VBA compatibility layer can round near an integer
+when reading Value2. On the disposable Calc copy also adapt the numeric
+report snapshot to read UNO cells directly. Use the same exact snapshot
+for the prior values, rollback and verification. Preserve the native
+Value2 operation, all seven writes and the exact comparisons. Capture
+the host read separately to distinguish rounded reads from storage loss.
+
+### Recovery after a shorter projection
+
+Use a different horizon for the replacement so a stale or partly
+overwritten tail is observable. Inspect each of the seven reports, all
+five shape cells and the complete stored context after failure. A prior
+result becomes stale when the input changes. Only a successful rerun may
+publish the shorter shape and its newly blank rows. If recovery itself
+fails, no stored chunk may remain.
+
+### Exact storage on the Calc test host
+
+The first cash flow report exposed a one-step change at W6. The expected
+low word ended in all ones and the cell held a whole dollar. Reading
+that cell directly still showed the change after both a Value2 write and
+a bulk UNO write. On the disposable product copy, write each nonblank
+report cell through the UNO cell API after the existing clear step.
+Use the same operation for rollback and verify each number immediately.
+Keep the native assignments in the distributed source. Compare the
+complete live reports with the independent Python ledger after the run.
+A Calc result cannot establish Excel write or restoration behavior.
+
+The fixture and nightly driver use the byte-copy translation alone.
+Their existing measurement of Value2 rounding must remain observable.
+
+### Host and recovery invariants
+
+Require a direct stored-context name before opening the write. A formula
+that moves the name onto the live row when the stored row clears can make
+a failed write appear current. If invalidation cannot be verified, warn
+the user explicitly. Name every negative zero normalized at the cell
+boundary and include its address in the run result. Keep both the Calc
+binary controls and the complete transaction suite in the CI inventory.
+
+### Precision at Calculate
+
+The disposable Excel for Mac 16.118 test returned TRUE for 62 compared
+with 62 minus two units in its last binary place. The saved formula
+result still contained the two-unit difference. Status alone can miss an
+edit beyond digit 15 until Calculate. Validate each entry in the generated
+precedent closure on every product calculation, using a native round trip
+through 15 significant digits. Reject a mismatch with its address. Never
+apply this check to a calculated amount such as Inputs!B55. Keep each
+sheet's input values in a rectangular snapshot for this check.
+The ledger gate covers all 71 opening households and 3,070 years, preserving
+every populated number, code and blank. It separately counts negative zeros,
+subnormals, mandatory-only requests and retries. A constructed display check
+injects gaps and pass counters after settlement. It establishes no household
+frequency and gives no assurance on workbook display. Only the synthetic
+signed-zero household may supply a subnormal to this pre-cell comparison.
+
+Path zero must produce the 40 audit outputs for every posted year, including
+plans with confirmed payroll. An explicit baseline request uses no alternate
+inflation path. A numbered request still requires a valid supplied path. The
+three supplied-return cases also repeat the baseline in the same run.
+
+The K6b edge check fixes seven one-year plans and tests 21 adjacent spending
+amounts per plan. One cent separates successive amounts. The center is a
+preliminary uncovered cent found by bracketing the change of status. This is
+a test of those 147 inputs only. It does not assume funding is monotonic. For
+each plan compare all VBA ledger values at the lower adjacent cent and the
+first positive shortfall below one cent. Use the table replay for closed
+windows missing from the plans and name that layer separately.
+
+Closed-window coverage is counted twice, on separate denominators. The
+household run reports actual occurrences per overlapping cohort. The table
+replay accepts all six named synthetic passes, with exactly four unfunded
+and two funded. Require status, draw, counters, walk identity and trace to
+agree before using these observations to check the display branch.
+
 
 ### Excel compilation of the walk threshold
 

@@ -45,13 +45,33 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 1. Complete the [workbook release checks](../tests/README.md#share-an-updated-workbook), including native Excel checks as needed. A documentation change does not establish new workbook validation.
 2. Choose the reviewed artifact source commit and a version tag. Use a patch version for corrections, a minor version for compatible features and a major version for incompatible changes. The manifest identifies the commit that supplies the release bytes. If those bytes change in the activation PR, put them in an earlier commit so the manifest can point to that commit.
-3. Update `site/release-manifest.json` with the approved version, artifact source commit, guide commit, file digests and platform evidence. Use the exact tested Mac build and the recorded reconciliation counts. Keep the public guide and site claims within the recorded scope.
+3. Update `site/release-manifest.json` with the approved version, artifact source commit, guide commit, file digests and platform evidence. For v1.8, take the Excel build and both run counts from the independently checked Mac release records for this workbook. Count the first-open example once and the twelve restored market cases once each, Single and Joint in CA, FL, TX, KS, OR and MO. All 13 must match the Python values exactly. Exclude previews, retries, timing runs and platform comparisons. Keep the earlier manifests as published. Keep the public guide and site claims within the recorded scope.
 4. Run [release qualification](#qualify-the-reviewed-release-source) on that source. Record the passing run, tested tree and artifact hashes with the native Mac evidence.
 5. Review the draft GitHub release for that exact commit. Attach `retirement-model.xlsm`, `retirement-plan-example.pdf`, `LICENSE.txt` and `SHA256SUMS.txt` from the reviewed site build. Record changes, limits, checks performed, Excel version and checks still open.
 6. Publish the reviewed release and verify that its tag resolves to the manifest's source commit. Download the files from the versioned release and verify their checksums and the checksum file against the reviewed site build. Repeat the qualification receipt check from the activation worktree, then activate the version on Pages through the reviewed PR.
 7. After Pages deploys, download the public files from both channels into separate directories and verify each with its checksum file. Compare both checksum files to the reviewed build. Compare the Pages previews with the manifest and smoke-test the download and guide links from the live site.
 
 For a release that changes filing or state support, check the exact candidate against the reviewed design. Verify the same ordinary household inputs across the state or filing choices that the release claims to support. Include input changes, failures, and state-specific tax thresholds. Base the README, guide, site and release note claims on the combinations that were independently verified. Confirm that the workbook and tagged PDF show the same opening filing status and state as the public example. Use the relevant Mac print outputs to check captions, page breaks and values. Keep the example figures and previews tied to the exact release workbook and PDF.
+
+### Parity evidence for v1.8
+
+For v1.8.0, retain green Mac and native Ubuntu 24.04 ARM64 Linux
+[nightly runs](../tests/README.md#the-nightly-parity-run) on the exact integration tree
+that merges to `main`. For each host, record the clean commit and tree, environment,
+complete receipts, command logs and successful `--all` and `--verify` results.
+Check the merged tree against both receipts. A different tree needs fresh evidence.
+Keep native Excel for Mac qualification and artifact hashes separately.
+
+At release, keep the six core integration jobs, all ten workbook jobs on the
+integration-to-`main` pull request and the full release qualification from protected
+`main`. Require the [independent hosted x86-64 reference for I1](decisions/engine-architecture.md#native-arm64-qualification).
+A missing reference or comparison failure blocks release. Local ARM64 results cannot
+supply that reference. Record the hosted run and tested revision separately from
+the local receipts.
+
+From v1.8.1, a green hosted nightly or manual parity run on that exact tree
+replaces the Linux container receipt for release. Keep the Mac receipt and all
+other qualification checks. Continue using native ARM64 for local Linux work.
 
 ### Qualify the reviewed release source
 

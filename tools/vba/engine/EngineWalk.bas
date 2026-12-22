@@ -1210,3 +1210,10 @@ Public Function EngineWalk_Trace(ByVal k As Long, ByVal part As Long) As Double
         WalkFault "no such part of a step."
     End If
 End Function
+
+' Rule: report the conversion choice of the pass that stopped in review.
+' Source: record:the-walk-in-vba
+Public Function EngineWalk_ReviewConvert() As Boolean
+    If mEnd <> WALK_END_REVIEW Then Err.Raise ENGINE_ERROR, "EngineWalk", "No reviewing pass."
+    EngineWalk_ReviewConvert = mConvert
+End Function

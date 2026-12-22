@@ -1,5 +1,7 @@
 """Build the dependency-free GitHub Pages site from tracked release artifacts."""
 import argparse
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -19,8 +21,56 @@ GUIDE_REPO = "https://github.com/Jon-275/financial-model/blob/"
 GUIDE_PLACEHOLDER = f"{GUIDE_REPO}main/docs/"
 
 
+MAC_CASES = ("shipped-base", *(f"{state}-{filing}" for state in ("ca", "fl", "tx", "ks", "or", "mo")
+                               for filing in ("single", "joint")))
+MAC_FIELDS = ("date", "architecture", "chip", "macos", "excel_build", "excel_update_channel", "record")
+
+
+@dataclass(frozen=True)
+class MacIdentity:
+    """The independently checked build, unedited workbook and full qualification host key."""
+
+    build_commit: str
+    build_tree: str
+    workbook_sha256: str
+    host_sha256: str
+
+
+@dataclass(frozen=True)
+class MacRun:
+    """One audited session with (population, Excel digest, Python digest) per exact comparison."""
+
+    case: str
+    identity: MacIdentity
+    session_sha256: str
+    verified: bool
+    comparisons: dict[str, tuple[int, str, str]]
+
+
+@dataclass(frozen=True)
+class MacRelease:
+    """Reviewed release identities, public evidence fields and separately retained audit digest."""
+
+    source_commit: str
+    guides_revision: str
+    identity: MacIdentity
+    evidence: dict[str, str]
+    rows_sha256: str
+
+
+def mac_run_digest(rows: Sequence[MacRun]) -> str:
+    """Encode the ordered auditor projection consistently for retention outside the manifest."""
+    raw = json.dumps([asdict(row) for row in rows], sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def read_manifest(manifest_bytes: bytes) -> tuple[str, str, dict[str, str], dict[str, str]]:
-    """Validate release metadata and return the version, guides revision and digests."""
+    """Check public metadata, leaving raw evidence outside the site build.
+
+    From v1.8 the two run counts represent the shipped Excel base plus twelve
+    market runs checked against Python by hex. The release auditor must also
+    call verify_mac_runs with the independently checked records before staging.
+    """
     manifest = json.loads(manifest_bytes)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid release manifest object")
@@ -48,15 +98,17 @@ def read_manifest(manifest_bytes: bytes) -> tuple[str, str, dict[str, str], dict
         if not isinstance(label, str) or not label.strip():
             raise ValueError(f"Invalid release manifest compatibility for {platform}")
     evidence = compatibility["mac"].get("evidence")
-    evidence_fields = ("date", "architecture", "chip", "macos", "excel_build", "excel_update_channel", "record")
     if not isinstance(evidence, dict) or any(
-        not isinstance(evidence.get(field), str) or not evidence[field].strip() for field in evidence_fields
+        not isinstance(evidence.get(field), str) or not evidence[field].strip() for field in MAC_FIELDS
     ):
         raise ValueError("Invalid release manifest compatibility evidence for Mac")
     reconciled = evidence.get("reconciled_runs")
     total = evidence.get("total_runs")
     if type(reconciled) is not int or type(total) is not int or reconciled <= 0 or reconciled != total:
         raise ValueError("Invalid release manifest compatibility evidence run counts")
+
+    if tuple(map(int, manifest["version"][1:].split("."))) >= (1, 8, 0) and total != len(MAC_CASES):
+        raise ValueError("Invalid Mac run counts for the engine release")
 
     for field, names in (("downloads", set(DOWNLOAD_SOURCES)), ("previews", PREVIEWS)):
         digests = manifest.get(field)
@@ -66,6 +118,58 @@ def read_manifest(manifest_bytes: bytes) -> tuple[str, str, dict[str, str], dict
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError(f"Invalid SHA-256 in release manifest {field}: {name}")
     return manifest["version"], manifest["guides_revision"], manifest["downloads"], manifest["previews"]
+
+
+def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequence[MacRun]) -> tuple[int, int]:
+    """Bind the public counts to the release auditor's ordered, independently checked comparisons.
+
+    The auditor supplies the reviewed identity and row pin separately from the candidate.
+    It owns proof of the edit cycles, tape generation, raw, saved and reopened observations.
+    This handoff neither creates receipts nor approves publication.
+    """
+    version, guides, downloads, _ = read_manifest(manifest_bytes)
+    doc = json.loads(manifest_bytes)
+    public = doc["compatibility"]["mac"]["evidence"]
+    if type(release) is not MacRelease or type(release.identity) is not MacIdentity:
+        raise ValueError("Missing reviewed Mac release")
+    identity = release.identity
+    if (tuple(map(int, version[1:].split("."))) < (1, 8, 0)
+            or doc["source_commit"] != release.source_commit or guides != release.guides_revision
+            or downloads["retirement-model.xlsm"] != identity.workbook_sha256
+            or release.evidence != {k: public[k] for k in MAC_FIELDS}
+            or public["architecture"] != "Apple Silicon"):
+        raise ValueError("Manifest does not match the reviewed Mac release")
+    for digest, length in ((identity.build_commit, 40), (identity.build_tree, 40), (identity.host_sha256, 64)):
+        if type(digest) is not str or len(digest) != length or not re.fullmatch("[0-9a-f]+", digest):
+            raise ValueError("Invalid Mac build or host identity")
+    if (not isinstance(rows, (tuple, list)) or len(rows) != len(MAC_CASES)
+            or any(type(row) is not MacRun for row in rows)):
+        raise ValueError("Incomplete Mac audit")
+    sessions = set()
+    for name, row in zip(MAC_CASES, rows, strict=True):
+        if (row.case != name or row.verified is not True or row.identity != identity
+                or not isinstance(row.session_sha256, str) or not re.fullmatch("[0-9a-f]{64}", row.session_sha256)
+                or row.session_sha256 in sessions):
+            raise ValueError(f"Missing, repeated or unverified Mac run for {name}")
+        sessions.add(row.session_sha256)
+        sizes = dict(base=52_164)
+        if name == "shipped-base":
+            sizes.update(comparison_blanks=1_210)
+        else:
+            sizes.update(years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
+                         rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
+        if type(row.comparisons) is not dict or row.comparisons.keys() != sizes.keys():
+            raise ValueError(f"Incomplete Mac comparisons for {name}")
+        for kind, count in sizes.items():
+            item = row.comparisons[kind]
+            if (type(item) is not tuple or len(item) != 3 or type(item[0]) is not int or item[0] != count
+                    or type(item[1]) is not str or not re.fullmatch("[0-9a-f]{64}", item[1]) or item[1] != item[2]):
+                raise ValueError(f"Mac comparison failed for {name} {kind}")
+    counts = len(sessions), len(rows)
+    if (counts != (public["reconciled_runs"], public["total_runs"])
+            or mac_run_digest(rows) != release.rows_sha256):
+        raise ValueError("Mac counts or evidence changed since independent review")
+    return counts
 
 
 def checksum_bytes(download_digests: dict[str, str]) -> bytes:

@@ -18,9 +18,34 @@ FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close
 class ContinuousContract(unittest.TestCase):
     """The host must calculate all subsequent state itself."""
 
+    def test_savings_avoids_an_overflow_before_the_minimum(self) -> None:
+        """Calc may return infinity where Excel raises error 6, so verify the guard itself."""
+        import math
+        from pyopenvba.interpreter import Interpreter
+
+        modules = parity.loader_sources()
+        source = modules['EngineSettle']
+        self.assertIn('room = LimitByShare(room, mAnnual(95), share)', source)
+        self.assertIn('room = LimitByShare(room, mAnnual(96), otherShare)', source)
+        vm = Interpreter()
+        vm.add_module(modules['EngineQuote'], name='EngineQuote')
+        vm.add_module(source, name='EngineSettle')
+        self.assertEqual(vm.run('LimitByShare', (93200., 7500., 1e-306)), 93200.)
+        self.assertEqual(vm.run('LimitByShare', (93200., 0., 1e-306)), 0.)
+
+        # The rounded product is exactly 525, but dividing it reduces room by one ULP.
+        room, fraction = 7500., .07
+        self.assertEqual(room * fraction, 525.)
+        self.assertLess(525. / fraction, room)
+        for cap in (math.nextafter(525., 0.), 525., math.nextafter(525., math.inf)):
+            self.assertEqual(vm.run('LimitByShare', (room, cap, fraction)), min(room, cap / fraction))
+
     def test_membership_cannot_drop_or_repeat_a_plan(self) -> None:
         """The named cohorts overlap. Membership is checked before comparing any values."""
-        plans = tuple(opening.opening_households())
+        households = opening.opening_households()
+        plans = tuple(households)
+        for name, plan in households.items():
+            self.assertTrue(0 <= plan.values[8] <= plan.values[53] <= 125, name)
         groups = opening.cohorts(plans)
         self.assertEqual({name: len(group) for name, group in groups.items()},
                          {'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22})
@@ -99,7 +124,10 @@ class ContinuousContract(unittest.TestCase):
             self.assertIn('"S8"', settle[start:settle.index('closing(YS_HSA) = PyMax', start)])
         with self.subTest('purity'):
             self.assertIn('EngineQuote_Pure()', harness)
-            self.assertIn('EngineQuote_Plain(EngineFunding_Posted(1)', harness)
+            self.assertIn('If EngineFunding_RepriceAnnual() <> QS_PRICED Then', harness)
+            self.assertIn('EngineFunding_RepriceAnnual = EngineQuote_Plain(mRequested, mConvert)', src['EngineFunding'])
+            cleanup = harness.split('Public Sub ParityFunding_RunIn(', 1)[1].split('Cleanup:', 1)[1]
+            self.assertIn('EngineFunding_RevokeAnnual', cleanup.split('    Reset', 1)[0])
 
     def test_packaged_settlement(self) -> None:
         """A callable module must survive packaging and be used on the chained route."""
@@ -114,6 +142,54 @@ class ContinuousContract(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assertIn(f'"{identity}"', source)
         self.assertLess(source.index('CheckBalance k,'), source.index('EngineYear_Commit k,'))
+
+    def test_policy_positions_and_source_years(self) -> None:
+        """The policy uses numeric zero for no state, and missing California years outside California."""
+        inputs = opening.opening_households()
+        texas = opening.run_household('tx-single', inputs['tx-single'], detail=True)
+        california = opening.run_household('ca-joint', inputs['ca-joint'], detail=True)
+        self.assertEqual(len(opening.POLICY_FIELDS), 145)
+        self.assertEqual(opening.POLICY_FIELDS[75], 'year_policy.state_kind')
+        for plan, state in ((texas, 0), (california, 1)):
+            row = plan.opened[0]
+            cells = dict(row.policy)
+            published = plan.inputs.law['B219'] == 1
+            self.assertEqual(cells[1], row.calendar_year)
+            self.assertEqual(cells[76], state)
+            self.assertEqual({cells[i] for i in range(135, 142)}, {2027 if published else 2026})
+            self.assertEqual({cells.get(i) for i in range(142, 146)},
+                             {None} if not state else {2026 if published else 2025})
+        sources = parity.loader_sources()
+        self.assertIn('EngineLedger_PolicyRow', sources['EngineKernel'])
+        self.assertIn('EngineKernel_Policy(', sources['ParityFunding'])
+
+    def test_selected_draw_and_pass_evidence(self) -> None:
+        """Mandatory posting can erase the request. A retry must not erase the first pass's counters."""
+        name = 'tx-single'
+        inputs = opening.opening_households()
+        plan = opening.run_household(name, inputs[name], detail=True)
+        retry = opening.run_household('x-tx-single-retry', inputs['x-tx-single-retry'], detail=True)
+        rows = opening.detail_ledger((plan, retry))
+        def fields(path: int, year: int, *indices: int) -> tuple[float, ...]:
+            return tuple(rows[path, 0, year, index] for index in indices)
+        self.assertEqual(fields(1, 2027, 4, 7, 8, 9, 10), (0., 2., 0., 0., 0.))
+        self.assertEqual(fields(1, 2066, 4, 5, 6, 7, 8), (57151.71600540916, 0., 0., 1., 1.))
+        self.assertEqual(fields(2, 2029, 3, 4, 7, 10, 11, 12, 13), (2., 40611.0577656813, 3., 1., 2., 0., 1.))
+        self.assertEqual(fields(2, 2029, 15, 16, 30, 31), (8., 12., 5., 7.))
+        self.assertNotIn((2, 0, 2029, 14), rows)
+        self.assertFalse(any(key[3] > 44 for key in rows))
+        sources = parity.loader_sources()
+        self.assertIn('EngineFunding_LegalKind()', sources['EngineFunding'])
+        self.assertIn('EngineKernel_Detail(', sources['ParityFunding'])
+        self.assertIn('mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)', sources['EngineKernel'])
+        self.assertIn('Already settled', sources['EngineFunding'])
+        self.assertIn('Another pass is due', sources['EngineFunding'])
+        source = sources['EngineFunding']
+        revoke = source.split('Public Sub EngineFunding_ClearDetail()', 1)[1].split('End Sub', 1)[0]
+        self.assertIn('mCanSettle = False', revoke)
+        settle = source.split('Public Sub EngineFunding_Settle()', 1)[1].split('End Sub', 1)[0]
+        self.assertLess(settle.index('If Not mCanSettle'), settle.index('EngineFunding_ClearDetail'))
+        self.assertLess(settle.index('EngineFunding_ClearDetail'), settle.index('QuoteAt request'))
 
     def test_invalidate_before_any_failing_open(self) -> None:
         """Do not leave a selection, rate row or annual result available after a bad request."""
@@ -166,6 +242,22 @@ class ChainedInCalc(unittest.TestCase):
             raise AssertionError(reason)
         parity.install_profile(cls.profile, parity.loader_sources())
 
+    def test_tiny_positive_savings_share_keeps_the_other_owners_limit(self) -> None:
+        """A finite savings limit must not depend on an overflowing intermediate quotient."""
+        import python_baseline
+        import saved_ledger
+
+        source = saved_ledger.plan_inputs(python_baseline.read('tx-joint'))
+        cases = (('primary', 1., 4100.), ('tiny', 1e-306, 7500.), ('split', .5, 15000.), ('spouse', 0., 4100.))
+        plans = []
+        for name, share, limit in cases:
+            inputs = changed_plan(source, name, {91: share, 53: 36})
+            plan = opening.run_household(name, inputs)
+            first = dict(plan.opened[0].audit)
+            self.assertEqual((first[95], first[96], first[55]), (7500., 7500., limit))
+            plans.append(plan)
+        self.compare(tuple(plans))
+
     def run_host(self) -> parity.Outcome:
         """Never reuse an earlier answer."""
         return parity.run_macro(self.profile, ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
@@ -204,25 +296,112 @@ class ChainedInCalc(unittest.TestCase):
         print(f'Continuous: {len(population)} plans, {years} years, {report.compared} equal values')
 
 
+    def test_policy_year_sources_and_reload(self) -> None:
+        """Toggle published assumptions on a joint plan. Repricing must retire the old projection."""
+        name = 'ca-joint'
+        inputs = opening.opening_households()[name]
+        for published in (0, 1):
+            facts = changed_plan(inputs, name, {53: inputs.values[8] + 2}, law={'B219': published})
+            plan = opening.run_household(name, facts, detail=True)
+            opening.write_supplied(self.folder, plan, (None,))
+            result = self.run_host()
+            self.assertEqual(result.status, 'done', result)
+            rows, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
+            self.assertFalse(repeated)
+            self.assertEqual(len(rows), 290)
+            for year in (2027, 2028):
+                self.assertEqual({rows[1, 0, year, j] for j in range(135, 142)}, {2026 + published})
+                self.assertEqual({rows[1, 0, year, j] for j in range(142, 146)}, {2025 + published})
+            report = parity.compare_values(opening.policy_ledger((plan,)), rows, opening.POLICY_FIELDS)
+            self.assertTrue(report.exact, report.summary() + str(report.first))
+        clean = parity.loader_sources()
+        anchor = '        If EngineKernel_Posted() <> years Then'
+        self.assertEqual(clean['ParityFunding'].count(anchor), 1)
+        changes = ('EnginePolicy_Build', 'EnginePlan_SetLaw 219, 2, 0',
+                   'EngineStatePolicy_Select SP_NONE', 'SetupProjection folderName',
+                   'EnginePolicy_SelectKansas 1', 'EngineFacts_Build False')
+        try:
+            for change in changes:
+                with self.subTest(change=change):
+                    changed = clean['ParityFunding'].replace(anchor, '        ' + change + '\n' + anchor)
+                    parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn('No completed projection', failed.detail)
+                    self.assert_no_result()
+            for change in ('EngineFacts_Build False', 'EnginePolicy_Build', 'EnginePlan_SetLaw 219, 2, 0'):
+                with self.subTest(restart=change):
+                    call = '        ended = EngineKernel_Project(years, supplied, rates)'
+                    self.assertEqual(clean['ParityFunding'].count(call), 1)
+                    changed = clean['ParityFunding'].replace(call, '        ' + change + '\n' + call)
+                    parity.install_profile(self.profile, {**clean, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn('Rebuild projection inputs', failed.detail)
+                    self.assert_no_result()
+        finally:
+            parity.install_profile(self.profile, clean)
+        (self.folder / 'policy_schema.txt').write_text('wrong\n')
+        failed = self.run_host()
+        self.assertEqual(failed.status, 'failed', failed)
+        self.assertIn('Wrong policy schema', failed.detail)
+        self.assert_no_result()
+
+    def test_rejected_constant_reload(self) -> None:
+        """Catch a truncated replacement. Rebuilding without a successful reload must refuse stale data."""
+        name = 'ca-joint'
+        plan = opening.opening_households()[name]
+        plan = changed_plan(plan, name, {53: plan.values[8] + 1})
+        opening.write_supplied(self.folder, opening.run_household(name, plan), (None,))
+        sources = parity.loader_sources()
+        anchor = '        If EngineKernel_Posted() <> years Then'
+        cases = (
+            ('EngineLegal_SetConstants 1', 'No completed projection'),
+            ('ReDim partial(1 To 7)\n    EngineYear_SetConstants partial, 1', 'No completed projection'),
+            ('ReDim partial(1 To 89)\n    On Error Resume Next\n    EngineStatePolicy_SetLaw partial, 90\n'
+             '    On Error GoTo 0\n    EngineStatePolicy_Build', 'state law constants are not set'),
+            ('ReDim partial(1 To 1)\n    On Error Resume Next\n    EngineYear_SetConstants partial, 1\n'
+             '    On Error GoTo 0\n    EngineYear_Start', 'year constants are not set'),
+        )
+        try:
+            for body, reason in cases:
+                with self.subTest(body=body):
+                    changed = sources['ParityFunding'].replace(anchor, '        BadReload\n' + anchor)
+                    changed += ("\n' Exercise rejected loads.\nPrivate Sub BadReload()\n"
+                                "    Dim partial() As Double\n    " + body + "\nEnd Sub\n")
+                    parity.install_profile(self.profile, {**sources, 'ParityFunding': changed})
+                    failed = self.run_host()
+                    self.assertEqual(failed.status, 'failed', failed)
+                    self.assertIn(reason, failed.detail)
+                    self.assert_no_result()
+        finally:
+            parity.install_profile(self.profile, sources)
+        self.assertEqual(self.run_host().status, 'done')
+
     def test_supplied_returns_and_restart(self) -> None:
         """Use a single VBA invocation per household. Each scenario starts from its own opening."""
         inputs = opening.opening_households()
-        for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca', 'ks-single'):
+        for name in ('payroll-ks-joint', 'payroll-fl-joint-fixed', 'x-tx-single-aca',
+                     'tx-single', 'x-tx-single-retry', 'tx-joint', 'ca-joint', 'or-joint', 'mo-joint', 'ks-single'):
             with self.subTest(name=name):
                 plan = inputs[name]
                 if name == 'x-tx-single-aca':
                     plan = changed_plan(plan, name, {8: 50, 10: 50, 53: 57})
+                if name == 'tx-joint':
+                    plan = changed_plan(plan, name, {8: 60, 9: 55, 10: 61, 53: 63, 97: 2})
                 if name == 'ks-single':
                     plan = changed_plan(plan, 'empty', {53: plan.values[8]})
-                base = opening.run_household(name, plan)
+                base = opening.run_household(name, plan, detail=True)
                 n = len(base.opened)
                 zero = ((0.,) * 4,) * n
                 shock = ((.125, -.25, .5, -.5), (-.5, .125, -.25, .5), *zero)[:n]
                 loss = (((-1.,) * 4,) + zero)[:n]
                 late = (*shock[:3], *shock[1:2], *zero)[:n]
                 tapes = (None, zero, shock, loss, late, None)
-                runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape)
+                runs = tuple(base if tape is None else opening.run_household(name, plan, returns=tape, detail=True)
                              for tape in tapes)
+                if name == 'tx-joint':
+                    self.assertEqual([dict(row.detail)[2] for row in base.opened], [61., 62., 63.])
                 if name == 'payroll-fl-joint-fixed':
                     self.assertEqual(runs[3].opened[0].close[:4], (0., 0., 12720.50, 0.))
                 if name == 'x-tx-single-aca':
@@ -232,6 +411,22 @@ class ChainedInCalc(unittest.TestCase):
                 result = self.run_host()
                 self.assertEqual(result.status, 'done', result)
                 self.assertEqual((self.folder / 'answered.txt').read_text().strip(), str(n * len(tapes)))
+                policy = opening.policy_ledger(runs)
+                observed, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
+                self.assertFalse(repeated)
+                self.assertEqual(len(observed), len(policy))
+                if n:
+                    checked = parity.compare_values(policy, observed, opening.POLICY_FIELDS)
+                    self.assertTrue(checked.exact, checked.summary() + str(checked.first))
+                    print(f'{name}: {checked.compared} policy values matched.')
+                detail = opening.detail_ledger(runs)
+                posted, repeated = read_ledger(self.folder / 'actual_detail.txt', opening.DETAIL_FIELDS)
+                self.assertFalse(repeated)
+                self.assertEqual(len(posted), len(detail))
+                if n:
+                    checked = parity.compare_values(detail, posted, opening.DETAIL_FIELDS)
+                    self.assertTrue(checked.exact, checked.summary() + str(checked.first))
+                    print(f'{name}: {checked.compared} funding detail values matched.')
                 expected = opening.annual_ledger(runs)
                 for path, run in enumerate(runs, 1):
                     for row in run.opened:
@@ -305,9 +500,63 @@ class ChainedInCalc(unittest.TestCase):
 
     def assert_no_result(self) -> None:
         """Even a fault in a later year invalidates the whole run."""
-        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'audit.txt'):
+        for name in ('actual.txt', 'answered.txt', 'receipt.txt', 'actual_annual.txt', 'actual_base.txt', 'actual_detail.txt', 'actual_policy.txt', 'actual_ledger.txt', 'path_audit.txt', 'audit.txt'):
             self.assertFalse((self.folder / name).exists(), name)
         self.assertFalse(parity.holders(self.profile))
+
+    def test_settlement_cannot_repeat_or_skip_the_retry(self) -> None:
+        """Exercise the API misuse against real funding questions, outside the production loop."""
+        name = 'x-tx-single-retry'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        opening.write_supplied(self.folder, plan, (None,))
+        clean = parity.loader_sources()
+        anchor = '        Do While EngineFunding_NextPass()\n        Loop\n        EngineFunding_Settle'
+        self.assertEqual(clean['EngineFunding'].count(anchor), 1)
+        for change, reason in ((anchor + '\n        EngineFunding_Settle', 'Already settled'),
+                               (anchor.replace('        Loop', '            EngineFunding_Settle\n        Loop')
+                                .removesuffix('\n        EngineFunding_Settle'), 'Another pass is due')):
+            with self.subTest(reason=reason):
+                mutant = clean['EngineFunding'].replace(anchor, change)
+                parity.install_profile(self.profile, {**clean, 'EngineFunding': mutant})
+                try:
+                    result = self.run_host()
+                    self.assertEqual(result.status, 'failed', result)
+                    self.assertIn(reason, result.detail)
+                    self.assert_no_result()
+                finally:
+                    parity.install_profile(self.profile, clean)
+
+    def test_subcent_reason_uses_only_the_settled_pass(self) -> None:
+        """Inject a gap and opposite counter values into the display step after successful settlement."""
+        name = 'ks-single'
+        plan = opening.run_household(name, opening.opening_households()[name])
+        opening.write_supplied(self.folder, plan, (None,))
+        clean = parity.loader_sources()
+        anchor = '    cent = cent / 100'
+        self.assertEqual(clean['EngineKernel'].count(anchor), 1)
+        kernel = clean['EngineKernel'].replace(anchor, anchor + """
+    funded = False
+    gap = cent / 2
+    If k = 3 Then gap = 0
+    If k = 4 Then gap = cent""")
+        counter = '    If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)'
+        self.assertEqual(clean['EngineFunding'].count(counter), 1)
+        funding = clean['EngineFunding'].replace(counter, counter + """
+    If j = 6 Then
+        EngineFunding_Counter = 0
+        If allPasses Or EngineYear_State(YS_HISTORY) = 1 Then EngineFunding_Counter = 1
+    End If""")
+        parity.install_profile(self.profile, {**clean, 'EngineFunding': funding, 'EngineKernel': kernel})
+        try:
+            result = self.run_host()
+            self.assertEqual(result.status, 'done', result)
+            rows, repeated = read_ledger(self.folder / 'actual_detail.txt', opening.DETAIL_FIELDS)
+            self.assertFalse(repeated)
+            for year, flag, reason in ((2027, 1, 1), (2028, 1, 2), (2029, 0, None), (2030, 1, None)):
+                self.assertEqual(rows[1, 0, year, 13], flag)
+                self.assertEqual(rows.get((1, 0, year, 14)), reason)
+        finally:
+            parity.install_profile(self.profile, clean)
 
     def test_invalid_open_revokes_the_previous_year(self) -> None:
         """A caller can catch a bad year. It must not be able to post or read the preceding selection."""
@@ -331,6 +580,8 @@ End Sub
 """
         for anchor, action, reason in (
                 ('            EngineSettle_Post planYear', 'InvalidOpen False', 'No matching year to post'),
+                ('            EngineSettle_Post planYear', 'InvalidOpen False\n            EngineFunding_Settle',
+                 'No pending settlement'),
                 ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True', 'Missing balance checks'),
                 ('            WriteAnnual h, planYear, ordinal', 'InvalidOpen True\n            code = EngineYear_Rate(1, 1)',
                  'No matching rate row')):

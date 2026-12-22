@@ -66,6 +66,8 @@ Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc748
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
 ' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
+Private Const POLICY_DIGEST As String = "21a0dea6baf2de2feaa4a4fefe11b4bd3f30da7e0b58a9c265b1d071666f98f6"
+Private Const DETAIL_DIGEST As String = "ed549f5f0e5fafdb22420a01d41df1c4a22982757ac053cd5625fa6b187a2980"
 Private Const SUPPLIED_DIGEST As String = "b8a95fed96c78d9fe241cbbcb8e7e16e04f7d7cd333b69975f7e3b73e32d1a4c"
 Private Const CLOSE_DIGEST As String = "e4c4449a785e0d04b3661c832a035bfb14b3fde70936c71eec2dfd4d7337c6a6"
 Private Const OPENING_FIELDS_DIGEST As String = "7c0a2c85294b51e1b93cc62caa8231317d2956b2dd2faaf8fea57a80d93173f1"
@@ -190,6 +192,15 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_FUNDING_REFUSED, "ParityFunding", reason
 End Sub
 
+' Decode a signed structural field without rounding it into another request.
+' Rule: whole engine fault probes pass through. A fractional or out-of-range selector fails the fixture.
+' Source: record:vba-port-rules
+Private Function ProbeLong(ByVal x As Double) As Long
+    If Not (x >= -2147483648# And x <= 2147483647) Then Refuse "A selector is outside the Long range."
+    If x <> Fix(x) Then Refuse "A selector must be whole."
+    ProbeLong = CLng(x)
+End Function
+
 ' The mode the manifest names. Mode legal must carry the probe list's digest and count its probes (count_probes),
 ' returned in probes; modes table and funding, when they count their walks (count_walks, returned in walks), the walk
 ' list's digest; mode funding, when it counts its years (count_years, returned in years), the year list's digest;
@@ -231,6 +242,14 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
     If found = "base" Or found = "audit" Then
         If carried <> BASE_DIGEST Then Refuse "Wrong base field list."
         If households <> 1 Or years < 1 Then Refuse "Missing base population."
+    End If
+    If found = "path-audit" Then
+        If carried <> "8a86aa36362be4d17fb7717db830861a54aff383ca947ec3de204700440af9c8" Then Refuse "Wrong audit fields."
+        If households <> 1 Or years < 0 Then Refuse "Missing audit horizon."
+    End If
+    If found = "ledger" Or found = "blocks" Then
+        If carried <> "9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca" Then Refuse "Wrong ledger fields."
+        If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
     End If
     If found = "supplied" Then
         If carried <> SUPPLIED_DIGEST Then Refuse "Wrong path field list."
@@ -280,8 +299,20 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     Dim kind As Long
     Dim found As Boolean
     Dim value As Double
+    Const queryWidth As Long = 2
+    If count < 3 Then Refuse "Missing legal operands."
+    adds = ProbeLong(operands(3))
+    If adds < 0 Or adds > count - 3 Then Refuse "Invalid legal addition count."
+    If (count - 3 - adds) Mod queryWidth <> 0 Then Refuse "Incomplete legal query."
+    ' Validate every selector before a domain fault can end this probe with a ledger status.
+    For k = 4 + adds To count - 1 Step queryWidth
+        kind = ProbeLong(operands(k))
+        If kind <> QUERY_NEXT And kind <> QUERY_BELOW And kind <> QUERY_NEXT_ABOVE And _
+           kind <> QUERY_AT_OR_BELOW And kind <> QUERY_FIRST_ABOVE Then
+            Refuse "Not a legal-set query: " & CStr(kind)
+        End If
+    Next k
     EngineLegal_Reset operands(1), operands(2)
-    adds = CLng(operands(3))
     For k = 4 To 3 + adds
         EngineLegal_Add operands(k)
     Next k
@@ -289,21 +320,18 @@ Private Sub AnswerLegal(ByRef operands() As Double, ByVal count As Long)
     For k = 1 To EngineLegal_PointCount()
         Emit EngineLegal_Point(k)
     Next k
-    For k = 4 + adds To count - 1 Step 2
-        kind = CLng(operands(k))
+    For k = 4 + adds To count - 1 Step queryWidth
         found = True
-        If kind = QUERY_NEXT Then
+        If operands(k) = QUERY_NEXT Then
             value = EngineLegal_Next(operands(k + 1), found)
-        ElseIf kind = QUERY_BELOW Then
+        ElseIf operands(k) = QUERY_BELOW Then
             value = EngineLegal_Below(operands(k + 1), found)
-        ElseIf kind = QUERY_NEXT_ABOVE Then
+        ElseIf operands(k) = QUERY_NEXT_ABOVE Then
             value = EngineLegal_NextAbove(operands(k + 1), found)
-        ElseIf kind = QUERY_AT_OR_BELOW Then
+        ElseIf operands(k) = QUERY_AT_OR_BELOW Then
             value = EngineLegal_AtOrBelow(operands(k + 1), found)
-        ElseIf kind = QUERY_FIRST_ABOVE Then
-            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         Else
-            Refuse "Not a legal-set query: " & CStr(kind)
+            value = CDbl(EngineLegal_FirstAbove(operands(k + 1)))
         End If
         Emit ProbeFlag(found)
         Emit value
@@ -395,9 +423,10 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
             Emit EngineLegal_Constant(k)
         Next k
     ElseIf op = OP_FIRSTROOT Then
+        If count <> 5 Then Refuse "Wrong selector operand count."
         ' Operand 5 is the quote's status before the call; the status after it is the fourth value.
         EngineSchedule_Reset 1
-        EngineSchedule_Refuse CLng(operands(5))
+        EngineSchedule_Refuse ProbeLong(operands(5))
         p = EngineSchedule_FirstRootAfter(operands(1), operands(2), operands(3), operands(4), found, signedZero)
         Emit ProbeFlag(found)
         Emit p
@@ -408,13 +437,15 @@ Private Function AnswerOp(ByVal op As Long, ByRef operands() As Double, ByVal co
     ElseIf op = OP_THRESHOLD Then
         Emit EngineWalk_RepriceThreshold(operands(1), operands(2))
     ElseIf op = OP_STATUSCLASS Then
-        Emit CDbl(EngineSchedule_StatusClass(CLng(operands(1))))
+        If count <> 1 Then Refuse "Wrong selector operand count."
+        Emit CDbl(EngineSchedule_StatusClass(ProbeLong(operands(1))))
     ElseIf op = OP_WALKCONSTANTS Then
         For k = 1 To WALK_CONSTANTS
             Emit EngineWalk_Constant(k)
         Next k
     ElseIf op = OP_WALKCONSTANT Then
-        Emit EngineWalk_Constant(CLng(operands(1)))
+        If count <> 1 Then Refuse "Wrong selector operand count."
+        Emit EngineWalk_Constant(ProbeLong(operands(1)))
     Else
         Refuse "Not a probe operation: " & CStr(op)
     End If
@@ -461,7 +492,7 @@ Private Function RunLegal(ByVal folderName As String, ByVal expected As Long) As
     Dim f As Integer
     total = ParityCodec_ReadLines(folderName & "/probes.txt", lines)
     If total < 1 Then Refuse "probes.txt is empty."
-    If lines(1) <> "count " & CStr(expected) Or total <> expected + 1 Then
+    If lines(1) <> "count " & CStr(expected) Or total - 1 <> expected Then
         Refuse "probes.txt does not hold the probes the manifest counts."
     End If
     f = FreeFile
@@ -471,7 +502,7 @@ Private Function RunLegal(ByVal folderName As String, ByVal expected As Long) As
         tokens = Split(lines(n + 1), " ")
         If UBound(tokens) < 1 Then Refuse "Not a probe: " & lines(n + 1)
         count = ParityCodec_Whole(tokens(1))
-        If UBound(tokens) <> 1 + 4 * count Then Refuse "A probe's operands are not its count: " & lines(n + 1)
+        If count < 0 Or UBound(tokens) - 1 <> 4 * CDbl(count) Then Refuse "A probe's operands are not its count: " & lines(n + 1)
         If count > 0 Then
             ReDim operands(1 To count)
             For k = 1 To count
@@ -498,7 +529,7 @@ Private Function WalkLine(ByVal text As String, ByVal tag As String, ByRef value
     If UBound(tokens) < 1 Then Refuse "Not a line of walks.txt: " & text
     If tokens(0) <> tag Then Refuse "walks.txt holds " & tokens(0) & " where a " & tag & " line belongs."
     count = ParityCodec_Whole(tokens(1))
-    If UBound(tokens) <> 1 + 4 * count Then Refuse "A line's numbers are not its count: " & text
+    If count < 0 Or UBound(tokens) - 1 <> 4 * CDbl(count) Then Refuse "A line's numbers are not its count: " & text
     If count > 0 Then
         ReDim values(1 To count)
     Else
@@ -618,6 +649,7 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
     Dim headerCount As Long
     Dim layers As Long
     Dim first As Long
+    Dim side As Long
     Dim ended As Long
     Dim code As Long
     Dim convert As Boolean
@@ -675,7 +707,9 @@ Private Function RunWalks(ByVal folderName As String, ByVal modeName As String, 
                 ElseIf tag = "status" Then
                     count = WalkLine(lines(at), tag, values)
                     If count <> 3 Then Refuse "A status line holds a side, a draw and a status."
-                    EngineWalk_TableEntry values(2), CLng(values(1)), CLng(values(3)), values, 1, 0
+                    side = ProbeLong(values(1))
+                    If side <> 0 And side <> 1 Then Refuse "Invalid table side."
+                    EngineWalk_TableEntry values(2), side, ProbeLong(values(3)), values, 1, 0
                 Else
                     Exit Do
                 End If
@@ -881,7 +915,7 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     at = 3
     For n = 1 To expected
         mProbe = n
-        If at + 1 > total Then Refuse "years.txt ends before year " & CStr(n) & "."
+        If at >= total Then Refuse "years.txt ends before year " & CStr(n) & "."
         headerCount = WalkLine(lines(at), "year", header)
         If headerCount < 1 Then Refuse "A year line holds its exact flag first."
         layers = headerCount - 1
@@ -927,7 +961,7 @@ Private Sub CheckPurity(ByRef beforeWalk() As Double)
     For j = 1 To QO_TOTAL
         original(j) = EngineQuote_Out(j)
     Next j
-    If EngineQuote_Plain(EngineFunding_Posted(1), EngineFunding_Convert()) <> QS_PRICED Then
+    If EngineFunding_RepriceAnnual() <> QS_PRICED Then
         Refuse "S10: the posted request cannot be repriced."
     End If
     For j = 1 To QO_TOTAL
@@ -991,7 +1025,7 @@ Private Function OpeningHousehold(ByVal f As Integer, ByVal folderName As String
     Dim code As Long
     Dim ended As Long
     Dim passes As Long
-    LoadProjection folderName, householdName
+    LoadProjection folderName, householdName, False
     EngineYear_Start
     For k = 1 To YS_TOTAL
         Print #f, ParityCodec_LedgerLine(0, h, 0, OF_START + k - 1, EngineYear_State(k))
@@ -1157,6 +1191,10 @@ End Function
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearResults(ByVal folderName As String)
     On Error Resume Next
+    Kill folderName & "/path_audit.txt"
+    Kill folderName & "/actual_ledger.txt"
+    Kill folderName & "/actual_policy.txt"
+    Kill folderName & "/actual_detail.txt"
     Kill folderName & "/actual_annual.txt"
     Kill folderName & "/actual_base.txt"
     Kill folderName & "/audit.txt"
@@ -1190,16 +1228,17 @@ Public Sub ParityFunding_RunIn(ByVal folderName As String)
     ElseIf modeName = "paths" Then
         Err.Raise PARITY_FUNDING_NOT_BUILT, "ParityFunding", "Parity mode " & modeName & " is not built yet (unit K-5f)."
     ElseIf Not mBase And modeName <> "legal" And modeName <> "table" And modeName <> "funding" And modeName <> "opening" And modeName <> "continuous" _
-           And modeName <> "supplied" Then
+           And modeName <> "supplied" And modeName <> "ledger" And modeName <> "path-audit" And modeName <> "blocks" Then
         Refuse "ParityFunding_Run runs the modes legal, funding, table, opening, base, audit and paths, not " & _
                modeName & "."
     End If
     ParityCodec_Begin folderName
     If modeName = "legal" Then
         answered = RunLegal(folderName, probes)
-    ElseIf modeName = "supplied" Then
+    ElseIf modeName = "supplied" Or modeName = "ledger" Or modeName = "path-audit" Or modeName = "blocks" Then
         mItem = "scenario"
-        answered = RunSupplied(folderName, years)
+        answered = RunSupplied(folderName, years, modeName = "ledger" Or modeName = "blocks", _
+                               modeName = "path-audit", modeName = "blocks")
     ElseIf modeName = "opening" Or modeName = "continuous" Or mBase Then
         mItem = "year"
         answered = RunOpening(folderName, households, years, modeName <> "opening")
@@ -1223,6 +1262,7 @@ Failed:
     Resume Cleanup
 Cleanup:
     On Error Resume Next
+    EngineFunding_RevokeAnnual
     Reset
     ClearResults folderName
     ParityCodec_End
@@ -1257,7 +1297,7 @@ End Sub
 
 ' Rule: rebuild all pricing inputs when the household changes.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String)
+Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String, ByVal baseOnly As Boolean)
     Dim lines() As String
     Dim code As Long
     If ParityCodec_ReadLines(folderName & "/" & householdName & "/state.txt", lines) <> 2 Then
@@ -1265,7 +1305,11 @@ Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As St
     End If
     code = EngineStatePolicy_Resolve(lines(1), lines(2))
     ParityLoader_ReadBlocks folderName & "/" & householdName & "/inputs.txt"
-    EnginePlan_Load
+    If baseOnly Then
+        EnginePlan_LoadBase
+    Else
+        EnginePlan_Load
+    End If
     EngineStatePolicy_Select code
     EngineFacts_Build False
     EnginePolicy_Build
@@ -1274,7 +1318,8 @@ End Sub
 
 ' Rule: exercise the production loop without accepting opening balances or expected answers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As Long
+Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean, _
+                             ByVal auditPath As Boolean, ByVal baseOnly As Boolean) As Long
     Dim lines() As String
     Dim values() As Double
     Dim rates() As Double
@@ -1288,13 +1333,29 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     Dim supplied As Boolean
     Dim ended As Long
     Dim f As Integer
+    Dim fDetail As Integer
+    Dim fAudit As Integer
+    Dim samplePath As Long
+    Dim baselineOnly As Boolean
+    Dim answeredRows As Long
+    Dim fReport As Integer
+    Dim fPolicy As Integer
     Dim calendarYear As Long
     Dim value As Double
+    If ParityCodec_ReadLines(folderName & "/detail_schema.txt", lines) <> 1 Then Refuse "Missing detail schema."
+    If lines(1) <> DETAIL_DIGEST Then Refuse "Wrong detail schema."
+    If ParityCodec_ReadLines(folderName & "/policy_schema.txt", lines) <> 1 Then Refuse "Missing policy schema."
+    If lines(1) <> POLICY_DIGEST Then Refuse "Wrong policy schema."
     SetupProjection folderName
     If ParityCodec_ReadLines(folderName & "/households.txt", lines) <> 1 Then Refuse "Expected one plan."
     householdName = lines(1)
-    LoadProjection folderName, householdName
+    LoadProjection folderName, householdName, baseOnly
     If EngineFacts_YearTotal() <> years Then Refuse "Wrong return horizon."
+    If auditPath Then
+        If ParityCodec_ReadLines(folderName & "/sample.txt", lines) <> 1 Then Refuse "Expected a sample identity."
+        baselineOnly = (lines(1) = "baseline")
+        If Not baselineOnly Then samplePath = ParityCodec_Whole(lines(1))
+    End If
     total = ParityCodec_ReadLines(folderName & "/returns.txt", lines)
     If total < 1 Then Refuse "No return scenarios."
     If Left(lines(1), 6) <> "count " Then Refuse "Missing return scenario count."
@@ -1303,7 +1364,29 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
     at = 2
     f = FreeFile
     Open folderName & "/actual_annual.txt" For Output As #f
+    fDetail = FreeFile
+    Open folderName & "/actual_detail.txt" For Output As #fDetail
+    fPolicy = FreeFile
+    Open folderName & "/actual_policy.txt" For Output As #fPolicy
+    If report Then
+        fReport = FreeFile
+        Open folderName & "/actual_ledger.txt" For Output As #fReport
+    End If
+    If auditPath Then
+        If baselineOnly Then
+            If paths <> 1 Then Refuse "Expected one baseline path."
+        Else
+            If samplePath < 1 Or samplePath > paths Then Refuse "Invalid price path."
+        End If
+        fAudit = FreeFile
+        Open folderName & "/path_audit.txt" For Output As #fAudit
+    End If
     For h = 1 To paths
+        If auditPath Then
+            EngineFacts_Build (h = samplePath)
+            EnginePolicy_Build
+            EngineStatePolicy_Build
+        End If
         mProbe = h
         If at > total Then Refuse "Missing scenario."
         If WalkLine(lines(at), "path", values) <> 3 Then Refuse "Missing path identity."
@@ -1311,10 +1394,11 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
         If values(1) <> h Or values(2) <> years Then Refuse "Wrong path identity."
         If values(3) <> 0 And values(3) <> 1 Then Refuse "Unknown return source."
         supplied = (values(3) = 1)
+        If (baseOnly Or baselineOnly) And supplied Then Refuse "A base plan uses entered returns."
         ReDim rates(0 To years, 1 To 4)
         If supplied Then
             For k = 1 To years
-                If at + 1 > total Then Refuse "Missing rates."
+                If at >= total Then Refuse "Missing rates."
                 If WalkLine(lines(at), "year", values) <> 2 Then Refuse "Missing rate identity."
                 If values(1) <> EngineFacts_Year(k, FACT_YEAR) Or values(2) <> k Then Refuse "Wrong rate year."
                 If WalkLine(lines(at + 1), "rates", values) <> 4 Then Refuse "Expected four rates."
@@ -1325,10 +1409,27 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
             Next k
         End If
         ended = EngineKernel_Project(years, supplied, rates)
-        If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
-        If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
-        For k = 1 To years
+        If ended = 1 And report Then
+            If EngineKernel_Posted() >= years Then Refuse "Invalid review prefix."
+        Else
+            If ended <> 0 Then Refuse "Projection ended with code " & CStr(EngineFunding_Code())
+            If EngineKernel_Posted() <> years Then Refuse "Incomplete path."
+        End If
+        answeredRows = answeredRows + EngineKernel_Posted()
+        If report Then ExportRows fReport, h
+        If auditPath Then ExportAudit fAudit, h, years
+        For k = 1 To EngineKernel_Posted()
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
+            For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
+                If EngineKernel_Policy(k, j, value) Then
+                    Print #fPolicy, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
+                End If
+            Next j
+            For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
+                If EngineKernel_Detail(k, j, value) Then
+                    Print #fDetail, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
+                End If
+            Next j
             For j = 1 To ANNUAL_TOTAL
                 If EngineKernel_Entry(k, j, value) Then
                     Print #f, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
@@ -1343,8 +1444,58 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long) As
             Next j
         Next k
     Next h
+    If auditPath Then Close #fAudit
+    If report Then Close #fReport
+    Close #fPolicy
+    Close #fDetail
     Close #f
     If at <> total + 1 Then Refuse "Unexpected trailing rates."
     EngineStatePolicy_Select SP_NONE
-    RunSupplied = paths * years
+    RunSupplied = answeredRows
 End Function
+
+' Rule: carry every nonblank amount and code at its actual workbook row, including numeric zero.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ExportRows(ByVal f As Integer, ByVal h As Long)
+    Dim grid() As Double
+    Dim kinds() As Long
+    Dim r As Long
+    Dim j As Long
+    EngineLedger_Base grid, kinds
+    For r = LEDGER_FIRST_ROW To LEDGER_LAST_ROW
+        For j = 1 To LEDGER_WIDTH
+            If kinds(r, j) <> 0 Then Print #f, ParityCodec_LedgerLine(h, kinds(r, j), r, j, grid(r, j))
+        Next j
+    Next r
+End Sub
+
+' Rule: compare posted funding amounts by path, year and native field position.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Private Sub ExportAudit(ByVal f As Integer, ByVal h As Long, ByVal n As Long)
+    Dim savedFacts() As Double
+    Dim amounts() As Double
+    Dim selections() As Double
+    Dim outputRows() As Double
+    Dim k As Long
+    Dim j As Long
+    EngineLedger_PathInputs n, savedFacts, amounts, selections
+    EngineLedger_AuditPath n, savedFacts, amounts, selections, outputRows
+    For k = 1 To n
+        For j = 1 To 40
+            Print #f, ParityCodec_LedgerLine(h, 0, k, j, outputRows(k, j))
+        Next j
+    Next k
+End Sub
+
+' Rule: one fixed fixture directory, without nesting harness entry points or codec sessions.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub ParityFunding_LoadRecord(ByVal folderName As String)
+    SetupProjection folderName
+    LoadProjection folderName, "record", False
+End Sub
+
+' Rule: compare the same forty amounts as the independent path audit.
+' Source: record:how-the-vba-engine-is-checked-decision-a9
+Public Sub ParityFunding_RecordAudit(ByVal f As Integer, ByVal h As Long, ByVal years As Long)
+    ExportAudit f, h, years
+End Sub

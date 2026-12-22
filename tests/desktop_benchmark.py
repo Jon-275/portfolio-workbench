@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from hashlib import file_digest, sha256
+from hashlib import sha256
 from io import BytesIO
-import json
 from pathlib import Path
 import re
 from shutil import copyfile
@@ -13,6 +12,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from typing import Any
+
+from workbook_evidence import digest, read_json, write_json
 from zipfile import BadZipFile, ZipFile
 
 from xlsx_read import Workbook
@@ -46,29 +47,9 @@ PROFILE_SCHEMAS = (STATE_FILING_NATIVE_SCHEMA, state_catalog.NATIVE_SCHEMA)
 STATE_SCHEMAS = (MULTI_STATE_NATIVE_SCHEMA, *PROFILE_SCHEMAS)
 
 
-def digest(path: Path) -> str:
-    """Hash exact artifact bytes."""
-    with path.open('rb') as stream:
-        return file_digest(stream, 'sha256').hexdigest()
-
-
 def git(*args: str) -> bytes:
     """Read repository objects without changing the checkout."""
     return subprocess.check_output(['git', *args], cwd=ROOT)
-
-
-def read_json(path: Path) -> dict[str, Any]:
-    """Read a manifest object."""
-    value = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(value, dict):
-        raise ValueError(f'{path.name} must contain a JSON object.')
-    return value
-
-
-def write_json(path: Path, value: dict[str, Any]) -> None:
-    """Write a new manifest without overwriting an existing record."""
-    with path.open('x', encoding='utf-8') as stream:
-        stream.write(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + '\n')
 
 
 def overrides(case: str, pairs: int) -> dict[str, dict[str, int]]:

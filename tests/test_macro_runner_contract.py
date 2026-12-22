@@ -182,6 +182,11 @@ class MacroDeclarationTests(unittest.TestCase):
              'Public Sub auditblank()\nEnd Sub', 'duplicate VBA procedure'),
             ('Private Sub LookupNative()\nDim dims(1 To 2, 1 To 3), _\n'
              '    tAb As Variant\nEnd Sub', 'reserved VBA variable name'),
+            ('Private Function ViewDigits(ByVal amount As Double, _\n'
+             '    ByRef sCaLe As Long, ByRef shortened As Boolean) As Double\nEnd Function',
+             'reserved VBA parameter name'),
+            ('Public Sub Output(Optional ByVal total As Double = 1, Optional Tab As Integer = 2)\nEnd Sub',
+             'reserved VBA parameter name'),
         )
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -227,7 +232,7 @@ Public Property Let Item(ByVal value As Variant)
 End Property
 Public Property Set Item(ByVal value As Object)
 End Property
-Private Sub ReadTable()
+Private Sub ReadTable(ByRef [Scale] As Long, Optional ByVal labelText As String = "ByRef Tab")
     Dim mode As Long, year As Integer
     Dim [Tab] As Variant
     Dim tableRange(1 To 3, 1 To 2), _

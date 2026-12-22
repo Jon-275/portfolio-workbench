@@ -46,8 +46,8 @@ import python_baseline as baseline
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
-import native_bootstrap
-from native_bootstrap import RunSettings, build_captures
+from risk_engine import market_batch
+from risk_engine.market_batch import RunSettings, build_captures
 from risk_engine.facts import assumptions, plan_facts, scenario_inputs
 from risk_engine.market import path_specs, run_path
 from risk_engine.native_annual import NativeAnnualModel
@@ -86,17 +86,25 @@ ALLOWED: dict[tuple[str, str], int] = {
     # Not saved cells: the engine's own audited results of a year, kept under the workbook's column letters.
     ('risk_engine/report', '_first_shortfall'): 16,
     # Not saved cells: a funding row is laid out from the engine's audited results of a path, by column letter.
-    ('native_bootstrap', '_funding_year'): 40,
-    ('native_bootstrap', '_funding_row'): 6,
+    ('risk_engine/market_batch', '_funding_year'): 40,
+    ('risk_engine/market_batch', '_funding_row'): 6,
     # Not a saved cell: the name of the packaged ``projection`` module.
     ('package_model', 'paths'): 1,
 }
 # An attribute taken by a name worked out at run time cannot be checked here, so each is counted.
 DYNAMIC: dict[tuple[str, str], int] = {
     ('mfs_synthetic_manifest', '_return_result'): 1,
-    ('native_bootstrap', '_trial_row'): 1,
+    ('risk_engine/market_batch', '_trial_row'): 1,
     ('risk_engine/missouri_editable_tax', 'quote'): 1,
     ('risk_engine/missouri_editable_tax', 'quote_missouri_plan_tax'): 1,
+    # The written view (unit K-6a) reads the year's tax detail by the names of ``ledger_view.TAX_FIELDS`` and
+    # ``_TAX_DEFAULTS`` (two reads), and the walk counters by the names of ``funding_direct.Counters`` (two reads):
+    # the engine's own results, never a saved cell.
+    ('risk_engine/ledger_view', '_funding_row'): 2,
+    ('risk_engine/ledger_view', '_year_rows'): 2,
+    # The year's federal policy (unit K-6a, ``policy_view``), read from its ``YearTax`` by the names of the facts
+    # registry, as ``tests/engine_fixture.federal_values`` reads it: a computed quote, never a saved cell.
+    ('risk_engine/policy_view', 'federal_policy'): 2,
     # The money cap reads only the fields ``money_cap.FIELDS`` names as money, and their records' fields;
     # every calculated field is classified as not money (``test_risk_input_cap``).
     ('risk_engine/money_cap', '_walk'): 1,
@@ -321,12 +329,12 @@ class RunTests(TestCase):
         scenario = saved_ledger.scenario(baseline.read(baseline.EXAMPLE))
         clean, spoiled = NativeAnnualModel(scenario), NativeAnnualModel(poisoned(scenario))
         settings = RunSettings(2, 2026, 1.0, True, .015, .5, -.02, .10)
-        inputs = native_bootstrap._run_inputs(spoiled, settings)
-        self.assertEqual(inputs, native_bootstrap._run_inputs(clean, settings))
+        inputs = market_batch._run_inputs(spoiled, settings)
+        self.assertEqual(inputs, market_batch._run_inputs(clean, settings))
         spec = next(iter(path_specs(inputs, assumptions(inputs), pairs=2)))
         self.assertNotEqual(len(set(spec.inflation)), 1, 'the path has its own prices')
         ending = run_path(inputs, spec, None)
-        self.assertEqual(ending, run_path(native_bootstrap._run_inputs(clean, settings), spec, None))
+        self.assertEqual(ending, run_path(market_batch._run_inputs(clean, settings), spec, None))
         captured = build_captures(spoiled, settings, 95, 'context', 0, progress=None)
         self.assertEqual(captured, build_captures(clean, settings, 95, 'context', 0, progress=None))
         values = sum(len(cells) for cells in captured.values())

@@ -25,18 +25,29 @@ class Driver(TestCase):
     """The packaged route on LibreOffice, the receipt check and the AppleScript verb."""
 
     def test_close_on_missing_or_unreadable_pid(self) -> None:
-        """Refuse an unidentified process before running the macro and close the disposable copy."""
+        """Do not send another event to a process that no longer owns the disposable workbook."""
         book = Path(__file__)
-        for side_effect in ([None, None], OSError('pgrep failed'), ['12', '13']):
-            with self.subTest(side_effect=side_effect), patch.object(driver.engine_state_mac, 'Excel') as cls:
+        for pids, expected in (([None], []), ([OSError('pgrep failed')], []), (['12', '13'], ['open']),
+                               (['12', OSError('pgrep failed')], ['open']),
+                               (['12', '12', None], ['open', 'funding'])):
+            with self.subTest(pids=pids), patch.object(driver.engine_state_mac, 'Excel') as cls:
                 excel = cls.return_value
-                excel.pid.side_effect = side_effect
+                excel.pid.side_effect = pids
+                excel.call.side_effect = ['policy-unchanged|/Excel.app/', 'ran', 'closed']
+                host = driver.FundingExcelHost()
                 with self.assertRaises((OSError, ValueError)):
-                    driver.FundingExcelHost().run(book, book.parent)
-                actions = [item.args[0] for item in excel.call.call_args_list]
-                expected = ['open', 'funding', 'close'] if side_effect == ['12', '13'] else ['open', 'close']
-                self.assertEqual(actions, expected)
-                excel.call.assert_called_with('close', book)
+                    host.run(book, book.parent)
+                self.assertEqual([item.args[0] for item in excel.call.call_args_list], expected)
+                self.assertEqual(host.safe_to_discard, not expected)
+        with patch.object(driver.engine_state_mac, 'Excel') as cls, patch.object(driver.engine_state_mac, 'excel_build'):
+            excel = cls.return_value
+            excel.pid.return_value = '12'
+            excel.call.side_effect = ['policy-unchanged|/Excel.app/', 'ran', 'closed']
+            host = driver.FundingExcelHost()
+            host.run(book, book.parent)
+            excel.call.assert_any_call('funding', book, str(book.parent), timeout=3660)
+            excel.call.assert_called_with('close', book, timeout=660)
+            self.assertTrue(host.safe_to_discard)
 
     def test_legal_guard_is_distinct_from_the_schedule_lookup(self) -> None:
         """Calc can bind a packaged public call to a private helper of a different arity."""
