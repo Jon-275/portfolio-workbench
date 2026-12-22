@@ -544,7 +544,7 @@ class WorkbookCiMigrationTests(TestCase):
         for job, needs in (('fresh_workbooks', 'scope'), ('structure_and_reports', '[scope, fresh_workbooks]'),
                            ('risk_tests', '[scope, fresh_workbooks]'),
                            ('published_workbook_calc', '[scope, fresh_workbooks]'), ('engine_facts_calc', 'scope'),
-                           ('release_workbook', 'scope')):
+                           ('release_workbook', '[scope, fresh_workbooks]')):
             with self.subTest(job=job):
                 self.assertIn(f"  {job}:\n    needs: {needs}\n    if: ${{{{ contains(fromJSON('[\"full\", "
                               f"\"integration\"]'), needs.scope.outputs.route) }}}}", workflow)

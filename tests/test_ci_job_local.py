@@ -233,15 +233,16 @@ class JobTests(unittest.TestCase):
                 (local.FRESH, 5, [0, 1, 2, 3, 4, 5]),
                 (local.FRESH, 7, [0, 1, 2, 3, 7]),
                 ('release_workbook', 2, [0, 1, 2]),
-                ('release_workbook', 6, [0, 1, 4, 6]),
-                ('release_workbook', 10, [0, 1, 4, 8, 9, 10]),
-                ('release_workbook', 17, [0, 1, 4, 8, 17]),
-                ('release_workbook', 18, [0, 1, 4, 8, 9, 18])):
+                ('release_workbook', 5, [0, 1, 3, 4, 5]),
+                ('release_workbook', 8, [0, 1, 3, 4, 6, 8]),
+                ('release_workbook', 11, [0, 1, 3, 4, 6, 9, 11]),
+                ('release_workbook', 15, [0, 1, 3, 4, 6, 9, 15]),
+                ('release_workbook', 16, [0, 1, 3, 4, 6, 9, 10, 16])):
             labels = list(map(local.title, self.workflow['jobs'][job]['steps']))
             with self.subTest(job=job, index=index):
                 plan = local.plan(self.workflow, self.scope, [job], labels[index])
                 self.assertEqual([labels.index(local.title(s)) for s in plan[-1].steps], wanted)
-        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 8)):
+        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 9)):
             target = local.title(self.workflow['jobs'][job]['steps'][index])
             with self.subTest(target=target), self.assertRaises(ValueError):
                 local.plan(self.workflow, self.scope, [job], target)
