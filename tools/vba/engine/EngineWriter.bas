@@ -1054,7 +1054,7 @@ Private Sub RequireMarketCleared()
     Dim status As String
     If Not IsEmpty(NamedContext().Value2) Then Refuse "The market context could not be cleared."
     status = EngineSheetRead_MarketArea("Engine_MarketStatus").Value2
-    If status <> "missing" And status <> "stale" And status <> "invalid" Then Refuse "Unconfirmed market status."
+    If status <> "none" And status <> "missing" And status <> "stale" And status <> "invalid" Then Refuse "Unconfirmed market status."
 End Sub
 
 ' Ownership is checked for both the saved and freshly resolved references.

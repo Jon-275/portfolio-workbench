@@ -325,14 +325,15 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
 NOT_RUN = 'Market risk has not been run. Run market risk to include results.'
 
 
-def _audit_empty_results(workbook: Workbook) -> None:
+def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
     """Require the release to open with no stored market run and no run stamps (R1)."""
     results = workbook['Risk_Data']
-    for row in range(6, 12):
+    for row in range(6, 15 if engine else 12):
         cell = results.rows.get(row, {}).get(26)
         if cell is not None and (cell.formula is not None or cell.value not in (None, '')):
             raise ValueError(f'Risk_Data!Z{row} must be empty: the release ships with no stored market run.')
-    for address, expected in {'Z1': 'missing', 'AB3': 0}.items():
+    statuses = {'Z1': 'none', 'Z5': 'incomplete', 'AB3': 0} if engine else {'Z1': 'missing', 'AB3': 0}
+    for address, expected in statuses.items():
         if results[address].formula is None or results[address].value != expected:
             raise ValueError(f'Risk_Data!{address} must show that market risk has not been run.')
     for name in ('Risk_Trials', 'Funding_Path_Data'):
@@ -340,6 +341,16 @@ def _audit_empty_results(workbook: Workbook) -> None:
             if number >= FIRST_CAPTURE_ROW and any(
                     cell.formula is None and cell.value not in (None, '') for cell in row.values()):
                 raise ValueError(f'{name} row {number} holds a stored market path; the release ships empty.')
+    if engine:
+        view = workbook['Path_Ledger']
+        if view['H3'].formula is None or view['H3'].value != 'none':
+            raise ValueError('The release must open without a displayed path.')
+        for number, row in view.rows.items():
+            for column, cell in row.items():
+                key = number == 3 and 11 <= column <= 14
+                display = 7 <= number < 7 + ANNUAL_CAPACITY - 1 and 1 <= column <= 8
+                if (key or display) and (cell.formula is not None or cell.value not in (None, '')):
+                    raise ValueError(f'Path_Ledger!{cell.coordinate} holds a saved path.')
     for name, address, expected in (('Summary', 'B31', NOT_RUN), ('Risk Results', 'B3', NOT_RUN),
                                     ('Risk_Data', 'BB2', None), ('Summary', 'K24', None),
                                     ('Risk Results', 'N5', None)):
@@ -522,7 +533,7 @@ def summary_actions(path: Path) -> list[tuple[str, str]]:
         return sorted(actions)
 
 
-def audit_engine_candidate(path: Path) -> int:
+def audit_engine_candidate(path: Path, *, shipped: bool = False) -> int:
     """Audit a built engine candidate: its file type, sheets, buttons and privacy; print its digest.
 
     The VBA modules are checked against their sources when ``package_macro.py --engine-candidate``
@@ -549,6 +560,9 @@ def audit_engine_candidate(path: Path) -> int:
         if not modules or any('MarketRiskRunner' in item for item in modules):
             raise ValueError('The engine candidate must carry the engine modules and no market runner.')
         audit_package(path)
+        if shipped:
+            with Workbook(path) as workbook:
+                _audit_empty_results(workbook, engine=True)
         digest = sha256(path.read_bytes()).hexdigest()
     except (AssertionError, BadZipFile, ElementTree.ParseError, IndexError, KeyError, OSError, ValueError) as exc:
         print(f'The engine candidate failed its audit: {exc}', file=sys.stderr)
