@@ -6,7 +6,6 @@ Exit 2 means evidence remains outstanding. The draft is deliberately never a fre
 a host attestation or a successful parity check. Rerun from a clean source revision.
 """
 import argparse
-import ast
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -17,22 +16,20 @@ from typing import Any
 from workbook_formulas import Cell
 
 from cutover import collect_ids
+from cutover.movements import movement_manifest
+from cutover.registered_modes import registered_modes
 from cutover.workbook_readers import inventory_workbook
 import engine_candidate_workbook as build
-from nightly_parity import REGISTRY
 import parity_fields as fields
 
 ROOT = collect_ids.ROOT
-GOLDEN = ROOT / 'tests/golden'
 MATRIX = ('test_market_matrix_receipts', 'test_product_state_receipts', 'test_boundary_bridge')
-SPECIAL = ('full', 'conversion', 'draws', 'exact', 'words', 'record')
-MODES = ('facts', 'quote', 'policy', 'legal', 'funding', 'table', 'base', 'audit', 'paths', *SPECIAL)
 PENDING = (
-    'Independent revision 6 confirmation (B1-B4) and L6 market context ruling',
-    'CP2 boundary and both CP3 matrix receipts on this tree, including failures and recovery',
+    'Attach the reviewed revision 6, amendment 7, L6 decision and B1 through B4 evidence',
+    'Link the CP2 boundary and both CP3 matrix receipts to their source revisions and reviewed inputs',
     'Unskipped fixture and native 12-case parity with 1000 pairs and 33 stresses, timings and raw inputs',
     'Mac and Linux per-population result pins, exact-tree container run and unskipped Mac stage check',
-    'Audit v1.7 replay, phase inputs, K6 M2 movements and surviving driver review',
+    'Attach the v1.7 replay, phase inputs, K6 M2 workbook results and surviving driver review',
     'Review the draft check map and prove recovery before recording C0',
 )
 
@@ -51,14 +48,6 @@ def source() -> dict:
         raise ValueError('Collect C0 evidence from a clean worktree.')
     return {'commit': git('rev-parse', 'HEAD'), 'tree': git('rev-parse', 'HEAD^{tree}'),
             'builder_sha256': build.tree_hash()}
-
-
-def literal(file: str, name: str) -> Any:
-    """Read the named source pin without running any test or accepting a dynamic replacement."""
-    tree = ast.parse((ROOT / 'tests' / file).read_text())
-    value, = [node.value for node in tree.body if isinstance(node, ast.Assign)
-              for target in node.targets if isinstance(target, ast.Name) and target.id == name]
-    return ast.literal_eval(value)
 
 
 def reconcile(original: set[str], mapping: dict, current: set[str]) -> None:
@@ -90,18 +79,20 @@ def verify_stage(folder: Path, stage: dict) -> None:
 
 
 def movement() -> dict:
-    """Inventory all pre-existing movement records and the P6 comparison pin."""
-    folder = GOLDEN / 'precision_moves'
-    stages = json.loads((folder / 'MOVES.json').read_text())['stages']
-    expected = 'S1a S1b S1c S2 S3 S4a S4b S4c OR1 OR2 LS'.split()
-    if list(stages) != expected:
-        raise ValueError('Reconcile the precision movement chain before collecting a baseline.')
-    for stage in stages.values():
-        verify_stage(folder, stage)
-    files = [*GOLDEN.glob('expected_moves/*.json'), *folder.glob('*json*'), *GOLDEN.glob('python_*/MANIFEST.json')]
-    return {'files': {str(file.relative_to(ROOT)): digest(file) for file in files},
-            'stage_sha256': {k: sha256(json.dumps(v, sort_keys=True).encode()).hexdigest() for k, v in stages.items()},
-            'comparison_moved': literal('test_risk_conversion_grid.py', 'MOVED')}
+    """Preserve the original families and keep candidate-only changes separate."""
+    return movement_manifest(ROOT)
+
+
+def join_modes(owners: dict, modes: dict) -> None:
+    """Bind the workflow commands and the kernel refusal to the actual staged check map."""
+    nightly = modes['nightly']
+    needed = {*nightly['kernel_tests'], modes['legacy']['paths']['test']}
+    if list(nightly['suites']) != owners['nightly'] or not needed.issubset(owners['kernel']):
+        raise ValueError('Unmapped nightly suite or kernel check.')
+    for part, route in modes['workflow'].items():
+        cases = owners['kernel'] if part == 'kernel' else owners['matrix'].get(part)
+        if not cases or sum(c['count'] for c in route['commands']) != len(cases):
+            raise ValueError(f'Missing command ownership for {part}.')
 
 
 def readers() -> dict:
@@ -165,23 +156,13 @@ def collect(out: Path, candidate: Path | None) -> int:
     identity = source()
     checks, ids, jobs, owners = collect_ids.catalog()
     outstanding = list(PENDING)
-    red = literal('test_engine_kernel_parity.py', 'RED_MODES')
-    if red:
-        outstanding.append(f'Remaining RED_MODES: {red}')
+    registration = registered_modes(ROOT)
+    join_modes(owners, registration)
+    schema = registration['fields']
     for name in MATRIX:
         if not any(test.startswith(name + '.') for test in ids):
             outstanding.append(f'No discovered tests for {name}')
-    for suite in REGISTRY:
-        if suite.run is None or suite.known_failures:
-            outstanding.append(f'Nightly adapter absent or still red: {suite.id}')
-    schema = {'written_view': mode_digest('written_view', fields.LEDGER_FIELDS),
-              'walk': mode_digest('walk', fields.WALK_FIELDS)}
-    for mode in MODES:
-        try:
-            schema[mode] = mode_digest(mode, fields.mode_fields(mode))
-        except ValueError as exc:
-            outstanding.append(str(exc))
-    files = {'selector_owners.json': owners,
+    files = {'selector_owners.json': owners, 'registered_modes.json': registration,
              'check_map.json': {'jobs': jobs, 'checks': checks,
                                 'mapping': {key: {'status': 'pending'} for key in ids.union(checks)}},
              'readers.json': readers(), 'movement.json': movement()}
