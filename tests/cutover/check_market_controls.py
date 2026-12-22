@@ -38,3 +38,13 @@ class MarketControls(TestCase):
                     table['BB243' if table is live else 'Z41'] = table[first]
                 with self.subTest(edit=edit, ref=first), self.assertRaises(ValueError):
                     bind_settings(live, guards)
+
+    def test_override_matches_filing_policy(self) -> None:
+        """Catch a change to the substituted number or the selected row in the other branch."""
+        from cutover.market_controls import filing_overrides
+
+        formula = 'IF(EXACT(Inputs!$B$137,"Single"),999,INDEX(Inputs!D54:F54,1,Inputs!B4))'
+        self.assertEqual(filing_overrides({'BB44': formula}, {54: 999}), {'BB44': formula})
+        for changed in ('', formula.replace('999', '0'), formula.replace('F54', 'F55')):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                filing_overrides({'BB44': changed}, {54: 999})
