@@ -1,6 +1,5 @@
 """Check which spending and pay inputs the base plan and extended market tests require."""
 import argparse
-from functools import partial
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -12,11 +11,11 @@ from openpyxl.worksheet.cell_range import MultiCellRange
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from fixtures import COMMON
-from native_bootstrap import _read_plan
+from cutover.phase_reader import read_market_context
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine.scenario import ScenarioError, load_scenario
 from workbook_recalc import recalculate
-from xlsx_acceptance import fixture_bootstrap_mode, joint_fixture_selection, prepare_xlsx
+from xlsx_acceptance import joint_fixture_selection, prepare_xlsx
 import input_order
 from xlsx_read import Workbook, q, sheet_parts
 
@@ -86,7 +85,7 @@ def check_case(source, folder, case, office):
     inputs = {**COMMON['Inputs'], **joint_fixture_selection(source), 'D10': retirement, 'D12': 62000, 'D36': 37000, 'D37': 0 if label == 'explicit zero retirement budget' else 40000,
               'D53': 57, **{f'D{row}': None for row in blanks}}
     in_file = folder / ('scenario' + source.suffix)
-    # Clear the previous run's metadata as well as its saved trial rows before testing bootstrap.
+    # Clear the previous run's metadata as well as its saved trial rows before checking readiness.
     changes = {'Inputs': inputs, 'Risk_Settings': {'B29': 1},
                'Risk_Data': {f'Z{row}': None for row in range(6, 12)}}
     prepare_xlsx(source, in_file, changes, compact=True)
@@ -100,12 +99,10 @@ def check_case(source, folder, case, office):
         status = book['Risk_Settings']['A44'].value
         if market != 'OK':
             equal('User-facing market message', status, market)
-        schema = book['Risk_Data']['Z2'].value
-    read_plan = partial(_read_plan, **fixture_bootstrap_mode(schema))
     if market == 'OK':
-        read_plan(result)
+        read_market_context(result)
     else:
-        rejected(read_plan, result, ValueError, market)
+        rejected(read_market_context, result, ValueError, market)
     if base == 'OK':
         scenario = load_scenario(result)
         for row in (12, 36, 37):

@@ -12,9 +12,8 @@ from pyopenvba.apps.excel import ExcelApplication
 from pyopenvba.exceptions import VBARuntimeError
 
 from desktop_policy_preflight import overlay, prepare
-from native_bootstrap import _read_plan
-import native_capture as trial
-import native_funding_paths as funding
+from cutover.phase_reader import read_market_context
+from risk_engine.market_layout import funding_paths as funding, trial
 from package_macro import SOURCE, package_macro, verify_project, verify_released_project
 from release_workbook import ReleaseWorkbookReceipt
 
@@ -197,9 +196,9 @@ class PolicyPreflightTests(unittest.TestCase):
                     book.save(path)
                     if error:
                         with self.assertRaisesRegex(ValueError, error):
-                            _read_plan(path)
+                            read_market_context(path)
                     else:
-                        self.assertEqual(_read_plan(path)[1], context)
+                        self.assertEqual(read_market_context(path), context)
 
     def test_full_runner_rejects_calculated_context_before_taking_over_inspection(self) -> None:
         """Preserve a nonzero selector, its inspection and the batch after late preflight rejection."""
@@ -221,7 +220,7 @@ class PolicyPreflightTests(unittest.TestCase):
                 'RiskTrialCurrent': f"'{trial.SHEET}'!$B$7:${trial.SIGNATURE}$7",
                 'RiskTrialResults': f"'{trial.SHEET}'!$B${trial.FIRST}:${trial.SIGNATURE}${trial.LAST}",
                 'RiskTrialIDs': f"'{trial.SHEET}'!$A${trial.FIRST}:$A${trial.LAST}",
-                'RiskPathCurrent': f"'{funding.DATA_SHEET}'!$B${funding.CURRENT_ROW}:${funding.SIGNATURE}${funding.CURRENT_ROW}",
+                'RiskPathCurrent': f"'{funding.DATA_SHEET}'!$B${funding.FIRST_ROW - 1}:${funding.SIGNATURE}${funding.FIRST_ROW - 1}",
                 'RiskPathResults': f"'{funding.DATA_SHEET}'!$B${funding.FIRST_ROW}:${funding.SIGNATURE}${funding.LAST_ROW}",
                 'RiskPathTrials': f"'{funding.DATA_SHEET}'!$A${funding.FIRST_ROW}:$A${funding.LAST_ROW}",
             }
