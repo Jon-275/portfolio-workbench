@@ -395,7 +395,7 @@ def banner_cell(view: FormulaView, sheet: str) -> str:
     raise ValueError(f'{sheet} has no empty cell in row 1 for its banner.')
 
 
-def build(draft: Path, destination: Path) -> CandidateReport:
+def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) -> CandidateReport:
     """Write the engine candidate from a release draft; refuse an existing destination."""
     if destination.exists():
         raise FileExistsError(destination)
@@ -430,6 +430,8 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         print_areas = print_area_cells(view)
         shape_keys = set(found.shape)
         gated_sheets = {conversion_layout.DETAIL, conversion_layout.VIEW} | set(found.cells) | {key.split('!')[0] for key in shape_keys} | set(banners)
+        if distinguish_unrun:
+            gated_sheets.update(('Summary', 'Risk Results'))
         if 'docProps/core.xml' not in view.archive.namelist():
             raise ValueError('Missing workbook document properties.')
         parts_by_sheet = dict(view.parts)
@@ -443,6 +445,9 @@ def build(draft: Path, destination: Path) -> CandidateReport:
         names = dict(layout.names)
         names.update(engine_market_layout.names(view))
         names.update(engine_view_layout.names())
+        if distinguish_unrun:
+            names.update(engine_market_status.HELPERS)
+            names.update(engine_view_layout.HELPERS)
         for sheet in candidate_layout.SHEETS:
             letters = columns[sheet]
             names[f'Engine_Out_{sheet}'] = (f'{quoted(sheet)}!${letters[0]}${candidate_layout.FIRST_ROW}:'
@@ -496,8 +501,13 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                     if sheet in engine_denominators.SHEETS:
                         engine_denominators.apply(root, sheet)
                     if sheet == 'Risk_Data':
-                        _market_status(root)
+                        _market_status(root, distinguish_unrun=distinguish_unrun)
                         engine_market_ranks.apply(root)
+                    if distinguish_unrun and sheet in ('Summary', 'Risk Results'):
+                        for cell in root.iter(x('c')):
+                            rule = cell.findtext(x('f'))
+                            if rule and (prompt := _distinguish_unrun(rule)) != rule:
+                                _set_formula(root, {cell.get('r'): cell}, cell.get('r'), prompt)
                     if sheet == 'Appendix':
                         _drop_links(root, sheet, report)
                     cells = {node.get('r'): node for node in root.iter(x('c'))}
@@ -511,7 +521,7 @@ def build(draft: Path, destination: Path) -> CandidateReport:
                 output.writestr(info, data)
             for name, part in additions.items():
                 if name == engine_view_layout.SHEET:
-                    output.writestr(part, engine_view_layout.worksheet(view_styles))
+                    output.writestr(part, engine_view_layout.worksheet(view_styles, split_checks=distinguish_unrun))
                 else:
                     output.writestr(part, state_sheet(layout) if name == STATE else result_sheet(name))
     if report.buttons_added != [item[1] for item in ACTIONS]:
@@ -521,14 +531,24 @@ def build(draft: Path, destination: Path) -> CandidateReport:
     return report
 
 
-def _market_status(root: etree._Element) -> None:
+def _distinguish_unrun(text: str) -> str:
+    """Partial evidence shares the incomplete prompt. Only a clean slate gets the first-run prompt."""
+    return re.sub(r"""IF[(]('?Risk_Data'?![$]?Z[$]?1)="incomplete",""",
+                  r'IF(OR(\1="incomplete",\1="missing"),', text)
+
+
+def _market_status(root: etree._Element, *, distinguish_unrun: bool = False) -> None:
     """Guard the inherited report and reserve its independent setting and rank checks."""
     cells = {node.get('r'): node for node in root.iter(x('c'))}
     if 'Z1' not in cells:
         raise ValueError('Missing market status at Risk_Data!Z1.')
     original = cells['Z1'].findtext(x('f'))
-    rules = engine_market_status.formulas(original, engine_market_ranks.rank_checks())
-    occupied = (rules.keys() & cells.keys()) - {'Z1'}
+    trial = None
+    if distinguish_unrun:
+        if 'Z5' not in cells or not (trial := cells['Z5'].findtext(x('f'))):
+            raise ValueError('Missing market status at Risk_Data!Z5.')
+    rules = engine_market_status.formulas(original, engine_market_ranks.rank_checks(), trial_status=trial)
+    occupied = (rules.keys() & cells.keys()) - {'Z1', 'Z5'}
     if occupied:
         raise ValueError(f'Occupied Risk_Data status cells: {sorted(occupied)}.')
     for address, rule in rules.items():

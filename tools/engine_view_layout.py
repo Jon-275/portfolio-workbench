@@ -48,26 +48,42 @@ def _active(code: str, pairs: str) -> str:
     return f'OR({",".join(bands)})'
 
 
-def status_formula() -> str:
+HELPERS = {'Engine_ViewIdentityValid': 'Path_Ledger!$L$4', 'Engine_ViewCodeValid': 'Path_Ledger!$M$4',
+           'Engine_ViewRowsValid': 'Path_Ledger!$N$4'}
+
+
+def _checks() -> tuple[list[str], list[str], list[str]]:
     """A blank key after a partial write is stale. A subsequent request never relabels an earlier display."""
     ages = f'$A${FIRST}:$A${LAST}'
     n = f'COUNT({ages})'
     # Column AG precedes the annual balances. The B:JZ block excludes the trial ID.
     end_age = f'INDEX(Engine_Out_MarketTrials,MATCH($K$3,Engine_Out_MarketIDs,0),{TRIAL_ANNUAL_FIRST - 2})'
-    checks = [
+    identity = [
         'EXACT(Engine_BaseStatus,"current")', 'EXACT(Engine_MarketStatus,"current")', 'EXACT(Risk_Data!$Z$6,"complete")',
         'ISTEXT($L$3)', f'EXACT(LEFT($L$3,{len(NATIVE_CONTEXT)}),"{NATIVE_CONTEXT}")',
         'EXACT($L$3,Risk_Data!$Z$8)', 'EXACT($L$3,Engine_LiveMarketContext)',
         'ISNUMBER(Risk_Data!$Z$10)', 'ISNUMBER(Risk_Data!$Z$11)',
         'SIGN($M$3-Risk_Data!$Z$10)=0', 'SIGN($N$3-Risk_Data!$Z$11)=0',
         '$M$3>=1', '$M$3<=1000', '$N$3>=0', '$N$3<=4294967295',
+    ]
+    code = [
         *(f'AND(ISNUMBER(${c}$3),SIGN(${c}$3-INT(${c}$3))=0)' for c in 'KMN'),
-        _active('$K$3', '$M$3'), f'{n}>0', f'COUNTA({GRID})=8*{n}',
+        _active('$K$3', '$M$3'),
+    ]
+    rows = [
+        f'{n}>0', f'COUNTA({GRID})=8*{n}',
         f'COUNT($A${FIRST}:INDEX({GRID},MAX(1,{n}),8))=8*{n}',
         f'ISNUMBER({end_age})', 'ISNUMBER(Engine_FirstAge)', f'{end_age}<=125',
         f'SIGN({end_age}-Engine_FirstAge-{n})=0', f'SIGN($A${FIRST}-Engine_FirstAge-1)=0',
         f'SIGN(INDEX({ages},MAX(1,{n}))-Engine_FirstAge-{n})=0',
     ]
+    return identity, code, rows
+
+
+def status_formula(*, split_checks: bool = False) -> str:
+    """Only a full matching display may read current."""
+    checks = ([key + '=TRUE' for key in HELPERS] if split_checks else
+              [check for group in _checks() for check in group])
     return (f'IFERROR(IF(COUNTA({CONTEXT},{GRID})=0,"none",'
             f'IF(AND({",".join(checks)}),"current","stale")),"stale")')
 
@@ -108,7 +124,7 @@ def styles(data: bytes) -> tuple[bytes, dict[str, int]]:
     return _xml(root), result
 
 
-def worksheet(style: dict[str, int]) -> bytes:
+def worksheet(style: dict[str, int], *, split_checks: bool = False) -> bytes:
     """Protected annual view with a single unlocked request. The separate hidden key always starts blank."""
     root = etree.Element(X + 'worksheet', nsmap={None: X[1:-1]})
     views = etree.SubElement(root, X + 'sheetViews')
@@ -146,12 +162,19 @@ def worksheet(style: dict[str, int]) -> bytes:
     cell('D3', 'Displayed code', 'header')
     cell('E3', '=IF(ISNUMBER($K$3),$K$3,"")', 'marker')
     cell('G3', 'View status', 'header')
-    cell('H3', '=' + status_formula(), 'marker')
+    status = status_formula(split_checks=split_checks)
+    cell('H3', '=' + status, 'marker')
     row = etree.SubElement(data, X + 'row', r='4', ht='20', customHeight='1')
     cell('A4', '=IF($H$3="stale","These results are stale. Refresh the plan and market results, then run ViewPath.",'
                'IF($H$3="none","Run ViewPath after calculating market results.",'
                '"The table shows the displayed code. Changing B3 only selects the next path."))')
     cell('K4', '=IFERROR(Risk_Data!$Z$10,0)')
+    if split_checks:
+        for target, group in zip(HELPERS.values(), _checks(), strict=True):
+            rule = 'IFERROR(AND(' + ','.join(group) + '),FALSE())'
+            if max(len(rule), len(status)) >= 800:
+                raise ValueError(f'Oversized view validation at {target}.')
+            cell(target.split('!')[1].replace('$', ''), '=' + rule)
     row = etree.SubElement(data, X + 'row', r='5', ht='20', customHeight='1')
     cell('A5', 'Use 1 to the pair count for fixed paths. Add 1,000 for flexible paths. Stress codes are 2001–2013, 2101–2113 and 2201–2207.')
     row = etree.SubElement(data, X + 'row', r='6', ht='24', customHeight='1')
