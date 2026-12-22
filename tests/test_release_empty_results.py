@@ -6,7 +6,7 @@ import unittest
 from openpyxl import Workbook
 
 from fresh_risk_fixture import fresh_risk_workbook
-from native_bootstrap import verify_empty_results
+from example_values import verify_empty_comparison, verify_empty_results
 
 PROMPT = 'Market risk has not been run. Run market risk to include results.'
 
@@ -29,7 +29,9 @@ class EmptyResultsWidthTests(unittest.TestCase):
 
     def test_release_ships_empty(self) -> None:
         """Check the example built for this source, including its visible prompts."""
-        verify_empty_results(fresh_risk_workbook())
+        example = fresh_risk_workbook()
+        verify_empty_results(example)
+        verify_empty_comparison(example)
 
     def reject(self, edits: tuple[tuple[str, str, object], ...]) -> None:
         """Change one cell at a time, requiring each refusal to identify its address."""
