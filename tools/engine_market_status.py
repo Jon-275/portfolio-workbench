@@ -29,7 +29,28 @@ def _complete() -> str:
     return 'IFERROR(AND(' + ','.join(tests) + '),FALSE())'
 
 
-def formulas(original: str, ranks: Sequence[str]) -> dict[str, str]:
+HELPERS = {'Engine_MarketEmpty': 'Risk_Data!$Z$45', 'Engine_PairIDsValid': 'Risk_Data!$Z$46',
+           'Engine_StressIDsValid': 'Risk_Data!$Z$47'}
+
+
+def _unrun(trial: str) -> dict[str, str]:
+    """Separate completeness of the trial IDs from the absence of all market and view data."""
+    areas = [f'Engine_Out_Market{key}' for key in engine_market_layout.OUTPUTS]
+    areas.extend(('Engine_MarketContext', 'Engine_Out_Path_Ledger', 'Engine_ViewContext'))
+    rules = {'Z45': 'COUNTA(' + ','.join(areas) + ')=0'}
+    checks = native_results._batch_id_checks()
+    for name, group in [('Engine_PairIDsValid', checks[:3]), ('Engine_StressIDsValid', checks[3:])]:
+        section = ','.join(group)
+        if not section or trial.count(section) != 1:
+            raise ValueError('Unexpected trial ID checks.')
+        cell = HELPERS[name].split('!')[1].replace('$', '')
+        rules[cell] = f'IFERROR(AND({section}),FALSE())'
+        trial = trial.replace(section, name + '=TRUE')
+    rules['Z5'] = trial
+    return rules
+
+
+def formulas(original: str, ranks: Sequence[str], *, trial_status: str | None = None) -> dict[str, str]:
     """Replace only the reviewed release decision. Z5 remains an independent trial check."""
     release: dict[str, str] = {}
     native_results._status(lambda addr, rule, style: release.update({addr: rule[1:]}))
@@ -41,12 +62,18 @@ def formulas(original: str, ranks: Sequence[str]) -> dict[str, str]:
     output = {f'Z{index}': _literal(row) for index, row in enumerate(rows, 15)}
     output.update({f'Z{index}': rule for index, rule in enumerate(ranks, 41)})
     output['Z44'] = _complete()
+    absent = '"missing"'
+    if trial_status is not None:
+        if trial_status != release['Z5']:
+            raise ValueError('Unexpected release trial status at Risk_Data!Z5.')
+        output.update(_unrun(trial_status))
+        absent = 'IF(Engine_MarketEmpty,"none","missing")'
     stresses = 'SUMPRODUCT(--(Risk_Settings!$B$15:$B$26>Risk_Settings!$B$14:$B$25))=12'
     output['Z1'] = (
         'IFERROR(IF(OR(Z6="running",Z6="cancelled",Z6="failed"),Z6,'
         'IF(OR(Engine_BaseStatus="invalid",Market_Paths!AL3<>"OK",'
         f'COUNTIF(Z15:Z40,TRUE)<>26,NOT({stresses})),"invalid",'
-        'IF(Z6<>"complete","missing",'
+        f'IF(Z6<>"complete",{absent},'
         f'IF(OR(NOT(EXACT(Engine_BaseStatus,"current")),NOT(EXACT(Z8,{native_results.CONTEXT})),'
         'Z10<>Risk_Settings!B29,Z11<>Risk_Settings!B30),"stale",'
         'IF(Z44,"current","incomplete"))))),"invalid")')
