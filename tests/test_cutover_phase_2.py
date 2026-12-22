@@ -37,6 +37,7 @@ from openpyxl.utils.cell import range_boundaries
 
 import base_population
 import candidate_layout
+import conversion_layout
 import conversion_reference
 import engine_candidate
 import engine_context
@@ -249,8 +250,8 @@ class FixturesOnPython(unittest.TestCase):
 
         self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 76, 12, 5))
         # 427 ledger expectations: 361 held as written and 64 under a named rule. The other 2 belong to refused
-        # cases, which have no rows to read: Projection!C5 of invalid_age126 and Healthcare!T6 of
-        # health_missing_medicare_lookback_blocks_decision.
+        # cases, which have no rows to read: the blank opening age of invalid_age126 and the healthcare status
+        # of health_missing_medicare_lookback_blocks_decision.
         self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (361, 64, 2))
 
     def test_moved_cases_hold_under_the_named_rule(self) -> None:
@@ -290,12 +291,14 @@ class FixturesOnPython(unittest.TestCase):
         """
         case = cases(2)[COMPARISON_CASE]
         routed = entries(self.book, 2, case)
-        settings = tuple(float(routed['Income_Targeting'].get(address, default))
-                         for address, default in zip(('B5', 'B21', 'B36'), conversion_reference.DEFAULT, strict=True))
-        detail = conversion_reference.detail_cells(load_plan_inputs(self.book, overrides=routed), settings)
+        age, amount, limit = (float(routed['Income_Targeting'].get(address, default)) for address, default
+                              in zip(conversion_layout.SETTINGS, conversion_reference.DEFAULT, strict=True))
+        detail = conversion_reference.detail_cells(load_plan_inputs(self.book, overrides=routed), (age, amount, limit))
         summary = {f'{column}{row}': f'{source}59'
                    for column, letters in zip('BCD', ('ABCDEF', 'GHIJKL', 'MNOPQR'), strict=True)
                    for row, source in enumerate(letters, 24)} | {'C31': 'C57'}
+        for address, source in summary.items():
+            self.assertIn(f"'{conversion_reference.DETAIL}'!${source[0]}${source[1:]}", conversion_layout._summary()[address])
         expectations = report_expectations(case)
         self.assertEqual(len(expectations), 11)
         self.assertEqual(detail[conversion_reference.DETAIL, 'H58'], 4, 'the custom result is shown only for code 4')
