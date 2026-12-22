@@ -1,0 +1,124 @@
+"""K9 release evidence on synthetic files and an isolated local history."""
+from __future__ import annotations
+
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from openpyxl import Workbook
+
+from release_workbook import artifact_kind, validate_release, verify_stamp
+
+ROOT = Path(__file__).resolve().parents[1]
+APPROVAL = 'tools/release_workbook.py'
+MANIFEST = 'site/release-manifest.json'
+BOOK = 'workbook/retirement-model.xlsm'
+PDF = 'docs/examples/retirement-plan-example.pdf'
+HOST = dict(machine='arm64', macos='26', build='25G342', python='3.12.0')
+
+
+def git(root: Path, *args: str) -> str:
+    """Keep all commits and objects inside the fixture."""
+    return subprocess.check_output(['git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
+                                    '-c', 'commit.gpgsign=false', *args], cwd=root, text=True).strip()
+
+
+def commit(root: Path, files: dict[str, bytes]) -> str:
+    """Add one revision of an entirely fictional release."""
+    for name, data in files.items():
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'Fixture')
+    return git(root, 'rev-parse', 'HEAD')
+
+
+def workbook(stamp: dict) -> bytes:
+    """Create only the engine state sheet needed by the release reader."""
+    book = Workbook()
+    book.active.title = 'Engine_State'
+    book.active['B12'] = json.dumps(stamp)
+    stream = BytesIO()
+    book.save(stream)
+    return stream.getvalue()
+
+
+class ReleaseArtifacts(TestCase):
+    """The release may add reviewed deliverables after freezing its source."""
+
+    def test_shipped_stamp_is_the_mac(self) -> None:
+        """Only the Mac identified in the reviewed evidence can supply release values."""
+        stamp = dict(schema=1, host_key=HOST, commit='1' * 40, tree='2' * 40, status='owner Mac')
+        data = workbook(stamp)
+        source = dict(stamp=stamp, sha256=sha256(data).hexdigest())
+        self.assertEqual(verify_stamp(data, source), stamp)
+        for patch in (dict(status='not for release'), dict(host_key=HOST | {'machine': 'aarch64'}),
+                      dict(commit='HEAD'), dict(tree=''), dict(host_key={'machine': 'arm64'})):
+            other = workbook(stamp | patch)
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                verify_stamp(other, dict(stamp=stamp | patch, sha256=sha256(other).hexdigest()))
+        with self.assertRaises(ValueError):
+            verify_stamp(data, source | dict(stamp=stamp | dict(host_key=HOST | {'build': 'other'})))
+
+    def test_release_artifacts_allow_list(self) -> None:
+        """Exercise every supported artifact together, then introduce a single change per child."""
+        with TemporaryDirectory(dir=ROOT.parent) as folder:
+            root = Path(folder)
+            git(root, 'init', '-q')
+            old = json.loads((ROOT / MANIFEST).read_bytes())
+            old['version'] = 'v1.7.0'
+            old['compatibility']['mac']['evidence'].update(reconciled_runs=12, total_runs=12)
+            code = b'APPROVED_WORKBOOKS = {\n}\n'
+            log = b'# Changelog\n\n## 1.7.0 - 2026-12-13\n\nPrior release.\n'
+            build = commit(root, {APPROVAL: code, MANIFEST: json.dumps(old).encode(), BOOK: b'previous',
+                                  'CHANGELOG.md': log})
+            tree = git(root, 'rev-parse', 'HEAD^{tree}')
+            stamp = dict(schema=1, host_key=HOST, commit=build, tree=tree, status='owner Mac')
+            data = workbook(stamp)
+            digest = sha256(data).hexdigest()
+            source = dict(stamp=stamp, sha256=digest, modules={'module': '3' * 64})
+            receipt = json.dumps(dict(source=source, positions=52_164, differences=0,
+                                      excel_build='16.118', first_open=dict(base='current', market='none',
+                                      equal=True, live=['inputs'], stored=['inputs']))).encode()
+            pin = sha256(receipt).hexdigest()
+            old.update(version='v1.8.0', source_commit=build)
+            old['compatibility']['mac']['evidence'].update(reconciled_runs=13, total_runs=13, excel_build='16.118')
+            old['downloads']['retirement-model.xlsm'] = digest
+            files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.8.0.md': digest.encode(),
+                     'docs/development/v1.8.0-mac-qualification.md': digest.encode(),
+                     APPROVAL: code[:-2] + f"    '{digest}': ReleaseWorkbookReceipt(False, state_catalog_preflight=True),\n}}\n".encode(),
+                     'CHANGELOG.md': log.replace(b'## 1.7', b'## 1.8.0 - 2026-12-22\n\nExample.\n\n## 1.7')}
+            old['downloads'][Path(PDF).name] = sha256(files[PDF]).hexdigest()
+            for name in ('summary.png', 'market-risk.png', 'input-decisions.png'):
+                files['docs/images/' + name] = name.encode()
+                old['previews'][name] = sha256(name.encode()).hexdigest()
+            files[MANIFEST] = json.dumps(old).encode()
+            release = commit(root, files)
+            self.assertEqual(validate_release(root, release, receipt, pin), digest)
+            with self.assertRaisesRegex(ValueError, 'receipt'):
+                validate_release(root, release, receipt + b' ', pin)
+            for path, replacement in (
+                ('tools/extra.py', b'change'), ('tests/test_extra.py', b'change'),
+                (APPROVAL, files[APPROVAL] + b'print(1)\n'), (BOOK, data + b'changed'),
+                (MANIFEST, json.dumps(old | {'unknown': 'value'}).encode()), (PDF, b'draft'),
+                ('docs/releases/v1.8.0.md', b'missing digest'),
+                ('CHANGELOG.md', files['CHANGELOG.md'].replace(b'Prior', b'Revised')),
+            ):
+                git(root, 'checkout', '-q', '--detach', release)
+                changed = commit(root, {path: replacement})
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    validate_release(root, changed, receipt, pin)
+
+    def test_previous_release_paths(self) -> None:
+        """Classify the historical diff by path without expecting old releases to pass K9."""
+        names = git(ROOT, 'diff', '--name-only', '96522f36', 'v1.7.0').splitlines()
+        allowed = [name for name in names if artifact_kind(name, 'v1.7.0')]
+        refused = [name for name in names if name not in allowed]
+        print(json.dumps(dict(eligible=allowed, refused=refused)))
+        self.assertTrue(allowed and refused)
+        self.assertEqual(len(set(allowed + refused)), len(names))
