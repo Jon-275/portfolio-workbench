@@ -40,6 +40,22 @@ class Inventory(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'process launch during discovery'):
                 collect_ids.discover(Path(folder))
 
+    def test_cutover_uses_registered_selectors(self) -> None:
+        """Collect the real engine job, including conditional native cases, without running a check."""
+        from ci_job_local import ENGINE, PARTS
+        from preview_crosswalk import RECEIPTS
+        steps, ids, jobs, owners = collect_ids.catalog()
+        self.assertIn(ENGINE, jobs)
+        self.assertEqual(set(owners['matrix']), set(PARTS))
+        self.assertTrue(all(owners['matrix'].values()))
+        self.assertTrue(set(owners['native']) <= ids)
+        self.assertEqual(len(owners['native']), 5)
+        self.assertTrue(set(RECEIPTS) <= ids)
+        self.assertIn('nightly:conversion', steps)
+        self.assertTrue(any(i.startswith('script:') for i in ids))
+        self.assertFalse(owners['acceptance'])
+        self.assertFalse(owners['ci_gaps'])
+
     def test_map_cannot_drop_a_check_or_hide_a_missing_replacement(self) -> None:
         """Only existing targets can carry a check after it moves."""
         cases = {'a': {'status': 'kept'}, 'b': {'status': 'retired', 'target': 'c', 'reason': 'renamed'}}
@@ -53,7 +69,7 @@ class Inventory(unittest.TestCase):
 
     def test_never_digest_a_fallthrough_as_a_completed_parity_mode(self) -> None:
         """A newly invented name also takes the default field list."""
-        for mode in ('full', 'conversion', 'unknown'):
+        for mode in ('full', 'conversion', 'paths', 'unknown'):
             for fallback in (parity_fields.FIELDS, parity_fields.STUB_FIELDS, ()):
                 with self.assertRaisesRegex(ValueError, mode):
                     record.mode_digest(mode, fallback)
