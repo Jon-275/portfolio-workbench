@@ -95,3 +95,42 @@ class Cutover(TestCase):
         self.assertEqual(report['fields'], ['Projection!A'])
         self.assertEqual(report['positions'], 52_164)
         self.assertEqual(report['sites'][0]['first'][0]['cell'], 'Projection!A5')
+
+    def test_shipped_requests_are_legal(self) -> None:
+        """Check the stored request against the legal points of the final pass in every year."""
+        from cutover.shipped_requests import inspect_requests
+
+        report = inspect_requests(fresh_risk_workbook())
+        self.assertEqual(report['years'], 60)
+        self.assertEqual(len(report['checked']), report['years'])
+
+    def test_request_boundaries(self) -> None:
+        """Accept exact capacity and a mandatory payment shown as zero, reject unrelated cents."""
+        from dataclasses import replace
+        from math import nextafter, inf
+        from types import SimpleNamespace
+        from cutover.shipped_requests import require_request
+        from risk_engine.allocation import allocation_facts, exhaustion
+        from risk_engine.funding_direct import Counters, Selection
+
+        cash = SimpleNamespace(taxable_available=2_000.25, traditional_available=100.5, roth_available=0.,
+                               mandatory=100.5, headroom=0., opening_traditional=100.5, requested_conversion=0.,
+                               order=1, roth_access=())
+        allocation = allocation_facts(cash)
+        facts = SimpleNamespace(ownership=None, allocation=allocation, cash=cash)
+        points = tuple(point.draw for point in exhaustion(allocation))
+        capacity = Selection(2_100.75, 2_100., True, False, Counters(), points=points)
+        mandatory = replace(capacity, draw=100.5)
+        self.assertEqual(require_request(2027, facts, (capacity,), 2_100.75, 2_100.75), 2_100.75)
+        self.assertEqual(require_request(2027, facts, (mandatory,), 100.5, 0.), 100.5)
+        off_grid = replace(capacity, draw=1_234.5)
+        other = replace(off_grid, convert=True, points=points + (1_234.5,))
+        for passes, draw, posted in [((off_grid,), 1_234.5, 1_234.5), ((other, off_grid), 1_234.5, 1_234.5),
+                                     ((capacity,), 2_100.75, nextafter(2_100.75, inf)),
+                                     ((capacity,), 2_100.75, 0.), ((mandatory,), 100.5, 100.5),
+                                     ((mandatory,), 0., 0.), ((mandatory,), 100.5, False)]:
+            with self.subTest(draw=draw, posted=posted), self.assertRaisesRegex(ValueError, '2027'):
+                require_request(2027, facts, passes, draw, posted)
+        facts.ownership = object()
+        with self.assertRaisesRegex(ValueError, '2027'):
+            require_request(2027, facts, (capacity,), 2_100.75, 2_100.75)
