@@ -494,7 +494,7 @@ class CommandTests(unittest.TestCase):
         self.assertIn('Modules not written yet and not linted: 1 (SampleLater).', text)
         self.assertNotIn('no source file', text)
         self.assertIn('Excluded from the lint: MarketRiskRunner (RunMarketRisk.bas), the old runner. '
-                      'The rules would find 54 there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 5).', text)
+                      'The rules would find 53 there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).', text)
         self.assertIn('Left to review: 13 rules (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23), 1 listed sites.', text)
 
     def test_a_listed_module_with_no_file_fails_unless_it_is_marked_as_not_written(self) -> None:
@@ -552,7 +552,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertFalse(vba_lint.old_runner_counted(Finding('MarketRiskRunner', 1, 'public-name', 'a')))
         self.assertFalse(vba_lint.old_runner_counted(Finding('EngineRunner', 1, 'casing', 'a')))
         self.assertEqual(sorted(finding.message.split(': ')[1] for finding in casing),
-                         ['Areas, areas.', 'Column, column.', 'Count, count.', 'HasFormula, hasFormula.', 'Name, name.'])
+                         ['Areas, areas.', 'Column, column.', 'Count, count.', 'Name, name.'])
         self.assertEqual(Counter(site.rule for site in review_sites(EXCLUDED[0], source)),
                          Counter({'2': 66, '8': 3, '9': 14, '19': 4, '23': 7}))
 

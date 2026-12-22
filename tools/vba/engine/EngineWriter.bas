@@ -217,7 +217,15 @@ Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
     Dim held As Variant
     Dim r As Long
     Dim c As Long
-    held = area.Formula
+    Dim formulaState As Variant
+    Dim message As String
+    ' Inspect formula presence without converting long saved market identities to formula text.
+    message = "The result area " & areaLabel & " overlaps a formula. Use the current workbook release."
+    If areaLabel = "stored market context" Then message = "A formula occupies the stored context."
+    formulaState = area.HasFormula
+    If VarType(formulaState) <> vbBoolean Then Refuse message
+    If formulaState Then Refuse message
+    held = area.Value2
     If Not IsArray(held) Then
         If IsError(held) Then Refuse "Invalid stored context."
         If Mid$(held, 1, 1) = "=" Then Refuse "A formula occupies the stored context."
@@ -226,7 +234,7 @@ Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
     For r = 1 To UBound(held, 1)
         For c = 1 To UBound(held, 2)
             If Mid$(held(r, c), 1, 1) = "=" Then
-                Refuse "The result area " & areaLabel & " overlaps a formula. Use the current workbook release."
+                Refuse message
             End If
         Next c
     Next r

@@ -21,6 +21,16 @@ class ViewTransaction(unittest.TestCase):
             source = source.split(step, 1)[1]
 
     def test_one_replay_then_freeze_selector_and_market_before_write(self):
+        # Long market identities are literals. Excel can fail when asked to convert
+        # these to formula text. A mixed range must still fail before publication.
+        for module, name in [('EngineViewRead', 'SavedCells'), ('EngineWriter', 'RequireValuesOnly')]:
+            with self.subTest(module=module):
+                guard = procedure(module, name)
+                self.assertNotIn('area.Formula', guard)
+                self.ordered(guard, 'formulaState = area.HasFormula',
+                             'If VarType(formulaState) <> vbBoolean Then Refuse',
+                             'If formulaState Then Refuse', 'held = area.Value2')
+        self.assertIn('IsExpression(held(r, c))', procedure('EngineViewRead', 'SavedCells'))
         entry = procedure('EngineRunner', 'RunEngine')
         self.ordered(entry, 'If product And mRequest = ENGINE_RUN_VIEW Then', 'RunProductView faultStage, faultCount',
                      'GoTo CleanExit')

@@ -225,7 +225,7 @@ def _audit_modules(path: str | Path, document_modules: set[str], expected: Mappi
             if findings := lint_module(module, embedded[module.name]):
                 raise ValueError(f'Engine module {module.name} breaks the VBA port rules. {_findings_text(findings)}')
         if engine:
-            # The old runner's casing findings are not new: Excel already re-cases five of its
+            # The old runner's casing findings are not new: Excel already re-cases four of its
             # identifiers, and `desktop_vba` allows for them. `tools/vba_lint.py` counts them.
             if findings := [finding for finding in lint_project(embedded) if not old_runner_counted(finding)]:
                 raise ValueError(f'The VBA modules cannot be packaged together. {_findings_text(findings)}')

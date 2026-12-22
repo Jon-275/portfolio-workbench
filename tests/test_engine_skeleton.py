@@ -50,7 +50,7 @@ from package_macro import MODULE, SOURCE, verify_project
 from vba_lint import FAULT_SEAM, FAULT_SEAM_TEST_ENTRY, Token, _is_op, _name, _statements, lint_module, lint_project
 from vba_modules import ENGINE, HARNESS, sources
 
-TWO_CASINGS = ('count', 'column', 'hasformula', 'name', 'areas')
+TWO_CASINGS = ('count', 'column', 'name', 'areas')
 SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unprotect', 'copy', 'cut', 'pastespecial',
                  'autofill', 'filldown', 'merge', 'sort', 'replace')
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')

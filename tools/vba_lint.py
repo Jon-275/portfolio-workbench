@@ -29,7 +29,7 @@ from vba_modules import ENGINE, HARNESS, VBA, Kind, VbaModule
 # the rules would find in it.
 EXCLUDED: tuple[VbaModule, ...] = (VbaModule('MarketRiskRunner', VBA / 'RunMarketRisk.bas', 'excel'),)
 # The project findings of the old runner that are counted and not refused: Excel already
-# re-cases five of its identifiers. Every other project finding in it is refused.
+# re-cases four of its identifiers. Every other project finding in it is refused.
 OLD_RUNNER_PROJECT_RULES = frozenset({'casing'})
 FAULT_SEAM = 'RunEngine'
 FAULT_SEAM_TEST_ENTRY = 'EngineTest_Run'

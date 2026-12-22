@@ -53,14 +53,17 @@ End Function
 ' The nine metadata cells and the selected trial were written as values. Do not trust formula substitutions.
 Private Function SavedCells(ByVal area As Range) As Variant
     Dim held As Variant
-    Dim expressions As Variant
+    Dim formulaState As Variant
     Dim r As Long
     Dim c As Long
-    expressions = area.Formula
+    ' Long context literals can exceed the text that Range.Formula accepts on Excel for Mac.
+    formulaState = area.HasFormula
+    If VarType(formulaState) <> vbBoolean Then Refuse "A saved market result contains a formula."
+    If formulaState Then Refuse "A saved market result contains a formula."
     held = area.Value2
     For r = 1 To UBound(held, 1)
         For c = 1 To UBound(held, 2)
-            If IsExpression(expressions(r, c)) Then Refuse "A saved market result contains a formula."
+            If IsExpression(held(r, c)) Then Refuse "A saved market result contains a formula."
             Select Case VarType(held(r, c))
                 Case vbEmpty, vbDouble, vbString
                 Case Else
