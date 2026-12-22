@@ -16,6 +16,7 @@ from typing import Any
 from workbook_formulas import Cell
 
 from cutover import collect_ids
+from cutover.audit_map import audit_inventory
 from cutover.movements import movement_manifest
 from cutover.registered_modes import registered_modes
 from cutover.workbook_readers import inventory_workbook
@@ -190,7 +191,12 @@ def collect(out: Path, candidate: Path | None) -> int:
     files = {'selector_owners.json': owners, 'registered_modes.json': registration,
              'check_map.json': {'jobs': jobs, 'checks': checks,
                                 'publication_rules': sorted(release), 'mapping': mapping},
+             'audit_map.json': audit_inventory(ROOT),
              'readers.json': readers(), 'movement.json': movement()}
+    audit = files['audit_map.json']['summary']
+    print('Historical audit map', json.dumps(audit, sort_keys=True))
+    if not audit['map_complete']:
+        outstanding.append('Resolve historical audit count or numerical discrepancies in audit_map.json')
     if candidate:
         captured = formulas(candidate, identity)
         files['frozen_formulas.json'] = captured
