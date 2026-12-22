@@ -154,6 +154,21 @@ def check_release_sheet_view(view: ET.Element, sheet: str) -> None:
     assert view.get('zoomScale') == zoom and view.get('showGridLines') == '0', sheet
 
 
+def check_summary_notes(root: ET.Element, *, engine: bool) -> None:
+    """Reserve the old metrics area for the engine's off-page instructions only."""
+    area = {f'{col}{row}' for col in 'MNO' for row in range(1, 51)}
+    expected = {f'M{row}' for row in (3, 4, 7, 9, 12, 13, 14, 15, 17, 18, 21, 22)} if engine else set()
+    for cell in root.iter(q('c')):
+        address = cell.get('r')
+        if address not in area:
+            continue
+        assert address in expected, f'Unexpected Summary cell {address}'
+        expected.remove(address)
+        assert cell.get('t') == 'inlineStr' and [child.tag for child in cell] == [q('is')], address
+        assert (cell.findtext(f"{q('is')}/{q('t')}") or '').strip(), address
+    assert not expected, f'Missing Summary instructions at {sorted(expected)}'
+
+
 def check_plan_print_layout(workbook: Path) -> None:
     """Check the released tab order and printable report setup."""
     with ZipFile(workbook) as archive:
@@ -215,9 +230,7 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Planning Metrics' in parts:
             link = root.find(f"{q('hyperlinks')}/{q('hyperlink')}[@ref='{'K38' if six_pages else 'K34'}']")
             assert link is not None and link.get('location') == "'Planning Metrics'!A1"
-            addresses = {cell.get('r') for cell in root.iter(q('c'))}
-            for address in (f'{column}{row}' for column in 'MNO' for row in range(1, 51)):
-                assert address not in addresses, address
+            check_summary_notes(root, engine=engine_layout(parts))
         breaks = root.find(q('rowBreaks'))
         expected_breaks = ('32','64','96','128','160') if six_pages else ('32','64','96','128') if consolidated else ('32','64')
         assert [(point.get('id'), point.get('man')) for point in breaks] == [(row, '1') for row in expected_breaks]
