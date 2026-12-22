@@ -141,6 +141,8 @@ FIRST_SALE_SIDES_DIFFER = ('audit-age-all', 'audit-age-excess', 'audit-edge-liqu
                            'x-or-joint-retry')
 # Every assertion of ``test_risk_reconcile_walk_undone`` that has no successor here, and why.
 RETIRED = (
+    ('audit_cases.WALK_MOVES: the walk moves of 23 audit households, case by case',
+     'reconcile no longer makes a second run to count them; three households and the 20,895 total are still measured here'),
     ('the receipt says held_to == "cent requests"', 'the key is gone: one run is both shown and held'),
     ('known_walk_first_year and known_walk_largest_cell of the seven pinned plans',
      'the keys are gone; the count, the years and the largest move are still measured test-side'),
@@ -498,8 +500,9 @@ class RefusalTests(TestCase):
         model, _ = household('or-single')
         rows = list(model.scenario.years)
         rows[3] = replace_cell(rows[3], 'cash', 'M', 0.02)
+        held = cent('or-single')[0]  # before the block: the cached helper opens its own cent run on first use
         with cent_run(), self.assertRaisesRegex(ValueError, r'No-shock reconciliation failed for 1 values.\n  Cash_Flow!M9'):
-            reconcile(with_rows(model, rows), cent('or-single')[0])
+            reconcile(with_rows(model, rows), held)
 
     def test_a_run_that_is_not_the_plan_s_own_is_refused(self) -> None:
         """R2: a guardrail run, a shifted path, a stage S3 run and a cent run, each reconciled where it is not the rule."""
