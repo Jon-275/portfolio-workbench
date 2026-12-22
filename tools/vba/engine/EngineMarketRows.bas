@@ -167,7 +167,7 @@ End Sub
 ' Rule: round the shortest decimal half away at 15 significant digits. Drop one or two digits
 ' from the low limb before joining it to the high part, keeping all integers below 2^53.
 ' Source: record:parity-contract
-Private Function ViewDigits(ByVal amount As Double, ByRef scale As Long, ByRef shortened As Boolean) As Double
+Private Function ViewDigits(ByVal amount As Double, ByRef decimalScale As Long, ByRef shortened As Boolean) As Double
     Dim limbs As Long
     Dim k As Long
     Dim high As Double
@@ -176,7 +176,7 @@ Private Function ViewDigits(ByVal amount As Double, ByRef scale As Long, ByRef s
     Dim whole As Double
     Dim digits As Double
     Dim minimum As Double
-    scale = EngineDecimal_Shortest(amount, limbs)
+    decimalScale = EngineDecimal_Shortest(amount, limbs)
     For k = limbs - 1 To 1 Step -1
         high = high * 10000000 + EngineDecimal_DigitLimb(k)
     Next k
@@ -184,7 +184,7 @@ Private Function ViewDigits(ByVal amount As Double, ByRef scale As Long, ByRef s
     digitStep = 1
     Do While high >= 100000000 * digitStep
         digitStep = digitStep * 10
-        scale = scale + 1
+        decimalScale = decimalScale + 1
     Loop
     shortened = (digitStep > 1)
     whole = Int(low / digitStep)
@@ -193,11 +193,11 @@ Private Function ViewDigits(ByVal amount As Double, ByRef scale As Long, ByRef s
     minimum = 10000000# * 10000000#
     If digits >= minimum * 10 Then
         digits = minimum
-        scale = scale + 1
+        decimalScale = decimalScale + 1
     End If
     Do While digits < minimum
         digits = digits * 10
-        scale = scale - 1
+        decimalScale = decimalScale - 1
     Loop
     ViewDigits = digits
 End Function
