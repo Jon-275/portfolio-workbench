@@ -26,6 +26,9 @@ class FilingIdentity(TestCase):
             inputs.rows.setdefault(r, {})[c] = Cell(key, value, 'n', input_order.relay(key)[1:])
         for r, formula in FILING_SELECTOR_FORMULAS:
             inputs.rows[r][2] = Cell(f'B{r}', inputs[f'D{r}'].value, 'n', formula[1:])
+            for col, index in (('E', 5), ('F', 6)):
+                key = f'{col}{r}'
+                inputs.rows[r].setdefault(index, Cell(key, None, 'n', input_order.relay(key)[1:]))
         self.assertEqual(filing.selected(inputs, editor).values, ('Single', 'MFJ', 'Single', 2025, 2026))
         inputs.rows[139][2] = Cell('B139', 'MFJ', 'str', inputs['B139'].formula)
         with self.assertRaisesRegex(ValueError, 'Inputs!B139 saved filing'):
