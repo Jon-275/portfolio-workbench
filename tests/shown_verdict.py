@@ -161,7 +161,7 @@ def run(book: Path, root: Path, profile: Path, name: str) -> str:
     _, cells = parse((folder / 'shown.txt').read_text(encoding='ascii').splitlines(), AREAS)
     return check(cells, path, name)
 
-def recheck(book: Path, folder: Path, name: str) -> str:
+def recheck(book: Path, folder: Path, name: str, *, nightly: bool = False) -> str:
     """Recreate the two-year control from the supplied candidate and reprice the observations."""
     import product_state_receipts as state
     from workbook_formulas import FormulaView
@@ -175,7 +175,7 @@ def recheck(book: Path, folder: Path, name: str) -> str:
         plan = Path(scratch) / 'plan.xlsm'
         write_values(book, plan, overrides(name))
         verify_engine_candidate(plan)
-        results, _, _ = state.artifacts(folder, 'shown', plan, commands, flags)
+        results, _, _ = state.artifacts(folder, 'shown', plan, commands, flags, nightly=nightly)
         _, path = base_population.price(load_plan_inputs(plan))
     check_completion(results)
     if len(path.years) != 2:
@@ -199,9 +199,9 @@ def evidence(book: Path, folder: Path, name: str, summary: str) -> bytes:
     return json.dumps(data, sort_keys=True, allow_nan=False).encode('ascii')
 
 
-def record(book: Path, folder: Path, name: str, summary: str) -> None:
+def record(book: Path, folder: Path, name: str, summary: str, *, nightly: bool = False) -> None:
     """Never publish an unreconciled or repeated capture."""
-    if recheck(book, folder, name) != summary:
+    if recheck(book, folder, name, nightly=nightly) != summary:
         raise ValueError('Different verdict on replay.')
     data = evidence(book, folder, name, summary)
     with (folder / 'verdict.json').open('xb') as handle:

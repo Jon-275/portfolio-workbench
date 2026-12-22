@@ -24,6 +24,38 @@ import view_transaction as view
 
 
 class ProductShards(unittest.TestCase):
+    def test_shown_nightly_uses_the_live_host_without_relaxing_mac_replay(self) -> None:
+        """The controls worker checks its own Calc stamp. Offline CP3 still requires the Mac stamp."""
+        import shown_verdict as shown
+
+        linux = 'LibreOffice 24.2.7.2 420(Build:2)'
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'candidate.xlsm'
+            source.write_bytes(b'fixture')
+            target = root / 'product/shown'
+
+            def profile(path: Path) -> engine_parity.Outcome:
+                """Create the exact driver and a Linux stamp, with no Calc process."""
+                (path / 'user').mkdir(parents=True)
+                stamp = path / 'user/extensions/buildid'
+                stamp.parent.mkdir(exist_ok=True)
+                stamp.write_bytes(linux.split()[-1].encode('ascii'))
+                return engine_parity.Outcome('done', 1.)
+
+            with (patch.dict(states.METHODS, {'controls': ['shown_verdict_and_age_from_engine']}),
+                  patch.object(engine_parity, 'create_profile', profile),
+                  patch.object(shown, 'run', return_value='ok'),
+                  patch('workbook_formulas.FormulaView'), patch.object(shown, 'write_values'),
+                  patch.object(shown, 'verify_engine_candidate'), patch('platform.system', return_value='Linux'),
+                  patch.object(engine_parity, 'soffice_version', return_value=linux),
+                  patch.object(proof, 'same_parts', side_effect=ValueError('passed the host check'))):
+                with self.assertRaisesRegex(ValueError, 'passed the host check'):
+                    states.product_cases(source, root, 'controls')
+                with self.assertRaisesRegex(ValueError, 'Calc build'):
+                    shown.verify_capture(source, target, 'following')
+                self.assertFalse((target / 'verdict.json').exists())
+
     def test_exact_partition_excludes_excel_only_cases(self) -> None:
         states.inventory()
         self.assertEqual(states.SHARDS, 6)
