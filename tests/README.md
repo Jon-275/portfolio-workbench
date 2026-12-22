@@ -1391,6 +1391,26 @@ both the plan and market calculations finish.
 
 ## Share an updated workbook
 
+### Capture the release example on the owner Mac
+
+Use the reviewed owner build. Keep the private approval record, raw input
+blocks, saved workbook and capture folder outside the release source tree.
+The approval JSON supplies the exact build `stamp`, workbook `sha256` and
+`modules` map of module names to SHA-256 values of their UTF-8 source.
+Use the reviewed Excel build number from CFBundleVersion. The preview carries
+a development stamp and cannot be used here.
+
+```sh
+PYTHONPATH=tools:tests python3 tests/mac_qualification.py capture "$book" "$folder" "$approved" "$excel_build"
+```
+
+The driver uses an empty Excel session. It opens a disposable copy, reads
+the unchanged plan and both unrun analyses, then calculates through age
+93 and restores 95. It saves the restored plan and opens it again. The
+original workbook stays untouched. A successful capture writes `base.json`
+in the new folder. To inspect those records without opening Excel, use
+`verify` in place of `capture` on the same Mac.
+
 ### Qualify the six-state Mac release
 
 The release is qualified by 12 [shared ordinary plans](../docs/development/shared-state-fixture-design.md), Single and Joint for each state, run in Excel for Mac with 1,000 pairs and 33 stresses. Write the spec for the exact release workbook, then stage one input per case. Staging checks the shared editor, including that every scenario's state dropdown lists the state table header `Tax_Tables!$B$282:$G$282`, and that each profile's household matches across states.
