@@ -137,6 +137,24 @@ class ReceiptControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             receipts.agree(cells, stale)
 
+    def test_market_clock_matches_calc_decimal_rounding(self) -> None:
+        """Mac and Linux Calc both save the decimal midpoint upward, without a tolerance."""
+        live = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        live['Engine_State', 'B14'] = 'engine-context-v2|sample'
+        live.update({market.LIVE: 'native-risk-v6|live', ('Risk_Data', 'Z1'): 'current',
+                     ('Risk_Data', 'Z5'): 'current'})
+        for clock, saved in ((46377.99129194444, 46377.9912919444),
+                             (46377.99129194445, 46377.9912919445),
+                             (46377.991291944454, 46377.9912919445),
+                             (46000.12345678912, 46000.1234567891)):
+            with self.subTest(clock=clock):
+                result = receipts.saved_keys(live | {market.STAMP: clock}, path=False)
+                expected = {market.STAMP: result[market.STAMP]}
+                receipts.check_keys({market.STAMP: Cell(None, saved, 'n')}, expected)
+                other = 46377.9912919444 if saved == 46377.9912919445 else 46377.9912919445
+                with self.assertRaisesRegex(ValueError, 'Z7'):
+                    receipts.check_keys({market.STAMP: Cell(None, other, 'n')}, expected)
+
     def test_saved_context_literals_and_formula_caches(self) -> None:
         live = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
         live['Engine_State', 'B14'] = 'engine-context-v2|sample'
