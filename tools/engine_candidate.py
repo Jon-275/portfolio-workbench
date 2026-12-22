@@ -40,6 +40,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
 from openpyxl.formula.tokenizer import Token, Tokenizer
+from openpyxl.utils.cell import range_boundaries
 
 import engine_chart_cache
 import engine_context
@@ -387,14 +388,50 @@ def state_sheet(layout: engine_context.StateLayout) -> bytes:
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
-def banner_cell(view: FormulaView, sheet: str) -> str:
-    """The first empty cell of row 1 from column B, where the sheet's banner goes."""
+def title_merge(view: FormulaView, sheet: str) -> str | None:
+    """Name the merge that spreads the sheet's title from A1 across row 1, when nothing else is under it."""
     cells = view.sheet(sheet)
+    root = etree.fromstring(view.archive.read(view.parts[sheet]), _PARSER)
+    for node in root.iter(x('mergeCell')):
+        left, top, right, bottom = range_boundaries(node.get('ref'))
+        covered = (f'{column_letter(column)}1' for column in range(2, right + 1))
+        if (left, top, bottom) == (1, 1, 1) and right > 1 and not any(
+                address in cells and (cells[address].formula is not None or cells[address].value not in (None, ''))
+                for address in covered):
+            return node.get('ref')
+    return None
+
+
+def banner_cell(view: FormulaView, sheet: str) -> str:
+    """The first empty cell of row 1 from column B that Excel would show, where the sheet's banner goes.
+
+    Excel shows only the first cell of a merged range, so a banner under a merge would never be seen.
+    A title merged from A1 across row 1 does not count: the build cuts that merge back to A1
+    (``title_merge``), so the banner sits beside the title as on every other sheet.
+    """
+    cells = view.sheet(sheet)
+    root = etree.fromstring(view.archive.read(view.parts[sheet]), _PARSER)
+    title = title_merge(view, sheet)
+    merged = [range_boundaries(node.get('ref')) for node in root.iter(x('mergeCell')) if node.get('ref') != title]
     for column in range(2, 40):
         address = f'{column_letter(column)}1'
+        if any(top == 1 and left <= column <= right for left, top, right, _ in merged):
+            continue
         if address not in cells or (cells[address].formula is None and cells[address].value in (None, '')):
             return address
     raise ValueError(f'{sheet} has no empty cell in row 1 for its banner.')
+
+
+def _cut_merge(root: etree._Element, ref: str) -> None:
+    """Remove one merged range from a sheet, keeping the count of the ranges that remain."""
+    for holder in root.iter(x('mergeCells')):
+        for node in list(holder):
+            if node.get('ref') == ref:
+                holder.remove(node)
+        if len(holder):
+            holder.set('count', str(len(holder)))
+        else:
+            holder.getparent().remove(holder)
 
 
 def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) -> CandidateReport:
@@ -428,6 +465,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         new_order = [*kept, *report.added]
         banners = {sheet: banner_cell(view, sheet) for sheet in SHOWN_BANNERS if sheet in view.sheetnames}
         report.banners = {sheet: address for sheet, address in banners.items()}
+        titles = {sheet: title_merge(view, sheet) for sheet in banners}
         chart_sources = {sheet: set(cells) for sheet, cells in found.chart_sources.items()}
         print_areas = print_area_cells(view)
         shape_keys = set(found.shape)
@@ -514,6 +552,8 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                         _drop_links(root, sheet, report)
                     cells = {node.get('r'): node for node in root.iter(x('c'))}
                     if sheet in banners:
+                        if titles[sheet]:
+                            _cut_merge(root, titles[sheet])
                         _set_formula(root, cells, banners[sheet], 'Engine_Banner')
                     if sheet == 'Summary':
                         _action_panel(root)

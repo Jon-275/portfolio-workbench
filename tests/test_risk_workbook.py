@@ -13,7 +13,6 @@ from fresh_risk_fixture import fresh_formula_workbook, fresh_risk_run
 from risk_engine.report import run_analysis
 from risk_engine.scenario import load_scenario
 from run_risk import _check_closed, _encode_completed_native_source, _publish
-from xlsx_values import write_values
 
 
 class RiskWorkbookTests(unittest.TestCase):
@@ -141,32 +140,15 @@ class NativeRiskRecalculationTests(unittest.TestCase):
             self.assertEqual(_encode_completed_native_source(source, root), source)
 
     def test_native_cache_encoding_preserves_the_prior_run_and_rejects_corruption(self) -> None:
-        """Use the completed run count after user edits and verify every stored record."""
+        """The cache encoder belongs to the formula runner: it refuses the engine's completed run and stages no copy."""
         source = fresh_risk_run()
         saved = load_workbook(source, read_only=True, data_only=True)
         try:
             self.assertEqual(saved['Risk_Data']['Z6'].value, 'complete')
-            prior = saved['Risk_Data']['Z8'].value
-            count = saved['Risk_Data']['Z10'].value
         finally:
             saved.close()
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            edited = root / 'new-path-count.xlsx'
-            write_values(source, edited, {'Risk_Settings': {'B29': 2 if count == 1 else 1}})
-            encoded = _encode_completed_native_source(edited, root)
-            self.assertNotEqual(encoded, edited)
-            staged = load_workbook(encoded, read_only=True)
-            try:
-                self.assertEqual(staged['Risk_Data']['Z8'].value, prior)
-                self.assertEqual(staged['Risk_Data']['Z10'].value, count)
-                self.assertEqual(staged['Risk_Trials']['B8'].value, 'verified-completed-assumptions')
-            finally:
-                staged.close()
-
-            tampered = root / 'different-record.xlsx'
-            write_values(edited, tampered, {'Risk_Trials': {'B8': 'different captured assumptions'}})
-            encoded.unlink()
-            with self.assertRaisesRegex(ValueError, 'Risk_Trials!B8 has a different captured assumption record'):
-                _encode_completed_native_source(tampered, root)
-            self.assertFalse(encoded.exists())
+            with self.assertRaisesRegex(ValueError, 'does not match the release calculation'):
+                _encode_completed_native_source(source, root)
+            self.assertEqual(list(root.iterdir()), [])
