@@ -109,6 +109,18 @@ def review_routes(sources: dict[str, str], unresolved: dict[str, list]) -> dict[
                         if sibling in ('cash', 'law', 'facts', 'brokerage'):
                             edge('siblings', path, node.lineno, f'tests/reference/{sibling}.py', 'isolated tests')
 
+    def diagnostic_sibling() -> None:
+        """The isolated observer test prepends its own directory to find the resource diagnostic."""
+        path = 'tests/cutover/check_fresh_diagnostic.py'
+        check(path in sources, f'Missing {path}')
+        setup = at(path, 'sys.path.insert(0, str(Path(__file__).resolve().parent))')
+        load = at(path, 'import fresh_diagnostic as obs')
+        body = ast.parse(sources[path]).body
+        check(any(isinstance(a, ast.Expr) and isinstance(b, ast.Import)
+                  and (a.lineno, b.lineno) == (setup, load) for a, b in zip(body, body[1:])),
+              f'{path}: expected adjacent directory setup and diagnostic import')
+        edge('siblings', path, load, 'tests/cutover/fresh_diagnostic.py', 'isolated tests')
+
     def ci_controls() -> None:
         """Bind every named CI loader to its actual loop, with no intervening retargeting."""
         controls = {'test_devloop_tasks': 25, 'test_devloop_partition': 20, 'test_devloop_product_union': 14}
@@ -247,6 +259,7 @@ for module, total in counts.items():
         report['bindings'] = {'solver': [solver, 'annual.solve_funding_recorded'], 'rollforward': [sale, 'receipt only']}
 
     references()
+    diagnostic_sibling()
     selectors()
     commands_and_reads()
     live_bindings()

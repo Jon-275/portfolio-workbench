@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dependency_inventory import PREVIEW as PREVIEW_FILES  # noqa: E402
 from dependency_inventory import compare, git, inventory, replay  # noqa: E402
 from holder_challenges import declared_holders, divergences, site_counts, wrapper_sites  # noqa: E402
 
@@ -238,9 +239,31 @@ class RouteReview(unittest.TestCase):
         """Use working sources for mutation tests. Release capture separately requires a clean commit."""
         root = Path(__file__).resolve().parents[2]
         cls.sources = {path: (root / path).read_text() for path in git('ls-files', '--', 'tools', 'tests').splitlines()
-                       if path.endswith(('.py', '.bas', '.sh')) and not path.startswith('tests/cutover/')}
+                       if path.endswith(('.py', '.bas', '.sh')) and path not in PREVIEW_FILES}
         cls.raw = inventory(cls.sources)
         cls.calls = cls.raw['unresolved']
+
+    def test_diagnostic_sibling(self) -> None:
+        """An isolated test imports the adjacent resource observer after inserting its directory."""
+        from dependency_routes import review_routes
+        caller = 'tests/cutover/check_fresh_diagnostic.py'
+        target = 'tests/cutover/fresh_diagnostic.py'
+        setup = 'sys.path.insert(0, str(Path(__file__).resolve().parent))'
+        load = 'import fresh_diagnostic as obs'
+        source = self.sources[caller]
+        line, = [i for i, text in enumerate(source.splitlines(), 1) if text.startswith(load)]
+        routes = review_routes(self.sources, self.calls)
+        self.assertEqual([row[:3] for row in routes['siblings'] if row[0] == caller], [[caller, line, target]])
+        for edit in (source.replace(setup, setup.replace('parent', 'parents[1]')),
+                     source.replace(load, 'import other as obs'),
+                     source.replace(setup, 'if False:\n    ' + setup),
+                     source.replace(load, 'sys.path.clear()\n' + load),
+                     source + '\n' + load):
+            with self.subTest(edit=edit.splitlines()[10:14]), self.assertRaises(ValueError):
+                review_routes({**self.sources, caller: edit}, self.calls)
+        for path in (caller, target):
+            with self.subTest(missing=path), self.assertRaises(ValueError):
+                review_routes({p: text for p, text in self.sources.items() if p != path}, self.calls)
 
     def test_current_dynamic_and_command_routes(self) -> None:
         """Keep possible command routes separate from imports, static reads and work by task."""
