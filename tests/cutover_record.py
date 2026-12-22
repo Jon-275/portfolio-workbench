@@ -18,6 +18,7 @@ from workbook_formulas import Cell
 from cutover import collect_ids
 from cutover.audit_chain import audit_chain
 from cutover.audit_map import audit_inventory
+from cutover.dispositions import MOVES, transition
 from cutover.documents import document_inventory
 from cutover.movements import movement_manifest
 from cutover.registered_modes import registered_modes
@@ -188,11 +189,14 @@ def collect(out: Path, candidate: Path | None) -> int:
         if not any(test.startswith(name + '.') for test in ids):
             outstanding.append(f'No discovered tests for {name}')
     release = release_requirements(CASES)
-    mapping = {key: {'status': 'pending'} for key in ids.union(checks)}
+    # At C0 each discovered check owns itself. Each stage must reconcile the frozen keys
+    # against its new discovery, including any changes in the commands behind step IDs.
+    mapping = transition(ids.union(checks), ids.union(checks))['mapping']
     mapping.update(release)
     files = {'selector_owners.json': owners, 'registered_modes.json': registration,
              'check_map.json': {'jobs': jobs, 'checks': checks,
-                                'publication_rules': sorted(release), 'mapping': mapping},
+                                'publication_rules': sorted(release), 'mapping': mapping,
+                                'planned_report_moves': MOVES, 'entry_accepted': False},
              'audit_map.json': audit_inventory(ROOT), 'audit_chain.json': audit_chain(ROOT, ids),
              'documents.json': document_inventory(ROOT),
              'readers.json': readers(), 'movement.json': movement()}

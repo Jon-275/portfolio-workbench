@@ -76,6 +76,8 @@ def catalog() -> tuple[dict, set[str], dict, dict]:
         raise ValueError('Workflow changed during inventory.')
     modes = sorted(set(re.findall(r'--test-[a-z-]+', '\n'.join((ROOT / path).read_text() for path in
                                                                 ('tools/model_plan.py', 'tools/build_model.sh')))))
+    from cutover.dispositions import build_modes
+    modes.extend(build_modes((ROOT / 'tools/build_model.sh').read_text()))
     entries = checks(workflow, (ROOT / HOOK).read_text(), owners['nightly'], modes)
     ids = set(owners['ids'])
     for step in entries.values():
