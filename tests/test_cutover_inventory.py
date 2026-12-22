@@ -67,6 +67,21 @@ class Inventory(unittest.TestCase):
             with self.subTest(change=missing), self.assertRaises(ValueError):
                 record.join_modes({**owners, **missing}, modes)
 
+    def test_publication_requirements_survive_cutover(self) -> None:
+        """Reserve the release count for the shipped base and the twelve actual household runs."""
+        import six_state_release_matrix as release
+        rows = record.release_requirements(release.CASES)
+        self.assertEqual(set(rows), {'tools/build_site.py:read_manifest', 'docs/publishing.md:step-3'})
+        for row in rows.values():
+            self.assertEqual(row['status'], 'retargeted')
+            self.assertEqual(row['target'], 'test_engine_cutover.Cutover.test_reconciled_runs_from_the_mac_evidence')
+            self.assertEqual(row['runs'], ['shipped-base', *release.CASES])
+            with self.assertRaisesRegex(ValueError, 'missing check'):
+                record.reconcile({'site'}, {'site': row}, {'site'})
+        for cases in (release.CASES[:-1], release.CASES[::-1], ('texas-example',) + release.CASES[1:]):
+            with self.subTest(cases=cases), self.assertRaises(ValueError):
+                record.release_requirements(cases)
+
     def test_map_cannot_drop_a_check_or_hide_a_missing_replacement(self) -> None:
         """Only existing targets can carry a check after it moves."""
         cases = {'a': {'status': 'kept'}, 'b': {'status': 'retired', 'target': 'c', 'reason': 'renamed'}}
