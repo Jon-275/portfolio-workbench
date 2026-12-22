@@ -16,7 +16,7 @@ import workbook_metadata
 import workbook_privacy
 from workbook_privacy import audit_fixture, audit_package, audit_start_here
 from fresh_risk_fixture import fresh_risk_workbook
-from check_workbook_commit import check_native_package, check_sample_workbook, main as check_index
+from check_workbook_commit import ENGINE_ACTIONS, check_sample_workbook, main as check_index, summary_actions
 from start_here import CONTENT
 from xlsx_read import Cell, Sheet, Workbook, address_parts, sheet_parts
 
@@ -66,33 +66,38 @@ class WorkbookPrivacyTests(unittest.TestCase):
         self.assertNotIn('filterPrivacy', workbook.find(X + 'workbookPr').attrib)
 
     def test_saved_summary_buttons_call_the_macro_on_their_label(self):
+        """The engine build shows its four labeled actions; a detached, swapped or hidden button is caught."""
         release = fresh_risk_workbook()
-        check_native_package(release)
+        self.assertEqual(summary_actions(release), ENGINE_ACTIONS)
         with ZipFile(release) as archive:
             summary = sheet_parts(archive)['Summary']
             sheet = E.fromstring(archive.read(summary))
             drawing_part, = [part for part in archive.namelist()
                              if part.startswith('xl/drawings/') and part.endswith('.xml')
-                             and b'[0]!RunMarketRisk' in archive.read(part)]
+                             and b'[0]!CalculateMarket' in archive.read(part)]
             drawing = E.fromstring(archive.read(drawing_part))
         sheet.remove(sheet.find(X + 'drawing'))
         controls = [shape for shape in drawing.findall('.//{*}sp') if shape.get('macro')]
-        self.assertEqual(len(controls), 2)
-        run, cancel = controls
+        self.assertEqual(len(controls), len(ENGINE_ACTIONS))
+        run, cancel = controls[:2]
         run_action, cancel_action = run.get('macro'), cancel.get('macro')
         run.set('macro', cancel_action)
         cancel.set('macro', run_action)
+        # A swapped pair is still two labeled actions, so it is caught by the comparison, not by a refusal.
         cases = [('detached', {summary: E.tostring(sheet)}, 'button drawing'),
-                 ('swapped', {drawing_part: E.tostring(drawing)}, 'macro named by its label')]
+                 ('swapped', {drawing_part: E.tostring(drawing)}, None)]
         run.set('macro', run_action)
         cancel.set('macro', cancel_action)
         cancel.find('{*}nvSpPr/{*}cNvPr').set('hidden', '1')
-        cases.append(('hidden', {drawing_part: E.tostring(drawing)}, 'show both'))
+        cases.append(('hidden', {drawing_part: E.tostring(drawing)}, 'visible, labeled action'))
         for name, changes, diagnostic in cases:
             with self.subTest(name=name), TemporaryDirectory() as directory:
                 changed = self.copy_with(directory, changes, release)
-                with self.assertRaisesRegex(ValueError, diagnostic):
-                    check_native_package(changed)
+                if diagnostic is None:
+                    self.assertNotEqual(summary_actions(changed), ENGINE_ACTIONS)
+                else:
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        summary_actions(changed)
 
     def change_cell(self, sheet, address, value, source_path=TEMPLATE):
         with ZipFile(source_path) as source:

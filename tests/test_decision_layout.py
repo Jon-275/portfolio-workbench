@@ -7,6 +7,7 @@ import unittest
 from lxml import etree as E
 from openpyxl.utils.cell import range_boundaries, get_column_letter
 
+import conversion_layout
 import decision_layout
 from fresh_risk_fixture import fresh_risk_run, fresh_risk_workbook
 from xlsx_read import Workbook
@@ -181,6 +182,7 @@ class DecisionLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(float(shared.find(f"{decision_layout.X}sheetData/{decision_layout.X}row[@r='22']").get('ht')), 38)
 
     def test_saved_example_can_prepare_a_scenario_calculation_copy(self):
+        """The cache encoder belongs to the formula runner: it refuses the engine's completed run and writes no copy."""
         from prepare_native_cache import prepare_cache_copy
         path = fresh_risk_run()
         with Workbook(path) as book:
@@ -188,9 +190,9 @@ class DecisionLayoutTests(unittest.TestCase):
             context = book['Risk_Data']['Z8'].value
         with TemporaryDirectory() as directory:
             target = Path(directory) / 'scenario.xlsx'
-            checked = prepare_cache_copy(path, target, count, context)
-            self.assertGreater(checked, 0)
-            self.assertTrue(target.is_file())
+            with self.assertRaisesRegex(ValueError, 'does not match the release calculation'):
+                prepare_cache_copy(path, target, count, context)
+            self.assertFalse(target.exists())
 
     def test_guidance_cannot_replace_calculations_or_numeric_inputs(self):
         changes = defaultdict(dict)
@@ -201,7 +203,11 @@ class DecisionLayoutTests(unittest.TestCase):
             for sheet, cells in changes.items():
                 for address, value in cells.items():
                     previous = book[sheet][address]
-                    if previous.formula is not None:
+                    if (sheet, address) in ((conversion_layout.VIEW, 'A2'), (conversion_layout.DETAIL, 'A2')):
+                        # The engine build shows a comparison caption only while the comparison is current.
+                        self.assertEqual(previous.formula,
+                                         f'IF({conversion_layout.STATUS},"{value}",Engine_ConversionBanner)', (sheet, address))
+                    elif previous.formula is not None:
                         self.assertEqual(value.lstrip('= '), previous.formula.lstrip('= '), (sheet, address))
                     elif isinstance(previous.value, (int, float)):
                         self.assertEqual(value, previous.value, (sheet, address))
