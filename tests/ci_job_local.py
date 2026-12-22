@@ -34,8 +34,10 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
 ENGINE_DISPATCH = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
-JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
+JOBS = {FRESH: (), 'release_workbook': (FRESH,), 'published_workbook_calc': (FRESH,),
         'structure_and_reports': (FRESH,), ENGINE: (FRESH,)}
+# The release job checks the tracked workbook before it downloads the builds: that step needs no producer.
+EARLY_RELEASE = ('release_workbook', 'Check the tracked workbook and its release receipt')
 CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 PYTHON = 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -170,7 +172,9 @@ def prerequisites(job: str, steps: list[Step], index: int) -> set[int]:
             keep.add(position)
         elif job == FRESH and 'tests/release_example_run.py' in run and 'tools/build_model.sh' in command:
             keep.add(position)
-        elif 'GITHUB_ENV' in command and (job != 'release_workbook' or '$RELEASE_RUN' in run):
+        elif 'GITHUB_ENV' in command and (job != 'release_workbook' or 'RELEASE_RUN' not in command
+                                         or '$RELEASE_RUN' in run):
+            # The release job's second run takes 18 minutes: keep it only for the step that reads it.
             keep.add(position)
     return keep
 
@@ -237,7 +241,8 @@ def plan(workflow: Step, scope: Scope, names: list[str],
         raise ValueError('Unsupported workflow defaults.')
     if workflow['env'] != {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': 'tools', 'RISK_ALL_STAGES': EVENT}:
         raise ValueError('Unreviewed workflow environment.')
-    order = list(dict.fromkeys(x for job in names for x in (*JOBS[job], job)))
+    order = list(dict.fromkeys(x for job in names
+                               for x in (*(() if (job, target) == EARLY_RELEASE else JOBS[job]), job)))
     result = []
     for name in order:
         obj = workflow['jobs'][name]
@@ -274,7 +279,7 @@ def plan(workflow: Step, scope: Scope, names: list[str],
             expected = [(UPLOAD, 'fresh-workbooks')]
             if scope.route == 'full':
                 expected.append((UPLOAD, 'engine-candidate'))
-        elif FRESH in JOBS[item.job] and (item.job, target) != EARLY_NODE:
+        elif FRESH in JOBS[item.job] and (item.job, target) not in (EARLY_NODE, EARLY_RELEASE):
             expected = [(DOWNLOAD, 'engine-candidate' if item.job == ENGINE else 'fresh-workbooks')]
         if transfers != expected:
             raise ValueError(f'Unexpected artifacts for {item.job}: {transfers}')

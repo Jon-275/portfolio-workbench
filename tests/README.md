@@ -606,7 +606,8 @@ cent-level comparison still runs.
 The public example PDF is unchanged since v1.7.0: `docs/examples/retirement-plan-example.pdf`
 has the SHA-256 it had at the v1.7.0 tag
 (`770a27671b7c912428167d0b2a302165274fcbabef11a831ee501afb3cc0d453`), has six pages, and is
-checked against a fresh run by `tests/example_pdf_acceptance.py` in the `release_workbook` job.
+checked by `tests/example_pdf_acceptance.py` in the `release_workbook` job against a run of the
+current build under the v1.7.0 rules (`tests/release_example_run.py --h2-undone`).
 
 ```sh
 PYTHONPATH=tools:tests python3 -m unittest test_audit_cases test_audit_record_figures test_baseline_diff test_python_baseline test_reference_tables
@@ -614,7 +615,10 @@ PYTHONPATH=tools:tests python3 -m unittest test_risk_price_routes test_risk_mark
 env -u PYTHONPATH python3 -I -m unittest discover -s tests/reference -p 'test_*.py'
 ```
 
-Without Calc the audit replay is skipped; set `AUDIT_REQUIRE_CALC=1` to make that a failure.
+Without Calc the audit replay is skipped; set `AUDIT_REQUIRE_CALC=1` to make that a failure. The workflow
+no longer replays the cases in Calc on the v1.7.0 workbook: `tests/test_cutover_phase_3.py` holds the 23
+households and 190 checks to the recorded v1.7.0 ledgers, and `structure_and_reports` runs the tests of
+`test_audit_cases` that need no Calc.
 
 ### Check implied returns on the engine candidate
 
@@ -1473,9 +1477,9 @@ verify_project(sys.argv[1], state_catalog_preflight=True)
 PY
 ```
 
-Review the results, then record the release checksum and reviewed runner mode in `tools/release_workbook.py`. Stage the files and run `python3 -S -B tools/check_workbook_commit.py --tracked` to verify the staged workbook and template. [Workbook privacy check](../tools/check_workbook_commit.py) · [VBA verification](../tools/package_macro.py)
+Review the results, then record the release checksum and reviewed runner mode in `tools/release_workbook.py`. Stage the files and run `python3 -S -B tools/check_workbook_commit.py --tracked` to verify the staged workbook and template. It holds the template to its checksum and the privacy audit, and the workbook to its approved hash, the privacy audit and sheet protection; it reads nothing of the formula model. [Workbook privacy check](../tools/check_workbook_commit.py) · [VBA verification](../tools/package_macro.py)
 
-Print the sample PDF from a run of the same workbook. The check compares the plan content with the release and the market content with the independent run of the release with H2 undone (`--h2-undone`), which is what the workbook computes until its VBA engine carries H2 (owner ruling A). It names every market figure where the run with H2 differs. Both runs must use the release's assumption record, pair count and seed. Run times and the preparation date are not compared. Include the license with shared workbooks. [Apache License 2.0](../LICENSE)
+Print the sample PDF from a run of the same workbook. The published PDF was printed from the v1.7.0 workbook, so the check holds it to a run of the current build under that workbook's rules (`--h2-undone`: brokerage income before H2 and each draw to the cent). It names every figure where the build's own run differs. The build must show market risk as not run, its own run must show the build's plan figures, and both runs must use the build's assumption record, pair count and seed. The `release_workbook` job uses the run `fresh_workbooks` made as the first run. Run times and the preparation date are not compared. Include the license with shared workbooks. [Apache License 2.0](../LICENSE)
 
 ```sh
 python3 -m pip install --require-hashes -r tools/requirements-test.txt

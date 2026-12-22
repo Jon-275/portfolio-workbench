@@ -154,3 +154,189 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
         result['mapping'][key] = {'status': 'review', 'reason': 'Command or action changed'}
     return dict(result, entry_accepted=False, changed_commands=commands, changed_jobs=altered,
                 publication_rules=reference['publication_rules'])
+
+
+# Unit K9-3: what became of each command the release workflow ran against the formula model.
+# A command is written 'job: command line', as the job's run step has it. Nothing is dropped
+# without a row here; test_cutover_phase_3 holds the rows and the counts to the workflow.
+# A command that reads the formula model only inside its own script or test is not listed:
+# those stay until K9-4 and K9-5 delete the model.
+PHASE_2 = ('test_cutover_phase_2.FixturesOnPython.test_phase2_ledger_expectations',
+           'test_cutover_phase_2.FixturesOnPython.test_moved_cases_hold_under_the_named_rule',
+           'test_cutover_phase_2.FixturesOnPython.test_invalid_inputs_are_refused_by_cell',
+           'test_cutover_phase_2.ReportsFromValues.test_report_expectations_from_python_values')
+PHASE_REASON = ('Recalculated the formula workbook in Calc. The same cases are priced by the Python engine on the '
+                'engine build and their report cells recalculated from those values.')
+XLSX = 'release_workbook: python tests/xlsx_acceptance.py "$workbook" tests/phase2-fixtures.json --compact --ledger'
+TEXAS = ('test_risk_texas_policy.TexasPolicyTests.test_texas_keeps_federal_wage_tax_and_payroll_for_both_profiles',
+         'test_risk_texas_policy.TexasPolicyTests.test_funding_uses_federal_tax_without_a_state_draw',
+         'test_risk_florida_policy.FloridaPolicyTests.test_switching_to_florida_leaves_opening_california_losses_dormant',
+         'test_reader_refusal_parity.ReaderRefusalCensusTests.test_python_reader_reaches_each_mapped_site',
+         'test_engine_funding_years.YearsInLibreOffice.'
+         'test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
+         'test_conversion_matrix.LiveMatrix.test_chained_matrix')
+TEXAS_REASON = ('Built two formula previews and reconciled them in Calc. Texas and Florida owing no state tax for both '
+                'profiles, the dormant California loss and the refused state are held on the Python engine, and the '
+                'VBA years equal Python. The 30,000 conversion with a Marketplace credit, Texas equal to Florida, has '
+                'no test of its own: it is held only by the VBA conversion matching Python.')
+# Each command that no longer runs: the tests that hold the same law or behaviour, and why it went.
+RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
+    'release_workbook: python -c \'import os; from package_macro import verify_released_project; '
+    'verify_released_project(os.environ["RELEASE_WORKBOOK"])\'': (
+        ('test_retired_sheet_readers.CandidateWorkbookTest.test_one_runner_and_the_calculate_button',
+         'test_engine_packaging.EnginePackagingTests.test_each_engine_module_is_compared_with_its_own_source',
+         'test_engine_packaging.EnginePackagingTests.test_a_module_outside_the_list_is_refused'),
+        'Compared the formula workbook\'s market runner with its source. The engine workbook has no such runner; '
+        'its modules are held to their sources.'),
+    'release_workbook: python tests/release_example_run.py "$RELEASE_WORKBOOK" "$RUNNER_TEMP/release-run.xlsx"': (
+        ('test_cutover_phase_3.ReleaseJobs.test_pdf_run_tie',),
+        'The formula workbook can no longer be run: the run writes the engine\'s sheets. The job reads the run '
+        'fresh_workbooks makes of the engine build, and the PDF check ties that run to the build.'),
+    'release_workbook: python tests/state_filing_preview_acceptance.py "$RELEASE_RUN" --runtime': (
+        (*TEXAS[:3], TEXAS[4],
+         'test_engine_facts_export.FactsInLibreOffice.'
+         'test_the_vba_facts_equal_python_for_every_value_of_every_household'),
+        'Recalculated a run of the formula workbook for California, Florida and Texas, joint and single, and '
+        'compared its formula sheets with Python. That run can no longer be made, and the engine build has no '
+        'formula sheets to compare. Each state\'s tax, payroll and dormant loss are held on the Python engine and '
+        'the VBA years equal Python. Nothing else compares these six combinations with a second calculation.'),
+    'release_workbook: python tests/native_capture_acceptance.py "$RELEASE_RUN" --codes 1,1001,2205': (
+        ('test_market_path_run.RecordInCalc.test_pair_reuse_and_full_recalculation_agree',
+         'test_market_thousand.Blocks.test_pair_aligned_execution_and_exact_stress_population'),
+        'Recalculated three trials with the formula trial model, which K9-4 removes. The engine\'s saved trial rows '
+        'are held to Python.'),
+    'release_workbook: python tests/native_flexible_policy_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('test_risk_paths.SpendingAndReportTests.test_only_flexible_living_spending_is_cut_after_threshold',
+         'test_market_path_run.ScenarioInCalc.test_reserve_excludes_care_and_counts_surcharge_once',
+         'test_market_path_run.SpendingInCalc.test_baseline_guardrail_reserves_and_replay',
+         'test_engine_facts_export.FactsInLibreOffice.'
+         'test_the_vba_facts_equal_python_for_every_value_of_every_household'),
+        'Recalculated the Market_Paths cut formulas, which K9-4 removes. The strict trigger, no cut while working '
+        'and the cut rate are held on the Python rule and the VBA paths. The mortgage and survivor shares of the '
+        'living costs a cut applies to have no literal test: they are held only by the VBA facts matching Python.'),
+    'release_workbook: python tests/native_closing_acceptance.py "$RELEASE_WORKBOOK" --detailed-status': (
+        ('test_engine_funding_years.YearExport.test_python_identities_hold_on_every_population',
+         'test_engine_kernel_parity.KernelInLibreOffice.'
+         'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
+         'test_engine_written_view.FormulaBranchTests.test_reconciliation_flags_a_check_more_than_a_cent_off'),
+        'Recalculated the Trial_ sheets\' closing formulas, which K9-4 removes. Balances closing and a broken '
+        'identity being reported are held on both engines.'),
+    XLSX + ' --case full_horizon_to125_dashboard --case late_shortfall_reaches_dashboard '
+    '--case report_explains_missing_retirement_age --case invalid_age126 '
+    '--case targeting_aca_cliff_preserves_earliest_fundable_branch '
+    '--case wage_growth_includes_inflation_and_stops_at_retirement --case hsa_uses_its_own_mix_in_both_stages '
+    '--case working_year_cost_uses_roth_ira_basis --case partial_roth_basis_leaves_visible_spending_obligation '
+    '--case unpaid_spending_rolls_forward_without_double_counting '
+    '--case later_cash_repays_prior_spending_before_deposits '
+    '--case confirmed_qualified_workplace_roth_available_while_working': (PHASE_2, PHASE_REASON),
+    XLSX + ' --case legacy_medical_surcharge_allows_negative_joint_magi '
+    '--case legacy_medical_surcharge_allows_negative_single_magi '
+    '--case complete_brokerage_liquidation_removes_its_cost_basis '
+    '--case partial_brokerage_sale_retains_only_its_share_of_investment_income '
+    '--case liquidated_brokerage_reopens_with_only_the_new_deposit_basis '
+    '--case unsold_brokerage_retains_income_and_new_deposits '
+    '--case social_security_does_not_fall_after_claim_during_deflation '
+    '--case existing_social_security_benefit_keeps_its_opening_level': (PHASE_2, PHASE_REASON),
+    'release_workbook: python tests/xlsx_acceptance.py "$workbook" tests/phase3-fixtures.json --compact --ledger': (
+        ('test_cutover_phase_2.FixturesOnPython.test_phase3_ledger_expectations',
+         'test_cutover_phase_2.ReportsFromValues.test_report_expectations_from_python_values'), PHASE_REASON),
+    'release_workbook: python tests/xlsx_acceptance.py "$RELEASE_WORKBOOK" tests/phase2-fixtures.json --compact '
+    '--ledger --jobs 1 --case scenario_selector_uses_active_cash_controls': (PHASE_2, PHASE_REASON),
+    'published_workbook_calc: python tools/model_plan.py "--test-$mode" workbook/build-template.xlsx '
+    '"$build_dir/$mode.json"': (TEXAS, TEXAS_REASON),
+    'published_workbook_calc: python tools/author_model.py "$build_dir/$mode.json" '
+    '"$build_dir/$mode-authored.xlsx"': (TEXAS, TEXAS_REASON),
+    'published_workbook_calc: python tools/package_model.py workbook/build-template.xlsx "$build_dir/$mode.json" '
+    '"$build_dir/$mode-authored.xlsx" "$build_dir/$mode.xlsx"': (TEXAS, TEXAS_REASON),
+    'published_workbook_calc: python tests/texas_annual_preview_acceptance.py '
+    '"$build_dir/texas-annual-preview.xlsx" "$build_dir/state-filing-preview.xlsx"': (TEXAS, TEXAS_REASON),
+    "published_workbook_calc: python -m unittest discover -s tests -p 'test_audit_cases.py'": (
+        ('test_cutover_phase_3.ReleaseJobs.test_audit_replay_on_frozen_record',
+         'test_audit_cases.EngineLegTests.test_the_engine_checks_are_the_six_h2_cells_with_a_correct_value'),
+        'Its Calc class recalculated 22 audit cases on the v1.7.0 formula workbook. The 23 households and 190 '
+        'checks are held to the recorded v1.7.0 ledgers, and the Python engine to the audit\'s correct values. '
+        'structure_and_reports still runs the module\'s 45 tests that need no Calc.'),
+}
+# Each test a kept command no longer selects, written 'job: test id'.
+RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
+    'release_workbook: test_state_payroll.PayrollCalcTests.test_payroll_matches_the_twin': (
+        ('test_state_payroll.OregonTwinTests.test_twin_matches_the_reference_engine',
+         'test_risk_florida_policy.FloridaPolicyTests.test_two_earners_keep_each_social_security_wage_cap',
+         'test_risk_shared_state_quote.SharedStateQuoteTests.test_oregon_charges_transit_and_capped_paid_leave',
+         'test_engine_opening.OpeningInCalc.test_every_opening'),
+        'Recalculated the formula workbook\'s payroll column for California and Oregon and compared it with the '
+        'Python rule. The rule keeps its own tests, the Python engine charges it by year, and the VBA year\'s '
+        'payroll equals Python.'),
+    'release_workbook: test_state_payroll.PayrollCalcTests.test_oregon_caps_paid_leave_and_charges_transit': (
+        ('test_state_payroll.OregonTwinTests.test_paid_leave_cap_is_the_social_security_wage_base',
+         'test_risk_shared_state_quote.SharedStateQuoteTests.test_oregon_charges_transit_and_capped_paid_leave'),
+        'The same recalculation of the formula workbook. The cap and the transit charge are held on the Python '
+        'engine.'),
+}
+# Each command that reads another workbook or runs other selectors than before: the commands that replace it.
+RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
+    'release_workbook: python tests/model_acceptance.py --release "$RELEASE_WORKBOOK"': (
+        ('release_workbook: python tests/model_acceptance.py --release "$RISK_FRESH_WORKBOOK"',),
+        'Reads the engine build of this commit.'),
+    "release_workbook: candidate = Path('workbook/retirement-model.xlsm')": (
+        ("release_workbook: candidate = Path(os.environ['RISK_FRESH_WORKBOOK'])",),
+        'The matrix commands stage the engine build. They already refused the formula workbook.'),
+    'release_workbook: python tests/release_example_run.py "$RELEASE_WORKBOOK" '
+    '"$RUNNER_TEMP/release-run-h2-undone.xlsx" --h2-undone': (
+        ('release_workbook: python tests/release_example_run.py "$RISK_FRESH_WORKBOOK" '
+         '"$RUNNER_TEMP/release-run-h2-undone.xlsx" --h2-undone',),
+        'The published PDF was printed from the v1.7.0 workbook. The engine build is run under that workbook\'s '
+        'rules (brokerage income before H2, each draw to the cent) for the comparison.'),
+    'release_workbook: python tests/native_capture_acceptance.py "$RELEASE_RUN" --codes pairs': (
+        ('release_workbook: python tests/native_capture_acceptance.py "$RISK_FRESH_RUN" --codes pairs',),
+        'Reads the run of the engine build.'),
+    "release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py'": (
+        ("release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests",
+         "release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py' -k PayrollFormulaTests"),
+        'Runs the five tests that need no recalculation; the two that recalculated a formula workbook are in '
+        'RETIRED_TESTS.'),
+    'release_workbook: python tests/one_time_expense_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('release_workbook: python tests/one_time_expense_acceptance.py "$RISK_FRESH_WORKBOOK"',),
+        'Passes on the engine build of this commit.'),
+    'release_workbook: python tests/example_pdf_acceptance.py "$RELEASE_WORKBOOK" '
+    'docs/examples/retirement-plan-example.pdf --run "$RELEASE_RUN" --run-h2-undone "$RELEASE_RUN_H2_UNDONE"': (
+        ('release_workbook: python tests/example_pdf_acceptance.py "$RISK_FRESH_WORKBOOK" '
+         'docs/examples/retirement-plan-example.pdf --run "$RISK_FRESH_RUN" '
+         '--run-h2-undone "$RELEASE_RUN_H2_UNDONE"',),
+        'Ties both runs to the engine build, which opens with market risk not run.'),
+}
+# Commands this unit adds to the workflow.
+ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_cutover_phase_3.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'")
+READS_TRACKED = 'Tests tax law or behaviour that no test of the engines holds in full, so it stays on the v1.7.0 workbook. '
+# Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
+OPEN: dict[str, str] = {
+    'release_workbook: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"':
+        'Fails on the engine build: Year_Policy, Funding_Detail, Engine_State and Path_Ledger are protected '
+        'without the filter, format-rows and format-columns permissions of the other sheets, and Path_Ledger!B3 '
+        'is an entry cell the protection contract does not list. Neither is a formula-model reading; the owner '
+        'decides whether the workbook or the contract changes.',
+    'release_workbook: python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"':
+        READS_TRACKED + 'On the engine build it changes inputs and recalculates sheets the engine writes. The '
+        'survivor share of healthcare costs has no literal test on the engines.',
+    'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"':
+        READS_TRACKED + 'Its 76 trial-number cases and entry rules pass on the engine build; its six readiness '
+        'cases recalculate sheets the engine writes.',
+    'release_workbook: python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"':
+        READS_TRACKED + 'The Marketplace guideline following each path\'s prior-year prices has no literal test '
+        'on the engines.',
+    'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
+    'workbook/build-template.xlsx "$build_dir/plan.json"':
+        'Builds a formula variant for the ordered-inputs check. Not examined in this unit.',
+    'fresh_workbooks: PYTHON_BIN=python bash tools/build_model.sh --ordered-inputs-candidate '
+    'workbook/build-template.xlsx "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"':
+        'Builds the ordered formula variant that structure_and_reports, risk_tests and the validation jobs read. '
+        'Not examined in this unit.',
+}
+
+
+def release_jobs() -> dict[str, int]:
+    """Count this unit's rows: commands retired, tests retired, commands retargeted, their replacements, added, open."""
+    return {'retired': len(RETIRED), 'retired_tests': len(RETIRED_TESTS), 'retargeted': len(RETARGETED),
+            'replacements': sum(len(new) for new, _ in RETARGETED.values()), 'added': len(ADDED), 'open': len(OPEN)}

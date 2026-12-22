@@ -14,10 +14,6 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from native_capture_layout import (
-    ANNUAL_CAPACITY, FIRST_CAPTURE_ROW, FUNDING_ANNUAL_FIRST, FUNDING_CLOSING_OFFSET,
-    FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST, TRIAL_RECORD_COLUMN,
-)
 import input_order
 from release_workbook import approved_workbook_receipt
 from workbook_privacy import audit_fixture, audit_package
@@ -327,6 +323,9 @@ NOT_RUN = 'Market risk has not been run. Run market risk to include results.'
 
 def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
     """Require the release to open with no stored market run and no run stamps (R1)."""
+    # Imported here: the tracked check must not load the formula model's capture layout (K9-3).
+    from native_capture_layout import ANNUAL_CAPACITY, FIRST_CAPTURE_ROW
+
     results = workbook['Risk_Data']
     for row in range(6, 15 if engine else 12):
         cell = results.rows.get(row, {}).get(26)
@@ -361,6 +360,11 @@ def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
 
 def _audit_saved_batch(workbook: Workbook, record: str, opening_age: int, ending_age: int, opening_year: int) -> None:
     """Validate all saved fields, their active horizons, and linked closing balances."""
+    from native_capture_layout import (
+        ANNUAL_CAPACITY, FIRST_CAPTURE_ROW, FUNDING_ANNUAL_FIRST, FUNDING_CLOSING_OFFSET,
+        FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST, TRIAL_RECORD_COLUMN,
+    )
+
     trials = workbook['Risk_Trials']
     codes = (*range(1, 2001), *range(2001, 2014), *range(2101, 2114), *range(2201, 2208))
     trial_label = 'native trial'
@@ -639,15 +643,38 @@ def audit_candidate_file(path: Path, *, florida_candidate: bool = False, state_f
     return 0
 
 
+def check_protection(path: Path) -> int:
+    """Require every worksheet to be protected with no password; return how many were checked."""
+    with ZipFile(path) as archive:
+        parts = sheet_parts(archive)
+        for name, part in parts.items():
+            flags = ElementTree.fromstring(archive.read(part)).find(q('sheetProtection'))
+            if flags is None or flags.get('sheet') not in ('1', 'true'):
+                raise ValueError(f'{name} is not protected.')
+            if any(key in flags.attrib for key in ('password', 'hashValue', 'saltValue', 'algorithmName', 'spinCount')):
+                raise ValueError(f'{name} requires a password to remove protection.')
+    return len(parts)
+
+
 def check_sample_workbook(path: Path) -> None:
-    """Check the approved package and privacy, and that the release ships with empty market results (R1)."""
+    """Check the tracked release: its approved hash, its privacy and its sheet protection.
+
+    The hash pins the exact published bytes, so the tracked file needs no content audit of its
+    own. ``audit_sample_workbook`` stays for the candidate modes until the formula model goes (K9-4).
+    """
     receipt = approved_workbook_receipt(path)
     if not receipt.state_catalog_preflight:
         raise ValueError('The release uses the state catalog runner and ships with empty market results.')
-    audit_sample_workbook(path, state_catalog_candidate=True)
+    audit_package(path)
+    check_protection(path)
 
 
-def main(*, tracked=False):
+def main(*, tracked: bool = False) -> int:
+    """Check the staged workbook files, or with ``tracked`` every workbook in the index; return the exit code.
+
+    The build template is held to its approved checksum and the privacy audit; the release to
+    its approved hash, the privacy audit and sheet protection.
+    """
     data = (git('ls-files', '--cached', '-z') if tracked else
             git('diff', '--cached', '--name-only', '--diff-filter=AMT', '--no-renames', '-z'))
     names = set(filter(None, data.split(b'\0')))
@@ -671,12 +698,11 @@ def main(*, tracked=False):
                 staged.write_bytes(content)
                 refuse_engine_parts(staged)
                 if name == TEMPLATE:
-                    check_release_package(staged)
+                    if sha256(content).hexdigest() != TEMPLATE_SHA256:
+                        raise ValueError('The audited build template differs from its approved checksum.')
                     audit_package(staged, template=True)
                     with Workbook(staged) as workbook:
                         audit_fixture(workbook)
-                    if sha256(content).hexdigest() != TEMPLATE_SHA256:
-                        raise ValueError('The audited build template differs from its approved checksum.')
                 else:
                     check_sample_workbook(staged)
             checked += 1
