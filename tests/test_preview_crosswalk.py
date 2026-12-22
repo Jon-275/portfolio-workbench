@@ -34,7 +34,7 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (284, 523))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (285, 524))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:

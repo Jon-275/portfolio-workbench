@@ -15,7 +15,7 @@ from unittest import TestCase, skipUnless
 
 from pyopenvba import ExcelFile
 
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
 import input_order
 from xlsx_read import Workbook
 from r1_one_model import (
@@ -49,7 +49,7 @@ class ReleaseStructureTests(TestCase):
 
     def test_release_runner_calls_no_state_routine(self) -> None:
         """The built runner declares no routine named for one state."""
-        with ExcelFile(fresh_risk_workbook()) as workbook:
+        with ExcelFile(fresh_formula_workbook()) as workbook:
             source = '\n'.join(workbook.vba_modules().values())
         self.assertEqual(runner_routines(source), [])
 

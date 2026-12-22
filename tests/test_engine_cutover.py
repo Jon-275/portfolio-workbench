@@ -2,6 +2,7 @@
 from copy import deepcopy
 from unittest import TestCase
 
+from cutover.check_example_uno import MacRoute, Uno  # noqa: F401  the build route's offline controls run here
 from cutover.shipped_ledger import inspect_example
 from fresh_risk_fixture import fresh_risk_workbook
 

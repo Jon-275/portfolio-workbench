@@ -74,34 +74,58 @@ def _types(export: Path, addresses: dict, results: Results) -> None:
                 raise ValueError(f'Missing Calc export cell {sheet}!{min(missing)}')
 
 
-def _python(office: Path) -> Path:
-    """Use the Mac app's UNO runtime or the Ubuntu interpreter with python3-uno."""
-    if sys.platform != 'darwin':
-        return Path('/usr/bin/python3')
+SCRIPT = 'fm_example_worker.py'
+ENTRY = f'vnd.sun.star.script:{SCRIPT}$in_office?language=Python&location=user'
+
+
+def _mac_office(office: Path) -> Path:
+    """Resolve a launcher script (such as Homebrew's) to the Mac application's own program."""
     if office.parent.name != 'MacOS':
         with office.open('rb') as script:
             match = re.fullmatch(rb'#!/bin/bash\nexec "(/[^"$`\\\r\n]+/soffice)" +"\$@"\n?', script.read(4096))
         if not match:
             raise ValueError('Set SOFFICE_BIN to the Mac application executable')
         office = Path(os.fsdecode(match[1])).resolve(strict=True)
-    return office.parent.parent / 'Resources' / 'python'
+    return office
 
 
 def _run(copy: Path, target: Path, addresses: dict, *, soffice: str | None, timeout: int,
          market_status: str) -> tuple[list[str], Results]:
-    """Use one isolated process group, timeout and scratch directory for worker and Calc."""
+    """Use one isolated process group, timeout and scratch directory for worker and Calc.
+
+    On Linux the system interpreter with python3-uno drives a private Calc. macOS refuses to
+    start the office's bundled interpreter from another program (a launch constraint), so on a
+    Mac the office itself runs the same worker as a script of its disposable profile.
+    """
     launcher = shutil.which(soffice or os.environ.get('SOFFICE_BIN') or 'soffice')
     if launcher is None:
         raise RuntimeError('LibreOffice is required for example calculation')
     office = Path(launcher).resolve(strict=True)
     worker = Path(__file__).resolve().with_name('example_uno_worker.py')
-    (target.parent / 'cells.json').write_text(json.dumps(addresses), 'ascii')
+    folder = target.parent
+    (folder / 'cells.json').write_text(json.dumps(addresses), 'ascii')
     env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'URE_BOOTSTRAP', 'UNO_PATH')}
-    command = [_python(office), '-B', '-s', worker, office, copy, target, market_status]
-    process = subprocess.Popen(command, cwd=target.parent, env=env, start_new_session=True,
+    if sys.platform == 'darwin':
+        profile = folder / 'profile'
+        scripts = profile / 'user' / 'Scripts' / 'python'
+        scripts.mkdir(parents=True)
+        shutil.copyfile(worker, scripts / SCRIPT)
+        env |= {'FM_EXAMPLE_COPY': str(copy), 'FM_EXAMPLE_TARGET': str(target), 'FM_EXAMPLE_MARKET': market_status}
+        command = [_mac_office(office), f'-env:UserInstallation={profile.as_uri()}', '--headless', '--norestore',
+                   '--nologo', '--nodefault', '--nofirststartwizard', ENTRY]
+    else:
+        command = [Path('/usr/bin/python3'), '-B', '-s', worker, office, copy, target, market_status]
+    process = subprocess.Popen(command, cwd=folder, env=env, start_new_session=True,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    recorded = folder / 'error.txt'
     try:
-        _, errors = process.communicate(timeout=timeout)
+        try:
+            _, errors = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            detail = recorded.read_text('utf-8') if recorded.exists() else 'It recorded no error.'
+            raise RuntimeError(f'Example Calc worker did not finish in {timeout} seconds. {detail}') from None
+        if recorded.exists():
+            raise RuntimeError('Example Calc worker failed. ' + recorded.read_text('utf-8'))
         if process.returncode:
             detail = errors.decode(errors='replace').strip().splitlines()[-1:]
             raise RuntimeError('Example Calc worker failed. ' + ''.join(detail))
@@ -112,7 +136,9 @@ def _run(copy: Path, target: Path, addresses: dict, *, soffice: str | None, time
             pass
         process.wait()
         raise
-    chunks, results = json.loads((target.parent / 'results.json').read_text('ascii'))
+    if not (folder / 'results.json').exists():
+        raise RuntimeError('Example Calc worker left no results')
+    chunks, results = json.loads((folder / 'results.json').read_text('ascii'))
     return chunks, results
 
 

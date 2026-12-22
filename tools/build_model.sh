@@ -3,12 +3,13 @@ set -euo pipefail
 
 candidate_mode=
 case ${1:-} in
-  --california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate) candidate_mode=$1; shift ;;
+  --california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate|--formula-candidate) candidate_mode=$1; shift ;;
 esac
 
 if [[ $# -ne 2 ]]; then
-  printf 'Usage: %s [--california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate] BASELINE.xlsx OUTPUT.xlsm\n' "$0" >&2
-  printf 'With no flag it builds the release: the plain six-state engine and its state catalog runner.\n' >&2
+  printf 'Usage: %s [--california-candidate|--state-filing-candidate|--ordered-inputs-candidate|--ordered-state-catalog-candidate|--engine-candidate|--formula-candidate] BASELINE.xlsx OUTPUT.xlsm\n' "$0" >&2
+  printf 'With no flag it builds the engine workbook: the base plan calculated and both optional analyses unrun.\n' >&2
+  printf 'With --formula-candidate it builds the v1.7 formula workbook, kept only until the cutover removes it (K-9).\n' >&2
   printf 'With --engine-candidate it builds the release, then the engine candidate from it (design K-6).\n' >&2
   exit 2
 fi
@@ -33,8 +34,14 @@ if [[ "$candidate_mode" == --engine-candidate ]]; then
 fi
 python_bin=${PYTHON_BIN:-python3}
 office_bin=${SOFFICE_BIN:-soffice}
-# With no candidate flag, build the release: the plain six-state engine and its state catalog runner.
-candidate_mode=${candidate_mode:---release}
+if [[ -z "$candidate_mode" ]]; then
+  # K9-1: with no flag, build the engine workbook. It authors once, writes the base plan the Python
+  # engine prices, refreshes the saved reports in Calc, installs the macros and audits the package.
+  SOFFICE_BIN="$office_bin" PYTHONPATH="$tool_dir" "$python_bin" "$tool_dir/example_values.py" "$input" "$output" >/dev/null
+  exit 0
+fi
+# The v1.7 formula workbook: the plain six-state formula model and its state catalog runner.
+[[ "$candidate_mode" == --formula-candidate ]] && candidate_mode=--release
 output_dir=$(dirname -- "$output")
 mkdir -p -- "$output_dir"
 temp_dir=$(mktemp -d "$output_dir/.workbook-candidate.XXXXXXXX")

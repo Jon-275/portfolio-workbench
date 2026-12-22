@@ -1304,10 +1304,15 @@ and the 2032 projection row.
 
 ## Check a change
 
-Use a clean scratch directory for a fresh engine example. The staged v1.8
-builder needs LibreOffice with its Python UNO bridge. It runs the entered plan
-once and saves the base ledgers with market risk and conversion analysis unrun.
-The JSON log includes the host, normalized zeros and report cache changes.
+Use a clean scratch directory for a fresh engine workbook. With no flag,
+`tools/build_model.sh` builds it: it runs the entered plan once and saves the
+base ledgers with market risk and conversion analysis unrun. The build needs
+LibreOffice. On a Mac the office itself runs the Calc step as a script of a
+disposable profile, because macOS refuses to start LibreOffice's bundled Python
+from another program. On Linux the system Python with `python3-uno` drives it.
+`--formula-candidate` builds the v1.7 formula workbook and stays only until the
+cutover removes that model. The command below is the same build with its JSON
+log, which includes the host, normalized zeros and report cache changes.
 
 ```sh
 scratch=$(mktemp -d)

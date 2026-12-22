@@ -46,7 +46,8 @@ def discover(folder: Path) -> set[str]:
     loader = unittest.TestLoader()
     # test_risk_scenario resolves a fixture at import time. Discovery only needs the
     # path, never its data. Refuse subprocesses even if another module adds a build.
-    env = {'RISK_FRESH_WORKBOOK': str(ROOT / 'workbook/retirement-model.xlsm')}
+    tracked = str(ROOT / 'workbook/retirement-model.xlsm')
+    env = {'RISK_FRESH_WORKBOOK': tracked, 'RISK_FRESH_FORMULA_WORKBOOK': tracked}
     with patch.dict(os.environ, env), patch('subprocess.Popen', side_effect=RuntimeError(
             'Unexpected process launch during discovery')):
         pending = [loader.discover(str(folder))]
