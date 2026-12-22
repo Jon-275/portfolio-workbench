@@ -35,6 +35,8 @@ NATIVE = ('logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-ent
 class ProductState(unittest.TestCase):
     """Share only checked outcomes, never a document, between related tests."""
 
+    nightly = False
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.book = candidate.candidate()
@@ -197,7 +199,7 @@ class ProductState(unittest.TestCase):
     def test_shown_verdict_and_age_from_engine(self) -> None:
         check = verdict.ShownVerdict()
         check.book = self.book
-        check.check('following', destination=self.root / 'shown')
+        check.check('following', destination=self.root / 'shown', nightly=self.nightly)
 
     def test_logical_value_replaced_by_its_text_turns_stale(self) -> None:
         self.assertIn('logical-value-replaced-by-its-text-turns-stale', self.native())

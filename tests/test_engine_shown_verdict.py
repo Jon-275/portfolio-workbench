@@ -106,7 +106,7 @@ class ShownVerdict(unittest.TestCase):
         if verdict.digest(cls.book) != cls.digest:
             raise ValueError('Source candidate changed.')
 
-    def check(self, name: str, *, destination: Path | None = None) -> None:
+    def check(self, name: str, *, destination: Path | None = None, nightly: bool = False) -> None:
         """A missing or timed-out host cannot satisfy any verdict case."""
         if destination is not None:
             destination.mkdir()
@@ -119,7 +119,7 @@ class ShownVerdict(unittest.TestCase):
             self.assertFalse(outcome.detail)
             summary = verdict.run(self.book, folder, profile, name)
             if destination is not None:
-                verdict.record(self.book, folder, name, summary)
+                verdict.record(self.book, folder, name, summary, nightly=nightly)
             print(summary, flush=True)
 
     def test_texas_example(self) -> None:

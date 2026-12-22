@@ -323,7 +323,10 @@ def product_cases(book: Path, root: Path, role: str) -> None:
           patch.object(proof.readers, 'collect', wraps=proof.readers.collect) as collect):
         if role == 'reader':
             reader_groups(book, reader)
-        suite = unittest.TestSuite(contract.ProductState('test_' + name) for name in METHODS[role])
+        cases = [contract.ProductState('test_' + name) for name in METHODS[role]]
+        for case in cases:
+            case.nightly = True
+        suite = unittest.TestSuite(cases)
         result = unittest.TestResult()
         result.failfast = True
         suite.run(result)
