@@ -107,6 +107,12 @@ REFUSED: dict[str, tuple[str, str | None]] = {
     'report_explains_missing_retirement_spending': ('D37', None),
     'health_missing_medicare_lookback_blocks_decision': ('D122', 'returns'),
 }
+# What the reader says at each cell, so a refusal for another reason at the same cell is not taken for this one.
+REASONS = {
+    'D53': 'integer outside the supported range.', 'B83:C83': 'move one-time expenses to rows 75–82.',
+    'D10': 'expected a finite number.', 'D37': 'expected a finite number.',
+    'D122': 'Enter Medicare income for the return before the opening year.',
+}
 # The phase 2 cases the release workflow recalculated on the formula workbook (workbook-checks.yml).
 WORKFLOW_CASES = (
     'full_horizon_to125_dashboard', 'late_shortfall_reaches_dashboard', 'report_explains_missing_retirement_age',
@@ -279,7 +285,8 @@ class FixturesOnPython(unittest.TestCase):
         """The reader refuses each invalid case at the cell the case is about."""
         every = cases(2)
         for name, (cell, rule) in REFUSED.items():
-            with self.subTest(case=name), self.assertRaisesRegex(ScenarioError, '^' + re.escape(f'Inputs!{cell}:')):
+            with self.subTest(case=name), self.assertRaisesRegex(
+                    ScenarioError, '^' + re.escape(f'Inputs!{cell}: {REASONS[cell]}') + '$'):
                 load_plan_inputs(self.book, overrides=entries(self.book, 2, every[name], rule))
 
     def test_comparison_expectations_on_the_python_reference(self) -> None:
@@ -335,12 +342,15 @@ class Fixture(unittest.TestCase):
             os.environ.pop(fresh_risk_fixture.FORMULA_ENVIRONMENT, None)
             tracked = read()
             self.assertEqual(tracked, fresh_risk_fixture.ROOT / 'workbook' / 'retirement-model.xlsm')
-            self.assertIn(sha256(tracked.read_bytes()).hexdigest(), APPROVED_WORKBOOKS)
+            # v1.7.0 itself, not any approved release: the next publication replaces the tracked file.
+            self.assertEqual(sha256(tracked.read_bytes()).hexdigest(), fresh_risk_fixture.FORMULA_SHA256)
+            self.assertEqual(fresh_risk_fixture.FORMULA_SHA256[:8], '046192e0')
+            self.assertIn(fresh_risk_fixture.FORMULA_SHA256, APPROVED_WORKBOOKS)
             with TemporaryDirectory() as folder:
                 changed = Path(folder) / tracked.name
                 changed.write_bytes(tracked.read_bytes() + b'\0')
                 with patch.object(fresh_risk_fixture, 'FORMULA_PUBLICATION', changed), \
-                        self.assertRaisesRegex(ValueError, 'differs from the approved'):
+                        self.assertRaisesRegex(ValueError, 'is not the v1.7.0 publication'):
                     read()
             os.environ[fresh_risk_fixture.FORMULA_ENVIRONMENT] = 'elsewhere.xlsm'
             self.assertEqual(read(), Path('elsewhere.xlsm'))

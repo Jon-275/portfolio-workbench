@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMULA_PUBLICATION = ROOT / 'workbook' / 'retirement-model.xlsm'
+# v1.7.0, the formula model's last publication. Pinned by itself: a later release replaces the tracked file.
+FORMULA_SHA256 = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 ENVIRONMENT = 'RISK_FRESH_WORKBOOK'
 FORMULA_ENVIRONMENT = 'RISK_FRESH_FORMULA_WORKBOOK'
 ORDERED_ENVIRONMENT = 'RISK_FRESH_ORDERED_WORKBOOK'
@@ -45,14 +47,15 @@ def fresh_formula_workbook() -> Path:
 
     TRANSITIONAL: each caller is a check the cutover has not yet moved to the engine workbook.
     The tracked workbook is the formula model's last publication, so it is read as it stands
-    once its SHA-256 is an approved one (``release_workbook.APPROVED_WORKBOOKS``). K9-4 and
-    K9-5 retire the callers and this function with the formula model.
+    once its SHA-256 is v1.7.0's own (``FORMULA_SHA256``). K9-4 and K9-5 retire the callers
+    and this function with the formula model.
     """
     if workbook := os.environ.get(FORMULA_ENVIRONMENT):
         return Path(workbook)
-    from release_workbook import approved_workbook_receipt
+    from hashlib import sha256
 
-    approved_workbook_receipt(FORMULA_PUBLICATION)
+    if sha256(FORMULA_PUBLICATION.read_bytes()).hexdigest() != FORMULA_SHA256:
+        raise ValueError('The tracked workbook is not the v1.7.0 publication; the formula-model tests cannot read it.')
     return FORMULA_PUBLICATION
 
 
