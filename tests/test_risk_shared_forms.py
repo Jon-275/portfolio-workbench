@@ -39,7 +39,7 @@ from unittest import TestCase, mock
 import ls_undone
 import python_baseline as baseline
 import saved_ledger
-from native_random import normal_draws
+from risk_engine.generator import normal_draws
 from risk_engine import native_paths, paths
 from risk_engine.native_paths import NativeReturnModel
 from risk_engine.paths import ReturnModel, RiskInputs, log_one_plus
