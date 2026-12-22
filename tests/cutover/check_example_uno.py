@@ -113,7 +113,8 @@ class Uno(TestCase):
 class MacRoute(TestCase):
     """macOS refuses the bundled interpreter outside the office, so the worker runs inside it."""
 
-    def launch(self, folder: Path, *, code: int = 0, error: str = '', write: bool = True) -> tuple[list, dict]:
+    def launch(self, folder: Path, *, code: int = 0, error: str = '', write: bool = True,
+               hang: bool = False) -> tuple[list, dict]:
         """Run the adapter with a recorded launch, returning the command and its environment."""
         office = folder / 'LibreOffice.app' / 'Contents' / 'MacOS' / 'soffice'
         office.parent.mkdir(parents=True)
@@ -129,12 +130,15 @@ class MacRoute(TestCase):
                 (work / 'error.txt').write_text(error)
             if write:
                 (work / 'results.json').write_text('[["one"], {"Report": {"A1": 1.0}}]')
-            process = Mock(returncode=code, pid=1)
+            process = Mock(returncode=code, pid=4242)
             process.communicate.return_value = (b'', b'')
+            if hang:
+                process.communicate.side_effect = adapter.subprocess.TimeoutExpired(command, 5)
             return process
 
         with patch.object(sys, 'platform', 'darwin'), patch.object(adapter.shutil, 'which', return_value=str(office)), \
-                patch.object(adapter.subprocess, 'Popen', popen), patch.object(adapter.os, 'killpg'):
+                patch.object(adapter.subprocess, 'Popen', popen), patch.object(adapter.os, 'killpg') as kill:
+            seen['kill'] = kill
             result = adapter._run(work / 'example.xlsx', work / 'export.xlsx', {'Report': {'A1': (1, 1)}},
                                   soffice=None, timeout=5, market_status='none')
         return [seen, result]
@@ -163,6 +167,66 @@ class MacRoute(TestCase):
             with self.subTest(options=options), TemporaryDirectory() as name:
                 with self.assertRaisesRegex(RuntimeError, message):
                     self.launch(Path(name).resolve(), **options)
+
+    def test_hung_office_is_killed_and_its_recorded_cause_kept(self) -> None:
+        """An office that never exits ends its whole process group, and the result it left is not used."""
+        for error, message in [('', 'did not finish in 5 seconds. It recorded no error'),
+                               ('ValueError: Expected none at Risk_Data!Z1', 'did not finish in 5 seconds. .*Risk_Data!Z1')]:
+            with self.subTest(error=error), TemporaryDirectory() as name:
+                kills = []
+                with patch.object(adapter.os, 'killpg', lambda pid, sig: kills.append((pid, sig))), \
+                        self.assertRaisesRegex(RuntimeError, message):
+                    self.launch_unpatched_kill(Path(name).resolve(), error)
+                self.assertEqual(kills, [(4242, adapter.signal.SIGKILL)])
+
+    def launch_unpatched_kill(self, folder: Path, error: str) -> None:
+        """Launch a hung office with the caller's own process-group kill in place."""
+        office = folder / 'LibreOffice.app' / 'Contents' / 'MacOS' / 'soffice'
+        office.parent.mkdir(parents=True)
+        office.write_text('')
+        work = folder / 'work'
+        work.mkdir()
+
+        def popen(command: list, **options) -> Mock:
+            """Leave a complete-looking result behind an office that never exits."""
+            if error:
+                (work / 'error.txt').write_text(error)
+            (work / 'results.json').write_text('[["one"], {"Report": {"A1": 1.0}}]')
+            process = Mock(returncode=None, pid=4242)
+            process.communicate.side_effect = adapter.subprocess.TimeoutExpired(command, 5)
+            return process
+
+        with patch.object(sys, 'platform', 'darwin'), patch.object(adapter.shutil, 'which', return_value=str(office)), \
+                patch.object(adapter.subprocess, 'Popen', popen):
+            adapter._run(work / 'example.xlsx', work / 'export.xlsx', {'Report': {'A1': (1, 1)}},
+                         soffice=None, timeout=5, market_status='none')
+
+    def test_export_forbids_document_macros_and_link_updates(self) -> None:
+        """The copy opens hidden with macros never executed and links not updated, and always closes."""
+        from types import SimpleNamespace
+
+        uno = SimpleNamespace(createUnoStruct=lambda name: SimpleNamespace(Name=None, Value=None),
+                              getConstantByName=lambda name: name.rsplit('.', 2)[-2:])
+        with TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / 'cells.json').write_text('{}')
+            desktop, doc = Mock(), Mock()
+            desktop.loadComponentFromURL.return_value = doc
+            with patch.dict(sys.modules, {'uno': uno}), patch.object(worker, 'snapshot', return_value=(['one'], {})):
+                worker._export(desktop, folder / 'example.xlsx', folder / 'export.xlsx', 'none')
+                url, frame, flags, options = desktop.loadComponentFromURL.call_args.args
+                self.assertEqual((url, frame, flags), ((folder / 'example.xlsx').as_uri(), '_blank', 0))
+                self.assertEqual({item.Name: item.Value for item in options},
+                                 {'Hidden': True, 'Silent': True, 'MacroExecutionMode': ['MacroExecMode', 'NEVER_EXECUTE'],
+                                  'UpdateDocMode': ['UpdateDocMode', 'NO_UPDATE']})
+                self.assertEqual((folder / 'results.json').read_text(), '[["one"], {}]')
+                doc.close.assert_called_once_with(True)
+                doc.reset_mock()
+                (folder / 'results.json').unlink()
+                with patch.object(worker, 'snapshot', side_effect=ValueError('stale')), self.assertRaises(ValueError):
+                    worker._export(desktop, folder / 'example.xlsx', folder / 'export.xlsx', 'none')
+                self.assertFalse((folder / 'results.json').exists())
+                doc.close.assert_called_once_with(True)
 
     def test_in_office_entry_records_its_error_and_closes_the_office(self) -> None:
         """The office must end and the failure must reach the caller, whatever the worker raised."""

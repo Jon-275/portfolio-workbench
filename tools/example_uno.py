@@ -117,9 +117,13 @@ def _run(copy: Path, target: Path, addresses: dict, *, soffice: str | None, time
         command = [Path('/usr/bin/python3'), '-B', '-s', worker, office, copy, target, market_status]
     process = subprocess.Popen(command, cwd=folder, env=env, start_new_session=True,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    recorded = folder / 'error.txt'
     try:
-        _, errors = process.communicate(timeout=timeout)
-        recorded = folder / 'error.txt'
+        try:
+            _, errors = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            detail = recorded.read_text('utf-8') if recorded.exists() else 'It recorded no error.'
+            raise RuntimeError(f'Example Calc worker did not finish in {timeout} seconds. {detail}') from None
         if recorded.exists():
             raise RuntimeError('Example Calc worker failed. ' + recorded.read_text('utf-8'))
         if process.returncode:

@@ -420,6 +420,10 @@ else:
     with open(os.environ['BUILD_COMMANDS'], 'a') as log:
         flags = ' '.join(argument for argument in arguments if argument.startswith('--'))
         print(script + ' ' + flags, file=log)
+    if script == 'example_values.py':
+        if os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
+            raise SystemExit(1)
+        Path(arguments[-1]).write_bytes(b'engine')
     if script == 'package_macro.py':
         Path(arguments[-1]).write_bytes(b'candidate')
     if script == 'check_workbook_commit.py' and os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
@@ -428,11 +432,22 @@ else:
             tool.chmod(0o700)
             env = dict(os.environ, PYTHON_BIN=str(tool), BUILD_PYTHON=sys.executable, BUILD_DRIVER=str(driver),
                        BUILD_COMMANDS=str(log))
-            # With no flag the build is the release: the plain six-state engine and its catalog runner.
+            # With no flag the build is the engine workbook: one command that publishes only an audited file.
+            for reject in (False, True):
+                with self.subTest(default=True, reject=reject):
+                    env['FAIL_CANDIDATE_AUDIT'] = '1' if reject else '0'
+                    output = folder / f'engine-{reject}.xlsm'
+                    log.write_text('', encoding='utf-8')
+                    result = subprocess.run(['bash', str(ROOT / 'tools/build_model.sh'), str(baseline), str(output)],
+                                            env=env, check=False, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, int(reject), result.stderr)
+                    self.assertEqual(output.exists(), not reject)
+                    self.assertEqual(log.read_text(encoding='utf-8').split(), ['example_values.py'])
+            # --formula-candidate keeps the v1.7 formula release and its catalog runner until K-9 removes it.
             for candidate, reject in ((False, False), (False, True), (True, False), (True, True)):
                 with self.subTest(candidate=candidate, reject=reject):
                     env['FAIL_CANDIDATE_AUDIT'] = '1' if reject else '0'
-                    options = ['--california-candidate'] if candidate else []
+                    options = ['--california-candidate'] if candidate else ['--formula-candidate']
                     output = folder / f'{candidate}-{reject}.xlsm'
                     log.write_text('', encoding='utf-8')
                     result = subprocess.run(
