@@ -777,9 +777,11 @@ HOLDERS = {
     'tests/state_filing_preview_acceptance.py': (RECONCILE, SHEET),
     'tests/survivor_floor_acceptance.py': (NONE,),
     'tests/texas_annual_preview_acceptance.py': (RECONCILE, SHEET),
+    'tools/example_values.py': (NONE,),
     'tools/native_bootstrap.py': (RECONCILE,),
     'tools/risk_engine/annual.py': (RECONCILE,),
     'tools/risk_engine/market.py': (NONE,),
+    'tools/risk_engine/market_batch.py': (NONE,),
     'tools/risk_engine/report.py': (NONE,),
     'tools/risk_engine/workbook_cent_requests.py': (NONE,),
 }
