@@ -50,6 +50,14 @@ def live_observation(output: str, profile: str, seed: int, *, state: str, slot: 
     return '\n'.join(values[:11]) + '\n', '\n'.join(values[11:])
 
 
+def require_done(action: str, report: str) -> None:
+    """Reject incomplete work and cleanup failures even if an older result is visible."""
+    warnings = ('could not refresh', 'could not be restored', 'could not be marked',
+                'results are marked as not current', 'sheets could not be read')
+    if not report.startswith('done|') or any(message in report.lower() for message in warnings):
+        raise ValueError(f'{action} did not complete cleanly. Excel reported {report!r}.')
+
+
 def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | float]:
     """Run an edited batch, restore the input, rerun, and verify the stale state and the saved file."""
     if name not in CASES:
@@ -113,16 +121,18 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
             copy_new(working, path)
 
         invoke('edit', address, str(staged + STALE_EDIT_STEP))
-        if invoke('run') != 'returned':
-            raise ValueError('Excel did not return from the edited market run.')
+        require_done('CalculatePlan', invoke('plan'))
+        require_done('CalculateMarket', invoke('run'))
         snapshot(first)
-        if invoke('edit', address, str(staged)) != 'edited|stale':
+        if invoke('edit', address, str(staged)) != 'edited|stale|stale':
             raise ValueError(f'Restoring Plan Inputs!{address} did not withhold the completed result as stale.')
         snapshot(stale)
+        require_done('CalculatePlan', invoke('plan'))
         started = perf_counter()
         returned = invoke('run')
         seconds = perf_counter() - started
-        if returned != 'returned' or not isfinite(seconds) or seconds <= 0:
+        require_done('CalculateMarket', returned)
+        if not isfinite(seconds) or seconds <= 0:
             raise ValueError('Excel did not return from a timed, completed market run.')
         before, before_summary = live_observation(invoke('inspect'), filing, seed, state=state, slot=slot)
         if not before_summary.startswith(('Base plan covers spending and taxes', 'First shortfall at age ')):
