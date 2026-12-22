@@ -16,6 +16,7 @@ from typing import Any
 from workbook_formulas import Cell
 
 from cutover import collect_ids, input_formatting, market_controls, navigation
+from cutover import output_areas, retirement_paths, support_formulas
 from cutover.audit_chain import audit_chain
 from cutover.audit_map import audit_inventory
 from cutover.dispositions import MOVES, compare_inventory
@@ -140,7 +141,13 @@ def formulas(path: Path, identity: dict) -> dict:
         for key, target in names(view).items():
             if view.names.get(key, '').replace("'", '') != target:
                 raise ValueError(f'Market binding differs at {key}')
+        # Keep the blank write areas separate from their surrounding formulas.
+        areas = output_areas.inventory(view)
+        catalog = support_formulas.inventory(view)
+        paths = retirement_paths.trace(view)
+        retirement_paths.require_boundary(paths)
         inventory = inventory_workbook(view)
+        inventory.update(output_areas=areas, support_formulas=catalog, retirement_paths=paths)
         inventory['input_formatting'] = input_formatting.inventory(view, baseline=True)
         inventory['appendix'] = navigation.inventory(path)
         inventory['market_inputs'] = market_controls.inventory(view, control)
