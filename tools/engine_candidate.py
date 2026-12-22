@@ -321,6 +321,7 @@ def check_draft(sheets: Sequence[str], names: Sequence[tuple[str | None, str]],
 def result_sheet(sheet: str) -> bytes:
     """Create a protected, empty result sheet with the reviewed row-four captions and stale banner."""
     root = etree.Element(x('worksheet'), nsmap={None: X, 'r': R})
+    engine_view_layout.sheet_view(root)
     headers = candidate_layout.headers()[sheet]
     columns = etree.SubElement(root, x('cols'))
     for index, (_, caption) in enumerate(headers, 1):
@@ -362,6 +363,7 @@ def clear_ledger(root: etree._Element, columns: Sequence[str]) -> int:
 def state_sheet(layout: engine_context.StateLayout) -> bytes:
     """The ``Engine_State`` worksheet part: its cells, protected without a password."""
     root = etree.Element(x('worksheet'), nsmap={None: X, 'r': R})
+    engine_view_layout.sheet_view(root)
     data = etree.SubElement(root, x('sheetData'))
     rows: dict[int, list[tuple[int, str, object]]] = defaultdict(list)
     for address, value in layout.cells.items():

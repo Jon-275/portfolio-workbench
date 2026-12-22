@@ -124,11 +124,16 @@ def styles(data: bytes) -> tuple[bytes, dict[str, int]]:
     return _xml(root), result
 
 
+def sheet_view(root: etree._Element) -> etree._Element:
+    """Start a generated engine sheet with its default view before adding columns or data."""
+    views = etree.SubElement(root, X + 'sheetViews')
+    return etree.SubElement(views, X + 'sheetView', workbookViewId='0', zoomScale='100', showGridLines='0')
+
+
 def worksheet(style: dict[str, int], *, split_checks: bool = False) -> bytes:
     """Protected annual view with a single unlocked request. The separate hidden key always starts blank."""
     root = etree.Element(X + 'worksheet', nsmap={None: X[1:-1]})
-    views = etree.SubElement(root, X + 'sheetViews')
-    sheet = etree.SubElement(views, X + 'sheetView', workbookViewId='0', showGridLines='0')
+    sheet = sheet_view(root)
     etree.SubElement(sheet, X + 'pane', ySplit='6', topLeftCell='A7', activePane='bottomLeft', state='frozen')
     etree.SubElement(sheet, X + 'selection', pane='bottomLeft', activeCell='A7', sqref='A7')
     columns = etree.SubElement(root, X + 'cols')
