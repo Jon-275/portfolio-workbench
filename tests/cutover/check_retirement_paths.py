@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from zipfile import ZipFile
 
 from openpyxl import Workbook
 from openpyxl.workbook.defined_name import DefinedName
@@ -32,7 +33,12 @@ class Paths(TestCase):
         """Pass only the saved package into the real formula reader."""
         with TemporaryDirectory() as tmp:
             source = Path(tmp) / 'test.xlsx'
-            self.book.save(source)
+            authored = Path(tmp) / 'authored.xlsx'
+            self.book.save(authored)
+            # The engine draft omits caches instead of writing empty numeric values.
+            with ZipFile(authored) as original, ZipFile(source, 'w') as out:
+                for name in original.namelist():
+                    out.writestr(name, original.read(name).replace(b'<v></v>', b''))
             with FormulaView(source) as view:
                 return trace(view)
 
@@ -57,3 +63,16 @@ class Paths(TestCase):
         self.book['Summary']['A2'] = '=INDIRECT("Bridge!B4")'
         with self.assertRaisesRegex(ValueError, 'Summary!A2'):
             self.scan()
+
+    def test_cross_family_and_report_rules(self) -> None:
+        """A rule on A8:A9 reads B8 and B9. The market gate also depends on trial inputs."""
+        from openpyxl.formatting.rule import FormulaRule
+
+        w = self.book
+        w['Bridge']['B4'] = '=Gate'
+        w['Summary']['B9'] = '=A1'
+        w['Summary'].conditional_formatting.add('A8:A9', FormulaRule(formula=['B8>0']))
+        affected = self.scan()['reports']
+        path = affected['Trial_Inputs']['Summary!@cfRule1/formula']
+        self.assertEqual(path, ['Summary!@cfRule1/formula', 'Summary!B9', 'Summary!A1',
+                                'Report_Data!B2', 'Bridge!B4', 'Market_Paths!AL3'])

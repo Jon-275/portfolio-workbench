@@ -260,3 +260,12 @@ class Readers(unittest.TestCase):
                 expected['E' + ref[1:]] = detail
         self.assertEqual(names, {})
         self.assertEqual(authored, expected)
+
+    def test_retirement_coordinates_are_pinned(self) -> None:
+        """Matching counts alone cannot justify replacing a formula with another reader."""
+        from cutover.retirement_paths import BOUNDARY, require_boundary
+
+        direct = {sheet: [f'Bridge!B{n}' for n in range(1, count + 1)]
+                  for sheet, (count, _) in BOUNDARY.items()}
+        with self.assertRaisesRegex(ValueError, 'Market_Paths: changed C0 readers'):
+            require_boundary(dict(direct=direct, report_direct=[]))
