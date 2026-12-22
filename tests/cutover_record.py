@@ -170,7 +170,7 @@ def release_requirements(cases: tuple[str, ...]) -> dict:
     if cases != expected:
         raise ValueError('The Mac release matrix must name all twelve households in order.')
     rules = {'tools/build_site.py:read_manifest': ('reconciled_runs', 'total_runs'),
-             'docs/publishing.md:step-3': ('3. Update `site/release-manifest.json`', 'recorded reconciliation counts')}
+             'docs/publishing.md:step-3': ('3. Update `site/release-manifest.json`', 'All 13 must match the Python values exactly')}
     rows = {}
     for key, terms in rules.items():
         path = ROOT / key.split(':')[0]
