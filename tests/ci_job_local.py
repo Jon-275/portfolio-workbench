@@ -34,8 +34,10 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
 ENGINE_DISPATCH = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
-JOBS = {FRESH: (), 'release_workbook': (), 'published_workbook_calc': (FRESH,),
+JOBS = {FRESH: (), 'release_workbook': (FRESH,), 'published_workbook_calc': (FRESH,),
         'structure_and_reports': (FRESH,), ENGINE: (FRESH,)}
+# The release job checks the tracked workbook before it downloads the builds: that step needs no producer.
+EARLY_RELEASE = ('release_workbook', 'Check the tracked workbook and its release receipt')
 CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 PYTHON = 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -52,14 +54,14 @@ Step = dict[str, Any]
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
     FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
-    'release_workbook': '130f7939cbb1fb384b47945afba1c74a3febad524589951e82ab8f0e2b9d8894',
-    'published_workbook_calc': '0b118f66d39a91a6794a792f3adb3ec73e4a1fd14aef99b5eda446365f114cb7',
-    'structure_and_reports': '38b1f6e47cb62477c5680cc17930b612241cd1cacf5fc246c13d56c782693d90',
+    'release_workbook': 'a2aa8b640942bc39a46c8db240ca0eb5bd9c0a2edaebca87da107acf45e148d7',
+    'published_workbook_calc': '6a40123dc085cdfb28a6c09677482ddd237e26acb4ce6587711ef15968a07936',
+    'structure_and_reports': '0104f44855a9531a09500cbfa27c481569de480640865a63929210eb0bb42b17',
     ENGINE: '5c3766bc8f7eed741a3cd4176fbd029a2a7c46f322757cb6b6ba01ae34f124d7',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '7befef88ff074910ee81f55cc33314bf06ba23ab70a9af46244209a51d1cb78b'
+PAIR_PIN = '0623483a58cdcce4f40851c9e3d10ff67648bbea0b99157a22f76d098cb4b679'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
@@ -170,7 +172,9 @@ def prerequisites(job: str, steps: list[Step], index: int) -> set[int]:
             keep.add(position)
         elif job == FRESH and 'tests/release_example_run.py' in run and 'tools/build_model.sh' in command:
             keep.add(position)
-        elif 'GITHUB_ENV' in command and (job != 'release_workbook' or '$RELEASE_RUN' in run):
+        elif 'GITHUB_ENV' in command and (job != 'release_workbook' or 'RELEASE_RUN' not in command
+                                         or '$RELEASE_RUN' in run):
+            # The release job's second run takes 18 minutes: keep it only for the step that reads it.
             keep.add(position)
     return keep
 
@@ -237,7 +241,8 @@ def plan(workflow: Step, scope: Scope, names: list[str],
         raise ValueError('Unsupported workflow defaults.')
     if workflow['env'] != {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': 'tools', 'RISK_ALL_STAGES': EVENT}:
         raise ValueError('Unreviewed workflow environment.')
-    order = list(dict.fromkeys(x for job in names for x in (*JOBS[job], job)))
+    order = list(dict.fromkeys(x for job in names
+                               for x in (*(() if (job, target) == EARLY_RELEASE else JOBS[job]), job)))
     result = []
     for name in order:
         obj = workflow['jobs'][name]
@@ -274,7 +279,7 @@ def plan(workflow: Step, scope: Scope, names: list[str],
             expected = [(UPLOAD, 'fresh-workbooks')]
             if scope.route == 'full':
                 expected.append((UPLOAD, 'engine-candidate'))
-        elif FRESH in JOBS[item.job] and (item.job, target) != EARLY_NODE:
+        elif FRESH in JOBS[item.job] and (item.job, target) not in (EARLY_NODE, EARLY_RELEASE):
             expected = [(DOWNLOAD, 'engine-candidate' if item.job == ENGINE else 'fresh-workbooks')]
         if transfers != expected:
             raise ValueError(f'Unexpected artifacts for {item.job}: {transfers}')

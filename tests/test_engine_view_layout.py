@@ -68,6 +68,10 @@ class ViewPackage(unittest.TestCase):
         book = load_workbook(isolated())
         sheet = book['Path_Ledger']
         self.assertTrue(sheet.protection.sheet)
+        # A person may select cells, filter and resize rows and columns, as on every other sheet.
+        self.assertEqual([getattr(sheet.protection, name) for name in (
+            'selectLockedCells', 'selectUnlockedCells', 'autoFilter', 'formatRows', 'formatColumns')], [False] * 5)
+        self.assertIsNone(sheet.protection.password)
         self.assertEqual([cell.coordinate for row in sheet for cell in row if not cell.protection.locked], ['B3'])
         self.assertEqual(sheet['B3'].value, 1)
         self.assertEqual(sheet.freeze_panes, 'A7')

@@ -185,11 +185,11 @@ class ReleasePdfTieTests(unittest.TestCase):
             self.assertEqual(h2_moved_figures(undone, undone), [])
 
     def test_the_pdf_is_held_to_the_run_with_h2_undone(self) -> None:
-        """Owner ruling A: the PDF shows what the workbook computes, the run with H2 undone, and H2's moves are listed."""
+        """The PDF is held to the run with H2 undone, H2's moves are listed, and a tie on no plan cell says so."""
         import example_pdf_acceptance
 
         moved = [('Summary', 'E72', '$2,463,967', '$2,463,935')]
-        with patch.object(example_pdf_acceptance, 'check_run_of_release', return_value=5) as tie, \
+        with patch.object(example_pdf_acceptance, 'check_run_of_release', side_effect=[5, 0]) as tie, \
                 patch.object(example_pdf_acceptance, 'h2_moved_figures', return_value=moved), \
                 patch.object(example_pdf_acceptance, 'check') as compare, \
                 patch('builtins.print') as printed:
@@ -199,8 +199,14 @@ class ReleasePdfTieTests(unittest.TestCase):
                          [(Path('release.xlsm'), Path('h2.xlsx')), (Path('release.xlsm'), Path('undone.xlsx'))])
         compare.assert_called_once_with(Path('undone.xlsx'), Path('example.pdf'), volatile=True)
         report = '\n'.join(str(call.args[0]) for call in printed.call_args_list)
-        self.assertIn('1 market figure', report)
-        self.assertIn('Summary!E72 $2,463,967 with H2, $2,463,935 in the workbook', report)
+        self.assertIn('PASS the run matches the release on 5 plan cells and uses its assumption record.', report)
+        self.assertIn('PASS the run with H2 undone uses the release\'s assumption record, pair count and seed. '
+                      'No plan cell is compared', report)
+        self.assertNotIn('on 0 plan cells', report)
+        self.assertIn('1 market figure differs between the run with H2 and the run with H2 undone. '
+                      'The PDF was printed from the v1.7.0 workbook, so it is held to the run with H2 undone:', report)
+        self.assertNotIn('until the VBA engine carries H2', report)
+        self.assertIn('Summary!E72 $2,463,967 with H2, $2,463,935 with H2 undone', report)
 
     def test_identical_runs_are_refused(self) -> None:
         """Passing the H2-undone run as both runs would hide every figure H2 moves, so it is refused."""

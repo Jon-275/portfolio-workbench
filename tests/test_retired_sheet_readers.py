@@ -262,7 +262,7 @@ class CandidateWorkbookTest(unittest.TestCase):
                         self.assertEqual((int(column.get('min')), int(column.get('max'))), (index, index))
                         self.assertEqual(float(column.get('width')), min(48, max(16, len(caption) + 2)))
                         self.assertIsNone(column.get('style'))
-                    self.assertFalse(any(c.get('s') for c in root.iter('{*}c')))
+                    self.assertFalse(any(c.get('s') for c in root.iterfind('.//{*}c')))
                 for field in ledger_fields.load():
                     if field.sheet != sheet:
                         continue
@@ -271,6 +271,22 @@ class CandidateWorkbookTest(unittest.TestCase):
                         cell = self.candidate.cell(sheet, field.column + str(row))
                         self.assertIsNone(cell.formula)
                         self.assertIn(cell.value, (None, ''))
+
+    def test_candidate_meets_the_protection_contract(self) -> None:
+        """Every sheet passes the release's protection check; the four added sheets unlock Path_Ledger!B3 alone."""
+        from xml.etree import ElementTree
+        import workbook_protection_acceptance
+        with ZipFile(self.candidate.path) as archive:
+            formulas, entries = workbook_protection_acceptance.check(archive)
+            styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}cellXfs')
+            unlocked = {str(index) for index, style in enumerate(styles)
+                        if style.find('{*}protection[@locked="0"]') is not None}
+            found = {}
+            for sheet in engine_candidate.CandidateReport().added:
+                root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
+                found[sheet] = [cell.get('r') for cell in root.iterfind('.//{*}c') if cell.get('s', '0') in unlocked]
+        self.assertGreater(min(formulas, entries), 0)
+        self.assertEqual(found, {'Year_Policy': [], 'Funding_Detail': [], 'Engine_State': [], 'Path_Ledger': ['B3']})
 
     def test_stale_ledger_protection(self) -> None:
         """The raw ledger range must turn grey on invalid, absent and stale results, preserving review rows."""

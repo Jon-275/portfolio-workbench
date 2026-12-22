@@ -4,11 +4,13 @@ The release ships with empty market results (R1), so the PDF is checked against 
 the shipped release for the plan content, and a run of that same release with the independent
 runner for the market content. The run is tied to the release by its saved assumption record.
 
-The independent runner's engine taxes brokerage income by the H2 rule; the workbook's VBA engine
-and formulas keep the rule before H2 until they are ported (owner ruling A). So the PDF's market
-content is held to the run with H2 undone (``release_example_run.py --h2-undone``), which is what
-the workbook computes, and every market figure where the run with H2 differs is printed by name
-with both values. Any other difference from the run with H2 undone fails.
+The published PDF was printed from the v1.7.0 workbook, which taxed brokerage income by the rule
+before H2 and asked each draw to the cent. So the PDF's market content is held to a run of the
+release under those rules, the run with H2 undone (``release_example_run.py --h2-undone``), and
+every market figure where the run with H2 differs is printed by name with both values. Any other
+difference from the run with H2 undone fails. An engine build prices its plan by the H2 rule, so
+its run with H2 undone is tied to it by the assumption record, the pair count and the seed, and
+no plan cell of that run is compared with the build.
 """
 
 from __future__ import annotations
@@ -161,18 +163,23 @@ def market_cells(release):
     return cells
 
 
-def check_run_of_release(release, run):
+def check_run_of_release(release: Path, run: Path, *, rules_undone: bool = False) -> int:
     """Require the run to be a complete run of the release's own inputs, with the same plan figures.
 
     Returns the number of plan cells compared. Only cells whose formulas read the market run may
-    differ, and the release itself must show no stored run.
+    differ, and the release itself must show no stored run: an engine build says 'none' and the
+    v1.7.0 formula workbook said 'missing'. A run of an engine build under the v1.7.0 rules
+    (``rules_undone``) prices the plan by those rules too, so its plan figures are not the
+    build's: it is tied by the assumption record, the pair count and the seed, and 0 is returned.
     """
     market = market_cells(release)
     shipped = load_workbook(release, read_only=True, data_only=True)
     example = load_workbook(run, read_only=True, data_only=True)
     try:
         status, results = shipped['Risk_Data']['Z1'].value, example['Risk_Data']
-        assert status == 'missing', f'The release must ship with empty market results, not {status!r}'
+        engine = 'Engine_State' in shipped.sheetnames
+        unrun = 'none' if engine else 'missing'
+        assert status == unrun, f'The release must ship with empty market results ({unrun!r}), not {status!r}'
         assert results['Z1'].value == 'current' and results['Z6'].value == 'complete', 'The run is not complete'
         live = shipped['Market_Paths']['BB3'].value
         assert isinstance(live, str) and live and results['Z8'].value == live, \
@@ -181,6 +188,8 @@ def check_run_of_release(release, run):
         assert (results['Z10'].value, results['Z11'].value) == (settings['B29'].value, settings['B30'].value), \
             'The run used a different pair count or seed from the release'
         compared = 0
+        if engine and rules_undone:
+            return compared
         for name, first, last, columns in (('Summary', *SUMMARY_ROWS, SUMMARY_COLUMNS),
                                            ('Report_Data', 1, 127, (31, 34))):
             pairs = zip(shipped[name].iter_rows(min_row=first, max_row=last, min_col=columns[0], max_col=columns[1],
@@ -248,17 +257,21 @@ def main(argv: Sequence[str] | None = None) -> None:
                         help='The same run with H2 undone, as the workbook computes it '
                              '(tests/release_example_run.py --h2-undone)')
     args = parser.parse_args(argv)
-    for label, run in (('run', args.run), ('run with H2 undone', args.run_h2_undone)):
-        plan = check_run_of_release(args.release, run)
-        print(f'PASS the {label} matches the release on {plan} plan cells and uses its assumption record.')
+    for label, run, undone in (('run', args.run, False), ('run with H2 undone', args.run_h2_undone, True)):
+        plan = check_run_of_release(args.release, run, rules_undone=undone)
+        if undone and not plan:
+            print(f'PASS the {label} uses the release\'s assumption record, pair count and seed. No plan cell is '
+                  'compared: that run prices the plan by the v1.7.0 rules, and the release by its own.')
+        else:
+            print(f'PASS the {label} matches the release on {plan} plan cells and uses its assumption record.')
     moved = h2_moved_figures(args.run, args.run_h2_undone)
     if not moved:
         raise AssertionError('The run with H2 and the run with H2 undone agree: no market figure differs, so --run '
                              'is not the run with H2. Pass the run from tests/release_example_run.py without --h2-undone.')
     print(f'{len(moved)} market figure{" differs" if len(moved) == 1 else "s differ"} between the run with H2 and the '
-          'workbook (the run with H2 undone); the PDF is held to the workbook until the VBA engine carries H2:')
+          'run with H2 undone. The PDF was printed from the v1.7.0 workbook, so it is held to the run with H2 undone:')
     for name, cell, h2, kept in moved:
-        print(f'  {name}!{cell} {h2} with H2, {kept} in the workbook')
+        print(f'  {name}!{cell} {h2} with H2, {kept} with H2 undone')
     check(args.run_h2_undone, args.pdf, volatile=True)
 
 

@@ -282,6 +282,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_nightly_seeded_python.py'
           python -m unittest discover -s tests -p 'test_market_b3_pilot.py'
           python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls
+          python -m unittest discover -s tests -p 'test_cutover_phase_3.py'
 
   risk_tests:
     needs: [scope, fresh_workbooks]
@@ -391,17 +392,6 @@ jobs:
         run: |
           command -v soffice
           python -m unittest discover -s tests -p 'test_risk_mfs_workbook.py'
-      - name: Reconcile Texas annual workbooks in Calc
-        run: |
-          build_dir=$(mktemp -d "$RUNNER_TEMP/texas-preview.XXXXXXXX")
-          for mode in state-filing-preview texas-annual-preview; do
-            python tools/model_plan.py "--test-$mode" workbook/build-template.xlsx "$build_dir/$mode.json"
-            python tools/author_model.py "$build_dir/$mode.json" "$build_dir/$mode-authored.xlsx"
-            python tools/package_model.py workbook/build-template.xlsx "$build_dir/$mode.json" \
-              "$build_dir/$mode-authored.xlsx" "$build_dir/$mode.xlsx"
-          done
-          python tests/texas_annual_preview_acceptance.py \
-            "$build_dir/texas-annual-preview.xlsx" "$build_dir/state-filing-preview.xlsx"
       - name: Verify survivor income and medical costs
         run: |
           python tests/single_profile_acceptance.py
@@ -410,11 +400,6 @@ jobs:
         run: |
           python tests/report_formula_acceptance.py
           python tests/native_integrity_acceptance.py
-      - name: Replay the recorded v1.7.0 audit cases in Calc
-        env:
-          AUDIT_REQUIRE_CALC: '1'
-          AUDIT_CASE_WORKERS: '2'
-        run: python -m unittest discover -s tests -p 'test_audit_cases.py'
       - name: Run the parity harness and the engine skeleton in Calc
         # Base, audit and the five-path ledger must pass. Missing Calc or a timeout fails the job.
         env:
@@ -695,12 +680,13 @@ jobs:
           python tests/ordered_inputs_acceptance.py "$build_dir/ordered.xlsx"
 
   release_workbook:
-    needs: scope
+    needs: [scope, fresh_workbooks]
     if: ${{ contains(fromJSON('["full", "integration"]'), needs.scope.outputs.route) }}
     name: Release workbook
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
+      # The tracked v1.7.0 workbook. Only the step tests/cutover/dispositions.py lists as open still reads it.
       RELEASE_WORKBOOK: workbook/retirement-model.xlsm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -712,18 +698,19 @@ jobs:
           python-version: '3.12'
       - name: Check the tracked workbook and its release receipt
         run: python tools/check_workbook_commit.py --tracked
+      - *download_fresh_workbooks
+      - *use_fresh_workbooks
       - name: Check the release workbook
-        run: python tests/model_acceptance.py --release "$RELEASE_WORKBOOK"
+        run: python tests/model_acceptance.py --release "$RISK_FRESH_WORKBOOK"
       - name: Install Python dependencies
         run: python -m pip install --require-hashes -r tools/requirements-test.txt
-      - name: Verify the embedded runner matches its published source
-        run: python -c 'import os; from package_macro import verify_released_project; verify_released_project(os.environ["RELEASE_WORKBOOK"])'
       - name: Check the matrix commands on the release workbook
         shell: bash
         run: |
           PYTHONPATH=tools:tests python - <<'PY'
           from hashlib import file_digest
           import json
+          import os
           from pathlib import Path
           import subprocess
           import sys
@@ -733,7 +720,7 @@ jobs:
           from six_state_release_matrix import _ordinary_controls, verify_shared_households
 
           command = [sys.executable, 'tests/six_state_release_matrix.py']
-          candidate = Path('workbook/retirement-model.xlsm')
+          candidate = Path(os.environ['RISK_FRESH_WORKBOOK'])
           with TemporaryDirectory() as temporary:
               root = Path(temporary)
               spec, bundle = root / 'spec.json', root / 'bundle'
@@ -788,73 +775,40 @@ jobs:
                   raise SystemExit('Shared qualification accepted a formula in a frozen literal control.')
           PY
       - name: Check protection
-        run: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"
+        run: python tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"
       - name: Install LibreOffice Calc
         run: bash .github/scripts/install-calc.sh
-      # The release ships with empty market results (R1). The checks that read a completed run use
-      # the release with the independent runner's 1,000-pair run of its own inputs. The example PDF
-      # is held to the same run with H2 undone, which the workbook computes until its VBA port.
-      - name: Run market risk on the release with the independent runner
+      # The engine build ships with market risk not run. The checks that read a completed run use the
+      # run fresh_workbooks made of it. The published PDF was printed from the v1.7.0 workbook, so it
+      # is held to a second run under that workbook's rules (--h2-undone: brokerage income before
+      # H2, and each draw to the cent).
+      - name: Run market risk on the engine build under the v1.7.0 rules
         run: |
-          printf 'RELEASE_RUN=%s\n' "$RUNNER_TEMP/release-run.xlsx" >> "$GITHUB_ENV"
           printf 'RELEASE_RUN_H2_UNDONE=%s\n' "$RUNNER_TEMP/release-run-h2-undone.xlsx" >> "$GITHUB_ENV"
-          python tests/release_example_run.py "$RELEASE_WORKBOOK" "$RUNNER_TEMP/release-run.xlsx"
-          python tests/release_example_run.py "$RELEASE_WORKBOOK" "$RUNNER_TEMP/release-run-h2-undone.xlsx" --h2-undone
+          python tests/release_example_run.py "$RISK_FRESH_WORKBOOK" "$RUNNER_TEMP/release-run-h2-undone.xlsx" --h2-undone
       - name: Check the run's saved market paths
-        run: python tests/native_capture_acceptance.py "$RELEASE_RUN" --codes pairs
-      - name: Recalculate fixed, flexible and stress trials in Calc
-        run: python tests/native_capture_acceptance.py "$RELEASE_RUN" --codes 1,1001,2205
-      - name: Recalculate each state's payroll charges in Calc
-        env:
-          R1_RECALCULATE: '1'
-        run: python -m unittest discover -s tests -p 'test_state_payroll.py'
-      - name: Reconcile funding controls and balances in Calc
+        run: python tests/native_capture_acceptance.py "$RISK_FRESH_RUN" --codes pairs
+      - name: Check each state's payroll rules
         run: |
-          python tests/native_flexible_policy_acceptance.py "$RELEASE_WORKBOOK"
-          python tests/native_closing_acceptance.py "$RELEASE_WORKBOOK" --detailed-status
-      - name: Reconcile state, filing, readiness and spending in Calc
+          python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests
+          python -m unittest discover -s tests -p 'test_state_payroll.py' -k PayrollFormulaTests
+      - name: Reconcile readiness and one-time expenses in Calc
         run: |
-          python tests/state_filing_preview_acceptance.py "$RELEASE_RUN" --runtime
-          python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"
           python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"
-          python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"
-          python tests/one_time_expense_acceptance.py "$RELEASE_WORKBOOK"
-      - name: Recalculate representative scenarios
+          python tests/one_time_expense_acceptance.py "$RISK_FRESH_WORKBOOK"
+      - name: Price the representative scenarios and check the engine build
+        env:
+          ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
-          workbook="$RELEASE_WORKBOOK"
-          python tests/xlsx_acceptance.py "$workbook" tests/phase2-fixtures.json --compact --ledger \
-            --case full_horizon_to125_dashboard \
-            --case late_shortfall_reaches_dashboard \
-            --case report_explains_missing_retirement_age \
-            --case invalid_age126 \
-            --case targeting_aca_cliff_preserves_earliest_fundable_branch \
-            --case wage_growth_includes_inflation_and_stops_at_retirement \
-            --case hsa_uses_its_own_mix_in_both_stages \
-            --case working_year_cost_uses_roth_ira_basis \
-            --case partial_roth_basis_leaves_visible_spending_obligation \
-            --case unpaid_spending_rolls_forward_without_double_counting \
-            --case later_cash_repays_prior_spending_before_deposits \
-            --case confirmed_qualified_workplace_roth_available_while_working
-          python tests/xlsx_acceptance.py "$workbook" tests/phase2-fixtures.json --compact --ledger \
-            --case legacy_medical_surcharge_allows_negative_joint_magi \
-            --case legacy_medical_surcharge_allows_negative_single_magi \
-            --case complete_brokerage_liquidation_removes_its_cost_basis \
-            --case partial_brokerage_sale_retains_only_its_share_of_investment_income \
-            --case liquidated_brokerage_reopens_with_only_the_new_deposit_basis \
-            --case unsold_brokerage_retains_income_and_new_deposits \
-            --case social_security_does_not_fall_after_claim_during_deflation \
-            --case existing_social_security_benefit_keeps_its_opening_level
-          python tests/xlsx_acceptance.py "$workbook" tests/phase3-fixtures.json --compact --ledger
-      - name: Check the scenario selector
-        run: |
-          python tests/xlsx_acceptance.py "$RELEASE_WORKBOOK" tests/phase2-fixtures.json --compact --ledger --jobs 1 \
-            --case scenario_selector_uses_active_cash_controls
+          python -m unittest discover -s tests -p 'test_cutover_phase_2.py'
+          python -m unittest discover -s tests -p 'test_engine_release_laws.py'
+          python -m unittest discover -s tests -p 'test_engine_cutover.py'
       - name: Compare the six states' released figures with the recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'
       - name: Verify the public PDF matches the release plan and a run of the release
         run: |
-          python tests/example_pdf_acceptance.py "$RELEASE_WORKBOOK" docs/examples/retirement-plan-example.pdf \
-            --run "$RELEASE_RUN" --run-h2-undone "$RELEASE_RUN_H2_UNDONE"
+          python tests/example_pdf_acceptance.py "$RISK_FRESH_WORKBOOK" docs/examples/retirement-plan-example.pdf \
+            --run "$RISK_FRESH_RUN" --run-h2-undone "$RELEASE_RUN_H2_UNDONE"
 
   workbook:
     # Keep these check names stable for the branch rulesets. Integration PRs use their own

@@ -194,7 +194,7 @@ def audit(book: dict[str, Sheet], *, candidate: bool = True, florida: bool = Fal
 
 class CaliforniaReleaseAuditTests(unittest.TestCase):
     def test_tracked_release_selects_the_audit_from_the_approved_bytes(self) -> None:
-        """Only approved bytes with the catalog runner are admitted, through the empty-results audit (R1)."""
+        """Only approved bytes with the catalog runner are admitted, then held for privacy and protection (K9-3)."""
         with TemporaryDirectory() as folder:
             workbook = Path(folder) / 'release.xlsm'
             for label, california, florida, combined, catalog in (
@@ -210,20 +210,25 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
                                 california, multi_state_preflight=florida,
                                 state_filing_preflight=combined, state_catalog_preflight=catalog,
                             ),
-                    }, clear=True), patch('check_workbook_commit.audit_sample_workbook') as audit_contents):
+                    }, clear=True), patch('check_workbook_commit.audit_sample_workbook') as audit_contents,
+                          patch('check_workbook_commit.audit_package') as privacy,
+                          patch('check_workbook_commit.check_protection') as protection):
                         if not catalog:
                             # A release with a saved example run is no longer admitted.
                             with self.assertRaisesRegex(ValueError, 'empty market results'):
                                 check_sample_workbook(workbook)
-                            audit_contents.assert_not_called()
+                            privacy.assert_not_called()
                             continue
                         check_sample_workbook(workbook)
-                        audit_contents.assert_called_once_with(workbook, state_catalog_candidate=True)
+                        # The hash pins the published bytes: the formula model's content audit is not run.
+                        privacy.assert_called_once_with(workbook)
+                        protection.assert_called_once_with(workbook)
 
-                        audit_contents.reset_mock()
+                        privacy.reset_mock()
                         workbook.write_bytes(content + b' modified')
                         with self.assertRaisesRegex(ValueError, 'approved synthetic artifact'):
                             check_sample_workbook(workbook)
+                        privacy.assert_not_called()
                         audit_contents.assert_not_called()
 
     def test_receipt_cannot_mix_california_and_v4_runners(self) -> None:

@@ -19,6 +19,13 @@ from state_policy import WORKBOOK_JURISDICTION_ROW
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
 
+def sheet_protection() -> ET._Element:
+    """The protection every worksheet gets: no password; selecting, filtering and resizing rows and columns allowed."""
+    return ET.Element(X + 'sheetProtection', sheet='1', objects='1', scenarios='1',
+                      selectLockedCells='0', selectUnlockedCells='0', autoFilter='0',
+                      formatRows='0', formatColumns='0')
+
+
 def _grid(columns, rows):
     return {f'{column}{row}' for row in rows for column in columns}
 
@@ -51,6 +58,9 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
     if name == 'Risk_Settings':
         return _grid('B', (*RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, *RISK_STRESS_ROWS, *range(29, 37)))
     if name == 'Risk_Trials':
+        return {'B3'}
+    if name == 'Path_Ledger':
+        # The path code a person enters before choosing View path (engine_view_layout).
         return {'B3'}
     if name == 'Tax_Tables':
         return {cell.get('r') for row in root.find(X + 'sheetData') if int(row.get('r')) <= TAX_TABLE_LAST_ROW
@@ -151,9 +161,7 @@ class WorksheetProtection:
         previous = root.find(X + 'sheetProtection')
         if previous is not None:
             root.remove(previous)
-        protection = ET.Element(X + 'sheetProtection', sheet='1', objects='1', scenarios='1',
-                                selectLockedCells='0', selectUnlockedCells='0', autoFilter='0',
-                                formatRows='0', formatColumns='0')
+        protection = sheet_protection()
         # sheetCalcPr, when present, precedes sheetProtection in the worksheet schema.
         anchor = root.find(X + 'sheetCalcPr')
         (data if anchor is None else anchor).addnext(protection)

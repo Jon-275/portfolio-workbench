@@ -7,6 +7,7 @@ from risk_engine.market_layout import ANNUAL_CAPACITY, TRIAL_ANNUAL_FIRST
 from risk_engine import market
 from state_catalog import NATIVE_CONTEXT
 from workbook_formulas import X
+import workbook_protection
 
 SHEET = 'Path_Ledger'
 FIRST = 7
@@ -189,7 +190,7 @@ def worksheet(style: dict[str, int], *, split_checks: bool = False) -> bytes:
         row = etree.SubElement(data, X + 'row', r=str(i))
         for letter in 'ABCDEFGH':
             cell(f'{letter}{i}', None, 'money' if letter in 'CDEFG' else 'integer')
-    etree.SubElement(root, X + 'sheetProtection', sheet='1', objects='1', scenarios='1')
+    root.append(workbook_protection.sheet_protection())
     merged = etree.SubElement(root, X + 'mergeCells', count='4')
     for i in (1, 2, 4, 5):
         etree.SubElement(merged, X + 'mergeCell', ref=f'A{i}:H{i}')

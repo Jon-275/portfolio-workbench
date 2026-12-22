@@ -55,6 +55,7 @@ import conversion_layout
 import native_package
 import report_census
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
+import workbook_protection
 
 X = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -335,7 +336,7 @@ def result_sheet(sheet: str) -> bytes:
     for column, caption in headers:
         cell = etree.SubElement(row, x('c'), r=column + '4', t='inlineStr')
         etree.SubElement(etree.SubElement(cell, x('is')), x('t')).text = caption
-    etree.SubElement(root, x('sheetProtection'), sheet='1', objects='1', scenarios='1')
+    root.append(workbook_protection.sheet_protection())
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
@@ -384,7 +385,7 @@ def state_sheet(layout: engine_context.StateLayout) -> bytes:
                 etree.SubElement(etree.SubElement(cell, x('is')), x('t')).text = value
             elif value is not None:
                 etree.SubElement(cell, x('v')).text = repr(value) if isinstance(value, float) else str(value)
-    etree.SubElement(root, x('sheetProtection'), sheet='1', objects='1', scenarios='1')
+    root.append(workbook_protection.sheet_protection())
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
 
