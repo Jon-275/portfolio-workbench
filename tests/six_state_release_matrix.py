@@ -52,6 +52,8 @@ SHARED_STRESS_RETURNS = (-.20, -.18, -.16, -.14, -.12, -.10, -.08, -.06, -.04, -
 PAIRS = 1000
 STRESSES = 33
 OUTCOMES = 2 * PAIRS + STRESSES
+# K7 output rectangles plus all nine metadata cells, including the three fixed-path IDs.
+SAVED_POSITIONS = OUTCOMES * 286 + 3 * 4792 + 9
 EDITOR_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings',
                  'Income_Targeting', 'Summary', 'Tax_Tables')
 # Before the measured run, Excel runs the case once with this scenario row raised by the step,
@@ -462,8 +464,9 @@ def independent_result(output: str) -> dict:
     if (not isinstance(result, dict)
             or any(type(result.get(key)) is not int or result[key] != count
                    for key, count in (('outcomes', OUTCOMES), ('ranked_histories', 3)))
-            or type(result.get('compared_fields')) is not int or result['compared_fields'] <= 0):
-        raise ValueError('Independent verification must report 2,033 outcomes, three ranked histories and compared fields.')
+            or type(result.get('compared_fields')) is not int or result['compared_fields'] != SAVED_POSITIONS):
+        raise ValueError(f'Independent verification must report 2,033 outcomes, three ranked histories '
+                         f'and {SAVED_POSITIONS:,} saved positions.')
     if (type(result.get('base_years')) is not int or result['base_years'] != SHARED_BASE_YEARS
                    or type(result.get('base_compared_fields')) is not int
                    or result['base_compared_fields'] < SHARED_BASE_YEARS):

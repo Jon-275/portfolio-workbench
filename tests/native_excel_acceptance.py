@@ -227,6 +227,50 @@ class Compared:
     fields: Counter[str]
 
 
+def engine_fields(reference: Workbook, saved: Workbook, outcomes: int) -> Compared | None:
+    """Compare the saved engine rows. Each run supplies its own clock and trial date.
+
+    This uses the Excel save precision rule. Qualification also requires a
+    separate comparison of the unrounded live and pre-write observations.
+    """
+    from risk_engine.market_layout import funding_paths, trial
+
+    counts: Counter[str] = Counter()
+    metadata = (reference['Risk_Data'], saved['Risk_Data'])
+    for book, data in zip((reference, saved), metadata, strict=True):
+        stamp = data['Z7'].value
+        if (type(stamp) not in (int, float) or not 1 <= stamp < 2958466
+                or book['Risk_Settings']['A44'].value != data['Z9'].value):
+            return None
+    for row in range(6, 15):
+        left, right = (sheet[f'Z{row}'] for sheet in metadata)
+        if (left.formula is not None or right.formula is not None
+                or row != 7 and not same_saved_value(left.value, right.value)):
+            return None
+        counts['rank' if row >= 12 else 'metadata'] += 1
+    for name, first, height, width in (
+        (trial.SHEET, trial.FIRST, outcomes, trial.SIGNATURE_COLUMN),
+        (funding_paths.DATA_SHEET, funding_paths.FIRST_ROW, 3, funding_paths.SIGNATURE_COLUMN),
+    ):
+        source, target = reference[name], saved[name]
+        for row in range(first, first + height):
+            original, result = source.rows.get(row, {}), target.rows.get(row, {})
+            for column in range(1, width + 1):
+                left, right = original.get(column), result.get(column)
+                if any(cell is not None and (cell.formula is not None or cell.data_type == 'e')
+                       for cell in (left, right)):
+                    return None
+                a, b = left.value if left else None, right.value if right else None
+                if name == trial.SHEET and column == 28:
+                    if any(type(day) not in (int, float) or day != int(data['Z7'].value)
+                           for day, data in zip((a, b), metadata, strict=True)):
+                        return None
+                elif not same_saved_value(a, b):
+                    return None
+                counts[name] += 1
+    return Compared(outcomes, counts)
+
+
 def compare(reference, desktop, expected_reused=None):
     """Return whether every saved trial and ranked funding field matches the reference."""
     return compared_fields(reference, desktop, expected_reused) is not None
@@ -236,7 +280,10 @@ def compared_fields(reference: Path, desktop: Path, expected_reused: int | None 
     """Count the trial and ranked funding fields compared, or return None when any differ."""
     with Workbook(reference) as expected, Workbook(desktop) as actual:
         ref_rows, test_rows = positions(expected), positions(actual)
-        if expected_reused is not None or actual['Market_Paths']['AH7'].formula:
+        engine = 'Engine_State' in actual.parts
+        if engine != ('Engine_State' in expected.parts):
+            raise AssertionError('Both market runs must use the same workbook layout.')
+        if expected_reused is not None or (not engine and actual['Market_Paths']['AH7'].formula):
             table = actual[trials.SHEET]
             no_cuts = sum(table[f'I{row}'].value == 0 for code, row in test_rows.items()
                           if 1001 <= code <= 2000 or 2101 <= code <= 2113)
@@ -258,6 +305,11 @@ def compared_fields(reference: Path, desktop: Path, expected_reused: int | None 
                 matches = left == right
             if not matches:
                 raise AssertionError(f'The assumption "{name}" differs.')
+
+        if engine:
+            if ref_rows != test_rows:
+                raise AssertionError('The engine comparison needs exactly the same outcome IDs and rows.')
+            return engine_fields(expected, actual, len(test_rows))
 
         differences, compared = Counter(), Counter()
         samples = []
