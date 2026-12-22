@@ -21,7 +21,7 @@ import funding_s3
 from funding_s3 import _FundingSearch
 from risk_engine.funding import FundingInputs, FundingResult, solve_funding
 from risk_engine.quote import Quote, QuoteFacts, post, quote, quote_cash, quote_facts
-from risk_engine.workbook_cent_requests import LegacyGrid, funding_requirements
+from workbook_cent_requests import LegacyGrid, funding_requirements
 from risk_engine.tax import TaxInputs, YearTax
 from test_risk_tax_funding import joint_2027
 

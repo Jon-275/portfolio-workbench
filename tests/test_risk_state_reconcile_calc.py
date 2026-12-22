@@ -39,7 +39,7 @@ MOVED = ('edge/oregon', 'other/oregon', 'control/smaller')
 # The reconcile receipt fields S3 moves, per case, as (S2, S3). Only the largest difference from the workbook moves,
 # by float dust far under the cent tolerance; every year still reconciles and no count moves. Both sides are
 # stage engines (cent requests), so the run shown is the run held and the largest difference of the shown
-# run from the workbook (kept in the receipt until unit K-5) is the same figure and moves with it.
+# run from the workbook is the same figure and moves with it.
 DUST = {'edge/oregon': (4.547473508864641e-13, 7.275957614183426e-12),
         'other/oregon': (5.002220859751105e-12, 7.275957614183426e-12)}
 CHANGES: dict[str, dict[str, tuple[Any, Any]]] = {
@@ -62,8 +62,7 @@ def run(file: Path, side: str) -> tuple[dict[str, Any], dict[str, str]]:
         plan = model.run(model.baseline_returns, audit=True)
         receipt = reconcile(model, plan)
     # Both sides are stage engines with the cent search put back, so the run shown is the cent run itself.
-    assert (receipt['known_walk_values_differing'], receipt['known_walk_years_differing'],
-            receipt['request_rule_ended_year']) == (0, 0, None), (side, receipt)
+    assert receipt['request_rule_ended_year'] is None, (side, receipt)
     values = {f'{position}:{sheet}:{column}': value.hex()
               for position, year in enumerate(plan.years) for sheet, cells in year.audit.items()
               for column, value in cells.items() if isinstance(value, float)}

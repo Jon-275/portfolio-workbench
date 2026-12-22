@@ -18,9 +18,11 @@ from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.scenario import load_state_runtime_scenario
 import baseline_diff
 import shared_state_baseline as baseline
+from native_model_acceptance import walk_moves
+from workbook_cent_requests import cent_run
 
-# TRANSITIONAL until unit K-5: per baseline, the audited values of the results shown (whole-dollar requests)
-# that differ by more than a cent from the engine run under the workbook's own cent requests.
+# Per baseline, the audited values of the results shown (whole-dollar requests) that differ by more than a
+# cent from the engine run under the formula workbook's own cent requests.
 WALK_MOVES = {'ca-single': 348, 'ca-joint': 288, 'fl-single': 384, 'fl-joint': 372, 'tx-single': 384, 'tx-joint': 372,
               'ks-single': 41, 'ks-joint': 41, 'or-single': 90, 'or-joint': 180, 'mo-single': 360, 'mo-joint': 307}
 
@@ -178,10 +180,10 @@ class RecalculatedBaselineTests(TestCase):
 class PythonEngineTests(TestCase):
     """The Python annual model prices all six states as the recorded release does.
 
-    TRANSITIONAL until unit K-5: each recalculated workbook is held to the engine under the
-    workbook's own cent requests, and the values the whole-dollar walk moves are pinned per
-    case (``WALK_MOVES``; the same counts ``test_risk_reconcile_walk_undone`` reads from the
-    v1.7.0 records).
+    Each recalculated workbook is a formula workbook, held to the engine under the workbook's
+    own cent requests (``cent_run``); the values the whole-dollar walk moves are counted
+    beside it and pinned per case (``WALK_MOVES``; the same counts
+    ``test_risk_reconcile_shown_run`` reads from the v1.7.0 records).
     """
 
     def test_python_reconciles_every_recorded_year_of_the_twelve_baselines(self) -> None:
@@ -202,8 +204,10 @@ class PythonEngineTests(TestCase):
                     scenario = load_state_runtime_scenario(path)
                     self.assertEqual(scenario.state_policy.jurisdiction, case.state)
                     model = NativeAnnualModel(scenario)
-                    plan = model.run(model.baseline_returns, audit=True)
-                    receipt = reconcile(model, plan)
+                    shown = model.run(model.baseline_returns, audit=True)
+                    with cent_run():
+                        plan = model.run(model.baseline_returns, audit=True)
+                        receipt = reconcile(model, plan)
                     self.assertEqual(receipt['years'], len(scenario.years))
                     # Every audited field of every year, including state AGI, taxable income, tax and credit.
                     # Those from the first brokerage sale with a yield are counted as known H2 differences.
@@ -212,7 +216,8 @@ class PythonEngineTests(TestCase):
                     if case.state in ('KS', 'OR', 'MO'):
                         self.assertEqual(audited, 100 * len(scenario.years))
                     self.assertIsNone(receipt['request_rule_ended_year'])
-                    moved[case.name] = receipt['known_walk_values_differing']
+                    moved[case.name] = walk_moves([year.audit for year in shown.years],
+                                                  [year.audit for year in plan.years])[0]
                     print(f'\nshared-state baseline {case.name}: {reconciled_line(receipt)}')
         print(f'\nshared-state baselines: {len(moved)} of {len(cases)} reconcile; values the whole-dollar walk moves by '
               f'more than a cent: {moved}')

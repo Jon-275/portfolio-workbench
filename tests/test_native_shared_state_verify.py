@@ -65,8 +65,9 @@ class SharedStateVerifyTests(TestCase):
                          (OUTCOMES, 3, self.years))
         self.assertEqual(result['compared_fields'], 595_823)
         self.assertGreater(result['base_compared_fields'], self.years)
-        # The release example: 335 base values move with whole-dollar requests (the shipped line's count).
-        self.assertEqual(result['base_known_walk_values_differing'], 335)
+        # The count of what whole-dollar requests move left the receipt with unit K-5g: the saved rows are the
+        # engine's own, held to the run shown (test_engine_cutover.Cutover.test_shipped_values_equal_python).
+        self.assertNotIn('base_known_walk_values_differing', result)
         self.assertEqual({key: result[key] for key in ('return_tape_sha256', 'inflation_tape_sha256')},
                          self.tapes[0].fingerprints(OUTCOMES))
 

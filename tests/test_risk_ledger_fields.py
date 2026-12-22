@@ -537,10 +537,11 @@ class CensusTests(TestCase):
         self.assertLessEqual(sum(pinned['files'].values()), CENSUS_START)
         self.assertTrue(all(type(count) is int and count > 0 for count in pinned['files'].values()))
         # Stage S2 and the reconcile ruling of 2026-12-16 add 17, each with its reason; the S4 reconciliation
-        # (lead ruling of 2026-12-17, until unit K-5) adds 12: the cells its receipts and refusals print.
+        # (lead ruling of 2026-12-17) added 12, the cells its receipts and refusals printed, and unit K-5g
+        # leaves 6 of them: the cells the refusals of test_risk_reconcile_shown_run.py print.
         # Schema 3 adds the 17 existing references to Conversion Detail now counted for the first time.
         # The transaction receipt also checks the warning above the retained comparison.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 157)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 151)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/product_context.py', 'tests/test_engine_report_equivalence.py', 'tests/shown_verdict.py', 'tests/reader_refusal_census.json',
             'tests/product_faults.py', 'tests/test_product_faults.py',
@@ -549,7 +550,7 @@ class CensusTests(TestCase):
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
-            'tests/test_risk_reconcile_walk_undone.py',
+            'tests/test_risk_reconcile_shown_run.py',
             'tools/risk_engine/annual.py',
             'tools/risk_engine/facts.py',
             'tools/risk_engine/plan_inputs.py']))

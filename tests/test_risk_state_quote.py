@@ -11,7 +11,7 @@ from risk_engine.state_quote import (
     CONTRACT, CaliforniaQuote, KansasFacts, KansasQuote, NoStateIncomeTax, StateQuoteRequest,
 )
 from risk_engine.tax import KansasTaxInputs, TaxInputs, TaxTables
-from risk_engine.workbook_cent_requests import LegacyGrid, search_boundaries
+from workbook_cent_requests import LegacyGrid, search_boundaries
 from state_policy import (
     CALIFORNIA_POLICY_V1,
     CALIFORNIA_POLICY, FLORIDA_POLICY, KANSAS_PLANNING_POLICY, TEXAS_POLICY,
