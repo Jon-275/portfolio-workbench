@@ -1304,15 +1304,24 @@ and the 2032 projection row.
 
 ## Check a change
 
-Set `workbook` to the tracked file or the new build you want to check.
+Use a clean scratch directory for a fresh engine example. The staged v1.8
+builder needs LibreOffice with its Python UNO bridge. It runs the entered plan
+once and saves the base ledgers with market risk and conversion analysis unrun.
+The JSON log includes the host, normalized zeros and report cache changes.
 
 ```sh
-workbook=workbook/retirement-model.xlsm
-python3 tests/model_acceptance.py --release "$workbook"
-RISK_TEST_WORKBOOK="$workbook" PYTHONPATH=tools python3 -m unittest discover -s tests -p 'test_*.py'
+scratch=$(mktemp -d)
+export RISK_FRESH_WORKBOOK="$scratch/retirement-model.xlsm"
+export PYTHONPATH=tools:tests
+python3 tools/example_values.py workbook/build-template.xlsx "$RISK_FRESH_WORKBOOK" > "$scratch/build.log"
+python3 -m unittest test_engine_cutover.Cutover.test_shipped_values_equal_python \
+  test_release_empty_results.EmptyResultsWidthTests.test_release_ships_empty
 ```
 
-Standalone Python risk tests read a workbook built from the current source. They build it once per run with `tools/build_model.sh`, which needs LibreOffice, or use the build named by `RISK_FRESH_WORKBOOK`. The workbook CI separately runs the active six-state editor and checks its saved Excel results.
+Keep the same `RISK_FRESH_WORKBOOK` for the checks that follow. The first check
+compares all seven ledgers on the build host, including the opening and empty
+tail. The second checks the empty result areas and the prompts shown on first open.
+The engine command produces a development workbook until release qualification.
 
 GitHub recalculates sample plans in LibreOffice and compares them with expected results. A failure lists the command and case. Follow the separate annual review for tax changes. [Workbook checks workflow](../.github/workflows/workbook-checks.yml) · [Annual tax review](../docs/annual-tax-review.md)
 
@@ -1361,35 +1370,24 @@ Use a disposable explicit-policy workbook with a completed, independently reconc
 
 On each supported desktop platform, preview Summary in both dollar views on Letter and A4. Confirm the six pages and existing breaks, that the complete scope is readable on page one and that the separately printed Annual Detail shows its scope without clipping. Compare each export’s printed values and chart with the corresponding saved workbook. Distribution also requires the sample PDF acceptance command below and the matching fictional workbook and release checks.
 
-### Verify the Single v3 desktop candidate
+### Check the Single filing example
 
-Use the fictional fixture and the independent comparison from the filing-status work. Run these commands from the repository root with a new scratch directory.
-
-```sh
-python3 tests/native_filing_desktop_candidate.py "$scratch"
-python3 tools/native_bootstrap.py --test-filing-candidate "$scratch/comparison.xlsx" "$scratch/expected.json"
-```
-
-Use `--pairs 1000` on the first command for the release-size case through age 95.
-
-The JSON records the number of reconciled base years and two fingerprints for the independent trial inputs. Each fingerprint covers the dated values priced in all fixed, flexible, and stress outcomes. The return tape contains four account returns per year. The inflation tape contains the cumulative price index used in the annual cash calculation.
-
-Open only `single-v3-qualification.xlsm` in desktop Excel for Mac. Run market risk, save, and reopen the same workbook. Compare the saved result with the independent reference.
+Use the same fresh engine workbook for both checks. The filing case verifies
+the entered household, dated Medicare return history, exact base values and
+independent inflation and return sequences. Use `--pairs 1000` on the first
+command for the release-size case through age 95.
 
 ```sh
-python3 tests/native_filing_desktop_acceptance.py "$scratch/expected.json" "$scratch/single-v3-qualification.xlsm"
+python3 tests/native_filing_bootstrap_acceptance.py "$RISK_FRESH_WORKBOOK"
+python3 tests/native_filing_identity_acceptance.py "$RISK_FRESH_WORKBOOK"
 ```
 
-Keep the first save as a reference. In a disposable copy, change the active 2026 filing status to `MFJ` and confirm that the result becomes stale. Change the year on that record to 2025 and try another run. Confirm that the workbook blocks the run and keeps the prior batch. Compare each saved edit with the first save using `--retained`.
-
-For recovery, pick one of the three ranked trial IDs on **Funding_Paths** and select it on **Risk_Trials**. Record calculation, events, screen updating, status bar, cancellation setting and worksheet protection in the isolated Excel session. Start a new run with the same inputs and use **Cancel** while it is running. Verify the settings and protection are restored. Save the cancelled copy, then retry with the same inputs and save again. Keep each state as a separate file.
-
-```sh
-python3 tests/native_filing_desktop_acceptance.py "$scratch/expected.json" "$scratch/retry.xlsm" \
-  --recovery "$scratch/before.xlsm" "$scratch/cancelled.xlsm"
-```
-
-The comparison checks the cancellation message, suppressed report figures, retained batch and inspection, and the newly completed retry. It compares the retry’s displayed trial and funding figures with the same independently verified captures. Excel for Windows remains unverified.
+The second check covers changes to active and inactive records, stale saved
+values and missing return history. A missing required return must block the
+calculation without publishing a new result. For the Mac checks below, keep
+the first completed run, the state after restoring the inputs, and the
+reopened result. Check that restoring inputs withholds stale figures until
+both the plan and market calculations finish.
 
 ## Share an updated workbook
 
