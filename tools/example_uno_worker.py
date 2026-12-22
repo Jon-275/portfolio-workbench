@@ -1,5 +1,7 @@
-"""Run under LibreOffice's Python or the Linux interpreter with python3-uno.
+"""Run inside LibreOffice on a Mac, or under the Linux interpreter with python3-uno.
 
+macOS refuses to start the office's bundled interpreter from another program, so on a Mac
+the office runs this file itself as a script of its disposable profile (``in_office``).
 Only a disposable copy and a private Calc instance enter this worker. No project
 modules or workbook macros are loaded here. Results travel as round-trip JSON.
 """
@@ -8,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -83,8 +86,8 @@ def _connect(uno: Any, endpoint: str, process: subprocess.Popen) -> Any:
     raise RuntimeError('Calc did not open the private UNO pipe')
 
 
-def _run(office: str, copy: Path, target: Path, market_status: str) -> None:
-    """Launch a disposable profile and forbid document macros and link updates."""
+def _export(desktop: Any, copy: Path, target: Path, market_status: str) -> None:
+    """Open the copy with document macros and link updates forbidden, capture, then export."""
     import uno
 
     def option(name: str, value: Any) -> Any:
@@ -93,27 +96,34 @@ def _run(office: str, copy: Path, target: Path, market_status: str) -> None:
         item.Name, item.Value = name, value
         return item
 
+    options = (option('Hidden', True), option('Silent', True),
+               option('MacroExecutionMode', uno.getConstantByName('com.sun.star.document.MacroExecMode.NEVER_EXECUTE')),
+               option('UpdateDocMode', uno.getConstantByName('com.sun.star.document.UpdateDocMode.NO_UPDATE')))
+    doc = desktop.loadComponentFromURL(copy.as_uri(), '_blank', 0, options)
+    if doc is None:
+        raise RuntimeError('Calc could not open the example copy')
+    try:
+        result = snapshot(doc, json.loads((target.parent / 'cells.json').read_text('ascii')),
+                          market_status=market_status)
+        doc.storeToURL(target.as_uri(), (option('FilterName', 'Calc MS Excel 2007 XML'),))
+        (target.parent / 'results.json').write_text(json.dumps(result, allow_nan=False), 'ascii')
+    finally:
+        doc.close(True)
+
+
+def _run(office: str, copy: Path, target: Path, market_status: str) -> None:
+    """Launch a disposable profile and export through its one private pipe."""
+    import uno
+
     profile = target.parent / 'profile'
     endpoint = f'pipe,name=fm{uuid4().hex};urp;StarOffice.ComponentContext'
     command = [office, f'-env:UserInstallation={profile.as_uri()}', '--headless', '--norestore', '--nologo',
                '--nodefault', '--nofirststartwizard', '--accept=' + endpoint]
-    options = (option('Hidden', True), option('Silent', True),
-               option('MacroExecutionMode', uno.getConstantByName('com.sun.star.document.MacroExecMode.NEVER_EXECUTE')),
-               option('UpdateDocMode', uno.getConstantByName('com.sun.star.document.UpdateDocMode.NO_UPDATE')))
     process = subprocess.Popen(command)
     try:
         desktop = _connect(uno, endpoint, process)
         try:
-            doc = desktop.loadComponentFromURL(copy.as_uri(), '_blank', 0, options)
-            if doc is None:
-                raise RuntimeError('Calc could not open the example copy')
-            try:
-                result = snapshot(doc, json.loads((target.parent / 'cells.json').read_text('ascii')),
-                                  market_status=market_status)
-                doc.storeToURL(target.as_uri(), (option('FilterName', 'Calc MS Excel 2007 XML'),))
-                (target.parent / 'results.json').write_text(json.dumps(result, allow_nan=False), 'ascii')
-            finally:
-                doc.close(True)
+            _export(desktop, copy, target, market_status)
         finally:
             desktop.terminate()
     finally:
@@ -124,6 +134,21 @@ def _run(office: str, copy: Path, target: Path, market_status: str) -> None:
                 process.kill()
                 process.wait()
                 raise RuntimeError('Calc did not exit after the example export') from None
+
+
+def in_office(*_: Any) -> None:
+    """Entry the office calls on a Mac: export, record any failure beside the target, then quit."""
+    copy, target = Path(os.environ['FM_EXAMPLE_COPY']), Path(os.environ['FM_EXAMPLE_TARGET'])
+    desktop = globals()['XSCRIPTCONTEXT'].getDesktop()
+    try:
+        _export(desktop, copy, target, os.environ['FM_EXAMPLE_MARKET'])
+    except BaseException as error:
+        (target.parent / 'error.txt').write_text(f'{type(error).__name__}: {error}', 'utf-8')
+    finally:
+        desktop.terminate()
+
+
+g_exportedScripts = (in_office,)
 
 
 if __name__ == '__main__':
