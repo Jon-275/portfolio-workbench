@@ -7,8 +7,9 @@ from release_text_diff import validate_approval, validate_changelog
 OLD = 'a' * 64
 NEW = 'b' * 64
 RECEIPT = 'ReleaseWorkbookReceipt(False, state_catalog_preflight=True)'
+ENGINE = "EngineReleaseReceipt('v1.8.0')"
 HISTORY = f"    '{OLD}': {RECEIPT},\n"
-ENTRY = f"    '{NEW}': {RECEIPT},\n"
+ENTRY = f"    '{NEW}': {ENGINE},\n"
 PREAMBLE = '# Café\nraise RuntimeError("do not execute the staged source")\n'
 REGISTRY = PREAMBLE + 'APPROVED_WORKBOOKS = {\n' + HISTORY
 BEFORE = REGISTRY + '}\n'
@@ -46,15 +47,25 @@ class Approval(TestCase):
             with self.subTest(digest=digest), self.assertRaises(ValueError):
                 validate_approval(BEFORE.encode(), AFTER.encode(), digest)
 
-    def test_exact_receipt(self) -> None:
-        """Python's True equals 1, but their syntax and approval types must remain distinct."""
+    def test_engine_receipt_only_for_new_digest(self) -> None:
+        """Only the added digest can name the v1.8.0 engine receipt."""
+        for expression in [RECEIPT, ENGINE.replace('1.8.0', '1.7.0'), 'EngineReleaseReceipt()',
+                           "EngineReleaseReceipt(version='v1.8.0')", 'other()', 'receipt', 'None']:
+            with self.subTest(expression=expression), self.assertRaises(ValueError):
+                validate_approval(BEFORE.encode(), AFTER.replace(ENGINE, expression).encode(), NEW)
+        with self.assertRaises(ValueError):
+            validate_approval(BEFORE.encode(), AFTER.replace(RECEIPT, ENGINE).encode(), NEW)
+        with self.assertRaises(ValueError):
+            validate_approval(BEFORE.replace(RECEIPT, ENGINE).encode(),
+                              AFTER.replace(RECEIPT, ENGINE).encode(), NEW)
+
+    def test_historical_receipt(self) -> None:
+        """Python's True equals 1, but approval types must remain distinct."""
         for expression in [RECEIPT.replace('True', '1'), RECEIPT.replace('False', '0'),
                            RECEIPT.replace('True', 'False'), RECEIPT.replace('catalog', 'filing'),
                            'ReleaseWorkbookReceipt(False)', 'other()', 'receipt', 'None']:
-            for entry in (ENTRY, HISTORY):
-                with self.subTest(expression=expression, entry=entry), self.assertRaises(ValueError):
-                    edited = AFTER.replace(entry, entry.replace(RECEIPT, expression))
-                    validate_approval(BEFORE.encode(), edited.encode(), NEW)
+            with self.subTest(expression=expression), self.assertRaises(ValueError):
+                validate_approval(BEFORE.encode(), AFTER.replace(RECEIPT, expression).encode(), NEW)
 
 
 class Changelog(TestCase):
