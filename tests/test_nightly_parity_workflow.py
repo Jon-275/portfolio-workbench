@@ -1178,6 +1178,8 @@ class Adapters(TestCase):
         import engine_fixture as fixture
         import engine_fixture_workbook as workbook
         import engine_state_calc as calc
+        # Load all generated case methods before replacing fixture inputs for the adapter.
+        import test_engine_state_calc as reader_suite
         import engine_state_cases as cases
 
         def report(**counts: object) -> parity.ParityReport:
@@ -1249,6 +1251,9 @@ class Adapters(TestCase):
                 with self.subTest(row=row), patch.object(fixture, 'read_blocks', return_value={'Samples': [row] * 2001}), \
                         self.assertRaisesRegex(ValueError, 'single numeric sample'):
                     nightly.run_states(1, 1, 60.0)
+        self.assertIs(reader_suite.CASES, cases.CASES)
+        self.assertIs(reader_suite.build_fixture, workbook.build_fixture)
+        self.assertEqual(sum(name.startswith('test_case_') for name in vars(reader_suite.EngineStatesInCalc)), 18)
         self.assertEqual(measured.counts['read'], 2001)
         self.assertEqual(measured.changed_on_read, [' -> '.join(pair) for pair in calc.VALUE2_CHANGES])
 
