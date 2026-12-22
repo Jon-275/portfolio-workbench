@@ -229,3 +229,34 @@ class Readers(unittest.TestCase):
                 result = record.inventory_workbook(view)
             self.assertEqual(result['readers']['Right']['Left'], ['B1', 'B2'])
             self.assertEqual(result['formulas']['Left!B2'], 'Right!A2')
+
+    def test_appendix_sources(self) -> None:
+        """Connect the author's row geometry and removed funding row to the package census."""
+        import engine_candidate
+        import plan_report
+        from cutover.navigation import HEADINGS, ROUTES
+
+        self.assertEqual(engine_candidate.DROPPED, ('Funding_Calc',))
+        authored = {}
+
+        def collect(sheet: str, ref: str, label: str, style: str) -> None:
+            """Capture labels from the actual Appendix author."""
+            self.assertEqual(sheet, 'Appendix')
+            self.assertNotIn(ref, authored)
+            authored[ref] = label
+
+        plan_report.configure_index(collect)
+        names = {f'B{row + offset}': name for row, _, schedules in plan_report.index_rows()
+                 for offset, (name, _, _) in enumerate(schedules, 1)}
+        self.assertEqual(names.pop('B24'), 'Funding_Calc')
+        for key in ('B24', 'E24'):
+            self.assertTrue(authored.pop(key))
+        names[f'B{plan_report.INDEX_LINK_ROW}'] = 'Summary'
+        expected = dict(HEADINGS)
+        for ref, (location, title, detail) in ROUTES.items():
+            self.assertEqual(names.pop(ref), location.split('!')[0].strip("'"))
+            expected[ref] = title
+            if detail:
+                expected['E' + ref[1:]] = detail
+        self.assertEqual(names, {})
+        self.assertEqual(authored, expected)

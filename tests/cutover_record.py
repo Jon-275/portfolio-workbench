@@ -15,7 +15,7 @@ import subprocess
 from typing import Any
 from workbook_formulas import Cell
 
-from cutover import collect_ids
+from cutover import collect_ids, input_formatting, navigation
 from cutover.audit_chain import audit_chain
 from cutover.audit_map import audit_inventory
 from cutover.dispositions import MOVES, compare_inventory
@@ -141,6 +141,8 @@ def formulas(path: Path, identity: dict) -> dict:
             if view.names.get(key, '').replace("'", '') != target:
                 raise ValueError(f'Market binding differs at {key}')
         inventory = inventory_workbook(view)
+        inventory['input_formatting'] = input_formatting.inventory(view, baseline=True)
+        inventory['appendix'] = navigation.inventory(path)
         controls = {f'Z{i}': control(view.cell('Risk_Data', f'Z{i}')) for i in range(1, 12)}
     if digest(path) != before:
         raise ValueError('Candidate changed while collecting.')
