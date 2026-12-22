@@ -406,7 +406,7 @@ class ExcelSteps(TestCase):
                     self.run_with(excel)
                 self.assertEqual([call[0] for call in excel.calls], actions)
                 self.assertIs(self.host.safe_to_discard, safe)
-                with patch('mac_funding_proof_driver.discard_working_copy') as discard, patch('sys.stderr'):
+                with patch('excel_session.discard_working_copy') as discard, patch('sys.stderr'):
                     self.host.discard(Run.out)
                     self.assertEqual(discard.call_count, int(safe))
 

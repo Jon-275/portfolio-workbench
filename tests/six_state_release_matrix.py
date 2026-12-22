@@ -17,8 +17,8 @@ from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.formula.translate import Translator
 
 from check_workbook_commit import check_native_package
-from desktop_benchmark import digest, read_json, write_json
-from desktop_evidence import vba_identity
+from workbook_evidence import digest, read_json, write_json
+from workbook_evidence import vba_identity
 import input_order
 from multi_state_native_acceptance import _completed_batch, check_hidden_risk_results
 from native_excel_acceptance import positions, same_saved_value

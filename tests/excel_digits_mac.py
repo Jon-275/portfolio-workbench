@@ -98,14 +98,14 @@ def osascript(arguments: Sequence[str], limit: float) -> str:
 
 def excel_pid() -> str | None:
     """The one Excel process, none, or a refusal when there is more than one."""
-    from mac_funding_proof_driver import MacExcel
+    from excel_session import MacExcel
 
     return MacExcel().pid()
 
 
 def excel_runs() -> Path:
     """The folder in Excel's container that holds every harness session."""
-    from mac_funding_proof_driver import EXCEL_DOCUMENTS, RUNS
+    from excel_session import EXCEL_DOCUMENTS, RUNS
 
     return EXCEL_DOCUMENTS / RUNS
 

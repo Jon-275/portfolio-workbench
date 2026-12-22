@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-import mac_funding_proof_driver as mac_driver
+import excel_session as mac_driver
 import shared_state_mac as mac
-from desktop_benchmark import digest, read_json
+from workbook_evidence import digest, read_json
 from six_state_release_matrix import SHARED_FIXTURE_MODE
 
 

@@ -3,17 +3,14 @@
 from argparse import ArgumentParser
 from dataclasses import dataclass
 from pathlib import Path
-import platform
-import plistlib
-import re
-from shutil import copyfileobj, rmtree
-from subprocess import CalledProcessError, TimeoutExpired, check_output, run
+from subprocess import CalledProcessError, TimeoutExpired, check_output
 import sys
-from tempfile import mkdtemp
 from time import monotonic, perf_counter, sleep
 from typing import Any
 
-from desktop_benchmark import INPUT, digest, write_json
+from desktop_benchmark import INPUT
+from excel_session import MacExcel as ExcelSession, copy_new, discard_working_copy, excel_working_copy, same_process
+from workbook_evidence import digest, write_json
 from desktop_evidence import reference_file, validate_run
 from desktop_funding_proof_replay import BANK, CANDIDATE as PROOF, full_scale_fixture, replay_capture, verify_candidate
 from desktop_guarded_calculation import GUARDED_PROFILE, MACRO_WALL_TIME, WARM_SEQUENCE, read_profile
@@ -26,10 +23,6 @@ SCRIPT = Path(__file__).with_suffix('.applescript')
 SESSION = 'native-mac-test-session.xlsm'
 CONFIRMED_SAVE = 'Risk results are current.'
 EXIT_TIMEOUT = 20.0
-# Excel for Mac is sandboxed: opening a file outside its own container asks for file access
-# for every new path, while its own Documents folder never asks.
-EXCEL_DOCUMENTS = Path.home() / 'Library' / 'Containers' / 'com.microsoft.Excel' / 'Data' / 'Documents'
-RUNS = 'financial-model-runs'
 
 
 @dataclass(frozen=True)
@@ -44,18 +37,8 @@ class Session:
     hashes: dict[str, str]
 
 
-class MacExcel:
-    """Send fixed operations to the exact workbook via the native object model."""
-
-    def pid(self) -> str | None:
-        """Return the sole Excel process ID or fail when it is ambiguous."""
-        found = run(['/usr/bin/pgrep', '-x', 'Microsoft Excel'], capture_output=True, text=True, timeout=5)
-        process = found.stdout.strip()
-        if found.returncode == 1 and not process:
-            return None
-        if found.returncode != 0 or not re.fullmatch(r'[1-9][0-9]*', process):
-            raise ValueError('Expected at most one Microsoft Excel process.')
-        return process
+class MacExcel(ExcelSession):
+    """Dispatch operations for the funding benchmark."""
 
     def call(self, action: str, workbook: Path, expected_identity: str = '') -> str:
         """Send a scoped Apple event and return its text receipt."""
@@ -63,39 +46,9 @@ class MacExcel:
                              expected_identity], text=True).strip()
 
     def environment(self, bundle: Path, machine: str, channel: str) -> dict[str, Any]:
-        """Record the installed build and configured session metadata for both arms."""
-        with (bundle / 'Contents' / 'Info.plist').open('rb') as stream:
-            app = plistlib.load(stream)
-        if app.get('CFBundleIdentifier') != 'com.microsoft.Excel':
-            raise ValueError('The open API did not identify the Microsoft Excel application bundle.')
-        version, build = (check_output(['/usr/bin/sw_vers', option], text=True).strip()
-                          for option in ('-productVersion', '-buildVersion'))
-        return {'platform': 'mac', 'excel_bitness': 64, 'excel_build': app['CFBundleVersion'],
-                'excel_channel': channel, 'os_build': f'macOS {version} ({build})',
-                'architecture': platform.machine(), 'machine': machine,
-                'distribution': 'local guarded diagnostic fixture',
-                'macro_policy': 'existing Excel automation security', 'timing_method': MACRO_WALL_TIME}
-
-
-def excel_working_copy(name: str) -> Path:
-    """Return a path in a new folder inside Excel's container for the one workbook Excel opens."""
-    runs = EXCEL_DOCUMENTS / RUNS
-    runs.mkdir(parents=True, exist_ok=True)
-    return Path(mkdtemp(prefix='session-', dir=runs)).resolve(strict=True) / name
-
-
-def discard_working_copy(working: Path) -> None:
-    """Remove a finished working copy's folder, and only a folder this harness made."""
-    folder = working.parent
-    if folder.parent != (EXCEL_DOCUMENTS / RUNS).resolve() or not folder.name.startswith('session-'):
-        raise ValueError("Only a harness session folder in Excel's container can be removed.")
-    rmtree(folder)
-
-
-def copy_new(source: Path, destination: Path) -> None:
-    """Copy without overwriting an existing input, capture, or session."""
-    with source.open('rb') as original, destination.open('xb') as copy:
-        copyfileobj(original, copy)
+        """Keep the benchmark distribution and timer labels."""
+        return super().environment(bundle, machine, channel) | {
+            'distribution': 'local guarded diagnostic fixture', 'timing_method': MACRO_WALL_TIME}
 
 
 def prepare(source: Path, destination: Path, arm: str) -> Session:
@@ -129,12 +82,6 @@ def prepare(source: Path, destination: Path, arm: str) -> Session:
     if digest(working) != hashes[template]:
         raise ValueError('The working copy differs from the verified synthetic candidate.')
     return Session(directory, working, directory / template, directory / 'reference.xlsx', fixture, hashes)
-
-
-def same_process(excel: MacExcel, pid: str) -> None:
-    """Require every native operation to stay in the original cold Excel process."""
-    if excel.pid() != pid:
-        raise ValueError('The benchmark changed Excel processes.')
 
 
 def invoke(excel: MacExcel, action: str, working: Path, pid: str) -> str:

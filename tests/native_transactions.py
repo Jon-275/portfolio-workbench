@@ -29,7 +29,7 @@ import engine_candidate_workbook as candidate
 import engine_fixture_workbook as saved
 import engine_state_mac as native
 from input_order import ENTRIES
-from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
+from excel_session import copy_new, discard_working_copy, excel_working_copy
 from market_transaction import KEY, LIVE, STAMP
 import native_base_plan as base
 from risk_engine import market_batch as bootstrap

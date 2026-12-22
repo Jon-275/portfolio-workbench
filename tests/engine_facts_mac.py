@@ -118,7 +118,7 @@ class ExcelHost:
 
     def session(self, out: Path) -> Path:
         """Bind the existing Excel process before writing a new private fixture."""
-        from mac_funding_proof_driver import excel_working_copy
+        from excel_session import excel_working_copy
 
         self.owner = engine_state_mac.Excel().pid()
         if not self.owner:
@@ -160,7 +160,7 @@ class ExcelHost:
 
     def discard(self, session: Path) -> None:
         """Remove only an unused or safely closed session inside Excel's container."""
-        from mac_funding_proof_driver import discard_working_copy
+        from excel_session import discard_working_copy
 
         if self.safe_to_discard:
             discard_working_copy(session / self.workbook_name)

@@ -27,7 +27,7 @@ import engine_state_mac as native
 from engine_state_cases import WRITE, CANCEL, RESTORE, ABANDON
 from engine_fixture import encode_cell
 from input_order import ENTRIES
-from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
+from excel_session import copy_new, discard_working_copy, excel_working_copy
 from risk_engine.plan_inputs import load_plan_inputs
 from workbook_formulas import FormulaView
 

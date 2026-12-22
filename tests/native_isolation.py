@@ -12,7 +12,7 @@ from openpyxl import Workbook
 import engine_candidate_workbook as candidate
 import engine_state_mac as native
 from input_order import ENTRIES
-from mac_funding_proof_driver import copy_new, discard_working_copy, excel_working_copy
+from excel_session import copy_new, discard_working_copy, excel_working_copy
 from package_macro import verify_engine_candidate
 
 SCRIPT = Path(__file__).with_suffix('.applescript')

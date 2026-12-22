@@ -10,8 +10,8 @@ import platform
 from subprocess import SubprocessError, check_output
 from time import perf_counter
 
-from desktop_benchmark import digest, write_json
-from mac_funding_proof_driver import MacExcel, copy_new, discard_working_copy, excel_working_copy, same_process
+from workbook_evidence import digest, write_json
+from excel_session import MacExcel, copy_new, discard_working_copy, excel_working_copy, same_process
 from six_state_release_matrix import (
     CASES, OUTCOMES, PAIRS, STALE_EDIT_STEP, case_inputs, case_route, observations, stale_edit, verified_fixture,
     verify_batch, verify_stale_transition,
