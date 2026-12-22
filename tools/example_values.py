@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from openpyxl import load_workbook
@@ -252,10 +253,36 @@ def build_example(draft: Path, destination: Path, *,
     return receipt
 
 
+def build_from_template(template: Path, destination: Path, *,
+                        owner_pin: Mapping[str, object] | None = None) -> ExampleReceipt:
+    """Author once and publish just the audited macro workbook beside the temporary build."""
+    from check_workbook_commit import audit_engine_candidate
+
+    if destination.exists():
+        raise FileExistsError(destination)
+    if not template.is_file() or template.suffix.lower() != '.xlsx' or destination.suffix.lower() != '.xlsm':
+        raise ValueError('Use an existing .xlsx build template and a new .xlsm output.')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as folder:
+        plan, authored, draft, book = (Path(folder) / name for name in
+                                      ('plan.json', 'authored.xlsx', 'draft.xlsx', 'retirement-model.xlsm'))
+        for tool, *args in (
+            ('model_plan.py', '--test-ordered-state-catalog-runtime', template, plan),
+            ('author_model.py', plan, authored),
+            ('package_model.py', template, plan, authored, draft),
+        ):
+            subprocess.run([sys.executable, ROOT / 'tools' / tool, *args], check=True)
+        receipt = build_example(draft, book, owner_pin=owner_pin)
+        if audit_engine_candidate(book, shipped=True):
+            raise ValueError('The engine workbook failed its publication audit.')
+        os.link(book, destination)
+    return receipt
+
+
 if __name__ == '__main__':
     import argparse
-    parser = argparse.ArgumentParser(description='Build the example with a current base plan and an empty market.')
-    parser.add_argument('draft', type=Path)
+    parser = argparse.ArgumentParser(description='Build a current base plan with both optional analyses unrun.')
+    parser.add_argument('template', type=Path)
     parser.add_argument('destination', type=Path)
     args = parser.parse_args()
-    print(json.dumps(asdict(build_example(args.draft, args.destination)), sort_keys=True))
+    print(json.dumps(asdict(build_from_template(args.template, args.destination)), sort_keys=True))
