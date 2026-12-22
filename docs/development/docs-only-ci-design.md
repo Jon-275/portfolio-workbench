@@ -63,7 +63,7 @@ or a published asset uses the full suite.
   checks` for an integration base. Require the routing and
   documentation job to succeed, and require all ten workbook jobs to be skipped.
 - On the integration route, require the routing job and the six core jobs to
-  succeed, and require the other two workbook jobs to be skipped.
+  succeed, and require the other four workbook jobs to be skipped.
 - On the full route, require the routing job and all ten workbook jobs to
   succeed. A failing routing or documentation job, missing route, or unexpected
   workbook job status fails the required result. Keep the aggregate job
