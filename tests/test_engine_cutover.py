@@ -69,3 +69,29 @@ class Cutover(TestCase):
             del bad[sheet].rows[row][col]
             with self.subTest(ref=ref), self.assertRaisesRegex(ValueError, ref):
                 require_saved_state(bad, ['one', 'two'])
+
+    def test_host_probes_reach_written_fields(self) -> None:
+        """A planted floating power must reach one field and an unknown operation must fail."""
+        from cutover.check_host_fields import blank
+        from cutover.host_fields import compare
+        from cutover.host_sensitivity import Probe, experiment
+        from cutover.math_calls import transform
+
+        path = 'tools/risk_engine/annual.py'
+        with self.assertRaisesRegex(ValueError, 'unlisted math.gamma'):
+            transform('import math\namount = math.gamma(3.)', path)
+        code = transform('from math import sqrt\namount = 2. ** 3\nroot = sqrt(4.)', path)
+
+        def price(probe: Probe) -> dict:
+            """Write the planted example into two independent columns of a blank ledger."""
+            scope = {'__fm_probe__': probe}
+            exec(code, scope)
+            cells = blank()
+            cells['Projection', 5, 'A'] = scope['amount']
+            cells['Projection', 5, 'B'] = scope['root']
+            return cells
+
+        report = experiment(price, compare)
+        self.assertEqual(report['fields'], ['Projection!A'])
+        self.assertEqual(report['positions'], 52_164)
+        self.assertEqual(report['sites'][0]['first'][0]['cell'], 'Projection!A5')
