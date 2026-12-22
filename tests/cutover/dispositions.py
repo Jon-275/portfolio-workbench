@@ -46,3 +46,26 @@ def transition(original: set[str], current: set[str]) -> dict:
     if len(targets) != len(set(targets)):
         raise ValueError('Two report checks were collapsed into a single target')
     return dict(mapping=rows, additions=sorted(current - original - set(targets)))
+
+
+def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs: dict) -> dict:
+    """Identify changes behind retained IDs. Publication evidence is assessed separately."""
+    prior = reference['checks']
+    if not prior.keys() <= reference['mapping'].keys() or not prior or not reference['jobs']:
+        raise ValueError('Incomplete original command map')
+    original = set(reference['mapping']).difference(reference['publication_rules'])
+    result = transition(original, current_ids.union(checks))
+    commands = sorted(key for key in prior.keys() & checks.keys() if prior[key] != checks[key])
+
+    def config(source: dict, key: str) -> dict | None:
+        """Compare job conditions, strategy, artifacts and environment separately from step content."""
+        if key not in source:
+            return None
+        return {k: v for k, v in source[key].items() if k != 'steps'}
+
+    altered = sorted(key for key in reference['jobs'].keys() | jobs.keys()
+                     if config(reference['jobs'], key) != config(jobs, key))
+    for key in commands:
+        result['mapping'][key] = {'status': 'review', 'reason': 'Command or action changed'}
+    return dict(result, entry_accepted=False, changed_commands=commands, changed_jobs=altered,
+                publication_rules=reference['publication_rules'])

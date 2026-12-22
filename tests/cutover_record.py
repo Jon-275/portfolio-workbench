@@ -18,7 +18,7 @@ from workbook_formulas import Cell
 from cutover import collect_ids
 from cutover.audit_chain import audit_chain
 from cutover.audit_map import audit_inventory
-from cutover.dispositions import MOVES, transition
+from cutover.dispositions import MOVES, compare_inventory
 from cutover.documents import document_inventory
 from cutover.movements import movement_manifest
 from cutover.registered_modes import registered_modes
@@ -191,7 +191,7 @@ def collect(out: Path, candidate: Path | None) -> int:
     release = release_requirements(CASES)
     # At C0 each discovered check owns itself. Each stage must reconcile the frozen keys
     # against its new discovery, including any changes in the commands behind step IDs.
-    mapping = transition(ids.union(checks), ids.union(checks))['mapping']
+    mapping = {key: {'status': 'kept'} for key in ids.union(checks)}
     mapping.update(release)
     files = {'selector_owners.json': owners, 'registered_modes.json': registration,
              'check_map.json': {'jobs': jobs, 'checks': checks,
@@ -231,5 +231,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--candidate', type=Path)
+    parser.add_argument('--compare-map', type=Path, help='Compare check IDs and workflow commands with a prior check_map.json')
     args = parser.parse_args()
+    if args.compare_map:
+        if args.candidate or args.out.resolve().is_relative_to(ROOT):
+            parser.error('Use a new external output directory and no candidate when comparing a command map.')
+        steps, current_ids, jobs, _ = collect_ids.catalog()
+        report = compare_inventory(json.loads(args.compare_map.read_text()), current_ids, steps, jobs)
+        args.out.mkdir(parents=True)
+        (args.out / 'command_changes.json').write_text(json.dumps(report, sort_keys=True, indent=2) + '\n')
+        raise SystemExit(2 if report['changed_commands'] or report['changed_jobs'] else 0)
     raise SystemExit(collect(args.out, args.candidate))
