@@ -44,3 +44,28 @@ class Cutover(TestCase):
         from cutover.check_site_runs import check_site_runs
 
         check_site_runs(self)
+
+    def test_saved_state_before_reopen(self) -> None:
+        """The saved values must stand on their own even if Excel could repair them on open."""
+        from mac_qualification import require_build, require_saved_state
+        from xlsx_read import Cell, Sheet, address_parts
+
+        with self.assertRaisesRegex(ValueError, 'Excel build'):
+            require_build('16.1', '16.2')
+        book = {name: Sheet(name) for name in ('Engine_State', 'Risk_Data', 'Path_Ledger')}
+        for name, fields in {
+            'Engine_State': {'B2': 'current', 'B5': 2, 'B8': 61, 'B9': 35, 'B10': 95, 'B101': 'current',
+                             'B13': 'one', 'C13': 'two', 'B14': 'one', 'C14': 'two'},
+            'Risk_Data': {'Z1': 'none'}, 'Path_Ledger': {'H3': 'none'},
+        }.items():
+            for ref, value in fields.items():
+                row, col = address_parts(ref)
+                book[name].rows.setdefault(row, {})[col] = Cell(ref, value, 'str' if type(value) is str else 'n')
+        require_saved_state(book, ['one', 'two'])
+        for sheet, ref in [('Engine_State', 'B2'), ('Engine_State', 'B101'), ('Engine_State', 'C13'),
+                           ('Engine_State', 'B14'), ('Risk_Data', 'Z1'), ('Path_Ledger', 'H3')]:
+            bad = deepcopy(book)
+            row, col = address_parts(ref)
+            del bad[sheet].rows[row][col]
+            with self.subTest(ref=ref), self.assertRaisesRegex(ValueError, ref):
+                require_saved_state(bad, ['one', 'two'])
