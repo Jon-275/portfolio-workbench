@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from decimal import Context, ROUND_HALF_UP
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -178,9 +179,12 @@ def saved_keys(live: market.Cells, *, path: bool) -> Expected:
         keys[key] = True, live[key]
     for key in (market.KEY, ('Risk_Trials', 'B8'), ('Risk_Data', 'Z12'), ('Risk_Data', 'Z13'), ('Risk_Data', 'Z14')):
         keys[key] = False, live.get(key)
-    # Calc serializes the clock to 15 significant digits. The unrounded live value was checked above.
+    # Calc saves 15 significant digits of the decimal clock, rounding a midpoint up.
+    # Formatting the binary float directly can put that midpoint on the wrong side.
+    # Apply this only to the saved clock. The live time is checked against the run window.
     stamp = live.get(market.STAMP)
-    keys[market.STAMP] = False, None if stamp is None else float(f'{stamp:.15g}')
+    clock = Context(prec=15, rounding=ROUND_HALF_UP)
+    keys[market.STAMP] = False, None if stamp is None else float(clock.create_decimal(str(stamp)))
     if path:
         for address in ('B3', 'E3', 'H3', 'K3', 'L3', 'M3', 'N3'):
             keys[view.SHEET, address] = address in ('E3', 'H3'), live.get((view.SHEET, address), '' if address == 'E3' else None)
