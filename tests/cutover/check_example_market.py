@@ -78,7 +78,19 @@ class WriteMarket(TestCase):
             for name, cells in rows().items():
                 for address, expected in cells.items():
                     self.assertEqual(book[name][address].value, expected, f'{name}!{address}')
-            self.assertIsNone(book['Risk_Data']['Z12'].value)
+            self.assertEqual(tuple(book['Risk_Data'][f'Z{row}'].value for row in (12, 13, 14)), result.rank_ids)
+        finally:
+            book.close()
+
+    def test_selectors_follow_replay_order(self) -> None:
+        """Publish the three saved rank IDs without sorting or recomputing rounded returns."""
+        draft(self.source)
+        example.read_plan_inputs.return_value.risk.pairs = 3
+        self.price.return_value['Funding_Path_Data'].update(A8=3, A9=1, A10=2)
+        example.write_market(self.source, self.dest, timestamp=STAMP)
+        book = load_workbook(self.dest, read_only=True, data_only=False)
+        try:
+            self.assertEqual(tuple(book['Risk_Data'][f'Z{row}'].value for row in (12, 13, 14)), (3, 1, 2))
         finally:
             book.close()
 
