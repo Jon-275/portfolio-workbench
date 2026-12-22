@@ -39,3 +39,13 @@ class Dispositions(TestCase):
         self.assertFalse(result['entry_accepted'])
         with self.assertRaises(ValueError):
             compare_inventory(registry, set(), changed, registry['jobs'])
+
+    def test_filing_receipt_targets(self) -> None:
+        """Keep the input, cell and complete saved-plan claims independently visible."""
+        filing = 'test_native_filing_bootstrap.FilingBootstrapTest.test_'
+        old = {filing + name for name in ('default_command_remains_on_the_release_bootstrap',
+                                          'each_base_field_of_the_filing_receipt_is_its_own_reconcile_figure',
+                                          'the_comparator_writes_the_base_fields_of_the_reconciliation_it_ran')}
+        current = {filing + 'default_command_uses_current_engine_fixture', filing + 'exact_base_cells',
+                   'test_engine_cutover.Cutover.test_shipped_values_equal_python'}
+        self.assertEqual(transition(old, current)['additions'], [])
