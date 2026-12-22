@@ -149,10 +149,32 @@ def control(cell: Cell) -> dict:
             'literal': None if cell.is_formula else cell.value, 'cached': cell.value if cell.is_formula else None}
 
 
+def release_requirements(cases: tuple[str, ...]) -> dict:
+    """Preserve both count requirements while the source of release counts changes at K9-1."""
+    expected = tuple(f'{state}-{filing}' for state in ('ca', 'fl', 'tx', 'ks', 'or', 'mo')
+                     for filing in ('single', 'joint'))
+    if cases != expected:
+        raise ValueError('The Mac release matrix must name all twelve households in order.')
+    rules = {'tools/build_site.py:read_manifest': ('reconciled_runs', 'total_runs'),
+             'docs/publishing.md:step-3': ('3. Update `site/release-manifest.json`', 'recorded reconciliation counts')}
+    rows = {}
+    for key, terms in rules.items():
+        path = ROOT / key.split(':')[0]
+        text = path.read_text()
+        if not all(term in text for term in terms):
+            raise ValueError(f'Changed pre-cutover count rule at {key}')
+        rows[key] = dict(status='retargeted', original_sha256=digest(path), runs=['shipped-base', *cases],
+                         target='test_engine_cutover.Cutover.test_reconciled_runs_from_the_mac_evidence',
+                         reason='Use matched Excel and Python release results after the legacy calculation retires.')
+    return rows
+
+
 def collect(out: Path, candidate: Path | None) -> int:
     """Write evidence only to a new directory outside this checkout. Never mint a pin."""
     if out.resolve().is_relative_to(ROOT):
         raise ValueError('Use a fresh output directory outside the worktree.')
+    from six_state_release_matrix import CASES
+
     identity = source()
     checks, ids, jobs, owners = collect_ids.catalog()
     outstanding = list(PENDING)
@@ -162,9 +184,12 @@ def collect(out: Path, candidate: Path | None) -> int:
     for name in MATRIX:
         if not any(test.startswith(name + '.') for test in ids):
             outstanding.append(f'No discovered tests for {name}')
+    release = release_requirements(CASES)
+    mapping = {key: {'status': 'pending'} for key in ids.union(checks)}
+    mapping.update(release)
     files = {'selector_owners.json': owners, 'registered_modes.json': registration,
              'check_map.json': {'jobs': jobs, 'checks': checks,
-                                'mapping': {key: {'status': 'pending'} for key in ids.union(checks)}},
+                                'publication_rules': sorted(release), 'mapping': mapping},
              'readers.json': readers(), 'movement.json': movement()}
     if candidate:
         captured = formulas(candidate, identity)
