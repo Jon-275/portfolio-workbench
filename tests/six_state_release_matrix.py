@@ -597,7 +597,8 @@ def verify_batch(source: Path, saved: Path, state: str, filing: str, slot: int, 
         old, stamp = before['Risk_Data']['Z7'].value, data['Z7'].value
         if old not in (None, '') and (type(old) not in (int, float) or not isfinite(old) or stamp <= old):
             raise ValueError('The reopened workbook needs a new completed native batch.')
-        if book[trial.MARKET]['AL3'].value != 'OK':
+        home, ready = trial.READY.replace('$', '').split('!')
+        if book[home][ready].value != 'OK':
             raise ValueError('The reopened workbook has no admitted route.')
         rows, trial_sheet = positions(book), book['Risk_Trials']
         fixed = [TrialOutcome(code, trial_sheet[f'E{rows[code]}'].value,

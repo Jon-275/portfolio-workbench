@@ -74,7 +74,7 @@ def instrument(driver: str) -> str:
             Dim gate As Object
             ready = mDocument.Sheets.getByName("Inputs").getCellRangeByName("B70")
             state = mDocument.Sheets.getByName("Engine_State").getCellRangeByName("B2")
-            gate = mDocument.Sheets.getByName("Market_Paths").getCellRangeByName("AL3")
+            gate = mDocument.Sheets.getByName("Engine_State").getCellRangeByName("AL3")
             If ready.getError() <> 0 Or ready.getType() <> 3 Or state.getError() <> 0 Then Err.Raise 20820, "B7b", "Invalid status."
             LogLine textLine & "|" & CStr(ready.getValue()) & "|" & state.getString() & "|" & gate.getString()''') + '''
 Private Sub VerifyEdit(ByRef words() As String)

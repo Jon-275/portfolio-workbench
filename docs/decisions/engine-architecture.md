@@ -469,6 +469,8 @@ The workbook already has a stale banner made of formulas, for the market run:
 - `Market_Paths!BB3` joins every driving input into one text, each number written with 15 significant digits (`tools/native_capture.py:138-154`).
 - Excel for Mac qualification already checks that a changed input turns the result stale (`tests/shared_state_mac.py`).
 
+In the engine workbook the live market context is `Engine_State!BB3`. The build moves the same formulas there, at the addresses they had on `Market_Paths`, with the readiness cells `AL3:AL6` (cutover unit K9-3m), and `Risk_Data!Z1` reads both on `Engine_State`.
+
 The engine reuses this mechanism for the base result and the market batch. It does not invent a second one. Two limits carry over and must be stated wherever the banner is documented:
 
 - Two inputs that differ only beyond 15 significant digits give the same text.

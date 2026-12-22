@@ -192,7 +192,7 @@ def check_publication(plan: Path, initial: market.Cells, current: market.Cells, 
     if inputs.values[55] != BENEFIT or inputs.one_offs != {2027: 8e12} or inputs.values[12] != 1e12:
         raise ValueError('The independent household missed the survivor or cap boundary.')
     calculated = market.base_cells(inputs, {(STATE, c + '13'): initial[STATE, c + '14'] for c in 'BCDEFG'})
-    for key in (('Market_Paths', 'AL3'), ('Risk_Settings', 'B29'), ('Report_Data', 'Q2')):
+    for key in (('Engine_State', 'AL3'), ('Risk_Settings', 'B29'), ('Report_Data', 'Q2')):
         del calculated[key]
     calculated.update({k: v for k, v in base_population.comparison_for(inputs).items() if v is not None})
     for col in 'BCDEFG':

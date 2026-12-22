@@ -20,7 +20,7 @@ def draft(path: Path, edit: tuple[str, str, object] | None = None) -> None:
     """A current one-year base, no trial payload and an available live market key."""
     book = Workbook()
     del book['Sheet']
-    for sheet in ('Engine_State', 'Risk_Data', 'Market_Paths', 'Risk_Trials', 'Funding_Path_Data', 'Path_Ledger'):
+    for sheet in ('Engine_State', 'Risk_Data', 'Risk_Trials', 'Funding_Path_Data', 'Path_Ledger'):
         book.create_sheet(sheet)
     for cell, value in {'B2': 'current', 'B5': 1, 'B8': 2, 'B9': 45, 'B10': 46, 'B13': 'a', 'B14': 'a'}.items():
         book['Engine_State'][cell] = value
@@ -28,8 +28,8 @@ def draft(path: Path, edit: tuple[str, str, object] | None = None) -> None:
         book['Risk_Data'][cell] = value
     book['Path_Ledger']['H3'] = 'none'
     for name, ref, value in [('Engine_LiveMarketContext', '$BB$3', KEY), ('Engine_MarketReady', '$AL$3', 'OK')]:
-        book['Market_Paths'][ref] = value
-        book.defined_names.add(DefinedName(name, attr_text=f'Market_Paths!{ref}'))
+        book['Engine_State'][ref] = value
+        book.defined_names.add(DefinedName(name, attr_text=f'Engine_State!{ref}'))
     if edit:
         sheet, cell, value = edit
         book[sheet][cell] = value
@@ -97,7 +97,7 @@ class WriteMarket(TestCase):
     def test_unclean_base(self) -> None:
         """A stale base, a wrong key or any previous result blocks pricing."""
         for edit in [('Engine_State', 'B2', 'stale'), ('Engine_State', 'B14', 'other'),
-                     ('Market_Paths', 'AL3', 'invalid'), ('Market_Paths', 'BB3', None),
+                     ('Engine_State', 'AL3', 'invalid'), ('Engine_State', 'BB3', None),
                      ('Risk_Trials', 'JZ2040', 1), ('Risk_Data', 'Z12', 1),
                      ('Funding_Path_Data', 'GBH10', 1), ('Path_Ledger', 'K3', 1)]:
             with self.subTest(edit=edit):

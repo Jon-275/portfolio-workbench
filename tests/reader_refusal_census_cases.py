@@ -151,7 +151,7 @@ def check_protected(path: Path, book: Any) -> None:
         'Tax_Tables': ('A230', reader.WORKBOOK_FILING_SCHEMA_LABEL_CELL, reader.WORKBOOK_FILING_SCHEMA_CELL,
                        *(r for r, _ in reader._multi_state_markers(True))),
         'Projection': ('CG4', 'CF4', 'CH4'),
-        'Market_Paths': ('AL3', 'AL4', 'AL5', 'AL6', 'BB3'),
+        'Engine_State': ('AL3', 'AL4', 'AL5', 'AL6', 'BB3'),
         'Risk_Data': ('Z2',),
         MIX: ('B99',),
     }

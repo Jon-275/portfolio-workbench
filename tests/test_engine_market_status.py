@@ -69,7 +69,7 @@ class Live(calc.CalcTestCase):
         """Recalculate a long context and every independent cause of noncurrent results."""
         book = Workbook()
         paths = book.active
-        paths.title = 'Market_Paths'
+        paths.title = 'Engine_State'
         paths['BB3'], paths['AL3'] = KEY, 'OK'
         audits = book.create_sheet('Funding_Path_Data')
         for row in range(8, 11):

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
 import native_results as results
+import report_census
 from risk_engine.plan_inputs import RISK_RUN_ROWS
 from risk_engine.scenario import RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, RISK_STRESS_ROWS
 import state_catalog
-from workbook_formulas import FormulaView, references
+from workbook_formulas import FormulaView, area, references
 
 SETTING_ROWS = (*RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, *RISK_RUN_ROWS, *RISK_STRESS_ROWS)
 OUTPUTS = {
@@ -20,10 +23,105 @@ OUTPUTS = {
     'PathIDs': f'{funding.DATA_SHEET}!$A${funding.FIRST_ROW}:$A${funding.LAST_ROW}',
 }
 CONTROLS = {'Engine_LiveMarketContext': trial.CONTEXT, 'Engine_MarketStatus': f'{results.SHEET}!$Z$1',
-            'Engine_MarketReady': f'{trial.MARKET}!$AL$3'}
+            'Engine_MarketReady': trial.READY}
+# The market identity block: the typed assumption record, the readiness checks, the stress end age
+# and the correlation and return parameters the checks read. The release draft authors it on DRAFT.
+# The build moves it to HOME at the same addresses (cutover unit K9-3m).
+HOME = trial.CONTEXT.split('!')[0]
+DRAFT = results.CONTEXT.split('!')[0]
+BLOCK = ('BA1:BD725', 'AK3:AL6', 'F3', 'AO6:AY22')
+# What a block formula may read. Risk_Trials!B3 is the entered path code, a literal.
+BLOCK_SOURCES = ('Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings')
+BLOCK_LITERALS = ((trial.SHEET, 'B3'),)
+# The trial model's copies of the state and the household profile, which only the draft's AL4 compares.
+TRIAL_COPIES = (',EXACT(Inputs!$B$136,Trial_Inputs!$B$136)', ',EXACT(Inputs!$B$137,Trial_Inputs!$B$137)')
+# The readiness message as a formula on another sheet names it: relative, as the release wrote it.
+READY = trial.READY.replace('$', '')
+# The cells whose text the build inherits from the draft, where the draft names the block's old home,
+# and the two tokens the build re-points in them (``repoint``).
+INHERITED = {results.SHEET: ('Z5', 'AB2', 'BB20'), trial.SHEET: ('B7', f'{trial.SIGNATURE}7'),
+             funding.DATA_SHEET: ('B7', f'{funding.SIGNATURE}7')}
+MOVED = {results.CONTEXT: trial.CONTEXT, f'{DRAFT}!AL3': READY}
 
 
-def check_live_key(view: FormulaView) -> None:
+def repoint(text: str) -> str:
+    """Read the assumption record and the readiness message at their new home in an inherited formula."""
+    for old, new in MOVED.items():
+        text = text.replace(old, new)
+    return text
+
+
+def block_addresses() -> list[str]:
+    """Every address of the market identity block, range by range and row by row."""
+    return [address for part in BLOCK for address in area(part, HOME).cells()]
+
+
+def home_cells(view: FormulaView) -> dict[str, object]:
+    """The block as the build writes it on HOME: each draft formula and caption, text unchanged.
+
+    One formula differs from the draft's: AL4 loses its two comparisons with the trial model's
+    copies of the state and the household profile. A block formula that reads anything but an
+    input sheet, the block itself or the entered path code is refused.
+    """
+    draft = view.sheet(DRAFT)
+    block = set(block_addresses())
+    cells: dict[str, object] = {}
+    for address in block_addresses():
+        cell = draft.get(address)
+        if cell is None or (cell.formula is None and cell.value in (None, '')):
+            continue
+        if cell.formula is None:
+            if isinstance(cell.value, str) and cell.value.startswith('='):
+                raise ValueError(f'{DRAFT}!{address} holds a caption that would be written as a formula.')
+            cells[address] = cell.value
+            continue
+        text = cell.formula
+        if address == 'AL4':
+            if any(text.count(copy) != 1 for copy in TRIAL_COPIES):
+                raise ValueError(f'Unexpected trial identity checks at {DRAFT}!AL4.')
+            for copy in TRIAL_COPIES:
+                text = text.replace(copy, '')
+        for item in references(text, DRAFT, view):
+            inside = item.sheet == DRAFT and item.size <= len(block) and block.issuperset(item.cells())
+            entered = item.size == 1 and (item.sheet, next(item.cells())) in BLOCK_LITERALS
+            if entered and view.cell(item.sheet, next(item.cells())).is_formula:
+                raise ValueError(f'{item.sheet}!{next(item.cells())} must stay an entered value.')
+            if not inside and not entered and item.sheet not in BLOCK_SOURCES:
+                raise ValueError(f'{DRAFT}!{address} reads {item.sheet} outside the market identity block.')
+        cells[address] = '=' + text
+    return cells
+
+
+def old_readers(view: FormulaView, *, skip: Iterable[str] = ()) -> list[str]:
+    """Each formula or name outside the trial model that reads the block on DRAFT, as ``Sheet!A1``.
+
+    The trial model is ``report_census.TRIAL_MODEL``, DRAFT included; ``skip`` adds sheets the
+    caller drops. A sheet whose part never names DRAFT is not opened.
+    """
+    block = [area(part, DRAFT) for part in BLOCK]
+
+    def reads(text: str, owner: str) -> bool:
+        """Whether a formula text names a cell of the block on DRAFT."""
+        return f'{DRAFT}!' in text and any(
+            item.sheet == DRAFT and item.min_col <= part.max_col and part.min_col <= item.max_col
+            and item.min_row <= part.max_row and part.min_row <= item.max_row
+            for item in references(text, owner, view) for part in block)
+
+    found = []
+    for sheet in view.sheetnames:
+        if sheet in report_census.TRIAL_MODEL or sheet in skip:
+            continue
+        if DRAFT.encode() not in view.archive.read(view.parts[sheet]):
+            continue
+        found.extend(f'{sheet}!{address}' for address, cell in view.sheet(sheet).items()
+                     if cell.formula and reads(cell.formula, sheet))
+    found.extend(name for name, text in view.names.items() if reads(text, view.sheetnames[0]))
+    found.extend(f'{owner}!{name}' for (owner, name), text in view.local_names.items()
+                 if owner not in report_census.TRIAL_MODEL and reads(text, owner))
+    return found
+
+
+def check_live_key(view: FormulaView, home: str = HOME) -> None:
     """Trace BB3 through the segment columns to every risk setting without following the trial model."""
     found: set[str] = set()
     pending = {'BB3'}
@@ -31,22 +129,26 @@ def check_live_key(view: FormulaView) -> None:
     while pending:
         address = pending.pop()
         visited.add(address)
-        formula = view.cell(trial.MARKET, address).formula
+        formula = view.cell(home, address).formula
         if not formula:
             raise ValueError(f'Missing market assumption formula at {address}.')
-        for area in references(formula, trial.MARKET, view):
-            if area.size > 20000:
+        for item in references(formula, home, view):
+            if item.size > 20000:
                 raise ValueError('Unbounded market context reference.')
-            if area.sheet == trial.MARKET:
-                pending.update(set(area.cells()) - visited)
-            elif area.sheet == 'Risk_Settings':
-                found.update(area.cells())
+            if item.sheet == home:
+                pending.update(set(item.cells()) - visited)
+            elif item.sheet == 'Risk_Settings':
+                found.update(item.cells())
     if found != {f'B{r}' for r in SETTING_ROWS}:
-        raise ValueError('Market_Paths!BB3 must include every market setting.')
+        raise ValueError(f'{trial.CONTEXT} must include every market setting.')
 
 
-def names(view: FormulaView) -> dict[str, str]:
-    """Add direct workbook names after checking the release layout and inherited sheet-local names."""
+def names(view: FormulaView, *, home: str = HOME) -> dict[str, str]:
+    """Add direct workbook names after checking the release layout and inherited sheet-local names.
+
+    ``home`` is the sheet that holds the block in ``view``: HOME in a built workbook, DRAFT in the
+    release draft the build reads.
+    """
     for key, local in [('Trials', 'RiskTrialResults'), ('IDs', 'RiskTrialIDs'),
                        ('Paths', 'RiskPathResults'), ('PathIDs', 'RiskPathTrials')]:
         if view.local_names.get((trial.SHEET, local), '').replace("'", '') != OUTPUTS[key]:
@@ -55,9 +157,9 @@ def names(view: FormulaView) -> dict[str, str]:
         raise ValueError('Unexpected market schema.')
     for target in CONTROLS.values():
         sheet, address = target.split('!')
-        if not view.cell(sheet, address).is_formula:
+        if not view.cell(home if sheet == HOME else sheet, address).is_formula:
             raise ValueError(f'Missing market formula at {target}.')
-    check_live_key(view)
+    check_live_key(view, home)
     return {**{'Engine_Out_Market' + k: v for k, v in OUTPUTS.items()}, **CONTROLS,
             'Engine_MarketContext': f'{results.SHEET}!$Z$8'}
 

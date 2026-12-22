@@ -165,6 +165,15 @@ rows. Those 1,004 characters bring the candidate limit to exactly 34,925,948,
 still 1,371 below the limit before selector changes. The worksheet XML fits
 the existing limit. Tracked and release workbook ceilings are unchanged.
 
+Cutover unit K9-3m moves the market identity to `Engine_State`: 1,559 formulas
+(the 1,489 of the assumption record and the 70 of the readiness checks and the
+correlation block) and their 749 captions and values are written there, and
+stay on `Market_Paths` until K9-4 removes that sheet. The candidate goes from
+995,471 to 997,030 formulas, from 7,399 to 7,402 formulas over 500 characters
+(`AL4`, `AL5` and `AL6`), from 34,925,948 to 35,059,472 formula characters and
+from 99,990,168 to 100,156,389 bytes of worksheet XML, all exact. It keeps 37
+sheets.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -627,11 +636,20 @@ entry cell those four add. Two checks that recalculated the v1.7.0 workbook in C
 `tests/test_engine_release_laws.py`, which prices the same entries with the Python engine on the current
 build and needs no Calc: the survivor's share of healthcare costs and of the medical reserve (24 figures),
 and the Marketplace guideline that follows each path's prices to the end of the year before (137 figures).
-`tests/phase_readiness_acceptance.py` still reads the v1.7.0 workbook; `tests/cutover/dispositions.py`
-says why under `OPEN`, with the other two commands that still build a formula variant.
+`tests/cutover/dispositions.py` lists under `OPEN` the two commands that still build a formula variant.
+
+The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
+`tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
+own entries and expected values, and runs its entry rules and its 76 trial-number cases there. The same
+module holds the move of the market identity: the assumption record and the readiness cells are on
+`Engine_State` (`BB3`, `AL3:AL6`) at the addresses they had on `Market_Paths`, every reader outside the
+trial model reads them there, and a completed run stays current. Its Calc classes are skipped by name
+unless `ENGINE_PARITY_REQUIRE_CALC=1` is set; the six cases take about ten minutes and the completed run
+about 18 more unless `RISK_FRESH_RUN` names one.
 
 ```sh
 PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws test_cutover_phase_3
+ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3m
 python3 tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"
 ```
 

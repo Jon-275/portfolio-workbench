@@ -12,6 +12,8 @@ from workbook_formulas import Cell, FormulaView
 CONTROLS = range(5, 10)
 STRESSES = range(14, 27)
 RUN = range(29, 37)
+# The sheet that holds the assumption record and the readiness cells since cutover unit K9-3m.
+HOME = 'Engine_State'
 
 
 def bind_settings(live: dict[str, str], guards: dict[str, str]) -> dict[str, dict[str, str]]:
@@ -50,9 +52,9 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
     """Preserve the full ordering before the scalar is replaced by independent chunks."""
     def market(address: str) -> str:
         """Read actual authored formulas, never cached values in place of formulas."""
-        formula = view.cell('Market_Paths', address).formula
+        formula = view.cell(HOME, address).formula
         if not formula:
-            raise ValueError(f'Missing Market_Paths!{address}.')
+            raise ValueError(f'Missing {HOME}!{address}.')
         return formula
 
     chunks: dict[str, list[str]] = {}
@@ -67,12 +69,12 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         records[key] = value[1]
         chunks.setdefault(f'BD{5 + (i - 5) // 16}', []).append(f'BC{i}')
     if len(set(records.values())) != len(records):
-        raise ValueError('Repeated context input in Market_Paths.')
+        raise ValueError(f'Repeated context input in {HOME}.')
     for address, refs in chunks.items():
         if market(address) != '&'.join(refs):
             raise ValueError(f'Unexpected market segment order in {address}.')
     if market('BB3') != '"native-risk-v6|"&' + '&'.join(chunks):
-        raise ValueError('Market_Paths!BB3 must join all 46 chunks in order.')
+        raise ValueError(f'{HOME}!BB3 must join all 46 chunks in order.')
     live = {ref: source for ref, source in records.items() if 'Risk_Settings!' in source}
     guards = {f'Z{i}': _guard(view.cell('Risk_Data', f'Z{i}').formula or '', f'Z{i}') for i in range(15, 41)}
     settings = bind_settings(live, guards)
@@ -80,7 +82,7 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         item['input'] = control(view.cell('Risk_Settings', ref))
     cells = {}
     for sheet, refs in (
-        ('Market_Paths', ['BB3', 'AL3', 'AL4', 'AL5', 'AL6']),
+        (HOME, ['BB3', 'AL3', 'AL4', 'AL5', 'AL6']),
         ('Risk_Data', ['BB20', *(f'Z{i}' for i in range(1, 48))]),
         ('Path_Ledger', ['H3', 'K3', 'L3', 'M3', 'N3']),
         ('Risk_Trials', ['B7', 'JZ7']),

@@ -54,8 +54,8 @@ def extras(view: FormulaView) -> Iterator[tuple[str, str, str, str]]:
 
 
 def market_helpers(view: FormulaView, root: str, unresolved: dict[str, str]) -> dict[str, list[str]]:
-    """Follow the exact helper chain until it crosses out of Market_Paths."""
-    sheet = 'Market_Paths'
+    """Follow the exact helper chain until it crosses out of the sheet that holds the market controls."""
+    sheet = 'Engine_State'
     pending = [root]
     result = {}
     if sheet not in view.parts:

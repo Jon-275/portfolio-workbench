@@ -143,13 +143,12 @@ on run argv
                     set baseStatus to value of range "B2" of stateSheet
                     set reportCount to value of range "Q2" of worksheet "Report_Data" of planBook
                     set observedState to value of range "B136" of worksheet "Inputs" of planBook
-                    set trialState to value of range "B136" of worksheet "Trial_Inputs" of planBook
-                    set marketState to value of range "BB710" of worksheet "Market_Paths" of planBook
-                    set pathStatus to value of range "AL3" of worksheet "Market_Paths" of planBook
+                    set marketState to value of range "BB710" of worksheet "Engine_State" of planBook
+                    set pathStatus to value of range "AL3" of worksheet "Engine_State" of planBook
                     set riskStatus to value of range "Z1" of worksheet "Risk_Data" of planBook
                     set warningText to value of range "A44" of worksheet "Risk_Settings" of planBook
                     if warningText is missing value then set warningText to ""
-                    set stateTrace to observedState & "|" & trialState & "|" & marketState & "|" & pathStatus & "|" & riskStatus & "|" & warningText
+                    set stateTrace to observedState & "|" & marketState & "|" & pathStatus & "|" & riskStatus & "|" & warningText
                     set observations to observations & linefeed & stepIndex & "|" & controlBefore & "|" & controlAfter & "|" & baseStatus & "|" & reportCount & "|" & stateTrace & "|" & outcomeText
                     if controlAfter is not controlBefore then error "The runner recalculated the other workbook."
                     set storedChunks to value of range "B14:G14" of stateSheet

@@ -47,9 +47,11 @@ REPORT_SHEETS = ('Start Here', 'Summary', 'Planning Metrics', 'Income_Targeting'
                  'Risk Results', 'Conversion Detail', 'Report_Data')
 INPUT_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings', 'Tax_Tables')
 TRIAL_PREFIX = 'Trial_'
+# The trial model: the sheets that price one market path at a time. Cutover unit K9-4 removes them together.
+TRIAL_MODEL = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
+               'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 CALCULATION_SHEETS = ('Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
-                      'Risk_Trials', 'Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
-                      'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
+                      'Risk_Trials', *TRIAL_MODEL)
 # Each retired family, the sheets in it and the unit that removes it.
 RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     'Funding_Calc': (('Funding_Calc',), 'K-6'),

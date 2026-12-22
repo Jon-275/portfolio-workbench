@@ -31,10 +31,11 @@ def verify(mode: str, lines: list[str]) -> None:
     if mode not in MODES or len(lines) != len(STEPS) + 2 or not lines[0].startswith('build|/') or lines[-1] != 'closed':
         raise ValueError(f'{mode} did not complete. Last observation: {lines[-1:]!r}')
     for step, (status, rows, prefix, phrase) in enumerate(STEPS, 1):
-        index, before, after, state, count, *trace, outcome = lines[step].split('|', 11)
+        index, before, after, state, count, *trace, outcome = lines[step].split('|', 10)
         jurisdiction = 'TX' if step == 1 else 'FL'
-        if trace != [jurisdiction] * 3 + ['OK', 'missing', '']:
-            raise ValueError(f'{mode} step {step} has incorrect state mirrors or market indicators: {trace}')
+        # The entered state, its segment of the market assumption record, then readiness, status and message.
+        if trace != [jurisdiction] * 2 + ['OK', 'missing', '']:
+            raise ValueError(f'{mode} step {step} has an incorrect state mirror or market indicators: {trace}')
         expected = 11 if mode == 'manual' else 21 + step
         if (index, float(before), float(after), state, float(count)) != (str(step), expected, expected, status, rows):
             raise ValueError(f'{mode} step {step} changed the sentinel or has wrong state or report length.')

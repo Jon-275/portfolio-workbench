@@ -15,7 +15,7 @@ def put(sheet: Sheet, ref: str, value: object, formula: str | None = None) -> No
 
 def phase(status: str, live: str, stored: str, clock: float) -> dict[str, Sheet]:
     """A one-chunk base and one market identity with three saved ranks."""
-    state, data, market = Sheet('Engine_State'), Sheet('Risk_Data'), Sheet('Market_Paths')
+    state, data = Sheet('Engine_State'), Sheet('Risk_Data')
     put(state, 'B2', status, 'status')
     put(state, 'B5', 1)
     put(state, 'B13', live, 'live')
@@ -26,8 +26,8 @@ def phase(status: str, live: str, stored: str, clock: float) -> dict[str, Sheet]
     put(data, 'Z8', 'market-' + stored)
     for row in range(12, 15):
         put(data, f'Z{row}', row)
-    put(market, 'BB3', 'market-' + live, 'live')
-    return {sheet.title: sheet for sheet in (state, data, market)}
+    put(state, 'BB3', 'market-' + live, 'live')
+    return {sheet.title: sheet for sheet in (state, data)}
 
 
 class SharedMatrix(TestCase):

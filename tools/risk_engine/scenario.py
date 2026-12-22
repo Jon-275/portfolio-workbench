@@ -81,7 +81,10 @@ _CALIFORNIA_ONLY_OUTPUTS = ('AS', 'AT', 'AU', 'BX', 'BY', 'CC', 'CD')
 # A state with its own income tax shows state amounts; only California's capital columns stay zero.
 _CALIFORNIA_CAPITAL_OUTPUTS = ('BX', 'BY')
 _FLORIDA_POLICY_LABEL_CELL = f'A{WORKBOOK_FLORIDA_POLICY_VERSION_CELL[1:]}'
-_MULTI_STATE_SHEETS = ('Inputs', 'Tax_Tables', 'Risk_Data', 'Market_Paths')
+_MULTI_STATE_SHEETS = ('Inputs', 'Tax_Tables', 'Risk_Data')
+# Where a workbook keeps the market readiness cells (AL3:AL6) and the assumption record (BB3): the engine
+# workbook on Engine_State, the published v1.7.0 layout on Market_Paths. The addresses are the same.
+_MARKET_CONTROL_SHEETS = ('Engine_State', 'Market_Paths')
 _MULTI_STATE_MARKERS = (
     *WORKBOOK_STATE_POLICY_TABLE_LABELS,
     (WORKBOOK_STATE_POLICY_SCHEMA_CELL, MULTI_STATE_WORKBOOK_SCHEMA),
@@ -316,9 +319,14 @@ def validate_native_state_policy_format(raw: Workbook, *, legacy_schema: str) ->
     return False
 
 
+def _market_controls(book: Workbook) -> str:
+    """Name the sheet that holds a workbook's market readiness cells and assumption record."""
+    return next((sheet for sheet in _MARKET_CONTROL_SHEETS if sheet in book.sheetnames), _MARKET_CONTROL_SHEETS[-1])
+
+
 def _require_multi_state_sheets(book: Workbook) -> None:
     """Ensure the required state sheets exist before resolving their markers."""
-    for sheet in _MULTI_STATE_SHEETS:
+    for sheet in (*_MULTI_STATE_SHEETS, _market_controls(book)):
         if sheet not in book.sheetnames:
             _invalid(sheet, 'the multi-state workbook requires this worksheet')
 
@@ -457,13 +465,15 @@ def _state_pilot_policy(raw: Workbook, cached: Workbook, *, selected: int, with_
     return policy
 
 
-def catalog_trial_gates(*, with_state_catalog: bool) -> set[str]:
+def catalog_trial_gates(*, with_state_catalog: bool, trial_identity: bool = True) -> set[str]:
     """Return the annual trial gate a combined workbook carries.
 
-    A catalog workbook admits every state the shared state tax table lists.
+    A catalog workbook admits every state the shared state tax table lists. The engine workbook's
+    gate leaves out the two comparisons with the trial model's copies (``trial_identity``).
     """
     return {filing_inspection_formula(with_state_policy=True, with_irmaa_history=True, with_state_filing=True,
-                                      with_state_catalog=with_state_catalog, with_state_table=with_state_catalog)}
+                                      with_state_catalog=with_state_catalog, with_state_table=with_state_catalog,
+                                      trial_identity=trial_identity)}
 
 
 def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
@@ -475,13 +485,15 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
     selected = _integer(_cell(raw['Inputs']['B4'], 'Inputs!B4'), 'Inputs!B4', 1, 3)
     policy = _multi_state_layout(raw, selected=selected, with_state_filing=with_state_filing,
                                  catalog_schema=state_catalog.NATIVE_SCHEMA if with_state_catalog else None)
-    market = raw['Market_Paths']
+    home = _market_controls(raw)
+    market = raw[home]
     gate = market['AL3']
     gate_start = f'=IF(Inputs!B129="{WORKBOOK_JURISDICTION_ERROR}",Inputs!B129,'
     gate_inputs = ('Inputs!B70', 'Risk_Settings!B29', 'Risk_Settings!B30', 'Risk_Settings!B35', '"OK"')
     if with_state_filing:
         _state_filing_controls(raw, selected)
-        inspections = catalog_trial_gates(with_state_catalog=with_state_catalog)
+        inspections = catalog_trial_gates(with_state_catalog=with_state_catalog,
+                                          trial_identity=home == _MARKET_CONTROL_SHEETS[-1])
         for address, formulas in (
             ('AL3', {state_filing.BATCH_STATUS_FORMULA}),
             ('AL4', inspections),
@@ -491,10 +503,10 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
             if isinstance(raw, OrderedInputWorkbook):
                 formulas = {input_order.editor_instructions(input_order.entry_checks(formula)) for formula in formulas}
             if market[address].value not in formulas:
-                _invalid(f'Market_Paths!{address}', 'expected the authored combined market validation formula')
+                _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
           or any(reference not in gate.value for reference in gate_inputs)):
-        _invalid('Market_Paths!AL3', 'expected the authored state and market validation formula')
+        _invalid(f'{home}!AL3', 'expected the authored state and market validation formula')
     context = market['BB3']
     chunks = context.value.split('&') if context.data_type == 'f' and isinstance(context.value, str) else []
     prefix = state_filing.NATIVE_CONTEXT if with_state_filing else MULTI_STATE_NATIVE_CONTEXT
@@ -502,7 +514,7 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
         prefix = state_catalog.NATIVE_CONTEXT
     if (len(chunks) < 2 or chunks[0] != f'="{prefix}"'
             or any(chunk != f'BD{row}' for row, chunk in enumerate(chunks[1:], 5))):
-        _invalid('Market_Paths!BB3', 'expected the authored assumption record formula')
+        _invalid(f'{home}!BB3', 'expected the authored assumption record formula')
     return selected, policy
 
 
@@ -558,15 +570,16 @@ def _state_runtime_policy(raw: Workbook, cached: Workbook, *, native_market: boo
     for address, expected in _multi_state_markers(with_state_catalog, california):
         location = f'Tax_Tables!{address}'
         _matches(_cell(saved_tables[address], location), expected, location)
-    market = cached['Market_Paths']
+    home = _market_controls(cached)
+    market = cached[home]
     # Independent Python analysis uses the base horizon and its own market settings.
-    if native_market and _cell(market['AL3'], 'Market_Paths!AL3') != 'OK':
-        _invalid('Market_Paths!AL3', 'recalculate and review the market assumptions')
+    if native_market and _cell(market['AL3'], f'{home}!AL3') != 'OK':
+        _invalid(f'{home}!AL3', 'recalculate and review the market assumptions')
     if with_state_filing and native_market:
         for address in ('AL4', 'AL5', 'AL6'):
-            if _cell(market[address], f'Market_Paths!{address}') != 'OK':
-                _invalid(f'Market_Paths!{address}', 'recalculate and review the dated returns before running risk')
-    record = _cell(market['BB3'], 'Market_Paths!BB3')
+            if _cell(market[address], f'{home}!{address}') != 'OK':
+                _invalid(f'{home}!{address}', 'recalculate and review the dated returns before running risk')
+    record = _cell(market['BB3'], f'{home}!BB3')
     version = state_filing.NATIVE_CONTEXT if with_state_filing else MULTI_STATE_NATIVE_CONTEXT
     if with_state_catalog:
         version = state_catalog.NATIVE_CONTEXT
@@ -590,7 +603,7 @@ def _state_runtime_policy(raw: Workbook, cached: Workbook, *, native_market: boo
         suffix = context_suffix(policy.jurisdiction, california)
     if (not isinstance(record, str) or not len(prefix) + len(suffix) < len(record) <= _EXCEL_CELL_TEXT_LIMIT
             or not record.startswith(prefix) or not record.endswith('|' + suffix)):
-        _invalid('Market_Paths!BB3', 'the record does not match the selected scenario and policy versions')
+        _invalid(f'{home}!BB3', 'the record does not match the selected scenario and policy versions')
     return policy
 
 
@@ -1236,7 +1249,8 @@ def _has_state_runtime_schema(raw: Workbook) -> bool:
     if ('Risk_Data' not in raw.sheetnames or raw['Risk_Data']['Z2'].value not in (
             MULTI_STATE_NATIVE_SCHEMA, state_filing.NATIVE_SCHEMA, state_catalog.NATIVE_SCHEMA)):
         return False
-    return ('Market_Paths' not in raw.sheetnames or raw['Market_Paths']['AL3'].value not in (
+    home = _market_controls(raw)
+    return (home not in raw.sheetnames or raw[home]['AL3'].value not in (
         MULTI_STATE_PREVIEW_MARKET_DISABLED, state_filing.PREVIEW_MARKET_DISABLED, state_catalog.PREVIEW_MARKET_DISABLED))
 
 

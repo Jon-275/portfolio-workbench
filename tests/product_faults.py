@@ -182,7 +182,7 @@ def verify(inputs: market.PlanInputs, folder: Path) -> None:
             continue
         plan = replace(inputs, values={**inputs.values, 25: balance})
         expected = market.base_cells(plan, cells)
-        for key in (('Market_Paths', 'AL3'), ('Risk_Settings', 'B29')):
+        for key in (('Engine_State', 'AL3'), ('Risk_Settings', 'B29')):
             del expected[key]
         expected.update({key: v for key, v in base_population.comparison_for(plan).items() if v is not None})
         expected.update({ENTRY: float(balance), (STATE, 'B101'): 'current'})

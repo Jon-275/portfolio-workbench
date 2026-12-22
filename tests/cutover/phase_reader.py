@@ -35,7 +35,7 @@ def read_market_context(path: Path) -> str:
         schema = data['Z2'].value
         if schema not in (*POLICY_FIXTURES, *RUNTIME) or data['Z4'].value != 'Excel 1.0':
             raise ValueError('Build the native template before preparing its market results.')
-        market = saved['Market_Paths']
+        market = saved[scenario._market_controls(saved)]
         gate = market['AL3'].value
         if gate != 'OK':
             raise ValueError(gate or 'Review the market assumptions before building the template.')

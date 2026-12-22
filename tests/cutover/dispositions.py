@@ -267,6 +267,18 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'The same entries and rates are priced by the Python engine on the engine build\'s first market path: '
         '137 figures. The trial sheet\'s opening row has no engine counterpart, because the engine writes no '
         'healthcare ledger for a path; the base plan\'s opening row is held instead.'),
+    'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('test_cutover_phase_3m.Readiness.test_six_cases_hold_on_the_engine_build',
+         'test_cutover_phase_3m.Readiness.test_trial_numbers_and_path_counts',
+         'test_cutover_phase_3m.Built.test_entry_rules_for_pay_and_spending'),
+        'Recalculated six households on the v1.7.0 formula workbook and read each with that workbook\'s reader. '
+        'The same six cases are recalculated on the engine build with the script\'s own entries and expected '
+        'values: Inputs!B71, Inputs!B70, the market check (now Engine_State!AL3) and the message at '
+        'Risk_Settings!A44, which the engine build shows whatever the base status since cutover unit K9-3m. The '
+        'engine workbook\'s reader takes the place of the formula reader. It reads no saved cell, so the '
+        'script\'s two refusals of a changed saved selection at Inputs!B12 have no engine counterpart: those two '
+        'copies load as entered, and the test counts them. The entry rules and the 76 trial-number cases run on '
+        'the engine build unchanged.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -325,18 +337,10 @@ RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
 ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_cutover_phase_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_release_laws.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 OPEN: dict[str, str] = {
-    'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"':
-        'Stays on the v1.7.0 workbook for the owner to decide. On the engine build its entry rules and 76 '
-        'trial-number cases pass, and its six readiness cases give the Inputs!B71, Inputs!B70 and Market_Paths!AL3 '
-        'the script expects. Risk_Settings!A44 differs in three of the six: the engine build shows the market '
-        'message there only while the base plan is current, so after an entry changes it is blank where the script '
-        'expects "Enter retirement spending on Plan Inputs for the longer market tests." (retirement at 100 and at '
-        '105) and "Extend or correct the plan" (retirement during the base plan). The script then stops at the '
-        'formula workbook\'s reader, which checks saved ledger rows the engine build does not recalculate. No '
-        'engine test holds the six cases.',
     'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
     'workbook/build-template.xlsx "$build_dir/plan.json"':
         'Authors the draft the engine build starts from (example_values.build_from_template passes the same '

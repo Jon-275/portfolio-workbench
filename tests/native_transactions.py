@@ -203,7 +203,7 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
     formulas: dict[Coord, object] = {(STATE, 'B2'): 'current', (STATE, 'B101'): 'current',
                                      (STATE, 'H104'): ''.join(segments(SETTINGS)), ('Report_Data', 'Q2'): view.rows + 1,
                                      ('Risk_Data', 'Z1'): 'current', ('Risk_Data', 'Z5'): 'current',
-                                     ('Market_Paths', 'AL3'): 'OK', (SHEET, 'E3'): 1001., (SHEET, 'H3'): 'current',
+                                     ('Engine_State', 'AL3'): 'OK', (SHEET, 'E3'): 1001., (SHEET, 'H3'): 'current',
                                      (SHEET, 'A4'): BANNERS['current'], (SHEET, 'K4'): 1.}
     for i in range(3):
         formulas['Risk_Data', f'AX{i + 5}'] = batch['Funding_Path_Data', f'A{i + 8}']

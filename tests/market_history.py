@@ -29,7 +29,7 @@ from xlsx_values import write_values
 # Both displayed plans start with an opening balance, then one or two projected years.
 STATUS_CELLS = tuple(f'{STATUS.column}{FIRST_ROW + year}' for year in (1, 2))
 BASE = ('?Engine_State!B2', '?Report_Data!Q2', f"{STATUS.sheet}!{':'.join(STATUS_CELLS)}")
-AREAS = (*BASE, '?Risk_Data!Z1', '?Market_Paths!AL6', '?Path_Ledger!H3',
+AREAS = (*BASE, '?Risk_Data!Z1', '?Engine_State!AL6', '?Path_Ledger!H3',
          'Path_Ledger!B3', '?Path_Ledger!E3', 'Path_Ledger!K3', 'Path_Ledger!A7:H131')
 ACTIONS = ('CalculatePlan', 'CalculateMarket', 'ViewPath')
 
@@ -125,7 +125,7 @@ def verify(candidate: Path, folder: Path) -> None:
         flags.add(protected)
         controls: market.Cells = {
             ('Engine_State', 'B2'): 'current', **display(inputs),
-            ('Risk_Data', 'Z1'): 'current', ('Market_Paths', 'AL6'): 'OK', ('Path_Ledger', 'H3'): 'current',
+            ('Risk_Data', 'Z1'): 'current', ('Engine_State', 'AL6'): 'OK', ('Path_Ledger', 'H3'): 'current',
             ('Path_Ledger', 'B3'): 2204., ('Path_Ledger', 'E3'): 2204., ('Path_Ledger', 'K3'): 2204.}
         if age == 65:
             short_controls = controls.copy()
@@ -136,7 +136,7 @@ def verify(candidate: Path, folder: Path) -> None:
     if flags != {protected}:
         raise ValueError('Sheet protection changed.')
     short_controls.update({('Risk_Data', 'Z1'): 'invalid', ('Path_Ledger', 'H3'): 'stale',
-                     ('Market_Paths', 'AL6'): 'Enter the matching tax year for the opening-year return'})
+                     ('Engine_State', 'AL6'): 'Enter the matching tax year for the opening-year return'})
     market.identical('missing date', short_controls | paths[0], cells)
 
 

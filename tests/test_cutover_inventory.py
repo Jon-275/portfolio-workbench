@@ -165,16 +165,16 @@ class Readers(unittest.TestCase):
             book = Path(directory, 'audit.xlsx')
             wb = Workbook()
             wb.active.title = 'Report'
-            market = wb.create_sheet('Market_Paths')
+            market = wb.create_sheet('Engine_State')
             market.sheet_state = 'hidden'
             settings = wb.create_sheet('Risk Settings')
-            wb.defined_names.add(DefinedName('Gate', attr_text="'Market_Paths'!$AL$3"))
+            wb.defined_names.add(DefinedName('Gate', attr_text="'Engine_State'!$AL$3"))
             settings.defined_names.add(DefinedName('Gate', attr_text="'Risk Settings'!$A$1"))
             settings['B1'] = '=Gate'
             wb.active['C1'] = '=Gate'
-            wb.active['C2'] = '="Market_Paths!BB3"'
-            wb.active['C3'] = "='Market_Paths'!$BB$3"
-            wb.active['C4'] = '=INDIRECT("Market_Paths!BB3")'
+            wb.active['C2'] = '="Engine_State!BB3"'
+            wb.active['C3'] = "='Engine_State'!$BB$3"
+            wb.active['C4'] = '=INDIRECT("Engine_State!BB3")'
             wb.active['C5'] = '=MissingSheet!A1'
             market['AL3'] = '=IF(AL6="OK",AL4,AL6)'
             market['AL4'] = "='Risk Settings'!B5"
@@ -183,7 +183,7 @@ class Readers(unittest.TestCase):
             market['BC5'] = "='Risk Settings'!B6"
             market['BC6'] = "='Risk Settings'!B7"
             wb.active.conditional_formatting.add('C1', FormulaRule(formula=['Gate="OK"']))
-            rule = DataValidation(type='custom', formula1='Market_Paths!AL3="OK"')
+            rule = DataValidation(type='custom', formula1='Engine_State!AL3="OK"')
             wb.active.add_data_validation(rule)
             rule.add('D1')
             # Mirror the candidate's omitted caches instead of openpyxl's empty numeric <v>.
@@ -193,22 +193,22 @@ class Readers(unittest.TestCase):
                 for name in source.namelist():
                     held.writestr(name, source.read(name).replace(b'<v></v>', b''))
                 held.writestr('xl/charts/chart1.xml', '<c:chart xmlns:c="urn:chart">'
-                              '<c:f>Market_Paths!$BB$3</c:f></c:chart>')
+                              '<c:f>Engine_State!$BB$3</c:f></c:chart>')
             with FormulaView(book) as view:
                 result = record.inventory_workbook(view)
-        self.assertEqual(result['names']['Gate'], "'Market_Paths'!$AL$3")
+        self.assertEqual(result['names']['Gate'], "'Engine_State'!$AL$3")
         self.assertEqual(result['local_names']['Risk Settings']['Gate'], "'Risk Settings'!$A$1")
-        self.assertEqual(result['readers']['Market_Paths'], {'Report': ['C1', 'C3']})
+        self.assertEqual(result['readers']['Engine_State'], {'Report': ['C1', 'C3']})
         self.assertEqual(set(result['unresolved']), {'Report!C4', 'Report!C5'})
         self.assertEqual(result['formulas']['Report!C1'], 'Gate')
         extras = result['other_formulas']
         self.assertEqual({row['kind'] for row in extras.values()}, {'formula', 'formula1', 'f'})
-        self.assertTrue(all('Market_Paths' in row['sheets'] for row in extras.values()))
+        self.assertTrue(all('Engine_State' in row['sheets'] for row in extras.values()))
         self.assertTrue(any('chart1.xml' in key for key in extras))
         chains = result['market_helpers']
-        self.assertEqual(chains['AL3']['Market_Paths!AL4'], ['Risk Settings!B5'])
-        self.assertEqual(chains['BB3']['Market_Paths!BC6'], ['Risk Settings!B7'])
-        self.assertIn('Market_Paths!AL6', chains['AL3']['Market_Paths!AL3'])
+        self.assertEqual(chains['AL3']['Engine_State!AL4'], ['Risk Settings!B5'])
+        self.assertEqual(chains['BB3']['Engine_State!BC6'], ['Risk Settings!B7'])
+        self.assertIn('Engine_State!AL6', chains['AL3']['Engine_State!AL3'])
 
     def test_shared_formulas_count_each_reader_and_resolve_each_address(self) -> None:
         """A follower reads its translated target and a text containing a name is not a reader."""

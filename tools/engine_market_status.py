@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 import engine_context
 import engine_market_layout
-from risk_engine.market_layout import funding_paths as funding
+from risk_engine.market_layout import funding_paths as funding, trial as market
 import native_results
 
 
@@ -24,7 +24,7 @@ def _complete() -> str:
     tests = ['Z5="current"', 'COUNTIF(Z41:Z43,TRUE)=3']
     for col in ('B', funding.SIGNATURE):
         area = f'{funding.DATA_SHEET}!${col}${start}:${col}${end}'
-        tests.append(f'SUMPRODUCT(--EXACT({area},{native_results.CONTEXT}))=3')
+        tests.append(f'SUMPRODUCT(--EXACT({area},{market.CONTEXT}))=3')
     tests.append(f'COUNTIF({funding.DATA_SHEET}!$C${start}:$C${end},1)=3')
     return 'IFERROR(AND(' + ','.join(tests) + '),FALSE())'
 
@@ -71,10 +71,10 @@ def formulas(original: str, ranks: Sequence[str], *, trial_status: str | None = 
     stresses = 'SUMPRODUCT(--(Risk_Settings!$B$15:$B$26>Risk_Settings!$B$14:$B$25))=12'
     output['Z1'] = (
         'IFERROR(IF(OR(Z6="running",Z6="cancelled",Z6="failed"),Z6,'
-        'IF(OR(Engine_BaseStatus="invalid",Market_Paths!AL3<>"OK",'
+        f'IF(OR(Engine_BaseStatus="invalid",{engine_market_layout.READY}<>"OK",'
         f'COUNTIF(Z15:Z40,TRUE)<>26,NOT({stresses})),"invalid",'
         f'IF(Z6<>"complete",{absent},'
-        f'IF(OR(NOT(EXACT(Engine_BaseStatus,"current")),NOT(EXACT(Z8,{native_results.CONTEXT})),'
+        f'IF(OR(NOT(EXACT(Engine_BaseStatus,"current")),NOT(EXACT(Z8,{market.CONTEXT})),'
         'Z10<>Risk_Settings!B29,Z11<>Risk_Settings!B30),"stale",'
         'IF(Z44,"current","incomplete"))))),"invalid")')
     if any(not text or text.startswith('=') or len(text) > 800 for text in output.values()):

@@ -33,7 +33,7 @@ from xlsx_values import write_values
 Cells = dict[tuple[str, str], str | float]
 ORIGINAL = 137
 CHANGED = 138
-LIVE = ('Market_Paths', 'BB3')
+LIVE = ('Engine_State', 'BB3')
 KEY = ('Risk_Data', 'Z8')
 STAMP = ('Risk_Data', 'Z7')
 EDIT = calc.command(('set', 'Risk_Settings', 'B30', CHANGED))
@@ -74,7 +74,7 @@ STEPS = (
 YIELD_TAGS = ('first', 'last', 'retry', 'final')
 SAVES = ('base', 'first', 'rollback', 'final')
 AREAS = (
-    '?Engine_State!B2', '?Report_Data!Q2', '?Market_Paths!AL3', '?Market_Paths!BB3',
+    '?Engine_State!B2', '?Report_Data!Q2', '?Engine_State!AL3', '?Engine_State!BB3',
     '?Risk_Data!Z1', '?Risk_Data!Z5', 'Risk_Settings!B29:B30',
     '?Engine_State!B13:G13', 'Engine_State!B14:G14', 'Engine_State!B6:B10',
     *(f'{sheet}!A5:{cols[-1][0]}130' for sheet, cols in candidate_layout.headers().items()),
@@ -194,7 +194,7 @@ def base_cells(inputs: PlanInputs, first: Cells) -> Cells:
         raise ValueError('Incomplete base coverage.')
     cells = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     cells.update({('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 2.,
-                  ('Market_Paths', 'AL3'): 'OK', ('Risk_Settings', 'B29'): 1.,
+                  ('Engine_State', 'AL3'): 'OK', ('Risk_Settings', 'B29'): 1.,
                   ('Engine_State', 'B8'): 2., ('Engine_State', 'B9'): 124., ('Engine_State', 'B10'): 125.})
     for col in 'BCDEFG':
         chunk = first['Engine_State', col + '13']

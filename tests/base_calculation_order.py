@@ -4,11 +4,21 @@ from collections.abc import Sequence
 from graphlib import TopologicalSorter
 
 import engine_context as ec
-from workbook_formulas import FormulaError, FormulaView, references
+from workbook_formulas import Area, FormulaError, FormulaView, references
 
 CellKey = tuple[str, str]
 Dependencies = dict[CellKey, set[CellKey]]
 SHEETS = {'Inputs', 'Tax_Tables', 'Asset_Allocation', ec.STATE_SHEET}
+# Entry sheets a state formula may read: a formula found there is refused as a calculated source.
+ENTRY_SHEETS = {'Plan Inputs', 'Risk_Settings'}
+# The entered path code, which the stress end age of the market identity reads.
+ENTERED = {('Risk_Trials', 'B3')}
+
+
+def entered(view: FormulaView, area: Area) -> bool:
+    """Whether a reference is one entered cell outside the entry sheets, and holds no formula."""
+    return (area.size == 1 and (area.sheet, next(area.cells())) in ENTERED
+            and not view.cell(area.sheet, next(area.cells())).is_formula)
 
 
 def precedents(view: FormulaView) -> Dependencies:
@@ -30,7 +40,9 @@ def precedents(view: FormulaView) -> Dependencies:
                 if area.size != 1 or list(area.cells()) != [target] or view.cell(area.sheet, target).is_formula:
                     raise FormulaError(f'Unexpected comparison source at {sheet}!{address}.')
                 continue
-            if area.sheet not in SHEETS and area.sheet != 'Plan Inputs':
+            if entered(view, area):
+                continue
+            if area.sheet not in SHEETS and area.sheet not in ENTRY_SHEETS:
                 raise FormulaError(f'{sheet}!{address} depends on {area.sheet}.')
             if area.size > 20_000:
                 raise FormulaError(f'Unbounded reference at {sheet}!{address}.')
@@ -57,7 +69,7 @@ def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[Ce
     """Check consumers of legacy sheet results. Their internal scheduling needs separate host checks."""
     import report_census as census
 
-    sources = ('Market_Paths', 'Risk_Data')
+    sources = ('Risk_Data',)
     users: dict[str, set[CellKey]] = {sheet: set() for sheet in sources}
     sheets = (*census.INPUT_SHEETS, ec.STATE_SHEET, *census.RESULT_SHEETS, *census.REPORT_SHEETS)
     formulas = {(s, a): c.formula for s in sheets for a, c in view.sheet(s).items() if c.formula}
@@ -65,6 +77,8 @@ def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[Ce
     for node, formula in formulas.items():
         graph[node] = set()
         for area in references(formula, node[0], view):
+            if entered(view, area):
+                continue
             if area.sheet in users:
                 users[area.sheet].add(node)
                 graph[node].add((area.sheet, '*'))
@@ -77,8 +91,8 @@ def report_precedents(view: FormulaView) -> tuple[Dependencies, dict[str, set[Ce
 
 def market_controls(view: FormulaView) -> Dependencies:
     """Prove the state/household check and risk context without assuming a completed market run."""
-    pending = {('Market_Paths', 'AL3'), ('Market_Paths', 'BB3')}
-    allowed = SHEETS | {'Plan Inputs', 'Risk_Settings', 'Trial_Inputs', 'Market_Paths', 'Risk_Trials'}
+    pending = {(ec.STATE_SHEET, 'AL3'), (ec.STATE_SHEET, 'BB3')}
+    allowed = SHEETS | ENTRY_SHEETS
     graph: Dependencies = {}
     while pending:
         node = pending.pop()
@@ -88,6 +102,8 @@ def market_controls(view: FormulaView) -> Dependencies:
             raise FormulaError(f'Missing control formula in {sheet}!{address}.')
         graph[node] = set()
         for area in references(formula, sheet, view):
+            if entered(view, area):
+                continue
             if area.sheet not in allowed or area.size > 20_000:
                 raise FormulaError(f'Unexpected market control source {area!r}.')
             graph[node].update((area.sheet, cell) for cell in area.cells() if view.cell(area.sheet, cell).is_formula)

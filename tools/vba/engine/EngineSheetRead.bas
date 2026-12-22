@@ -435,7 +435,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     jurisdiction = held(136, 1)
     If held(137, 1) <> "Single" And held(137, 1) <> "Joint" Then Refuse "Check the profile at Inputs!B137."
     ' Keep the dated returns that longer market paths will use. A missing extra record
-    ' cannot block the shorter base. MarketIdentity separately requires AL6 through AL3.
+    ' cannot block the shorter base. MarketIdentity separately requires AL6 through Engine_State!AL3.
     historyAge = held(53, 1)
     If historyAge < HISTORY_END_AGE Then
         historyAge = HISTORY_END_AGE
@@ -1018,8 +1018,6 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Planning Metrics", refresh
     RefreshSheet "Inputs", refresh
     RefreshSheet "Risk_Settings", refresh
-    RefreshSheet "Trial_Inputs", refresh
-    RefreshSheet "Market_Paths", refresh
     RefreshSheet "Risk_Trials", refresh
     RefreshSheet "Funding_Path_Data", False
     RefreshSheet "Risk_Data", refresh
@@ -1081,11 +1079,11 @@ Public Function EngineSheetRead_MarketArea(ByVal areaLabel As String) As Range
         Case "Engine_Out_MarketPathIDs"
             Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Funding_Path_Data", "$A$8:$A$10")
         Case "Engine_LiveMarketContext"
-            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Market_Paths", "$BB$3")
+            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Engine_State", "$BB$3")
         Case "Engine_MarketStatus"
             Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Risk_Data", "$Z$1")
         Case "Engine_MarketReady"
-            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Market_Paths", "$AL$3")
+            Set EngineSheetRead_MarketArea = EngineSheetRead_DirectArea(areaLabel, "Engine_State", "$AL$3")
         Case Else
             Refuse "Unknown market area."
     End Select
@@ -1180,7 +1178,7 @@ Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
     If VarType(area.Value2) <> vbString Then Refuse "Check the market assumption record."
     keyText = area.Value2
     If Len(keyText) <= 15 Or Len(keyText) > 32767 Or Mid$(keyText, 1, 15) <> "native-risk-v6|" Then
-        Refuse "Check the market assumption record at Market_Paths!BB3."
+        Refuse "Check the market assumption record at Engine_State!BB3."
     End If
     MarketIdentity = keyText
 End Function
