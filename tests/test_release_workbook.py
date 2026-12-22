@@ -11,7 +11,7 @@ from unittest import TestCase
 
 from openpyxl import Workbook
 
-from release_workbook import artifact_kind, validate_release, verify_stamp
+from release_workbook import validate_artifacts, verify_stamp
 
 ROOT = Path(__file__).resolve().parents[1]
 APPROVAL = 'tools/release_workbook.py'
@@ -74,8 +74,13 @@ class ReleaseArtifacts(TestCase):
             old['version'] = 'v1.7.0'
             old['compatibility']['mac']['evidence'].update(reconciled_runs=12, total_runs=12)
             code = b'APPROVED_WORKBOOKS = {\n}\n'
+            original = {name: b'prior' for name in [PDF, 'docs/images/input-decisions.png',
+                                                    'docs/images/summary.png', 'docs/images/market-risk.png']}
+            original.update({'LICENSE': b'license', 'docs/images/social-preview.png': b'social'})
+            old['downloads']['LICENSE.txt'] = sha256(b'license').hexdigest()
+            old['previews']['social-preview.png'] = sha256(b'social').hexdigest()
             log = b'# Changelog\n\n## 1.7.0 - 2026-12-13\n\nPrior release.\n'
-            build = commit(root, {APPROVAL: code, MANIFEST: json.dumps(old).encode(), BOOK: b'previous',
+            build = commit(root, original | {APPROVAL: code, MANIFEST: json.dumps(old).encode(), BOOK: b'previous',
                                   'CHANGELOG.md': log})
             tree = git(root, 'rev-parse', 'HEAD^{tree}')
             stamp = dict(schema=1, host_key=HOST, commit=build, tree=tree, status='owner Mac')
@@ -91,17 +96,24 @@ class ReleaseArtifacts(TestCase):
             old['downloads']['retirement-model.xlsm'] = digest
             files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.8.0.md': digest.encode(),
                      'docs/development/v1.8.0-mac-qualification.md': digest.encode(),
-                     APPROVAL: code[:-2] + f"    '{digest}': ReleaseWorkbookReceipt(False, state_catalog_preflight=True),\n}}\n".encode(),
+                     APPROVAL: code[:-2] + f"    '{digest}': EngineReleaseReceipt('v1.8.0'),\n}}\n".encode(),
                      'CHANGELOG.md': log.replace(b'## 1.7', b'## 1.8.0 - 2026-12-22\n\nExample.\n\n## 1.7')}
             old['downloads'][Path(PDF).name] = sha256(files[PDF]).hexdigest()
             for name in ('summary.png', 'market-risk.png', 'input-decisions.png'):
                 files['docs/images/' + name] = name.encode()
                 old['previews'][name] = sha256(name.encode()).hexdigest()
+            for name in ('evidence', 'spec'):
+                files[f'docs/development/v1.8.0-mac-release-{name}.json'] = json.dumps(
+                    {'candidate_sha256': digest}).encode()
+            source_commit = commit(root, files)
+            old.update(source_commit=source_commit)
             files[MANIFEST] = json.dumps(old).encode()
-            release = commit(root, files)
-            self.assertEqual(validate_release(root, release, receipt, pin), digest)
+            release = commit(root, {MANIFEST: files[MANIFEST]})
+            self.assertEqual(validate_artifacts(root, release, receipt, pin)['source']['sha256'], digest)
+            with self.assertRaises(ValueError):
+                validate_artifacts(root, source_commit, receipt, pin)
             with self.assertRaisesRegex(ValueError, 'receipt'):
-                validate_release(root, release, receipt + b' ', pin)
+                validate_artifacts(root, release, receipt + b' ', pin)
             for path, replacement in (
                 ('tools/extra.py', b'change'), ('tests/test_extra.py', b'change'),
                 (APPROVAL, files[APPROVAL] + b'print(1)\n'), (BOOK, data + b'changed'),
@@ -112,13 +124,4 @@ class ReleaseArtifacts(TestCase):
                 git(root, 'checkout', '-q', '--detach', release)
                 changed = commit(root, {path: replacement})
                 with self.subTest(path=path), self.assertRaises(ValueError):
-                    validate_release(root, changed, receipt, pin)
-
-    def test_previous_release_paths(self) -> None:
-        """Classify the historical diff by path without expecting old releases to pass K9."""
-        names = git(ROOT, 'diff', '--name-only', '96522f36', 'v1.7.0').splitlines()
-        allowed = [name for name in names if artifact_kind(name, 'v1.7.0')]
-        refused = [name for name in names if name not in allowed]
-        print(json.dumps(dict(eligible=allowed, refused=refused)))
-        self.assertTrue(allowed and refused)
-        self.assertEqual(len(set(allowed + refused)), len(names))
+                    validate_artifacts(root, changed, receipt, pin)
