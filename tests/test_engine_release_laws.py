@@ -1,8 +1,14 @@
 """Hold two release laws to the Python engine on the engine build (cutover unit K9-3).
 
 Each was a script the release workflow ran in Calc on the v1.7.0 formula workbook. The script's
-entries are laid over the fresh engine build's own, the Python engine prices them, and the
-script's expected figures are held within a cent. No office application is needed.
+entries are laid over the fresh engine build's own, the Python engine prices them, and each
+figure is compared with the script's expectation as the script compared it: the survivor figures
+exactly, the Marketplace figures within 0.0000001. Nothing is recalculated. The test reads an
+engine build: name one in ``RISK_FRESH_WORKBOOK``, or the fixture builds one with LibreOffice.
+
+Only a figure read from the engine's output and compared with the script's expectation is
+counted, and ``cutover.dispositions.HELD`` states each count. What the scripts read from a cell
+that only the formula model has is named in the two rows of ``cutover.dispositions.RETIRED``.
 
 - ``SurvivorShare`` (``tests/survivor_floor_acceptance.py``): a survivor pays the entered
   survivor share of the household's healthcare costs and of the medical cash reserve, and
@@ -12,8 +18,8 @@ script's expected figures are held within a cent. No office application is neede
   year's own inflation cannot move it, and the premium credit is decided against that guideline.
 
 A path's figures are read from the path's own periods and audited years. The engine writes no
-healthcare ledger for a market path, so the trial sheet's opening row has no engine counterpart;
-the base plan's opening row is held instead.
+opening row for a market path, so the base plan's opening row is held instead: its year, its
+price index and its four Marketplace zeros.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ import unittest
 
 from aca_inflation_acceptance import CASES, RATES
 import base_population
+from cutover.dispositions import HELD
 from fixtures import COMMON
 import fresh_risk_fixture
 import input_order
@@ -33,7 +40,8 @@ from risk_engine.annual import AnnualModel, YearResult
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 import xlsx_acceptance
 
-TOLERANCE = 0.01
+# aca_inflation_acceptance compared numbers within this; survivor_floor_acceptance compared exactly.
+MARKETPLACE_TOLERANCE = 0.0000001
 # survivor_floor_acceptance: the combined Social Security benefit and the survivor's share of healthcare costs.
 SURVIVOR_CASES = ((20000, .75), (0, .60))
 SURVIVOR_BENEFIT_SHARE = .60
@@ -68,6 +76,7 @@ class EngineBuild(unittest.TestCase):
     """The fresh engine build, and a count of the script figures a test holds."""
 
     book: Path
+    delta: float | None = None
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -79,12 +88,12 @@ class EngineBuild(unittest.TestCase):
         self.held = 0
 
     def hold(self, label: str, actual: object, expected: object) -> None:
-        """Hold one of a script's figures: a number within a cent, anything else exactly."""
-        if isinstance(expected, str):
+        """Hold one figure of the engine's output to its script's expectation, as the script compared it."""
+        if self.delta is None or isinstance(expected, str):
             self.assertEqual(actual, expected, label)
         else:
-            self.assertIsInstance(actual, (int, float), label)
-            self.assertAlmostEqual(actual, expected, delta=TOLERANCE, msg=label)
+            self.assertIn(type(actual), (int, float), label)
+            self.assertAlmostEqual(actual, expected, delta=self.delta, msg=label)
         self.held += 1
 
 
@@ -92,7 +101,7 @@ class SurvivorShare(EngineBuild):
     """The survivor's share of healthcare costs and of Social Security are separate entries."""
 
     def test_survivor_pays_the_entered_share_of_medical_costs_and_reserve(self) -> None:
-        """Both script cases at ages 67 and 68, on the medical reserve stress: 24 figures."""
+        """Both script cases at ages 67 and 68, on the medical reserve stress, each figure exactly."""
         for combined, share in SURVIVOR_CASES:
             with self.subTest(combined=combined, share=share):
                 inputs = plan(self.book, {
@@ -112,16 +121,21 @@ class SurvivorShare(EngineBuild):
                     self.hold('Survivor filing', period.filing_status, 'Single')
                     self.hold('Social Security received', period.social_security, benefit)
                     self.hold('Medical cost before reserve', period.medical, MEDICAL_COST * share)
-                    self.hold('Medical cash reserve', gross - period.medical, (MEDICAL_RESERVE - MEDICAL_COST) * share)
                     self.hold('Gross medical costs', gross, MEDICAL_RESERVE * share)
-        self.assertEqual(self.held, 24)
+                    # The engine adds the reserve inside the year and writes gross medical costs only, so the
+                    # reserve is the difference of the two figures above: checked, and not counted.
+                    self.assertEqual(gross - period.medical, (MEDICAL_RESERVE - MEDICAL_COST) * share)
+        self.assertEqual(self.held, 2 * (2 + 2 * 4))
+        self.assertEqual(self.held, HELD['survivor'])
 
 
 class MarketplaceGuideline(EngineBuild):
     """A coverage year's Marketplace guideline follows the path's prices to the end of the year before."""
 
+    delta = MARKETPLACE_TOLERANCE
+
     def test_guideline_follows_each_path_s_prior_year_prices(self) -> None:
-        """The four script cases over three coverage years of unequal inflation: 137 figures."""
+        """The four script cases over three coverage years of unequal inflation, each figure within 0.0000001."""
         for opening, death, filing, guidelines, base_guidelines in CASES:
             with self.subTest(opening=opening, death=death):
                 inputs = plan(self.book, {
@@ -139,31 +153,40 @@ class MarketplaceGuideline(EngineBuild):
                 for index, rates in enumerate(((-.02, RATES[1], RATES[2]), (RATES[0], .08, RATES[2]))):
                     shocked = market.path_model(inputs, market.PathSpec(0, (), rates, 57, 0.0, False))
                     self.hold('Same-year shock', shocked.periods[index].aca[2], guidelines[index])
-                # The guideline's price index: the entered rate to the opening year, then the path's own rates.
+                # The row before each coverage year, as year, tax price index and price level: the base plan's
+                # opening row, then the path's own years. The script read them from the trial's rows.
+                before = [tuple(base['Projection', 5, column] for column in 'BHG'),
+                          *((year.year, period.tax_index, period.cpi)
+                            for period, year in zip(model.periods, years, strict=True))]
+                # The script's expectation: the entered rate to the opening year, then the path's own rates.
                 prior_prices = (1 + ENTERED_INFLATION) ** (opening - LAW_YEAR)
-                entered_prices, prior_cpi = facts.compound(1 + ENTERED_INFLATION, opening - LAW_YEAR), 1.0
                 for index, (period, year) in enumerate(zip(model.periods, years, strict=True)):
                     premium, benchmark, guideline = period.aca
                     care = year.audit['Healthcare']
                     magi = care['AC']
+                    prior_year, prior_index, prior_level = before[index]
                     self.hold('Coverage year', year.year, opening + 1 + index)
-                    self.hold('Prior year price index', entered_prices * prior_cpi, prior_prices)
+                    self.hold('Year of the guideline price index', prior_year, opening + index)
+                    self.hold('Prior year price index', prior_index, prior_prices)
                     prior_prices *= 1 + RATES[index]
-                    prior_cpi = period.cpi
                     self.hold('Path filing', period.filing_status, filing[index])
-                    self.hold('Annual inflation', spec.inflation[index], RATES[index])
+                    self.hold('Annual inflation', period.cpi / prior_level - 1, RATES[index])
                     self.hold('Base guideline', base['Healthcare', 6 + index, 'O'], base_guidelines[index])
                     self.hold('Path guideline', guideline, guidelines[index])
                     self.assertGreater(min(premium, benchmark), 0)
-                    self.assertGreaterEqual(magi, 3 * guideline, 'the fixture needs income in or above the 300% band')
-                    credit = min(premium, max(0, benchmark - CONTRIBUTION_RATE * magi)) if magi <= 4 * guideline else 0
+                    self.assertGreaterEqual(magi, 3 * guidelines[index],
+                                            'the fixture needs income in or above the 300% band')
+                    # The script's own rule, on its own guideline: the engine's guideline decides nothing here.
+                    credit = (min(premium, max(0, benchmark - CONTRIBUTION_RATE * magi))
+                              if magi <= 4 * guidelines[index] else 0)
                     self.hold('Marketplace credit', care['R'], credit)
                     self.hold('Credit funding spending', year.audit['Cash_Flow']['AC'], credit)
                     self.hold('Credit by the year\'s tax rule', period.year_tax.premium_credit(magi, *period.aca), credit)
                     if (opening, death, year.year) == (2026, 999, 2028):
-                        self.hold('Credit lost under the former current-year index', credit, 16002.085)
+                        self.hold('Credit lost under the former current-year index', care['R'], 16002.085)
                         self.assertGreater(magi, 4 * 21640 * .95, 'the fixture must tell the two sides of 400% apart')
-        self.assertEqual(self.held, 4 * (5 + 2 + 3 * 9) + 1)
+        self.assertEqual(self.held, 4 * (5 + 2 + 3 * 10) + 1)
+        self.assertEqual(self.held, HELD['marketplace'])
 
 
 if __name__ == '__main__':
