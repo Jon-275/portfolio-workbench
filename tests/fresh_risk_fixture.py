@@ -71,7 +71,9 @@ def fresh_risk_run() -> Path:
     directory = TemporaryDirectory(prefix='fresh-risk-run-')
     atexit.register(directory.cleanup)
     run = Path(directory.name) / 'release-run.xlsx'
-    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'))
+    # Measured 1,071 s on the lead's Mac (22 December 2026) while the trial model's formulas are still in the
+    # workbook: Calc evaluates them over the written batch on load. K9-4 removes them; return to 600 then.
+    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=1800)
     return run
 
 
