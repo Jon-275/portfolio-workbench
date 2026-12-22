@@ -56,6 +56,17 @@ class Inventory(unittest.TestCase):
         self.assertFalse(owners['acceptance'])
         self.assertFalse(owners['ci_gaps'])
 
+    def test_modes_are_joined_to_their_actual_owners(self) -> None:
+        """Missing or displaced selectors cannot silently enter the changeover map."""
+        owners = {'nightly': ['full'], 'kernel': ['refusal', 'calculate'], 'matrix': {'market': ['path']}}
+        modes = {'nightly': {'suites': {'full': {}}, 'kernel_tests': ['calculate', 'refusal']},
+                 'legacy': {'paths': {'test': 'refusal'}},
+                 'workflow': {'market': {'commands': [{'count': 1}]}, 'kernel': {'commands': [{'count': 2}]}}}
+        record.join_modes(owners, modes)
+        for missing in ({'nightly': ['other']}, {'kernel': ['calculate']}, {'matrix': {'market': []}}):
+            with self.subTest(change=missing), self.assertRaises(ValueError):
+                record.join_modes({**owners, **missing}, modes)
+
     def test_map_cannot_drop_a_check_or_hide_a_missing_replacement(self) -> None:
         """Only existing targets can carry a check after it moves."""
         cases = {'a': {'status': 'kept'}, 'b': {'status': 'retired', 'target': 'c', 'reason': 'renamed'}}
