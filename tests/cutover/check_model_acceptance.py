@@ -36,3 +36,28 @@ class ReleaseStructure(TestCase):
         for bad in [tabs | {'Funding_Calc'}, *(tabs - {name} for name in tabs)]:
             with self.subTest(change=tabs ^ bad), self.assertRaises(AssertionError):
                 engine_layout(bad)
+
+    def test_summary_action_area(self) -> None:
+        """Keep the old metrics block empty except for the engine's literal instructions."""
+        from model_acceptance import check_summary_notes, q
+
+        root = ET.Element(q('worksheet'))
+        check_summary_notes(root, engine=False)
+        notes = {}
+        for row in (3, 4, 7, 9, 12, 13, 14, 15, 17, 18, 21, 22):
+            notes[row] = ET.SubElement(root, q('c'), r=f'M{row}', t='inlineStr')
+            ET.SubElement(ET.SubElement(notes[row], q('is')), q('t')).text = 'Instruction'
+        check_summary_notes(root, engine=True)
+        with self.assertRaises(AssertionError):
+            check_summary_notes(root, engine=False)
+        for address in ('N3', 'O50', 'M8', 'M3'):
+            extra = ET.SubElement(root, q('c'), r=address)
+            with self.assertRaises(AssertionError):
+                check_summary_notes(root, engine=True)
+            root.remove(extra)
+        ET.SubElement(notes[3], q('f')).text = 'Inputs!B1'
+        with self.assertRaises(AssertionError):
+            check_summary_notes(root, engine=True)
+        root.remove(notes[3])
+        with self.assertRaises(AssertionError):
+            check_summary_notes(root, engine=True)
