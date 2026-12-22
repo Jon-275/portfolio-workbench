@@ -49,6 +49,7 @@
       "tools/native_risk.py": 1,
       "tools/plan_report.py": 1,
       "tools/report_census.py": 3,
+      "tools/risk_engine/market_layout.py": 1,
       "tools/state_policy_runner.py": 2,
       "tools/workbook_protection.py": 1
     },

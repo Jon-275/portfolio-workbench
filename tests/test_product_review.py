@@ -35,7 +35,7 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
             tables[name] = {c.attrib['r']: Cell(c.findtext(X + 'f'), None, 'f') for c in root.iter(X + 'c')
                             if c.find(X + 'f') is not None}
     for sheet in candidate.SHOWN_BANNERS:
-        tables.setdefault(sheet, {})[review.BANNER_CELLS.get(sheet, 'B1')] = Cell('Engine_Banner', None, 'f')
+        tables.setdefault(sheet, {})['B1'] = Cell('Engine_Banner', None, 'f')
     return tables
 
 

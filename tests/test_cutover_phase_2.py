@@ -346,7 +346,7 @@ class Fixture(unittest.TestCase):
             self.assertEqual(read(), Path('elsewhere.xlsm'))
 
     def test_banner_is_not_under_a_merge(self) -> None:
-        """The builder skips a merged range, and the build's banners sit where Excel shows them."""
+        """The banner sits in B1 beside the title on every sheet: a title merge across row 1 is cut back to A1."""
         with TemporaryDirectory() as folder:
             draft = Path(folder) / 'draft.xlsx'
             book = NewWorkbook()
@@ -354,9 +354,18 @@ class Fixture(unittest.TestCase):
             sheet.title = 'Planning Metrics'
             sheet['A1'], sheet['E1'] = 'Planning metrics', 'Open Summary'
             sheet.merge_cells('A1:C1')
+            sheet.merge_cells('A2:C2')
+            other = book.create_sheet('Other')
+            other['A1'], other['B1'], other['F1'] = 'Title', 'Kept', 'Links'
+            other.merge_cells('C1:E1')
             book.save(draft)
             with FormulaView(draft) as view:
-                self.assertEqual(engine_candidate.banner_cell(view, 'Planning Metrics'), 'D1')
+                # The title merge is the one the build cuts; the banner then takes B1.
+                self.assertEqual(engine_candidate.title_merge(view, 'Planning Metrics'), 'A1:C1')
+                self.assertEqual(engine_candidate.banner_cell(view, 'Planning Metrics'), 'B1')
+                # A merge that is not the title's still hides its cells: the banner goes past it and past text.
+                self.assertIsNone(engine_candidate.title_merge(view, 'Other'))
+                self.assertEqual(engine_candidate.banner_cell(view, 'Other'), 'G1')
         found = {}
         with ZipFile(fresh_risk_fixture.fresh_risk_workbook()) as archive:
             for name, part in sheet_parts(archive).items():
@@ -369,8 +378,7 @@ class Fixture(unittest.TestCase):
                 for merge in root.iter(X + 'mergeCell'):
                     left, top, right, bottom = range_boundaries(merge.get('ref'))
                     self.assertFalse(left <= column <= right and top <= row <= bottom, (name, merge.get('ref')))
-        # Only Planning Metrics has a merged title in row 1, so only its banner is not in B1.
-        self.assertEqual(found, dict.fromkeys(engine_candidate.SHOWN_BANNERS, 'B1') | {'Planning Metrics': 'D1'})
+        self.assertEqual(found, dict.fromkeys(engine_candidate.SHOWN_BANNERS, 'B1'))
 
 
 # An invalid plan on the engine build: its reports are withheld, every sheet shows one banner and

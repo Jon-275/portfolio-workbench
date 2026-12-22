@@ -51,9 +51,7 @@ TRANSFERS = {addr: (DETAIL, addr) for _, addr in GRID}
 TRANSFERS.update({f'{letter}59': (TARGET, f"{'BCD'[i // 6]}{i % 6 + 24}")
                   for i, letter in enumerate('ABCDEFGHIJKLMNOPQR')})
 TRANSFERS.update(C57=(TARGET, 'C31'), D58=(TARGET, 'B34'), E58=(TARGET, 'B35'), F58=(TARGET, 'B37'))
-# Planning Metrics has a merged title over A1:C1, so its banner is the first cell past the merge.
-BANNERS = {(s, 'D1' if s == 'Planning Metrics' else 'B1')
-           for s in ('Summary', 'Plan Inputs', 'Annual Detail', 'Planning Metrics')}
+BANNERS = {(s, 'B1') for s in ('Summary', 'Plan Inputs', 'Annual Detail', 'Planning Metrics')}
 CAPTIONS = {(DETAIL, 'A2'), (TARGET, 'A2')}
 # These checks only exist in the candidate. They are never paired values or difference allowances.
 MARKET_CHECKS = {('Risk_Data', f'Z{row}') for row in range(15, 45)}
