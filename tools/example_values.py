@@ -26,7 +26,7 @@ import engine_view_layout as paths
 from risk_engine import annual, ledger_view
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import load_plan_inputs
-from xlsx_values import write_values
+from xlsx_values import CacheNumbers, formula_pins, write_cached_results, write_values
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = 'B12'
@@ -42,6 +42,7 @@ class ExampleReceipt:
     years: int
     positions: int
     negative_zeros: tuple[str, ...]
+    cache_type_changes: tuple[str, ...] = ()
 
     @property
     def negative_zero_count(self) -> int:
@@ -168,7 +169,20 @@ def check_saved(path: Path, metadata: dict[str, ledger_view.Value]) -> None:
     verify_empty_results(path)
 
 
-def write_example(source: Path, destination: Path, *, recalculate: Callable[[Path, Path], CellNumbers],
+def recalculate(initial: Path, saved: Path) -> CacheNumbers:
+    """Persist exact typed formula results after copying the calculated live context."""
+    from example_uno import calculate
+
+    pins = formula_pins(initial)
+    with TemporaryDirectory(dir=saved.parent) as work:
+        calculated = Path(work) / saved.name
+        results = calculate(initial, calculated)
+        report = write_cached_results(calculated, None, results, pins=pins)
+        os.link(calculated, saved)
+    return report
+
+
+def write_example(source: Path, destination: Path, *, recalculate: Callable[[Path, Path], CellNumbers] = recalculate,
                   owner_pin: Mapping[str, object] | None = None) -> ExampleReceipt:
     """Stage exact ledgers, request calculated caches, then publish a new stamped file."""
     if destination.exists() or source.resolve() == destination.resolve():
@@ -189,6 +203,8 @@ def write_example(source: Path, destination: Path, *, recalculate: Callable[[Pat
         expected = sorted(f'{sheet}!{col}{row}' for sheet, row, col in view.negative_zeros)
         if first.negative_zeros != last.negative_zeros or sorted(last.negative_zeros) != expected:
             raise ValueError('The writer and the base view disagree on negative zeros.')
-        receipt = ExampleReceipt(stamp, view.rows, len(view.cells), tuple(last.negative_zeros + caches.negative_zeros))
+        receipt = ExampleReceipt(stamp, view.rows, len(view.cells),
+                                 tuple(last.negative_zeros + caches.negative_zeros),
+                                 tuple(caches.type_changes) if isinstance(caches, CacheNumbers) else ())
         os.link(final, destination)
     return receipt
