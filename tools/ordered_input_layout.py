@@ -99,12 +99,8 @@ def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str
         f'H{7 + len(headings)}': f'{sheet}G{last}',
     })
     _validations(root, model)
-    addresses = ' '.join(target for source, target in input_order.ENTRIES.items()
-                         if source[0] in 'DEF')
-    block = ET.Element(X + 'conditionalFormatting', sqref=addresses)
-    rule = ET.SubElement(block, X + 'cfRule', type='expression', priority='1', dxfId=str(active_fill))
-    ET.SubElement(rule, X + 'formula').text = '$B$4=COLUMN()-3'
-    root.find(X + 'dataValidations').addprevious(block)
+    scenarios = {source: target for source, target in input_order.ENTRIES.items() if source[0] in 'DEF'}
+    report_layout.input_highlights(root, scenarios, active_fill)
 
 
 def retarget_links(root: ET._Element) -> None:

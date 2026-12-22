@@ -349,7 +349,7 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
     }
     headers = {6, 74}
     sections = {7, 15, 25, 32, 36, 42, 44, 46, 53, 58, 70, 73, 85, 100, 130}
-    editable = []
+    editable = {}
     for row in root.find(X + 'sheetData'):
         row_index = int(row.get('r'))
         if row_index <= 135:
@@ -371,7 +371,7 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
                 elif (column in 'DEF' and not formula
                       and (content or row_index in (8, 10, 12, 36, 37, 53))):
                     style = ('input_value', code)
-                    editable.append(coordinate)
+                    editable[coordinate] = coordinate
                 elif not formula and ((column in 'ABC' and 75 <= row_index <= 82)
                                       or (column == 'B' and 130 <= row_index <= 132)):
                     style = ('input_value', code)
@@ -392,22 +392,33 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
         'J13': 'Inputs!A130', 'J15': "'Summary'!B3",
         'J16': f'Summary!B{input_record.FIRST_ROW + 1}',
     })
-    existing = root.findall(X + 'conditionalFormatting')
-    for block in existing:
-        for rule in block:
-            rule.set('priority', str(int(rule.get('priority', '1')) + 2))
-    def formula_rule(addresses, priority, style, formula):
-        cf = E.Element(X + 'conditionalFormatting', sqref=addresses)
-        rule = E.SubElement(cf, X + 'cfRule', type='expression', priority=str(priority), dxfId=str(style))
-        E.SubElement(rule, X + 'formula').text = formula
-        following = next((child for child in root if E.QName(child).localname in _AFTER_MERGES[2:]), None)
-        if following is not None:
-            following.addprevious(cf)
+    input_highlights(root, editable, active_fill)
+
+
+def input_highlights(root: E._Element, entries: dict[str, str], active_fill: int) -> None:
+    """Highlight the selected scenario on its editable grid, with blank ages taking priority."""
+    if not entries:
+        return
+    selected = '$B$4=COLUMN()-3'
+    required = []
+    for row in (8, 10, 53):
+        cells = [entries[key] for col in 'DEF' if (key := f'{col}{row}') in entries]
+        if len(cells) == 3:
+            required.append(f'{cells[0]}:{cells[2]}')
         else:
-            root.append(cf)
-    formula_rule(' '.join(editable), 2, active_fill, '$B$4=COLUMN()-3')
-    formula_rule('D8:F8 D10:F10 D53:F53', 1, active_fill + 1,
-                 'AND($B$4=COLUMN()-3,ISBLANK(D8))')
+            required.extend(cells)
+    rules = []
+    if required:
+        first = required[0].split(':')[0]
+        rules.append((' '.join(required), active_fill + 1, f'AND({selected},ISBLANK({first}))'))
+    rules.append((' '.join(entries.values()), active_fill, selected))
+    for rule in root.findall(f'{X}conditionalFormatting/{X}cfRule'):
+        rule.set('priority', str(int(rule.get('priority', '1')) + len(rules)))
+    for priority, (addresses, style, formula) in enumerate(rules, 1):
+        block = E.Element(X + 'conditionalFormatting', sqref=addresses)
+        rule = E.SubElement(block, X + 'cfRule', type='expression', priority=str(priority), dxfId=str(style))
+        E.SubElement(rule, X + 'formula').text = formula
+        _replace_or_insert_format(root, block)
 
 
 def prepare_summary(root):
