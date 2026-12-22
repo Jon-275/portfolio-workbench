@@ -543,11 +543,13 @@ class CensusTests(TestCase):
         # The transaction receipt also checks the warning above the retained comparison.
         # The engine cutover checks add 29 in nine test-side files: the reviewed link destinations and output
         # rectangles, and the cells that their refusals and reports print.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 180)
+        # Unit K9-3 adds 2: the retired-step rows name the trial cells the old scripts read and no engine test holds.
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 182)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
             'tests/cutover/check_audit_map.py', 'tests/cutover/check_example_values.py', 'tests/cutover/check_host_fields.py',
             'tests/cutover/check_shipped_ledger.py', 'tests/test_engine_cutover.py', 'tests/test_native_filing_bootstrap.py',
+            'tests/cutover/dispositions.py',
             'tests/product_context.py', 'tests/test_engine_report_equivalence.py', 'tests/shown_verdict.py', 'tests/reader_refusal_census.json',
             'tests/product_faults.py', 'tests/test_product_faults.py',
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',

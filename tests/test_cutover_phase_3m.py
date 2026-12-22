@@ -42,7 +42,7 @@ import unittest
 from openpyxl.utils import get_column_letter
 
 import base_calculation_order as order
-from cutover import market_controls
+from cutover import dispositions, market_controls
 from cutover.phase_reader import read_market_context
 from cutover.workbook_readers import extras
 import cutover_record
@@ -310,8 +310,8 @@ class Readiness(unittest.TestCase):
             load_plan_inputs(path)
         self.assertIn(place, str(caught.exception))
 
-    def held(self, cleared: Path, folder: Path, case: tuple) -> None:
-        """Recalculate one case and hold the script's expected checks, message and reader results."""
+    def held(self, cleared: Path, folder: Path, case: tuple) -> int:
+        """Recalculate one case, hold the script's checks, and return how many of them were held."""
         label = case[0]
         inputs, changes, base, market = script.case_entries(cleared, case)
         entered = folder / ('scenario' + cleared.suffix)
@@ -327,8 +327,10 @@ class Readiness(unittest.TestCase):
         print(f'{label}: Inputs!B71 {got[0]!r}, Inputs!B70 {got[1]!r}, {HOME}!AL3 {got[2]!r}, '
               f'Risk_Settings!A44 {got[3]!r}', flush=True)
         self.assertEqual(got[:3], (base, 4 if base == 'OK' else 0, market))
+        checks = 4  # the three cells and the assumption record, read or refused
         if market != 'OK':
             self.assertEqual(got[3], market)
+            checks += 1
         else:
             # The script reads no message here. The run status is blank: nothing was run.
             self.assertIn(got[3], (None, ''))
@@ -343,23 +345,29 @@ class Readiness(unittest.TestCase):
             plan = load_plan_inputs(result)
             self.assertEqual([plan.values[row] for row in (12, 36, 37)],
                              [inputs[f'D{row}'] or 0 for row in (12, 36, 37)])
+            checks += 3
         else:
             self.refused(result, 'Inputs!D37')
+            checks += 1
         if label == 'retired':
             for selection, _ in SAVED_SELECTIONS:
                 changed = folder / f'saved-{selection}.xlsx'
                 script.replace_input(result, changed, 'B12', selection, cache=True)
                 saved = load_plan_inputs(changed)
                 self.assertEqual((saved.values[12], saved.digest), (0, plan.digest), selection)
+            checks += sum(verdict == 'reads 0' for _, verdict in SAVED_SELECTIONS)
             for address, value in ENTERED_REFUSALS:
                 changed = folder / f'entered-{address}.xlsx'
                 script.replace_input(result, changed, address, value)
                 self.refused(changed, f'Inputs!{address}')
+                checks += 1
         if label == 'retirement at 106':
             for address in ('D12', 'D36'):
                 changed = folder / f'active-{address}.xlsx'
                 script.replace_input(result, changed, address, None)
                 self.refused(changed, f'Inputs!{address}')
+                checks += 1
+        return checks
 
     def test_six_cases_hold_on_the_engine_build(self) -> None:
         """Each case gives the script's base check, row count, market check, message and reader results."""
@@ -369,11 +377,16 @@ class Readiness(unittest.TestCase):
         self.assertEqual(Counter(verdict for _, verdict in SAVED_SELECTIONS), {'reads 0': 2, 'refused': 2})
         cleared = self.root / ('source' + self.book.suffix)
         prepare_trial_copy(self.book, cleared)
+        held = 0
         for index, case in enumerate(script.CASES):
             with self.subTest(case=case[0]):
                 folder = self.root / str(index)
                 folder.mkdir()
-                self.held(cleared, folder, case)
+                held += self.held(cleared, folder, case)
+        # Each check is an exact comparison, as in the script. The two it made that the engine reader has no
+        # counterpart for are the refused saved selections.
+        lost = sum(verdict == 'refused' for _, verdict in SAVED_SELECTIONS)
+        self.assertEqual({'checks': held + lost, 'held': held, 'not_held': lost}, dispositions.READINESS)
 
     def test_trial_numbers_and_path_counts(self) -> None:
         """The script's 76 trial-number and path-count cases on the build's own trial-number check."""

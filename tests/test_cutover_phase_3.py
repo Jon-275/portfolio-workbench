@@ -8,9 +8,14 @@ Invariants held here, all without LibreOffice and without building a workbook:
   tracked check and the commands ``cutover.dispositions.OPEN`` names with a reason.
 - J. The workflow's job names are unchanged.
 - K. Every command this unit took out of the workflow is in ``cutover.dispositions`` with tests
-  that exist or with the commands that replace it, and the rows are counted.
-- L. The audit record: 23 households and 190 checks, mapped in full on the recorded v1.7.0
-  ledgers, and its chain of records names tests that exist.
+  that exist or with the commands that replace it, and the rows are counted. A row whose
+  replacement runs in Calc only in the full route says so. The commands that read the formula
+  model inside their own script or test have no row: they are named and counted.
+- L. The audit record: 23 households mapped in full on the recorded v1.7.0 ledgers, and 190
+  checks, of which the 167 with a frozen ledger value equal it exactly and the 23 Summary
+  checks have none. Its chain of records names tests that exist.
+- I14. Each retired payroll and Texas check keeps its case set, and each case names the test of
+  its row that prices it, by words in that test's source, or says that none does.
 - M. The PDF's run tie accepts an engine build, which ships with market risk not run.
 - N. The cutover test modules run in the workflow.
 
@@ -64,6 +69,12 @@ GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'na
 FORMULA_MODEL = re.compile(r'\$RELEASE_WORKBOOK|(?<![\w/-])workbook/retirement-model\.xlsm|--test-|--[\w-]+-candidate\b')
 INVOKES = re.compile(r'(?:[A-Z_]+=\S+\s+)*(?:env -u PYTHONPATH\s+)?(?:python|node|bash)\s|candidate = Path\(')
 RUN = re.compile(r'( +)(?:- )?run: (.*)$')
+# How a file's own text shows that it reads the formula model: the transitional fixture, or the tracked workbook.
+# The fixture's name is written in two parts so that this file is not one of its readers.
+READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
+         'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
+                               r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
+TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
 SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'open': 190},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
            'findings': 0, 'map_complete': True}
@@ -102,15 +113,35 @@ def commands(text: str) -> list[str]:
     return found
 
 
-def known_tests() -> set[str]:
-    """Return every test under tests/ as module.Class.method, read from the sources without importing them."""
-    found = set()
+def run_files(command: str) -> set[Path]:
+    """Return the files under tests/ and tools/ that a workflow command names, by path, pattern or module."""
+    text = command.partition(': ')[2]
+    found = {ROOT / name for name in re.findall(r'\b(?:tests|tools)/[\w/.-]+\.(?:py|sh)\b', text)}
+    folder = re.search(r'-s (\S+)', text)
+    for pattern in re.findall(r"-p '([^']+)'", text):
+        found.update((ROOT / (folder[1] if folder else 'tests')).glob(pattern))
+    if '-m unittest' in text and ' discover ' not in text:
+        found.update(ROOT / 'tests' / f'{module}.py' for module in re.findall(r'\b(test_\w+)', text))
+    return {path for path in found if path.is_file()}
+
+
+def sources() -> dict[str, str]:
+    """Return every test under tests/ as module.Class.method with its source, read without importing it."""
+    found = {}
     for path in [*(ROOT / 'tests').glob('test_*.py'), *(ROOT / 'tests' / 'cutover').glob('check_*.py')]:
-        for group in ast.parse(path.read_bytes()).body:
+        text = path.read_text(encoding='utf-8')
+        lines = text.splitlines()
+        for group in ast.parse(text).body:
             if isinstance(group, ast.ClassDef):
-                found.update(f'{path.stem}.{group.name}.{method.name}' for method in group.body
-                             if isinstance(method, ast.FunctionDef) and method.name.startswith('test_'))
+                found.update({f'{path.stem}.{group.name}.{method.name}':
+                              '\n'.join(lines[method.lineno - 1:method.end_lineno]) for method in group.body
+                              if isinstance(method, ast.FunctionDef) and method.name.startswith('test_')})
     return found
+
+
+def known_tests() -> set[str]:
+    """Return every test under tests/ as module.Class.method."""
+    return set(sources())
 
 
 def book(folder: Path, name: str, *, status: str, engine: bool, run: bool, plan: int = 1_234_567) -> Path:
@@ -219,6 +250,30 @@ class ReleaseJobs(TestCase):
         for command, reason in dispositions.OPEN.items():
             self.assertTrue(reason.strip(), command)
 
+    def test_commands_that_read_the_model_inside_are_counted(self) -> None:
+        """The commands with no row that read the formula model inside their own script or test are named and counted."""
+        files: dict[str, set[str]] = {kind: set() for kind in READS}
+        running: dict[str, set[str]] = {kind: set() for kind in READS}
+        for command in self.commands:
+            if command == TRACKED_CHECK or command in dispositions.OPEN:
+                continue
+            for path in run_files(command):
+                text = path.read_text(encoding='utf-8')
+                for kind, marker in READS.items():
+                    if marker.search(text):
+                        files[kind].add(path.relative_to(ROOT).as_posix())
+                        running[kind].add(command)
+        self.assertEqual(sorted(files['fixture']), [f'tests/{module}.py' for module in dispositions.FIXTURE_MODULES])
+        self.assertEqual(sorted(files['tracked'] - files['fixture']), list(dispositions.TRACKED_FILES))
+        self.assertEqual({'fixture_modules': len(files['fixture']), 'fixture_commands': len(running['fixture']),
+                          'tracked_files': len(files['tracked'] - files['fixture']),
+                          'tracked_commands': len(running['tracked'] - running['fixture']),
+                          'commands': len(running['fixture'] | running['tracked'])}, dispositions.INSIDE)
+        # No test module outside the workflow reads the fixture either.
+        self.assertEqual(sorted(path.stem for path in (ROOT / 'tests').glob('test_*.py')
+                                if READS['fixture'].search(path.read_text(encoding='utf-8'))),
+                         list(dispositions.FIXTURE_MODULES))
+
     def test_cutover_tests_are_wired(self) -> None:
         """Each cutover module runs in a job; the build's own checks run where the build and Calc are."""
         for job, module in (('structure_and_reports', 'test_cutover_phase_3'), ('release_workbook', 'test_cutover_phase_2'),
@@ -230,16 +285,26 @@ class ReleaseJobs(TestCase):
         self.assertEqual(sorted(dispositions.ADDED), sorted(set(dispositions.ADDED) & set(self.commands)))
 
     def test_audit_replay_on_frozen_record(self) -> None:
-        """The audit's 23 households and 190 checks are mapped in full on the recorded v1.7.0 ledgers."""
+        """The 23 households are mapped in full, and every check with a frozen ledger value equals it exactly."""
+        loaded = 'test_audit_cases' in sys.modules  # another module of the same run may have loaded it already
         inventory = audit_inventory(ROOT)
         self.assertEqual({key: inventory['summary'][key] for key in SUMMARY}, SUMMARY)
         self.assertEqual(len(inventory['cases']), 23)
+        checks = [check for case in inventory['cases'] for check in case['checks']]
+        frozen = [check for check in checks if 'ledger_value' in check]
+        unfrozen = [check['cell'].partition('!')[0] for check in checks if 'ledger_value' not in check]
+        self.assertEqual([(check['cell'], check['recorded'], check['ledger_value']) for check in frozen
+                          if check['recorded'] != check['ledger_value']], [])
+        self.assertEqual({'checks': len(checks), 'replayed': len(frozen), 'not_replayed': len(unfrozen)},
+                         dispositions.AUDIT)
+        self.assertEqual((dispositions.AUDIT, set(unfrozen)),
+                         ({'checks': 190, 'replayed': 167, 'not_replayed': 23}, {'Summary'}))
         ids = known_tests()
         chain = audit_chain(ROOT, ids)
         named = [pair['test'] for pair in chain['pairs']] + [chain['engine']['test']]
         self.assertEqual(len(named), 9)
         self.assertEqual([name for name in named if name not in ids], [])
-        self.assertNotIn('test_audit_cases', sys.modules)
+        self.assertEqual('test_audit_cases' in sys.modules, loaded, 'the replay must not load the Calc audit module')
 
     def test_map_is_complete(self) -> None:
         """Every command of the workflow before this unit is still run, retargeted or retired, each with its row."""
@@ -255,10 +320,29 @@ class ReleaseJobs(TestCase):
         self.assertEqual(len(current), AFTER)
         self.assertEqual(dispositions.release_jobs(), ROWS)
         ids = known_tests()
+        workflow = jobs(self.text)
         for name, (targets, reason) in {**retired, **dispositions.RETIRED_TESTS}.items():
             with self.subTest(row=name):
                 self.assertTrue(targets and reason.strip())
                 self.assertEqual([target for target in targets if target not in ids], [])
+                # A replacement whose Calc leg runs only in the full route is named as such in its row.
+                full = [target for target in targets if target.startswith(dispositions.FULL_ROUTE_ONLY)]
+                self.assertEqual('only in the full route' in reason, bool(full))
+                for target in full:
+                    self.assertIn(target.split('.')[1], reason)
+        for target in dispositions.FULL_ROUTE_ONLY:
+            home = [job for job in ('engine_funding', 'engine_base_calc') if target.split('.')[0] in workflow[job]]
+            self.assertTrue(home, target)
+            for job in home:
+                self.assertIn("    if: ${{ needs.scope.outputs.route == 'full' }}\n", workflow[job])
+        readme = (ROOT / 'tests' / 'README.md').read_text(encoding='utf-8')
+        for words in (f"({dispositions.HELD['survivor']} figures", f"({dispositions.HELD['marketplace']} figures",
+                      f"{dispositions.AUDIT['replayed']} of the {dispositions.AUDIT['checks']} checks",
+                      f"other {dispositions.AUDIT['not_replayed']} are Summary cells"):
+            self.assertTrue(words in ' '.join(readme.split()), f'tests/README.md does not say: {words}')
+        for row in (name for name in retired if 'survivor_floor' in name or 'aca_inflation' in name):
+            law = 'survivor' if 'survivor_floor' in row else 'marketplace'
+            self.assertIn(f"{dispositions.HELD[law]} figures", retired[row][1])
         for name, (_, reason) in moved.items():
             self.assertTrue(reason.strip(), name)
         for name in dispositions.RETIRED_TESTS:
@@ -266,6 +350,30 @@ class ReleaseJobs(TestCase):
             self.assertIn(test, ids)
             self.assertTrue(any(command.startswith(f'{job}: ') and f"'{test.split('.')[0]}.py' -k " in command
                                 for command in current), name)
+
+    def test_retired_law_cases_are_kept(self) -> None:
+        """Invariant I14: each retired payroll and Texas check names its cases, and each case its test or its loss."""
+        rows = {**dispositions.RETIRED, **dispositions.RETIRED_TESTS}
+        law = {name for name, (targets, _) in rows.items()
+               if name in dispositions.RETIRED_TESTS or targets is dispositions.TEXAS}
+        self.assertEqual((set(dispositions.LAW_CASES), len(law)), (law, 6))
+        source = sources()
+        kept: set[dispositions.LawCase] = set()
+        lost: set[dispositions.LawCase] = set()
+        for name, cases in dispositions.LAW_CASES.items():
+            self.assertTrue(cases, name)
+            for case in cases:
+                with self.subTest(row=name, household=case.household):
+                    self.assertTrue(case.household and case.states and case.filing and case.law_years)
+                    if case.test is None:
+                        self.assertTrue(case.words and not isinstance(case.words, tuple))
+                        lost.add(case)
+                        continue
+                    self.assertIn(case.test, rows[name][0])
+                    self.assertTrue(case.words and isinstance(case.words, tuple))
+                    self.assertEqual([word for word in case.words if word not in source[case.test]], [])
+                    kept.add(case)
+        self.assertEqual((len(kept), len(lost)), dispositions.LAW_CASE_COUNTS)
 
     def test_pdf_run_tie(self) -> None:
         """An engine build ties to its run with market risk 'none'; a formula workbook still needs 'missing'."""

@@ -63,7 +63,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'd7a0d90a30942261e269721aa74a7c74ab1a11b167b522ff5dbbcf984d47172f',
         (39, 9, 28, 15, 33, 55, 35, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
-         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 44, 6, 11, 7, 13, 10, 22, 5, 12), {}),
+         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 44, 6, 11, 7, 13, 10, 22, 5, 14), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
