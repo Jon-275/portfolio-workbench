@@ -33,8 +33,10 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = '81afa0dfed358a269e6c232ca19f6fe687e95a48fa5bb255e10d484ed9d02a79'
+GATE_DIGEST = 'b992fd57664845e3dae7507e374927630f105174ef740be48b0cda45d0bbcfcf'
 COUNTS = {'blank': 3794, 'zero': 1, 'chart': 630, 'banner': 11}
+# Planning Metrics has a merged title over A1:C1, so its banner is the first cell past the merge.
+BANNER_CELLS = {'Planning Metrics': 'D1'}
 
 
 def expected(model: annual.AnnualModel) -> ledger_view.View:
@@ -203,7 +205,7 @@ def gates(book: Path) -> dict[str, str]:
     digest = sha256(''.join(f'{key} {kind}\n' for key, kind in sorted(found.items())).encode()).hexdigest()
     if (digest != GATE_DIGEST or Counter(found.values()) != COUNTS
             or {k for k, v in found.items() if v == 'banner'} !=
-            {f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS}):
+            {f'{name}!{BANNER_CELLS.get(name, "B1")}' for name in engine_candidate.SHOWN_BANNERS}):
         raise ValueError(f'Review census changed: {Counter(found.values())}')
     return found
 

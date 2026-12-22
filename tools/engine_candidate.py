@@ -40,6 +40,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
 from openpyxl.formula.tokenizer import Token, Tokenizer
+from openpyxl.utils.cell import range_boundaries
 
 import engine_chart_cache
 import engine_context
@@ -388,10 +389,17 @@ def state_sheet(layout: engine_context.StateLayout) -> bytes:
 
 
 def banner_cell(view: FormulaView, sheet: str) -> str:
-    """The first empty cell of row 1 from column B, where the sheet's banner goes."""
+    """The first empty cell of row 1 from column B that no merged range covers, where the sheet's banner goes.
+
+    Excel shows only the first cell of a merged range, so a banner under a merge would never be seen.
+    """
     cells = view.sheet(sheet)
+    root = etree.fromstring(view.archive.read(view.parts[sheet]), _PARSER)
+    merged = [range_boundaries(node.get('ref')) for node in root.iter(x('mergeCell'))]
     for column in range(2, 40):
         address = f'{column_letter(column)}1'
+        if any(top == 1 and left <= column <= right for left, top, right, _ in merged):
+            continue
         if address not in cells or (cells[address].formula is None and cells[address].value in (None, '')):
             return address
     raise ValueError(f'{sheet} has no empty cell in row 1 for its banner.')
