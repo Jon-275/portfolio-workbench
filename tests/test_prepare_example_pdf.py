@@ -215,15 +215,14 @@ class ReleasePdfTieTests(unittest.TestCase):
         compare.assert_not_called()
 
     def test_release_run_can_undo_h2(self) -> None:
-        """The independent run with H2 undone runs the whole bootstrap on the engine rule before H2."""
+        """The independent run with H2 undone prices the whole reference on the engine rule before H2."""
         import h2_undone
         import release_example_run
         from risk_engine import quote
 
         seen = []
         with TemporaryDirectory() as directory, \
-                patch.object(release_example_run, 'prepare_trial_copy'), \
-                patch.object(release_example_run, 'bootstrap',
+                patch.object(release_example_run, 'refresh',
                              side_effect=lambda *_, **__: seen.append(quote.pooled_sale is h2_undone.whole_income_sale)):
             release_example_run.run_release_example(Path('release.xlsm'), Path(directory) / 'h2.xlsx')
             release_example_run.run_release_example(Path('release.xlsm'), Path(directory) / 'undone.xlsx',

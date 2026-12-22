@@ -95,7 +95,7 @@ def build_stamp(owner_pin: Mapping[str, object] | None) -> dict[str, object]:
     return dict(schema=1, commit=commit, tree=tree, host_key=key, status=status)
 
 
-def price(source: Path) -> ledger_view.View:
+def base_view(source: Path) -> ledger_view.View:
     """Read only entered inputs and rules. Any annual refusal or review stops the build."""
     inputs = load_plan_inputs(source)
     model = annual.AnnualModel.from_facts(inputs, plan_facts(inputs))
@@ -212,7 +212,7 @@ def write_example(source: Path, destination: Path, *, recalculate: Callable[[Pat
     if destination.exists() or source.resolve() == destination.resolve():
         raise ValueError('Choose a new destination for the example.')
     stamp = build_stamp(owner_pin)
-    view = price(source)
+    view = base_view(source)
     values = literals(view)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as folder:
