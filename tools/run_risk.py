@@ -133,7 +133,7 @@ def main(argv=None):
     parser.add_argument('--volatility', type=float, default=1.0,
                         help='Multiplier on asset volatility, default 1. Set 0 for no shocks.')
     parser.add_argument('--cached', action='store_true',
-                        help='Use saved formula results only if they pass independent reconciliation')
+                        help='Read the saved workbook values without recalculating them')
     parser.add_argument('--soffice', default=os.environ.get('SOFFICE_BIN', 'soffice'),
                         help='LibreOffice executable')
     parser.add_argument('--timeout', type=int, default=240, help='LibreOffice timeout in seconds')
