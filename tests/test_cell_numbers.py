@@ -53,7 +53,7 @@ from cell_numbers import SMALLEST_NORMAL, CellNumbers, SubnormalValue, is_negati
 from ledger_fields import ref
 from risk_engine import annual
 from workbook_plan import read_plan, write_plan
-from xlsx_values import X, sheet_parts, write_values
+from xlsx_values import CacheNumbers, X, sheet_parts, write_values
 
 TINY = math.ldexp(1.0, -1074)
 LARGEST_SUBNORMAL = SMALLEST_NORMAL - TINY
@@ -153,7 +153,14 @@ class Writers(TestCase):
                                                                                    *ROOT.glob('tests/*.py'))
                        for name in re.findall(r'^class (\w+)\(CellNumbers\)', path.read_text(encoding='utf-8'),
                                               re.MULTILINE))
-        self.assertEqual(kinds, ['tests/exact_cells.py:ExactCells'])
+        # ``CacheNumbers`` adds only the list of cache type changes to the report: it writes through the two rules.
+        self.assertEqual(kinds, ['tests/exact_cells.py:ExactCells', 'tools/xlsx_values.py:CacheNumbers'])
+        for name in ('cell', 'text', 'report'):
+            self.assertIs(getattr(CacheNumbers, name), getattr(CellNumbers, name), name)
+        cache = CacheNumbers()
+        self.assertEqual((cache.text('Inputs!A1', -0.0), cache.negative_zeros), ('0.0', ['Inputs!A1']))
+        with self.assertRaisesRegex(SubnormalValue, r'^Inputs!B7 holds the subnormal number 5e-324\.'):
+            cache.text('Inputs!B7', TINY)
         users = sorted(path.relative_to(ROOT).as_posix()
                        for path in (*ROOT.glob('tools/**/*.py'), *ROOT.glob('tests/*.py'))
                        if re.search(r'numbers=ExactCells\(\)', path.read_text(encoding='utf-8')))

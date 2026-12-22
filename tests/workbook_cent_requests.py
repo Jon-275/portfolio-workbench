@@ -699,7 +699,8 @@ def _walks() -> bool:
     """Say whether the engine's own solver, the walk, is in place: no stage engine and no cent rule."""
     solver = funding.solve_funding
     return (annual.solve_funding_recorded is funding.solve_funding_recorded
-            and (solver.__module__, solver.__qualname__) == (funding.__name__, 'solve_funding'))
+            and (getattr(solver, '__module__', None), getattr(solver, '__qualname__', None))
+            == (funding.__name__, 'solve_funding'))
 
 
 @contextmanager
