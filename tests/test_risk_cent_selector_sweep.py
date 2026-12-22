@@ -47,10 +47,10 @@ from funding_s3 import select_funding_cent, solve_funding
 from risk_engine import funding
 from risk_engine.funding import FundingInputs
 from risk_engine.funding_domain import Money
-from risk_engine import workbook_cent_requests
+import workbook_cent_requests
 from risk_engine.quote import QuoteFacts, _split, quote_cash, quote_facts
 from risk_engine.tax import TaxInputs, YearTax
-from risk_engine.workbook_cent_requests import LegacyGrid, funding_requirements, tax_floor
+from workbook_cent_requests import LegacyGrid, funding_requirements, tax_floor
 from risk_engine.tax_charts import _Brackets
 from test_risk_quote_pure import certified_cases
 

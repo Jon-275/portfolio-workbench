@@ -375,9 +375,9 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   year (`annual.YearNeedsReview`, holding the years before it; `run_risk` saves nothing; unit K-6,
   not yet built, will show the earlier years in the workbook); a year past 2**53 cents is
   refused with `DrawAboveCentLimit`; an `Unfunded` year short by less than a cent now sets the
-  shortfall age. The released grid search and the certified cent search live on only in the
-  transitional module `tools/risk_engine/workbook_cent_requests.py`, which `annual.reconcile`
-  alone calls and unit K-5 deletes; `tests/funding_s3.py` re-exports it (`funding_s3.undone()`
+  shortfall age. The released grid search and the certified cent search live on only as a
+  test-side oracle, `tests/workbook_cent_requests.py` (moved out of `tools` by unit K-5g;
+  nothing under `tools` imports it); `tests/funding_s3.py` re-exports it (`funding_s3.undone()`
   puts the search back, with the released shortfall age, for every stage before). The movement has three sections, each against the
   one before: `S4a` the cent oracle against S3, `S4b` the whole-dollar enumerator against
   `S4a` (with the new shortfall age), `S4c` the walk against `S4b`, which must move nothing
@@ -440,19 +440,27 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   The risk report prices the base plan directly in Python. Its `engine_run` records the engine,
   active input digest and statement shown in command output and Overview row 22. The renderer
   checks the digest against the report's assumptions. Release comparisons are recorded separately.
-  Held to the cent run (lead ruling of 2026-12-17, until unit K-5): the workbook's formulas
-  choose draws to the cent and the engine walks whole dollars, so `annual.reconcile` holds the
-  saved rows to a second run of the plan under the workbook's own request rule
-  (`workbook_cent_requests.run`, on a copy of the model) by the same first-sale rule, and
-  counts what the walk moves: the values of the results shown that differ from that run by
-  more than a cent, with years and the largest, and the first shortfall age on both sides.
-  `tests/test_risk_reconcile_walk_undone.py` pins this for the 52 recorded households (20,895
-  of 210,164 values move, in 44 households), the refusals, a cent rule that cannot finish, the
-  only caller of the module, and the census of every script that holds workbook cells to an
-  engine run. The trial-sheet checks (`native_model_acceptance.validate_trial`,
-  `single_native_profile_acceptance`, `native_capture_acceptance`) hold the sheets to the
-  engine under `funding_s3.undone()` and print the walk's moves beside it. The Mac Excel
-  captures compare the Excel runner (cent requests) with the walk and wait for K-5.
+  Held to the run shown (unit K-5g): `annual.reconcile` holds the saved rows to the one run it
+  is given, by the same first-sale rule. The engine workbook saves the engine's own rows, so
+  they reconcile with no difference. The v1.7 formula workbook chose draws to the cent, and the
+  engine walks whole dollars; a test that still holds formula rows therefore runs the plan and
+  reconciles it inside one `with cent_run():` block (`tests/workbook_cent_requests.py`), which
+  puts the old request rule into the engine for the length of the block. `cent_run()` refuses
+  to start over another rule and refuses a cent rule that cannot finish a year, naming the
+  year. The receipt no longer carries `held_to` or the six counts of what the walk moves.
+  `tests/test_risk_reconcile_shown_run.py` pins this for the 52 recorded households: all
+  reconcile inside `cent_run()`, rows written by the walk reconcile with no difference, formula
+  rows held to the walk with no cent rule are refused for six households, and the walk moves
+  20,895 of 210,164 values in 44 households, counted test-side. It also holds the refusals,
+  the isolation of `tools` from the moved module, and the census of every script that holds
+  workbook cells to an engine run, with an AST check that each holder of formula rows wraps
+  its run and its `reconcile` call in one block. The trial-sheet checks
+  (`native_model_acceptance.validate_trial`, `single_native_profile_acceptance`,
+  `native_capture_acceptance`) hold the sheets to the engine under `funding_s3.undone()` and
+  print the walk's moves beside it. `tools/native_bootstrap.py`, which builds the formula
+  candidates, cannot import a test-side rule: it holds a formula build's rows to the walk, so
+  a formula build whose cent requests part from the walk before its first yielding sale is
+  refused (the shipped example is not: its first 24 years agree).
   Money-input cap (owner ruling of 2026-12-16, round 3): the Python engine refuses any money
   input above 1e12 dollars in size, or not a number, with the status `InputAboveCap`, which
   names the cell or field, the value and the cap; exactly 1e12 is admitted
@@ -559,7 +567,7 @@ Three checks keep the engine on entered inputs and named fields.
   holds it.
 - `tests/test_risk_no_calculated_reads.py` is the guard on saved-workbook reads. Its source
   check walks every Python file under `tools` and allows a saved yearly cell to be read in
-  six functions (the loader's four, `reconcile` and its comparison `held_to_workbook`); six more
+  six functions (the loader's four, `reconcile` and its comparison `held_to_workbook`); five more
   entries are listed because they read computed amounts by column letter or the years of the
   engine's own runs. It is a lint on names and says what it cannot see. Its
   run check is the real guard: it poisons every calculated cell of a loaded plan and

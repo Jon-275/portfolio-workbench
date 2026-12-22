@@ -10,7 +10,7 @@ own formula cells, by each field's registry unit:
 - ``text`` by text equality.
 
 The oracle is ``annual.reconcile``'s rule as built: the run under the workbook's own request
-rule (``tools/risk_engine/workbook_cent_requests.py``, through all of K-6), compared over the
+rule (the test-side oracle ``tests/workbook_cent_requests.py``), compared over the
 years before the first yielding sale. Where the oracle cannot reach a field, the field and the
 plan are counted and named, never dropped:
 
@@ -58,7 +58,8 @@ import parity_fields
 import python_baseline
 import python_baseline_model
 import review_seam
-from risk_engine import annual, ledger, ledger_view, policy_view, workbook_cent_requests
+import workbook_cent_requests
+from risk_engine import annual, ledger, ledger_view, policy_view
 from risk_engine.funding import LEGAL_KINDS
 from risk_engine.funding_direct import Counters, WalkNeedsReview
 from risk_engine.native_annual import NativeAnnualModel

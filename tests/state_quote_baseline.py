@@ -21,10 +21,10 @@ from pathlib import Path
 
 from risk_engine.california_exemption import CaliforniaExemptionPolicy
 from risk_engine.tax import KansasTaxInputs, TaxInputs, TaxTables, YearTax
-from risk_engine.workbook_cent_requests import funding_requirements
 from state_policy import (
     CALIFORNIA_POLICY_V1, FLORIDA_POLICY, KANSAS_CANDIDATE_POLICY, KANSAS_PLANNING_POLICY, TEXAS_POLICY, StatePolicy,
 )
+from workbook_cent_requests import funding_requirements
 from xlsx_read import Workbook
 from fresh_risk_fixture import fresh_risk_workbook
 

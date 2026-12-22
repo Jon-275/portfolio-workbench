@@ -76,8 +76,8 @@ def walk_moves(shown: Sequence[Mapping[str, Mapping[str, float]]], held: Sequenc
                ) -> tuple[int, int, int, float]:
     """Count what whole-dollar requests move: values of ``shown`` over a cent from ``held``, of how many, in how many years, and the largest.
 
-    ``held`` is the engine under the sheet's own cent requests, which the sheet is held to;
-    ``shown`` is the engine as it runs. TRANSITIONAL until unit K-5 (lead ruling of 2026-12-17).
+    ``held`` is the engine under the sheet's own cent requests, which a formula workbook's sheet
+    is held to; ``shown`` is the engine as it runs (lead ruling of 2026-12-17).
     """
     differing = values = years = 0
     largest = 0.0

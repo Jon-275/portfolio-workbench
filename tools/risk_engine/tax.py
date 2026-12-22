@@ -128,14 +128,6 @@ class TaxResult:
     kansas: KansasTaxQuote | None = None
 
 
-def bad_rates(rates: tuple[float, ...]) -> bool:
-    """True when any marginal rate is not a finite, non-negative number.
-
-    Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes it with that module.
-    """
-    return any(not isfinite(rate) or rate < 0 for rate in rates)
-
-
 @dataclass(frozen=True, slots=True)
 class YearTax:
     federal_deduction: float
@@ -235,59 +227,6 @@ class YearTax:
             tuple[float, float, float],
             self._candidate(inputs, traditional_draw, conversion, realized_gain, False, interest, dividends, share),
         )
-
-    def marketplace_magi_at_agi(self, federal_agi: float, inputs: TaxInputs) -> float:
-        """Invert the taxable Social Security schedule to translate an AGI cutoff.
-
-        Used only by the certified cent search (``workbook_cent_requests``) and the test-side
-        jump inventory; unit K-5 deletes it with that module unless the inventory still reads it.
-        """
-        social, exempt = inputs.social_security, inputs.tax_exempt_interest
-        if social <= 0 or self._ss_high_rate <= 0:
-            return federal_agi + social + exempt
-        # Provisional income plus taxable benefits equals AGI plus exempt
-        # interest and half the benefits. That sum rises between these knots.
-        target = federal_agi + exempt + .5 * social
-        low, high = self._ss_low, self._ss_high
-        plateau = min(high, low + social)
-        lower_benefit = self._ss_low_rate * (plateau - low)
-        capped_benefit = self._ss_high_rate * social
-        cap = high + (capped_benefit - lower_benefit) / self._ss_high_rate
-        prior_income, prior_sum = low, low
-        if target <= low:
-            return target + .5 * social
-        for income, benefit in ((plateau, lower_benefit), (high, lower_benefit), (cap, capped_benefit)):
-            total = income + benefit
-            if target <= total:
-                share = (target - prior_sum) / (total - prior_sum)
-                return prior_income + share * (income - prior_income) + .5 * social
-            prior_income, prior_sum = income, total
-        return target - capped_benefit + .5 * social
-
-    def certify_federal_search(self, *, marketplace: bool) -> None:
-        """Refuse federal charts or Marketplace bands the certified search cannot bound.
-
-        Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes it with that module.
-        """
-        rates = (
-            *self._ordinary.rates, *self._gains.rates,
-            self._niit_rate, self._amt_phaseout_rate, self._amt_rate, self._amt_upper_rate,
-        )
-        if (bad_rates(rates)
-                or not 0 <= self._ss_low_rate <= self._ss_high_rate <= 1
-                or not isfinite(self._ss_low) or not isfinite(self._ss_high) or self._ss_low > self._ss_high
-                or any(left > right for left, right in zip(self._gains.rates, self._gains.rates[1:]))):
-            raise ValueError('Certified funding requires monotone tax charts.')
-        if marketplace:
-            bands = self._aca_bands
-            if (
-                not bands or bands[0][:2] != (1, 1.33) or bands[-1][1] != 4
-                or bands[0][2] != bands[0][3] or bands[-1][2] != bands[-1][3]
-                or any(not 0 < low_ratio < high_ratio or not 0 <= low_rate <= high_rate or not isfinite(high_rate)
-                       for low_ratio, high_ratio, low_rate, high_rate in bands)
-                or any(a[1] != b[0] or a[3] > b[2] for a, b in zip(bands, bands[1:]))
-            ):
-                raise ValueError('Certified funding requires ordered Marketplace bands.')
 
     def _candidate(
         self, inputs: TaxInputs, traditional_draw: float, conversion: float, realized_gain: float, detail: bool,

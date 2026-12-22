@@ -46,7 +46,8 @@ precision_moves price_routes python_baseline python_baseline_model report_tables
 schedule_cases seeded_cases shared_state_baseline state_gap state_plain test_engine_market_parity
 test_market_path_run test_market_rows test_risk_cent_selector_sweep test_risk_funding_direct
 test_risk_h3_jump_inventory test_risk_quote_pure test_risk_state_schedules test_risk_tax_funding
-test_written_rows v170_precision v170_price_path walk_synthetic xlsx_acceptance xlsx_read
+test_written_rows v170_precision v170_price_path walk_synthetic workbook_cent_requests xlsx_acceptance
+xlsx_read
 """.split()
 SOURCES = ('tools', 'workbook', 'contracts', 'tests/audit', 'tests/reference', 'tests/golden',
            'docs/development/six-state-mac-release-spec.json', *(f'tests/{name}.py' for name in HARNESS))

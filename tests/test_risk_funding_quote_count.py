@@ -30,9 +30,9 @@ import funding_s3
 from funding_s3 import select_funding_cent
 from test_risk_quote_pure import certified_cases
 from risk_engine import annual, funding
-from risk_engine import workbook_cent_requests
+import workbook_cent_requests
 from risk_engine.funding_domain import CashQuote, Money
-from risk_engine.workbook_cent_requests import FundingCutoff
+from workbook_cent_requests import FundingCutoff
 
 Quote = Callable[[Money], CashQuote]
 # Name: quote, balance, structural draws, income cutoffs; then the selection, the quotes asked for

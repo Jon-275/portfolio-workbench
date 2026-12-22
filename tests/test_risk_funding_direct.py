@@ -901,19 +901,21 @@ class ReviewTests(TestCase):
 class IsolationTests(TestCase):
     """The production path reaches no cent search, no released grid and no test-side copy.
 
-    The search lives in one transitional tools module, ``workbook_cent_requests``, which only
-    ``annual.reconcile`` imports (``test_risk_reconcile_walk_undone.OnlyCallerTests``); unit K-5 deletes it.
+    Since unit K-5g the search is a test-side oracle, ``tests/workbook_cent_requests.py``; no file
+    under ``tools`` imports or names it (``test_risk_reconcile_shown_run.IsolationTests``).
     """
 
     def test_tools_never_reach_the_released_search(self) -> None:
-        """No tools module but the transitional one names the search or funding_s3; funding calls no grid."""
+        """No tools module names the search, its module or funding_s3; the test-side oracle holds it; funding calls no grid."""
+        search = ('select_funding_cent', '_legacy_selection', 'bisected')
         for path in sorted(TOOLS.rglob('*.py')):
             text = path.read_text()
-            for name in ('select_funding_cent', '_legacy_selection', 'funding_s3', 'bisected'):
-                if path.name == 'workbook_cent_requests.py' and name != 'funding_s3':
-                    self.assertIn(name, text)
-                    continue
+            for name in (*search, 'funding_s3', 'workbook_cent_requests'):
                 self.assertNotIn(name, text, f'{path.name} names {name}')
+        self.assertFalse((TOOLS / 'risk_engine' / 'workbook_cent_requests.py').exists())
+        oracle = (TOOLS.parent / 'tests' / 'workbook_cent_requests.py').read_text()
+        for name in search:
+            self.assertIn(name, oracle)
         tree = ast.parse((TOOLS / 'risk_engine' / 'funding.py').read_text())
         called = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call)
                   and isinstance(node.func, ast.Attribute)}
@@ -921,11 +923,11 @@ class IsolationTests(TestCase):
 
     def test_a_population_builds_no_grid(self) -> None:
         """Running a household calls no funding_requirements (so builds no LegacyGrid) and no cent search."""
-        from risk_engine import workbook_cent_requests
+        import workbook_cent_requests
         calls = Counter()
 
         def counting(name: str) -> object:
-            """Return a stand-in for one function of the transitional module that counts its calls."""
+            """Return a stand-in for one function of the test-side search that counts its calls."""
             original = vars(workbook_cent_requests)[name]
 
             def counted(*arguments: object, **options: object) -> object:

@@ -44,7 +44,7 @@ from reference.legal_requests import jump_threshold as legal_jump_threshold
 from risk_engine import annual, quote_local, schedule
 from risk_engine.allocation import split_knots
 from risk_engine import oregon_shared_quote as oregon
-from funding_s3 import _FundingSearch, tax_floor
+from funding_s3 import _FundingSearch, marketplace_magi_at_agi, tax_floor
 from risk_engine.funding import FundingInputs
 from risk_engine.funding_domain import CashQuote
 from risk_engine.missouri_shared_quote import _BASES, _BOUNDS, _RATES
@@ -386,7 +386,7 @@ def oracle_cutoffs(facts: QuoteFacts, convert: bool) -> tuple[_Cutoff, ...]:
     for jump in jump_inventory(facts):
         if jump.rule.startswith('Marketplace') and jump.measure == 'marketplace_ratio' and not facts.marketplace:
             continue
-        hint = (tax.marketplace_magi_at_agi(jump.knot, income) if jump.measure == 'federal_agi'
+        hint = (marketplace_magi_at_agi(tax, jump.knot, income) if jump.measure == 'federal_agi'
                 else jump.knot if jump.measure == 'marketplace_magi'
                 else jump.knot * facts.cash.aca_fpl if jump.measure == 'marketplace_ratio' else None)
         found.append(_Cutoff(jump.rule, jump.knot, jump.owner == 'right', hint,

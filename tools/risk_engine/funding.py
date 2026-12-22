@@ -5,10 +5,8 @@
 is not a conversion comparison, for the pass without a conversion, then posts the chosen
 request's full quote. The walk never bisects and never searches cents.
 
-TRANSITIONAL until unit K-5: ``annual.reconcile`` also runs a plan under the workbook's own
-request rule, a search to the cent, to hold the workbook's saved rows. That search is not here:
-it is ``workbook_cent_requests``, which only ``annual.reconcile`` may call, and no result this
-module returns comes from it."""
+The formula workbook's old request rule, a search to the cent, is not part of the engine: it
+is a test-side oracle, and nothing under ``tools`` imports it."""
 
 from dataclasses import dataclass, field, replace
 from decimal import Decimal

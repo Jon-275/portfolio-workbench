@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 
 from risk_engine.california_exemption import CaliforniaExemptionPolicy
 from funding_s3 import _FundingSearch, select_funding_cent, solve_funding
-from risk_engine import workbook_cent_requests
+import workbook_cent_requests
 from risk_engine.funding import FundingInputs
 from risk_engine.funding_domain import CashQuote
 from risk_engine.state_quote import NoStateIncomeTax
@@ -168,7 +168,7 @@ class CaliforniaStepFundingTests(unittest.TestCase):
             with self.subTest(provisional=provisional):
                 income = TaxInputs(provisional - 2500, tax_exempt_interest=500, social_security=4000)
                 priced = self.year.evaluate(income, 0, 0, 0)
-                recovered = self.year.marketplace_magi_at_agi(priced.agi, income)
+                recovered = workbook_cent_requests.marketplace_magi_at_agi(self.year, priced.agi, income)
                 self.assertAlmostEqual(recovered, priced.aca_magi, places=9)
 
     def test_refuses_a_conflicting_year_or_nonmonotone_marketplace_rates(self) -> None:

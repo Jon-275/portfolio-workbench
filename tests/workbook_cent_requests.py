@@ -1,46 +1,56 @@
-"""TRANSITIONAL, deleted by unit K-5: the workbook's own request rule, to the cent.
+"""The formula workbook's own request rule, to the cent: a test-side oracle.
 
-The workbook's formulas still choose each year's draw to the cent; the engine walks whole
-dollars of total draw (P-5, stage S4). Until the VBA engine writes the walk into the workbook
-(unit K-5), ``annual.reconcile`` holds the workbook to this engine run under the workbook's
-own request rule: the released grid and bisection, and the certified cent search (the search
-of stage S3, "the walk undone"). Lead ruling of 2026-12-17, extending the owner ruling of
-2026-12-16 (reconcile to the first sale).
+The v1.7 formula workbook chose each year's draw to the cent; the engine walks whole dollars
+of total draw (P-5, stage S4), and the workbook now saves the engine's rows. This module is
+the old rule, kept for the tests that still need it: the released grid and bisection, and the
+certified cent search (the search of stage S3, "the walk undone"). It lived under ``tools``
+until unit K-5g moved it here. Nothing under ``tools`` imports it
+(``test_risk_reconcile_shown_run.IsolationTests``), and no figure shown to a user comes from it.
 
-Nothing else under ``tools`` may import this module, and ``annual.reconcile`` is its only
-caller (``test_risk_reconcile_walk_undone.OnlyCallerTests``). No figure shown to a user
-comes from it: ``run`` returns rows that ``reconcile`` compares and counts, and nothing more.
+What is here:
 
-What is here: the search, moved unchanged from the engine of stage S3; the pieces of the
-rest of ``tools`` that only the search used and that moved here with it (``FundingCutoff``,
-``SearchBoundaries``, ``LegacyGrid``, ``search_boundaries``, ``funding_requirements``,
-``tax_floor``); and ``run``, the one entry. Four pieces the search reads stay where their
-private fields are and go with this module at K-5: ``YearTax.certify_federal_search``,
-``tax.bad_rates``, the state quotes' ``chart_rates`` and ``YearTax.marketplace_magi_at_agi``;
-``tax_floor`` reads the engine's own draw split (``quote._split``).
+- the search, unchanged from the engine of stage S3, with the pieces only the search used
+  (``FundingCutoff``, ``SearchBoundaries``, ``LegacyGrid``, ``search_boundaries``,
+  ``funding_requirements``, ``tax_floor``);
+- four checks the search reads that left ``tools`` with it: ``bad_rates``, ``chart_rates``,
+  ``certify_federal_search`` and ``marketplace_magi_at_agi``. They read the tax year's own
+  fields, as the methods they replace did. ``tax_floor`` reads the engine's own draw split
+  (``quote._split``);
+- ``run``, one plan under the rule, which reports a rule that could not finish a year;
+- ``cent_run()``, which puts the rule into the running engine for the length of a ``with``
+  block. A test that holds a formula workbook's saved rows with ``annual.reconcile`` runs
+  the plan and reconciles it inside one block, because ``reconcile`` holds saved rows to the
+  run it is given and that workbook's rows are requests to the cent.
+
+``funding_s3`` re-exports the search for the stage S3 oracle; ``funding_s3.undone()`` is the
+whole stage S3 engine (this search and the released shortfall age).
 """
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Callable, Iterable, Sequence
+import traceback
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from math import isfinite
+from pathlib import Path
 from typing import Any, Literal
+from unittest import mock
 
-from . import annual
-from . import quote as quote_rules
-from .allocation import AllocationFacts, plain_draws
-from .cash_precision import decimal_product
-from .funding import FundingInputs, FundingResult
-from .funding_domain import CashQuote, Money, _after_tax
-from .missouri_editable_tax import MissouriAtParQuote
-from .owned_brokerage import BrokerageOwnership
-from .quote import QuoteFacts, post, quote, quote_cash, quote_facts
-from .shared_state_quote import SharedStateQuote
-from .state_quote import CaliforniaQuote, KansasQuote, NoStateIncomeTax
-from .tax import TaxInputs, YearTax, bad_rates
+from funding_seam import unrecorded
+from risk_engine import annual, funding
+from risk_engine import quote as quote_rules
+from risk_engine.allocation import AllocationFacts, plain_draws
+from risk_engine.cash_precision import decimal_product
+from risk_engine.funding import FundingInputs, FundingResult
+from risk_engine.funding_domain import CashQuote, Money, _after_tax
+from risk_engine.missouri_editable_tax import MissouriAtParQuote
+from risk_engine.owned_brokerage import BrokerageOwnership
+from risk_engine.quote import QuoteFacts, post, quote, quote_cash, quote_facts
+from risk_engine.shared_state_quote import SharedStateQuote
+from risk_engine.state_quote import CaliforniaQuote, KansasQuote, NoStateIncomeTax
+from risk_engine.tax import TaxInputs, YearTax
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,15 +104,79 @@ def search_boundaries(state: object) -> SearchBoundaries | LegacyGrid:
     raise TypeError(f"The workbook's request rule has no search for a {type(state).__name__}.")
 
 
+def bad_rates(rates: tuple[float, ...]) -> bool:
+    """True when any marginal rate is not a finite, non-negative number."""
+    return any(not isfinite(rate) or rate < 0 for rate in rates)
+
+
+def chart_rates(state: object) -> tuple[float, ...]:
+    """Return every marginal rate a state quote applies, for the certified search's monotone check.
+
+    California applies its bracket rates and the surcharge rate. The no-tax states have none,
+    and Kansas and the shared state rows check their rates inside their own rules.
+    """
+    if isinstance(state, CaliforniaQuote):
+        return (*state.brackets.rates, state.surtax_rate)
+    return ()
+
+
+def certify_federal_search(tax: YearTax, *, marketplace: bool) -> None:
+    """Refuse federal charts or Marketplace bands the certified search cannot bound."""
+    rates = (
+        *tax._ordinary.rates, *tax._gains.rates,
+        tax._niit_rate, tax._amt_phaseout_rate, tax._amt_rate, tax._amt_upper_rate,
+    )
+    if (bad_rates(rates)
+            or not 0 <= tax._ss_low_rate <= tax._ss_high_rate <= 1
+            or not isfinite(tax._ss_low) or not isfinite(tax._ss_high) or tax._ss_low > tax._ss_high
+            or any(left > right for left, right in zip(tax._gains.rates, tax._gains.rates[1:]))):
+        raise ValueError('Certified funding requires monotone tax charts.')
+    if marketplace:
+        bands = tax._aca_bands
+        if (
+            not bands or bands[0][:2] != (1, 1.33) or bands[-1][1] != 4
+            or bands[0][2] != bands[0][3] or bands[-1][2] != bands[-1][3]
+            or any(not 0 < low_ratio < high_ratio or not 0 <= low_rate <= high_rate or not isfinite(high_rate)
+                   for low_ratio, high_ratio, low_rate, high_rate in bands)
+            or any(a[1] != b[0] or a[3] > b[2] for a, b in zip(bands, bands[1:]))
+        ):
+            raise ValueError('Certified funding requires ordered Marketplace bands.')
+
+
+def marketplace_magi_at_agi(tax: YearTax, federal_agi: float, inputs: TaxInputs) -> float:
+    """Invert the taxable Social Security schedule to translate an AGI cutoff into Marketplace MAGI."""
+    social, exempt = inputs.social_security, inputs.tax_exempt_interest
+    if social <= 0 or tax._ss_high_rate <= 0:
+        return federal_agi + social + exempt
+    # Provisional income plus taxable benefits equals AGI plus exempt
+    # interest and half the benefits. That sum rises between these knots.
+    target = federal_agi + exempt + .5 * social
+    low, high = tax._ss_low, tax._ss_high
+    plateau = min(high, low + social)
+    lower_benefit = tax._ss_low_rate * (plateau - low)
+    capped_benefit = tax._ss_high_rate * social
+    cap = high + (capped_benefit - lower_benefit) / tax._ss_high_rate
+    prior_income, prior_sum = low, low
+    if target <= low:
+        return target + .5 * social
+    for income, benefit in ((plateau, lower_benefit), (high, lower_benefit), (cap, capped_benefit)):
+        total = income + benefit
+        if target <= total:
+            share = (target - prior_sum) / (total - prior_sum)
+            return prior_income + share * (income - prior_income) + .5 * social
+        prior_income, prior_sum = income, total
+    return target - capped_benefit + .5 * social
+
+
 def funding_requirements(tax: YearTax, inputs: TaxInputs, *, marketplace: bool) -> tuple[FundingCutoff, ...] | LegacyGrid:
     """Supply the state's dated boundaries to the certified search, or name the released grid."""
     boundaries = search_boundaries(tax.state)
     if isinstance(boundaries, LegacyGrid):
         return boundaries
-    if bad_rates(tax.state.chart_rates()):
+    if bad_rates(chart_rates(tax.state)):
         raise ValueError('Certified funding requires monotone tax charts.')
-    tax.certify_federal_search(marketplace=marketplace)
-    return tuple(FundingCutoff(float(agi), tax.marketplace_magi_at_agi(float(agi), inputs), 'federal_agi')
+    certify_federal_search(tax, marketplace=marketplace)
+    return tuple(FundingCutoff(float(agi), marketplace_magi_at_agi(tax, float(agi), inputs), 'federal_agi')
                  for agi in boundaries.federal_agi)
 
 
@@ -555,8 +629,6 @@ class _FundingSearch:
         return post(winner, selected.lower, status)
 
 
-
-
 def solve_funding(
     year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, *, exact: bool = False
 ) -> FundingResult:
@@ -578,33 +650,81 @@ class HeldRun:
     ended_reason: str | None = None
 
 
-def request_to_the_cent(year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs) -> FundingResult:
+def request_to_the_cent(year_tax: YearTax, tax_inputs: TaxInputs, funding_inputs: FundingInputs, *,
+                        exact: bool = False) -> FundingResult:
     """Choose one year's request by the workbook's rule; a year the rule cannot finish ends the run, with its reason.
 
     The search refuses a year whose facts it cannot bound (``ValueError``), cannot mix exact
     and scalar cash (``TypeError``) and may overflow or divide by zero on amounts the walk
     handles (``ArithmeticError``); the released bisection can also end in
     "Check funding convergence". Each is the rule's own end, reported with its words, never a crash.
+    ``exact`` keeps a requested conversion, as the engine's own solver does for a comparison.
     """
     try:
-        funding = solve_funding(year_tax, tax_inputs, funding_inputs)
+        result = solve_funding(year_tax, tax_inputs, funding_inputs, exact=exact)
     except (ValueError, TypeError, ArithmeticError) as error:
         raise annual.RequestRuleEnded(str(error)) from error
-    if funding.status not in ('Funded', 'Unfunded'):
-        raise annual.RequestRuleEnded(f'the search ended in {funding.status}')
-    return funding
+    if result.status not in ('Funded', 'Unfunded'):
+        raise annual.RequestRuleEnded(f'the search ended in {result.status}')
+    return result
+
+
+@contextmanager
+def _cent_rule() -> Iterator[None]:
+    """Put the workbook's request rule where the year loop and the tests take a solver, as ``funding_s3.undone`` does.
+
+    The year loop then carries no funding record, because the rule walks no pass
+    (``funding_seam.unrecorded``). The shortfall age is left as the engine has it.
+    """
+    with mock.patch.object(annual, 'solve_funding_recorded', unrecorded(request_to_the_cent)), \
+            mock.patch.object(funding, 'solve_funding', request_to_the_cent):
+        yield
 
 
 def run(model: Any, returns: Sequence[Any]) -> HeldRun:
     """Run the model's plan on ``returns`` with the workbook's request rule choosing each year's draw.
 
-    The model is not changed: a shallow copy carries the rule (``AnnualModel._request_rule``),
-    so every other run of ``model`` uses the walk. Everything but the request rule is this
-    engine as it runs.
+    The rule replaces whatever solver the engine holds for the length of the run and no longer;
+    the model is not changed. Everything but the request rule is this engine as it runs. A rule
+    that cannot finish a year is reported, not raised: the years before it, the year and the reason.
     """
-    held = copy.copy(model)
-    held._request_rule = request_to_the_cent
     try:
-        return HeldRun(tuple(held.run(returns, audit=True).years))
+        with _cent_rule():
+            return HeldRun(tuple(model.run(returns, audit=True).years))
     except annual.RequestRuleEnded as ended:
         return HeldRun(ended.written, ended.year, ended.reason)
+
+
+def _walks() -> bool:
+    """Say whether the engine's own solver, the walk, is in place: no stage engine and no cent rule."""
+    solver = funding.solve_funding
+    return (annual.solve_funding_recorded is funding.solve_funding_recorded
+            and (getattr(solver, '__module__', None), getattr(solver, '__qualname__', None))
+            == (funding.__name__, 'solve_funding'))
+
+
+@contextmanager
+def cent_run() -> Iterator[None]:
+    """Run the engine with the workbook's request rule choosing each year's draw, for the length of the block.
+
+    For a test that holds a formula workbook's saved rows: ``annual.reconcile`` holds saved
+    rows to the run it is given, and that workbook's rows are requests to the cent, so the run
+    and the ``reconcile`` call both go inside one block. A run made outside the block and
+    reconciled inside it is refused by ``reconcile`` as not the plan's own run.
+
+    Two refusals, each by name. Entering while another rule is already in place (a stage
+    engine such as ``funding_s3.undone``, or this block again) is refused, so two rules are
+    never mixed silently; a stage engine entered inside the block replaces the rule as usual.
+    A rule that cannot finish a year is refused on the way out, naming the year, the reason
+    and the function whose block it was.
+    """
+    if not _walks():
+        raise ValueError('cent_run() was entered while another funding rule was in place; run one rule at a time.')
+    with _cent_rule():
+        try:
+            yield
+        except annual.RequestRuleEnded as ended:
+            # The first frame outside this module is the function whose block this is.
+            frame = next(frame for frame in traceback.extract_tb(ended.__traceback__) if frame.filename != __file__)
+            raise ValueError(f'cent rule ended in {ended.year}: {ended.reason} '
+                             f'({Path(frame.filename).name}, {frame.name})') from ended

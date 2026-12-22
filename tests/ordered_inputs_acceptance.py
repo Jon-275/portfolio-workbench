@@ -15,6 +15,7 @@ from risk_engine.scenario import SCENARIO_INPUT_ROWS, load_scenario
 from six_state_release_matrix import STATES
 from state_policy import STATE_TABLE_COLUMNS, STATE_TABLE_HEADER_ROW
 from workbook_protection_acceptance import check as check_protection
+from workbook_cent_requests import cent_run
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Workbook
@@ -68,7 +69,9 @@ def verify_result(path: Path, scenario_id: int, roof: bool) -> float:
     """Check the base plan against the independent reader and expected expense year."""
     scenario = load_scenario(path)
     model = AnnualModel(scenario)
-    receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
+    # A formula workbook: its rows are requests to the cent, so the run and the check use the cent rule.
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
     assert receipt['years'] == 60
     state, profile = ('TX', 'Single') if scenario_id == 1 else ('CA', 'Joint')
     with Workbook(path) as book:
@@ -99,7 +102,9 @@ def verify_unused_phase(path: Path) -> None:
         editor = book[input_order.SHEET]
         assert all(editor[f'B{input_order.ROWS[row]}'].value in (None, '') for row in (9, 37))
     model = AnnualModel(scenario)
-    assert reconcile(model, model.run(model.baseline_returns, audit=True))['years'] == 2
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
+    assert receipt['years'] == 2
     print('PASS the unused retirement budget stays blank and calculates as zero.', flush=True)
 
 

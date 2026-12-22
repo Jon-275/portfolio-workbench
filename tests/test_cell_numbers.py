@@ -19,7 +19,7 @@ exact transport keeps -0; and no shipped or compared value may be subnormal
 5. The authoring writers (``workbook_plan.write_plan`` for ``model_plan.py``'s constants,
    ``author_model.author`` and ``package_model.py``) write +0 for -0, print the named count,
    and refuse a subnormal value, naming its cell, before their file is written.
-6. ``annual.reconcile`` (``held_to_workbook``) refuses a subnormal value on any of its three
+6. ``annual.reconcile`` (``held_to_workbook``) refuses a subnormal value on either of its two
    compared sides, naming the side and the cell. It writes no cell, so the -0 rule does not apply.
 7. ``mfs_workbook.py`` (the separate-returns diagnostic) writes its ``Decimal`` amounts through
    ``CellNumbers``: -0 becomes 0, counted, named and printed; a subnormal amount is refused, naming
@@ -274,7 +274,7 @@ class Authoring(TestCase):
 
 
 class Reconcile(TestCase):
-    """6. ``annual.reconcile`` compares no subnormal value: the workbook's rows, the held run, the results shown."""
+    """6. ``annual.reconcile`` compares no subnormal value: the workbook's rows and the results shown."""
 
     @staticmethod
     def rows(value: float) -> dict[str, dict[str, float]]:
@@ -282,20 +282,20 @@ class Reconcile(TestCase):
         return {'Projection': {'V': 0.0, 'AC': 0.0, 'AF': 0.0}, 'Cash_Flow': {'V': 0.0},
                 'Healthcare': {'T': value}, 'Roth_Access': {}}
 
-    def receipt(self, saved: float, held: float, shown: float) -> dict[str, object]:
+    def receipt(self, saved: float, shown: float) -> dict[str, object]:
         """``held_to_workbook`` on one year whose ``healthcare.healthcare_status`` is each side's value."""
         workbook = self.rows(saved)
         source = SimpleNamespace(year=2027, row=6, projection=workbook['Projection'], cash=workbook['Cash_Flow'],
                                  health=workbook['Healthcare'], roth=workbook['Roth_Access'])
-        return annual.held_to_workbook([source], [SimpleNamespace(audit=self.rows(held))],
-                                       [SimpleNamespace(audit=self.rows(shown), short=False, age=60)])
+        return annual.held_to_workbook([source], [SimpleNamespace(audit=self.rows(shown), short=False, age=60)])
 
     def test_a_subnormal_compared_value_is_refused_by_side_and_cell(self) -> None:
-        self.assertEqual(self.receipt(1.0, 1.0, 1.0)['values_compared'], 5)
+        self.assertEqual(self.receipt(1.0, 1.0)['values_compared'], 5)
         cell = re.escape(ref('healthcare.healthcare_status', 6).replace('$', ''))
-        for values, side in (((TINY, 1.0, 1.0), "The workbook's saved"),
-                             ((1.0, -TINY, 1.0), "The run under the workbook's own requests"),
-                             ((1.0, 1.0, LARGEST_SUBNORMAL), 'The results shown')):
+        # Two sides since unit K-5g: the run under the workbook's own requests is no longer a side of the comparison.
+        for values, side in (((TINY, 1.0), "The workbook's saved"),
+                             ((-TINY, 1.0), "The workbook's saved"),
+                             ((1.0, LARGEST_SUBNORMAL), 'The results shown')):
             with self.assertRaisesRegex(SubnormalValue, rf'^{side} {cell} holds the subnormal number '):
                 self.receipt(*values)
 

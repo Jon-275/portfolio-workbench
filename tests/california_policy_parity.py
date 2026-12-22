@@ -14,6 +14,7 @@ from native_model_acceptance import validate_trial
 from risk_engine.annual import AnnualModel, reconcile
 from risk_engine.scenario import load_scenario
 from state_policy import CALIFORNIA_POLICY, WORKBOOK_STATE_POLICY_NATIVE_SCHEMA
+from workbook_cent_requests import cent_run
 
 
 HISTORICAL_CASES = (
@@ -116,7 +117,9 @@ def verify_annual_result(path: Path) -> None:
     if scenario.state_policy is not CALIFORNIA_POLICY:
         raise AssertionError('The recalculated scenario did not use the California policy contract.')
     model = AnnualModel(scenario)
-    result = reconcile(model, model.run(model.baseline_returns, audit=True))
+    # A formula workbook: its rows are requests to the cent, so the run and the check use the cent rule.
+    with cent_run():
+        result = reconcile(model, model.run(model.baseline_returns, audit=True))
     print(f'PASS base plan: {result["values_compared"]:,} independent annual values. '
           f'Largest absolute difference {result["max_difference"]:.8f}.', flush=True)
     validate_trial(path, path)

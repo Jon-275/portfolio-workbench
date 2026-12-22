@@ -1,9 +1,9 @@
 """The funding search of stage S3 put back into the running engine: the test side of the walk undone.
 
 Stage S4 (P-5) replaced the search in the engine with the interval walk
-(``risk_engine.funding_direct``). The search itself is the workbook's own request rule, and
-until unit K-5 it lives in ``tools`` as ``risk_engine.workbook_cent_requests``, which only
-``annual.reconcile`` may call. This module re-exports it for three test-side readers:
+(``risk_engine.funding_direct``). The search itself is the formula workbook's own request
+rule, a test-side oracle since unit K-5g (``workbook_cent_requests``, beside this module).
+This module re-exports it for three test-side readers:
 
 - ``undone()`` puts it back into the running engine, which is then stage S3 by hex
   (``precision_moves.ENGINE``), so the counted S4 movement is the funding switch and nothing else;
@@ -15,7 +15,8 @@ A test that replaces a function of the search patches it in ``workbook_cent_requ
 the search looks its names up; a patch of a name re-exported here reaches nothing.
 
 ``undone()`` also puts back the released shortfall age (a cent or more unpaid), which stage
-S4b changed (owner decision of 2026-12-17, item 4).
+S4b changed (owner decision of 2026-12-17, item 4). ``workbook_cent_requests.cent_run()`` is
+the request rule alone, for a test that holds a formula workbook's saved rows.
 
 Nothing under ``tools/`` imports this module (``test_risk_funding_direct``).
 """
@@ -28,14 +29,14 @@ from unittest import mock
 
 from funding_seam import unrecorded
 from risk_engine import annual, funding
-from risk_engine.workbook_cent_requests import (
+from workbook_cent_requests import (
     FundingCutoff, LegacyGrid, SearchBoundaries, _FundingSearch, _regions, _Selection, funding_requirements,
-    search_boundaries, select_funding_cent, solve_funding, tax_floor,
+    marketplace_magi_at_agi, search_boundaries, select_funding_cent, solve_funding, tax_floor,
 )
 
 __all__ = ['FundingCutoff', 'LegacyGrid', 'SearchBoundaries', '_FundingSearch', '_Selection', '_regions', 'funding_requirements',
-           'released_age', 'released_short', 'search_boundaries', 'select_funding_cent', 'solve_funding', 'tax_floor',
-           'undone']
+           'marketplace_magi_at_agi', 'released_age', 'released_short', 'search_boundaries', 'select_funding_cent',
+           'solve_funding', 'tax_floor', 'undone']
 
 
 def released_short(row: annual.YearResult) -> bool:

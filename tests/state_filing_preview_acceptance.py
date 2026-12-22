@@ -22,6 +22,7 @@ from state_policy import (
     CALIFORNIA_POLICIES, CALIFORNIA_POLICY, FLORIDA_POLICY, TEXAS_POLICY, StatePolicy, WORKBOOK_JURISDICTION_ERROR,
     saved_california,
 )
+from workbook_cent_requests import cent_run
 from xlsx_read import Workbook, q, sheet_parts
 
 
@@ -57,7 +58,9 @@ def verify_annual(
     assert (scenario.state_policy is policy or policy is CALIFORNIA_POLICY
             and scenario.state_policy in CALIFORNIA_POLICIES.values()) and scenario.inputs[PROFILE_ROW] == profile
     model = AnnualModel(scenario)
-    receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
+    # A formula workbook: its rows are requests to the cent, so the run and the check use the cent rule.
+    with cent_run():
+        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
     assert receipt['years'] == 4
     with Workbook(path) as book:
         inputs, trial_inputs = book['Inputs'], book['Trial_Inputs']

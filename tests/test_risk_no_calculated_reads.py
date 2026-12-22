@@ -73,11 +73,9 @@ ALLOWED: dict[tuple[str, str], int] = {
     # (the cash sheet twice: its shortfall column gives the workbook's first shortfall age); the sixth finds
     # the first brokerage sale with a yield in the saved sale column (owner ruling of 2026-12-16).
     ('risk_engine/annual', 'held_to_workbook'): 6,
-    # One read hands the scenario's saved rows to ``held_to_workbook``. The other two are not saved cells: the
-    # years of the engine's own two runs (the plan run again, and the run under the workbook's cent requests).
-    ('risk_engine/annual', 'reconcile'): 3,
-    # Not saved cells: the years of the engine's own run under the workbook's cent requests (until unit K-5).
-    ('risk_engine/workbook_cent_requests', 'run'): 1,
+    # One read hands the scenario's saved rows to ``held_to_workbook``. The other is not a saved cell: the years
+    # of the engine's own run, the plan run again (the second run, under cent requests, left with unit K-5g).
+    ('risk_engine/annual', 'reconcile'): 2,
     # The loader: checks a recalculated file's saved rows against its inputs and keeps them for ``reconcile``.
     ('risk_engine/scenario', '_validate_year'): 5,
     ('risk_engine/scenario', '_validate_irmaa_year'): 5,
@@ -110,11 +108,9 @@ DYNAMIC: dict[tuple[str, str], int] = {
     ('risk_engine/money_cap', '_walk'): 1,
     ('risk_engine/money_cap', 'check_fields'): 1,
     ('risk_engine/quote', 'quote_facts'): 1,
-    # Moved with ``FundingCutoff`` from ``funding_domain`` (transitional, until unit K-5).
-    ('risk_engine/workbook_cent_requests', 'is_higher'): 1,
 }
 # Reads in the functions that load or compare a saved workbook which are not saved cells (the engine's own runs).
-COMPUTED = {('risk_engine/annual', 'reconcile'): 2}
+COMPUTED = {('risk_engine/annual', 'reconcile'): 1}
 POISON = float('nan')
 
 
