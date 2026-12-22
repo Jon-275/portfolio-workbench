@@ -18,6 +18,7 @@ import investment_results
 import input_order
 from ordered_input_reader import OrderedInputWorkbook
 import irmaa_history
+from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
 import state_catalog
 import state_filing
 from filing_profile import (
@@ -430,8 +431,6 @@ def _state_pilot_policy(raw: Workbook, cached: Workbook, *, selected: int, with_
     market, saved_market = raw['Market_Paths'], cached['Market_Paths']
     disabled = state_filing.PREVIEW_MARKET_DISABLED if with_state_filing else MULTI_STATE_PREVIEW_MARKET_DISABLED
     if with_state_catalog:
-        from native_risk import BATCH_HISTORY_HORIZON
-
         disabled = state_catalog.PREVIEW_MARKET_DISABLED
         for address, expected in _multi_state_markers(with_state_catalog, _saved_california(raw['Tax_Tables'])):
             location = f'Tax_Tables!{address}'
@@ -463,8 +462,6 @@ def catalog_trial_gates(*, with_state_catalog: bool) -> set[str]:
 
     A catalog workbook admits every state the shared state tax table lists.
     """
-    from native_risk import filing_inspection_formula
-
     return {filing_inspection_formula(with_state_policy=True, with_irmaa_history=True, with_state_filing=True,
                                       with_state_catalog=with_state_catalog, with_state_table=with_state_catalog)}
 
@@ -483,8 +480,6 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
     gate_start = f'=IF(Inputs!B129="{WORKBOOK_JURISDICTION_ERROR}",Inputs!B129,'
     gate_inputs = ('Inputs!B70', 'Risk_Settings!B29', 'Risk_Settings!B30', 'Risk_Settings!B35', '"OK"')
     if with_state_filing:
-        from native_risk import BATCH_HISTORY_HORIZON
-
         _state_filing_controls(raw, selected)
         inspections = catalog_trial_gates(with_state_catalog=with_state_catalog)
         for address, formulas in (

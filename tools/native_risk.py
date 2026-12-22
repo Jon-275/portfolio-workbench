@@ -3,7 +3,6 @@ import investment_results
 import irmaa_history
 import state_catalog
 import state_filing
-import state_tax_table
 from copy import deepcopy
 import re
 from types import ModuleType
@@ -12,12 +11,13 @@ from openpyxl import Workbook
 from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.utils.cell import get_column_letter as L
 from filing_profile import HOUSEHOLD_COLUMN, MARKET_DISABLED_REASON, PROFILE_ROW
-from risk_engine.generator import MASK
+from market_validation import (
+    BATCH_HISTORY_ADDRESS, BATCH_HISTORY_HORIZON, INSPECTION_HISTORY_ADDRESS,
+    filing_inspection_formula, validation_formula as _validation,
+)
 from risk_engine.scenario import ONE_TIME_EXPENSE_ROWS
 from state_policy import (
-    CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, MULTI_STATE_PREVIEW_MARKET_DISABLED,
-    WORKBOOK_JURISDICTION_ERROR,
-    WORKBOOK_JURISDICTION_ROW,
+    MULTI_STATE_NATIVE_SCHEMA, MULTI_STATE_PREVIEW_MARKET_DISABLED, WORKBOOK_JURISDICTION_ROW,
 )
 
 import native_balance_checks
@@ -39,9 +39,6 @@ MODEL_SHEETS = {
 }
 BASE_LAYOUT = {trial: base for base,trial in MODEL_SHEETS.items() if base!='Inputs'}
 DIAGNOSTIC_PRECUT_COLUMN = 'CK'
-INSPECTION_HISTORY_ADDRESS = 'AL5'
-BATCH_HISTORY_ADDRESS = 'AL6'
-BATCH_HISTORY_HORIZON = 'MAX(Inputs!$B$53,105)'
 
 
 def _rename(value):
@@ -127,34 +124,6 @@ def _clone_annual(m: ModuleType, baseline: Workbook, *, with_state_policy: bool 
     m.put(trial_inputs,'A70','Rows used by the trial model','label')
     m.put(trial_inputs,'B53',f'={MARKET}!F3','whole')
     m.put(trial_inputs,'B70',f'=IF(AND({CONTROL}>0,{MARKET}!J3="OK",Inputs!B70>1),{MARKET}!D3,0)','whole')
-
-
-def filing_inspection_formula(*, with_state_policy: bool, with_irmaa_history: bool,
-                              with_state_filing: bool = False, with_state_catalog: bool = False,
-                              with_state_table: bool = False) -> str:
-    """Build the annual trial gate from the effective household and market inputs.
-
-    ``with_state_table`` admits every state the shared state tax table lists.
-    """
-    selected = f'Inputs!$B${PROFILE_ROW}'
-    cloned = f'Trial_Inputs!$B${PROFILE_ROW}'
-    matching = (f'AND(OR(EXACT({selected},"Joint"),EXACT({selected},"Single")),'
-                f'EXACT({selected},{cloned}))')
-    annual_validation = _validation(with_state_policy=with_state_policy)[1:]
-    if with_irmaa_history:
-        annual_validation = f'IF({INSPECTION_HISTORY_ADDRESS}="OK",{annual_validation},{INSPECTION_HISTORY_ADDRESS})'
-    household = f'IF(IFERROR({matching},FALSE()),{annual_validation},"Check household identity for the annual trial")'
-    if with_state_filing:
-        state = f'Inputs!$B${WORKBOOK_JURISDICTION_ROW}'
-        trial_state = f'Trial_Inputs!$B${WORKBOOK_JURISDICTION_ROW}'
-        policies = state_catalog.POLICIES if with_state_catalog else (CALIFORNIA_POLICY, FLORIDA_POLICY)
-        known_states = 'OR(' + ','.join(f'EXACT({state},"{policy.jurisdiction}")' for policy in policies) + ')'
-        if with_state_table:
-            known_states = state_tax_table.admitted(state)
-        state_matches = f'IFERROR(AND({known_states},EXACT({state},{trial_state})),FALSE())'
-        return (f'=IF(Inputs!B129<>"OK",Inputs!B129,IF({state_matches},{household},'
-                '"Check state identity for the annual trial"))')
-    return '=' + household
 
 
 def listed_trial_codes(code: str, *, with_diagnostic: bool = True) -> str:
@@ -337,33 +306,6 @@ def _correlation(m):
         valid=f'IF(AND(ISNUMBER({mean}),ISNUMBER({sd}),ISNUMBER(Risk_Settings!$B$31)),AND({mean}>-1,{sd}>=0,Risk_Settings!$B$31>=0),FALSE())'
         put(f'AR{row}',f'=IF({valid},SQRT({logvar}),"Review asset returns")','decimal')
         put(f'AS{row}',f'=IF({valid},IF(Risk_Settings!$B$9=1,0,-({logvar})/2),"Review asset returns")','decimal')
-
-
-def _validation(*, with_state_policy: bool = False) -> str:
-    number = lambda row,condition:f'IF(ISNUMBER(Risk_Settings!B{row}),{condition},FALSE())'
-    checks = [
-        number(5,'AND(Risk_Settings!B5=INT(Risk_Settings!B5),Risk_Settings!B5>=0,Risk_Settings!B5<=125)'),
-        *(number(row,f'AND(Risk_Settings!B{row}>=0,Risk_Settings!B{row}<=1)') for row in (6,7,8)),
-        number(29,'AND(Risk_Settings!B29=INT(Risk_Settings!B29),Risk_Settings!B29>=1,Risk_Settings!B29<=1000)'),
-        number(30,f'AND(Risk_Settings!B30=INT(Risk_Settings!B30),Risk_Settings!B30>=0,Risk_Settings!B30<={MASK})'),
-        number(31,'Risk_Settings!B31>=0'),
-        'OR(Risk_Settings!B9=1,Risk_Settings!B9=2)',
-        'OR(Risk_Settings!B32=0,Risk_Settings!B32=1)',
-        'COUNT($AO$8:$AS$12)=25','SUM($AU$8:$AY$12)=25','COUNT($AR$18:$AS$22)=10',
-        'AND(COUNT(Risk_Settings!B14:B26)=13,MIN(Risk_Settings!B14:B26)>=-1)',
-        'IF(Risk_Settings!B32=1,AND(COUNT(Risk_Settings!B33:B36)=4,Risk_Settings!B33>=0,'
-        'Risk_Settings!B34>=0,Risk_Settings!B34<1,Risk_Settings!B35>-1,'
-        'Risk_Settings!B35<=Inputs!B14,Risk_Settings!B36>=Inputs!B14),TRUE())',
-    ]
-    retirement_in_tests = 'MAX(Inputs!B53,105)>=MAX(Inputs!B10,Inputs!B8+1)'
-    missing_budget = 'COUNT(INDEX(Inputs!D37:F37,1,Inputs!B4))<>1'
-    validation = ('IF(Inputs!B70<2,"Extend or correct the plan",'
-                  f'IFERROR(IF(AND({retirement_in_tests},{missing_budget}),'
-                  '"Enter retirement spending on Inputs for the longer market tests.",'
-                  f'IF(AND({",".join(checks)}),"OK","Review risk assumptions")),"Review risk assumptions"))')
-    if with_state_policy:
-        validation = f'IF(Inputs!B129="{WORKBOOK_JURISDICTION_ERROR}",Inputs!B129,{validation})'
-    return '=' + validation
 
 
 def _bind_annual(m: ModuleType, *, with_single_native_profile: bool = False) -> None:
