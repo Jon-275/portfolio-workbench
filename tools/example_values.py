@@ -19,6 +19,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries
 
 import candidate_layout as layout
+import conversion_context
 from cell_numbers import CellNumbers
 import engine_context as state
 import engine_market_layout as market
@@ -121,6 +122,26 @@ def literals(view: ledger_view.View) -> dict[str, dict[str, ledger_view.Value]]:
     return values
 
 
+def verify_empty_comparison(path: Path) -> None:
+    """Read the comparison status and both stored ranges defined by the product."""
+    book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    try:
+        for key in ('Engine_ConversionStatus', 'Engine_ConversionContext', 'Engine_Out_Conversion_Detail'):
+            sheet, area = conversion_context.NAMES[key].replace('$', '').split('!')
+            sheet = sheet.strip("'")
+            if key == 'Engine_ConversionStatus':
+                if book[sheet][area].value != 'none':
+                    raise ValueError(f'{sheet}!{area} must show an unrun comparison.')
+                continue
+            left, top, right, bottom = range_boundaries(area)
+            for row in book[sheet].iter_rows(min_row=top, max_row=bottom, min_col=left, max_col=right):
+                for cell in row:
+                    if cell.value not in (None, ''):
+                        raise ValueError(f'{sheet}!{cell.coordinate} holds a previous comparison.')
+    finally:
+        book.close()
+
+
 def verify_empty_results(path: Path) -> None:
     """Check cached status and prompts plus the full writable rectangles, including IDs."""
     book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
@@ -167,6 +188,7 @@ def check_saved(path: Path, metadata: dict[str, ledger_view.Value]) -> None:
     finally:
         book.close()
     verify_empty_results(path)
+    verify_empty_comparison(path)
 
 
 def recalculate(initial: Path, saved: Path) -> CacheNumbers:

@@ -36,6 +36,8 @@ def draft(path: Path) -> None:
     for sheet in (*layout.SHEETS, 'Engine_State', 'Risk_Data', 'Risk_Trials', 'Funding_Path_Data',
                   'Summary', 'Risk Results', 'Path_Ledger'):
         book.create_sheet(sheet)
+    book.create_sheet('Conversion Detail')
+    book['Engine_State']['B101'] = 'none'
     book['Engine_State']['B5'] = 2
     book['Risk_Data']['Z5'] = 'incomplete'
     book['Risk_Data']['AB3'] = 0
