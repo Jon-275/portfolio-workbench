@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+import sys
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
@@ -107,3 +108,73 @@ class Uno(TestCase):
         field.getDataArray.return_value = ((None, 1., 'x', -0.),)
         with self.assertRaisesRegex(ValueError, 'Report!A1'):
             worker.snapshot(doc, addresses)
+
+
+class MacRoute(TestCase):
+    """macOS refuses the bundled interpreter outside the office, so the worker runs inside it."""
+
+    def launch(self, folder: Path, *, code: int = 0, error: str = '', write: bool = True) -> tuple[list, dict]:
+        """Run the adapter with a recorded launch, returning the command and its environment."""
+        office = folder / 'LibreOffice.app' / 'Contents' / 'MacOS' / 'soffice'
+        office.parent.mkdir(parents=True)
+        office.write_text('')
+        work = folder / 'work'
+        work.mkdir()
+        seen: dict = {}
+
+        def popen(command: list, **options) -> Mock:
+            """Record the launch and leave what the in-office worker would leave."""
+            seen.update(command=[str(part) for part in command], options=options)
+            if error:
+                (work / 'error.txt').write_text(error)
+            if write:
+                (work / 'results.json').write_text('[["one"], {"Report": {"A1": 1.0}}]')
+            process = Mock(returncode=code, pid=1)
+            process.communicate.return_value = (b'', b'')
+            return process
+
+        with patch.object(sys, 'platform', 'darwin'), patch.object(adapter.shutil, 'which', return_value=str(office)), \
+                patch.object(adapter.subprocess, 'Popen', popen), patch.object(adapter.os, 'killpg'):
+            result = adapter._run(work / 'example.xlsx', work / 'export.xlsx', {'Report': {'A1': (1, 1)}},
+                                  soffice=None, timeout=5, market_status='none')
+        return [seen, result]
+
+    def test_worker_runs_inside_the_office(self) -> None:
+        """Start only the office program, with the worker as a script of its disposable profile."""
+        with TemporaryDirectory() as name:
+            folder = Path(name).resolve()
+            seen, result = self.launch(folder)
+            command, env = seen['command'], seen['options']['env']
+            self.assertEqual(command[0], str(folder / 'LibreOffice.app/Contents/MacOS/soffice'))
+            self.assertFalse(any(part.endswith('Resources/python') for part in command))
+            profile = folder / 'work' / 'profile'
+            self.assertIn(f'-env:UserInstallation={profile.as_uri()}', command)
+            self.assertEqual(command[-1], 'vnd.sun.star.script:fm_example_worker.py$in_office?language=Python&location=user')
+            script = profile / 'user' / 'Scripts' / 'python' / 'fm_example_worker.py'
+            self.assertEqual(script.read_bytes(), Path(worker.__file__).read_bytes())
+            self.assertEqual((env['FM_EXAMPLE_COPY'], env['FM_EXAMPLE_TARGET'], env['FM_EXAMPLE_MARKET']),
+                             (str(folder / 'work/example.xlsx'), str(folder / 'work/export.xlsx'), 'none'))
+            self.assertEqual(result, (['one'], {'Report': {'A1': 1.0}}))
+
+    def test_worker_failure_is_reported(self) -> None:
+        """A recorded worker error or a missing result can never pass as a calculation."""
+        for options, message in [(dict(error='ValueError: Expected current at Engine_State!B2'), 'Engine_State!B2'),
+                                 (dict(write=False), 'no results'), (dict(code=1), 'Example Calc worker failed')]:
+            with self.subTest(options=options), TemporaryDirectory() as name:
+                with self.assertRaisesRegex(RuntimeError, message):
+                    self.launch(Path(name).resolve(), **options)
+
+    def test_in_office_entry_records_its_error_and_closes_the_office(self) -> None:
+        """The office must end and the failure must reach the caller, whatever the worker raised."""
+        with TemporaryDirectory() as name:
+            folder = Path(name)
+            desktop = Mock()
+            env = dict(FM_EXAMPLE_COPY=str(folder / 'example.xlsx'), FM_EXAMPLE_TARGET=str(folder / 'export.xlsx'),
+                       FM_EXAMPLE_MARKET='none')
+            context = Mock()
+            context.getDesktop.return_value = desktop
+            with patch.dict(worker.os.environ, env), patch.object(worker, 'XSCRIPTCONTEXT', context, create=True), \
+                    patch.object(worker, '_export', side_effect=ValueError('Expected current at Engine_State!B2')):
+                worker.in_office()
+            self.assertIn('Engine_State!B2', (folder / 'error.txt').read_text())
+            desktop.terminate.assert_called_once_with()
