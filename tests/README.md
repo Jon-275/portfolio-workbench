@@ -620,6 +620,21 @@ no longer replays the cases in Calc on the v1.7.0 workbook: `tests/test_cutover_
 households and 190 checks to the recorded v1.7.0 ledgers, and `structure_and_reports` runs the tests of
 `test_audit_cases` that need no Calc.
 
+The `release_workbook` job checks sheet protection on the current build
+(`tests/workbook_protection_acceptance.py`): every sheet, the four the engine build adds included, allows
+selecting, filtering and resizing rows and columns without a password, and `Path_Ledger!B3` is the one
+entry cell those four add. Two checks that recalculated the v1.7.0 workbook in Calc are now held by
+`tests/test_engine_release_laws.py`, which prices the same entries with the Python engine on the current
+build and needs no Calc: the survivor's share of healthcare costs and of the medical reserve (24 figures),
+and the Marketplace guideline that follows each path's prices to the end of the year before (137 figures).
+`tests/phase_readiness_acceptance.py` still reads the v1.7.0 workbook; `tests/cutover/dispositions.py`
+says why under `OPEN`, with the other two commands that still build a formula variant.
+
+```sh
+PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws test_cutover_phase_3
+python3 tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"
+```
+
 ### Check implied returns on the engine candidate
 
 Run `PYTHONPATH=tools:tests python -m unittest test_engine_written_view`. The funding detail

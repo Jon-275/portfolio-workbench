@@ -686,7 +686,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
-      # The tracked v1.7.0 workbook. Only the steps tests/cutover/dispositions.py lists as open still read it.
+      # The tracked v1.7.0 workbook. Only the step tests/cutover/dispositions.py lists as open still reads it.
       RELEASE_WORKBOOK: workbook/retirement-model.xlsm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -775,7 +775,7 @@ jobs:
                   raise SystemExit('Shared qualification accepted a formula in a frozen literal control.')
           PY
       - name: Check protection
-        run: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"
+        run: python tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"
       - name: Install LibreOffice Calc
         run: bash .github/scripts/install-calc.sh
       # The engine build ships with market risk not run. The checks that read a completed run use the
@@ -792,17 +792,16 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests
           python -m unittest discover -s tests -p 'test_state_payroll.py' -k PayrollFormulaTests
-      - name: Reconcile survivor costs, readiness, Marketplace credits and one-time expenses in Calc
+      - name: Reconcile readiness and one-time expenses in Calc
         run: |
-          python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"
           python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"
-          python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"
           python tests/one_time_expense_acceptance.py "$RISK_FRESH_WORKBOOK"
       - name: Price the representative scenarios and check the engine build
         env:
           ENGINE_PARITY_REQUIRE_CALC: '1'
         run: |
           python -m unittest discover -s tests -p 'test_cutover_phase_2.py'
+          python -m unittest discover -s tests -p 'test_engine_release_laws.py'
           python -m unittest discover -s tests -p 'test_engine_cutover.py'
       - name: Compare the six states' released figures with the recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'

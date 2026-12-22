@@ -256,6 +256,17 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'Its Calc class recalculated 22 audit cases on the v1.7.0 formula workbook. The 23 households and 190 '
         'checks are held to the recorded v1.7.0 ledgers, and the Python engine to the audit\'s correct values. '
         'structure_and_reports still runs the module\'s 45 tests that need no Calc.'),
+    'release_workbook: python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('test_engine_release_laws.SurvivorShare.test_survivor_pays_the_entered_share_of_medical_costs_and_reserve',),
+        'Recalculated two survivor households on the formula workbook\'s trial sheets. The same entries are priced '
+        'by the Python engine on the engine build, on the medical reserve stress: the survivor\'s filing status, '
+        'Social Security, medical cost, reserve and gross medical costs at ages 67 and 68, 24 figures.'),
+    'release_workbook: python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('test_engine_release_laws.MarketplaceGuideline.test_guideline_follows_each_path_s_prior_year_prices',),
+        'Recalculated four households on the formula workbook\'s trial sheets under three unequal inflation rates. '
+        'The same entries and rates are priced by the Python engine on the engine build\'s first market path: '
+        '137 figures. The trial sheet\'s opening row has no engine counterpart, because the engine writes no '
+        'healthcare ledger for a path; the base plan\'s opening row is held instead.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -304,37 +315,40 @@ RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
          'docs/examples/retirement-plan-example.pdf --run "$RISK_FRESH_RUN" '
          '--run-h2-undone "$RELEASE_RUN_H2_UNDONE"',),
         'Ties both runs to the engine build, which opens with market risk not run.'),
+    'release_workbook: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('release_workbook: python tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"',),
+        'Passes on the engine build: Year_Policy, Funding_Detail, Engine_State and Path_Ledger are protected with '
+        'the permissions of every other sheet, and Path_Ledger!B3 is that sheet\'s entry cell in the contract. The '
+        'tracked check still holds the tracked workbook\'s protection.'),
 }
 # Commands this unit adds to the workflow.
 ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_cutover_phase_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_engine_release_laws.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'")
-READS_TRACKED = 'Tests tax law or behaviour that no test of the engines holds in full, so it stays on the v1.7.0 workbook. '
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 OPEN: dict[str, str] = {
-    'release_workbook: python tests/workbook_protection_acceptance.py "$RELEASE_WORKBOOK"':
-        'Fails on the engine build: Year_Policy, Funding_Detail, Engine_State and Path_Ledger are protected '
-        'without the filter, format-rows and format-columns permissions of the other sheets, and Path_Ledger!B3 '
-        'is an entry cell the protection contract does not list. Neither is a formula-model reading; the owner '
-        'decides whether the workbook or the contract changes.',
-    'release_workbook: python tests/survivor_floor_acceptance.py "$RELEASE_WORKBOOK"':
-        READS_TRACKED + 'On the engine build it changes inputs and recalculates sheets the engine writes. The '
-        'survivor share of healthcare costs has no literal test on the engines.',
     'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"':
-        READS_TRACKED + 'Its 76 trial-number cases and entry rules pass on the engine build; its six readiness '
-        'cases recalculate sheets the engine writes.',
-    'release_workbook: python tests/aca_inflation_acceptance.py "$RELEASE_WORKBOOK"':
-        READS_TRACKED + 'The Marketplace guideline following each path\'s prior-year prices has no literal test '
-        'on the engines.',
+        'Stays on the v1.7.0 workbook for the owner to decide. On the engine build its entry rules and 76 '
+        'trial-number cases pass, and its six readiness cases give the Inputs!B71, Inputs!B70 and Market_Paths!AL3 '
+        'the script expects. Risk_Settings!A44 differs in three of the six: the engine build shows the market '
+        'message there only while the base plan is current, so after an entry changes it is blank where the script '
+        'expects "Enter retirement spending on Plan Inputs for the longer market tests." (retirement at 100 and at '
+        '105) and "Extend or correct the plan" (retirement during the base plan). The script then stops at the '
+        'formula workbook\'s reader, which checks saved ledger rows the engine build does not recalculate. No '
+        'engine test holds the six cases.',
     'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
     'workbook/build-template.xlsx "$build_dir/plan.json"':
-        'Builds a formula variant for the ordered-inputs check. Not examined in this unit.',
+        'Authors the draft the engine build starts from (example_values.build_from_template passes the same '
+        'option) and checks its ordered inputs in Calc with the formula workbook\'s reader, before the engine '
+        'sheets are added. No CP4 task is registered for this step: cp4-l1a1, cp4-l1a2 and cp4-l1b change the '
+        'ordered inputs it checks, and none names moving the check to the engine build.',
     'fresh_workbooks: PYTHON_BIN=python bash tools/build_model.sh --ordered-inputs-candidate '
     'workbook/build-template.xlsx "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"':
-        'Builds the ordered formula variant that structure_and_reports, risk_tests and the validation jobs read. '
-        'Not examined in this unit.',
+        'Builds the ordered formula variant that structure_and_reports, risk_tests and the validation jobs read as '
+        'RISK_FRESH_ORDERED_WORKBOOK. No CP4 task is registered for this build: cp4-l1a1, cp4-l1a2 and cp4-l1b '
+        'change the ordered inputs, and none names retiring the variant or its readers.',
 }
-
 
 def release_jobs() -> dict[str, int]:
     """Count this unit's rows: commands retired, tests retired, commands retargeted, their replacements, added, open."""
