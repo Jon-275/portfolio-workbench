@@ -10,7 +10,8 @@ from zipfile import ZipFile
 
 from lxml import etree
 
-from single_profile_acceptance import BASE, ROOT
+from single_profile_acceptance import ROOT
+from filing_inputs import COMMON
 from filing_profile import MARKET_DISABLED_REASON
 from risk_engine.annual import AnnualModel, reconcile
 from risk_engine.scenario import ScenarioError, load_scenario
@@ -18,10 +19,6 @@ from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Workbook, q, sheet_parts
 
-COMMON = {
-    **BASE, 9: 60, 10: 62, 104: 63, 122: 150_000, 123: 150_000, 137: 'Single',
-    138: 'MFJ', 139: 'Single', 140: 2025, 141: 2026,
-}
 CASES = {
     'single-history': ({}, {}, 2001),
     'survivor-transition': ({137: 'Joint', 138: 'Single', 139: 'MFJ'}, {}, 2001),
