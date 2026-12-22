@@ -43,7 +43,7 @@ class Uno(TestCase):
             package(source, SOURCE)
             before = source.read_bytes()
 
-            def run(copy: Path, target: Path, addresses: dict) -> tuple:
+            def run(copy: Path, target: Path, addresses: dict, **options) -> tuple:
                 """Supply the pre-save values and the deliberately rounded export."""
                 self.assertNotEqual(copy, source)
                 self.assertEqual(copy.read_bytes(), before)

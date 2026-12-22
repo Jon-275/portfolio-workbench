@@ -87,20 +87,21 @@ def _python(office: Path) -> Path:
     return office.parent.parent / 'Resources' / 'python'
 
 
-def _run(copy: Path, target: Path, addresses: dict) -> tuple[list[str], Results]:
+def _run(copy: Path, target: Path, addresses: dict, *, soffice: str | None, timeout: int,
+         market_status: str) -> tuple[list[str], Results]:
     """Use one isolated process group, timeout and scratch directory for worker and Calc."""
-    launcher = shutil.which(os.environ.get('SOFFICE_BIN') or 'soffice')
+    launcher = shutil.which(soffice or os.environ.get('SOFFICE_BIN') or 'soffice')
     if launcher is None:
         raise RuntimeError('LibreOffice is required for example calculation')
     office = Path(launcher).resolve(strict=True)
     worker = Path(__file__).resolve().with_name('example_uno_worker.py')
     (target.parent / 'cells.json').write_text(json.dumps(addresses), 'ascii')
     env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'URE_BOOTSTRAP', 'UNO_PATH')}
-    command = [_python(office), '-B', '-s', worker, office, copy, target]
+    command = [_python(office), '-B', '-s', worker, office, copy, target, market_status]
     process = subprocess.Popen(command, cwd=target.parent, env=env, start_new_session=True,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
-        _, errors = process.communicate(timeout=240)
+        _, errors = process.communicate(timeout=timeout)
         if process.returncode:
             detail = errors.decode(errors='replace').strip().splitlines()[-1:]
             raise RuntimeError('Example Calc worker failed. ' + ''.join(detail))
@@ -115,7 +116,8 @@ def _run(copy: Path, target: Path, addresses: dict) -> tuple[list[str], Results]
     return chunks, results
 
 
-def calculate(source: Path, saved: Path) -> Results:
+def calculate(source: Path, saved: Path, *, soffice: str | None = None, timeout: int = 240,
+              market_status: str = 'none') -> Results:
     """Capture exact results and write a context-only copy, leaving the source untouched."""
     if saved.exists() or saved.is_symlink() or source.resolve() == saved.resolve():
         raise ValueError('Use a new destination for the calculated example')
@@ -124,7 +126,7 @@ def calculate(source: Path, saved: Path) -> Results:
         copy, target = root / ('example' + source.suffix), root / 'export.xlsx'
         shutil.copyfile(source, copy)
         addresses = _coordinates(copy)
-        chunks, results = _run(copy, target, addresses)
+        chunks, results = _run(copy, target, addresses, soffice=soffice, timeout=timeout, market_status=market_status)
         _types(target, addresses, results)
         stored = {f'{column_letter(col)}14': text for col, text in enumerate(chunks, 2)}
         xlsx.write_values(source, saved, {'Engine_State': stored})

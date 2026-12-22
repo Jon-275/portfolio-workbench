@@ -34,8 +34,10 @@ def _bulk(sheet: Any, name: str, addresses: dict) -> dict:
     return values
 
 
-def snapshot(doc: Any, addresses: dict) -> tuple:
+def snapshot(doc: Any, addresses: dict, *, market_status: str = 'none') -> tuple:
     """Store the live chunks, require the shipped states and capture before any export."""
+    if market_status not in ('none', 'current'):
+        raise ValueError('Invalid expected market state')
     doc.calculateAll()
     sheets = doc.getSheets()
     state = sheets.getByName('Engine_State')
@@ -60,7 +62,7 @@ def snapshot(doc: Any, addresses: dict) -> tuple:
     doc.calculateAll()
     if stored.getDataArray() != live or current.getDataArray() != live:
         raise ValueError('Stored context at Engine_State!B14 differs from the live context')
-    for sheet, cell, expected in (('Engine_State', 'B2', 'current'), ('Risk_Data', 'Z1', 'none')):
+    for sheet, cell, expected in (('Engine_State', 'B2', 'current'), ('Risk_Data', 'Z1', market_status)):
         if sheets.getByName(sheet).getCellRangeByName(cell).getString() != expected:
             raise ValueError(f'Expected {expected} at {sheet}!{cell}')
     return live[0], {name: _bulk(sheets.getByName(name), name, cells) for name, cells in addresses.items()}
@@ -81,7 +83,7 @@ def _connect(uno: Any, endpoint: str, process: subprocess.Popen) -> Any:
     raise RuntimeError('Calc did not open the private UNO pipe')
 
 
-def _run(office: str, copy: Path, target: Path) -> None:
+def _run(office: str, copy: Path, target: Path, market_status: str) -> None:
     """Launch a disposable profile and forbid document macros and link updates."""
     import uno
 
@@ -106,7 +108,8 @@ def _run(office: str, copy: Path, target: Path) -> None:
             if doc is None:
                 raise RuntimeError('Calc could not open the example copy')
             try:
-                result = snapshot(doc, json.loads((target.parent / 'cells.json').read_text('ascii')))
+                result = snapshot(doc, json.loads((target.parent / 'cells.json').read_text('ascii')),
+                                  market_status=market_status)
                 doc.storeToURL(target.as_uri(), (option('FilterName', 'Calc MS Excel 2007 XML'),))
                 (target.parent / 'results.json').write_text(json.dumps(result, allow_nan=False), 'ascii')
             finally:
@@ -124,4 +127,4 @@ def _run(office: str, copy: Path, target: Path) -> None:
 
 
 if __name__ == '__main__':
-    _run(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    _run(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])

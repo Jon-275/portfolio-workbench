@@ -62,3 +62,36 @@ class Reference(TestCase):
             worker.snapshot(doc, {})
         with self.assertRaises(ValueError):
             worker.snapshot(doc, {}, market_status='stale')
+
+    def test_reference_sequence(self):
+        """The same staged plan supplies the entered inputs, base values and paired market batch."""
+        from unittest.mock import patch
+        from example_reference import refresh
+        from risk_engine.market_batch import MarketTapeReceipt
+        with TemporaryDirectory() as folder:
+            src, out = Path(folder) / 'source.xlsm', Path(folder) / 'reference.xlsx'
+            tape = MarketTapeReceipt()
+            events = []
+
+            def clear(source, destination):
+                self.assertEqual(source, src)
+                destination.write_bytes(b'entered')
+
+            def published(source, destination, *, recalculate):
+                self.assertEqual(source.read_bytes(), b'entered')
+                recalculate(source, destination)
+
+            def market(source, destination, **kwargs):
+                self.assertIs(kwargs['tape'], tape)
+                self.assertEqual(source.read_bytes(), b'none')
+                destination.write_bytes(b'priced')
+
+            def recalc(source, destination, *, soffice, timeout, market_status='none'):
+                events.append((source.read_bytes(), soffice, timeout, market_status))
+                destination.write_bytes(market_status.encode())
+
+            with patch('example_reference.prepare', clear), patch('example_reference.write_example', published), \
+                    patch('example_market.write_market', market), patch('example_reference.recalculate', recalc):
+                refresh(src, out, soffice='calc', timeout=42, tape=tape)
+            self.assertEqual(events, [(b'entered', 'calc', 42, 'none'), (b'priced', 'calc', 42, 'current')])
+            self.assertEqual(out.read_bytes(), b'current')

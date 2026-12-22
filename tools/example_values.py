@@ -191,14 +191,15 @@ def check_saved(path: Path, metadata: dict[str, ledger_view.Value]) -> None:
     verify_empty_comparison(path)
 
 
-def recalculate(initial: Path, saved: Path) -> CacheNumbers:
+def recalculate(initial: Path, saved: Path, *, soffice: str | None = None, timeout: int = 240,
+                market_status: str = 'none') -> CacheNumbers:
     """Persist exact typed formula results after copying the calculated live context."""
     from example_uno import calculate
 
     pins = formula_pins(initial)
     with TemporaryDirectory(dir=saved.parent) as work:
         calculated = Path(work) / saved.name
-        results = calculate(initial, calculated)
+        results = calculate(initial, calculated, soffice=soffice, timeout=timeout, market_status=market_status)
         report = write_cached_results(calculated, None, results, pins=pins)
         os.link(calculated, saved)
     return report
