@@ -3,6 +3,13 @@
 from math import isclose
 
 import input_order
+from xlsx_read import Sheet
+
+
+def _whole(value: object) -> int:
+    """Allow whole-valued numeric caches without rounding an age, year or row index."""
+    assert type(value) is int or type(value) is float and value.is_integer(), f'Expected whole number, got {value!r}'
+    return int(value)
 
 
 def planning_metrics(wb):
@@ -23,12 +30,12 @@ def validate_dashboard(wb, tolerance):
     metrics, metric_col = planning_metrics(wb)
     status = metrics[f'{metric_col}25'].value
     has_result = status in ('YES', 'NO - cash shortfall')
-    horizon = inputs['B70'].value if has_result else 0
+    horizon = _whole(inputs['B70'].value) if has_result else 0
     checks = wb['Checks']
-    assert all(checks[f'J{row}'].value == 'OK' for row in range(5, 5 + int(horizon))), (
+    assert all(checks[f'J{row}'].value == 'OK' for row in range(5, 5 + horizon)), (
         'Summary gives a funding answer before every active row reconciles.'
     )
-    retirement = max(2, inputs['B10'].value - inputs['B8'].value + 1) if horizon else 2
+    retirement = max(2, _whole(inputs['B10'].value) - _whole(inputs['B8'].value) + 1) if horizon else 2
     cash_start = max(2, retirement - 2)
     cash_stop = min(horizon, retirement + 10)
     cash_count = cash_stop - cash_start + 1 if retirement <= horizon else 0
@@ -49,7 +56,8 @@ def validate_dashboard(wb, tolerance):
         if 'Risk Results' in wb.parts:
             risk = wb['Risk Results']
             snapshot = wb['Risk_Data'] if 'Risk_Data' in wb.parts else risk
-            _validate_risk_report(risk, snapshot, inputs, projection, data, summary, horizon, tolerance, arranged)
+            _validate_risk_report(risk, snapshot, inputs, projection, data, summary, horizon, tolerance,
+                                  arranged, engine='Engine_State' in wb.parts)
     else:
         expected_headline = 'YES' if status == 'YES' else 'NO' if has_result else 'CHECK PLAN'
         assert summary['B3'].value == expected_headline, 'Summary headline differs from the funding result.'
@@ -62,7 +70,7 @@ def validate_dashboard(wb, tolerance):
     equal(f'{controls}2', horizon)
     equal(f'{controls}4', cash_count)
     if report:
-        gap = data[f'{controls}6'].value
+        gap = _whole(data[f'{controls}6'].value)
         expected_gap = metrics[f'{metric_col}26'].value - projection['B5'].value + 1 if status == 'NO - cash shortfall' else 0
         equal(f'{controls}6', expected_gap)
         upper = max([1, *(projection[f'BN{5 + row}'].value for row in range(horizon))])
@@ -136,6 +144,7 @@ def _validate_stress_page(summary, risk, status, future_view):
 def validate_fixed_headline(summary, fixed: float, trials: int) -> None:
     """Verify the completed result in both the released and count-first reports."""
     result = summary['F12'].value
+    trials = _whole(trials)
     count = f'{round(fixed * trials):,} of {trials:,} paths'
     if isinstance(result, str):
         assert result == count
@@ -145,16 +154,41 @@ def validate_fixed_headline(summary, fixed: float, trials: int) -> None:
         assert summary['F13'].value == f'{count} paid all costs'
 
 
-def _validate_risk_report(results, risk, inputs, projection, data, summary, horizon, tolerance, arranged):
+def _validate_market_prompt(results: Sheet, risk: Sheet, summary: Sheet, horizon: int) -> None:
+    """Distinguish a clean engine market from a partial batch or an abandoned capture."""
+    if risk['Z1'].value == 'none':
+        assert risk['Z45'].value is True and risk['Z5'].value == 'incomplete'
+        assert _whole(risk['AB3'].value) == 0
+        assert all(risk[f'Z{row}'].value in (None, '') for row in range(6, 15))
+        prompt = 'Market risk has not been run. Run market risk to include results.'
+    else:
+        assert risk['Z45'].value is False
+        prompt = 'The risk run is incomplete. Run it again.'
+    assert results['B3'].value == prompt
+    assert summary['K22'].value == prompt
+    assert summary['B31'].value == ('Extend the plan on Inputs to run market risk.' if horizon == 1 else prompt)
+    if horizon > 1:
+        assert summary['B69'].value == prompt
+
+
+def _validate_risk_report(results, risk, inputs, projection, data, summary, horizon, tolerance, arranged, *, engine=False):
     status = risk['Z1'].value
-    assert status in ('current','stale','missing','invalid','running','cancelled','failed','incomplete'), 'Unknown market risk result status.'
     future_view = summary['K18'].value == 'Future dollars'
-    native=str(risk['Z2'].value or '').startswith('retirement-risk-native')
+    native = str(risk['Z2'].value or '').startswith('retirement-risk-native')
+    split = engine and native and arranged and risk['Z45'].value is not None
+    if status == 'none':
+        assert split, 'Only an engine workbook with the empty-market check may report none.'
+    else:
+        assert status in ('current', 'stale', 'missing', 'invalid', 'running', 'cancelled', 'failed', 'incomplete'), (
+            'Unknown market risk result status.'
+        )
+    if split and status in ('none', 'missing'):
+        _validate_market_prompt(results, risk, summary, horizon)
     if native:
         _validate_stress_page(summary, risk, status, future_view)
 
     def factor(offset):
-        return projection[f'G{offset + 5}'].value if future_view else 1
+        return projection[f'G{_whole(offset) + 5}'].value if future_view else 1
 
     for offset in range(horizon):
         row = offset + 2
@@ -172,13 +206,14 @@ def _validate_risk_report(results, risk, inputs, projection, data, summary, hori
         assert all(data[f'{col}{row}'].value in (None, '')
                    for row in range(2, 128) for col in ('AF', 'AG', 'AH'))
         if horizon:
-            message = {'missing':'Run market risk','stale':'Refresh market risk','invalid':'Review risk settings',
+            message = {'none': 'Run market risk', 'missing': 'Run incomplete' if split else 'Run market risk',
+                       'stale': 'Refresh market risk', 'invalid': 'Review risk settings',
                        'running':'Running market risk','cancelled':'Run cancelled','failed':'Run failed',
                        'incomplete':'Run incomplete'}[status]
             if horizon == 1:
                 message = 'Extend the plan to run market risk'
             assert summary['F13'].value == message
-            assert summary['E71'].value == str(int(inputs['B10'].value))
+            assert summary['E71'].value == str(_whole(inputs['B10'].value))
             assert summary['E72'].value == inputs['B37'].value
             assert summary['E73'].value == inputs['B35'].value
         else:
@@ -251,13 +286,14 @@ def _validate_report(wb, data, summary, status, horizon, retirement, cash_count,
             assert value == expected or expected is None and value in (None, ''), (source, reported)
     headline = summary['B8'].value
     if status == 'YES':
-        age = inputs['B53'].value
+        age = _whole(inputs['B53'].value)
         assert headline in (f'Projected spending and taxes are covered through age {age}.',
                             f'Base plan covers spending and taxes through age {age}.')
     elif status == 'NO - cash shortfall':
         metrics, metric_col = planning_metrics(wb)
-        row = metrics[f'{metric_col}26'].value - projection['B5'].value + 5
-        assert headline == f"First shortfall at age {cash[f'B{row}'].value} ({cash[f'A{row}'].value})."
+        row = _whole(metrics[f'{metric_col}26'].value) - _whole(projection['B5'].value) + 5
+        age, year = _whole(cash[f'B{row}'].value), _whole(cash[f'A{row}'].value)
+        assert headline == f'First shortfall at age {age} ({year}).'
         tax, spending = (cash[f'{col}{row}'].value for col in ('O', 'Q'))
         kind = 'spending and taxes' if tax > 0 and spending > 0 else 'taxes' if tax > 0 else 'spending'
         amount = cash[f'V{row}'].value if future_view else cash[f'V{row}'].value / projection[f'G{row}'].value
