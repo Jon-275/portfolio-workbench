@@ -122,6 +122,8 @@ def write_market(source: Path, destination: Path, *, timestamp: float | None = N
         if type(code) is not int or not 1 <= code <= settings.count:
             raise ValueError('Each ranked history must identify a fixed path in this batch.')
         ranks.append(code)
+    # The selectors must retain the original fixed-path IDs even when balances round to a tie.
+    changes['Risk_Data'].update({f'Z{row}': code for row, code in enumerate(ranks, 12)})
     numbers = write_values(source, destination, changes, shared_strings=(context,))
     return MarketReceipt(settings.count, settings.seed, 2 * settings.count + 33, context, timestamp,
                          tuple(ranks), tuple(numbers.negative_zeros))
