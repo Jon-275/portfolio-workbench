@@ -7,6 +7,26 @@ from unittest import TestCase
 import build_site as site
 
 
+def synthetic_rows(identity: site.MacIdentity) -> list[site.MacRun]:
+    """Build the thirteen fictional site comparisons for an isolated test release."""
+    cases = ['shipped-base', *(f'{state}-{filing}' for state in ('ca', 'fl', 'tx', 'ks', 'or', 'mo')
+                               for filing in ('single', 'joint'))]
+    rows = []
+    for name in cases:
+        sizes = dict(base=52164)
+        if name == 'shipped-base':
+            sizes.update(comparison_blanks=1210)
+        else:
+            sizes.update(years=43, pairs=1000, stresses=33, outcomes=2033, histories=3, positions=595820,
+                         rank_ids=3, contexts=4073, returns=2033, inflation=2033)
+        checks = {}
+        for key, count in sizes.items():
+            digest = sha256(f'{name}/{key}'.encode()).hexdigest()
+            checks[key] = (count, digest, digest)
+        rows.append(site.MacRun(name, identity, sha256(name.encode()).hexdigest(), True, checks))
+    return rows
+
+
 def check_site_runs(test: TestCase) -> None:
     """Refuse partial comparisons, changed tapes, mixed builds and duplicate or unordered sessions."""
     mac = dict(date='2026-12-20', architecture='Apple Silicon', chip='Fixture', macos='Fixture',
@@ -24,21 +44,7 @@ def check_site_runs(test: TestCase) -> None:
             site.read_manifest(json.dumps(doc).encode())
     evidence.update(reconciled_runs=13, total_runs=13)
     identity = site.MacIdentity('3' * 40, '4' * 40, 'a' * 64, 'b' * 64)
-    cases = ['shipped-base', *(f'{state}-{filing}' for state in ('ca', 'fl', 'tx', 'ks', 'or', 'mo')
-                               for filing in ('single', 'joint'))]
-    rows = []
-    for name in cases:
-        sizes = dict(base=52164)
-        if name == 'shipped-base':
-            sizes.update(comparison_blanks=1210)
-        else:
-            sizes.update(years=43, pairs=1000, stresses=33, outcomes=2033, histories=3, positions=595820,
-                         rank_ids=3, contexts=4073, returns=2033, inflation=2033)
-        checks = {}
-        for key, count in sizes.items():
-            digest = sha256(f'{name}/{key}'.encode()).hexdigest()
-            checks[key] = (count, digest, digest)
-        rows.append(site.MacRun(name, identity, sha256(name.encode()).hexdigest(), True, checks))
+    rows = synthetic_rows(identity)
     release = site.MacRelease(doc['source_commit'], doc['guides_revision'], identity, mac, site.mac_run_digest(rows))
     raw = json.dumps(doc).encode()
     test.assertEqual(site.verify_mac_runs(raw, release=release, rows=rows), (13, 13))

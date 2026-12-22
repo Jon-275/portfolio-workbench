@@ -1522,3 +1522,20 @@ The command prints how many amounts it wrote as 0 because they were negative zer
 - [Maintain the website and downloads](../docs/publishing.md)
 - [Model contracts](../docs/development/model-contracts.md)
 - [Implement and track planner enhancements](../docs/development/enhancement-plan.md)
+
+### Local v1.8 release artifact review
+
+Use `release_workbook.validate_release` from the reviewed source checkout.
+Pass the repository, full candidate commit, verified Mac `base.json` bytes,
+their independently retained SHA-256, the reviewed `build_site.MacRelease`
+and the thirteen audited `MacRun` rows. Hash the host key as UTF-8 JSON with
+sorted keys and compact separators. Keep the raw evidence outside the release.
+
+The build commit precedes the workbook, PDF, three report previews, version
+notes, Mac records, approval and changelog section. Commit those together.
+The next commit changes only the site manifest and points back to that
+workbook commit. This avoids a circular reference to the manifest itself.
+
+Use `PYTHONPATH=tools:tests python3 -m unittest test_release_workbook` for the
+fictional release history. The historical path classification in
+`cutover.check_release_replay` requires the full local Git history.

@@ -1,6 +1,7 @@
 """K9 release evidence on synthetic files and an isolated local history."""
 from __future__ import annotations
 
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -11,7 +12,9 @@ from unittest import TestCase
 
 from openpyxl import Workbook
 
-from release_workbook import validate_artifacts, verify_stamp
+import build_site as site
+from cutover.check_site_runs import synthetic_rows
+from release_workbook import validate_artifacts, validate_release, verify_stamp
 
 ROOT = Path(__file__).resolve().parents[1]
 APPROVAL = 'tools/release_workbook.py'
@@ -109,7 +112,18 @@ class ReleaseArtifacts(TestCase):
             old.update(source_commit=source_commit)
             files[MANIFEST] = json.dumps(old).encode()
             release = commit(root, {MANIFEST: files[MANIFEST]})
-            self.assertEqual(validate_artifacts(root, release, receipt, pin)['source']['sha256'], digest)
+            host = sha256(json.dumps(HOST, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            identity = site.MacIdentity(build, tree, digest, host)
+            rows = synthetic_rows(identity)
+            mac = old['compatibility']['mac']['evidence']
+            review = site.MacRelease(source_commit, old['guides_revision'], identity,
+                                     {k: mac[k] for k in site.MAC_FIELDS}, site.mac_run_digest(rows))
+            self.assertEqual(validate_release(root, release, receipt, pin, review, rows), digest)
+            other = replace(identity, host_sha256='0' * 64)
+            changed_rows = synthetic_rows(other)
+            changed_review = replace(review, identity=other, rows_sha256=site.mac_run_digest(changed_rows))
+            with self.assertRaisesRegex(ValueError, 'reviewed build'):
+                validate_release(root, release, receipt, pin, changed_review, changed_rows)
             with self.assertRaises(ValueError):
                 validate_artifacts(root, source_commit, receipt, pin)
             with self.assertRaisesRegex(ValueError, 'receipt'):
@@ -121,7 +135,11 @@ class ReleaseArtifacts(TestCase):
                 ('docs/releases/v1.8.0.md', b'missing digest'),
                 ('CHANGELOG.md', files['CHANGELOG.md'].replace(b'Prior', b'Revised')),
             ):
-                git(root, 'checkout', '-q', '--detach', release)
-                changed = commit(root, {path: replacement})
+                git(root, 'checkout', '-q', '--detach', source_commit)
+                if path == MANIFEST:
+                    changed = commit(root, {path: replacement})
+                else:
+                    revised = commit(root, {path: replacement})
+                    changed = commit(root, {MANIFEST: json.dumps(old | {'source_commit': revised}).encode()})
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     validate_artifacts(root, changed, receipt, pin)
