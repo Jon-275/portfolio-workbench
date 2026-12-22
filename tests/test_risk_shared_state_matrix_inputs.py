@@ -121,7 +121,7 @@ class MatchedMatrixInputsTests(TestCase):
                 run = bundle / name
                 slot = spec['cases'][name]['slot']
                 state, profile = case_route(name)
-                result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000,
+                result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823,
                           'base_years': 43, 'base_compared_fields': 4200, 'return_tape_sha256': 'a' * 64,
                           'inflation_tape_sha256': ('c' if name == 'or-single' else 'b') * 64}
                 for file in ('first.xlsm', 'stale.xlsm', 'reopened.xlsm', 'native.json'):
@@ -207,7 +207,7 @@ class MatchedMatrixInputsTests(TestCase):
 
     def test_shared_evidence_requires_the_independent_full_base(self) -> None:
         """Require the 43 cash years as well as complete saved trial coverage."""
-        result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000}
+        result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823}
         with self.assertRaisesRegex(ValueError, 'all 43 years'):
             independent_result(dumps(result))
         result.update(base_years=43, base_compared_fields=4200)

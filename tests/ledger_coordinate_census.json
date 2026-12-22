@@ -155,6 +155,42 @@
   "tests/test_engine_conversion_workbook.py": {
    "count": 1,
    "reason": "Schema 3 counts Conversion Detail for the first time. An independent test pins the exact comparison rectangle."
+  },
+  "tests/cutover/navigation.py": {
+   "count": 11,
+   "reason": "The reviewed Appendix index holds the eleven links to cell A1 of a ledger sheet, independently of the report generator. They are navigation destinations, not ledger fields."
+  },
+  "tests/cutover/output_areas.py": {
+   "count": 8,
+   "reason": "The reviewed inventory of output areas holds the eight ledger rectangles that the Engine_Out names must bind, independently of the writer and the layout generators. They are whole areas, not ledger fields."
+  },
+  "tests/cutover/check_output_areas.py": {
+   "count": 1,
+   "reason": "The output-area test builds its own name definitions. The Conversion Detail rectangle is written out; the seven annual ledgers are built from their sheet names."
+  },
+  "tests/cutover/check_audit_map.py": {
+   "count": 1,
+   "reason": "The address-map test plants one audit check keyed by its v1.7.0 cell to show that it is found under the old column letter. The coordinate text is what it tests."
+  },
+  "tests/cutover/check_example_values.py": {
+   "count": 1,
+   "reason": "The example writer names each negative zero it wrote as 0. The test holds the two names of its receipt, one of them a ledger cell."
+  },
+  "tests/cutover/check_host_fields.py": {
+   "count": 2,
+   "reason": "The host-field comparison names the changed fields and refuses a malformed number by its cell. The test holds those printed coordinates."
+  },
+  "tests/cutover/check_shipped_ledger.py": {
+   "count": 1,
+   "reason": "The shipped-ledger check refuses a rounded, formula or mistyped value and names its cell. The test holds that printed coordinate."
+  },
+  "tests/test_engine_cutover.py": {
+   "count": 2,
+   "reason": "The host-math experiment reports the changed field and its first cell for a planted example. The test holds those two printed coordinates."
+  },
+  "tests/test_native_filing_bootstrap.py": {
+   "count": 2,
+   "reason": "The exact base comparison refuses a changed cell and a formula cell by name. The two refusal checks hold that printed coordinate."
   }
  }
 }

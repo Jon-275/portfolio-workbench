@@ -63,7 +63,7 @@ class ExampleValues(TestCase):
                              'Engine_State': {'B2': 'current', 'B13': 'a', 'C13': 'b', 'B14': 'a', 'C14': 'b'}})
                 return CellNumbers(['Summary!A1'])
 
-            with patch.object(writer, 'price', return_value=priced()) as price:
+            with patch.object(writer, 'base_view', return_value=priced()) as price:
                 result = writer.write_example(src, out, recalculate=calculate)
                 price.assert_called_once_with(src)
             self.assertEqual(result.negative_zeros, ('Cash_Flow!A6', 'Summary!A1'))
@@ -103,12 +103,12 @@ class ExampleValues(TestCase):
 
             for sheet, cell, value in [('Engine_State', 'C14', 'c'), ('Risk_Data', 'Z1', 'missing'),
                                        ('Risk_Data', 'Z14', 1), ('Path_Ledger', 'H7', 1)]:
-                with self.subTest(cell=cell), patch.object(writer, 'price', return_value=priced()):
+                with self.subTest(cell=cell), patch.object(writer, 'base_view', return_value=priced()):
                     with self.assertRaises(ValueError):
                         writer.write_example(src, out, recalculate=calculate)
                     self.assertFalse(out.exists())
             view = priced()
             view.values['Cash_Flow', 6, 'A'] = 5e-324
-            with patch.object(writer, 'price', return_value=view), self.assertRaisesRegex(SubnormalValue, 'A6'):
+            with patch.object(writer, 'base_view', return_value=view), self.assertRaisesRegex(SubnormalValue, 'A6'):
                 writer.write_example(src, out, recalculate=calculate)
             self.assertFalse(out.exists())

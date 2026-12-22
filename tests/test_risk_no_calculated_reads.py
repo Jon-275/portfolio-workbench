@@ -88,6 +88,9 @@ ALLOWED: dict[tuple[str, str], int] = {
     ('risk_engine/market_batch', '_funding_row'): 6,
     # Not a saved cell: the name of the packaged ``projection`` module.
     ('package_model', 'paths'): 1,
+    # Not saved cells: the years of the engine's own base run, priced from the entered inputs of the example
+    # (``plan_inputs`` and ``plan_facts``); the two reads check that the run is whole and hand it to the written view.
+    ('example_values', 'base_view'): 2,
 }
 # An attribute taken by a name worked out at run time cannot be checked here, so each is counted.
 DYNAMIC: dict[tuple[str, str], int] = {

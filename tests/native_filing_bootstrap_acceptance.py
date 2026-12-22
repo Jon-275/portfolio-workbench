@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import candidate_layout
 from example_market import _fresh_plan, _named
 from example_reference import prepare as empty_example, refresh
-from example_values import price
+from example_values import base_view
 from fresh_risk_fixture import fresh_risk_workbook
 from risk_engine.market_batch import MarketTapeReceipt, RunSettings, _entered_number
 from risk_engine.market_layout import funding_paths as funding, trial
@@ -159,7 +159,7 @@ def compare_filing_candidate(source: Path, destination: Path, executable: str, t
                 raise ValueError('Missing current market context.')
         count = settings.count * 2 + 33
         context_digest = sha256(context.encode()).hexdigest()
-        view = price(source)
+        view = base_view(source)
         captures = {}
         with SavedWorkbook(saved) as book:
             for (sheet, row, col), expected in view.cells.items():
