@@ -94,3 +94,15 @@ class DashboardUnrun(TestCase):
             validate_dashboard(self.book, .01)
         self.book.put('Summary', F13='Review risk settings')
         validate_dashboard(self.book, .01)
+
+    def test_shortfall_controls_and_headline_use_whole_years(self) -> None:
+        """The retirement and shortfall markers can coincide, even with floating-point years."""
+        self.book.put('Planning Metrics', B25='NO - cash shortfall', B26=2027.)
+        self.book.put('Cash_Flow', D6=1., Q6=1., O6=0., V6=1.)
+        self.book.put('Summary', B8='First shortfall at age 36 (2027).', B9='$1.00 in spending', F41=1., I41=1.)
+        self.book.put('Annual Detail', F7=1., I7=1.)
+        self.book.put('Report_Data', I3=1., L3=1., Q6=2., D3=100., AC2=36., AC3=36., AD2=0., AD3=100.)
+        validate_dashboard(self.book, .01)
+        self.book.put('Summary', B8='First shortfall at age 36 (2026).')
+        with self.assertRaises(AssertionError):
+            validate_dashboard(self.book, .01)
