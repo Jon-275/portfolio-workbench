@@ -56,6 +56,21 @@ class ProductShards(unittest.TestCase):
                     shown.verify_capture(source, target, 'following')
                 self.assertFalse((target / 'verdict.json').exists())
 
+    def test_shown_replay_requires_the_nightly_input_dump_only_in_the_worker(self) -> None:
+        """Replay the instrumented commands exactly and preserve the ordinary capture layout."""
+        import shown_verdict as shown
+
+        ordinary = ['call CalculatePlan', ' '.join(('capture', 'shown', *shown.AREAS))]
+        with patch('workbook_formulas.FormulaView'), patch.object(shown, 'write_values'), \
+                patch.object(shown, 'verify_engine_candidate'), \
+                patch.object(proof, 'artifacts', side_effect=ValueError('stop at transcript')) as inspect:
+            for worker in (True, False):
+                with self.subTest(nightly=worker), self.assertRaisesRegex(ValueError, 'stop at transcript'):
+                    shown.recheck(Path('source'), Path('capture'), 'following', nightly=worker)
+                expected = [ordinary[0], 'inputs loaded.txt', ordinary[1]] if worker else ordinary
+                self.assertEqual(inspect.call_args.args[3], expected)
+                self.assertIs(inspect.call_args.kwargs['nightly'], worker)
+
     def test_exact_partition_excludes_excel_only_cases(self) -> None:
         states.inventory()
         self.assertEqual(states.SHARDS, 6)
