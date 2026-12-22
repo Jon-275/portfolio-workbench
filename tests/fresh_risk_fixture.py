@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
+FORMULA_PUBLICATION = ROOT / 'workbook' / 'retirement-model.xlsm'
 ENVIRONMENT = 'RISK_FRESH_WORKBOOK'
 FORMULA_ENVIRONMENT = 'RISK_FRESH_FORMULA_WORKBOOK'
 ORDERED_ENVIRONMENT = 'RISK_FRESH_ORDERED_WORKBOOK'
@@ -40,22 +41,19 @@ def fresh_risk_workbook(*, ordered: bool = False) -> Path:
 
 @cache
 def fresh_formula_workbook() -> Path:
-    """Build the v1.7 formula workbook for a test that still reads the formula model.
+    """Return the v1.7.0 publication for a test that still reads the formula model; nothing is built.
 
     TRANSITIONAL: each caller is a check the cutover has not yet moved to the engine workbook.
-    K9-2 and K9-3 retarget them and K9-5 removes this function with the formula model.
+    The tracked workbook is the formula model's last publication, so it is read as it stands
+    once its SHA-256 is an approved one (``release_workbook.APPROVED_WORKBOOKS``). K9-4 and
+    K9-5 retire the callers and this function with the formula model.
     """
     if workbook := os.environ.get(FORMULA_ENVIRONMENT):
         return Path(workbook)
-    directory = TemporaryDirectory(prefix='fresh-formula-fixture-')
-    atexit.register(directory.cleanup)
-    workbook_path = Path(directory.name) / 'retirement-model.xlsm'
-    subprocess.run(
-        ('bash', 'tools/build_model.sh', '--formula-candidate', 'workbook/build-template.xlsx', str(workbook_path)),
-        cwd=ROOT, env={'PYTHON_BIN': sys.executable, **os.environ},
-        check=True, stdout=subprocess.DEVNULL,
-    )
-    return workbook_path
+    from release_workbook import approved_workbook_receipt
+
+    approved_workbook_receipt(FORMULA_PUBLICATION)
+    return FORMULA_PUBLICATION
 
 
 @cache
