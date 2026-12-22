@@ -36,6 +36,15 @@ from exact_cells import ExactCells
 from xlsx_values import write_values
 
 
+def write_reader_samples(source: Path, destination: Path) -> list[float]:
+    """Write just the rule 8c measurement, including signed zero and subnormal samples."""
+    values = parity.sample_values(SAMPLE_ROWS)
+    write_values(source, destination,
+                 {ENTRY_SHEET: {f'E{SAMPLE_ROW + row}': value for row, value in enumerate(values)}},
+                 numbers=ExactCells())
+    return values
+
+
 class EngineStatesInCalc(TestCase):
     """The packaged engine modules on the fixture workbook, one LibreOffice process at a time."""
 
@@ -84,11 +93,8 @@ class EngineStatesInCalc(TestCase):
             self.assertTrue(row.endswith('automatic calculation True'), row)
 
     def test_the_sheet_reader_loads_every_cell_as_its_own_type_and_every_number_exactly(self) -> None:
-        values = parity.sample_values(SAMPLE_ROWS)
         samples = self.scratch / 'engine-fixture-samples.xlsm'
-        write_values(self.workbook, samples,
-                     {ENTRY_SHEET: {f'E{SAMPLE_ROW + row}': value for row, value in enumerate(values)}},
-                     numbers=ExactCells())
+        values = write_reader_samples(self.workbook, samples)
         done = calc.run_commands(self.profile, samples, self.scratch / 'reader',
                                  [f'cells {ENTRY_SHEET} 5 {SAMPLE_ROW} {SAMPLE_ROW + SAMPLE_ROWS - 1} cells.txt',
                                   'inputs inputs.txt'])

@@ -391,10 +391,9 @@ def run_states(shard: int, of: int, limit: float) -> Measured:
     """
     import engine_parity as parity
     import engine_state_calc as calc
-    from engine_fixture import bits, read_blocks
+    from engine_fixture import bits, read_blocks, read_values
     from engine_fixture_workbook import ENTRY_SHEET, SAMPLE_ROW, SAMPLE_ROWS, VARIANTS, build_fixture
     from engine_state_cases import CASES, judge
-    from xlsx_values import write_values
 
     found = Measured()
     with TemporaryDirectory(prefix='nightly-states-') as scratch:
@@ -417,13 +416,24 @@ def run_states(shard: int, of: int, limit: float) -> Measured:
                 found.differ(case.id, 0, case.id, 'passed', failure, IMPACTS[0])
         found.counts.update(cases=len(cases), compared=found.compared)
         if shard == 1:
-            values = parity.sample_values(SAMPLE_ROWS)
-            write_values(variants[''], base / 'samples.xlsm',
-                         {ENTRY_SHEET: {f'E{SAMPLE_ROW + row}': value for row, value in enumerate(values)}})
-            done = calc.run_commands(base / 'profile', base / 'samples.xlsm', base / 'reader', ['inputs inputs.txt'])
+            from test_engine_state_calc import write_reader_samples
+
+            samples = base / 'samples.xlsm'
+            reader = base / 'reader'
+            values = write_reader_samples(variants[''], samples)
+            done = calc.run_commands(base / 'profile', samples, reader,
+                                     [f'cells {ENTRY_SHEET} 5 {SAMPLE_ROW} {SAMPLE_ROW + SAMPLE_ROWS - 1} cells.txt',
+                                      'inputs inputs.txt'])
             if done.outcome.status != 'done':
                 return from_outcome(done.outcome)
-            back = [float(str(row[0])) for row in read_blocks(base / 'reader' / 'inputs.txt')['Samples']]
+            if list(map(bits, read_values(reader / 'cells.txt'))) != list(map(bits, values)):
+                raise ValueError('Calc changed a stored sample before the Value2 measurement.')
+            rows = read_blocks(reader / 'inputs.txt')['Samples']
+            back = []
+            for row in rows:
+                if len(row) != 1 or not isinstance(row[0], float):
+                    raise ValueError('Expected a single numeric sample in each row.')
+                back.append(row[0])
             found.changed_on_read = [f'{sent.hex()} -> {got.hex()}' for sent, got in zip(values, back, strict=True)
                                      if bits(sent) != bits(got)]
             found.counts['read'] = len(back)

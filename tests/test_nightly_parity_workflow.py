@@ -1208,6 +1208,50 @@ class Adapters(TestCase):
             self.assertEqual(self.reasons(lambda *_: nightly.run_states(2, 2, 60.0), compared=9, cases=9),
                              ['shard 1: 9 values differing'])
 
+        # The shard above excludes the sheet sample. Exercise the actual writer and readers here.
+        from xml.etree import ElementTree
+        from zipfile import ZipFile
+        from openpyxl import Workbook
+        from xlsx_values import X, sheet_parts
+
+        def sample_book(folder: Path, *, variant: str) -> Path:
+            """Supply a blank input sheet without loading any macro package."""
+            folder.mkdir()
+            path = folder / 'fixture.xlsx'
+            book = Workbook()
+            book.active.title = workbook.ENTRY_SHEET
+            book.save(path)
+            return path
+
+        sent = parity.sample_values(2001)
+
+        def inspect(profile: Path, path: Path, folder: Path, commands: list[str]) -> SimpleNamespace:
+            """Read the sheet bytes before simulating the two documented Value2 changes."""
+            self.assertEqual(commands, ['cells Engine_Inputs 5 2 2002 cells.txt', 'inputs inputs.txt'])
+            with ZipFile(path) as archive:
+                sheet = ElementTree.fromstring(archive.read(sheet_parts(archive)['Engine_Inputs']))
+            cells = {cell.attrib['r']: float(cell.findtext(X + 'v')) for cell in sheet.iter(X + 'c')}
+            self.assertEqual(len(cells), 2001)
+            held = [cells[f'E{i}'] for i in range(2, 2003)]
+            self.assertEqual(list(map(fixture.bits, held)), list(map(fixture.bits, sent)))
+            fixture.write_values(folder / 'cells.txt', held)
+            held[1], held[27] = 0.0, 1.0
+            fixture.write_blocks(folder / 'inputs.txt', {'Samples': [[value] for value in held]})
+            return SimpleNamespace(outcome=done)
+
+        with patch.object(parity, 'create_profile', return_value=done), patch.object(calc, 'install'), \
+                patch.object(workbook, 'build_fixture', sample_book), patch.object(cases, 'CASES', ()), \
+                patch.object(calc, 'run_commands', inspect):
+            measured = nightly.run_states(1, 1, 60.0)
+            with patch.object(fixture, 'read_values', return_value=[0.0] * 2001), self.assertRaises(ValueError):
+                nightly.run_states(1, 1, 60.0)
+            for row in (['0.0'], [False], [0.0, 0.0]):
+                with self.subTest(row=row), patch.object(fixture, 'read_blocks', return_value={'Samples': [row] * 2001}), \
+                        self.assertRaisesRegex(ValueError, 'single numeric sample'):
+                    nightly.run_states(1, 1, 60.0)
+        self.assertEqual(measured.counts['read'], 2001)
+        self.assertEqual(measured.changed_on_read, [' -> '.join(pair) for pair in calc.VALUE2_CHANGES])
+
     def test_the_seeded_vba_suite_carries_the_year_receipt_and_the_unbuilt_seeds(self) -> None:
         import engine_funding_years as years
 
