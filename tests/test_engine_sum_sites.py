@@ -28,7 +28,7 @@ if sys.version_info < (3, 12):
     raise RuntimeError('The sum ports are of CPython 3.12: run this test on Python 3.12 or later.')
 
 # The files the market batch runs (design M17's inventory).
-FILES = ('risk_engine/paths.py', 'risk_engine/native_paths.py', 'risk_engine/market.py', 'native_random.py',
+FILES = ('risk_engine/paths.py', 'risk_engine/native_paths.py', 'risk_engine/market.py', 'risk_engine/generator.py',
          'native_bootstrap.py', 'risk_engine/annual.py')
 # Each site: (file, function, place among the function's sums) -> (the VBA that computes it, its owner).
 FSUM = 'EngineMath_FSum'

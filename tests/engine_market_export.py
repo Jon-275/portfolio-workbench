@@ -46,8 +46,7 @@ from parity_fields import (  # noqa: E402
     DRAWS_FIELDS, EXACT_FIELDS, HOST_FIELDS, WORDS_FIELDS, fields_digest,
 )
 
-import native_random  # noqa: E402
-from risk_engine import annual, market  # noqa: E402
+from risk_engine import annual, generator, market  # noqa: E402
 from risk_engine import paths as paths_module  # noqa: E402
 from risk_engine.facts import assumptions  # noqa: E402
 from risk_engine.native_paths import NativeReturnModel  # noqa: E402
@@ -160,14 +159,14 @@ def batch_operands(inputs: Any, *, pairs: int = HOST_PAIRS, seed: int = HOST_SEE
     probes.append(HostProbe('sqr: inflation 1 - p*p', 'sqr', 1 - risk.persistence * risk.persistence))
     parameters = model._log_parameters(risk.volatility, risk.return_basis)
     for code in range(1, pairs + 1):
-        state = native_random.seed_state(seed, code)
+        state = generator.seed_state(seed, code)
         for _ in ages:
             normals = []
             for _ in range(3):
-                first, state = native_random.next_word(state)
-                second, state = native_random.next_word(state)
-                uniform = (first + .5) / native_random.MODULUS
-                angle = 2 * math.pi * (second + .5) / native_random.MODULUS
+                first, state = generator.next_word(state)
+                second, state = generator.next_word(state)
+                uniform = (first + .5) / generator.MODULUS
+                angle = 2 * math.pi * (second + .5) / generator.MODULUS
                 radius_squared = -2 * math.log(uniform)
                 probes += [HostProbe('log: Box-Muller uniforms', 'log', uniform),
                            HostProbe('sqr: Box-Muller radius', 'sqr', radius_squared),
@@ -351,7 +350,7 @@ DRAW_FIELD = {name.partition('!')[2]: number for number, name in enumerate(DRAWS
 SUBSET_CODES = (1, 2, 500, 999, 1000, 1001, 1002, 1500, 2000, 2001, 2013, 2101, 2113,
                 *range(2201, 2201 + len(market.FIXED_STRESSES)))
 DRAW_PAIRS = 5
-DRAW_SEEDS = (2026, native_random.MASK)
+DRAW_SEEDS = (2026, generator.MASK)
 
 
 @dataclass(frozen=True)
@@ -414,10 +413,10 @@ def stream_of(code: int, pairs: int) -> int | None:
 
 def stream_words(seed: int, stream: int, years: int) -> list[int]:
     """The 32-bit words a stream draws in ``years`` years, six a year, in draw order."""
-    state = native_random.seed_state(seed, stream)
+    state = generator.seed_state(seed, stream)
     words = []
     for _ in range(6 * years):
-        word, state = native_random.next_word(state)
+        word, state = generator.next_word(state)
         words.append(word)
     return words
 
@@ -470,7 +469,7 @@ def draws_expected(number: int, setting: DrawSetting) -> tuple[dict[Key, float],
             seed = inputs.risk.seed
             for slot, word in enumerate(stream_words(seed, stream, years), 1):
                 rows[(number, code, slot, DRAW_FIELD['word'])] = float(word)
-            normals = [z for year in native_random.normal_draws(seed, stream, years) for z in year]
+            normals = [z for year in generator.normal_draws(seed, stream, years) for z in year]
             for slot, value in enumerate(normals, 1):
                 rows[(number, code, slot, DRAW_FIELD['normal'])] = value
     return rows, None
@@ -655,7 +654,7 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int, Any]]:
         ('refused: a negative inflation variation', _risk(base, inflation_sd=-0.01), 2),
         ('refused: the rate outside its bounds', _risk(base, inflation_upper=float(
             base.values[market.INFLATION_ROW]) - 0.001), 2),
-        ('refused: seed 2^32', _risk(base, seed=native_random.MASK + 1), 2),
+        ('refused: seed 2^32', _risk(base, seed=generator.MASK + 1), 2),
         ('refused: 126 years', _values(base, row_8=-1.0, row_53=125.0), 2),
         ('refused: negative shock years', _risk(base, stress_years=-1), 2),
         ('refused: an equity stress below -100%', _risk(base, stress_returns=(-1.5, *risk.stress_returns[1:])), 2),

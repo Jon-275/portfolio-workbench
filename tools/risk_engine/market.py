@@ -2,7 +2,7 @@
 
 Path codes are v1.7.0's: 1 to n for fixed spending, 1001 to 1000 + n for flexible spending,
 2001 to 2013 and 2101 to 2113 for the return stresses and 2201 to 2207 for the fixed
-stresses. The random paths use the v1.7.0 generator (``native_random``) and seed unchanged:
+stresses. The random paths use the v1.7.0 generator (``risk_engine.generator``) and seed unchanged:
 a trial draws the same words whatever the plan's length.
 
 States of a path: specified (``PathSpec``), then run (``PathResult``). Invariants:

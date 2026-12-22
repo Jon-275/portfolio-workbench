@@ -2,7 +2,7 @@
 settings part).
 
 The lint parses ``risk_engine/paths.py``, ``risk_engine/native_paths.py``, ``risk_engine/market.py`` and
-``native_random.py`` with ``ast`` and lists each ``raise`` by file, function and the message's text (an f-string's
+``risk_engine/generator.py`` with ``ast`` and lists each ``raise`` by file, function and the message's text (an f-string's
 fixed parts). Each must be in ``RAISES`` with its owner: K-7a ports it (and names the constructed draws setting that
 meets it; ``test_engine_market_parity`` holds VBA's message equal to Python's on that setting), a later unit owns it,
 or it cannot reach the VBA engine (with the reason). A raise not in the map, or a mapped one that is gone, fails.
@@ -23,7 +23,7 @@ import engine_fixture
 import engine_market_export as export
 
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
-FILES = ('risk_engine/paths.py', 'risk_engine/native_paths.py', 'risk_engine/market.py', 'native_random.py')
+FILES = ('risk_engine/paths.py', 'risk_engine/native_paths.py', 'risk_engine/market.py', 'risk_engine/generator.py')
 SHAPE = 'cannot reach VBA: the setting vector has the shape, so a shape VBA cannot be sent (its Fault, 20730, guards)'
 FINITE = 'cannot reach VBA: the host holds no infinity or NaN (a setting is finite)'
 # (file, function, message) -> (owner, the constructed setting that meets it, or the reason it is not ported here).
@@ -101,11 +101,11 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
         ('K-7b', 'the run of a path (its specification is whole by construction in EnginePaths)'),
     ('risk_engine/market.py', 'run_path', "A flexible path needs the base plan's opening balances."):
         ('K-7b', 'the run of a flexible path'),
-    ('native_random.py', 'seed_state', 'Seed must be a whole number from 0 to 4,294,967,295.'):
+    ('risk_engine/generator.py', 'seed_state', 'Seed must be a whole number from 0 to 4,294,967,295.'):
         ('K-7a', 'refused: seed 2^32'),
-    ('native_random.py', 'seed_state', 'Trial must be a whole number from 1 to 1,000.'):
+    ('risk_engine/generator.py', 'seed_state', 'Trial must be a whole number from 1 to 1,000.'):
         ('not ported', 'cannot reach VBA: path_specs draws streams 1 to n of at most 1,000 (EngineRandom still refuses)'),
-    ('native_random.py', 'normal_draws', 'Years must be a whole number from 0 to 125.'): ('K-7a direct', 'normal_draws refuses the length before drawing'),
+    ('risk_engine/generator.py', 'normal_draws', 'Years must be a whole number from 0 to 125.'): ('K-7a direct', 'normal_draws refuses the length before drawing'),
 }
 
 
@@ -156,7 +156,7 @@ class MarketRefusals(TestCase):
 
     def test_horizon_refusals_before_path_generation(self) -> None:
         """Reject impossible ages before pricing and keep independent lower-level refusal checks."""
-        import native_random
+        from risk_engine import generator
         from risk_engine.paths import ReturnModel, RiskInputs
         settings = constructed()
         for name in ('refused: last age 126', 'refused: 126 years'):
@@ -167,7 +167,7 @@ class MarketRefusals(TestCase):
         with self.assertRaisesRegex(ValueError, 'Path ages must be consecutive'):
             model.baseline_path((126,), 65)
         with self.assertRaisesRegex(ValueError, 'Years must be a whole number from 0 to 125'):
-            next(iter(native_random.normal_draws(0, 1, 126)))
+            next(iter(generator.normal_draws(0, 1, 126)))
 
     def test_each_k7a_refusal_is_met_by_its_setting(self) -> None:
         settings = constructed()

@@ -11,7 +11,7 @@ from native_bootstrap import bootstrap
 import native_capture
 from native_capture_acceptance import compare_rows, prepare_trial_copy
 from native_model_acceptance import validate_trial
-from native_random import normal_draws
+from risk_engine.generator import normal_draws
 from workbook_recalc import recalculate
 from xlsx_acceptance import fixture_bootstrap_mode, joint_fixture_selection, prepare_xlsx
 from xlsx_read import Workbook

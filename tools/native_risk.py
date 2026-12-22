@@ -12,6 +12,7 @@ from openpyxl import Workbook
 from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.utils.cell import get_column_letter as L
 from filing_profile import HOUSEHOLD_COLUMN, MARKET_DISABLED_REASON, PROFILE_ROW
+from risk_engine.generator import MASK
 from risk_engine.scenario import ONE_TIME_EXPENSE_ROWS
 from state_policy import (
     CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, MULTI_STATE_PREVIEW_MARKET_DISABLED,
@@ -344,7 +345,7 @@ def _validation(*, with_state_policy: bool = False) -> str:
         number(5,'AND(Risk_Settings!B5=INT(Risk_Settings!B5),Risk_Settings!B5>=0,Risk_Settings!B5<=125)'),
         *(number(row,f'AND(Risk_Settings!B{row}>=0,Risk_Settings!B{row}<=1)') for row in (6,7,8)),
         number(29,'AND(Risk_Settings!B29=INT(Risk_Settings!B29),Risk_Settings!B29>=1,Risk_Settings!B29<=1000)'),
-        number(30,f'AND(Risk_Settings!B30=INT(Risk_Settings!B30),Risk_Settings!B30>=0,Risk_Settings!B30<={native_random.MASK})'),
+        number(30,f'AND(Risk_Settings!B30=INT(Risk_Settings!B30),Risk_Settings!B30>=0,Risk_Settings!B30<={MASK})'),
         number(31,'Risk_Settings!B31>=0'),
         'OR(Risk_Settings!B9=1,Risk_Settings!B9=2)',
         'OR(Risk_Settings!B32=0,Risk_Settings!B32=1)',
