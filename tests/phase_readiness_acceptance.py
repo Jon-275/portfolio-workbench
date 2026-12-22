@@ -76,7 +76,12 @@ def replace_input(source, destination, address, value, *, cache=False):
             output.writestr(entry, data)
 
 
-def check_case(source, folder, case, office):
+def case_entries(source: Path, case: tuple) -> tuple[dict, dict, str, str]:
+    """One case's entered inputs, its workbook changes and the base and market checks it expects.
+
+    The two checks are worded as the workbook under test words them. The engine build's test
+    (``test_cutover_phase_3m.Readiness``) reads the cases through this function too.
+    """
     label, retirement, blanks, base, market = case
     with Workbook(source) as package:
         if input_order.SHEET in package.parts:
@@ -84,10 +89,16 @@ def check_case(source, folder, case, office):
             market = input_order.editor_instructions(market)
     inputs = {**COMMON['Inputs'], **joint_fixture_selection(source), 'D10': retirement, 'D12': 62000, 'D36': 37000, 'D37': 0 if label == 'explicit zero retirement budget' else 40000,
               'D53': 57, **{f'D{row}': None for row in blanks}}
-    in_file = folder / ('scenario' + source.suffix)
     # Clear the previous run's metadata as well as its saved trial rows before checking readiness.
     changes = {'Inputs': inputs, 'Risk_Settings': {'B29': 1},
                'Risk_Data': {f'Z{row}': None for row in range(6, 12)}}
+    return inputs, changes, base, market
+
+
+def check_case(source, folder, case, office):
+    label = case[0]
+    inputs, changes, base, market = case_entries(source, case)
+    in_file = folder / ('scenario' + source.suffix)
     prepare_xlsx(source, in_file, changes, compact=True)
     directory = folder / 'calculated'
     directory.mkdir()
