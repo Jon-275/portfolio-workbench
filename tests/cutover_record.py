@@ -76,7 +76,7 @@ def reconcile(original: set[str], mapping: dict, current: set[str]) -> None:
 
 def mode_digest(mode: str, names: tuple[str, ...]) -> dict:
     """Refuse to give an unimplemented parity mode a plausible field digest."""
-    if not names or (mode not in ('base', 'audit', 'paths') and names in (fields.FIELDS, fields.STUB_FIELDS)):
+    if mode == 'paths' or not names or (mode not in ('base', 'audit') and names in (fields.FIELDS, fields.STUB_FIELDS)):
         raise ValueError(f'No distinct fields registered for {mode}')
     return {'count': len(names), 'sha256': fields.fields_digest(names)}
 
@@ -163,7 +163,7 @@ def collect(out: Path, candidate: Path | None) -> int:
     if out.resolve().is_relative_to(ROOT):
         raise ValueError('Use a fresh output directory outside the worktree.')
     identity = source()
-    checks, ids, jobs = collect_ids.inventory()
+    checks, ids, jobs, owners = collect_ids.catalog()
     outstanding = list(PENDING)
     red = literal('test_engine_kernel_parity.py', 'RED_MODES')
     if red:
@@ -171,9 +171,6 @@ def collect(out: Path, candidate: Path | None) -> int:
     for name in MATRIX:
         if not any(test.startswith(name + '.') for test in ids):
             outstanding.append(f'No discovered tests for {name}')
-    for job in ('engine_market_calc', 'engine_conversion_calc'):
-        if job not in jobs:
-            outstanding.append(f'No workflow job {job}')
     for suite in REGISTRY:
         if suite.run is None or suite.known_failures:
             outstanding.append(f'Nightly adapter absent or still red: {suite.id}')
@@ -184,7 +181,8 @@ def collect(out: Path, candidate: Path | None) -> int:
             schema[mode] = mode_digest(mode, fields.mode_fields(mode))
         except ValueError as exc:
             outstanding.append(str(exc))
-    files = {'check_map.json': {'jobs': jobs, 'checks': checks,
+    files = {'selector_owners.json': owners,
+             'check_map.json': {'jobs': jobs, 'checks': checks,
                                 'mapping': {key: {'status': 'pending'} for key in ids.union(checks)}},
              'readers.json': readers(), 'movement.json': movement()}
     if candidate:

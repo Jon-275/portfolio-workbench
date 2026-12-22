@@ -65,22 +65,27 @@ def discover(folder: Path) -> set[str]:
     return set(counts)
 
 
-def inventory() -> tuple[dict, set[str], dict]:
-    """Collect check definitions and IDs from this checkout, including all nightly suites."""
-    try:
-        import yaml
-    except ImportError as exc:
-        raise RuntimeError('Offline inventory needs PyYAML (local preview only).') from exc
-    from nightly_parity import REGISTRY
+def catalog() -> tuple[dict, set[str], dict, dict]:
+    """Use the reviewed full workflow and its conditional cases, never invoking a test or a host."""
+    import ci_job_local
+    import preview_crosswalk
 
-    workflow = yaml.safe_load((ROOT / WORKFLOW).read_text())
+    workflow = ci_job_local.read()
+    owners = preview_crosswalk.inventory()
+    if workflow != ci_job_local.read():
+        raise ValueError('Workflow changed during inventory.')
     modes = sorted(set(re.findall(r'--test-[a-z-]+', '\n'.join((ROOT / path).read_text() for path in
                                                                 ('tools/model_plan.py', 'tools/build_model.sh')))))
-    entries = checks(workflow, (ROOT / HOOK).read_text(), [s.id for s in REGISTRY], modes)
-    ids = discover(ROOT / 'tests')
+    entries = checks(workflow, (ROOT / HOOK).read_text(), owners['nightly'], modes)
+    ids = set(owners['ids'])
     for step in entries.values():
         ids.update(scripts(step.get('run', '')))
-    return entries, ids, workflow['jobs']
+    return entries, ids, workflow['jobs'], owners
+
+
+def inventory() -> tuple[dict, set[str], dict]:
+    """Expose the stable three-part inventory for callers that only need the identifiers."""
+    return catalog()[:3]
 
 
 if __name__ == '__main__':
