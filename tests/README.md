@@ -1323,6 +1323,15 @@ compares all seven ledgers on the build host, including the opening and empty
 tail. The second checks the empty result areas and the prompts shown on first open.
 The engine command produces a development workbook until release qualification.
 
+For the K9 field record, run
+`python3 -IB tests/cutover/host_sensitivity.py "$RISK_FRESH_WORKBOOK" "$scratch/fields.json"`.
+This reads the example without saving it. It compares an ordinary calculation
+with an instrumented one, then moves floating results at one source location
+at a time by one representable step. Integer results, predicates and square
+roots keep their values. The JSON lists the affected columns and the calls
+that reached them. An empty list applies only to the measured example.
+Every saved position still has to match on the build host.
+
 GitHub recalculates sample plans in LibreOffice and compares them with expected results. A failure lists the command and case. Follow the separate annual review for tax changes. [Workbook checks workflow](../.github/workflows/workbook-checks.yml) · [Annual tax review](../docs/annual-tax-review.md)
 
 Open a pull request into `main`. **Workbook checks**, **Greptile Review**, **Gemini Review** and **drift / Repository drift check** must pass on the latest commit. Address every open review thread before merging. [Branch rules](https://github.com/Jon-275/financial-model/rules)
