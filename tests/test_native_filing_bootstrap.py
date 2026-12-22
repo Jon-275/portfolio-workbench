@@ -11,7 +11,7 @@ from openpyxl import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
-import native_bootstrap
+import native_filing_bootstrap_acceptance as comparison
 from risk_engine.market_batch import MarketTapeReceipt
 
 
@@ -63,23 +63,23 @@ class FilingBootstrapTest(unittest.TestCase):
             book.active.title = 'Risk_Settings'
             for row, value in enumerate((100, 2026, 1, 0, .015, .5, -.02, .10), 29):
                 book.active[f'B{row}'] = value
-        self.assertEqual(native_bootstrap._filing_run_settings(raw, cached, .02).count, 100)
+        self.assertEqual(comparison.run_settings(raw, cached, .02).count, 100)
         for book in (raw, cached):
             book.active['B29'] = 1000
-        self.assertEqual(native_bootstrap._filing_run_settings(raw, cached, .02).count, 1000)
+        self.assertEqual(comparison.run_settings(raw, cached, .02).count, 1000)
         for book in (raw, cached):
             book.active['B29'] = 101
         with self.assertRaisesRegex(ValueError, '100 or 1,000'):
-            native_bootstrap._filing_run_settings(raw, cached, .02)
+            comparison.run_settings(raw, cached, .02)
         for book in (raw, cached):
             book.active['B29'] = 100
         cached.active['B30'] = 2027
         with self.assertRaisesRegex(ValueError, 'matching literal and saved'):
-            native_bootstrap._filing_run_settings(raw, cached, .02)
+            comparison.run_settings(raw, cached, .02)
         cached.active['B30'] = 2026
         raw.active['B29'] = '=100'
         with self.assertRaisesRegex(ValueError, 'matching literal and saved'):
-            native_bootstrap._filing_run_settings(raw, cached, .02)
+            comparison.run_settings(raw, cached, .02)
 
     def test_comparator_requires_a_new_json_output_and_never_opens_excel(self) -> None:
         """The comparator cannot overwrite a workbook or export a market-ready package."""
@@ -87,54 +87,38 @@ class FilingBootstrapTest(unittest.TestCase):
             root = Path(directory)
             source = root / 'draft.xlsx'
             source.touch()
-            with patch.object(native_bootstrap, '_calculate') as calculate:
+            with patch.object(comparison, 'refresh') as calculate:
                 with self.assertRaisesRegex(ValueError, 'new .json'):
-                    native_bootstrap.compare_filing_candidate(source, root / 'output.xlsx', 'soffice', 10)
+                    comparison.compare_filing_candidate(source, root / 'output.xlsx', 'soffice', 10)
                 existing = root / 'existing.json'
                 existing.write_text('prior')
                 with self.assertRaisesRegex(ValueError, 'new .json'):
-                    native_bootstrap.compare_filing_candidate(source, existing, 'soffice', 10)
+                    comparison.compare_filing_candidate(source, existing, 'soffice', 10)
                 self.assertEqual(existing.read_text(), 'prior')
                 calculate.assert_not_called()
 
-    def test_each_base_field_of_the_filing_receipt_is_its_own_reconcile_figure(self) -> None:
-        """Ten distinct reconcile figures arrive under their own names; a swapped pair is seen."""
-        source = {
-            'years': 4, 'values_compared': 96, 'first_yielding_sale_year': 2028, 'known_h2_years': 3,
-            'known_h2_values': 288, 'known_h2_values_differing': 55, 'held_to': 'cent requests',
-            'known_walk_values': 384, 'known_walk_values_differing': 33, 'known_walk_max_difference': 1.25,
-        }
-        self.assertEqual(len({repr(value) for value in source.values()}), len(source))
-        fields = native_bootstrap.filing_base_fields({**source, 'tolerance_dollars': 0.01})
-        self.assertEqual(fields, {
-            'base_years': 4, 'base_values_compared': 96, 'base_first_yielding_sale_year': 2028,
-            'base_known_h2_years': 3, 'base_known_h2_values': 288, 'base_known_h2_values_differing': 55,
-            'base_held_to': 'cent requests', 'base_known_walk_values': 384,
-            'base_known_walk_values_differing': 33, 'base_known_walk_max_difference': 1.25,
-        })
-        self.assertEqual(fields, {f'base_{name}': value for name, value in source.items()})
-        with self.assertRaises(KeyError):
-            native_bootstrap.filing_base_fields({name: value for name, value in source.items() if name != 'held_to'})
+    def test_default_command_uses_current_engine_fixture(self) -> None:
+        """The standalone acceptance uses the fresh engine workbook at the small qualification size."""
+        with patch.object(comparison, 'verify') as verify, patch.object(
+            comparison, 'fresh_risk_workbook', return_value=Path('current.xlsm')
+        ), patch.object(comparison, 'which', return_value='office'), patch.object(sys, 'argv', ['acceptance']):
+            comparison.main()
+        verify.assert_called_once()
+        self.assertEqual(verify.call_args.args[0], Path('current.xlsm'))
+        self.assertEqual(verify.call_args.args[2:], ('office', 100))
 
-    def test_the_comparator_writes_the_base_fields_of_the_reconciliation_it_ran(self) -> None:
-        """The receipt's base fields are those of the comparator's own reconcile receipt, and no other figure's."""
-        text = (ROOT / 'tools' / 'native_bootstrap.py').read_text()
-        self.assertEqual(text.count('filing_base_fields('), 2)
-        self.assertEqual(text.count('**filing_base_fields(baseline_receipt),'), 1)
-        self.assertEqual(text.count("'base_"), 11)
+    def test_exact_base_cells(self) -> None:
+        """Blank, text code and numerical precision survive the change of comparison method."""
+        from xlsx_read import Cell
 
-    def test_default_command_remains_on_the_release_bootstrap(self) -> None:
-        """The comparator needs its own explicit CLI flag and separate writer."""
-        with patch.object(native_bootstrap, 'bootstrap') as release, patch.object(
-            native_bootstrap, 'compare_filing_candidate',
-        ) as comparator:
-            native_bootstrap.main(['draft.xlsx', 'release.xlsx'])
-            release.assert_called_once()
-            comparator.assert_not_called()
-            release.reset_mock()
-            native_bootstrap.main(['draft.xlsx', 'expected.json', '--test-filing-candidate'])
-            comparator.assert_called_once()
-            release.assert_not_called()
+        examples = [(None, None), ('007', 7), (1.0000000000000002, 1.), (0., -0.)]
+        for expected, changed in examples:
+            cell = Cell('E5', expected, 'str' if isinstance(expected, str) else 'n')
+            comparison.check_value('Projection', cell, expected)
+            with self.assertRaisesRegex(ValueError, 'Projection!E5'):
+                comparison.check_value('Projection', Cell('E5', 0 if expected is None else changed, 'n'), expected)
+            with self.assertRaisesRegex(ValueError, 'Projection!E5'):
+                comparison.check_value('Projection', Cell('E5', expected, 'n', '1'), expected)
 
 
 if __name__ == '__main__':
