@@ -191,6 +191,10 @@
   "tests/test_native_filing_bootstrap.py": {
    "count": 2,
    "reason": "The exact base comparison refuses a changed cell and a formula cell by name. The two refusal checks hold that printed coordinate."
+  },
+  "tests/cutover/dispositions.py": {
+   "count": 2,
+   "reason": "Two retired-step rows name the trial sheet cells the old scripts read and the engine tests do not hold, so the lost checks are named, not hidden."
   }
  }
 }

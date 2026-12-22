@@ -287,6 +287,7 @@ class ReleaseJobs(TestCase):
 
     def test_audit_replay_on_frozen_record(self) -> None:
         """The 23 households are mapped in full, and every check with a frozen ledger value equals it exactly."""
+        loaded = 'test_audit_cases' in sys.modules  # another module of the same run may have loaded it already
         inventory = audit_inventory(ROOT)
         self.assertEqual({key: inventory['summary'][key] for key in SUMMARY}, SUMMARY)
         self.assertEqual(len(inventory['cases']), 23)
@@ -304,7 +305,7 @@ class ReleaseJobs(TestCase):
         named = [pair['test'] for pair in chain['pairs']] + [chain['engine']['test']]
         self.assertEqual(len(named), 9)
         self.assertEqual([name for name in named if name not in ids], [])
-        self.assertNotIn('test_audit_cases', sys.modules)
+        self.assertEqual('test_audit_cases' in sys.modules, loaded, 'the replay must not load the Calc audit module')
 
     def test_map_is_complete(self) -> None:
         """Every command of the workflow before this unit is still run, retargeted or retired, each with its row."""
