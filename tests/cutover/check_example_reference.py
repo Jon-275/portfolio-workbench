@@ -44,3 +44,21 @@ class Reference(TestCase):
                     self.assertIsNone(held[sheet][address].value, address)
             finally:
                 held.close()
+
+    def test_completed_market(self):
+        """A completed reference cannot pass the fresh example's status check."""
+        from unittest.mock import Mock
+        import example_uno_worker as worker
+        doc, state, risk, live = Mock(), Mock(), Mock(), Mock()
+        doc.getSheets.return_value.getByName.side_effect = {'Engine_State': state, 'Risk_Data': risk}.__getitem__
+        state.getCellRangeByName.return_value.getValue.return_value = 1.
+        state.getCellRangeByName.return_value.getString.return_value = 'current'
+        state.getCellRangeByPosition.return_value = live
+        live.getDataArray.return_value = (('key',),)
+        state.isProtected.return_value = False
+        risk.getCellRangeByName.return_value.getString.return_value = 'current'
+        self.assertEqual(worker.snapshot(doc, {}, market_status='current'), (('key',), {}))
+        with self.assertRaisesRegex(ValueError, 'Risk_Data'):
+            worker.snapshot(doc, {})
+        with self.assertRaises(ValueError):
+            worker.snapshot(doc, {}, market_status='stale')
