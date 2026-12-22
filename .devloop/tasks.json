@@ -751,7 +751,7 @@
     },
     {
       "id": "cp3-k9-0",
-      "title": "Freeze C0, coverage and recovery before switching the default build",
+      "title": "Record the cutover baseline and check coverage before switching the default build",
       "depends_on": [
         "cp3-market-matrix",
         "cp3-state-matrix",

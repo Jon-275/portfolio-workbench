@@ -1411,6 +1411,14 @@ The owner’s v1.8 decision supersedes the local x86-64 container choice in the 
 
 Keep a complete Mac nightly run for each engine unit’s pull request and ARM Linux receipts for every suite it registers. Run the entire registry on ARM Linux at each CP3 checkpoint. At v1.8.0 release, both hosts must pass on the exact integration tree that merges to `main`. Keep the [release evidence](../publishing.md#parity-evidence-for-v18) separately from native Excel qualification.
 
+**K9 cutover scope, 21 December 2026.** The owner retired the I10 requirement
+to keep the formula model available after the switch. Deliver one engine workbook.
+Do not maintain a second build route, recovery tag, backup workbook or rebuild
+command for the former model. Keep the pre-switch reference values, input and
+formula records and check map for comparing the new engine. Git history and
+published release records stay intact. Recovery from an interrupted calculation
+in the new workbook remains required.
+
 **K9 cutover invariant I1.** Freeze each reference population, input, path and expected count at the pre-cutover state C0. Compare each family against its own reference on the same host. Match the Mac recording machine by macOS version and build, architecture and Python version. Run the Mac Python and ordinary VBA comparisons at every state gate. At P1 and P6 also require the complete Mac nightly receipt and the separate 13-plan, 1,000-pair market proof. On Linux, pin Python only. List each omitted VBA leg as `not taken (I1)` with its count. The other same-host VBA parity checks still run. Preserve all named exclusions and their exact counts.
 
 | Host | Reference and required checks |

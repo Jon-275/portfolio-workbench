@@ -30,7 +30,7 @@ PENDING = (
     'Unskipped fixture and native 12-case parity with 1000 pairs and 33 stresses, timings and raw inputs',
     'Mac and Linux per-population result pins, exact-tree container run and unskipped Mac stage check',
     'Attach the v1.7 replay, phase inputs, K6 M2 workbook results and surviving driver review',
-    'Review the draft check map and prove recovery before recording C0',
+    'Account for each check in the cutover map before recording C0',
 )
 
 
