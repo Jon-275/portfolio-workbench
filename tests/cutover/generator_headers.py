@@ -20,3 +20,15 @@ def resolve_header(reference: str) -> Callable:
         return ENGINE_RANDOM_HEADERS[reference]
     except KeyError:
         raise ValueError(f'Unknown EngineRandom Python header {reference}') from None
+
+
+def resolve_market_header(reference: str) -> Callable:
+    """Keep the VBA source references valid while pricing is moved into the engine."""
+    from risk_engine import market_batch
+
+    module, _, name = reference.partition(':')
+    if module != 'native_bootstrap' or name not in {
+        'build_captures', 'planned_openings', '_trial_row', '_funding_row', '_funding_year', '_opening_year',
+    }:
+        raise ValueError(f'Unknown market pricing reference {reference}')
+    return getattr(market_batch, name)
