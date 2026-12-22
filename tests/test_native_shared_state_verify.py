@@ -17,7 +17,7 @@ from xlsx_values import write_values
 from fresh_risk_fixture import fresh_risk_run
 
 
-# Excel's runner reports how many flexible paths reused their fixed result; the Python bootstrap does not.
+# Excel's runner reports how many flexible paths reused their fixed result; the Python reference does not.
 EXCEL_NOTE = 'Updated 1,000 paired paths and 33 stress cases. 0 flexible paths used their verified fixed results.'
 
 
@@ -57,24 +57,22 @@ class SharedStateVerifyTests(TestCase):
             cls.ledger = book['Funding_Path_Data']['D8'].value
 
     def setUp(self) -> None:
-        """Stand in for the LibreOffice bootstrap with the saved run under a later run time."""
+        """Stand in for the reference builder with the saved run under a later run time."""
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         self.tapes: list[MarketTapeReceipt] = []
 
-        def reference(source: Path, destination: Path, soffice: str, timeout: int, *,
-                      state_catalog_candidate: bool, tape: MarketTapeReceipt) -> None:
+        def reference(source: Path, destination: Path, *, soffice: str, timeout: int,
+                      tape: MarketTapeReceipt) -> None:
             """Copy the saved run as the reference and price one leg per saved outcome."""
-            with Workbook(source) as book:
-                self.assertIsNone(book['Risk_Data']['Z6'].value)
-            self.assertTrue(state_catalog_candidate)
+            self.assertEqual(source, self.release)
             write_values(self.release, destination, {'Risk_Data': {'Z7': 1.0}})
             for index in range(OUTCOMES):
                 tape.record(index, index + 1, ((2026, 1.0),), ((0.0, 0.0, 0.0, 0.0),))
             self.tapes.append(tape)
 
-        self.enterContext(patch.object(shared_state_verify, 'bootstrap', reference))
+        self.enterContext(patch.object(shared_state_verify, 'refresh', reference))
         # The release example ends before age 105, so the matrix's year count is the example's here.
         self.enterContext(patch('six_state_release_matrix.SHARED_BASE_YEARS', self.years))
 

@@ -95,3 +95,25 @@ class Reference(TestCase):
                 refresh(src, out, soffice='calc', timeout=42, tape=tape)
             self.assertEqual(events, [(b'entered', 'calc', 42, 'none'), (b'priced', 'calc', 42, 'current')])
             self.assertEqual(out.read_bytes(), b'current')
+
+    def test_release_and_state_routes(self) -> None:
+        """The example and state references both rebuild from entered inputs."""
+        from unittest.mock import patch
+        import release_example_run
+        import shared_state_verify
+
+        with TemporaryDirectory() as folder:
+            release = Path(folder) / 'release.xlsm'
+            out = Path(folder) / 'priced.xlsx'
+            with patch.object(release_example_run, 'refresh') as publish:
+                release_example_run.run_release_example(release, out, 'calc', 57)
+                publish.assert_called_once_with(release, out, soffice='calc', timeout=57)
+            with patch.object(shared_state_verify, 'refresh', side_effect=RuntimeError('halt')) as build, \
+                    patch.object(shared_state_verify, 'reconcile_current') as compare:
+                with self.assertRaisesRegex(RuntimeError, 'halt'):
+                    shared_state_verify.verify_case(release, out, 'TX', 'Single', soffice='calc', timeout=57)
+                self.assertEqual(build.call_args.args[0], release)
+                self.assertEqual(build.call_args.kwargs['soffice'], 'calc')
+                self.assertEqual(build.call_args.kwargs['timeout'], 57)
+                self.assertIsInstance(build.call_args.kwargs['tape'], shared_state_verify.MarketTapeReceipt)
+                compare.assert_not_called()

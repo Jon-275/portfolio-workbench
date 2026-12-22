@@ -736,6 +736,7 @@ ENGINE_ROUTES = {
     'tests/kernel_review.py': ('ledger_view.kernel_values', 'parity.compare_values'),
     'tests/market_history.py': ('priced_model', 'market.identical'),
     'tests/native_transactions.py': ('path_model', 'check_cell'),
+    'tests/one_time_expense_acceptance.py': ('market.path_model', 'compare_trial'),
     'tests/product_review.py': ('ledger_view.written_view', 'base_population.rectangle'),
     'tests/view_transaction.py': ('path_model', 'market.identical'),
 }
@@ -764,7 +765,6 @@ HOLDERS = {
     'tests/native_excel_acceptance.py': (WAITS,),
     'tests/native_filing_bootstrap_acceptance.py': (RECONCILE,),
     'tests/native_model_acceptance.py': (SHEET,),
-    'tests/one_time_expense_acceptance.py': (SHEET,),
     'tests/ordered_inputs_acceptance.py': (RECONCILE,),
     'tests/parity_fields.py': (NONE,),
     'tests/precision_moves.py': (NONE,),
