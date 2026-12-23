@@ -398,3 +398,72 @@ class FactTests(TestCase):
             for cost, surcharge in costs:
                 self.assertAlmostEqual(cost, year.medical, places=6)
                 self.assertGreaterEqual(surcharge, 0)
+
+
+class SpouseMarketplaceStartTests(TestCase):
+    """The spouse's Marketplace start age (``Inputs!B72``), by amounts worked by hand.
+
+    The Oregon joint household retires at 63: both adults are 63 in 2027 and 64 in 2028, on
+    Marketplace cover until Medicare at 65, and medical prices rise 1% a year. The entered
+    quotes are 10,000 for the primary and 2,000 for the spouse, with a benchmark of 13,000 for
+    two people and 11,400 for one. Here both ask for the credit. The Oregon single household
+    has the same ages and a quote and benchmark of 12,000.
+    """
+
+    QUOTES = {106: 10000, 107: 2000, 118: 13000, 119: 11400, 132: 0.01}
+
+    def entered(self, name: str, start: float) -> PlanInputs:
+        """One household asking for the credit, with the spouse's start age entered."""
+        inputs = inputs_of(name)
+        joint = name == 'or-joint'
+        return replace(inputs, values={**inputs.values, 116: 1, 117: int(joint), 72: start})
+
+    def credits(self, inputs: PlanInputs) -> list[float]:
+        """The premium credit of 2027 and 2028 in the Python base plan."""
+        _, results = baseline.run(NativeAnnualModel.from_facts(inputs, facts.plan_facts(inputs)))
+        return [result.premium_credit for result in results[:2]]
+
+    def test_the_spouse_is_counted_from_the_start_age_and_not_before(self) -> None:
+        """At 63 the premium and the benchmark are one person's; at 64 they are the household's.
+
+        2027: 10,000 x 1.01 = 10,100 and 11,400 x 1.01 = 11,514. 2028: 12,000 x 1.0201 =
+        12,241.20 and 13,000 x 1.0201 = 13,261.30. A start age of 0 or 63 counts the spouse in
+        both years (12,120 and 13,130 in 2027); 65 counts the spouse in neither.
+        """
+        inputs = inputs_of('or-joint')
+        self.assertEqual({row: inputs.values[row] for row in self.QUOTES}, self.QUOTES)
+        expected = {
+            0: ((12120.0, 13130.0), (12241.2, 13261.3)), 63: ((12120.0, 13130.0), (12241.2, 13261.3)),
+            64: ((10100.0, 11514.0), (12241.2, 13261.3)), 65: ((10100.0, 11514.0), (10201.0, 11629.14)),
+        }
+        guideline = [year.aca[2] for year in facts.plan_facts(self.entered('or-joint', 0)).years[:2]]
+        for start, amounts in expected.items():
+            first, second = facts.plan_facts(self.entered('or-joint', start)).years[:2]
+            with self.subTest(start=start):
+                self.assertEqual([(year.year, year.age, year.spouse_age) for year in (first, second)],
+                                 [(2027, 63, 63), (2028, 64, 64)])
+                for year, (actual, benchmark) in zip((first, second), amounts):
+                    self.assertAlmostEqual(year.aca[0], actual, places=9)
+                    self.assertAlmostEqual(year.aca[1], benchmark, places=9)
+                self.assertEqual([first.aca[2], second.aca[2]], guideline)
+
+    def test_the_year_before_the_start_age_has_the_one_person_credit(self) -> None:
+        """With a start age of 64 the 2027 credit is the primary's whole premium, 10,100, and 2028 is unchanged.
+
+        The household pays the same share of income either way, so the one-person benchmark of
+        11,514 leaves a credit above the one premium and the premium caps it.
+        """
+        blank, later = self.credits(self.entered('or-joint', 0)), self.credits(self.entered('or-joint', 64))
+        self.assertAlmostEqual(later[0], 10100.0, places=9)
+        self.assertGreater(blank[0], later[0])
+        self.assertGreater(later[1], 0)
+        self.assertEqual(later[1], blank[1])
+
+    def test_a_single_plan_ignores_the_start_age(self) -> None:
+        """A Single plan has no spouse cover: an entered start age changes no fact and no credit."""
+        blank, later = self.entered('or-single', 0), self.entered('or-single', 64)
+        self.assertEqual(later.values[72], 64)
+        self.assertEqual(facts.plan_facts(later), facts.plan_facts(blank))
+        self.assertAlmostEqual(facts.plan_facts(later).years[0].aca[0], 12120.0, places=9)
+        self.assertEqual(self.credits(later), self.credits(blank))
+        self.assertGreater(self.credits(later)[0], 0)

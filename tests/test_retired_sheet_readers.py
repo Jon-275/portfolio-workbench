@@ -40,6 +40,9 @@ BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
 # The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
+# The listed differences of the build from its draft, by kind, with the number of cells of each.
+LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
+          'comparison summary': 22, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -554,6 +557,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(original | chart, self.candidate.local_names)
         print('listed differences: ' + ', '.join(f'{kind} {count}' for kind, count in sorted(listed.items())))
         self.assertEqual(other, [], f'{len(other)} unlisted differences')
+        self.assertEqual(listed, LISTED)
 
 
 def _listed(sheet: str, address: str, before: object, after: object, columns: dict[str, list[str]],
@@ -568,13 +572,12 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
     column, row = address_of(address)
     if sheet in ledger_fields.SHEETS and column_letter(column) in columns.get(sheet, ()) \
             and ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW:
-        return 'ledger cell cleared' if right.formula is None and right.value in (None, '') else None
+        # Neither the draft nor the build writes a ledger cell: the engine fills them when it runs.
+        return '' if all(cell.formula is None and cell.value in (None, '') for cell in (left, right)) else None
     if (sheet, address) in repairs:
         return 'verified candidate repair' if right.formula == repairs[sheet, address] else None
     if same:
         return ''
-    if sheet == 'Conversion Detail' and 1 <= column <= 22 and 5 <= row <= 55:
-        return 'cleared comparison' if left.formula and not right.formula and right.value is None else None
     if sheet in ('Income_Targeting', 'Conversion Detail') and address == 'A2':
         return 'comparison banner' if right.formula and right.formula.endswith(',Engine_ConversionBanner)') else None
     if sheet == 'Income_Targeting' and address in conversion_layout._summary():
@@ -585,8 +588,6 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
         if before is None and right.formula is None and right.value == engine_candidate.ACTION_NOTES[address]:
             return 'Summary action guidance'
         return None
-    if sheet == 'Appendix' and address in ('B24', 'E24') and right.formula is None and right.value in (None, ''):
-        return 'guide entry of a dropped sheet'
     if left.formula is not None and right.formula is not None:
         if sheet == 'Planning Metrics' and address in SHORT['metrics']:
             return 'base verdict and gap' if [left.formula, right.formula] == SHORT['metrics'][address] else None

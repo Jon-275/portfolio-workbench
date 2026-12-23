@@ -523,10 +523,16 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         (),
         'Recalculated the formula draft in Calc for 13 plans, wrote its ledger into the engine build as values '
         'and compared the saved value of each of the 22,725 report formulas both hold (B13). The draft prices no '
-        'ledger after unit K9-5, so the comparison has no second side. Nothing holds this command: no test '
-        'recalculates the build\'s report formulas on a ledger another calculation priced and compares every '
-        'saved value. The text of each formula is held to the draft\'s, unchanged or inside the gate, by '
-        'test_retired_sheet_readers; FORMULA_MODEL_TESTS has its 13 tests.'),
+        'ledger after unit K9-5, so the comparison has no second side. Nothing holds this command. Unheld now: '
+        'the saved report values of Annual Detail, Report_Data, Planning Metrics, Asset_Allocation, '
+        'Income_Targeting and Summary on the 12 state plans, and whether a report formula reads a cell the engine '
+        'writes as a value the way it read a formula result (a blank against "", text against a number, -0) on '
+        'any plan but the example. Still evaluated: identities on the built example (tests/model_acceptance.py '
+        '--release with dashboard_acceptance), 324 Summary cells and 244 chart values of that one plan '
+        '(tests/example_pdf_acceptance.py), four cells on four plans against Python (test_engine_shown_verdict) '
+        'and 28 amounts on synthetic workbooks (tests/report_formula_acceptance.py). The formula text is compared '
+        'by test_retired_sheet_readers with a draft the same source authors: a text check, no longer anchored to '
+        'an independent formula model. FORMULA_MODEL_TESTS has its 13 tests.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'. Unit K9-5 deleted both tests with the
 # formula draft they recalculated; FORMULA_MODEL_TESTS has them, and these rows keep their cases.
@@ -674,7 +680,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
 OPEN: dict[str, str] = {}
 # The retired commands that nothing holds, by name. Every other retired command names a test that holds it.
-# The second is unit K9-5's: the comparison of report values with the formula draft.
+# The second is unit K9-5's: the comparison of report values with the formula draft. With it gone no test
+# evaluates the report values of the 12 state plans, nor how a report formula reads an engine-written value cell
+# on any plan but the example; its RETIRED row says what still evaluates report values.
 NOT_HELD: tuple[str, ...] = (
     "structure_and_reports: python -m unittest discover -s tests -p 'test_runner_source_bank.py'",
     "engine_base_calc: python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'",
@@ -1244,6 +1252,11 @@ OREGON_BASIS = 'test_oregon_dor_basis.'
 OREGON_CHART = 'test_oregon_dor_chart.'
 SCHEDULES_REFUSE = ('test_risk_state_schedules.ConstructedOracleTests.'
                     'test_the_schedules_refuse_what_the_state_classes_refuse')
+# The Python facts tests of the spouse's Marketplace start age, added with the K9-5 review (FORMULA_MODEL_ADDED).
+SPOUSE_START = 'test_risk_facts.SpouseMarketplaceStartTests.'
+SPOUSE_START_TESTS = ('test_the_spouse_is_counted_from_the_start_age_and_not_before',
+                      'test_the_year_before_the_start_age_has_the_one_person_credit',
+                      'test_a_single_plan_ignores_the_start_age')
 CELL_BY_CELL = ('test_retired_sheet_readers.CandidateWorkbookTest.'
                 'test_candidate_equals_release_except_where_listed')
 SHOWN_RECORDS = ('test_risk_reconcile_shown_run.RecordedHouseholdTests.'
@@ -1252,7 +1265,9 @@ FORMULA_MODEL_TESTS = (
     RetiredTests(
         'Recalculated a state\'s formula quote for a year before its schedule starts and expected #N/A, or asked '
         'the Python rule the same. The formula quotes are deleted. The Python engine refuses Kansas and Oregon '
-        'in 2025 and Missouri in 2026 by name. The #N/A of the formula has nothing left to show it.',
+        'in 2025 and Missouri in 2026 by name, and the VBA quote refuses a year before a state\'s first with the '
+        'status SharedBeforeFirstYear (test_engine_quote_parity counts the requests both engines refuse with '
+        'it). The #N/A of the formula has nothing left to show it.',
         ('test_risk_kansas_tax.KansasTaxTests.test_rejects_unsupported_years_statuses_and_absent_owner_facts',
          SCHEDULES_REFUSE, 'test_risk_shared_state_quote.SharedStateQuoteTests.test_missouri_has_no_2026_chart'),
         (*_tests(KANSAS_CALC, 'a_year_before_the_published_schedule_is_not_priced'),
@@ -1260,13 +1275,18 @@ FORMULA_MODEL_TESTS = (
          *_tests(MISSOURI_CALC, 'a_year_before_the_chart_is_an_error'))),
     RetiredTests(
         'Recalculated the Kansas and Missouri formula quotes in Calc for their own households and compared each '
-        'with the Python rule or a figure worked by hand. The formula quotes are deleted. Not held: the rules '
-        'keep their tests on the Python engine (test_risk_kansas_tax, test_risk_kansas_planning_years, '
-        'test_risk_missouri_2027_tax, test_risk_shared_state_quote) and the VBA quote equals Python on its '
-        'recorded years, but on other households. The figures of these households are asserted nowhere: Kansas '
-        '2,241.41 on 72,500 in 2027, 1,432.31 with either Social Security amount in 2030, 3,845.03 in 2027 and '
-        '2040, a zero tax in 2026, the 2060 retirees of both states, the twelve Kansas and seven Missouri '
-        'households compared field by field, and Missouri\'s split of wages, deferrals and HSA between owners.',
+        'with the Python rule or a figure worked by hand. The formula quotes are deleted. Not held as a whole. '
+        'Held in part: the rules keep their tests on the Python engine (test_risk_kansas_tax, '
+        'test_risk_kansas_planning_years, test_risk_missouri_tax, test_risk_missouri_2027_tax, '
+        'test_risk_missouri_bracket_forecast, test_risk_missouri_editable_tax, '
+        'test_risk_missouri_owner_handoff, test_risk_shared_state_quote), and the VBA quote equals Python on its '
+        'recorded years, but on other households. One figure is asserted there: the joint household with one '
+        'filer of 65 or older owes 3,845.032 in 2028, priced from the 2027 amounts '
+        '(test_risk_kansas_planning_years); that it owes the same in 2027 and in 2040 is not. The other figures '
+        'of these households are asserted nowhere: Kansas 2,241.41 on 72,500 in 2027, 1,432.31 with either '
+        'Social Security amount in 2030, a zero tax in 2026, the 2060 retirees of both states, the twelve Kansas '
+        'and seven Missouri households compared field by field, and Missouri\'s split of wages, deferrals and '
+        'HSA between owners.',
         (),
         (*_tests(KANSAS_CALC, 'workbook_matches_the_python_rules', 'published_figures',
                  'retirees_with_income_owe_kansas_tax', 'social_security_is_exempt',
@@ -1352,8 +1372,9 @@ FORMULA_MODEL_TESTS = (
         'Recalculated the California formula quote at twelve edges of the exemption credit in four years and '
         'compared it with Python. The formula quote is deleted. The Python engine\'s schedule of the credit '
         'holds the rule for every recorded California year: the first step half a dollar past the threshold, '
-        'one step each 2,500, 6 off per exemption, and zero at the last. The edges of 2040 at 2.5% and of 2060 '
-        'at 4% are not priced by their own figures.',
+        'one step each 2,500, 6 off per exemption, and zero at the last. test_risk_california_exemption prices '
+        'the credit by hand at whole-dollar edges of 2025 and at every filing threshold of 2026. The edges of '
+        '2040 at 2.5% and of 2060 at 4% are not priced by their own figures.',
         ('test_risk_state_schedules.RuleTableTests.test_california_steps_are_evenly_spaced_and_carry_their_period',),
         _tests('test_risk_california_credit_steps_calc.CaliforniaCreditStepCalcTests',
                'workbook_and_python_credit_agree_at_every_edge')),
@@ -1368,29 +1389,49 @@ FORMULA_MODEL_TESTS = (
         _tests('test_risk_ending_residue.RothLayerResidueTests', 'workbook_layers_use_the_same_breakpoints',
                'calc_calculates_the_compiled_layer_draws')),
     RetiredTests(
-        'Recalculated the draft\'s Healthcare and Projection formulas with a Marketplace start age entered for '
-        'the spouse. The ledger formulas are deleted from the draft. Not held: no test gives either engine an '
-        'expected value for a start age above zero (the spouse joins the Marketplace household from that age, '
-        'the benchmark is the one-person quote before it, and a Single plan ignores the entry). The VBA facts '
-        'equal Python for one constructed household with a start age of 60, by parity only.',
-        (),
+        'Recalculated the draft\'s Healthcare and Projection formulas for an Oregon joint and an Oregon single '
+        'household with a Marketplace start age of 64 entered for the spouse. The ledger formulas are deleted '
+        'from the draft. The Python engine gives the same amounts for the same two households: the spouse is '
+        'not counted at 63 (a premium of 10,100 against the one-person benchmark of 11,514) and is counted at 64 '
+        '(12,241.20 against 13,261.30), the credit of the year before is the one-person credit, below the '
+        'household\'s, and the Single plan ignores the entry. One limit: the VBA facts have no expected value of '
+        'their own for a start age above zero; they equal Python for one constructed household with a start '
+        'age of 60, by parity only.',
+        tuple(SPOUSE_START + name for name in SPOUSE_START_TESTS),
         _tests('test_spouse_marketplace_start.SpouseStartCalculationTests',
-               'joint_credit_includes_the_spouse_from_the_start_age', 'credit_matches_the_python_twin',
-               'single_plan_ignores_the_spouse_start_age')),
+               'joint_credit_includes_the_spouse_from_the_start_age', 'single_plan_ignores_the_spouse_start_age')),
     RetiredTests(
-        'Recalculated the formula draft in Calc for a state and an opening year and read the input gate and '
-        'every year\'s state tax. No workflow ran them (they needed R1_RECALCULATE=1). The ledger formulas are '
-        'deleted from the draft. Not held: the gate recalculated in Calc for the six states (OK, 44 plan '
-        'years), for NY and ca (refused), and the message for Missouri opening in 2025; and the ordinary '
-        'household admitted at opening ages 40, 62 and 70 and priced to 105 in each state. The engines price '
-        'twelve recorded state plans to 105 (test_engine_base_plan_parity), not these households, and the '
-        'reader refuses an unknown state by cell.',
+        'Compared the premium credit of the draft\'s formula with the Python function on the sheet\'s own '
+        'income, premium, benchmark and guideline, for the same households with and without the start age. The '
+        'formula is deleted. Not held: there is no formula to compare. The Python function is the engine\'s own '
+        'credit, and test_risk_florida_policy prices it by hand (7,505.50).',
+        (),
+        _tests('test_spouse_marketplace_start.SpouseStartCalculationTests', 'credit_matches_the_python_twin')),
+    RetiredTests(
+        'Recalculated the formula draft in Calc for each of the six states and read the input gate and every '
+        'year\'s state tax. No workflow ran them (they needed R1_RECALCULATE=1). The ledger formulas are deleted '
+        'from the draft. Not held: the gate recalculated as OK with 44 plan years for each of the six states, '
+        'and the ordinary household admitted at opening ages 40, 62 and 70 and priced to 105 in each state. The '
+        'engines price twelve recorded state plans to 105 (test_engine_base_plan_parity), not these households.',
         (),
         (*_tests('test_six_state_admission.PlainEngineAdmissionCalcTests',
-                 'every_table_state_is_admitted_through_105', 'a_state_outside_the_table_is_refused',
-                 'a_plan_before_the_first_priced_year_is_refused'),
+                 'every_table_state_is_admitted_through_105'),
          *_tests('test_r1_one_model.OrdinaryHouseholdTests', 'california', 'florida', 'texas', 'kansas', 'oregon',
                  'missouri'))),
+    RetiredTests(
+        'Recalculated the formula draft in Calc with a state outside the table (NY), a lower-case code (ca) and '
+        'a Missouri or Kansas plan opening in 2025, and read the input gate, the market gate and the count of '
+        'plan years. No workflow ran them (they needed R1_RECALCULATE=1). The input gate is a formula of the '
+        'build, which the pull request checks recalculate in Calc with tests/ordered_inputs_acceptance.py: a '
+        'state outside the table (XX) and a lower-case code (ca) each leave no plan year and show the state '
+        'tax message, and Missouri opening in 2025 leaves none and shows "State tax rules for MO start in 2027. '
+        'Choose an opening year of 2026 or later." Counted as not held because that holder is a workflow script, '
+        'which this record cannot name as a test, and two parts have no check: that the market status shows the '
+        'same message, and that Kansas is admitted when the plan opens in 2025. The reader refuses an unknown '
+        'state by cell.',
+        (),
+        _tests('test_six_state_admission.PlainEngineAdmissionCalcTests', 'a_state_outside_the_table_is_refused',
+               'a_plan_before_the_first_priced_year_is_refused')),
     RetiredTests(
         'Recalculated or read the payroll column of the formula draft: the selected state\'s rates from the '
         'shared table for a working year, and California SDI alone in a build without the table. The formula '
@@ -1446,7 +1487,9 @@ FORMULA_MODEL_TESTS = (
         'only where the table switches it on. The formulas are deleted. Not held: the Python engine holds '
         'Oregon\'s rounding by value (test_oregon_dor_basis, test_oregon_dor_chart), but no engine test asserts '
         'that the other five states round with no guard and no band rounding, which the one formula showed '
-        'for every column.',
+        'for every column. Held in part: test_risk_state_quote_baseline holds the engine\'s price of every '
+        'recorded state case (California, Florida, Texas and Kansas, 1,096 rows) to a record priced without '
+        'either, so a band rounded to the dollar there would move a recorded price; Missouri has no such record.',
         (),
         (*_tests(OREGON_BASIS + 'GuardFormulaTests', 'every_indexed_year_amount_adds_the_guard_before_it_divides'),
          *_tests(OREGON_CHART + 'FormulaTests',
@@ -1478,8 +1521,9 @@ FORMULA_MODEL_TESTS = (
         'subnormal; the command never replaced an output file and refused a workbook open in an office '
         'program; the cache copy encoded only the compared record and refused a record that differed in letter '
         'case, and refused the engine\'s completed run; and a year that needs review stopped the command with '
-        'no output. One sentence outlives the tool with no test: the review message of '
-        'tools/risk_engine/annual.py ("No year of this run is shown or saved.").',
+        'no output. The review message of tools/risk_engine/annual.py said "No year of this run is shown or '
+        'saved.", which was the tool\'s behaviour; it now says that the earlier years are kept and no later one '
+        'is computed, and test_risk_funding_direct holds those words.',
         (),
         (*_tests('test_risk_workbook.RiskWorkbookTests', 'snapshot_preserves_other_parts_and_clears_prior_horizon',
                  'legacy_snapshot_format_rejects_explicit_state_inputs',
@@ -1504,17 +1548,24 @@ FORMULA_MODEL_TESTS = (
          *_tests('test_shared_state_baseline.WorkerCountTests', 'capture_all_uses_the_default_worker_count'),
          *_tests('test_baseline_diff.StateComparisonTests', 'the_calc_test_accepts_a_listed_move'))),
     RetiredTests(
-        'Recalculated the formula draft in Calc for each of 13 plans, wrote the ledger it priced into the engine '
-        'build as values, recalculated the build with its macros off, and compared the saved value of each of '
-        'the 22,725 report formulas both workbooks hold, with the 1,210 slots of the comparison sheet (B13, in '
-        'the pull request checks and as the nightly suite report-equivalence). The draft prices no ledger now, '
-        'so there is no second set of report values to compare. Not held: no test recalculates the report '
-        'formulas of the build on a ledger that another calculation priced and compares every saved value. '
-        'What is held is the text: test_candidate_equals_release_except_where_listed holds each cell of the build '
-        'to the '
-        'draft\'s, unchanged or in one of the listed forms (the same formula inside the gate, the stored plan '
-        'shape, the repaired formulas), and the shown verdict and shortfall age equal Python on four plans, with '
-        'an altered formula found (test_engine_shown_verdict, the nightly suite shown-verdict).',
+        'Recalculated the formula draft in Calc for each of 13 plans (the example and the 12 state plans), wrote '
+        'the ledger it priced into the engine build as values, recalculated the build with its macros off, and '
+        'compared the saved value of each of the 22,725 report formulas both workbooks hold, with the 1,210 '
+        'slots of the comparison sheet (B13, in the pull request checks and as the nightly suite '
+        'report-equivalence). The draft prices no ledger now, so there is no second set of report values to '
+        'compare. Not held, and two things are unheld now. One: the saved report values of Annual Detail, '
+        'Report_Data, Planning Metrics, Asset_Allocation, Income_Targeting and Summary on the 12 state plans, '
+        'which no test evaluates. Two: whether a report formula reads a cell the engine writes as a value the '
+        'way it read a formula result (a blank against "", text against a number, -0) on any plan but the '
+        'example. What still evaluates report values: tests/model_acceptance.py --release with '
+        'dashboard_acceptance checks identities on the built example only; tests/example_pdf_acceptance.py '
+        'holds 324 Summary cells and 244 chart values of that one plan; test_engine_shown_verdict holds four '
+        'cells on four plans against Python, with an altered formula found; and '
+        'tests/report_formula_acceptance.py holds 28 amounts on synthetic workbooks. The text of each formula '
+        'is compared by test_candidate_equals_release_except_where_listed, cell by cell, with the draft: unchanged '
+        'or in one of the listed forms (the same formula inside the gate, the stored plan shape, the repaired '
+        'formulas). The same source authors that draft and the build, so this is a text check and is no longer '
+        'anchored to an independent formula model.',
         (),
         _tests('test_engine_report_equivalence.ReportEquivalence', 'kept_sheets_equal')),
     RetiredTests(
@@ -1552,8 +1603,9 @@ FORMULA_MODEL_TESTS = (
 FORMULA_MODEL_COUNTS = {'tests': 113, 'modules': 10,
                         'digest': 'ffa17586befef6ac91ed7a25283102aae5840fbfd861ce476fc23d7398174772', 'not_held': 92,
                         'before': 3208, 'added': 10}
-# The tests this unit added outside test_cutover_phase_5, whose own tests are all new: none.
-FORMULA_MODEL_ADDED: tuple[str, ...] = ()
+# The tests this unit added outside test_cutover_phase_5, whose own tests are all new: the three that hold the
+# spouse's Marketplace start age on the Python engine.
+FORMULA_MODEL_ADDED: tuple[str, ...] = tuple(SPOUSE_START + name for name in SPOUSE_START_TESTS)
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 FORMULA_MODEL_HELPERS: dict[str, str] = {
     'single_profile_acceptance':
