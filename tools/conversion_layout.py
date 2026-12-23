@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
+import targeting
 from targeting import DETAIL, VIEW
 
 if TYPE_CHECKING:
@@ -34,25 +35,15 @@ def styles(data: bytes) -> bytes:
 
 
 def _summary() -> dict[str, str]:
-    """Read all three summary columns directly. Excel would turn an unguarded blank reference into zero."""
-    def numeric(col: str, row: int) -> str:
-        source = f"'{DETAIL}'!${col}${row}"
-        return f'IF({STATUS},IF(ISNUMBER({source}),{source},""),"")'
-
-    formulas = {f'{col}{row}': numeric(source, 59)
-                for col, letters in zip('BCD', ('ABCDEF', 'GHIJKL', 'MNOPQR'), strict=True)
-                for row, source in enumerate(letters, 24)}
-    for cell, letter in (('B34', 'D'), ('B35', 'E'), ('B37', 'F')):
-        formulas[cell] = numeric(letter, 58)
-    code = f"'{DETAIL}'!$H$58"
-    result = f"'{DETAIL}'!$C$57"
-    formulas['C31'] = (f'IF({STATUS},IF({code}=1,"",IF({code}=2,"Enter a nonnegative amount",'
-                       f'IF({code}=3,"B21 exceeds $1 trillion",IF({code}=4,{result},"Check comparison")))),"")')
-    return formulas
+    """The draft's summary formulas, each shown only while the comparison is current."""
+    return {address: f'IF({STATUS},{formula},"")' for address, formula in targeting.summary().items()}
 
 
 def _detail(root: etree._Element, cells: dict[str, etree._Element], report: CandidateReport) -> None:
-    """Leave the grid as protected values and add the hidden custom, setup and summary rows."""
+    """Leave the grid as protected values and add the hidden custom, setup and summary rows.
+
+    The draft authors the grid blank; a cell that holds something is emptied and counted.
+    """
     from engine_candidate import _insert
 
     size = root.find(X + 'dimension')
@@ -62,11 +53,13 @@ def _detail(root: etree._Element, cells: dict[str, etree._Element], report: Cand
     data = root.find(X + 'sheetData')
     if any(int(row.get('r')) > 55 for row in data):
         raise ValueError('The conversion output would overwrite another row.')
+    held = 0
     for r in range(5, 56):
         for col in COLUMNS:
             node = cells.get(f'{col}{r}')
-            if node is None or node.find(X + 'f') is None:
-                raise ValueError(f'Expected a conversion formula in {col}{r}.')
+            if node is None:
+                raise ValueError(f'Expected the conversion grid cell {col}{r}.')
+            held += len(node) > 0
             for child in list(node):
                 node.remove(child)
             node.attrib.pop('t', None)
@@ -78,7 +71,7 @@ def _detail(root: etree._Element, cells: dict[str, etree._Element], report: Cand
     report.gated.pop(DETAIL, None)
     report.chart_sources.pop(DETAIL, None)
     report.repointed.pop(DETAIL, None)
-    report.cleared[DETAIL] = 51 * len(COLUMNS)
+    report.cleared[DETAIL] = held
     for rule in root.iter(X + 'cfRule'):
         if int(rule.get('dxfId', '0')) >= STALE_FORMAT:
             raise ValueError('Unexpected conversion formatting rule.')

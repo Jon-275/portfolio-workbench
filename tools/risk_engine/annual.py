@@ -206,9 +206,8 @@ class YearNeedsReview(WalkNeedsReview):
 
     ``written`` holds the computed rows of the years before it, so an output can show them as
     the owner decided on 2026-12-17 (item 4: earlier years shown, later ones withheld with a
-    message). No production output shows them yet: ``run_risk`` stops and saves nothing, which
-    keeps any prior report. The workbook's base-plan runner (unit K-6, not yet built) will show
-    them. No later year is computed.
+    message). The workbook's engine shows them; a Python caller that catches this error has them
+    here. No later year is computed.
     """
 
     def __init__(self, cause: WalkNeedsReview, year: int, written: tuple[YearResult, ...]) -> None:

@@ -1,18 +1,21 @@
-"""Compile the annual funding and Roth worksheet formulas from the horizon baseline."""
+"""Compile the plan of the workbook draft: its inputs, its report formulas and the frames of the engine's ledgers.
+
+The engine prices the plan. The five ledgers are authored with their titles and headers, and rows 5 to 130
+as blank cells that keep each column's number format; the engine build makes them the engine's output.
+"""
 import argparse
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 import sys
 from workbook_plan import plan_digest, write_plan
 from openpyxl import Workbook, load_workbook
-from openpyxl.utils.cell import get_column_letter as L, coordinate_from_string, column_index_from_string
+from openpyxl.utils.cell import column_index_from_string, get_column_letter as L
 import dashboard
 import filing_profile
 import state_filing
 from filing_risk_identity import (
-    WORKBOOK_FILING_SCHEMA, WORKBOOK_FILING_SCHEMA_CELL, WORKBOOK_FILING_SCHEMA_LABEL,
-    WORKBOOK_FILING_SCHEMA_LABEL_CELL,
+    WORKBOOK_FILING_SCHEMA_CELL, WORKBOOK_FILING_SCHEMA_LABEL, WORKBOOK_FILING_SCHEMA_LABEL_CELL,
 )
 import plan_report
 import input_order
@@ -20,7 +23,6 @@ import input_record
 import input_validation
 import investment_results
 import start_here
-import funding_search
 import risk_cleanup
 import risk_presentation
 import risk_workbook
@@ -28,7 +30,6 @@ import roth_contributions
 import workbook_layout
 import workbook_guide
 import native_risk
-from risk_engine.scenario import HSA_RETURN_ROWS
 import healthcare
 import irmaa_history
 import published_tax
@@ -36,11 +37,10 @@ import state_tax_table
 import tax_policy
 import targeting
 from example_inputs import example_asset_cells
-from formula_sources import LocalSources
 
 END = 130
-FUNDING_ROWS = STEPS = funding_search.ROWS
-MODULES = ['Cash_Flow', 'Roth_Access', 'Funding_Calc', 'Checks','Healthcare','Targeting_Calc','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
+OPTION = '--test-ordered-state-catalog-runtime'
+MODULES = ['Cash_Flow', 'Roth_Access', 'Checks','Healthcare','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
 cells = defaultdict(dict)
 styles = defaultdict(dict)
 shared = defaultdict(dict)
@@ -50,30 +50,17 @@ def put(sheet, address, value, style=None):
     if style: styles[sheet][address] = style
 
 
-source_cache = LocalSources(put)
-
 def row(sheet, r, values, style=None):
     for i,value in enumerate(values,1):
         put(sheet,f'{L(i)}{r}',value,style)
 
-def outside(r): return f'{r}-4>Inputs!$B$70'
-def active(r,x): return f'=IF({outside(r)},"",{x})'
-def pj(col,r): return f'Projection!${col}${r}'
-def cf(col,r): return f'Cash_Flow!${col}${r}'
-def hc(col,r): return f'Healthcare!${col}${r}'
-def rt(col,r): return f'Roth_Access!${col}${r}'
-def fd(col,r): return f'Funding_Calc!${funding_search.detail_column(col)}${r}'
-def group(r): return 2+(r-6)*STEPS
 
-def primary_share(r, *, with_single_filing_profile=False):
-    primary_only = (f'{pj("CH",r)}<>"Joint"' if with_single_filing_profile
-                    else f'{pj("F",r)}="Single"')
-    return f'IF({primary_only},1,Inputs!$B$91)'
+def blank_rows(sheet: str, columns: Mapping[str, str | None]) -> None:
+    """Author rows 5 to END of an engine ledger as blank cells, each with its column's number format."""
+    for r in range(5, END + 1):
+        for column, style in columns.items():
+            put(sheet, f'{column}{r}', '', style)
 
-def original(ws, addr):
-    value=ws[addr].value
-    if not isinstance(value,str) or not value.startswith('='): raise ValueError((ws.title,addr,value))
-    return value[1:]
 
 def _cash_input_checks(*, primary_only=False):
     if primary_only:
@@ -220,12 +207,9 @@ ROTH_HEADERS = ['Year','Primary age','Spouse age','Primary IRA opening','Spouse 
                 'Primary conversion basis remaining','Spouse conversion basis remaining','Primary seasoned basis remaining',
                 'Spouse seasoned basis remaining','Primary IRA closing','Spouse IRA closing','Primary workplace closing',
                 'Spouse workplace closing','Roth closing','Primary savings capacity','Spouse savings capacity','Roth net transfer']
-FUND_HEADERS = ['Requested draw','Lower draw','Upper draw','Allow conversion','Taxable draw','Traditional draw',
-                'Roth draw','Conversion','Realized gain','Ordinary before Social Security','Provisional income',
-                'Taxable Social Security','Ordinary income','Adjusted gross income','Ordinary taxable','Federal ordinary',
-                'Federal gains','Investment income tax','AMT','California taxable','California tax','Current tax','Funding margin']
 
-def cash_ledger(*, with_single_filing_profile=False):
+def cash_ledger() -> None:
+    """Author the cash ledger's titles and headers; the engine writes its rows."""
     s='Cash_Flow'
     put(s,'A1','Annual cash flow','title')
     put(s,'A2','Future dollars. Income and draws pay taxes, prior unpaid bills and current costs in that order. Income sources start in AN; unpaid bills start in AR.','report_caption')
@@ -244,202 +228,34 @@ def cash_ledger(*, with_single_filing_profile=False):
         'Newly unpaid spending', 'Cumulative newly unpaid spending', 'Spending obligation reconciliation',
     )):
         put(s, f'{column}4', label, 'header')
-    for r in range(5,END+1):
-        prev=r-1; f=group(r)+STEPS-1; p=lambda c:pj(c,r); b=lambda c:pj(c,prev)
-        obligations = {
-            'AR': '0' if r == 5 else f'Q{prev}',
-            'AS': '0' if r == 5 else f'MIN(AR{r},P{r})',
-            'AT': '0' if r == 5 else f'P{r}-AS{r}',
-            'AU': '0' if r == 5 else f'MAX(0,D{r}-AR{r}-E{r}-AT{r})',
-            'AV': '0' if r == 5 else f'AV{prev}+AU{r}',
-            'AW': '0' if r == 5 else f'AR{r}+AU{r}-AS{r}-Q{r}',
-        }
-        for column, expression in obligations.items():
-            put(s, f'{column}{r}', active(r, expression), 'cents')
-        wage_cash = f'{p("I")}-{p("J")}-{p("K")}'
-        income_sources = (wage_cash, p('N'),
-                          f'{p("O")}*Inputs!$B$86', f'{p("AG")}*Inputs!$B$89')
-        for col, amount in zip(('AN','AO','AP','AQ'), income_sources if r != 5 else ('0',) * 4):
-            put(s,f'{col}{r}',active(r,amount),'money')
-        if r==5:
-            values=[p('B'),p('C'),*['0']*9,'"Opening balances"',*['0']*17]
-        else:
-            cap=f'MAX(0,{b("BE")})'
-            age=f'IF(Inputs!$B$97=1,{p("C")},{p("D")})'
-            capacity=f'IF(OR({p("E")}="Working",{age}<60,{p("R")}>0),{p("T")},{cap})'
-            share=primary_share(r, with_single_filing_profile=with_single_filing_profile)
-            savings_cap=f'MIN(MAX(0,{p("I")}-{p("J")}-{p("K")}),IF({share}=0,G{r},{rt("AN",r)}/{share}),IF({share}=1,G{r},{rt("AO",r)}/(1-{share})))'
-            base_cash=f'AN{r}+AO{r}+AP{r}+AQ{r}'
-            values=[p('B'),p('C'),f'AB{r}+AC{r}',
-                    f'SUM({p("AW")},{p("AX")},{p("BA")},AR{r})',p('P'),f'O{prev}',
-                    f'IF({p("E")}="Working",Inputs!$B$35*{p("G")},0)',b('BC'),capacity,
-                    rt("T",r),f'SUM(H{r}:J{r})',
-                    fd('Z',f),
-                    p('AV'),f'MIN(F{r}+M{r},Y{r})',f'MAX(0,F{r}+M{r}-N{r})',
-                    f'MIN(D{r}-E{r},MAX(0,Y{r}-N{r}))',f'MAX(0,D{r}-E{r}-P{r})',
-                    f'MIN(G{r},X{r},MAX(0,Y{r}-N{r}-P{r}))',f'G{r}-R{r}',
-                    f'MAX(0,Y{r}-N{r}-P{r}-R{r})',f'Y{r}-N{r}-P{r}-R{r}-T{r}',
-                    f'O{r}+Q{r}',f'D{r}-E{r}+F{r}-C{r}',
-                    f'IF(AND({p("E")}="Working",Inputs!$B$98=1),{savings_cap},0)',
-                    f'C{r}+{p("V")}+{p("W")}+{p("Y")}',f'{fd("C",f)}-{fd("B",f)}',
-                    f'H{r}+I{r}+J{r}',base_cash,fd('Y',f)]
-        assert len(values)==len(CASH_HEADERS),(r,len(values))
-        row(s,r,[active(r,x) for x in values],'money')
+    blank_rows(s, {**{L(i): 'money' for i in range(1, len(CASH_HEADERS) + 1)}, **dict.fromkeys(('AN', 'AO', 'AP', 'AQ'), 'money'),
+                   **dict.fromkeys(('AR', 'AS', 'AT', 'AU', 'AV', 'AW'), 'cents')})
 
-def roth(*, with_single_filing_profile=False):
+
+def roth() -> None:
+    """Author the Roth ledger's titles and headers; the engine writes its rows."""
     s='Roth_Access'; put(s,'A1','Roth balances and access','title')
     put(s,'A2','Future dollars. Roth IRA and workplace Roth (such as a Roth 401(k)) each have their own access limits.','report_caption')
     put(s,'A3','See Projection for pre-tax IRA and 401(k) balances.','report_caption')
     row(s,4,[label.replace(' IRA', ' Roth IRA').replace(' workplace', ' workplace Roth')
              for label in ROTH_HEADERS],'header')
-    for r in range(5,END+1):
-        prev=r-1; p=lambda c:pj(c,r)
-        rv='Inputs!$B$27'; split='Inputs!$B$90'; typ='Inputs!$B$28'; pri='Inputs!$B$29'; spouse='Inputs!$B$92'
-        initial=lambda kind,share:f'IF({typ}={kind},{rv}*{share},0)'
-        solo = f'{p("CH")}="Single"'
-        if r==5:
-            if with_single_filing_profile:
-                split = f'IF({solo},1,{split})'
-                spouse = f'IF({solo},0,{spouse})'
-            opens=[initial(1,split),initial(1,f'(1-{split})'),initial(2,split),initial(2,f'(1-{split})'),
-                   f'IF({typ}=1,Inputs!$B$30*{split},0)',f'IF({typ}=1,Inputs!$B$30*(1-{split}),0)',
-                   '0','0','0','0',pri,spouse]
-        else:
-            seasoned1=f'AA{r-5}' if r>=11 else '0'; seasoned2=f'AB{r-5}' if r>=11 else '0'
-            opens=[f'AI{prev}',f'AJ{prev}',f'AK{prev}',f'AL{prev}',f'AC{prev}',f'AD{prev}',f'AE{prev}',f'AF{prev}',
-                   f'IF(B{r}>=60,J{r},MIN(J{r},AG{prev}+{seasoned1}))',
-                   f'IF(C{r}>=60,K{r},MIN(K{r},AH{prev}+{seasoned2}))',
-                   f'IF(N{prev}>0,N{prev},IF(Y{prev}+AA{prev}>0,A{prev},0))',
-                   f'IF(O{prev}>0,O{prev},IF(Z{prev}+AB{prev}>0,A{prev},0))']
-        acc=[f'IF(AND(B{r}>=60,N{r}>0,A{r}>=N{r}+5),D{r},MIN(D{r},H{r}+L{r}))',
-             f'IF(AND(C{r}>=60,O{r}>0,A{r}>=O{r}+5),E{r},MIN(E{r},I{r}+M{r}))',
-             f'IF(AND(B{r}>=MAX(60,Inputs!$B$95),Inputs!$B$95<126,Inputs!$B$93>0,A{r}>=Inputs!$B$93+5),F{r},0)',
-             f'IF(AND(C{r}>=MAX(60,Inputs!$B$96),Inputs!$B$96<126,Inputs!$B$94>0,A{r}>=Inputs!$B$94+5),G{r},0)',f'SUM(P{r}:S{r})']
-        if with_single_filing_profile:
-            acc[3] = f'IF({solo},0,{acc[3]})'
-        y=p('Y'); m=p('M'); cv=p('AA'); rate=f'IF({p("E")}="Working",{investment_results.reference(21)},{investment_results.reference(22)})'
-        alloc=primary_share(r, with_single_filing_profile=with_single_filing_profile)
-        # A layer pays its whole access once the draw covers the access through it, as the
-        # funding draws do at each breakpoint; the remainder alone can fall an ulp short.
-        moves=['0']*8 if r==5 else [f'MIN({y},P{r})',f'IF({y}>=SUM(P{r}:Q{r}),Q{r},MIN(MAX(0,{y}-U{r}),Q{r}))',
-            f'IF({y}>=SUM(P{r}:R{r}),R{r},MIN(MAX(0,{y}-SUM(U{r}:V{r})),R{r}))',
-            f'IF({y}>=SUM(P{r}:S{r}),S{r},MIN(MAX(0,{y}-SUM(U{r}:W{r})),S{r}))',
-            f'{m}*{alloc}',
-            f'{m}-Y{r}',f'IF(Inputs!$B$97=1,{cv},0)',f'IF(Inputs!$B$97=2,{cv},0)']
-        basis=[f'MAX(0,H{r}-U{r})+Y{r}',f'MAX(0,I{r}-V{r})+Z{r}',
-               f'MAX(0,J{r}-MAX(0,U{r}-H{r}))+AA{r}',f'MAX(0,K{r}-MAX(0,V{r}-I{r}))+AB{r}',
-               f'MAX(0,L{r}-MAX(0,U{r}-H{r}))',f'MAX(0,M{r}-MAX(0,V{r}-I{r}))']
-        close=['D5','E5','F5','G5'] if r==5 else [f'MAX(0,D{r}+Y{r}+AA{r}-U{r})*(1+{rate})',
-            f'MAX(0,E{r}+Z{r}+AB{r}-V{r})*(1+{rate})',f'MAX(0,F{r}-W{r})*(1+{rate})',f'MAX(0,G{r}-X{r})*(1+{rate})']
-        single = f'{p("F")}="Single"'
-        no_spouse = f'{p("CH")}<>"Joint"' if with_single_filing_profile else single
-        magi = f'({p("AK")}-{p("AA")})'
-        capacity = ['0', '0'] if r == 5 else [
-            roth_contributions.formula_capacity(p('B'), p('H'), f'B{r}', single, magi),
-            f'IF({no_spouse},0,{roth_contributions.formula_capacity(p("B"), p("H"), f"C{r}", single, magi)})',
-        ]
-        vals=[p('B'),p('C'),p('D'),*opens,*acc,*moves,*basis,*close,f'SUM(AI{r}:AL{r})',*capacity,
-              f'SUM(Y{r}:AB{r})-SUM(U{r}:X{r})']
-        assert len(vals)==len(ROTH_HEADERS),(r,len(vals))
-        row(s,r,[active(r,x) for x in vals],'money')
-
-TAX_MAP={'AE':'I','AD':'J','AH':'K','AI':'L','AJ':'M','AK':'N','AM':'O','AN':'P','AO':'Q','AP':'R','AQ':'S','AS':'T','AT':'U','AV':'V'}
-CANDIDATE={**TAX_MAP,'V':'E','W':'F','Y':'G','AA':'H'}
-
-def funding_headers(sheet: str, *, table: bool = False) -> None:
-    """Write headings for the selected annual funding mode; ``table`` when every year reads the state tax table."""
-    funding_search.headers(sys.modules[__name__],sheet,tax_policy, table=table)
+    blank_rows(s, {L(i): 'money' for i in range(1, len(ROTH_HEADERS) + 1)})
 
 
-def emit_funding_group(sheet: str, first: int, context: dict[str, Callable[[str], str] | str],
-                       requested_conversion: str | None, *,
-                       quote: tax_policy.StateQuoteBuild | None = None) -> tuple[int, dict[str, str]]:
-    """Write the candidate search for one annual settlement or conversion request."""
-    return funding_search.emit(sys.modules[__name__],sheet,first,context,requested_conversion,tax_policy,healthcare,
-                               quote=quote)
-
-
-def funding(wb: Workbook, *, with_multi_state_policy: bool = False) -> None:
-    """Author the baseline's search blocks and any admitted state-specific year."""
-    del wb
-    s="Funding_Calc"
-    funding_headers(s, table=with_multi_state_policy)
-    for r in range(6,END+1):
-        p=lambda c:pj(c,r); prior=lambda c:pj(c,r-1)
-        context={"p":p,"prev":prior,"cash":lambda c:cf("AB" if c=="C" else c,r),
-                 "health":lambda c:hc(c,r),"active":f"NOT({outside(r)})",
-                 "fed_loss":prior("BW"),"ca_loss":prior("BY")}
-        quote = tax_policy.StateQuoteBuild(with_multi_state_policy)
-        end,_=emit_funding_group(s,group(r),context,None,quote=quote)
-        assert end==group(r)+STEPS-1
-
-
-def projection(wb):
+def projection(wb: Workbook) -> None:
+    """Rename the template's headers and author every row the engine writes as blank cells."""
     s='Projection'
-    work_hsa, retired_hsa = (investment_results.reference(row) for row in HSA_RETURN_ROWS)
-    for row in wb[s].iter_rows(min_row=5, max_row=END):
-        for cell in row:
-            if cell.data_type == 'f':
-                formula = investment_results.from_template(cell.value)
-                if formula != cell.value:
-                    put(s, cell.coordinate, formula)
     for a,label in {'M4':'Roth IRA savings funded','Q4':'Cash need before current tax','X4':'Accessible Roth at year start',
                     'Z4':'Essential funding shortfall','AV4':'Current-year tax','BB4':'Taxable savings deposited',
                     'CG4':'Social Security price index'}.items(): put(s,a,label)
-    for r in range(5,END+1):
-        p=r-1; f=group(r)+STEPS-1
-        put(s,f'H{r}',active(r,f'(1+Inputs!$B$14)^(B{r}-2026)'))
-        claim_start=f'MAX(1,MIN({r}-4,Inputs!$B$45-Inputs!$B$8+1))'
-        put(s,f'CG{r}',active(r,f'MAX(INDEX($G$5:G{r},{claim_start}):G{r})'),'decimal')
-        if r==5:
-            put(s,'B5',active(5,'Inputs!$B$130'))
-            put(s,'X5',active(r,rt('T',r))); put(s,'BF5',active(r,rt('AM',r)))
-            continue
-        values={**{c:fd(fc,f) for c,fc in CANDIDATE.items()},
-            'I':f'IF(E{r}="Working",Inputs!$B$12*(1+Inputs!$B$13)^A{r},0)',
-            'J':f'IF(E{r}="Working",MIN(MAX(0,I{r}),Inputs!$B$32*G{r}),0)',
-            'K':f'IF(E{r}="Working",MIN(MAX(0,I{r}-J{r}),Inputs!$B$34*G{r}),0)',
-            'M':cf('R',r),'O':f'IF(AND(C{r}>=Inputs!$B$87,C{r}<=Inputs!$B$88),Inputs!$B$52*G{r},0)',
-            'N':f'IF(C{r}>=Inputs!$B$45,IF(F{r}="Single",Inputs!$B$55,Inputs!$B$44)*CG{r},0)',
-            'Q':f'MAX(0,{cf("W",r)})','X':rt('T',r),'Z':cf('V',r),'BB':cf('T',r),'BF':rt('AM',r),
-            'BG':f'MAX(0,BG{p}+K{r}-P{r})*(1+IF(E{r}="Working",{work_hsa},{retired_hsa}))',
-            'U':f'MAX(0,Inputs!$B$49*G{r}+AL{r}-(T{r}+O{r}+AC{r}+0.85*N{r}))',
-            'BJ':f'BH{r}-BI{r}-{cf("O",r)}-{cf("Q",r)}',
-            'BO':f'SUM(J{r}:M{r})+BB{r}-SUM(V{r}:W{r})-Y{r}-P{r}',
-            'BR':f'Z{r}',
-        }
-        age=f'IF(Inputs!$B$97=1,C{r},D{r})'
-        start_age='MAX(Inputs!$B$10,Inputs!$B$8+1)-Inputs!$B$8+IF(Inputs!$B$97=1,Inputs!$B$8,Inputs!$B$9)'
-        start_pos='MAX(1,Inputs!$B$10-Inputs!$B$8)'
-        values['R']=f'IF(AND(Inputs!$B$68=1,E{r}<>"Working",{start_age}<60,{age}<MAX(60,{start_age}+5)),MIN(BE{p},INDEX($BE$5:BE{p},{start_pos})*Inputs!$B$69),0)'
-        values['S']=f'IF({age}>=MAX(72,Inputs!$B$67),BE{p}/IF({age}=72,27.4,IF({age}<=105,INDEX(Tax_Tables!$B$99:$B$131,{age}-72),INDEX(Tax_Tables!$H$99:$H$113,MIN({age},120)-105))),0)'
-        for c,x in values.items(): put(s,f'{c}{r}',active(r,x))
-
-
-def _diagnostic_single_household(wb: Workbook, *, with_irmaa_history: bool = False) -> None:
-    """Author the household-aware annual formulas used by diagnostic workbooks."""
-    s = 'Projection'
-    profile_row = input_validation.WORKBOOK_HOUSEHOLD_PROFILE_ROW
-    solo = f'EXACT(Inputs!$B${profile_row},"Single")'
     put(s,'CH4',filing_profile.HOUSEHOLD_LABEL,'header')
-    for r in range(5, END+1):
-        household = '"Joint"' if r == 5 else f'IF(C{r}>Inputs!$B$54,"Survivor","Joint")'
-        put(s, f'CH{r}', active(r, f'IF({solo},"Single",{household})'), 'label')
-        spouse_age = 'Inputs!$B$9' if r == 5 else f'D{r-1}+1'
-        put(s, f'D{r}', active(r, f'IF(CH{r}="Single",0,{spouse_age})'))
-        put(s, f'F{r}', active(r, f'IF(CH{r}="Joint","MFJ","Single")'))
-        if r > 5:
-            expense = f'AW{r}'
-            benefit = f'N{r}'
-            inherited_expense = cells[s].get(expense) or '=' + original(wb[s], expense)
-            for address, formula in ((expense, inherited_expense), (benefit, cells[s][benefit])):
-                prior_check = f'F{r}="Single"'
-                if prior_check not in formula:
-                    raise ValueError(f'Expected legacy survivor condition in {s}!{address}')
-                put(s, address, formula.replace(prior_check, f'CH{r}="Survivor"'))
-    cash_ledger(with_single_filing_profile=True)
-    roth(with_single_filing_profile=True)
-    healthcare.configure_single_household(sys.modules[__name__], with_irmaa_history=with_irmaa_history)
+    # The template holds the formula model's rows; a blank written here keeps each cell's own format.
+    for cells_of_row in wb[s].iter_rows(min_row=5, max_row=END):
+        for cell in cells_of_row:
+            if cell.value is not None:
+                put(s, cell.coordinate, '')
+    first, last = (column_index_from_string(column) for column in ('BT', 'CF'))
+    blank_rows(s, {**{L(i): 'money' for i in range(first, last + 1)}, 'CG': 'decimal', 'CH': 'label'})
 
 
 def reporting() -> None:
@@ -467,7 +283,7 @@ def reporting() -> None:
 
 
 def reconciliation() -> None:
-    """Calculate annual reconciliation in the ledger and show its details on Checks."""
+    """Author the headers of the reconciliation columns on Cash_Flow and of Checks; the engine writes their rows."""
     sheet = 'Checks'
     put(sheet, 'A1', 'Model checks', 'title')
     put(sheet, 'A2', 'Review flags a difference above one cent or a funding calculation that needs checking.', 'report_caption')
@@ -483,32 +299,9 @@ def reconciliation() -> None:
     for col, label in diagnostics.items():
         put('Cash_Flow', f'{ledger_columns[col]}4', label, 'header')
     put('Cash_Flow', 'AM4', 'Reconciliation', 'header')
-    for r in range(5, END + 1):
-        p = lambda col: pj(col, r)
-        prior = lambda col: pj(col, r - 1)
-        cash = lambda col: cf(col, r)
-        roth = lambda col: rt(col, r)
-        rate = f'IF({p("E")}="Working",{investment_results.reference(21)},{investment_results.reference(22)})'
-        errors = {
-            'C': f'{cash("C")}+SUM({p("V")},{p("W")},{p("Y")})-SUM({cash("N")},{cash("P")},{cash("R")},{cash("T")})',
-            'D': f'SUM({cash("F")},{cash("M")})-SUM({cash("N")},{cash("O")})',
-            'E': '0' if r == 5 else f'{p("BF")}-({prior("BF")}+{roth("AP")})*(1+{rate})',
-            'F': '0' if r == 5 else f'{p("BO")}-SUM({p("J")},{p("K")},{p("L")},{p("M")},{p("BB")})+SUM({p("V")},{p("W")},{p("Y")},{p("P")})',
-            'G': f'MAX(0,{p("Y")}-{roth("T")})',
-            'H': f'MIN(0,{p("BC")},{p("BE")},{p("BF")},{p("BG")})',
-            'K': f'{cash("AC")}-{hc("R", r)}',
-            'L': f'MAX(0,{p("P")}-{hc("Q", r)})',
-            'M': '0' if r == 5 else f'{p("BD")}-IF({p("BC")}>0,MAX(0,{prior("BD")}-{p("CE")})+{p("CF")},0)',
-        }
-        for col, formula in errors.items():
-            ledger_col = ledger_columns[col]
-            put('Cash_Flow', f'{ledger_col}{r}', active(r, formula), 'cents')
-            put(sheet, f'{col}{r}', active(r, cash(ledger_col)), 'cents')
-        error_range = f'AD{r}:AL{r}'
-        status = f'IF(OR(MAX({error_range})>0.01,MIN({error_range})<-0.01,ABS(AW{r})>0.01,L{r}="Check funding convergence"),"Review","OK")'
-        put('Cash_Flow', f'AM{r}', active(r, status))
-        for col, formula in {'A': p('B'), 'B': p('C'), 'I': cash('L'), 'J': cash('AM')}.items():
-            put(sheet, f'{col}{r}', active(r, formula), 'money')
+    blank_rows('Cash_Flow', {**dict.fromkeys(ledger_columns.values(), 'cents'), 'AM': None})
+    blank_rows(sheet, {**dict.fromkeys('ABIJ', 'money'), **dict.fromkeys('CDEFGHKLM', 'cents')})
+
 
 def guidance(start_sheet):
     """Replace the template's long introduction and explain editable inputs."""
@@ -639,52 +432,13 @@ def guidance(start_sheet):
 
 
 def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """Keep diagnostic workbook schemas opt-in until the release gates are complete."""
+    """Read the template, the destination and the option that names the one draft this compiler writes."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('output', type=Path)
-    states = parser.add_mutually_exclusive_group()
-    states.add_argument('--test-california-policy', action='store_true',
-                        help='Author the explicit California policy in a disposable draft.')
-    states.add_argument('--test-florida-policy', action='store_true',
-                        help='Author the California and Florida state selection pilot without saved market runs.')
-    states.add_argument('--test-multi-state-runtime', action='store_true',
-                        help='Author a disposable CA and FL draft that can save market results.')
-    states.add_argument('--test-state-filing-preview', action='store_true',
-                        help='Author the combined state and household preview without saved results.')
-    states.add_argument('--test-ordered-inputs-runtime', action='store_true',
-                        help='Author the draft with the ordered input sheet.')
-    states.add_argument('--test-ordered-state-catalog-runtime', action='store_true',
+    parser.add_argument(OPTION, action='store_true', required=True,
                         help='Author the ordered draft with the state table. tools/build_model.sh builds the workbook from it.')
-    states.add_argument('--test-state-filing-runtime', action='store_true',
-                        help='Author the combined state and household draft that can save market results.')
-    states.add_argument('--test-texas-annual-preview', action='store_true',
-                        help='Author an annual CA, FL and TX preview with no saved market runs.')
-    states.add_argument('--test-state-catalog-runtime', action='store_true',
-                        help='Author a disposable draft with the state table that can save market results.')
-    household = parser.add_mutually_exclusive_group()
-    household.add_argument('--test-single-filing-profile', action='store_true',
-                           help='Author a disposable Joint or Single draft with market results disabled.')
-    household.add_argument('--test-single-native-profile', action='store_true',
-                           help='Author the Joint or Single market identity in a draft with market results disabled.')
-    household.add_argument('--test-single-irmaa-history', action='store_true',
-                           help='Author dated Medicare return inputs in a draft with market results disabled.')
-    household.add_argument('--test-single-native-identity', action='store_true',
-                           help='Author the California Single filing and Medicare risk identity in a draft with market results disabled.')
-    household.add_argument('--test-single-native-candidate', action='store_true',
-                           help='Author a disposable California filing draft that can save market results.')
-    options = parser.parse_args(argv)
-    old_filing_mode = any((options.test_single_filing_profile, options.test_single_native_profile,
-                           options.test_single_irmaa_history, options.test_single_native_identity,
-                           options.test_single_native_candidate))
-    if (options.test_florida_policy or options.test_multi_state_runtime) and old_filing_mode:
-        parser.error('Use the Florida state pilot separately from the Single filing workbook.')
-    if (options.test_ordered_inputs_runtime or options.test_state_filing_preview or options.test_state_filing_runtime
-            or options.test_texas_annual_preview or options.test_state_catalog_runtime
-            or options.test_ordered_state_catalog_runtime
-            ) and old_filing_mode:
-        parser.error('Select the combined state and filing mode on its own.')
-    return options
+    return parser.parse_args(argv)
 
 
 def main() -> None:
@@ -694,48 +448,25 @@ def main() -> None:
     wb=load_workbook(options.source,data_only=False)
     if any(s in wb.sheetnames for s in MODULES): raise SystemExit('Use the pre-phase-1 horizon workbook as the build baseline.')
     m=sys.modules[__name__]
-    with_filing_candidate = options.test_single_native_candidate
-    with_filing_identity = options.test_single_native_identity or with_filing_candidate
-    catalog_runtime = options.test_state_catalog_runtime or options.test_ordered_state_catalog_runtime
-    ordered_runtime = options.test_ordered_inputs_runtime or options.test_ordered_state_catalog_runtime
-    with_state_catalog = options.test_texas_annual_preview or catalog_runtime
-    with_state_preview = options.test_state_filing_preview or options.test_texas_annual_preview
-    with_state_runtime = ordered_runtime or options.test_state_filing_runtime or catalog_runtime
-    with_state_filing = with_state_preview or with_state_runtime
-    with_multi_state_policy = options.test_florida_policy or options.test_multi_state_runtime or with_state_filing
-    with_state_policy = options.test_california_policy or with_filing_identity or with_multi_state_policy
-    with_history = options.test_single_irmaa_history or with_filing_identity or with_state_filing
-    trial_diagnostic = options.test_single_native_profile or with_history
-    diagnostic = options.test_single_filing_profile or trial_diagnostic
-    inputs(wb, with_single_filing_profile=diagnostic, with_irmaa_history=with_history,
-           with_state_filing=with_state_filing, with_ordered_inputs=ordered_runtime)
+    inputs(wb, with_single_filing_profile=True, with_irmaa_history=True, with_state_filing=True, with_ordered_inputs=True)
     cash_ledger()
     roth()
-    funding(wb, with_multi_state_policy=with_multi_state_policy)
     projection(wb)
     reporting()
     risk_cleanup.configure(m, wb)
     reconciliation()
-    tax_policy.configure(m,wb, with_single_filing_profile=diagnostic, with_multi_state_policy=with_multi_state_policy,
-                         with_state_table=with_state_catalog)
-    if with_state_policy:
-        tax_policy.configure_workbook_state_policy(put, with_single_filing_profile=diagnostic,
-                                                  with_multi_state_policy=with_multi_state_policy,
-                                                  with_state_filing=with_state_filing,
-                                                  with_state_catalog=with_state_catalog)
-    if with_filing_identity or with_state_filing:
-        put('Tax_Tables', WORKBOOK_FILING_SCHEMA_LABEL_CELL, WORKBOOK_FILING_SCHEMA_LABEL, 'note')
-        filing_schema = state_filing.FILING_SCHEMA if with_state_filing else WORKBOOK_FILING_SCHEMA
-        put('Tax_Tables', WORKBOOK_FILING_SCHEMA_CELL, filing_schema, 'note')
+    tax_policy.configure(m, wb, with_single_filing_profile=True, with_multi_state_policy=True, with_state_table=True)
+    tax_policy.configure_workbook_state_policy(put, with_single_filing_profile=True, with_multi_state_policy=True,
+                                              with_state_filing=True, with_state_catalog=True)
+    put('Tax_Tables', WORKBOOK_FILING_SCHEMA_LABEL_CELL, WORKBOOK_FILING_SCHEMA_LABEL, 'note')
+    put('Tax_Tables', WORKBOOK_FILING_SCHEMA_CELL, state_filing.FILING_SCHEMA, 'note')
     published_tax.configure(m)
     roth_contributions.configure(m)
-    tax_policy.bind_projection(m,lambda r,k:fd(funding_search.columns(tax_policy)[k],group(r)+STEPS-1))
-    # Any workbook that admits several taxing states names the state columns for no one state.
-    if catalog_runtime:
-        put('Projection', 'AS4', 'State taxable income', 'header')
-        put('Projection', 'AT4', 'State income tax', 'header')
-    healthcare.configure(m,wb, with_single_filing_profile=diagnostic, with_irmaa_history=with_history)
-    targeting.configure(m,wb, with_multi_state_policy=with_multi_state_policy)
+    # The workbook admits several taxing states, so the state columns are named for no one state.
+    put('Projection', 'AS4', 'State taxable income', 'header')
+    put('Projection', 'AT4', 'State income tax', 'header')
+    healthcare.configure(m, with_single_filing_profile=True, with_irmaa_history=True)
+    targeting.configure(m)
     for address, value in example_asset_cells().items():
         put('Asset_Allocation', address, value)
     put('Asset_Allocation','A22','Market risk uses these correlations. Keep the diagonal at 1.00 and matching values on either side equal.')
@@ -746,8 +477,7 @@ def main() -> None:
     guard=f'AND(Inputs!$B$70>={rr},Inputs!$B$101=1,INDEX(Healthcare!$O$5:$O$130,MIN(126,{rr}))>0)'
     put('Summary','B41',f'=IF({guard},INDEX(Healthcare!$AD$5:$AD$130,{rr}),"")')
     put('Summary','C41','Shown for the first retirement year when an eligible Marketplace quote is modeled.')
-    modeled_taxes = 'Federal income tax and any modeled state income tax' if with_multi_state_policy else 'Federal and California income tax'
-    put('Summary','C38',f'{modeled_taxes}, payroll taxes, and any applicable AMT or investment income tax.')
+    put('Summary','C38','Federal income tax and any modeled state income tax, payroll taxes, and any applicable AMT or investment income tax.')
     put('Summary','C40','Tax liability from the first year without modeled wages.')
     put('Summary','A44','HEALTHCARE AT RETIREMENT','band')
     for r, title, col in [(45,'Gross annual healthcare','P'),(46,'Marketplace premium credit','R'),(47,'Net annual healthcare','S')]:
@@ -763,63 +493,44 @@ def main() -> None:
                 put('Inputs', cell.coordinate, '')
     dashboard.configure(put)
     plan_report.move_metrics(wb['Summary'], cells['Summary'], styles['Summary'], put)
-    plan_report.configure(put, with_single_filing_profile=diagnostic, with_state_filing=with_state_filing)
+    plan_report.configure(put, with_single_filing_profile=True, with_state_filing=True)
     risk_presentation.configure(put, plan_report.display_dollars, plan_report.price_index_at,
                                 plan_report.FUTURE_VIEW)
-    if with_state_policy:
-        plan_report.configure_policy_scope(put, with_single_filing_profile=diagnostic,
-                                           with_multi_state_policy=with_multi_state_policy,
-                                           with_state_filing=with_state_filing, with_state_catalog=with_state_catalog)
+    plan_report.configure_policy_scope(put, with_single_filing_profile=True, with_multi_state_policy=True,
+                                       with_state_filing=True, with_state_catalog=True)
     def is_tax_formula(address):
         value = cells['Tax_Tables'].get(address, wb['Tax_Tables'][address].value)
         return isinstance(value, str) and value.startswith('=')
     risk_workbook.configure_freshness(put, is_tax_formula=is_tax_formula)
-    if trial_diagnostic:
-        _diagnostic_single_household(wb, with_irmaa_history=with_history)
-    native_risk.configure(m, wb, with_state_policy=with_state_policy,
-                          with_single_native_profile=trial_diagnostic, with_irmaa_history=with_history,
-                          with_filing_identity=with_filing_identity, with_filing_candidate=with_filing_candidate,
-                          with_multi_state_pilot=options.test_florida_policy,
-                          with_multi_state_runtime=options.test_multi_state_runtime,
-                          with_state_filing_preview=with_state_preview,
-                          with_state_filing_runtime=with_state_runtime,
-                          with_state_catalog=with_state_catalog)
-    if options.test_single_filing_profile:
-        _diagnostic_single_household(wb)
-    if options.test_single_filing_profile:
-        put('Market_Paths', 'AL3', filing_profile.MARKET_DISABLED_REASON, 'report_caption')
+    native_risk.configure(m, wb, with_state_policy=True, with_single_native_profile=True, with_irmaa_history=True,
+                          with_state_filing_runtime=True, with_state_catalog=True)
     plan_report.configure_index(put)
-    input_record.configure(put, with_single_filing_profile=diagnostic, with_state_filing=with_state_filing,
-                           with_state_catalog=with_state_catalog, with_ordered_inputs=ordered_runtime)
-    workbook_guide.configure(put, with_state_filing=with_state_filing, with_state_catalog=with_state_catalog)
+    input_record.configure(put, with_single_filing_profile=True, with_state_filing=True, with_state_catalog=True,
+                           with_ordered_inputs=True)
+    workbook_guide.configure(put, with_state_filing=True, with_state_catalog=True)
     workbook_layout.write_scenarios(put)
-    extra_sheets = []
-    if ordered_runtime:
-        put('Inputs', 'D136', 'TX' if options.test_ordered_state_catalog_runtime else 'FL')
-        if options.test_ordered_state_catalog_runtime:
-            put('Inputs', 'G128', 'California only. Other states ignore this amount.')
-        put('Inputs', 'D137', 'Single')
-        put('Inputs', 'D11', 1)
-        input_order.configure(put, cells['Inputs'], lambda address: wb['Inputs'][address].value)
-        for address, value in cells['Market_Paths'].items():
-            if isinstance(value, str) and 'ISFORMULA(Inputs!' in value:
-                put('Market_Paths', address, input_order.entry_checks(value))
-        for sheet in ('Market_Paths', 'Summary', 'Asset_Allocation', 'Risk_Settings'):
-            for address, value in cells[sheet].items():
-                if isinstance(value, str) and (visible := input_order.editor_instructions(value)) != value:
-                    put(sheet, address, visible)
-        for address, text in input_order.START_HERE.items():
-            put('README', address, text)
-        put('Summary', f'B{input_record.SECOND_ROW + 5}',
-            'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
-        put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
-        extra_sheets.append(input_order.SHEET)
+    put('Inputs', 'D136', 'TX')
+    put('Inputs', 'G128', 'California only. Other states ignore this amount.')
+    put('Inputs', 'D137', 'Single')
+    put('Inputs', 'D11', 1)
+    input_order.configure(put, cells['Inputs'], lambda address: wb['Inputs'][address].value)
+    for address, value in cells['Market_Paths'].items():
+        if isinstance(value, str) and 'ISFORMULA(Inputs!' in value:
+            put('Market_Paths', address, input_order.entry_checks(value))
+    for sheet in ('Market_Paths', 'Summary', 'Asset_Allocation', 'Risk_Settings'):
+        for address, value in cells[sheet].items():
+            if isinstance(value, str) and (visible := input_order.editor_instructions(value)) != value:
+                put(sheet, address, visible)
+    for address, text in input_order.START_HERE.items():
+        put('README', address, text)
+    put('Summary', f'B{input_record.SECOND_ROW + 5}',
+        'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
+    put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
     order = workbook_layout.sheet_order(
-        [s for s in wb.sheetnames if s not in risk_cleanup.LEGACY_SHEETS] + MODULES + extra_sheets,
+        [s for s in wb.sheetnames if s not in risk_cleanup.LEGACY_SHEETS] + MODULES + [input_order.SHEET],
     )
-    if tax_policy.StateQuoteBuild(with_multi_state_policy).reads_table():
-        # A missing table cell reads as 0, so a quote priced from it would tax the state at 0.
-        state_tax_table.require(cells)
+    # A missing table cell reads as 0, so a state priced from it would be taxed at 0.
+    state_tax_table.require(cells)
     if plan_digest(options.source) != template_sha256:
         raise ValueError('The workbook template changed while the plan was compiling.')
     numbers = write_plan(options.output, {'order': order, 'cells': cells, 'styles': styles, 'shared': shared,

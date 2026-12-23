@@ -1,13 +1,12 @@
 """Turn a release draft into the engine candidate: value ledgers, the base context, the banner and withheld reports.
 
 Design K-6, scope item 4 and sections 2.3 to 2.6. The input is the release draft: the workbook
-``model_plan.py`` and ``package_model.py`` author, with its five base ledgers still formulas and
-the market identity block on a staging sheet. The candidate differs from it only here:
+``model_plan.py`` and ``package_model.py`` author, with its base ledgers as headers over blank
+rows and the market identity block on a staging sheet. The candidate differs from it only here:
 
 - the five base ledgers keep their headers (rows 1 to 4) and every registered field of rows 5
-  to 130 is a blank value cell, which the engine's Writer fills;
-- ``Funding_Calc`` is dropped: once the ledgers are values nothing reads it, and an index entry
-  or link that named it is removed (listed);
+  to 130 is a blank value cell, which the engine's Writer fills. The draft already authors
+  them blank, so the count of cleared cells is 0 and is reported;
 - ``Engine_State`` is added (``engine_context.state_layout``): the version, the live context in
   chunks, the stored context, the status, the banner, the stored shape cells, the cap check and
   the ``Mix`` and ``Rules`` blocks; with the names ``Engine_*``, ``Engine_In_*`` and
@@ -68,7 +67,7 @@ T = 'http://schemas.openxmlformats.org/package/2006/content-types'
 V = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes'
 WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
 # The draft sheets the build drops: the base funding search, and the staging sheet of the market identity block.
-DROPPED = ('Funding_Calc', 'Targeting_Calc', engine_market_layout.DRAFT)
+DROPPED = (engine_market_layout.DRAFT,)
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
 GATE = 'Engine_BaseStatus="current"'

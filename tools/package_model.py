@@ -136,13 +136,13 @@ def main() -> None:
                 E.SubElement(ct,q(CT,'Override'),PartName='/'+part,ContentType='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml')
                 root=E.Element(x('worksheet'),nsmap={None:X,'r':R}); E.SubElement(root,x('dimension'),ref='A1')
                 views=E.SubElement(root,x('sheetViews')); view=E.SubElement(views,x('sheetView'),workbookViewId='0',showGridLines='0',zoomScale='90')
-                fr='1' if n in {'Funding_Calc','Targeting_Calc',REPORT_DATA} else '5' if n == APPENDIX else '4'
+                fr='1' if n == REPORT_DATA else '5' if n == APPENDIX else '4'
                 E.SubElement(view,x('pane'),ySplit=fr,topLeftCell='A'+str(int(fr)+1),activePane='bottomLeft',state='frozen')
                 E.SubElement(view,x('selection'),pane='bottomLeft',activeCell='A'+str(int(fr)+1),sqref='A'+str(int(fr)+1))
                 E.SubElement(root,x('sheetFormatPr'),defaultRowHeight='16')
                 cols=E.SubElement(root,x('cols'))
                 for col in range(1,max(column_index_from_string(coordinate_from_string(a)[0]) for a in edits)+1):
-                    w=10 if col<=2 and n not in {'Funding_Calc','Targeting_Calc'} else (27 if n=='Checks' and col==9 or n=='Cash_Flow' and col==12 or n=='Healthcare' and col==20 else 19)
+                    w=10 if col<=2 else (27 if n=='Checks' and col==9 or n=='Cash_Flow' and col==12 or n=='Healthcare' and col==20 else 19)
                     if n == 'Risk_Settings' and col <= 3: w = (35, 16, 67)[col - 1]
                     E.SubElement(cols,x('col'),min=str(col),max=str(col),width=str(w),customWidth='1')
                     if n == 'Cash_Flow' and 30 <= col <= 39:
@@ -167,7 +167,7 @@ def main() -> None:
                 if r not in rows:
                     rows[r]=E.SubElement(data,x('row'),r=str(r))
                     if (new and r in (1,2,4)) or (n=='Inputs' and r in (85,98)):
-                        rows[r].set('ht','32' if r in (4,98) or n=='Funding_Calc' else '22'); rows[r].set('customHeight','1')
+                        rows[r].set('ht','32' if r in (4,98) else '22'); rows[r].set('customHeight','1')
                 cell=E.SubElement(rows[r],x('c'),r=a); old[a]=cell; return cell
             for a,val in edits.items():
                 dst=obtain(a); sc=staged.get(a); col,r=coordinate_from_string(a)
@@ -211,7 +211,7 @@ def main() -> None:
             for r,row in rows.items():
                 row[:]=sorted(row,key=lambda c:column_index_from_string(coordinate_from_string(c.get('r'))[0])); row.attrib.pop('spans',None)
             data[:]=[rows[r] for r in sorted(rows)]
-            if new and n not in {'Funding_Calc','Targeting_Calc',REPORT_DATA,APPENDIX,INDEX,CONVERSION_DETAIL,risk_workbook.SHEET,risk_presentation.SHEET}:
+            if new and n not in {REPORT_DATA,APPENDIX,INDEX,CONVERSION_DETAIL,risk_workbook.SHEET,risk_presentation.SHEET}:
                 merged=E.SubElement(root,x('mergeCells'),count='1')
                 E.SubElement(merged,x('mergeCell'),ref='A2:C2' if n == 'Risk_Settings' else 'A2:I2')
             if n=='Projection':

@@ -6,9 +6,10 @@ since the last Calculate. The census lists each such cell, defined name and char
 the build can withhold it (``engine_candidate.py``), and counts what still reads a retired
 calculation sheet.
 
-- **Result sheets** (``RESULT_SHEETS``): the base ledgers and the two engine sheets.
-- **Calculation sheets** (``CALCULATION_SHEETS``): the funding and targeting calculations, the
-  saved market results and the draft's staging sheet for the market identity block. They are
+- **Result sheets** (``RESULT_SHEETS``): the base ledgers and the two engine sheets. The conversion
+  comparison's output shares its sheet with a report, so it is a result by its rows (``RESULT_AREAS``).
+- **Calculation sheets** (``CALCULATION_SHEETS``): the saved market results and the draft's
+  staging sheet for the market identity block. They are
   not shown, so they are followed by sheet (a calculation sheet that reads a result sheet, or
   a calculation sheet that does, taints every reader of it), never gated.
 - **Census cells**: every formula cell on any other sheet that reads a result sheet, a
@@ -47,15 +48,15 @@ REPORT_SHEETS = ('Start Here', 'Summary', 'Planning Metrics', 'Income_Targeting'
                  'Risk Results', 'Conversion Detail', 'Report_Data')
 INPUT_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings', 'Tax_Tables')
 # The last is the draft's staging sheet for the market identity block, which the build drops (K9-4).
-CALCULATION_SHEETS = ('Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
-                      'Risk_Trials', 'Market_Paths')
-# Each retired family, the sheets in it and the unit that removes it. The trial model's two families
-# (the Trial_ sheets and the random numbers) left with their sheets in cutover unit K9-4: no workbook
-# holds them, so nothing is left to count. Risk_Trials stays as the store of the saved trials; its
+CALCULATION_SHEETS = ('Risk_Data', 'Funding_Paths', 'Funding_Path_Data', 'Risk_Trials', 'Market_Paths')
+# Engine output on a sheet that also shows a report, by its first and last row: the comparison grid and the
+# rows the build adds below it. A formula that reads it is withheld like one that reads a ledger.
+RESULT_AREAS: dict[str, tuple[int, int]] = {'Conversion Detail': (5, 59)}
+# Each retired family, the sheets in it and the unit that removes it. The funding search, the conversion
+# search and the trial model's two families left with their sheets in cutover units K9-4 and K9-5: no
+# workbook holds them, so nothing is left to count. Risk_Trials stays as the store of the saved trials; its
 # count is of the formulas that read those stored rows.
 RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
-    'Funding_Calc': (('Funding_Calc',), 'K-6'),
-    'Targeting_Calc': (('Targeting_Calc',), 'K-8'),
     'Risk_Trials': (('Risk_Trials',), 'K-7'),
 }
 # The live plan shape a report reads, and the stored copy the candidate reads instead.
@@ -173,13 +174,14 @@ def census(view: FormulaView) -> Census:
         for item in items:
             by_area[item.sheet].append((key, item))
     for key, items in reads.items():
-        if any(item.sheet in stop for item in items):
+        if any(item.sheet in stop or _result_area(item) for item in items):
             marked.add(key)
     changed = True
     while changed:
         changed = False
         for name, items in name_areas.items():
-            if name not in marked_names and any(item.sheet in stop or _hits(item, marked) for item in items):
+            if name not in marked_names and any(item.sheet in stop or _result_area(item) or _hits(item, marked)
+                                                for item in items):
                 marked_names.add(name)
                 changed = True
         for key, items in reads.items():
@@ -243,6 +245,12 @@ def _area(sheet: str, address: str) -> Area:
     from workbook_formulas import area
 
     return area(f"'{sheet}'!{address}", sheet)
+
+
+def _result_area(item: Area) -> bool:
+    """Whether a referenced area reaches engine output on a report sheet."""
+    first, last = RESULT_AREAS.get(item.sheet, (0, 0))
+    return item.min_row <= last and item.max_row >= first
 
 
 def _hits(item: Area, marked: set[tuple[str, str]]) -> bool:

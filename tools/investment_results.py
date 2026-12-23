@@ -1,7 +1,5 @@
 """Selected portfolio assumptions and the cells that own them in the workbook."""
 
-import re
-
 
 SHEET = 'Asset_Allocation'
 TITLE = 'Investment assumptions used by the plan'
@@ -17,20 +15,11 @@ CELLS = {key: f'{column}{row}' for row, (_, working, retired) in enumerate(MEASU
 LABELS = {key: f'{label}, {phase}' for label, working, retired in MEASURES
           for key, phase in ((working, 'working years'), (retired, 'retirement'))}
 RETIRED_ROWS = frozenset(CELLS)
-LEGACY_REFERENCE = re.compile(r"(?<![\w.])(?:'Inputs'|Inputs)!\$?B\$?(\d+)(?!\d)", re.IGNORECASE)
 
 
 def reference(row):
     cell = CELLS[row]
     return f'{SHEET}!${cell[0]}${cell[1:]}'
-
-
-def from_template(formula):
-    """Translate the audited template's direct Inputs references into their current owner."""
-    def replace(match):
-        row = int(match[1])
-        return reference(row) if row in CELLS else match[0]
-    return LEGACY_REFERENCE.sub(replace, formula)
 
 
 def configure(put):

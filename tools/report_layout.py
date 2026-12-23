@@ -24,7 +24,6 @@ TAB_COLORS = {
     **dict.fromkeys(DECISION_TABS, '3E686A'),
 }
 DETAIL_SHEETS = {*DECISION_TABS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
-SOLVERS = {'Funding_Calc', 'Targeting_Calc'}
 ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
                  'Healthcare': 'AF', 'Checks': 'M'}
 FORMATS = {
@@ -227,11 +226,6 @@ def _style_table(root, first_row, last_column, styles, numbers, *, cents=None):
                 cell.set('s', styles['schedule', code])
     for column in root.find(X + 'cols'):
         column.attrib.pop('style', None)
-
-
-def install_solver_filter(root, last_column, last_row):
-    _replace(root, 'autoFilter', ('sortState', 'dataConsolidate', 'customSheetViews', 'mergeCells',
-                                  *_AFTER_MERGES), ref=f'A1:{last_column}{last_row}')
 
 
 def _replace(root, key, before, **attributes):
@@ -594,7 +588,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             style_ids['header']: 40, style_ids['report_table_head']: 40,
             style_ids['band']: 24, style_ids['detail_band']: 26,
         }
-        tables_without_title = SOLVERS | {'Report_Data'}
+        tables_without_title = {'Report_Data'}
         header_rows = {1} if name in tables_without_title else {
             'Projection': {4}, 'Cash_Flow': {4}, 'Roth_Access': {4}, 'Healthcare': {4},
             'Checks': {4}, 'Risk_Settings': {4, 13},
@@ -636,26 +630,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             end = get_column_letter(start + 4)
             _merges(root, [f'{first}{row}:{end}{row}' for row in (1, *range(2, len(notes) + 2), 7, 8)])
             _link(root, {f'{first}7': results, f'{first}8': f'{name}!A1'})
-            root.find(X + 'dimension').set('ref', f'A1:{"AY" if name == "Targeting_Calc" else end}{int(data[-1].get("r"))}')
-        if name in SOLVERS:
-            cols = root.find(X + 'cols')
-            for index, width in ((0, 11), (1, 9), (2, 24), (28, 28)):
-                cols[index].set('width', str(width))
-            # Local source values keep the large trial blocks shareable in Excel.
-            # They remain visible beside the calculation guide.
-            for index, width in ((56, 45), (57, 18)):
-                E.SubElement(cols, X + 'col', min=str(index), max=str(index),
-                             width=str(width), customWidth='1')
-            last_column = max(column_index_from_string(coordinate_from_string(cell.get('r'))[0])
-                              for cell in data.iter(X + 'c'))
-            root.find(X + 'dimension').set('ref',
-                f'A1:{get_column_letter(last_column)}{int(data[-1].get("r"))}')
-            last = int(data[-1].get('r'))
-            # A quote that reads the state tax table adds its owner share column.
-            end_column = 'AT' if name == 'Targeting_Calc' else 'AS'
-            _style_table(root, 2, end_column, style_ids, numbers, cents=style_ids['schedule', numbers[int(style_ids['cents'])]])
-            _stripe(root, f'A2:{end_column}{last}', '$A2', active_fill + 2)
-            install_solver_filter(root, end_column, last)
+            root.find(X + 'dimension').set('ref', f'A1:{end}{int(data[-1].get("r"))}')
         if name in ANNUAL_TABLES:
             column = ANNUAL_TABLES[name]
             _style_table(root, 5, column, style_ids, numbers)
