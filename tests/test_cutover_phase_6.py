@@ -28,20 +28,26 @@ beside each of the 17 holds the text of before, and twin and split cell must agr
 Without ``ENGINE_PARITY_REQUIRE_CALC=1`` the two are skipped by name; with it a missing Calc fails.
 
 The Python reader holds ``AL4``, ``AL5`` and ``AL6`` to their authored text. It reads them with their
-helpers put back, and ``Built`` holds that it takes the build and refuses an edited helper.
+helpers put back, and a helper goes back only where the build could have cut it: a cell of the sheet's
+helper column, read once, as a whole argument that the hard rules let move. ``Built`` holds that the reader
+takes the build and a workbook whose checks are not split, and refuses an edited helper, a helper that is
+part of an argument, one read twice, one outside the column and a text it cannot read.
 
 Not held here, and said so: a helper is calculated in every state, and its owner calculated the argument
 only in the states that needed it. A helper can therefore hold an error where its owner shows none. The
 owner reads the helper only where it read the argument, so it shows the same. No helper holds an error in
-the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints how many do in each
-of its states. Calc stands in for Excel here; the Excel walkthrough is the authority.
+the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints and holds how many do
+in each of its states, by sheet: 210 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
+for Excel here; the Excel walkthrough is the authority.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import redirect_stderr
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 import re
 import shutil
@@ -57,6 +63,7 @@ import openpyxl
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import base_calculation_order as order
+import check_workbook_commit
 from cutover import dispositions
 import engine_candidate
 import engine_candidate_workbook
@@ -127,6 +134,12 @@ def reads(text: str, parts: Mapping[str, str]) -> list[str]:
             if token.type == Token.OPERAND and token.value in parts]
 
 
+def blind(text: str, parts: Mapping[str, str]) -> str:
+    """A text with every helper it names put back wherever it stands, by this module's own reading."""
+    return ''.join(blind(parts[token.value], parts) if token.type == Token.OPERAND and token.value in parts else token.value
+                   for token in Tokenizer('=' + text).items)
+
+
 def split_cells(view: FormulaView) -> dict[tuple[str, str], list[str]]:
     """Each formula outside the helper columns that reads a helper, with every helper it reads through others."""
     found: dict[tuple[str, str], list[str]] = {}
@@ -195,6 +208,14 @@ def rewrite(source: Path, destination: Path, edits: Mapping[str, bytes]) -> None
     with ZipFile(source) as original, ZipFile(destination, 'x', ZIP_DEFLATED, compresslevel=3) as output:
         for info in original.infolist():
             output.writestr(info, edits.get(info.filename) or original.read(info.filename))
+
+
+def plant(root: etree._Element, address: str, text: str) -> None:
+    """Add a formula cell at the right end of a row that the sheet holds."""
+    row = next(node for node in root.iter(X + 'row') if node.get('r') == str(address_of(address)[1]))
+    if any(address_of(cell.get('r'))[0] >= address_of(address)[0] for cell in row):
+        raise ValueError(f'{address} is not right of its row.')
+    etree.SubElement(etree.SubElement(row, X + 'c', r=address), X + 'f').text = text
 
 
 def twinned(source: Path, destination: Path, *, fixed_heights: Sequence[str] = ()) -> dict[tuple[str, str], str]:
@@ -292,6 +313,75 @@ class Splitter(unittest.TestCase):
         # Another sheet's cell at the same address is not a helper.
         self.assertEqual(formula_split.inline('IF(A1,Other!$L$1,$L$1)', {'$L$1': 'B1>0'}), 'IF(A1,Other!$L$1,B1>0)')
 
+    def test_helpers_go_back_only_where_they_may_stand(self) -> None:
+        """A helper is put back only as a whole argument that may move, once, from the sheet's helper column."""
+        self.assertEqual(formula_split.inline('IF(A1>0,$L$1,"none")', {'$L$1': '"a"&B1'}), 'IF(A1>0,"a"&B1,"none")')
+        for text, helpers in (
+            ('IF(A1>0,B1+$L$1,FALSE)', {'$L$1': '1>=C1'}),              # part of an argument: B1+(1>=C1), not B1+1>=C1
+            ('IF(A1>0,($L$1),FALSE)', {'$L$1': 'B1>0'}),                # in brackets
+            ('IF(A1>0, $L$1,FALSE)', {'$L$1': 'B1>0'}),                 # beside a space
+            ('$L$1', {'$L$1': 'IF(A1>0,"a","b")'}),                     # the whole formula
+            ('AND($L$1,$L$1)', {'$L$1': 'B1>0'}),                       # read twice
+            ('AND($L$1,$L$2)', {'$L$1': 'AND(B1>0,$L$3)', '$L$2': 'AND(C1>0,$L$3)', '$L$3': 'D1>0'}),
+            ('AND($L$1,B1>0)', {'$L$1': '"a"&A1'}),                     # refused by the rule logical
+            ('LEN($L$1)', {'$L$1': '"a"&A1'}),                          # function
+            ('IF(A1>0,$L$1,"none")', {'$L$1': 'B1'}),                   # value
+            ('IF(A1>0,$L$1,"none")', {'$L$1': 'IF(C1>0,"x",B1)'}),      # value: B1 is not known to hold a formula
+            ('SUMPRODUCT(--IF(A1:A9>0,$L$1,FALSE))', {'$L$1': 'B1>0'}),  # inside
+            ('AND($L$1,B1>0)', {'$L$1': 'A1:A9>0'}),                    # range
+            ('AND($L$1,B1>0)', {'$L$1': 'NOW()>C1'}),                   # volatile
+            ('AND($L$1,B1>0)', {'$L$1': 'C1>0,D1>0'}),                  # two arguments in one helper
+            ('AND($L$1,B1>0)', {'$L$1': 'C1>0)'}),                      # a text that cannot be read
+        ):
+            with self.subTest(text=text, helpers=helpers), self.assertRaises(formula_split.SplitError):
+                formula_split.inline(text, helpers)
+        self.assertEqual(formula_split.inline('IF(A1>0,$L$1,"none")', {'$L$1': 'IF(C1>0,"x",B1)'},
+                                              is_formula=lambda reference: reference == 'B1'),
+                         'IF(A1>0,IF(C1>0,"x",B1),"none")')
+        # whole() asks only for the cells of the sheet's helper column, from its first helper cell down.
+        asked: list[str] = []
+
+        def cells(held: Mapping[str, str]) -> Callable[[str], str | None]:
+            """A sheet's formulas by address, noting each one asked for."""
+            return lambda address: (asked.append(address), held.get(address))[1]
+
+        first = formula_split.HELPER_CELLS['Inputs']
+        self.assertEqual(first, 'L161')
+        split = 'AND($L$161,B1>0,$L$162)'
+        self.assertEqual(formula_split.whole(split, 'Inputs', cells({'L161': 'C1>0', 'L162': 'OR(D1>0,$L$163)', 'L163': 'E1>0'})),
+                         'AND(C1>0,B1>0,OR(D1>0,E1>0))')
+        self.assertEqual(asked, ['L161', 'L162', 'L163'])
+        asked.clear()
+        for text, held in (
+            ('AND($L$160,B1>0)', {'L160': 'C1>0'}),                     # above the first helper cell
+            ('AND($K$161,B1>0)', {'K161': 'C1>0'}),                     # another column
+            ('AND(Inputs!$L$161,B1>0)', {'L161': 'C1>0'}),              # named with its sheet
+            ('AND(L161,B1>0)', {'L161': 'C1>0'}),                       # not named absolutely
+            ('AND($L$161,B1>0)', {}),                                   # a helper cell that holds no formula
+            ('AND(C1>0,B1>0)', {}),                                     # a formula that was never split
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(formula_split.whole(text, 'Inputs', cells(held)), text)
+        self.assertEqual(asked, ['L161'])
+        self.assertEqual(formula_split.whole(split, 'Checks', cells({'L161': 'C1>0'})), split)
+        for text, held in (
+            ('AND($L$161,$L$161)', {'L161': 'C1>0'}),
+            ('AND(B1+$L$161,C1>0)', {'L161': '1>=D1'}),
+            ('AND($L$161,B1>0)', {'L161': '"a"&A1'}),
+            ('AND($L$161,B1>0))', {'L161': 'C1>0'}),
+        ):
+            with self.subTest(text=text), self.assertRaises(formula_split.SplitError):
+                formula_split.whole(text, 'Inputs', cells(held))
+        # A text that cannot be read is refused by the module's own error, whatever its reader meets.
+        for text in ('IF(A1>0,"a"&B1,"b"&C1))', 'IF(A1>0,"a","b"', 'IF(A1>0,"a","b")&"', '"a"&B1)&C1'):
+            with self.subTest(text=text):
+                with self.assertRaises(formula_split.SplitError):
+                    formula_split.refusals(text)
+                with self.assertRaises(formula_split.SplitError):
+                    formula_split.inline(text, {'$L$1': 'B1>0'})
+                with self.assertRaises(formula_split.SplitError):
+                    formula_split.split(text, 5, 'L', 1)
+
     def test_cut_rules(self) -> None:
         """Each argument that may not move is refused by the name of its rule, and a formula with none is refused whole."""
         def rules(text: str, formulas: Sequence[str] = ()) -> dict[str, str]:
@@ -338,6 +428,27 @@ class Splitter(unittest.TestCase):
             ('IFERROR(A1/B1>0,FALSE())', 'A1/B1>0', ''),
             ('IF(A1>0,"a"&B1,"b")&"c"', '"a"&B1', ''),                 # an operator reads the branch
             ('IF((A1>0),"a","b")', '(A1>0)', ''),
+            ('AND((A1="x")&"y",B1>0)', '(A1="x")&"y"', 'logical'),     # a text: the comparison is in brackets
+            ('AND((A1="x"),B1>0)', '(A1="x")', ''),
+            ('AND(-(A1>0),B1>0)', '-(A1>0)', 'logical'),               # a number
+            ('AND(A1="x"&"y",B1>0)', 'A1="x"&"y"', ''),                # a comparison with a joined text
+            ('IF(A1>0,(B1>0)*(C1-D1),"none")', '(B1>0)*(C1-D1)', 'value'),   # a computed number
+            ('IFERROR((B1>0)*(C1-D1),"none")', '(B1>0)*(C1-D1)', 'value'),
+            ('IFERROR("a"&(B1-C1),"none")', '"a"&(B1-C1)', ''),        # a text joined from a number
+            ('IFERROR((B1-C1)>0,"none")', '(B1-C1)>0', ''),
+            ('IF(A1=0,FALSE,INDEX(B1:C9,0,1)=5)', 'INDEX(B1:C9,0,1)=5', 'range'),   # INDEX gives a column, read at the cell's row
+            ('IF(A1=0,"",INDEX(B1:B9,0)&"")', 'INDEX(B1:B9,0)&""', 'range'),
+            ('AND(INDEX(B1:C9,3)>0,D1>0)', 'INDEX(B1:C9,3)>0', 'range'),            # a row of a block
+            ('AND(INDEX(B1:C9,3,)>0,D1>0)', 'INDEX(B1:C9,3,)>0', 'range'),
+            ('AND(INDEX(B1:C9,,2)>0,D1>0)', 'INDEX(B1:C9,,2)>0', 'range'),
+            ('AND(INDEX(Named,0,2)>0,D1>0)', 'INDEX(Named,0,2)>0', 'range'),
+            ('AND(INDEX(B1:C9)>0,D1>0)', 'INDEX(B1:C9)>0', 'range'),
+            ('AND(INDEX(B1:C9,3,2)>0,D1>0)', 'INDEX(B1:C9,3,2)>0', ''),             # one cell
+            ('AND(INDEX(B1:B9,3)>0,D1>0)', 'INDEX(B1:B9,3)>0', ''),
+            ('AND(INDEX(B5:D5,0,2)>0,D1>0)', 'INDEX(B5:D5,0,2)>0', ''),             # the one row there is
+            ('AND(INDEX(B1:C9,MATCH(A1,A1:A9,0),2)>0,D1>0)', 'INDEX(B1:C9,MATCH(A1,A1:A9,0),2)>0', ''),
+            ('AND(COUNT(INDEX(B1:C9,0,1))=9,D1>0)', 'COUNT(INDEX(B1:C9,0,1))=9', ''),   # COUNT reads the column whole
+            ('AND(SUMPRODUCT(--(INDEX(B1:C9,0,1)>0))=9,D1>0)', 'SUMPRODUCT(--(INDEX(B1:C9,0,1)>0))=9', ''),
         ):
             with self.subTest(text=text, argument=argument):
                 self.assertEqual(rules(text)[argument], rule)
@@ -404,6 +515,12 @@ class Sources(unittest.TestCase):
                                              [('Asset_Allocation', 'B94'), ('Asset_Allocation', 'B95')])
                     self.assertIn(f'long formulas split: {len(expected)} into {sum(map(len, found.values()))} helper cells',
                                   '\n'.join(report.lines()))
+            # A build whose long formula cannot be split leaves no file behind.
+            refused = work / 'engine-refused.xlsx'
+            with (patch.object(formula_split, 'split', side_effect=formula_split.SplitError('No argument may move.')),
+                  self.assertRaisesRegex(formula_split.SplitError, 'No argument may move')):
+                engine_candidate.build(draft, refused)
+            self.assertEqual(sorted(path.name for path in work.glob('engine-refused*')), [])
 
     def test_no_other_test_is_gone(self) -> None:
         """This unit retired no test: the tests of before and its own are the tests of now."""
@@ -481,6 +598,43 @@ class Built(unittest.TestCase):
                 print(f'{sheet}!{address}: {length} characters in {len(texts)} cells, {len(texts) - 1} helpers '
                       f'({found[sheet, address][0]} to {found[sheet, address][-1]}), longest {max(map(len, texts))}')
                 self.assertLessEqual(max(map(len, texts)), LIMIT)
+        # What the guarded preference comes to here, as formula_split says: the helpers that are guarded
+        # cuts, the checks with one, and the checks that no choice without them brings within the limit.
+        cuts: Counter[tuple[str, str]] = Counter()
+        stuck, dearer = [], {}
+        plain = formula_split.refusal
+
+        def careful(part: object, is_formula: Callable[[str], bool]) -> str:
+            """The rule that stops an argument when a guarded one may not move either."""
+            return plain(part, is_formula) or ('guarded' if formula_split.guarded(part) else '')
+
+        for (sheet, address), helpers in found.items():
+            parts = engine_candidate.formula_parts(self.view, sheet)
+            holds = engine_candidate.holds_formula(self.view, sheet)
+            whole = engine_candidate.whole_formula(self.view, sheet, address)
+            self.assertEqual(blind(self.view.cell(sheet, address).formula, parts), whole)
+            rules = formula_split.refusals(whole, holds)
+            for helper in helpers:
+                found_rules = {rule for text, rule in rules if text == blind(parts[helper], parts)}
+                self.assertLessEqual(found_rules, {'', 'guarded'}, (sheet, helper))
+                self.assertEqual(len(found_rules), 1, (sheet, helper))
+                cuts[sheet, address] += found_rules == {'guarded'}
+            column, row = helpers[0].strip('$').split('$')
+            again = formula_split.split(whole, LIMIT, column, int(row), target=workbook_budget.LONG_FORMULA, is_formula=holds)
+            self.assertEqual(again, (self.view.cell(sheet, address).formula, {helper: parts[helper] for helper in helpers}))
+            with patch.object(formula_split, 'refusal', careful):
+                try:
+                    count = len(formula_split.split(whole, LIMIT, column, int(row), target=workbook_budget.LONG_FORMULA,
+                                                    is_formula=holds)[1])
+                except formula_split.SplitError:
+                    stuck.append(f'{sheet}!{address}')
+                else:
+                    if count != len(helpers):
+                        dearer[f'{sheet}!{address}'] = (len(helpers), count)
+        print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
+              f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (70, 11, 9))
+        self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
         held = [(sheet, helper) for sheet in blocks(self.view) for helper in engine_candidate.formula_parts(self.view, sheet)]
@@ -590,6 +744,98 @@ class Built(unittest.TestCase):
         self.assertTrue(workbook_has_explicit_state_policy(book))
         inputs['L161'] = '=AND(D1="CA")'
         self.assertFalse(workbook_has_explicit_state_policy(book))
+        # A helper that is only part of an argument is not put back, so the row it names is not found.
+        inputs['B129'] = '=IFERROR(LEN($L$161)>0,"Check state tax jurisdiction")'
+        inputs['L161'] = f'=D{WORKBOOK_JURISDICTION_ROW}&""'
+        self.assertFalse(workbook_has_explicit_state_policy(book))
+
+    def test_reader_refuses_a_helper_out_of_place(self) -> None:
+        """The reader takes a readiness check only when its helpers stand where the build could have cut them."""
+        found = split_cells(self.view)
+        parts = engine_candidate.formula_parts(self.view, HOME)
+        part = self.view.parts[HOME]
+        whole = {address: engine_candidate.whole_formula(self.view, HOME, address) for address in ('AL4', 'AL5', 'AL6')}
+        owner = {helper: address for address in whole for helper in found[HOME, address]}
+        column = formula_split.HELPER_CELLS[HOME].rstrip('0123456789')
+        free = f'{column}{len(parts) + 9}'
+        self.assertNotIn(absolute(free), parts)
+        # A comparison whose left side stays and whose right side moves: B9+1>=B105 read as B9+(1>=B105).
+        compared = 'Inputs!$B$9+1>=Inputs!$B$105'
+        regrouped = next(helper for helper in found[HOME, 'AL5'] if compared in parts[helper])
+        # Two helpers of one check that hold the same text: the second read replaced by the first.
+        twice = next((first, second) for first in found[HOME, 'AL5'] for second in found[HOME, 'AL5']
+                     if first < second and parts[first] == parts[second])
+        reader = next(helper for helper in found[HOME, 'AL5'] if twice[1] in reads(parts[helper], parts))
+        last = found[HOME, 'AL4'][-1]
+        holder = next(helper for helper in found[HOME, 'AL4'] if last in reads(parts[helper], parts))
+        beside = f'{column_letter(address_of(free)[0] + 1)}{address_of(last.replace("$", ""))[1]}'
+
+        def text(cells: Mapping[str, etree._Element], address: str) -> etree._Element:
+            """The formula node of a cell."""
+            return cells[address.replace('$', '')].find(X + 'f')
+
+        def regroup(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            text(cells, regrouped).text = parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)
+            plant(root, free, '1>=Inputs!$B$105')
+
+        def read_twice(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            text(cells, reader).text = parts[reader].replace(twice[1], twice[0], 1)
+
+        def outside(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            text(cells, holder).text = parts[holder].replace(last, absolute(beside), 1)
+            plant(root, beside, parts[last])
+
+        def bare(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            plant(root, free, text(cells, 'AL4').text)
+            text(cells, 'AL4').text = absolute(free)
+
+        def bracket(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            text(cells, 'AL4').text += ')'
+
+        def quote(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            text(cells, 'AL4').text += '&"'
+
+        def unsplit(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
+            for address, authored in whole.items():
+                text(cells, address).text = authored
+
+        with TemporaryDirectory(prefix='phase-6-') as folder:
+            for name, edit, refused in (
+                ('part of an argument', regroup, owner[regrouped]), ('read twice', read_twice, 'AL5'),
+                ('outside the helper column', outside, 'AL4'), ('the whole check in a helper', bare, 'AL4'),
+                ('one bracket too many', bracket, 'AL4'), ('an open quote', quote, 'AL4'), ('not split', unsplit, None),
+            ):
+                root = etree.fromstring(self.view.archive.read(part))
+                edit(root, {node.get('r'): node for node in root.iter(X + 'c')})
+                changed = Path(folder) / f'{name}.xlsm'
+                rewrite(self.book, changed, {part: etree.tostring(root)})
+                with self.subTest(name=name):
+                    if refused is None:
+                        # The layout of before this unit: each check whole in its own cell, no helper read.
+                        self.assertEqual(load_plan_inputs(changed).risk.pairs, 1000)
+                        continue
+                    with self.assertRaises(ScenarioError) as caught:
+                        load_plan_inputs(changed)
+                    self.assertIn(f'{HOME}!{refused}: expected the authored', str(caught.exception))
+        # The tampered texts are the authored ones once every helper is put back blindly: only the place
+        # of a helper tells them apart.
+        moved = dict(parts) | {absolute(free): '1>=Inputs!$B$105',
+                               regrouped: parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)}
+        self.assertEqual(blind(self.view.cell(HOME, owner[regrouped]).formula, moved), whole[owner[regrouped]])
+        self.assertEqual(blind(parts[reader].replace(twice[1], twice[0], 1), parts), blind(parts[reader], parts))
+
+    def test_formula_audits_do_not_reach_an_engine_build(self) -> None:
+        """The release audits of the formula model read the tax check's own text, and stop before it here."""
+        for mode in ('florida_candidate', 'state_filing_candidate', 'state_catalog_candidate'):
+            with self.subTest(mode=mode), patch.object(check_workbook_commit, '_audit_multi_state_candidate') as audit:
+                with patch.object(check_workbook_commit, 'audit_sample_workbook') as sample, redirect_stderr(StringIO()):
+                    self.assertEqual(check_workbook_commit.audit_candidate_file(self.book, **{mode: True}), 1)
+                sample.assert_not_called()
+                with self.assertRaises(ValueError):
+                    check_workbook_commit.audit_sample_workbook(self.book, **{mode: True})
+                audit.assert_not_called()
+        with self.assertRaisesRegex(ValueError, 'Only the engine candidate may carry engine parts'):
+            check_workbook_commit.refuse_engine_parts(self.book)
 
     def test_identity_and_order_hold(self) -> None:
         """The 17, the market identity and the context hold the K9-5 values, and the engine's visits settle the helpers."""
@@ -718,13 +964,20 @@ class Corpus(unittest.TestCase):
         comparisons = sum(map(len, shown.values()))
         print(f'corpus: {len(shown)} states, {comparisons} comparisons, {len(differing)} differing')
         # A helper is calculated in every state, so it can hold an error its owner never reads. Not a
-        # failure: the owner agrees with its twin below. The count is printed so that it is seen.
+        # failure: the owner agrees with its twin below. The counts are printed and held so that they are seen.
         print(f'helper cells that hold an error: {sum(map(len, errors.values()))} in {sum(1 for found in errors.values() if found)} '
               f'of {len(errors)} states')
-        for name, found in errors.items():
-            if found:
-                print(f'  {name}: {len(found)} ({", ".join(found[:6])}{", ..." if len(found) > 6 else ""})')
+        by_sheet = {name: dict(Counter(cell.split('!')[0] for cell in found)) for name, found in errors.items() if found}
+        for name, counts in by_sheet.items():
+            print(f'  {name}: {sum(counts.values())} (' + ', '.join(f'{sheet} {count}' for sheet, count in counts.items()) + ')')
         self.assertEqual(errors['the shipped example'], [])
+        # Where they are: an entry that is text leaves errors in the helpers of the checks that read it, and
+        # a scenario selector that is not 1, 2 or 3 in those of every check that reads the selected scenario,
+        # on Engine_State as on Inputs.
+        selector = {'Inputs': 34, 'Engine_State': 28}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
+                                    'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
+                                    'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:
             values = Counter(shown[name][key][0] for name in shown)
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
