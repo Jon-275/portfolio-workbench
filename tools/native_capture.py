@@ -1,7 +1,6 @@
-"""Declare visible output ranges read by the workbook's on-demand runner.
+"""Author the market assumption record and the headers and names of the saved trial rows.
 
-The runner changes only Risk_Trials!B3. The current output row links to the
-second instance of the annual financial compiler. The main plan stays fixed.
+The engine writes each saved row; nothing on the sheet calculates a trial (cutover unit K9-4).
 """
 from collections.abc import Callable
 from types import ModuleType
@@ -13,9 +12,9 @@ from filing_risk_identity import FILING_CONTEXT_REFS, FILING_NATIVE_CONTEXT
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
 import investment_results
 import state_catalog
-from native_capture_layout import (
+from risk_engine.market_layout import (
     ANNUAL_CAPACITY, FIRST_CAPTURE_ROW as FIRST, TRIAL_ANNUAL_FIRST as ANNUAL_FIRST,
-    TRIAL_RECORD_COLUMN as SIGNATURE_COLUMN,
+    TRIAL_RECORD_COLUMN as SIGNATURE_COLUMN, trial,
 )
 from risk_engine.scenario import SCENARIO_INPUT_ROWS, ASSET_ROWS, TAX_TABLE_LAST_ROW
 from state_filing import NATIVE_CONTEXT as STATE_FILING_NATIVE_CONTEXT
@@ -40,21 +39,7 @@ FAILURE_RANK=L(SIGNATURE_COLUMN+2)
 CONTEXT=f'{MARKET}!$BB$3'
 CONTEXT_PREFIX='native-risk-v1|'
 
-FIELDS=(
-    'Assumptions used','Calculation valid','Paid every year’s costs','First shortfall age',
-    'Largest unpaid balance, today’s dollars','Ending portfolio, today’s dollars',
-    'Ending portfolio, future dollars','Years with spending cuts','Total cuts, today’s dollars',
-    'First shortfall year','Price index at first shortfall','First unpaid balance, today’s dollars',
-    'First unpaid spending, today’s dollars','First unpaid tax, today’s dollars',
-    'Spending due at first shortfall, today’s dollars','Tax due at first shortfall, today’s dollars',
-    'Income available at first shortfall, today’s dollars','Income used at first shortfall, today’s dollars',
-    'HSA used at first shortfall, today’s dollars','HSA-eligible costs at first shortfall, today’s dollars',
-    'Brokerage available at first shortfall, today’s dollars','Brokerage used at first shortfall, today’s dollars',
-    'Traditional available at first shortfall, today’s dollars','Traditional used at first shortfall, today’s dollars',
-    'Roth available at first shortfall, today’s dollars','Roth used at first shortfall, today’s dollars',
-    'Refresh date','Ending unpaid tax, today’s dollars','Ending unpaid spending, today’s dollars',
-    'Ending price index','First unpaid balance, future dollars','Selected end age',
-)
+FIELDS=trial.FIELDS
 
 
 def write_context(put: Callable[[str, str, str], None], tax_value: Callable[[str], object], *,
@@ -171,74 +156,36 @@ def _context(m: ModuleType, baseline: Workbook, *, with_state_policy: bool = Fal
                          with_state_filing_runtime=with_state_filing_runtime, with_state_catalog=with_state_catalog)
 
 
-def _outputs(m):
+def _outputs(m: ModuleType) -> None:
+    """Head each column of a saved trial row."""
     put=lambda a,v,s='report_money':m.put(SHEET,a,v,s)
-    n='Trial_Inputs!$B$70'
-    p=lambda c:f'Trial_Projection!${c}$5:${c}$130'
-    cash=lambda c:f'Trial_Cash_Flow!${c}$5:${c}$130'
-    end=lambda rng:f'INDEX({rng},{n})'
-    has=f'{n}>1'
-    first='IF($E$7="",1,$E$7-Trial_Inputs!$B$8+1)'
-    at=lambda rng:f'INDEX({rng},{first})'
-    price=at(p('G'))
-    gap=lambda expression:f'IF($E$7<>"",({expression})/{price},"")'
-    valid=(f'--AND(Market_Paths!$J$3="OK",COUNTIF(Trial_Cash_Flow!$AM$5:$AM$130,"OK")={n},'
-           'COUNTIF(Trial_Healthcare!$T$6:$T$130,"Missing*")+COUNTIF(Trial_Healthcare!$T$6:$T$130,"Confirm*")=0)')
-    expr=[CONTEXT,valid,f'--(MAX({p("BR")})<0.01)',
-          f'IF(MIN({p("CI")})=999,"",MIN({p("CI")}))',
-          f'MAX({p("CJ")})',end(p('BN')),end(p('BH')),
-          'COUNTIF(Market_Paths!$AE$7:$AE$131,">0")','SUM(Market_Paths!$AF$7:$AF$131)',
-          f'IF($E$7<>"",{at(p("B"))},"")',f'IF($E$7<>"",{price},"")',
-          gap(at(p('BR'))),gap(at(cash('Q'))),gap(at(cash('O'))),gap(at(cash('D'))),
-          gap(f'{at(cash("F"))}+{at(cash("M"))}'),gap(at(cash('C'))),
-          gap(f'MIN({at(cash("C"))},{at(cash("N"))}+{at(cash("P"))})'),
-          gap(at(cash('E'))),gap(at('Trial_Healthcare!$Q$5:$Q$130')),
-          *(gap(at(cash(col))) for col in ('H',)),gap(at(p('V'))),
-          gap(at(cash('I'))),gap(at(p('W'))),gap(at(cash('J'))),gap(at(p('Y'))),
-          'TODAY()',f'{end(cash("O"))}/{end(p("G"))}',
-          f'{end(cash("Q"))}/{end(p("G"))}',end(p('G')),
-          f'IF($E$7<>"",{at(p("BR"))},"")','Trial_Inputs!B53']
-    assert len(expr)==len(FIELDS)==32
+    assert len(FIELDS)==32
     put('A6','Trial','header')
-    for column,(label,formula) in enumerate(zip(FIELDS,expr,strict=True),2):
-        address=f'{L(column)}7'
+    for column,label in enumerate(FIELDS,2):
         put(f'{L(column)}6',label,'header')
-        if column in (2,28):wrapped=formula
-        else:wrapped=f'IF({has},{formula},{0 if column==3 else chr(34)+chr(34)})'
-        put(address,'='+wrapped,COLUMN_STYLES.get(column,'report_money'))
     for offset in range(ANNUAL_CAPACITY):
         for nominal in (False,True):
             column=ANNUAL_FIRST+offset+int(nominal)*ANNUAL_CAPACITY
             put(f'{L(column)}6',f'Year {offset} balance, {"future" if nominal else "today’s"} dollars','header')
-            put(f'{L(column)}7',f'=IF({offset}<{n},Trial_Projection!{"BH" if nominal else "BN"}{offset+5},"")')
     put(f'{SIGNATURE}6','Assumptions after capture','header')
-    put(f'{SIGNATURE}7','='+CONTEXT,'report_caption')
-    # Per-year flags simplify first-failure retrieval without array formulas.
-    m.put('Trial_Projection','CI4','Shortfall age, or 999','header')
-    m.put('Trial_Projection','CJ4','Unpaid balance, today’s dollars','header')
-    for row in range(5,131):
-        m.put('Trial_Projection',f'CI{row}',f'=IF({row}-4<={n},IF(BR{row}>=0.01,C{row},999),"")','whole')
-        m.put('Trial_Projection',f'CJ{row}',f'=IF({row}-4<={n},BR{row}/G{row},"")','money')
 
 
 def configure(m: ModuleType, baseline: Workbook, *, with_state_policy: bool = False,
               with_filing_identity: bool = False, with_multi_state_runtime: bool = False,
               with_state_filing_runtime: bool = False, with_state_catalog: bool = False) -> None:
-    """Author the live capture cells and the selected assumption record format."""
+    """Author the selected assumption record format and the layout of the saved trial rows."""
     _context(m, baseline, with_state_policy=with_state_policy, with_filing_identity=with_filing_identity,
              with_multi_state_runtime=with_multi_state_runtime, with_state_filing_runtime=with_state_filing_runtime,
              with_state_catalog=with_state_catalog)
     _outputs(m)
-    m.put(SHEET,'A7','=B3','whole')
-    # The runner writes a contiguous batch: fixed, flexible, early-loss and
+    # The engine writes a contiguous batch: fixed, flexible, early-loss and
     # required stresses. Unused capacity remains genuinely blank.
     m.native_names={SHEET:capture_names()}
 
 
 def capture_names() -> dict[str, str]:
-    """Return the local names of the typed current row and contiguous saved block."""
+    """Return the local names of the contiguous saved block."""
     return {
-        'RiskTrialCurrent':f'$B$7:${SIGNATURE}$7',
         'RiskTrialResults':f'$B${FIRST}:${SIGNATURE}${LAST}',
         'RiskTrialIDs':f'$A${FIRST}:$A${LAST}',
     }

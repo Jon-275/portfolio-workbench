@@ -297,7 +297,7 @@ None of this was built in the spikes. The tooling was built afterwards, and then
 
 - `tools/vba_modules.py` lists the engine modules and the harness modules, each with its file and where it may run: six skeleton modules and three harness modules at first, and since K-3 the facts modules `EngineFactFields` (the generated constants), `EnginePlan`, `EngineFacts` and `EnginePolicy` and the harness module `ParityFacts` too, and since K-4 the quote modules `EngineSchedule`, `EngineDecimal`, `EngineState` and `EngineQuote` and the harness module `ParityQuote`, and since K-4a the state policy module `EngineStatePolicy`: fifteen engine modules and five harness modules. Every listed module has a source file, and none is marked as not written. Three harness modules, `ParityLoader`, `ParityFacts` and `ParityQuote`, name the engine's kernel modules and are installed only beside them. The other two compile and run without the engine.
 - `tools/package_macro.py` packages the engine list beside the runner when its caller passes `engine=True`, and `verify_project` then requires each module to equal its own source and to pass the port-rule lint. The default is unchanged: the runner alone. The flag is never read from the workbook, so a workbook that carries an engine module fails the default audit.
-- The lint refuses a public name that two modules declare and an identifier spelled with two casings, since Excel keeps one casing per project. The old runner's four casing findings are counted and left out. Any other finding in the old runner is refused.
+- The lint refuses a public name that two modules declare and an identifier spelled with two casings, since Excel keeps one casing per project. Until cutover unit K9-4 deleted the old runner, its four casing findings were counted and left out and any other finding in it was refused.
 - The packaging tests use two sample modules. The skeleton tests package the six engine modules beside the runner into a fixture workbook (`tests/engine_fixture_workbook.py`). The product workbook holds no engine module, and `test_engine_skeleton` fails if one appears there. Excel for Mac opened and ran an earlier commit's fixture workbook. [The skeleton results say what has run](#skeleton-results).
 
 ## Run states and invariants
@@ -478,7 +478,7 @@ The engine reuses this mechanism for the base result and the market batch. It do
 
 ### What changes from today's runner
 
-Today's runner writes the status cell before and after a run. It sets `Risk_Data!Z6` to "running" when it starts, and to "cancelled" or "failed" when it stops (`tools/vba/RunMarketRisk.bas:108` and `:247`). It needs this because the sheets do the computing.
+Today's runner writes the status cell before and after a run. It sets `Risk_Data!Z6` to "running" when it starts, and to "cancelled" or "failed" when it stops (`tools/vba/RunMarketRisk.bas:108` and `:247` at the `v1.7.0` tag; the file was deleted in cutover unit K9-4). It needs this because the sheets do the computing.
 
 The v1.8 engine computes in memory. Under invariant 1 it writes nothing until the run has succeeded. So:
 
@@ -1110,10 +1110,10 @@ workbook and the walk. The first shortfall age differs between the workbook's ro
 cent run in 2 households, by H2; the walk moves 2 more (audit-edge-oregon 66 against none,
 audit-other-oregon 66 against 67).
 
-One caller cannot use the test-side rule: `tools/native_bootstrap.py`, which builds the
-formula candidates until the cutover removes them. It holds a formula build's rows to the
-walk. The shipped example passes (its 24 years before the first yielding sale agree to a
-cent); a formula build of one of the six households above would be refused.
+One caller could not use the test-side rule: `tools/native_bootstrap.py`, which built the
+formula candidates until cutover unit K9-4 removed them. It held a formula build's rows to the
+walk. The shipped example passed (its 24 years before the first yielding sale agree to a
+cent); a formula build of one of the six households above would have been refused.
 
 Measured against stage S1c and printed by
 `PYTHONPATH=tools:tests python tests/precision_moves.py` from `tests/golden/precision_moves/MOVES.json`:
@@ -1380,7 +1380,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
 - Older code predates the form: the 39 linted modules hold 907 procedures: 407 have a `Rule:` line, 407 a `Source:` line and 266 a `Python:` line; 182 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
-The old runner, `RunMarketRisk.bas`, is not one of the 34 modules and is not held to this form: the lint finds 40 procedures there with no header comment, counts them and does not refuse them.
+The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
 ## How the VBA engine is checked (decision A9)
 
@@ -1585,7 +1585,7 @@ Linux was not tried. All LibreOffice runs were on the Mac. Using LibreOffice for
 
 - Every engine pull request that touches integer arithmetic or the kernel includes a recorded Excel for Mac fixture run.
 - The record names the Excel build and gives the counts: fields compared, fields that differ, and the paths run.
-- The run uses the existing drivers: `tests/shared_state_mac.py`, which already records the Excel build, and `tests/mac_funding_proof_driver.py`. `tests/six_state_release_matrix.py` stays the release-time matrix.
+- The run uses the existing driver `tests/shared_state_mac.py`, which already records the Excel build. (`tests/mac_funding_proof_driver.py`, named here when this was written, drove the old runner and was deleted with it in cutover unit K9-4.) `tests/six_state_release_matrix.py` stays the release-time matrix.
 - Today the owner runs these drivers by hand. Nothing in CI can run them.
 
 For the Runner and the Writer the driver is `tests/engine_state_mac.py`. It builds the fixture workbook, takes the 18 run-state cases through Excel one workbook at a time, and writes `receipt.json`:

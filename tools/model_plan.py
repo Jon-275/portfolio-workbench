@@ -787,7 +787,6 @@ def main() -> None:
     if options.test_single_filing_profile:
         _diagnostic_single_household(wb)
     if options.test_single_filing_profile:
-        put('Trial_Inputs', 'B70', '=0', 'whole')
         put('Market_Paths', 'AL3', filing_profile.MARKET_DISABLED_REASON, 'report_caption')
     plan_report.configure_index(put)
     input_record.configure(put, with_single_filing_profile=diagnostic, with_state_filing=with_state_filing,

@@ -492,8 +492,11 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
     gate_inputs = ('Inputs!B70', 'Risk_Settings!B29', 'Risk_Settings!B30', 'Risk_Settings!B35', '"OK"')
     if with_state_filing:
         _state_filing_controls(raw, selected)
-        inspections = catalog_trial_gates(with_state_catalog=with_state_catalog,
-                                          trial_identity=home == _MARKET_CONTROL_SHEETS[-1])
+        # On Engine_State the gate has no trial model to compare with. On Market_Paths it is either
+        # the published v1.7.0 gate, which has, or the gate of the draft the engine build starts from.
+        inspections = catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False)
+        if home == _MARKET_CONTROL_SHEETS[-1]:
+            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog)
         for address, formulas in (
             ('AL3', {state_filing.BATCH_STATUS_FORMULA}),
             ('AL4', inspections),

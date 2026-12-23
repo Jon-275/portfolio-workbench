@@ -57,8 +57,6 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
         return {'B5', 'B21', 'B36'}
     if name == 'Risk_Settings':
         return _grid('B', (*RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, *RISK_STRESS_ROWS, *range(29, 37)))
-    if name == 'Risk_Trials':
-        return {'B3'}
     if name == 'Path_Ledger':
         # The path code a person enters before choosing View path (engine_view_layout).
         return {'B3'}

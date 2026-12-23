@@ -5,9 +5,8 @@ rules a token or raw-text scan can decide. Every rule it cannot decide is listed
 counted for a reviewer by `--review-sites`. There is no inline suppression.
 
 The command fails on any finding, and on a listed module whose file is missing unless
-the module list marks it as not written yet. The old runner is not held to the port
-rules: what they would find in it is counted. It is still part of the project checks,
-and only its counted casing findings are left out there.
+the module list marks it as not written yet. No module is excluded: the old runner, the
+one module that was, is deleted (cutover unit K9-4).
 """
 
 from argparse import ArgumentParser
@@ -22,15 +21,11 @@ from typing import Protocol
 
 from pyopenvba.interpreter import tokenize
 
-from vba_modules import ENGINE, HARNESS, VBA, Kind, VbaModule
+from vba_modules import ENGINE, HARNESS, Kind, VbaModule
 
 
-# The old runner is not held to the port rules. The command line names it and counts what
-# the rules would find in it.
-EXCLUDED: tuple[VbaModule, ...] = (VbaModule('MarketRiskRunner', VBA / 'RunMarketRisk.bas', 'excel'),)
-# The project findings of the old runner that are counted and not refused: Excel already
-# re-cases four of its identifiers. Every other project finding in it is refused.
-OLD_RUNNER_PROJECT_RULES = frozenset({'casing'})
+# Modules left out of the lint. None: the old runner, the one module ever excluded, is deleted (K9-4).
+EXCLUDED: tuple[VbaModule, ...] = ()
 FAULT_SEAM = 'RunEngine'
 FAULT_SEAM_TEST_ENTRY = 'EngineTest_Run'
 # A parameter whose name starts with this word carries a fault to a later stage.
@@ -167,12 +162,6 @@ class Token(Protocol):
 def _label(rule: str) -> str:
     """Name a rule for the reader: a port rule by its number, a project check by its name."""
     return f'rule {rule}' if rule.isdigit() else rule
-
-
-def _rule_order(item: tuple[str, int]) -> tuple[bool, int, str]:
-    """Order counted rules for printing: port rules by number, then the project checks by name."""
-    rule = item[0]
-    return (not rule.isdigit(), int(rule) if rule.isdigit() else 0, rule)
 
 
 @dataclass(frozen=True, order=True)
@@ -854,7 +843,7 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
     public: dict[str, dict[str, _Declared]] = {}
     spellings: dict[str, dict[str, dict[str, int]]] = {}
     parsed = {module: _statements(source) for module, source in sources.items()}
-    listed = (module.name for module in (*ENGINE, *HARNESS, *EXCLUDED))
+    listed = (module.name for module in (*ENGINE, *HARNESS))
     modules = frozenset(name.lower() for name in (*sources, *listed))
     takers: dict[str, list[int]] = {}
     for statements in parsed.values():
@@ -954,11 +943,6 @@ def undeclared_names(sources: Mapping[str, str]) -> list[Finding]:
     return sorted(set(findings))
 
 
-def old_runner_counted(finding: Finding) -> bool:
-    """Say whether a project finding is one the old runner is known to carry: counted, not refused."""
-    return finding.rule in OLD_RUNNER_PROJECT_RULES and finding.module in {module.name for module in EXCLUDED}
-
-
 def _print_review(modules: Mapping[VbaModule, str]) -> None:
     """Print each review site and a count for every rule left to review, in every module."""
     for module, source in modules.items():
@@ -1002,13 +986,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     project = lint_project({module.name: source for module, source in present.items()})
     print(f'Project checks over {len(present)} modules: {len(project)} findings.')
     findings.extend([finding for finding in project if finding not in findings])
-    # The workbook holds the engine modules beside the old runner, and never the harness.
-    old = {module: module.path.read_text(encoding='latin-1') for module in EXCLUDED}
+    # The workbook holds the engine modules and never the harness.
     packaged = {module.name: source for module, source in present.items() if module.kind != 'harness'}
-    together = lint_project({**packaged, **{module.name: source for module, source in old.items()}})
-    beside = [finding for finding in together if not old_runner_counted(finding)]
-    print(f'Project checks over the {len(packaged)} packaged modules beside the old runner: {len(beside)} findings.')
-    findings.extend([finding for finding in beside if finding not in findings])
+    alone = lint_project(packaged)
+    print(f'Project checks over the {len(packaged)} packaged modules: {len(alone)} findings.')
+    findings.extend([finding for finding in alone if finding not in findings])
     for finding in findings:
         print(f'  {finding}')
     print(f'Modules not written yet and not linted: {len(pending)}'
@@ -1016,12 +998,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if missing:
         print(f'Listed modules with no source file: {len(missing)} '
               f'({", ".join(f"{module.name} at {module.path}" for module in missing)}). This fails the lint.')
-    for module, source in old.items():
-        skipped = [*lint_module(module, source), *(finding for finding in together if old_runner_counted(finding))]
-        counts = Counter(finding.rule for finding in skipped)
-        detail = ', '.join(f'{_label(rule)}: {count}' for rule, count in sorted(counts.items(), key=_rule_order))
-        print(f'Excluded from the lint: {module.name} ({module.path.name}), the old runner. '
-              f'The rules would find {len(skipped)} there ({detail or "none"}).')
+    print(f'Excluded from the lint: {", ".join(module.name for module in EXCLUDED) or "no module"}.')
     if options.review_sites:
         _print_review(present)
     else:

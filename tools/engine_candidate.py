@@ -1,8 +1,8 @@
 """Turn a release draft into the engine candidate: value ledgers, the base context, the banner and withheld reports.
 
-Design K-6, scope item 4 and sections 2.3 to 2.6. The input is the release draft that
-``build_model.sh`` writes before its example bootstrap (the formula workbook, with the trial
-sheets already cloned from the formula ledgers). The candidate differs from it only here:
+Design K-6, scope item 4 and sections 2.3 to 2.6. The input is the release draft: the workbook
+``model_plan.py`` and ``package_model.py`` author, with its five base ledgers still formulas and
+the market identity block on a staging sheet. The candidate differs from it only here:
 
 - the five base ledgers keep their headers (rows 1 to 4) and every registered field of rows 5
   to 130 is a blank value cell, which the engine's Writer fills;
@@ -21,8 +21,8 @@ sheets already cloned from the formula ledgers). The candidate differs from it o
 - two divided report fields guard their denominators in the inputs, readiness and report;
 - market reports require current inputs and use the recorded trial IDs for their three selectors;
 - the market identity block (the assumption record, the readiness checks and what they read) moves from
-  ``Market_Paths`` to ``Engine_State`` at the same addresses, and every reader outside the trial model
-  reads it there (``engine_market_layout``);
+  the draft's staging sheet ``Market_Paths`` to ``Engine_State`` at the same addresses, the staging sheet is
+  dropped, and every reader reads the block on ``Engine_State`` (``engine_market_layout``);
 - the market input message on ``Risk_Settings`` is always shown; only its run status is withheld;
 - the four product actions sit beside Summary navigation, outside its print area.
 
@@ -58,7 +58,7 @@ import conversion_context
 import conversion_layout
 import native_package
 import report_census
-from workbook_formulas import FormulaView, address_of, area, column_letter, quoted, references, split_reference
+from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
 import workbook_protection
 
 X = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -67,9 +67,8 @@ P = 'http://schemas.openxmlformats.org/package/2006/relationships'
 T = 'http://schemas.openxmlformats.org/package/2006/content-types'
 V = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes'
 WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
-DROPPED = ('Funding_Calc', *report_census.TRIAL_MODEL)
-# Risk_Trials once the trial to inspect is gone: what its caption says.
-SAVED_TRIALS = 'Saved trials start in row 8. Use View path on Summary to see one path year by year.'
+# The draft sheets the build drops: the base funding search, and the staging sheet of the market identity block.
+DROPPED = ('Funding_Calc', engine_market_layout.DRAFT)
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
 GATE = 'Engine_BaseStatus="current"'
@@ -109,7 +108,8 @@ ACTION_NOTES = {
     'M22': 'Check the code and status.',
 }
 ACTION_LINKS = {'K4': 'Summary!M3', 'M17': 'Path_Ledger!B3', 'M21': 'Path_Ledger!A1'}
-MARKET_BUTTONS = {'Run market risk': '[0]!RunMarketRisk', 'Cancel': '[0]!CancelMarketRisk'}
+# The drawing of the Summary sheet, which holds its chart and takes the four actions.
+SUMMARY_DRAWING = 'xl/drawings/drawing1.xml'
 D = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
 
@@ -130,7 +130,6 @@ class CandidateReport:
     in_part: list[str] = field(default_factory=list)
     market_block: int = 0
     market_readers: list[str] = field(default_factory=list)
-    templates: dict[str, int] = field(default_factory=dict)
     chart_sources: dict[str, list[str]] = field(default_factory=dict)
     repointed: dict[str, list[str]] = field(default_factory=dict)
     banners: dict[str, str] = field(default_factory=dict)
@@ -138,7 +137,6 @@ class CandidateReport:
     removed_cells: list[str] = field(default_factory=list)
     names_added: tuple[str, ...] = ()
     names_removed: list[str] = field(default_factory=list)
-    buttons_removed: list[str] = field(default_factory=list)
     buttons_added: list[str] = field(default_factory=list)
     segments: int = 0
     chunks: int = 0
@@ -155,13 +153,11 @@ class CandidateReport:
             f'withheld in part: {len(self.in_part)} ({", ".join(self.in_part) or "none"})',
             f'market identity: {self.market_block} formulas moved to {STATE}; inherited readers re-pointed: '
             f'{len(self.market_readers)} ({", ".join(self.market_readers) or "none"})',
-            f'trial template cells removed: {sum(self.templates.values())} '
-            f'({", ".join(f"{k} {v}" for k, v in self.templates.items())})',
             f're-pointed to the stored plan shape: {sum(map(len, self.repointed.values()))}',
             f'banner cells: {len(self.banners)}; links removed: {len(self.removed_links)}; '
             f'cells removed: {len(self.removed_cells)}',
             f'names added: {len(self.names_added)}; names removed: {len(self.names_removed)}',
-            f'buttons removed: {", ".join(self.buttons_removed) or "none"}; added: {", ".join(self.buttons_added)}',
+            f'buttons added: {", ".join(self.buttons_added)}',
             f'context: {self.entries} entry cells, {self.segments} segments, {self.chunks} chunks; '
             f'locked literals {len(self.locked)}: {", ".join(f"{s}!{a}" for s, a, _ in self.locked)}',
         ]
@@ -231,7 +227,7 @@ def _rehome_market(view: FormulaView, layout: engine_context.StateLayout,
                    report: CandidateReport) -> engine_context.StateLayout:
     """Lay the market identity block out on ``Engine_State`` at the draft's own addresses.
 
-    Each reader the draft has outside the trial model must be one the build re-points or
+    Each reader the draft has outside the staging sheet must be one the build re-points or
     rewrites; any other is refused, so no reader is left on the old home unnoticed.
     """
     cells = engine_market_layout.home_cells(view)
@@ -261,27 +257,6 @@ def _repoint_market(root: etree._Element, sheet: str, report: CandidateReport) -
             raise ValueError(f'{sheet}!{address} does not read the market identity.')
         _set_formula(root, cells, address, moved)
         report.market_readers.append(f'{sheet}!{address}')
-
-
-def _clear_templates(root: etree._Element, sheet: str, report: CandidateReport) -> None:
-    """Remove the row of trial templates from a capture sheet, and the entry that chose the trial to inspect."""
-    entry = engine_market_layout.TEMPLATES[sheet][1]
-    chosen = set(area(entry, sheet).cells()) if entry else set()
-    removed = 0
-    for row in root.find(x('sheetData')):
-        for node in list(row):
-            if node.get('r') in chosen or int(row.get('r')) == engine_market_layout.TEMPLATE_ROW:
-                removed += len(node) > 0
-                row.remove(node)
-    if not removed:
-        raise ValueError(f'Expected the trial templates on {sheet}.')
-    report.templates[sheet] = removed
-    if entry:
-        cells = {node.get('r'): node for node in root.iter(x('c'))}
-        caption = cells['A2']
-        for child in list(caption):
-            caption.remove(child)
-        _set_text(root, cells, 'A2', SAVED_TRIALS)
 
 
 def runs(addresses: Sequence[str]) -> str:
@@ -610,10 +585,10 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                 elif part in conversion_layout.PLOTS:
                     data = conversion_layout.bind_chart(part, data)
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
-                    data = _buttons(data, report)
+                    data = _buttons(data, report, summary=part == SUMMARY_DRAWING)
                 elif (sheet in candidate_layout.SHEETS or sheet in gated_sheets
                       or sheet in engine_denominators.SHEETS or sheet in ('Appendix', 'Risk_Settings', 'Risk_Data')
-                      or sheet in engine_market_layout.INHERITED or sheet in engine_market_layout.TEMPLATES):
+                      or sheet in engine_market_layout.INHERITED):
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
@@ -631,8 +606,6 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                         engine_market_ranks.apply(root)
                     if sheet in engine_market_layout.INHERITED:
                         _repoint_market(root, sheet, report)
-                    if sheet in engine_market_layout.TEMPLATES:
-                        _clear_templates(root, sheet, report)
                     if distinguish_unrun and sheet in ('Summary', 'Risk Results'):
                         for cell in root.iter(x('c')):
                             rule = cell.findtext(x('f'))
@@ -660,10 +633,9 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         destination.unlink()
         raise ValueError('Expected one Summary drawing with all four engine actions.')
     if (len(report.market_readers) != sum(map(len, engine_market_layout.INHERITED.values()))
-            or report.in_part != ['!'.join(MESSAGE)] or report.templates.keys() != engine_market_layout.TEMPLATES.keys()
-            or not {name for name, _ in engine_market_layout.TEMPLATES.values()} <= set(report.names_removed)):
+            or report.in_part != ['!'.join(MESSAGE)]):
         destination.unlink()
-        raise ValueError('Expected every inherited reader of the market identity, the market message and the trial templates.')
+        raise ValueError('Expected every inherited reader of the market identity and the market message.')
     _grey(destination, report)
     return report
 
@@ -772,11 +744,10 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], addition
     if defined is None:
         defined = etree.Element(x('definedNames'))
         sheets.addnext(defined)
-    templates = {name for name, _ in engine_market_layout.TEMPLATES.values()}
     for node in list(defined):
         text = node.text or ''
         local = node.get('localSheetId')
-        if (local is not None and int(local) in dropped) or node.get('name') in templates or any(
+        if (local is not None and int(local) in dropped) or any(
                 re.search(rf"(^|[^A-Za-z_]){re.escape(name)}'?!", text) for name in DROPPED):
             defined.remove(node)
             report.names_removed.append(node.get('name'))
@@ -870,25 +841,13 @@ def _market_link(root: etree._Element) -> None:
     link.set('location', 'Summary!M8')
 
 
-def _buttons(data: bytes, report: CandidateReport) -> bytes:
-    """Replace both legacy shapes together. Never retain a stray macro on another drawing."""
+def _buttons(data: bytes, report: CandidateReport, *, summary: bool) -> bytes:
+    """Add the four actions to the Summary drawing. A draft drawing that already runs a macro is refused."""
     root = etree.fromstring(data, _PARSER)
-    bound = [node for node in root.iter() if node.get('macro')]
-    if not bound:
+    if any(node.get('macro') for node in root.iter()):
+        raise ValueError('Unexpected macro in the draft drawings.')
+    if not summary:
         return data
-    found = {}
-    for shape in bound:
-        metadata = shape.find(f'{{{D}}}nvSpPr/{{{D}}}cNvPr')
-        name = metadata.get('name') if metadata is not None else None
-        if (shape.getparent().getparent() is not root or name in found
-                or MARKET_BUTTONS.get(name) != shape.get('macro')):
-            raise ValueError('Unexpected macro in the release drawings.')
-        found[name] = shape.getparent()
-    if found.keys() != MARKET_BUTTONS.keys():
-        raise ValueError('Both legacy market buttons must share one drawing.')
-    for name, anchor in found.items():
-        report.buttons_removed.append(name)
-        root.remove(anchor)
     identifier = 1 + max((int(item.get('id', '0')) for item in root.iter(f'{{{D}}}cNvPr')), default=0)
     for row, label, macro, description in ACTIONS:
         fill, ink = ('E3ECEC', '173B4B') if macro == 'CancelCalculate' else ('173B4B', 'FFFFFF')

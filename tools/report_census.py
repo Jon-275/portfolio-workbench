@@ -7,10 +7,10 @@ the build can withhold it (``engine_candidate.py``), and counts what still reads
 calculation sheet.
 
 - **Result sheets** (``RESULT_SHEETS``): the base ledgers and the two engine sheets.
-- **Calculation sheets** (``CALCULATION_SHEETS``): the market, trial and targeting
-  calculations. They are not shown, so they are followed by sheet (a calculation sheet that
-  reads a result sheet, or a calculation sheet that does, taints every reader of it), never
-  gated.
+- **Calculation sheets** (``CALCULATION_SHEETS``): the funding and targeting calculations, the
+  saved market results and the draft's staging sheet for the market identity block. They are
+  not shown, so they are followed by sheet (a calculation sheet that reads a result sheet, or
+  a calculation sheet that does, taints every reader of it), never gated.
 - **Census cells**: every formula cell on any other sheet that reads a result sheet, a
   tainted calculation sheet, a census cell or a census name, directly or through other
   formulas (followed to a fixed point). A census cell that a chart reads is a *chart source*.
@@ -46,18 +46,16 @@ STATE_SHEET = 'Engine_State'
 REPORT_SHEETS = ('Start Here', 'Summary', 'Planning Metrics', 'Income_Targeting', 'Appendix', 'Annual Detail',
                  'Risk Results', 'Conversion Detail', 'Report_Data')
 INPUT_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings', 'Tax_Tables')
-TRIAL_PREFIX = 'Trial_'
-# The trial model: the sheets that price one market path at a time. Cutover unit K9-4 removes them together.
-TRIAL_MODEL = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
-               'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
+# The last is the draft's staging sheet for the market identity block, which the build drops (K9-4).
 CALCULATION_SHEETS = ('Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
-                      'Risk_Trials', *TRIAL_MODEL)
-# Each retired family, the sheets in it and the unit that removes it.
+                      'Risk_Trials', 'Market_Paths')
+# Each retired family, the sheets in it and the unit that removes it. The trial model's two families
+# (the Trial_ sheets and the random numbers) left with their sheets in cutover unit K9-4: no workbook
+# holds them, so nothing is left to count. Risk_Trials stays as the store of the saved trials; its
+# count is of the formulas that read those stored rows.
 RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     'Funding_Calc': (('Funding_Calc',), 'K-6'),
     'Targeting_Calc': (('Targeting_Calc',), 'K-8'),
-    'Trial_*': (tuple(sheet for sheet in CALCULATION_SHEETS if sheet.startswith(TRIAL_PREFIX)), 'K-7'),
-    'Random_Numbers': (('Random_Numbers',), 'K-7'),
     'Risk_Trials': (('Risk_Trials',), 'K-7'),
 }
 # The live plan shape a report reads, and the stored copy the candidate reads instead.

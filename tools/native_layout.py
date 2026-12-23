@@ -1,20 +1,22 @@
-"""Use the workbook's shared design for native risk calculation details."""
+"""Use the workbook's shared design for the market settings and the saved market result sheets."""
 from lxml import etree as E
 from openpyxl.utils.cell import get_column_letter as L,column_index_from_string as C
-from report_layout import X,_columns,_rows,_merges,_stripe,_style_table,_replace,_link,_collapse_empty_return_rows
-from native_risk import MODEL_SHEETS,TRIAL,MARKET,RANDOM
+from report_layout import X,_columns,_rows,_merges,_stripe,_link
+from native_risk import TRIAL
 from native_capture import COLUMN_STYLES,LAST,SIGNATURE_COLUMN
 import native_results
 import native_funding_paths
 
 
-def _column_styles(root,styles,overrides):
+def _column_styles(root: E._Element, styles: dict[str, int], overrides: dict[int, str]) -> None:
+    """Give each column its number format, money unless listed."""
     for column in root.find(X+'cols'):
         number=int(column.get('min'))
         column.set('style',styles[overrides.get(number,'report_money')])
 
 
-def apply(name, root, styles, numbers, active_fill):
+def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str, int], active_fill: int) -> None:
+    """Lay out one market sheet: widths, merges, row heights, stripes and frozen panes."""
     if name==native_results.SHEET:
         widths=[20]*C('BN')
         for address,width in {'A':11,'B':10,'K':29,'Z':28,'AA':38,'AB':30,'AD':4,'AE':4,
@@ -72,70 +74,15 @@ def apply(name, root, styles, numbers, active_fill):
         E.SubElement(view,X+'pane',ySplit='7',topLeftCell='A8',activePane='bottomLeft',state='frozen')
         E.SubElement(view,X+'selection',pane='bottomLeft',activeCell='A8',sqref='A8')
         return
-    if name not in {*MODEL_SHEETS.values(),TRIAL,MARKET,RANDOM}:return
-    header = 5 if name==MARKET else 4 if name==RANDOM else None
-    if header:
-        for cell in root.findall(f"{X}sheetData/{X}row[@r='{header}']/{X}c"):
-            cell.set('s',styles['report_table_head'])
+    if name!=TRIAL:return
+    # The staging sheet of the market identity block takes no layout: the engine build drops it.
     view=root.find(f'{X}sheetViews/{X}sheetView')
     for item in view.findall(X+'pane')+view.findall(X+'selection'):view.remove(item)
-    frozen = 1 if name=='Trial_Funding_Calc' else 5 if name==MARKET else 4
-    E.SubElement(view,X+'pane',ySplit=str(frozen),topLeftCell=f'A{frozen+1}',activePane='bottomLeft',state='frozen')
-    E.SubElement(view,X+'selection',pane='bottomLeft',activeCell=f'A{frozen+1}',sqref=f'A{frozen+1}')
-    links=root.find(X+'hyperlinks')
-    if links is not None:
-        for link in links:
-            location=link.get('location','')
-            source, separator, address=location.partition('!')
-            if separator and source.strip("'") in MODEL_SHEETS:
-                link.set('location',MODEL_SHEETS[source.strip("'")]+separator+address)
-    if name=='Trial_Inputs':
-        _columns(root,(49,24,24))
-        _merges(root,['A1:C1','A2:C2','A3:C3'])
-        _rows(root,133,21,{1:32,2:30,3:26})
-        _collapse_empty_return_rows(root)
-        _stripe(root,'A4:B74','$A4',active_fill+2)
-        _stripe(root,'A75:C82','$B75',active_fill+2)
-        _stripe(root,'A83:B133','$A83',active_fill+2)
-    elif name==MARKET:
-        _columns(root,[13,11,11,15,*([16]*29),22,22,*([4]*5),*([19]*11)])
-        _merges(root,['A1:J1','A2:J2','AO6:AS6','AO15:AS15'])
-        _rows(root,131,20,{1:32,2:30,3:25,5:44,17:38})
-        _stripe(root,'A6:AI131','$A6',active_fill+2)
-        context_end=max(int(row.get('r')) for row in root.find(X+'sheetData'))
-        _rows(root,context_end,20,{1:32,2:30,3:25,4:44,5:44,17:38})
-        columns=root.find(X+'cols')
-        for column,width in ((53,39),(54,28),(55,28),(56,28)):
-            E.SubElement(columns,X+'col',min=str(column),max=str(column),width=str(width),customWidth='1')
-        _merges(root,['A1:J1','A2:J2','AO6:AS6','AO15:AS15','BA1:BD1','BA2:BD2'])
-        _stripe(root,f'BA5:BD{context_end}','$BA5',active_fill+2)
-    elif name==RANDOM:
-        _columns(root,[14]*44)
-        _merges(root,['A1:P1','A2:P2','T1:AR1','T2:AR2'])
-        _rows(root,1004,20,{1:32,2:30,3:25,4:44})
-        _stripe(root,'A5:P754','$A5',active_fill+2)
-        _stripe(root,'T5:AR1004','$T5',active_fill+2)
-    elif name==TRIAL:
-        _merges(root,['A1:L1','A2:L2'])
-        _columns(root,[12,28,*([20]*SIGNATURE_COLUMN)])
-        _rows(root,7,22,{1:32,2:36,4:32,6:85,7:30})
-        _merges(root,['A1:L1','A2:L2','A4:L4'])
-        _stripe(root,f'A8:{L(SIGNATURE_COLUMN)}{LAST}',
-                'IF($A8>0,$A8,"")',active_fill+2)
-        _column_styles(root,styles,COLUMN_STYLES)
-        view.find(X+'pane').set('ySplit','7')
-        view.find(X+'pane').set('topLeftCell','A8')
-        view.find(X+'selection').set('activeCell','A8')
-        view.find(X+'selection').set('sqref','A8')
-    else:
-        # All annual guides are readable above their detail tables.
-        if name!='Trial_Funding_Calc':
-            existing=root.find(X+'mergeCells')
-            ranges=[item.get('ref') for item in existing] if existing is not None else []
-            for merged in ('A1:I1','A2:I2'):
-                if merged not in ranges:ranges.append(merged)
-            _merges(root,ranges)
-        if name=='Trial_Checks':
-            _stripe(root,'N5:Y130','$B5',active_fill+2)
-        if name=='Trial_Projection':
-            _stripe(root,'A5:CJ130','$C5',active_fill+2)
+    E.SubElement(view,X+'pane',ySplit='7',topLeftCell='A8',activePane='bottomLeft',state='frozen')
+    E.SubElement(view,X+'selection',pane='bottomLeft',activeCell='A8',sqref='A8')
+    _columns(root,[12,28,*([20]*SIGNATURE_COLUMN)])
+    _rows(root,7,22,{1:32,2:36,4:32,6:85,7:30})
+    _merges(root,['A1:L1','A2:L2','A4:L4'])
+    _stripe(root,f'A8:{L(SIGNATURE_COLUMN)}{LAST}',
+            'IF($A8>0,$A8,"")',active_fill+2)
+    _column_styles(root,styles,COLUMN_STYLES)

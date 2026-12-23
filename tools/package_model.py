@@ -20,7 +20,6 @@ import ordered_input_layout
 from irmaa_history import HISTORY_CHECK_ROW
 from workbook_protection import WorksheetProtection
 from workbook_plan import read_plan
-import native_risk
 import native_layout
 import decision_layout
 import native_package
@@ -221,9 +220,8 @@ def main() -> None:
                     E.SubElement(cols,x('col'),min='72',max='84',width='19',customWidth='1')
             max_col=max((coordinate_from_string(a)[0] for a in old),key=column_index_from_string)
             root.find(x('dimension')).set('ref',f'A1:{max_col}{max(rows)}')
-            layout_name = native_risk.BASE_LAYOUT.get(n, n)
-            workbook_layout.apply_sheet_layout(layout_name, root)
-            report_layout.apply(layout_name, root, style_ids, number_formats, active_fill,
+            workbook_layout.apply_sheet_layout(n, root)
+            report_layout.apply(n, root, style_ids, number_formats, active_fill,
                                 with_state_policy=with_state_policy, with_multi_state_policy=with_multi_state_policy,
                                 with_state_filing=with_state_filing)
             native_layout.apply(n, root, style_ids, number_formats, active_fill)
@@ -247,7 +245,8 @@ def main() -> None:
         workbook_layout.apply_tab_order(wb, app)
         report_layout.install_print_names(wb)
         install_dashboard(src, authored, wb, changes, sp['Summary'], ap['Summary'])
-        native_package.install(wb, changes, plan.get('native_names', {}))
+        if plan.get('native_names'):
+            native_package.install_names(wb, plan['native_names'])
         # Keep the native conversion charts below the comparison controls.
         part = 'xl/drawings/drawing2.xml'
         drawing = read(src, part)
