@@ -96,6 +96,7 @@ def case_entries(source: Path, case: tuple) -> tuple[dict, dict, str, str]:
 
 
 def check_case(source: Path, folder: Path, case: tuple[object, ...], office: str) -> None:
+    """Enter one case, recalculate it in Calc and hold its readiness cells and messages."""
     label = case[0]
     inputs, changes, base, market = case_entries(source, case)
     in_file = folder / ('scenario' + source.suffix)
@@ -167,6 +168,7 @@ def check_entry_rules(workbook):
 
 
 def verify(workbook: Path, office: str) -> None:
+    """Check the entry rules, then every readiness case on its own copy of the workbook."""
     check_entry_rules(workbook)
     with TemporaryDirectory() as tmp:
         root = Path(tmp)

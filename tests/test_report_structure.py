@@ -342,30 +342,37 @@ class ReportStructureTests(unittest.TestCase):
                 self.assertEqual(table[address], style, address)
 
     def test_saved_trial_columns_keep_their_display_units(self) -> None:
+        """The eleven saved columns the live trial row shared its units with keep those number formats."""
         with ZipFile(fresh_risk_workbook()) as archive:
             parts = sheet_parts(archive)
-            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X+'cellXfs')
-            def format_id(style):
-                return int(formats[int(style)].get('numFmtId','0'))
+            styles = etree.fromstring(archive.read('xl/styles.xml'))
+            formats = styles.find(X+'cellXfs')
+            custom = {int(node.get('numFmtId')): node.get('formatCode') for node in styles.find(X+'numFmts')}
+
+            def shown(style: str) -> int | str:
+                """A style's number format: its code when the workbook defines it, else the built-in ID."""
+                number = int(formats[int(style)].get('numFmtId', '0'))
+                return custom.get(number, number)
+
             def column_styles(definitions):
                 return {
                     get_column_letter(col): node.get('style', '0')
                     for node in definitions
                     for col in range(int(node.get('min')), int(node.get('max')) + 1)
                 }
-            # Only read the column definitions and row 7 from the large trial ledger. Row 7 held the live trial
-            # until cutover unit K9-4; it is empty now, and the saved rows take the column formats.
+            # Only read the column definitions of the large trial ledger. Until cutover unit K9-4 row 7 held the
+            # live trial, and each of these columns was held to that row's cell. The row has no cell now, so the
+            # formats those cells had are written here: General, whole numbers (1), whole dollars, ten decimal
+            # places and a date (14).
             with archive.open(parts['Risk_Trials']) as sheet:
-                columns = {}
-                for _, node in etree.iterparse(sheet, events=('end',), tag=(X+'cols', X+'row')):
-                    if node.tag == X+'cols':
-                        columns = column_styles(node)
-                    elif node.get('r') == '7':
-                        self.assertEqual(len(node), 0)
-                        self.assertEqual(format_id(columns['AB']), 14)
-                        break
+                for _, node in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
+                    columns = column_styles(node)
+                    break
                 else:
-                    self.fail('Missing row 7 of the trial ledger')
+                    self.fail('Missing trial ledger column formats')
+            self.assertEqual({column: shown(columns[column]) for column in ('B','C','D','E','F','I','K','L','AB','AE','AG')},
+                             {'B': 0, 'C': 1, 'D': 1, 'E': 1, 'F': '"$"#,##0', 'I': 1, 'K': 1, 'L': '0.0000000000',
+                              'AB': 14, 'AE': '0.0000000000', 'AG': 1})
             with archive.open(parts[native_funding_paths.DATA_SHEET]) as sheet:
                 for _, cols in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
                     source = column_styles(cols)

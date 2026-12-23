@@ -14,7 +14,8 @@ of the two capture sheets, the templates that read them. The source that authore
   before is shown once by comparing the two packages, and its counts are in the pull request.
 - T5. One build, one runner: one build route, the engine modules only, and no engine module changed.
 - T6. Nothing imports a deleted module, and the ``' Python:`` headers of the engine modules resolve.
-- T7. Every test that retired with the model is recorded with its reason, and no other test is gone.
+- T7. Every test that retired with the model is recorded with its reason, and no other test is gone: the
+  tests of before, less the recorded retirements, plus the recorded additions, are the tests of now.
 
 ``Sources`` needs no workbook, ``Built`` reads the fresh build and ``CompletedRun`` a completed run of
 it. Without ``ENGINE_PARITY_REQUIRE_CALC=1`` the recalculation is skipped by name; with it a missing
@@ -224,12 +225,33 @@ class Sources(unittest.TestCase):
             dispositions.transition({'test_gone.Gone.test_gone'}, current)
         gone = {test.split('.')[0] for test in retired} - {test.split('.')[0] for test in current}
         self.assertEqual([module for module in sorted(gone) if (ROOT / 'tests' / f'{module}.py').exists()], [])
+        counts = dispositions.TRIAL_MODEL_COUNTS
         self.assertEqual({'tests': len(retired), 'modules': len(gone), 'digest': digest(sorted(retired)),
                           'not_held': sum(len(row.tests) for row in dispositions.TRIAL_MODEL_TESTS if not row.held_by)},
-                         dispositions.TRIAL_MODEL_COUNTS)
-        self.assertEqual([name for name in dispositions.RETIRED_HELPERS if (ROOT / 'tests' / f'{name}.py').exists()], [])
+                         {name: counts[name] for name in ('tests', 'modules', 'digest', 'not_held')})
+        for name, did in dispositions.RETIRED_HELPERS.items():
+            self.assertTrue(not (ROOT / 'tests' / f'{name}.py').exists() and len(did.split()) >= 8, name)
         for name, lost in dispositions.TRIAL_MODEL_CHECKS.items():
             self.assertTrue((ROOT / name).is_file() and lost.strip(), name)
+
+
+    def test_no_other_test_is_gone(self) -> None:
+        """The tests of before, less the retired ones, plus the added ones, are the tests of now."""
+        current = known_tests()
+        counts = dispositions.TRIAL_MODEL_COUNTS
+        retired = {test for row in dispositions.TRIAL_MODEL_TESTS for test in row.tests}
+        moved = {old: new for old, new, _ in dispositions.TRIAL_MODEL_MOVES}
+        self.assertEqual((len(moved), len(set(moved.values()))), (12, 12))
+        self.assertEqual(sorted((set(moved) | retired) & current), [])
+        self.assertEqual(sorted(set(moved.values()) - current), [])
+        self.assertEqual(sorted(set(moved) & retired), [])
+        own = {test for test in current if test.startswith('test_cutover_phase_4.')}
+        added = set(dispositions.TRIAL_MODEL_ADDED) | own
+        self.assertEqual(sorted(added - current), [])
+        self.assertEqual(sorted(added & set(moved.values())), [])
+        self.assertEqual(len(added), counts['added'])
+        # A moved test is one ID gone and one ID new, so it leaves the count as it was.
+        self.assertEqual(len(current), counts['before'] - len(retired) + len(added))
 
 
 class Built(unittest.TestCase):
@@ -332,7 +354,15 @@ class CompletedRun(unittest.TestCase):
         cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current_and_figures_hold(self) -> None:
-        """The run is current with the counts of before, and every stored copy of the record equals the live one."""
+        """The run is current with the counts and paths of before, and every stored copy of the record is the live one.
+
+        The three selected paths are those of the Python reference for this plan, 1,000 pairs and seed 2026
+        (``market_thousand.RANKS``, which ``test_market_thousand`` holds to the Python engine). The report's own
+        figures for this run are held by the ``release_workbook`` step "Verify the public PDF matches the release
+        plan and a run of the release" (``tests/example_pdf_acceptance.py``), which reads this same run.
+        """
+        import market_thousand
+
         with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
@@ -350,6 +380,7 @@ class CompletedRun(unittest.TestCase):
             self.assertEqual((rows, sum(value not in (None, '') for value in ids)), (2033, 2033))
             path_ids = [paths[f'A{row}'].value for row in range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)]
             self.assertEqual(path_ids, [data[f'Z{row}'].value for row in (12, 13, 14)])
+            self.assertEqual((path_ids, market_thousand.RANKS), ([675, 171, 299], (675, 171, 299)))
             self.assertEqual(len(set(path_ids) & set(ids)), 3)
             copies = [trials[f'{column}{row}'].value for column in ('B', trial.SIGNATURE)
                       for row in range(trial.FIRST, trial.FIRST + rows)]

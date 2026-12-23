@@ -152,9 +152,8 @@ class EnginePackagingTests(unittest.TestCase):
         packaged = self.package()
         documents = {'ThisWorkbook', 'Sheet1'}
         with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-            packager._audit_modules(packaged, documents | {'SampleSheet'},
-                                    {'SampleKernel': KERNEL, 'SampleSheet': SHEET}, 'engine')
-        packager._audit_modules(packaged, documents, {'SampleKernel': KERNEL, 'SampleSheet': SHEET}, 'engine')
+            packager._audit_modules(packaged, documents | {'SampleSheet'}, {'SampleKernel': KERNEL, 'SampleSheet': SHEET})
+        packager._audit_modules(packaged, documents, {'SampleKernel': KERNEL, 'SampleSheet': SHEET})
 
     def test_earlier_protections_apply_to_each_engine_module(self) -> None:
         self.write(KERNEL + "\n' Repeat the name.\nPrivate Sub sampletwice()\nEnd Sub\n", SHEET)

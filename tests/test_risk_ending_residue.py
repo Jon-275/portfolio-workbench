@@ -10,7 +10,6 @@ tie-breakers decide.
 
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory

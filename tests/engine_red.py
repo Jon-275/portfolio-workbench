@@ -16,7 +16,7 @@ from typing import Any
 
 # The parts the red tests wait for, each with the unit that builds it (design-k6 section 8).
 PARTS: dict[str, str] = {
-    'candidate': 'K-6c: the engine candidate workbook (tools/build_model.sh --engine-candidate) and its builder',
+    'candidate': 'K-6c: the engine candidate workbook (tests/engine_candidate_workbook.py) and its builder',
     'ledger': 'K-6b: harness mode ledger (ParityLedger) and EngineLedger',
     'product': 'K-6d: EngineSheetRead, EngineWriter and EngineRunner on the candidate',
 }

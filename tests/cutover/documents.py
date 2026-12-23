@@ -27,12 +27,14 @@ ROUTES = {
     'K9-1': 'native_bootstrap',
     'K5g': 'workbook_cent_requests',
     'K9-3': 'test_state_payroll texas_annual_preview_acceptance test_risk_mfs_workbook test_state_rules_equivalence',
-    'K9-4': ('native_random native_capture native_capture_layout native_funding_paths native_results native_layout '
-             'native_package native_balance_checks native_risk prepare_native_cache native_order_acceptance '
+    # K9-4 deleted each of these with the trial model. Seven names left this list when it landed, because they
+    # stay: native_capture, native_funding_paths, native_results, native_layout, native_package and native_risk
+    # author the stored results and the identity block of the engine build, and shared_state_mac drives the
+    # engine in Excel. A reference to one of them needs no owner.
+    'K9-4': ('native_random native_capture_layout native_balance_checks native_order_acceptance '
              'RunMarketRisk RunnerFilingPreflight RunnerMultiStatePreflight RunnerStatePreflight RunnerChecks '
-             'mac_funding_proof_driver shared_state_mac'),
-    'K9-5': ('funding_search targeting.py cache_model risk_cleanup run_risk risk_workbook '
-             'state_policy_runner filing_policy_runner filing_native_candidate'),
+             'mac_funding_proof_driver state_policy_runner filing_policy_runner filing_native_candidate'),
+    'K9-5': 'funding_search targeting.py cache_model risk_cleanup run_risk risk_workbook prepare_native_cache',
     'CP7': 'h2_undone',
 }
 OWNERS = {name: unit for unit, names in ROUTES.items() for name in names.split()}

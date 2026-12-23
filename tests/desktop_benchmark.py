@@ -244,6 +244,8 @@ def make_reference(directory: Path, soffice: str) -> None:
         ):
             subprocess.run([sys.executable, str(tools / script), *map(str, arguments)], check=True)
         write_values(draft, edited, input_order.route_entries(edits, ordered=ordered))
+        # The archive is the pinned commit's own tree, so this route works only for a fixture pinned before
+        # cutover unit K9-4 deleted tools/native_bootstrap.py and the formula build.
         subprocess.run([sys.executable, str(tools / 'native_bootstrap.py'), str(edited),
                         str(reference), '--soffice', soffice, *bootstrap_options], check=True)
     check_workbook(reference, fixture, pairs=fixture['pairs'])

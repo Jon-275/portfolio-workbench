@@ -50,7 +50,6 @@ from package_macro import verify_engine_candidate
 from vba_lint import FAULT_SEAM, FAULT_SEAM_TEST_ENTRY, Token, _is_op, _name, _statements, lint_module, lint_project
 from vba_modules import ENGINE, HARNESS, sources
 
-TWO_CASINGS = ('count', 'column', 'name', 'areas')
 SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unprotect', 'copy', 'cut', 'pastespecial',
                  'autofill', 'filldown', 'merge', 'sort', 'replace')
 CELL_PROPERTIES = ('value2', 'value', 'formula', 'formula2', 'formular1c1', 'numberformat')
@@ -190,10 +189,6 @@ class Sources(TestCase):
             self.assertEqual([str(finding) for finding in lint_module(module, self.engine[module.name])], [])
         self.assertEqual([str(finding) for finding in lint_project(self.engine)], [])
         self.assertEqual([str(finding) for finding in lint_project({**self.engine, **sources(HARNESS)})], [])
-
-    def test_no_module_uses_an_identifier_the_old_runner_spells_two_ways(self) -> None:
-        for name, source in self.engine.items():
-            self.assertEqual(sorted(identifiers(source) & set(TWO_CASINGS)), [], name)
 
     def test_only_the_writer_names_the_stored_contexts(self) -> None:
         texts = {path: path.read_text(encoding='latin-1')

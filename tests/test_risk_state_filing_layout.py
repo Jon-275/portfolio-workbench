@@ -62,6 +62,34 @@ class StateFilingLayoutTests(unittest.TestCase):
                     with self.assertRaises(ScenarioError):
                         validate_state_runtime_layout(raw)
 
+    def test_the_gate_without_the_trial_copies_needs_a_workbook_without_the_trial_model(self) -> None:
+        """A workbook with a Trial_Inputs sheet must compare the profile and the state with their copies there."""
+        options = dict(with_state_policy=True, with_irmaa_history=True, with_state_filing=True)
+        short = filing_inspection_formula(**options, trial_identity=False)
+        full = filing_inspection_formula(**options)
+        self.assertNotEqual(short, full)
+        self.assertEqual((short.count('Trial_Inputs'), full.count('Trial_Inputs')), (0, 2))
+        # The draft the engine build starts from: the block on Market_Paths, and no trial model.
+        raw = workbook('FL', 'Single')
+        raw['Market_Paths']['AL4'] = short
+        self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
+        # The published v1.7.0 layout has the trial model, so the shorter gate is not its gate.
+        raw.create_sheet('Trial_Inputs')
+        with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
+            validate_state_filing_layout(raw)
+        raw['Market_Paths']['AL4'] = full
+        self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
+        # An engine workbook has no trial model: its gate is the shorter one, on Engine_State.
+        engine = workbook('FL', 'Single')
+        engine['Market_Paths'].title = 'Engine_State'
+        with self.assertRaisesRegex(ScenarioError, 'Engine_State!AL4'):
+            validate_state_filing_layout(engine)
+        engine['Engine_State']['AL4'] = short
+        self.assertIs(validate_state_filing_layout(engine), FLORIDA_POLICY)
+        engine.create_sheet('Trial_Inputs')
+        with self.assertRaisesRegex(ScenarioError, 'Engine_State!AL4'):
+            validate_state_filing_layout(engine)
+
     def test_rejects_removed_policy_and_substituted_selectors(self) -> None:
         """Reject stale contracts before trusting an Excel calculation."""
         for sheet, address, value in (

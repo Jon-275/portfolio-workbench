@@ -35,6 +35,7 @@ def identity(book: Workbook) -> Sheet:
 
 
 def assumptions(book: Workbook) -> dict[object, object]:
+    """Read the labelled entries of the market identity block, but for the pair count."""
     market = identity(book)
     return {value(market, row, 53): value(market, row, 54) for row in market.rows
             if row >= 5 and value(market, row, 53) not in (None, 'Risk input 29')}

@@ -1,5 +1,5 @@
 {
- "rule": "Each count is the number of places in the file that name a ledger sheet and a column letter by hand: Sheet!Column text (with or without Trial_, quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). This is a ratchet. \"files\" holds the most each file may have: what it had when the census began, or less. A count may fall and its number here may be lowered; it is never raised. A file that needs more, or a file not listed, fails tests/test_risk_ledger_fields.py unless \"raised\" gives it a count and a reason.",
+ "rule": "Each count is the number of places in the file that name a ledger sheet and a column letter by hand: Sheet!Column text (with or without quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). This is a ratchet. \"files\" holds the most each file may have: what it had when the census began, or less. A count may fall and its number here may be lowered; it is never raised. A file that needs more, or a file not listed, fails tests/test_risk_ledger_fields.py unless \"raised\" gives it a count and a reason.",
  "folders": [
   "tools",
   "tests"

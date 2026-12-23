@@ -933,14 +933,15 @@ ENGINE_ROUTES = {
 # Every file outside the unit tests that runs the engine with audited rows, or calls one of the holders:
 # what it holds a workbook to. RECONCILE: a formula workbook's rows through ``annual.reconcile`` inside
 # ``cent_run()``. SHOWN: saved rows through ``annual.reconcile`` to the run shown, with no cent rule (rows the
-# engine wrote). SHEET: the saved trial rows of a v1.7.0 workbook to the engine with the cent search put back,
-# the walk counted beside it. NONE: no workbook cell is held to an engine value a request rule can move. WAITS:
-# a Mac Excel capture against the Python reference, which cannot run until Excel may be driven again.
-# Cutover unit K9-4 deleted seven holders with the trial model and the candidate builds they read: the four
-# policy parity scripts (California, Florida, state filing preview, Texas preview), the Single native profile
-# script, the trial reader of native_model_acceptance and the formula build of native_bootstrap.
-RECONCILE, SHOWN, SHEET, NONE, WAITS = 'reconcile in cent_run', 'reconcile to the shown run', 'sheet to the cent run', \
-    'none', 'waits for a Mac capture'
+# engine wrote). NONE: no workbook cell is held to an engine value a request rule can move. WAITS: a Mac Excel
+# capture against the Python reference, which cannot run until Excel may be driven again.
+# Cutover unit K9-4 took eight holders out with the trial model and the candidate builds they read. Six files are
+# deleted: the four policy parity scripts (California, Florida, state filing preview, Texas preview), the Single
+# native profile script and tools/native_bootstrap.py, which built the formula example. Two files stay and hold
+# nothing now: native_model_acceptance lost its trial reader (validate_trial), and native_capture_acceptance
+# lost the mode that held a worksheet trial to the engine with the cent search put back (compare_h2_rows). That
+# mode was the only holder of the kind "sheet to the cent run", so the kind is gone too.
+RECONCILE, SHOWN, NONE, WAITS = 'reconcile in cent_run', 'reconcile to the shown run', 'none', 'waits for a Mac capture'
 HOLDERS = {
     **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
@@ -953,7 +954,6 @@ HOLDERS = {
     'tests/irmaa_return_history_acceptance.py': (RECONCILE,),
     'tests/jump_inventory.py': (NONE,),
     'tests/multi_state_native_acceptance.py': (SHOWN, WAITS),
-    'tests/native_capture_acceptance.py': (SHEET,),
     'tests/native_excel_acceptance.py': (WAITS,),
     'tests/ordered_inputs_acceptance.py': (RECONCILE,),
     'tests/parity_fields.py': (NONE,),
@@ -972,9 +972,8 @@ HOLDERS = {
     'tools/risk_engine/report.py': (NONE,),
 }
 # What a file of each kind must name: the route by which the run it holds is reached.
-ROUTES = {RECONCILE: ('with cent_run():',), SHOWN: ('reconcile(', 'reconcile_current('),
-          SHEET: ('funding_s3.undone()', 'h2_undone.undone()', 'validate_trial(')}
-CALLS = ('audit=True', 'validate_trial(', 'compare_h2_rows(', 'reconcile(', 'reconcile_current(')
+ROUTES = {RECONCILE: ('with cent_run():',), SHOWN: ('reconcile(', 'reconcile_current(')}
+CALLS = ('audit=True', 'reconcile(', 'reconcile_current(')
 # The wrapped calls: file, function, and the with-blocks around each ``reconcile`` call, outermost first.
 CENT, H2 = ('cent_run()',), ('cent_run()', 'h2_undone.undone()')
 WRAPPED = {
@@ -1059,17 +1058,17 @@ class HolderCensusTests(TestCase):
                     self.assertTrue(any(route in text for route in ROUTES[kind]), (name, kind))
             if RECONCILE not in kinds and name != f'tests/{MODULE}.py':
                 self.assertNotIn('cent_run', text, f'{name} is not a holder of formula rows')
-        # Of the three holders the council named, the one left holds the sheet to the cent run and counts the walk
-        # beside it.
-        text = (ROOT / 'tests' / 'native_capture_acceptance.py').read_text()
-        self.assertIn('funding_s3.undone()', text)
-        self.assertIn('walked', text)
+        # Of the three holders the council named, none is left: the last, native_capture_acceptance, held a
+        # worksheet trial, and it calls no engine run now.
+        self.assertNotIn('tests/native_capture_acceptance.py', found)
+        self.assertEqual([name for name in ('compare_h2_rows', 'validate_trial')
+                          if any(f'{name}(' in (ROOT / file).read_text() for file in found)], [])
         counts = Counter(kind for kinds in HOLDERS.values() for kind in kinds)
         waiting = sorted(name for name, kinds in HOLDERS.items() if WAITS in kinds)
         shown = sorted(name for name, kinds in HOLDERS.items() if SHOWN in kinds)
         REPORT.append(f'holder census: {len(HOLDERS)} files outside the unit tests run audited rows or call a holder: '
                       f'{counts[RECONCILE]} hold formula rows through reconcile inside cent_run(), {counts[SHOWN]} '
-                      f'reconcile to the run shown ({", ".join(shown)}), {counts[SHEET]} hold sheets to the cent run, '
+                      f'reconcile to the run shown ({", ".join(shown)}), '
                       f'{counts[ENGINE]} compare VBA against the walk, {counts[NONE]} hold no workbook cell a request '
                       f'rule can move, and {counts[WAITS]} compare a Mac Excel capture ({", ".join(waiting)})')
 

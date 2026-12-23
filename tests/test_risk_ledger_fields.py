@@ -589,9 +589,9 @@ class CensusTests(TestCase):
         """Each way of writing a sheet and column counts once; names, words and built references do not."""
         vba = 'Worksheets("{}").Range({})'
         counted = [
-            at("'Conversion Detail'", '$C$57'), at('Projection', '$G$5'), at('Projection', 'BN6'), at("'Cash_Flow'", 'C6'), at('Trial_Projection', 'G{row}'),
-            at('Healthcare', 'K'), at('Roth_Access', '$T$6:$T$130'), at('Checks', 'J'), at("'Trial_Checks'", 'N6'),
-            vba.format('Trial_Projection', '"BH5"'), vba.format('Cash_Flow', '"$D$5"'),
+            at("'Conversion Detail'", '$C$57'), at('Projection', '$G$5'), at('Projection', 'BN6'), at("'Cash_Flow'", 'C6'), at('Projection', 'G{row}'),
+            at('Healthcare', 'K'), at('Roth_Access', '$T$6:$T$130'), at('Checks', 'J'), at("'Checks'", 'N6'),
+            vba.format('Projection', '"BH5"'), vba.format('Cash_Flow', '"$D$5"'),
         ]
         ignored = [
             at('Inputs', '$B$70'), at('Projection', '${column}$5'), at('Projection', '{column}6'), 'Projection sheet',
