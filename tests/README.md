@@ -203,7 +203,9 @@ cells: `Inputs!L161:L218`, `Asset_Allocation!J1:J4`, `Summary!O1:O7`,
 `Risk Results!P1` and `Engine_State!BF1:BF91`. It goes from 28,074 formulas to
 28,235, from 1,068 formulas over 500 characters to 1,053, from a longest formula
 of 5,226 characters to one of 799, from 6,168,259 to 6,169,192 formula
-characters and from 10,295,232 to 10,305,902 bytes of worksheet XML on a Mac.
+characters and from 10,295,231 to 10,305,902 bytes of worksheet XML on a Mac
+(the K9-5 build measured 10,295,232 before its review round and 10,295,231
+after it).
 Three ceilings rise, and the reason is the helper cells: each is a new formula
 cell, and the formula that gave up an argument reads it through a reference of
 six or seven characters. The `build` ceilings are 11,000 bytes higher at
@@ -722,12 +724,23 @@ of the same sheet, and changes nothing else: putting each helper's text back giv
 character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build,
 the cut rules, the helpers' privacy (each is read by one cell, and by no name, print area, conditional
 format or validation), the saved values and the market identity, and that the Python reader takes the
-build and refuses an edited helper. With `ENGINE_PARITY_REQUIRE_CALC=1` it recalculates 37 states in one
-Calc session with the old text in a twin cell beside each of the 17 (629 comparisons), and a completed
-1,000-pair run the same way. A helper is calculated in every state, so a helper of an input check can hold
-an error while an entry is invalid; the check reads it only where it read the argument and shows the same
-message. The test prints the count for each state and requires none in the shipped example. Read a split
-formula with `engine_candidate.whole_formula`, which puts the helpers back.
+build and refuses an edited helper. The reader puts a helper back only where the build could have cut it:
+a cell of the sheet's helper column, read once, as a whole argument that the cut rules let move. A helper
+that is part of an argument, read twice or outside the column is refused, and so is a text that cannot be
+read; a workbook whose checks are not split is read as before. With `ENGINE_PARITY_REQUIRE_CALC=1` the
+module recalculates 37 states in one Calc session with the old text in a twin cell beside each of the 17
+(629 comparisons), and a completed 1,000-pair run the same way.
+
+A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
+reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
+showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
+the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
+text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
+`Engine_State`, because the readiness checks read the selected scenario as the input checks do. The test
+holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
+their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
+cannot be brought within 800 characters without one. Read a split formula with
+`engine_candidate.whole_formula`, which puts the helpers back.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
