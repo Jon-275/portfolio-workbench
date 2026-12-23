@@ -96,7 +96,7 @@ def _presentation(m):
     put('A2','=IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. Each path keeps its own annual prices.","Run market risk on Summary to update this detail.")','report_caption')
     put('A3','Low, median and high are actual fixed-spending paths ranked by ending balance. Opening balances have no annual income or costs.','report_caption')
     put('AS1','Back to Summary','report_link')
-    put('AS2','Inspect the trial calculation','report_link')
+    put('AS2','Open the saved market trials','report_link')
     for column,label in enumerate(('Path','Trial',*(label for label,_,_ in FIELDS)),1):
         put(f'{L(column)}5',label,'header')
     source=f'{DATA_SHEET}!$D${FIRST_ROW}:${L(LAST_COLUMN)}${LAST_ROW}'

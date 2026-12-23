@@ -58,7 +58,7 @@ import conversion_context
 import conversion_layout
 import native_package
 import report_census
-from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
+from workbook_formulas import FormulaView, address_of, area, column_letter, quoted, references, split_reference
 import workbook_protection
 
 X = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -67,7 +67,9 @@ P = 'http://schemas.openxmlformats.org/package/2006/relationships'
 T = 'http://schemas.openxmlformats.org/package/2006/content-types'
 V = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes'
 WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
-DROPPED = ('Funding_Calc',)
+DROPPED = ('Funding_Calc', *report_census.TRIAL_MODEL)
+# Risk_Trials once the trial to inspect is gone: what its caption says.
+SAVED_TRIALS = 'Saved trials start in row 8. Use View path on Summary to see one path year by year.'
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
 GATE = 'Engine_BaseStatus="current"'
@@ -128,6 +130,7 @@ class CandidateReport:
     in_part: list[str] = field(default_factory=list)
     market_block: int = 0
     market_readers: list[str] = field(default_factory=list)
+    templates: dict[str, int] = field(default_factory=dict)
     chart_sources: dict[str, list[str]] = field(default_factory=dict)
     repointed: dict[str, list[str]] = field(default_factory=dict)
     banners: dict[str, str] = field(default_factory=dict)
@@ -152,6 +155,8 @@ class CandidateReport:
             f'withheld in part: {len(self.in_part)} ({", ".join(self.in_part) or "none"})',
             f'market identity: {self.market_block} formulas moved to {STATE}; inherited readers re-pointed: '
             f'{len(self.market_readers)} ({", ".join(self.market_readers) or "none"})',
+            f'trial template cells removed: {sum(self.templates.values())} '
+            f'({", ".join(f"{k} {v}" for k, v in self.templates.items())})',
             f're-pointed to the stored plan shape: {sum(map(len, self.repointed.values()))}',
             f'banner cells: {len(self.banners)}; links removed: {len(self.removed_links)}; '
             f'cells removed: {len(self.removed_cells)}',
@@ -256,6 +261,27 @@ def _repoint_market(root: etree._Element, sheet: str, report: CandidateReport) -
             raise ValueError(f'{sheet}!{address} does not read the market identity.')
         _set_formula(root, cells, address, moved)
         report.market_readers.append(f'{sheet}!{address}')
+
+
+def _clear_templates(root: etree._Element, sheet: str, report: CandidateReport) -> None:
+    """Remove the row of trial templates from a capture sheet, and the entry that chose the trial to inspect."""
+    entry = engine_market_layout.TEMPLATES[sheet][1]
+    chosen = set(area(entry, sheet).cells()) if entry else set()
+    removed = 0
+    for row in root.find(x('sheetData')):
+        for node in list(row):
+            if node.get('r') in chosen or int(row.get('r')) == engine_market_layout.TEMPLATE_ROW:
+                removed += len(node) > 0
+                row.remove(node)
+    if not removed:
+        raise ValueError(f'Expected the trial templates on {sheet}.')
+    report.templates[sheet] = removed
+    if entry:
+        cells = {node.get('r'): node for node in root.iter(x('c'))}
+        caption = cells['A2']
+        for child in list(caption):
+            caption.remove(child)
+        _set_text(root, cells, 'A2', SAVED_TRIALS)
 
 
 def runs(addresses: Sequence[str]) -> str:
@@ -587,7 +613,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                     data = _buttons(data, report)
                 elif (sheet in candidate_layout.SHEETS or sheet in gated_sheets
                       or sheet in engine_denominators.SHEETS or sheet in ('Appendix', 'Risk_Settings', 'Risk_Data')
-                      or sheet in engine_market_layout.INHERITED):
+                      or sheet in engine_market_layout.INHERITED or sheet in engine_market_layout.TEMPLATES):
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
@@ -605,6 +631,8 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                         engine_market_ranks.apply(root)
                     if sheet in engine_market_layout.INHERITED:
                         _repoint_market(root, sheet, report)
+                    if sheet in engine_market_layout.TEMPLATES:
+                        _clear_templates(root, sheet, report)
                     if distinguish_unrun and sheet in ('Summary', 'Risk Results'):
                         for cell in root.iter(x('c')):
                             rule = cell.findtext(x('f'))
@@ -632,9 +660,10 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         destination.unlink()
         raise ValueError('Expected one Summary drawing with all four engine actions.')
     if (len(report.market_readers) != sum(map(len, engine_market_layout.INHERITED.values()))
-            or report.in_part != ['!'.join(MESSAGE)]):
+            or report.in_part != ['!'.join(MESSAGE)] or report.templates.keys() != engine_market_layout.TEMPLATES.keys()
+            or not {name for name, _ in engine_market_layout.TEMPLATES.values()} <= set(report.names_removed)):
         destination.unlink()
-        raise ValueError('Expected every inherited reader of the market identity and the market message.')
+        raise ValueError('Expected every inherited reader of the market identity, the market message and the trial templates.')
     _grey(destination, report)
     return report
 
@@ -743,10 +772,11 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], addition
     if defined is None:
         defined = etree.Element(x('definedNames'))
         sheets.addnext(defined)
+    templates = {name for name, _ in engine_market_layout.TEMPLATES.values()}
     for node in list(defined):
         text = node.text or ''
         local = node.get('localSheetId')
-        if (local is not None and int(local) in dropped) or any(
+        if (local is not None and int(local) in dropped) or node.get('name') in templates or any(
                 re.search(rf"(^|[^A-Za-z_]){re.escape(name)}'?!", text) for name in DROPPED):
             defined.remove(node)
             report.names_removed.append(node.get('name'))

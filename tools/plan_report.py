@@ -53,15 +53,6 @@ DETAIL_GROUPS = (
         ('Funding_Paths', 'Funding paths', 'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
         ('Funding_Path_Data', 'Funding path source data', 'Saved annual values for the three paths. Money is in each year’s dollars.'),
         ('Risk_Trials','Market trials','Native Excel results for paired market paths and stresses.'),
-        ('Market_Paths','Market path and prices','Returns, inflation and spending cuts for a selected trial.'),
-        ('Random_Numbers','Random number method','Visible trial seeds, state transitions and uniform draws.'),
-        ('Trial_Inputs','Trial assumptions','Linked plan inputs and the selected stress overrides.'),
-        ('Trial_Cash_Flow','Trial cash flow','Income, draws, taxes, spending and unpaid costs.'),
-        ('Trial_Projection','Trial projection','Balances and account activity for the selected path.'),
-        ('Trial_Roth_Access','Trial Roth access','Owner-specific availability and Roth balance changes.'),
-        ('Trial_Healthcare','Trial healthcare','Coverage costs, credits and additional medical reserves.'),
-        ('Trial_Checks','Trial checks','Annual reconciliation for the selected path.'),
-        ('Trial_Funding_Calc','Trial withdrawal calculation','The same annual withdrawal and tax solver used by the main plan.'),
     )),
 )
 FIRST_TRANSITION_ROW = 41
