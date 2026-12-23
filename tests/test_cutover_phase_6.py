@@ -27,10 +27,14 @@ copies of it in one LibreOffice session and ``CompletedRun`` a copy of a complet
 beside each of the 17 holds the text of before, and twin and split cell must agree in type and value.
 Without ``ENGINE_PARITY_REQUIRE_CALC=1`` the two are skipped by name; with it a missing Calc fails.
 
-Not held here, and said so: a cut moves an argument that Excel evaluated only when it was needed into a
-cell that is always calculated, so a helper can hold an error where its owner shows none. The owner reads
-the helper only where it read the argument, so what it shows is the same; ``Built`` prints how many helpers
-hold an error in the shipped example. Calc stands in for Excel here; the Excel walkthrough is the authority.
+The Python reader holds ``AL4``, ``AL5`` and ``AL6`` to their authored text. It reads them with their
+helpers put back, and ``Built`` holds that it takes the build and refuses an edited helper.
+
+Not held here, and said so: a helper is calculated in every state, and its owner calculated the argument
+only in the states that needed it. A helper can therefore hold an error where its owner shows none. The
+owner reads the helper only where it read the argument, so it shows the same. No helper holds an error in
+the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints how many do in each
+of its states. Calc stands in for Excel here; the Excel walkthrough is the authority.
 """
 
 from __future__ import annotations
@@ -44,12 +48,15 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
+import openpyxl
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import base_calculation_order as order
+from cutover import dispositions
 import engine_candidate
 import engine_candidate_workbook
 import engine_context
@@ -59,6 +66,10 @@ import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
 from risk_engine.market_layout import funding_paths, trial
+from risk_engine.plan_inputs import load_plan_inputs
+from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
+from state_policy import WORKBOOK_JURISDICTION_ROW
+from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
 from vba_modules import ENGINE
 import workbook_budget
@@ -105,6 +116,7 @@ CONTEXT = '1d8072b9042f986d3bf7b149f4393452f2fe7752922b9c9139975ee2b667d8ab'
 # The first row a later unit may use on Inputs, and the last: no helper lies there.
 KEPT_ROWS = (143, 160)
 PASTED = 'pasted text'
+HOME = engine_context.STATE_SHEET
 
 
 def reads(text: str, parts: Mapping[str, str]) -> list[str]:
@@ -116,7 +128,7 @@ def reads(text: str, parts: Mapping[str, str]) -> list[str]:
 def split_cells(view: FormulaView) -> dict[tuple[str, str], list[str]]:
     """Each formula outside the helper columns that reads a helper, with every helper it reads through others."""
     found: dict[tuple[str, str], list[str]] = {}
-    for sheet in engine_candidate.PART_CELLS:
+    for sheet in formula_split.HELPER_CELLS:
         parts = engine_candidate.formula_parts(view, sheet) if sheet in view.sheetnames else {}
         if not parts:
             continue
@@ -143,7 +155,7 @@ def absolute(address: str) -> str:
 def blocks(view: FormulaView) -> dict[str, Area]:
     """The helper cells of each sheet that has any, as one area."""
     found = {}
-    for sheet in engine_candidate.PART_CELLS:
+    for sheet in formula_split.HELPER_CELLS:
         parts = engine_candidate.formula_parts(view, sheet) if sheet in view.sheetnames else {}
         if parts:
             rows = [address_of(reference)[1] for reference in parts]
@@ -196,7 +208,7 @@ def twinned(source: Path, destination: Path, *, fixed_heights: Sequence[str] = (
         for sheet in dict.fromkeys(sheet for sheet, _ in FROZEN):
             root = etree.fromstring(view.archive.read(view.parts[sheet]))
             cells = {node.get('r'): node for node in root.iter(X + 'c')}
-            first = address_of(engine_candidate.PART_CELLS[sheet])[0]
+            first = address_of(formula_split.HELPER_CELLS[sheet])[0]
             for address in (address for owner, address in FROZEN if owner == sheet):
                 row = address_of(address)[1]
                 twin = f'{column_letter(first + 2 + taken[sheet, row])}{row}'
@@ -227,6 +239,13 @@ def recalculate_all(sources: Sequence[Path], folder: Path, office: str, timeout:
     if done.returncode or missing:
         raise AssertionError(f'LibreOffice did not recalculate {missing or "the workbooks"} (exit {done.returncode}).')
     return results
+
+
+def helper_errors(result: Path, helpers: Mapping[str, Sequence[str]]) -> list[str]:
+    """The helper cells of a recalculated copy that hold an error."""
+    with Workbook(result) as book:
+        return [f'{sheet}!{address}' for sheet, addresses in helpers.items() for address in addresses
+                if book[sheet][address].data_type == 'e']
 
 
 def compared(result: Path, twins: Mapping[tuple[str, str], str]) -> dict[tuple[str, str], tuple[tuple, tuple]]:
@@ -286,7 +305,15 @@ class Splitter(unittest.TestCase):
             ('IF(A1>0,IF(C1>0,"x",B1),"none")', 'IF(C1>0,"x",B1)', 'value'),   # a branch that can give an empty cell
             ('IF(A1>0,B1+1,"none")', 'B1+1', 'value'),                 # a number that is not a literal
             ('IF(A1>0,"a"&B1,"none")', '"a"&B1', ''),
-            ('IF(A1>0,TEXT(B1,"0"),"none")', 'TEXT(B1,"0")', ''),
+            ('IF(A1>0,TEXT(B1,"0"),"none")', 'TEXT(B1,"0")', 'guarded'),      # may move, but can give an error
+            ('IFERROR(TEXT(B1,"0"),"none")', 'TEXT(B1,"0")', ''),              # always calculated
+            ('IF(A1>0,"a"&LEFT(B1,LEN("abc")),"none")', '"a"&LEFT(B1,LEN("abc"))', ''),
+            ('IF(A1=0,"none","$"&INDEX(B1:B9,A1))', '"$"&INDEX(B1:B9,A1)', 'guarded'),
+            ('IF(A1=0,FALSE,COUNT(INDEX(B1:C9,0,A1))=9)', 'COUNT(INDEX(B1:C9,0,A1))=9', 'guarded'),
+            ('IF(A1=0,FALSE,B1/A1>2)', 'B1/A1>2', 'guarded'),
+            ('AND(A1<>0,B1/A1>2)', 'B1/A1>2', ''),                             # AND calculates every argument
+            ('IFERROR(A1/B1>0,C1/D1>0)', 'C1/D1>0', 'guarded'),
+            ('AND(CHOOSE(A1,B1+1>0,C1>0))', 'B1+1>0', 'guarded'),
             ('SUMPRODUCT(--IF(A1:A9>0,B1>0,FALSE))', 'B1>0', 'inside'),    # a cut inside SUMPRODUCT
             ('INDEX(A1:C9,IF(A1>0,B1>0,FALSE),1)', 'B1>0', 'inside'),
             ('ISNUMBER(COUNT(IF(A1>0,B1>0,FALSE)))', 'B1>0', 'inside'),
@@ -299,7 +326,7 @@ class Splitter(unittest.TestCase):
             ('LEN(A1)', 'A1', 'function'),
             ('IF(A1>0,NOW()>B1,FALSE)', 'NOW()>B1', 'volatile'),
             ('IF(A1>0,ROW()>3,FALSE)', 'ROW()>3', 'volatile'),
-            ('IF(A1>0,ROW(B3)>3,FALSE)', 'ROW(B3)>3', ''),
+            ('IF(ROW(B3)>3,"a","b")', 'ROW(B3)>3', ''),
             ('AND(A1:A9>0,B1>0)', 'A1:A9>0', 'range'),                 # a range read at the cell's own row
             ('AND(LEN(A1:A9)>0,B1>0)', 'LEN(A1:A9)>0', 'range'),
             ('AND(Named>0,B1>0)', 'Named>0', 'range'),                 # a name may be a range
@@ -316,6 +343,17 @@ class Splitter(unittest.TestCase):
         nested = 'IF(A1>0,IF(C1>0,"x",B1),"none")'
         self.assertEqual(rules(nested, ('B1',))['IF(C1>0,"x",B1)'], '')
         self.assertEqual(rules(nested, ('B1',))['B1'], 'value')
+        # A guarded argument stays where it is when the split needs no more helpers without it, and moves
+        # when the formula cannot be brought within the limit otherwise.
+        amount = 'IF(A1=0,"No year is unpaid in this plan.","$"&TEXT(INDEX(B1:B9,A1)/C1,"0.00")&" is unpaid.")'
+        short, helpers = formula_split.split(amount, 64, 'L', 1)
+        self.assertEqual((short, helpers), ('IF(A1=0,$L$1,"$"&TEXT(INDEX(B1:B9,A1)/C1,"0.00")&" is unpaid.")',
+                                            {'$L$1': '"No year is unpaid in this plan."'}))
+        short, helpers = formula_split.split(amount, 50, 'L', 1)
+        self.assertEqual(helpers, {'$L$1': '"$"&TEXT(INDEX(B1:B9,A1)/C1,"0.00")&" is unpaid."'})
+        # Cuts that do not get a text to the target are not made: three arguments reach 66 characters, none 60.
+        sums = 'AND(A1+B1>10,C1+D1>10,E1+F1>10,IF(G1>0,H1+I1+J1+K1+L1+M1,N1+O1+P1+Q1+R1+S1))'
+        self.assertEqual([len(formula_split.split(sums, 72, 'L', 1, target=target)[1]) for target in (None, 66, 60)], [1, 3, 1])
         # No argument may move: the formula is refused, not passed over the limit.
         for text in ('SUMPRODUCT(--(A1:A9>0))+SUMPRODUCT(--(B1:B9>0))', 'IF(A1>0,B1,C1)+LEN(REPT("x",20))'):
             with self.subTest(text=text), self.assertRaises(formula_split.SplitError):
@@ -326,6 +364,15 @@ class Splitter(unittest.TestCase):
 
 class Sources(unittest.TestCase):
     """L1, L2, L3 and L7 without Calc: both builds from the authored draft, and the engine's source."""
+
+    @staticmethod
+    def splits(text: str) -> bool:
+        """Whether a formula can be brought within the limit by the rules in force."""
+        try:
+            formula_split.split(text, LIMIT, 'L', 1)
+        except formula_split.SplitError:
+            return False
+        return True
 
     def test_both_builds_are_split(self) -> None:
         """Each build of the draft has no formula over the limit, and its split cells are the ones named."""
@@ -347,8 +394,22 @@ class Sources(unittest.TestCase):
                     self.assertEqual([key for key, text in whole.items() if len(text) <= LIMIT], [])
                     if distinguish:
                         self.assertEqual({key: (len(text), sha256(text.encode()).hexdigest()) for key, text in whole.items()}, FROZEN)
+                        # Arguments of CHOOSE may move because the two mix checks cannot be split otherwise:
+                        # with CHOOSE closed like SUMPRODUCT, they are refused and the other 15 are not.
+                        with (patch.object(formula_split, 'BRANCHES', ('IF', 'IFERROR')),
+                              patch.object(formula_split, 'READS_REFERENCES', (*formula_split.READS_REFERENCES, 'CHOOSE'))):
+                            self.assertEqual([key for key, text in whole.items() if not self.splits(text)],
+                                             [('Asset_Allocation', 'B94'), ('Asset_Allocation', 'B95')])
                     self.assertIn(f'long formulas split: {len(expected)} into {sum(map(len, found.values()))} helper cells',
                                   '\n'.join(report.lines()))
+
+    def test_no_other_test_is_gone(self) -> None:
+        """This unit retired no test: the tests of before and its own are the tests of now."""
+        current = known_tests()
+        counts = dispositions.LONG_FORMULA_COUNTS
+        own = {test for test in current if test.startswith('test_cutover_phase_6.')}
+        self.assertEqual((counts['tests'], len(own)), (0, counts['added']))
+        self.assertEqual(len(current), counts['before'] + counts['added'])
 
     def test_engine_is_untouched(self) -> None:
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
@@ -381,7 +442,7 @@ class Built(unittest.TestCase):
         self.assertEqual(workbook_budget.findings(measured, budget, exempt=('file_bytes',)), [])
         self.assertLessEqual(budget['longest_formula'], LIMIT)
         # The formulas between 501 and 800 characters that no helper column holds are the 1,051 of before.
-        columns = {sheet: address_of(first)[0] for sheet, first in engine_candidate.PART_CELLS.items()}
+        columns = {sheet: address_of(first)[0] for sheet, first in formula_split.HELPER_CELLS.items()}
         middle = [(sheet, address) for sheet in self.view.sheetnames for address, cell in self.view.sheet(sheet).items()
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
@@ -470,7 +531,7 @@ class Built(unittest.TestCase):
                           for reference in node.get('sqref').split()]
                 self.assertEqual([reference for reference in ranges if meets(area(reference, sheet), block)], [])
                 # The helpers run down one column from the sheet's first helper cell with no gap.
-                first = address_of(engine_candidate.PART_CELLS[sheet])
+                first = address_of(formula_split.HELPER_CELLS[sheet])
                 self.assertEqual((block.min_col, block.min_row), first)
                 column = [address for address in self.view.sheet(sheet) if address_of(address)[0] >= block.min_col]
                 self.assertEqual(sorted(column, key=lambda address: address_of(address)[1]),
@@ -492,6 +553,37 @@ class Built(unittest.TestCase):
         self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[1])
         self.assertEqual(sorted(areas), sorted({sheet for sheet, _ in FROZEN}))
 
+    def test_reader_reads_long_formulas_whole(self) -> None:
+        """The Python reader takes the build, and refuses it once a helper of a readiness check is edited or overwritten."""
+        self.assertEqual(load_plan_inputs(self.book).risk.pairs, 1000)
+        found = split_cells(self.view)
+        part = self.view.parts[HOME]
+        with TemporaryDirectory(prefix='phase-6-') as folder:
+            for address in ('AL4', 'AL5', 'AL6'):
+                helper = found[HOME, address][-1].replace('$', '')
+                for kind in ('edited', 'overwritten'):
+                    root = etree.fromstring(self.view.archive.read(part))
+                    cell = next(node for node in root.iter(X + 'c') if node.get('r') == helper)
+                    formula = cell.find(X + 'f')
+                    if kind == 'edited':
+                        formula.text = f'NOT({formula.text})'
+                    else:
+                        cell.remove(formula)
+                    damaged = Path(folder) / f'{address}-{kind}.xlsm'
+                    rewrite(self.book, damaged, {part: etree.tostring(root)})
+                    with self.subTest(address=address, kind=kind), self.assertRaises(ScenarioError) as caught:
+                        load_plan_inputs(damaged)
+                    self.assertIn(f'{HOME}!{address}: expected the authored', str(caught.exception))
+        # The tax check names the state's row through a helper; the reader still finds the row in its text.
+        book = openpyxl.Workbook()
+        inputs = book.active
+        inputs.title = 'Inputs'
+        inputs['B129'] = '=IFERROR($L$161,"Check state tax jurisdiction")'
+        inputs['L161'] = f'=AND(D{WORKBOOK_JURISDICTION_ROW}="CA")'
+        self.assertTrue(workbook_has_explicit_state_policy(book))
+        inputs['L161'] = '=AND(D1="CA")'
+        self.assertFalse(workbook_has_explicit_state_policy(book))
+
     def test_identity_and_order_hold(self) -> None:
         """The 17, the market identity and the context hold the K9-5 values, and the engine's visits settle the helpers."""
         with Workbook(self.book) as book:
@@ -509,8 +601,8 @@ class Built(unittest.TestCase):
             blank = [f'{sheet}!{helper}' for sheet in blocks(self.view)
                      for helper in engine_candidate.formula_parts(self.view, sheet)
                      if book[sheet][helper.replace('$', '')].value is None]
-        print(f'helpers that hold an error in the shipped example: {len(errors)} ({", ".join(errors) or "none"})')
-        self.assertEqual(blank, [])
+        # The build refuses a formula of the shipped example that holds an error, and a helper is a formula.
+        self.assertEqual((errors, blank), ([], []))
         # The engine's refresh visits, read from its source, settle every helper with its owner.
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas').read_text('ascii')
         first = re.findall(r'^    RefreshSheet "([^"]+)"$', source.split('Public Sub EngineSheetRead_Refresh(', 1)[1].split('End Sub', 1)[0], re.M)
@@ -537,7 +629,8 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         record = saved[engine_context.STATE_SHEET]['BB3'].value
         pairs, seed = (saved['Risk_Settings'][address].value for address in ('B29', 'B30'))
     complete = {'Z6': 'complete', 'Z8': record, 'Z10': pairs, 'Z11': seed}
-    shortfall = {'Funding_Detail': {'M20': 500}, 'Cash_Flow': {'O20': 300, 'Q20': 200}}
+    # Funding_Detail row 20 is the year 2042, which is row 21 of Cash_Flow and Projection.
+    shortfall = {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 300, 'Q21': 200}}
     found: dict[str, dict[str, dict[str, object]]] = {
         'the shipped example': {},
         # One pasted text for each status cell.
@@ -573,9 +666,9 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'invalid risk setting': {'Risk_Settings': {'B29': 0}},
         # What the base result says, with the plan current: the ledgers are values, not inputs.
         'unpaid spending and taxes': shortfall,
-        'unpaid taxes in future dollars': {'Funding_Detail': {'M20': 200}, 'Cash_Flow': {'Q20': 200},
-                                           'Summary': {'K18': 'Future dollars'}},
-        'unpaid under a cent': {'Funding_Detail': {'M20': 0.004}, 'Cash_Flow': {'O20': 0.004}},
+        'unpaid spending in future dollars': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'Q21': 200},
+                                              'Summary': {'K18': 'Future dollars'}},
+        'unpaid taxes under a cent': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 0.004}},
         'a year the funding check flags': {'Cash_Flow': {'AM20': 'Check'}},
         'a stored plan of one year': {engine_context.STATE_SHEET: {'B8': 1},
                                       'Cash_Flow': {f'AM{row}': None for row in range(6, 131)}},
@@ -609,10 +702,22 @@ class Corpus(unittest.TestCase):
                 prepare_xlsx(work / ('twinned' + book.suffix), entered[-1], changes)
             results = recalculate_all(entered, work, parity.SOFFICE or 'soffice', fresh_risk_fixture.RUN_TIMEOUT)
             shown = {name: compared(result, twins) for name, result in zip(corpus, results, strict=True)}
+            with FormulaView(book) as view:
+                helpers = {sheet: [reference.replace('$', '') for reference in engine_candidate.formula_parts(view, sheet)]
+                           for sheet in blocks(view)}
+            errors = {name: helper_errors(result, helpers) for name, result in zip(corpus, results, strict=True)}
         differing = [f'{name}: {sheet}!{address} shows {own!r}, the formula of before {twin!r}'
                      for name, cells in shown.items() for (sheet, address), (own, twin) in cells.items() if own != twin]
         comparisons = sum(map(len, shown.values()))
         print(f'corpus: {len(shown)} states, {comparisons} comparisons, {len(differing)} differing')
+        # A helper is calculated in every state, so it can hold an error its owner never reads. Not a
+        # failure: the owner agrees with its twin below. The count is printed so that it is seen.
+        print(f'helper cells that hold an error: {sum(map(len, errors.values()))} in {sum(1 for found in errors.values() if found)} '
+              f'of {len(errors)} states')
+        for name, found in errors.items():
+            if found:
+                print(f'  {name}: {len(found)} ({", ".join(found[:6])}{", ..." if len(found) > 6 else ""})')
+        self.assertEqual(errors['the shipped example'], [])
         for key in FROZEN:
             values = Counter(shown[name][key][0] for name in shown)
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
@@ -635,10 +740,10 @@ class Corpus(unittest.TestCase):
                           'invalid risk setting': 'Risk results are unavailable. Review the plan and risk assumptions.',
                           'a stored plan of one year': 'Extend the plan on Plan Inputs to run market risk.'})
         unpaid = {name: shown[name]['Summary', 'B9'][0][1] for name in shown}
-        self.assertEqual((unpaid['unpaid under a cent'], unpaid['a year the funding check flags']),
-                         ('Less than $0.01 in spending goes unpaid in that year.', 'Review the year flagged on Checks.'))
+        self.assertEqual((unpaid['unpaid taxes under a cent'], unpaid['a year the funding check flags']),
+                         ('Less than $0.01 in taxes goes unpaid in that year.', 'Review the year flagged on Checks.'))
         self.assertRegex(unpaid['unpaid spending and taxes'], r'^\$[0-9,.]+ in spending and taxes goes unpaid in that year\.$')
-        self.assertRegex(unpaid['unpaid taxes in future dollars'], r'^\$[0-9,.]+ in taxes goes unpaid in that year\.$')
+        self.assertEqual(unpaid['unpaid spending in future dollars'], '$200.00 in spending goes unpaid in that year.')
         self.assertEqual(shown['another market schema']['Summary', 'B100'][0][1], 'These tests require the macro-enabled workbook release.')
         self.assertEqual(shown['a year the funding check flags']['Summary', 'B69'][0][1],
                          'Resolve the plan item on page 1 to see funding results.')
