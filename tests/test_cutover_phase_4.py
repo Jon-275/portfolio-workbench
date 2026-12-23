@@ -102,10 +102,10 @@ BLOCK = (2307, '770935aa097958cbaa812447759126335195f6e97fb02192b152cba2c2437395
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
-MODULES = (31, 'a5bdaed46cf68f126f2102b280d46fbe2ccad1697031b2ad25315699695469a6')
+MODULES = (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f')
 # The fewest Python files the import census must read under tools/ and tests/ (716 after this unit, 699 after
 # unit K9-5 deleted the formula model's files).
-SCANNED = 700
+SCANNED = 680
 
 
 def digest(lines: Iterable[str]) -> str:

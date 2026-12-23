@@ -14,13 +14,10 @@
   "tools/risk_engine/annual.py": 1,
   "tools/risk_engine/scenario.py": 10,
   "tools/risk_presentation.py": 3,
-  "tools/tax_policy.py": 2,
-  "tools/workbook_guide.py": 1,
   "tests/audit/v170_cases.json": 169,
   "tests/fixtures.py": 10,
   "tests/golden/expected_moves/README.md": 2,
   "tests/health_fixtures.py": 53,
-  "tests/irmaa_return_history_acceptance.py": 1,
   "tests/phase1-fixtures.json": 8,
   "tests/phase2-fixtures.json": 115,
   "tests/phase2_fixtures.py": 32,
@@ -30,9 +27,7 @@
   "tests/test_audit_cases.py": 19,
   "tests/test_baseline_diff.py": 8,
   "tests/test_report_structure.py": 1,
-  "tests/test_risk_ending_residue.py": 1,
   "tests/test_risk_scenario.py": 2,
-  "tests/test_risk_single_profile_workbook_authoring.py": 8,
   "tests/test_risk_state_policy.py": 1,
   "tests/test_shared_state_baseline.py": 1,
   "tests/test_six_state_release_matrix.py": 1
@@ -109,10 +104,6 @@
   "tests/test_decision_layout.py": {
    "count": 3,
    "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
-  },
-  "tests/test_engine_report_equivalence.py": {
-   "count": 2,
-   "reason": "The Texas signed-zero control must distinguish the saved Conversion Detail address from a wrong-address disclosure."
   },
   "tests/product_context.py": {
    "count": 1,

@@ -76,7 +76,7 @@ class Navigation(TestCase):
         self.assertEqual(before['retire'], {})
         # The pin moved with cutover unit K9-4 (the nine entries of the trial model left the reviewed index) and
         # with unit K9-5 (the conversion calculation left it and the entries below moved up two rows).
-        pin = 'cf82476883a14fca888930fc45a12e5c4e45dacb61913d4af3cbe9b4cb2ab94c'
+        pin = '1f52b7f516e5b718636f09f80479b9726f98ba5863a6c67a3b2bf772af10d6bc'
         self.assertEqual(sha256(json.dumps(before['all_entries'], sort_keys=True).encode()).hexdigest(), pin)
         after = inventory(self.package(), removed=True)
         self.assertEqual((after['links'], after['all_entries'], after['retire']), (14, before['all_entries'], {}))

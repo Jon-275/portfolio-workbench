@@ -548,8 +548,8 @@ class CensusTests(TestCase):
         # the census began with by 88, to 508, in the 14 files that are deleted or no longer write a trial sheet.
         # Unit K9-5 lowers them by 13, to 495, in five files: one deleted with the formula model, and four that
         # no longer write or read a ledger formula and so have none left.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 177)
-        self.assertEqual(sum(pinned['files'].values()), 508)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 175)
+        self.assertEqual(sum(pinned['files'].values()), 495)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
             'tests/cutover/check_audit_map.py', 'tests/cutover/check_example_values.py', 'tests/cutover/check_host_fields.py',
