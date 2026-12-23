@@ -722,6 +722,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--tracked', action='store_true',
                       help='Audit every workbook in the Git index, including unchanged files.')
+    # The four formula candidate modes audit a workbook built before cutover unit K9-4 removed the trial model.
+    # No route builds one now: they are for a file kept from an earlier build.
     mode.add_argument('--california-candidate', type=Path, metavar='WORKBOOK',
                       help='Audit a fictional v2 candidate and print its digests.')
     mode.add_argument('--florida-candidate', type=Path, metavar='WORKBOOK',

@@ -1,6 +1,6 @@
 # Desktop Excel verification and performance
 
-> Cutover unit K9-4 removed the formula trial model, its runner and the checks that measured them. This page still describes that work as a record. These files it names are gone from the current tree and can be read at the `v1.7.0` tag: `RunMarketRisk.bas`, `desktop_funding_proof_replay.py`, `native_bootstrap.py`, `native_funding_proof_overlay.py`, `native_funding_proof_package.py`, `native_funding_witness_formulas.py`, `native_order_acceptance.py`, `test_native_funding_proof_overlay.py`, `test_native_funding_witness_formulas.py`.
+> Cutover unit K9-4 removed the formula trial model, its runner and the checks that measured them. This page still describes that work as a record. These files it names are gone from the current tree and can be read at the `v1.7.0` tag: `RunMarketRisk.bas`, `desktop_funding_proof_replay.py`, `desktop_guarded_calculation.py`, `desktop_reuse_profile.py`, `desktop_stage_profile.py`, `mac_funding_proof_driver.py`, `native_bootstrap.py`, `native_funding_proof_overlay.py`, `native_funding_proof_package.py`, `native_funding_witness_formulas.py`, `native_order_acceptance.py`, `test_native_funding_proof_overlay.py`, `test_native_funding_witness_formulas.py`.
 
 Use the [enhancement ledger](enhancement-plan.md) to track the implementation and evidence. A Calc or Python pass supplies model evidence. Record repair prompts, execution, save and reopen, and pagination from desktop Excel for Mac.
 

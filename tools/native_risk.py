@@ -32,7 +32,8 @@ NATIVE_SHEETS = (TRIAL, MARKET)
 END_AGE = '=MAX(Inputs!B53,0)'
 
 
-def _settings(m):
+def _settings(m: ModuleType) -> None:
+    """Author the market simulation settings on Risk_Settings."""
     m.put('Risk_Settings', 'A28', 'Market simulation', 'detail_band')
     settings = (
         (29, 'Paired market paths', 1000, 'Enter 1 to 1,000. Use 100 while editing and 1,000 for the final report.', 'input'),
@@ -97,7 +98,8 @@ def _readiness(m: ModuleType, *, with_state_policy: bool = False,
     _correlation(m)
 
 
-def _correlation(m):
+def _correlation(m: ModuleType) -> None:
+    """Author the correlation calculation and the annual asset-return parameters of the identity block."""
     put = lambda a,v,s=None:m.put(MARKET,a,v,s)
     put('AO6','Correlation calculation','detail_title')
     put('AO15','Annual asset-return parameters','detail_title')

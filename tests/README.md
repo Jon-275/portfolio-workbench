@@ -177,7 +177,8 @@ Cutover unit K9-4 removes the trial model: nine sheets with 700,247 formulas,
 and row 7 of `Risk_Trials` (286 formulas) and `Funding_Path_Data` (4,791). The
 build goes from 37 sheets to 28, from 997,036 formulas to 291,712, from
 103,567,288 to 32,768,204 bytes of worksheet XML on a Mac, and from a file of
-7,706,755 bytes to one of 2,611,246. The `build` ceilings are now those of the
+about 7.7 million bytes to one of about 2.6 million (the file size moves by a
+few bytes with the build stamp). The `build` ceilings are now those of the
 engine build: 32,770,000 bytes of worksheet XML (1,796 above the Mac build),
 and 291,712 formulas, 2,524 of them over 500 characters, 11,259,825 formula
 characters, a longest formula of 5,899 characters, one volatile formula and 28
@@ -457,11 +458,12 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   20,895 of 210,164 values in 44 households, counted test-side. It also holds the refusals,
   the isolation of `tools` from the moved module, and the census of every script that holds
   workbook cells to an engine run, with an AST check that each holder of formula rows wraps
-  its run and its `reconcile` call in one block. `native_capture_acceptance` holds the trial
-  sheets of a v1.7.0 workbook to the engine under `funding_s3.undone()` and prints the walk's
-  moves beside it. The other trial-sheet checks (`native_model_acceptance.validate_trial`,
-  `single_native_profile_acceptance`) and `tools/native_bootstrap.py`, which built the formula
-  candidates, went with the trial model in cutover unit K9-4.
+  its run and its `reconcile` call in one block. No script holds a worksheet trial any more:
+  the trial-sheet checks (the mode of `native_capture_acceptance` that entered a trial number,
+  `native_model_acceptance.validate_trial`, `single_native_profile_acceptance`) and
+  `tools/native_bootstrap.py`, which built the formula candidates, went with the trial model in
+  cutover unit K9-4. `native_capture_acceptance` keeps one mode, `--codes pairs`, which checks
+  the saved pairs and cut decisions of a completed run.
   Money-input cap (owner ruling of 2026-12-16, round 3): the Python engine refuses any money
   input above 1e12 dollars in size, or not a number, with the status `InputAboveCap`, which
   names the cell or field, the value and the cap; exactly 1e12 is admitted
@@ -642,10 +644,13 @@ that read the formula model only inside their own script or test have no row; `I
 the eight test modules that still name `fresh_formula_workbook()`.
 `OPEN` names the one command that still authors a formula draft and checks it with the formula reader;
 cutover unit K9-4 closed the other, the ordered build, and its row is in `RETIRED`. The same module records
-what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 148 tests in four groups with the reason
-and the tests that hold what is left (55 of them, the Mac harnesses that measured the old runner, are held
-by none), `TRIAL_MODEL_CHECKS` names what left each file that stays, and `RETIRED_HELPERS` the 16 deleted
-test helpers. `test_cutover_phase_4` holds those lists to the tests that exist.
+what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 159 tests in 17 rows, each with the
+reason and the tests of the engine that assert the same behaviour. 98 are held by none: 34 that read the
+text of the old runner, its fragments or its packager options, 9 of the worksheet trial comparison, and the
+55 of the Mac harnesses that measured the old runner. `TRIAL_MODEL_MOVES` names the 12 tests that kept
+their subject under a new name, `TRIAL_MODEL_CHECKS` what left each file that stays, and `RETIRED_HELPERS`
+the 16 deleted test helpers with what each did. `test_cutover_phase_4` holds those lists to the tests that
+exist, and holds the count of tests to the count before the unit less the retired tests plus the added ones.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's

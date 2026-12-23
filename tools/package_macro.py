@@ -69,7 +69,7 @@ def _findings_text(findings: Sequence[object]) -> str:
     return f'{len(findings)} findings: {shown}' + ('; ...' if len(findings) > 5 else '')
 
 
-def _audit_modules(path: str | Path, document_modules: set[str], expected: Mapping[str, str], source_name: str,
+def _audit_modules(path: str | Path, document_modules: set[str], expected: Mapping[str, str],
                    *, engine: Sequence[VbaModule] = ()) -> None:
     """Check each reviewed VBA module against its own source, and all empty Excel document modules.
 
@@ -145,7 +145,7 @@ def verify_engine_candidate(path: str | Path) -> None:
             raise ValueError(f'The engine candidate must have its {ENGINE_SHEET} sheet.')
         document_modules = set(_vba_codenames(archive).values())
         audit_project_metadata(archive.read('xl/vbaProject.bin'), document_modules | set(engine_sources))
-    _audit_modules(path, document_modules, engine_sources, 'engine', engine=vba_modules.ENGINE)
+    _audit_modules(path, document_modules, engine_sources, engine=vba_modules.ENGINE)
 
 
 def package_engine_candidate(source: str | Path, destination: str | Path) -> None:

@@ -59,14 +59,14 @@ CENSUS = ROOT / 'tests' / 'ledger_coordinate_census.json'
 CENSUS_FOLDERS = ('tools', 'tests')
 CENSUS_RULE = (
     'Each count is the number of places in the file that name a ledger sheet and a column letter by hand: '
-    "Sheet!Column text (with or without Trial_, quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). "
+    "Sheet!Column text (with or without quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). "
     'This is a ratchet. "files" holds the most each file may have: what it had when the census began, or less. '
     'A count may fall and its number here may be lowered; it is never raised. A file that needs more, or a file '
     'not listed, fails tests/test_risk_ledger_fields.py unless "raised" gives it a count and a reason.'
 )
 _NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 _COLUMN = re.compile(r'[A-Z]{1,3}')
-_SHEET = f'(?:Trial_)?(?:{"|".join((*SHEETS, COMPARISON))})'
+_SHEET = f'(?:{"|".join((*SHEETS, COMPARISON))})'
 _COORDINATES = (
     re.compile(_SHEET + r"'?!\$?[A-Z]{1,3}(?![A-Za-z_(])"),
     re.compile(r'Worksheets\("' + _SHEET + r'"\)\.Range\("\$?[A-Z]{1,3}(?![A-Za-z_])'),
