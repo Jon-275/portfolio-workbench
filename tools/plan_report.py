@@ -45,8 +45,6 @@ DETAIL_GROUPS = (
     ('Supporting data and calculations', (
         (CONVERSION_DETAIL, 'Conversion detail', 'Tax, healthcare costs and withdrawals for each tested conversion.'),
         ('Report_Data', 'Report data', 'Source values for the plan and its chart.'),
-        ('Funding_Calc', 'Withdrawal calculation', 'The funding trials for each projected year.'),
-        ('Targeting_Calc', 'Conversion calculation', 'The funding trials for the conversion comparison.'),
         (risk.DATA_SHEET, 'Market risk data', 'Saved simulation results and their input comparison.'),
     )),
     ('Market trial calculations', (

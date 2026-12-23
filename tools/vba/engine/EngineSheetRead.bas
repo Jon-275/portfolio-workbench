@@ -1028,7 +1028,6 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Risk Results", refresh
     RefreshSheet "Income_Targeting", refresh
     RefreshSheet "Conversion Detail", refresh
-    RefreshSheet "Targeting_Calc", refresh
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Income_Targeting", refresh
     RefreshSheet "Funding_Paths", refresh
