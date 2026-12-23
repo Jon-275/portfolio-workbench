@@ -28,12 +28,27 @@ An argument may move only where a reference to a cell that holds its value reads
   ``SUMPRODUCT``, or as a plain argument of ``COUNT``, ``COUNTA``, ``SUM``, ``MIN``, ``MAX``, ``INDEX`` or
   ``MATCH``. Anywhere else a range is read at the row or column of its own cell.
 
+Where the helpers go: ``HELPER_CELLS`` names the first helper cell of each sheet that has a long formula,
+and the helpers run down that column. ``whole`` reads a formula back with its helpers, for a reader that
+holds a cell to the text its generator wrote.
+
+One more rule is not about the value. ``IF``, ``IFERROR`` and ``CHOOSE`` calculate a branch only in the
+states that choose it, and a helper cell is calculated in every state. An argument inside such a branch can
+therefore hold an error as a helper in a state where its guard kept the formula away from it: the amount of
+the first unpaid year looks a row up that is 0 when no year is unpaid. The cell that reads the helper still
+shows what it showed, because it reads the helper only where it read the argument. ``guarded`` names these
+arguments: inside a branch, and built from more than comparisons, joins, literals and ``IF``, ``AND``,
+``OR``, ``NOT``, ``IFERROR``, ``EXACT``, ``LEN``, ``LEFT`` and the ``IS`` functions. They stay where they
+are when the split needs no more helpers without them. A formula that cannot be brought within the limit
+that way, or only with more helpers, gives them up too. The input checks are such formulas: one of their
+helpers can hold an error while an entry is invalid.
+
 Which arguments move: from the innermost argument outward, a part that is still too long gives up the
 longest argument inside it that may move and fits a helper, until the part fits. Two lengths are given.
 Every text must fit the limit, or the split is refused. Each text also fits the target (the length from
-which the workbook budget counts a formula as long) where an argument that may move allows it, so that a
-split leaves fewer long formulas than it found. Helpers are numbered in reading order: the formula reads
-the first, and a helper reads only later ones.
+which the workbook budget counts a formula as long) where the arguments that may move allow it, so that a
+split leaves fewer long formulas than it found; cuts that do not get a text there are not made. Helpers are
+numbered in reading order: the formula reads the first, and a helper reads only later ones.
 """
 
 from __future__ import annotations
@@ -42,7 +57,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 import re
 
-from openpyxl.formula.tokenizer import Token, Tokenizer
+from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
 
 CONDITIONS = ('AND', 'OR', 'NOT')
 BRANCHES = ('IF', 'IFERROR', 'CHOOSE')
@@ -50,9 +65,19 @@ LOGICAL = ('AND', 'OR', 'NOT', 'EXACT', 'TRUE', 'FALSE', 'ISBLANK', 'ISERR', 'IS
            'ISLOGICAL', 'ISNA', 'ISNONTEXT', 'ISNUMBER', 'ISODD', 'ISREF', 'ISTEXT')
 READS_REFERENCES = ('SUMPRODUCT', 'INDEX', 'ISFORMULA', 'MIN', 'MAX')
 READS_RANGES = ('COUNT', 'COUNTA', 'SUM', 'MIN', 'MAX', 'INDEX', 'MATCH')
+# What an argument inside a branch may be built from and still give no error of its own as a helper.
+STEADY = ('IF', 'AND', 'OR', 'NOT', 'IFERROR', 'EXACT', 'TRUE', 'FALSE', 'LEN', 'LEFT', 'ISBLANK', 'ISERR', 'ISERROR',
+          'ISFORMULA', 'ISLOGICAL', 'ISNA', 'ISNONTEXT', 'ISNUMBER', 'ISTEXT')
 VOLATILE = ('NOW', 'TODAY', 'RAND', 'RANDBETWEEN', 'RANDARRAY', 'OFFSET', 'INDIRECT', 'CELL', 'INFO')
 COMPARISONS = ('=', '<>', '<', '>', '<=', '>=')
 VALUE_OPERATORS = (*COMPARISONS, '&', '+', '-', '*', '/', '^', '%')
+# The first helper cell of each sheet that has a formula over the limit: the helpers go down one hidden
+# column from it, right of every cell the sheet holds, so no name, print area or formula of before reads
+# them. The workbook has long formulas on the first five sheets. The last two have one each only in the build
+# that does not tell an unrun market run from an incomplete one. On Inputs the helpers start below the rows
+# the sheet uses and the rows 143 to 160 kept for later inputs: its retired rows above must stay empty.
+HELPER_CELLS = {'Inputs': 'L161', 'Asset_Allocation': 'J1', 'Summary': 'O1', 'Risk Results': 'P1',
+                'Engine_State': 'BF1', 'Risk_Data': 'BP1', 'Path_Ledger': 'P1'}
 _CELL = re.compile(r"(?:'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?[0-9]+")
 
 
@@ -94,11 +119,20 @@ class _Part:
     cut: bool = False
 
 
-def _read(text: str) -> tuple[list[Token], _Part]:
-    """Read a formula into its tokens and the tree of its calls and their arguments."""
-    tokens = Tokenizer('=' + text).items
+def _tokens(text: str) -> list[Token]:
+    """The tokens of a formula text; one that cannot be read, or does not read back as it is, is refused."""
+    try:
+        tokens = Tokenizer('=' + text).items
+    except TokenizerError as error:
+        raise SplitError(f'Cannot read the formula {text[:60]!r}.') from error
     if ''.join(token.value for token in tokens) != text:
         raise SplitError(f'Cannot read the formula {text[:60]!r}.')
+    return tokens
+
+
+def _read(text: str) -> tuple[list[Token], _Part]:
+    """Read a formula into its tokens and the tree of its calls and their arguments."""
+    tokens = _tokens(text)
     root = _Part(0, 0, None, 0)
     part, offset = root, 0
     for number, token in enumerate(tokens):
@@ -243,38 +277,75 @@ def refusal(part: _Part, is_formula: Callable[[str], bool]) -> str:
     return '' if not bare and _value(part, is_formula) else 'value'
 
 
+def guarded(part: _Part) -> bool:
+    """Whether an argument is calculated only in some states and could give an error of its own in the others."""
+    around, inside = part, False
+    while around.call is not None and not inside:
+        name, index = around.call.name, around.index
+        inside = (name in ('IF', 'CHOOSE') and index >= 1) or (name == 'IFERROR' and index == 1)
+        around = around.call.holder
+    if not inside:
+        return False
+    for inner in _within(part):
+        if (any(call.name not in STEADY for call in inner.calls) or not _operators(inner) <= {*COMPARISONS, '&'}
+                or any(token.type == Token.OPERAND and token.subtype == Token.ERROR for token in inner.own)):
+            return True
+    return False
+
+
 def refusals(text: str, is_formula: Callable[[str], bool] = lambda reference: False) -> list[tuple[str, str]]:
-    """Each argument of a formula in reading order with the rule that stops it moving, empty when it may move."""
+    """Each argument of a formula in reading order with the rule that stops it moving.
+
+    The rule is empty when the argument may move, and ``guarded`` when it moves only in a formula whose
+    split needs such arguments.
+    """
     _, root = _read(text)
-    return [(text[part.start:part.end], refusal(part, is_formula)) for part in _within(root)[1:] if part.end > part.start]
+    return [(text[part.start:part.end], refusal(part, is_formula) or ('guarded' if guarded(part) else ''))
+            for part in _within(root)[1:] if part.end > part.start]
 
 
-def _choose(part: _Part, limit: int, target: int, width: int, is_formula: Callable[[str], bool], text: str) -> list[_Part]:
-    """Cut inside a part until it fits the target, or the limit where it cannot, and return what may still move."""
+def _choose(part: _Part, limit: int, target: int, width: int, may_move: Callable[[_Part], bool], text: str) -> list[_Part]:
+    """Cut inside a part until it fits the limit, and the target where it can, and return what may still move."""
     pool: list[_Part] = []
     part.left = part.end - part.start
     for call in part.calls:
         for argument in call.arguments:
-            pool.extend(_choose(argument, limit, target, width, is_formula, text))
+            pool.extend(_choose(argument, limit, target, width, may_move, text))
             part.left -= argument.end - argument.start - argument.left
+    picks: list[tuple[_Part, int, list[_Part]]] = []
+    needed = 0
     while part.left > target:
         fits = [item for item in pool if width < item.left <= target]
-        if not fits and part.left <= limit:
+        if part.left > limit:
+            fits = fits or [item for item in pool if width < item.left <= limit]
+            if not fits:
+                raise SplitError(f'No argument that may move brings {text[part.start:part.start + 60]!r} within {limit} characters.')
+            needed = len(picks) + 1
+        elif not fits:
             break
-        fits = fits or [item for item in pool if width < item.left <= limit]
-        if not fits:
-            raise SplitError(f'No argument that may move brings {text[part.start:part.start + 60]!r} within {limit} characters.')
         pick = max(fits, key=lambda item: (item.left, -item.start))
+        inside = [item for item in pool if pick.start <= item.start and item.end <= pick.end]
+        picks.append((pick, pick.left - width, inside))
         pick.cut = True
-        saved = pick.left - width
-        around = pick
-        while around is not part:
-            around = around.call.holder
-            around.left -= saved
-        pool = [item for item in pool if not (pick.start <= item.start and item.end <= pick.end)]
-    if part.end > part.start and not refusal(part, is_formula):
+        _shorten(pick, part, width - pick.left)
+        pool = [item for item in pool if item not in inside]
+    if part.left > target:
+        # The target is out of reach: the cuts made after the part fitted the limit gain nothing.
+        for pick, saved, inside in reversed(picks[needed:]):
+            pick.cut = False
+            _shorten(pick, part, saved)
+            pool.extend(inside)
+    if part.end > part.start and may_move(part):
         pool.append(part)
     return pool
+
+
+def _shorten(pick: _Part, part: _Part, change: int) -> None:
+    """Change the length left of every part around a cut, out to the part being fitted."""
+    around = pick
+    while around is not part:
+        around = around.call.holder
+        around.left += change
 
 
 def split(text: str, limit: int, column: str, row: int, *, target: int | None = None,
@@ -285,13 +356,28 @@ def split(text: str, limit: int, column: str, row: int, *, target: int | None = 
     (``$L$1``). Every text that comes back is within ``limit``; each is also within ``target`` where the
     rules allow it, and ``target`` is the limit when it is not given. ``is_formula`` says whether a reference
     names one cell that holds a formula. A formula within the limit comes back as it is, with no helper.
+    Arguments that are ``guarded`` stay where they are when the split needs no more helpers without them.
     """
     if len(text) <= limit:
         return text, {}
     _, root = _read(text)
     width = len(f'${column}${row + len(_within(root))}')
-    _choose(root, limit, limit if target is None else target, width, is_formula, text)
-    cuts = sorted((part for part in _within(root) if part.cut), key=lambda part: part.start)
+    parts = _within(root)
+
+    def chosen(may_move: Callable[[_Part], bool]) -> list[_Part]:
+        """The arguments one run of the choice cuts, in reading order."""
+        for part in parts:
+            part.cut = False
+        _choose(root, limit, limit if target is None else target, width, may_move, text)
+        return [part for part in parts if part.cut]
+
+    cuts = chosen(lambda part: not refusal(part, is_formula))
+    try:
+        careful = chosen(lambda part: not refusal(part, is_formula) and not guarded(part))
+    except SplitError:
+        careful = cuts
+    if len(careful) <= len(cuts):
+        cuts = careful
     names = {id(part): f'${column}${row + number}' for number, part in enumerate(cuts)}
     texts: list[str] = []
     for piece in (root, *cuts):
@@ -313,11 +399,8 @@ def inline(text: str, helpers: Mapping[str, str]) -> str:
     """Put each helper's text back where a formula reads the helper, through helpers that read helpers."""
     def whole(text: str, active: frozenset[str]) -> str:
         """One text with its helpers put back; a helper that reads itself is refused."""
-        tokens = Tokenizer('=' + text).items
-        if ''.join(token.value for token in tokens) != text:
-            raise SplitError(f'Cannot read the formula {text[:60]!r}.')
         written = []
-        for token in tokens:
+        for token in _tokens(text):
             if token.type == Token.OPERAND and token.value in helpers:
                 if token.value in active:
                     raise SplitError(f'The helper {token.value} reads itself.')
@@ -327,3 +410,28 @@ def inline(text: str, helpers: Mapping[str, str]) -> str:
         return ''.join(written)
 
     return whole(text, frozenset())
+
+
+def whole(text: str, sheet: str, formula_at: Callable[[str], str | None]) -> str:
+    """A formula of a sheet with the helper cells it reads put back, as its generator wrote it.
+
+    ``formula_at`` gives the formula text of a cell of the sheet by its address, or nothing when the cell
+    holds no formula. Only the sheet's helper column from its first helper cell down is asked for. A helper
+    that holds no formula is left as the reference it is, so the text that comes back differs from the
+    generator's and a reader that compares the two refuses it.
+    """
+    first = HELPER_CELLS.get(sheet)
+    if first is None:
+        return text
+    column, start = first.rstrip('0123456789'), int(first[len(first.rstrip('0123456789')):])
+    helpers: dict[str, str] = {}
+    pending = [text]
+    while pending:
+        for row in re.findall(rf'\${column}\$([0-9]+)', pending.pop()):
+            name = f'${column}${row}'
+            if name not in helpers and int(row) >= start:
+                found = formula_at(f'{column}{row}')
+                if found is not None:
+                    helpers[name] = found
+                    pending.append(found)
+    return inline(text, helpers)

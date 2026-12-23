@@ -25,7 +25,7 @@ rows and the market identity block on a staging sheet. The candidate differs fro
 - the market input message on ``Risk_Settings`` is always shown; only its run status is withheld;
 - the four product actions sit beside Summary navigation, outside its print area;
 - last, every formula over ``engine_context.MAX_FORMULA`` characters gives up whole arguments to helper cells
-  in a hidden column of its own sheet (``formula_split``, ``PART_CELLS``). Putting the helpers back gives
+  in a hidden column of its own sheet (``formula_split``, ``HELPER_CELLS``). Putting the helpers back gives
   the text of before, so no generator changes and ``whole_formula`` reads a cell as its generator wrote it.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
@@ -115,13 +115,6 @@ ACTION_LINKS = {'K4': 'Summary!M3', 'M17': 'Path_Ledger!B3', 'M21': 'Path_Ledger
 # The drawing of the Summary sheet, which holds its chart and takes the four actions.
 SUMMARY_DRAWING = 'xl/drawings/drawing1.xml'
 D = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
-# The first helper cell of a sheet's long formulas (formula_split): the helpers go down one hidden column
-# from it, right of every cell the sheet holds, so no name, print area or formula of before reads them.
-# The workbook has long formulas on the first five sheets. The last two have one each only in the build that
-# does not tell an unrun market run from an incomplete one. On Inputs the helpers start below the rows the
-# sheet uses and the rows 143 to 160 kept for later inputs: its retired rows above must stay empty.
-PART_CELLS = {'Inputs': 'L161', 'Asset_Allocation': 'J1', 'Summary': 'O1', 'Risk Results': 'P1', STATE: 'BF1',
-              'Risk_Data': 'BP1', 'Path_Ledger': 'P1'}
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
 
 
@@ -922,9 +915,9 @@ def _grey(path: Path, report: CandidateReport) -> None:
 
 def formula_parts(view: FormulaView, sheet: str) -> dict[str, str]:
     """The helper cells of a sheet's long formulas: each one's text by the reference that reads it."""
-    if sheet not in PART_CELLS:
+    if sheet not in formula_split.HELPER_CELLS:
         return {}
-    column, first = address_of(PART_CELLS[sheet])
+    column, first = address_of(formula_split.HELPER_CELLS[sheet])
     found = {}
     for address, cell in view.sheet(sheet).items():
         if cell.formula is not None and address_of(address)[0] == column and address_of(address)[1] >= first:
@@ -935,7 +928,7 @@ def formula_parts(view: FormulaView, sheet: str) -> dict[str, str]:
 def whole_formula(view: FormulaView, sheet: str, address: str) -> str | None:
     """A cell's formula as its generator wrote it: the helper cells of a long formula put back."""
     text = view.cell(sheet, address).formula
-    return text if text is None else formula_split.inline(text, formula_parts(view, sheet))
+    return text if text is None else formula_split.whole(text, sheet, lambda cell: view.cell(sheet, cell).formula)
 
 
 def _split_long(path: Path, report: CandidateReport) -> None:
@@ -950,8 +943,8 @@ def _split_long(path: Path, report: CandidateReport) -> None:
             if not long:
                 continue
             root = etree.fromstring(view.archive.read(view.parts[sheet]), _PARSER)
-            index, row = address_of(PART_CELLS.get(sheet, 'A1'))
-            if (sheet not in PART_CELLS or any(address_of(address)[0] >= index for address in held)
+            index, row = address_of(formula_split.HELPER_CELLS.get(sheet, 'A1'))
+            if (sheet not in formula_split.HELPER_CELLS or any(address_of(address)[0] >= index for address in held)
                     or any(int(node.get('max')) >= index for node in root.iter(x('col')))):
                 raise ValueError(f'{sheet} has a formula over {engine_context.MAX_FORMULA} characters and no free column for its parts.')
             column = column_letter(index)
