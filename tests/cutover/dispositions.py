@@ -56,6 +56,17 @@ TRIAL_MODEL_MOVES = (
      'The links of the base solver sheet, which stays, with Inputs as the example sheet. The refresh '
      'schedule the old runner derived from them (formula_sources.source_bank) is deleted and not asserted.'),
 )
+# Unit K9-5: tests that moved out of a module deleted with the formula model, unchanged.
+FORMULA_MODEL_MOVES = (
+    ('test_state_rules_equivalence.StateRulesLiteralTests.test_structural_rules_hold_in_every_column',
+     'test_state_tax_table.StateTaxTableValueTests.test_structural_rules_hold_in_every_column',
+     'Unchanged: it reads the rows of the shared state tax table, which the build still writes, and never read '
+     'the formula rules the rest of its module checked.'),
+    ('test_risk_california_credit_steps_calc.CaliforniaCreditStepCalcTests.'
+     'test_the_credit_falls_by_six_per_exemption_at_each_step',
+     'test_risk_state_quote.CaliforniaCreditStepTests.test_the_credit_falls_by_six_per_exemption_at_each_step',
+     'Unchanged: it prices the credit steps in Python and never read the recalculated formula of its module.'),
+)
 MOVES = {
     FILING + 'default_command_remains_on_the_release_bootstrap': (
         FILING + 'default_command_uses_current_engine_fixture',
@@ -149,6 +160,7 @@ MOVES = {
         MATRIX + 'test_no_receipt_carries_a_walk_count',
         'The walk count left the receipt with the reconcile key that fed it.'),
     **{old: (new, reason) for old, new, reason in TRIAL_MODEL_MOVES},
+    **{old: (new, reason) for old, new, reason in FORMULA_MODEL_MOVES},
 }
 
 
@@ -173,10 +185,11 @@ def transition(original: set[str], current: set[str]) -> dict:
     """Compare discovered IDs. Changed implementations still need their own numerical evidence.
 
     A test that is gone is one that moved (``MOVES``) or one that retired with the trial model
-    (``TRIAL_MODEL_TESTS``); any other is refused.
+    (``TRIAL_MODEL_TESTS``) or with the formula model (``FORMULA_MODEL_TESTS``); any other is refused.
+    A test that moved and whose new home retired in a later unit is retired, with both reasons.
     """
     rows = {}
-    retired = {test: row for row in TRIAL_MODEL_TESTS for test in row.tests}
+    retired = {test: row for row in (*TRIAL_MODEL_TESTS, *FORMULA_MODEL_TESTS) for test in row.tests}
     for key in sorted(original):
         if key in current:
             rows[key] = {'status': 'kept'}
@@ -187,6 +200,10 @@ def transition(original: set[str], current: set[str]) -> dict:
         if key not in MOVES:
             raise ValueError(f'No replacement for {key}')
         target, reason = MOVES[key]
+        if target in retired and target not in current:
+            rows[key] = dict(status='retired', reason=f'{reason} Then: {retired[target].reason}',
+                             held_by=list(retired[target].held_by))
+            continue
         if target not in current or target in original:
             raise ValueError(f'Missing or ambiguous replacement for {key}: {target}')
         rows[key] = dict(status='retargeted', target=target, reason=reason)
@@ -222,17 +239,17 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # Unit K9-3: what became of each command the release workflow ran against the formula model.
 # A command is written 'job: command line', as the job's run step has it. Nothing is dropped
 # without a row here; test_cutover_phase_3 holds the rows and the counts to the workflow.
-# A command that reads the formula model only inside its own script or test has no row: those
-# stay until K9-4 and K9-5 delete the model. They are counted by the text of the files each
-# command names, so a file that reaches the model only through an import is not found, and a
-# reader of the ordered variant is not counted (OPEN names its build). test_cutover_phase_3
-# holds both lists and the counts to the workflow.
-# The eight test modules that name the fixture fresh_formula_workbook(): seven read the v1.7.0
-# workbook through it, and test_cutover_phase_2 holds its refusal of any other file. Unit K9-3m adds
+# A command that reads the published formula workbook only inside its own script or test has no row:
+# those stay until the release replaces that file. They are counted by the text of the files each
+# command names, so a file that reaches the workbook only through an import is not found.
+# test_cutover_phase_3 holds both lists and the counts to the workflow.
+# The seven test modules that name the fixture fresh_formula_workbook(): six read the v1.7.0
+# workbook through it, and test_cutover_phase_2 holds its refusal of any other file. Unit K9-3m added
 # test_cutover_phase_3m, which reads the v1.7.0 workbook's assumption record on Market_Paths to hold that the
-# reader still takes the published layout.
+# reader still takes the published layout. Unit K9-5 deleted an eighth, test_risk_workbook, with the
+# snapshot writer it tested.
 FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
-                   'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario', 'test_risk_workbook')
+                   'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario')
 # The other files a workflow command names that name the tracked v1.7.0 workbook in their own text. Some read
 # its formula sheets and others its saved values, its bytes, its size or its privacy: which is not sorted here.
 TRACKED_FILES = (
@@ -245,7 +262,7 @@ TRACKED_FILES = (
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
 # Six commands run the fixture's modules, 18 others run the other files: 24 commands without a row.
-INSIDE = {'fixture_modules': 8, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 24}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 24}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -287,6 +304,10 @@ TEXAS_REASON = ('Built two formula previews and reconciled them in Calc. Texas a
                 'no test of its own: it is held only by the VBA conversion matching Python.'
                 + full_route('engine_funding and engine_base_calc', 'YearsInLibreOffice', 'LiveMatrix'))
 # Each command that no longer runs: the tests that hold the same law or behaviour, and why it went.
+# What holds the draft the ordered inputs step used to build and reconcile (unit K9-5).
+DRAFT_HELD = ('test_cutover_phase_5.Sources.test_draft_holds_no_model',
+              'test_engine_cutover.Cutover.test_shipped_values_equal_python',
+              'test_cutover_phase_2.FixturesOnPython.test_phase2_ledger_expectations')
 RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     'release_workbook: python -c \'import os; from package_macro import verify_released_project; '
     'verify_released_project(os.environ["RELEASE_WORKBOOK"])\'': (
@@ -414,11 +435,12 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'has their test and the engine test that resolves every trial code.'),
     # Unit K9-4: the commands that went with the trial model.
     "structure_and_reports: python -m unittest discover -s tests -p 'test_runner_source_bank.py'": (
-        ('test_risk_state_quote_contract.LocalSourceTests.test_later_years_share_only_the_opening_links',
-         'test_cutover_phase_4.Sources.test_deleted_files_are_gone'),
+        (),
         'Held the old runner\'s refresh of the trial solver\'s linked values to the rows each build mode wrote. '
         'The runner, the trial solver and the build modes are deleted. The test of how a solver sheet links a '
-        'value once moved to test_risk_state_quote_contract, which risk_tests runs.'),
+        'value once moved to test_risk_state_quote_contract in unit K9-4 and retired in unit K9-5 with the base '
+        'solver sheet it read (FORMULA_MODEL_TESTS). Nothing holds this command now: no sheet links a solver '
+        'value, and a test that the files are gone holds no behaviour.'),
     "structure_and_reports: python -m unittest discover -s tests -p 'test_six_state_registry_native_dispatch.py'": (
         ('test_cutover_phase_4.Built.test_sheet_set',
          'test_engine_packaging.EnginePackagingTests.test_engine_package_adds_each_module_as_its_own_source'),
@@ -433,14 +455,12 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'path in VBA and a completed run keeps its figures.'),
     'published_workbook_calc: python tests/single_native_profile_acceptance.py': (
         ('test_engine_release_laws.SurvivorShare.test_survivor_pays_the_entered_share_of_medical_costs_and_reserve',
-         'test_risk_single_profile_workbook_authoring.SingleProfileWorkbookAuthoring.'
-         'test_solo_account_and_healthcare_behavior',
          'test_engine_funding_years.YearsInLibreOffice.'
          'test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code'),
         'Built Single and survivor formula previews and compared the trial each showed on its trial sheets with '
         'the Python engine, in the years before the first yielding sale. A preview has no trial sheet now. The '
-        'survivor\'s share of costs is held on the Python engine, the Single preview keeps its authoring test, '
-        'and the VBA years equal Python. No test prices the script\'s own five households on a market path.'
+        'survivor\'s share of costs is held on the Python engine and the VBA years equal Python. The authoring '
+        'test of the Single preview retired in unit K9-5 with the preview (FORMULA_MODEL_TESTS). No test prices the script\'s own five households on a market path.'
         + full_route('engine_funding', 'YearsInLibreOffice')),
     'fresh_workbooks: PYTHON_BIN=python bash tools/build_model.sh --ordered-inputs-candidate '
     'workbook/build-template.xlsx "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"': (
@@ -450,8 +470,54 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'Built the ordered formula variant as RISK_FRESH_ORDERED_WORKBOOK. It was open in unit K9-3 for want of '
         'a task. No test or script read that variable any more: only the fixture that named it, with no caller. '
         'The build script has one route and refuses the option.'),
+    # Unit K9-5: the commands that went with the formula model.
+    "published_workbook_calc: python -m unittest discover -s tests -p 'test_state_rules_equivalence.py'": (
+        ('test_state_tax_table.StateTaxTableValueTests.test_structural_rules_hold_in_every_column',
+         'test_engine_state_policy.Calc.test_vba_policy_equals_for_year_by_hex'),
+        'Recalculated the formula rules that priced a state from the shared table and compared them with the '
+        'per-state formulas and with Python. Both sets of formulas are deleted. The test of the table\'s rows '
+        'moved to test_state_tax_table, and the year amounts the VBA engine reads from the table equal '
+        'Python\'s. FORMULA_MODEL_TESTS names the seven tests and those nothing holds.'),
+    'published_workbook_calc: python tests/single_profile_acceptance.py': (
+        ('test_engine_release_laws.SurvivorShare.test_survivor_pays_the_entered_share_of_medical_costs_and_reserve',
+         'test_risk_facts.ReconciliationTests.test_every_saved_cell_of_the_52_households_is_reproduced_by_hex'),
+        'Built a Single and a survivor formula variant of the draft and reconciled their ledgers in Calc with the '
+        'Python model. The build option is deleted and the draft has no ledger formula. The survivor\'s filing '
+        'status and Social Security are held on the Python engine, and the Python facts equal the saved v1.7.0 '
+        'cells of 52 households, 14 of them Single and 2 with a survivor. Not held: the survivor\'s living costs '
+        'of 29,400 (0.7 x 42,000) by a literal, the one-person plan\'s own figures, and the two entry messages '
+        'of Inputs!B71 as Calc shows them (the reader refuses the same entries by cell).'),
+    'input_validation: python tests/irmaa_return_history_acceptance.py': (
+        ('test_risk_irmaa_return_history.IrmaaReturnHistoryTest.'
+         'test_historical_rows_and_projected_status_have_two_year_lag',
+         'test_risk_irmaa_return_history.IrmaaReturnHistoryTest.'
+         'test_applicability_uses_each_retired_beneficiary_and_stop_age',
+         'test_risk_irmaa_return_history.IrmaaReturnHistoryTest.'
+         'test_single_income_needs_one_beneficiary_and_matching_year',
+         'test_cutover_phase_2.FixturesOnPython.test_invalid_inputs_are_refused_by_cell'),
+        'Built a formula variant with the Medicare return history and reconciled its ledgers in Calc with the '
+        'Python model. The build option is deleted and the draft has no ledger formula. The two-year lag of the '
+        'return status, who is covered, and the refusal of a history that does not fit are held on the Python '
+        'rule, and the reader refuses invalid inputs by cell. Not held: the surcharge of two covered people as '
+        'twice one (the surcharge column of Healthcare in the first plan year), the message of Inputs!B142 as '
+        'Calc shows it, and the refusal of a forged saved lookback cell, which was a cell of the formula ledger.'),
+    'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
+    'workbook/build-template.xlsx "$build_dir/plan.json"': (
+        DRAFT_HELD,
+        'Authored the draft so that the ordered inputs check could recalculate its formula ledgers and reconcile '
+        'them. It was open after unit K9-4. The draft has no ledger formula now, so the check reads the engine '
+        'build (RETARGETED) and this step no longer builds a draft. A test builds the draft through the same '
+        'three tools, the values the build ships equal Python, and the Python engine prices the phase cases. '
+        'Not held: the script\'s own four households (Texas Single and California Joint, each with and without '
+        'a 12,000 roof in 2032) and their ending portfolios.'),
+    'inputs_and_healthcare: python tools/author_model.py "$build_dir/plan.json" "$build_dir/authored.xlsx"': (
+        DRAFT_HELD, 'The second of the three commands that built that draft; see the first.'),
+    'inputs_and_healthcare: python tools/package_model.py workbook/build-template.xlsx "$build_dir/plan.json" '
+    '"$build_dir/authored.xlsx" "$build_dir/ordered.xlsx"': (
+        DRAFT_HELD, 'The third of the three commands that built that draft; see the first.'),
 }
-# Each test a kept command no longer selects, written 'job: test id'.
+# Each test a kept command no longer selects, written 'job: test id'. Unit K9-5 deleted both tests with the
+# formula draft they recalculated; FORMULA_MODEL_TESTS has them, and these rows keep their cases.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
     'release_workbook: test_state_payroll.PayrollCalcTests.test_payroll_matches_the_twin': (
         ('test_state_payroll.OregonTwinTests.test_twin_matches_the_reference_engine',
@@ -469,6 +535,11 @@ RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
 }
 # Each command that reads another workbook or runs other selectors than before: the commands that replace it.
 RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
+    'inputs_and_healthcare: python tests/ordered_inputs_acceptance.py "$build_dir/ordered.xlsx"': (
+        ('inputs_and_healthcare: python tests/ordered_inputs_acceptance.py "$RISK_FRESH_WORKBOOK"',),
+        'Unit K9-5: reads the engine build of this commit in place of a draft built in the step. It checks the '
+        'entry sheet\'s layout and, recalculated in Calc, that a valid plan is admitted and an invalid entry '
+        'is refused. FORMULA_MODEL_CHECKS says what the script no longer reconciles.'),
     'release_workbook: python tests/model_acceptance.py --release "$RELEASE_WORKBOOK"': (
         ('release_workbook: python tests/model_acceptance.py --release "$RISK_FRESH_WORKBOOK"',),
         'Reads the engine build of this commit.'),
@@ -485,10 +556,10 @@ RETARGETED: dict[str, tuple[tuple[str, ...], str]] = {
         ('release_workbook: python tests/native_capture_acceptance.py "$RISK_FRESH_RUN" --codes pairs',),
         'Reads the run of the engine build.'),
     "release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py'": (
-        ("release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests",
-         "release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py' -k PayrollFormulaTests"),
-        'Runs the five tests that need no recalculation; the two that recalculated a formula workbook are in '
-        'RETIRED_TESTS.'),
+        ("release_workbook: python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests",),
+        'Runs the three tests of the Python rule. The two that recalculated a formula workbook are in '
+        'RETIRED_TESTS. Unit K9-5 deleted those two and the two that read the formula text of the payroll '
+        'column, with the second command that selected them (FORMULA_MODEL_TESTS).'),
     'release_workbook: python tests/one_time_expense_acceptance.py "$RELEASE_WORKBOOK"': (
         ('release_workbook: python tests/one_time_expense_acceptance.py "$RISK_FRESH_WORKBOOK"',),
         'Passes on the engine build of this commit.'),
@@ -584,18 +655,16 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_release_laws.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
-# Unit K9-4 closed the second of the two, the ordered build: its row is in RETIRED.
-OPEN: dict[str, str] = {
-    'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
-    'workbook/build-template.xlsx "$build_dir/plan.json"':
-        'Authors the draft the engine build starts from (example_values.build_from_template passes the same '
-        'option) and checks its ordered inputs in Calc with the formula workbook\'s reader, before the engine '
-        'sheets are added. It stays open after unit K9-4: the option is how the one build route authors its '
-        'draft, and the check reads that draft\'s formula ledgers with the formula reader, which unit K9-5 '
-        'removes. Closing it means moving the check to the engine build, and no task names that.',
-}
+# Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
+# the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
+OPEN: dict[str, str] = {}
+# The retired commands that nothing holds, by name. Every other retired command names a test that holds it.
+NOT_HELD: tuple[str, ...] = (
+    "structure_and_reports: python -m unittest discover -s tests -p 'test_runner_source_bank.py'",
+)
 
 def release_jobs() -> dict[str, int]:
     """Count this unit's rows: commands retired, tests retired, commands retargeted, their replacements, added, open."""
@@ -947,11 +1016,11 @@ TRIAL_MODEL_TESTS = (
         'Checked the case tables of a script that built a California formula variant and compared it in Calc '
         'with the Python rule. The build option and the script are deleted. The Form 540 credit steps, the '
         'filing thresholds and the surcharge above $1,000,000 of taxable income keep their tests on the Python '
-        'rule and on the workbook formula.',
+        'rule. The test of the workbook formula named here before retired in unit K9-5 with that formula; the '
+        'engine\'s own credit steps are held for every recorded California year.',
         ('test_risk_california_exemption.CaliforniaExemptionTests.'
          'test_all_filing_thresholds_and_joint_and_separate_reductions',
-         'test_risk_california_credit_steps_calc.CaliforniaCreditStepCalcTests.'
-         'test_workbook_and_python_credit_agree_at_every_edge',
+         'test_risk_state_schedules.RuleTableTests.test_california_steps_are_evenly_spaced_and_carry_their_period',
          'test_risk_state_quote.CaliforniaThresholdTests.test_mental_health_surcharge_starts_above_one_million'),
         CALIFORNIA_TESTS),
     RetiredTests(
@@ -1024,7 +1093,9 @@ RETIRED_HELPERS: dict[str, str] = {
         'retired in an earlier unit (RETIRED has the row and the tests that hold its cases); the script stayed '
         'as a manual check of a preview that no route builds.',
 }
-# Checks that left a file which stays, by file: what it no longer checks and why.
+# Checks that left a file which stays, by file: what it no longer checks and why. Unit K9-5 deleted two files
+# this list named, tests/irmaa_return_history_acceptance.py and tests/test_native_single_profile.py, so their
+# entries went with them (FORMULA_MODEL_HELPERS and FORMULA_MODEL_TESTS have what became of each).
 TRIAL_MODEL_CHECKS: dict[str, str] = {
     'tests/phase_readiness_acceptance.py':
         'check_trial_numbers is removed: 76 cases entered a trial number at Risk_Trials!B3 and read the path the '
@@ -1046,10 +1117,6 @@ TRIAL_MODEL_CHECKS: dict[str, str] = {
         'from the one function that called it, which checks the source of a report before printing.',
     'tests/multi_state_native_acceptance.py':
         'The pairing of the old runner with its workbook (state_policy_runner.verify_pairing) is removed.',
-    'tests/irmaa_return_history_acceptance.py':
-        'Ten cases stay and two are removed: they entered stress trial 2203, which outlives the plan, and read '
-        'its end age, its history message and its rows on Trial_Healthcare. The checks of Trial_Inputs!B70, '
-        'the live row\'s status and the removed readiness cell J3 went from the cases that stay.',
     'tests/native_excel_acceptance.py':
         'On a workbook without the trial sheets the restoration check compares the run controls and every '
         'stored result field; it has no selector, live row or Trial_Funding_Calc to compare. On the published '
@@ -1100,10 +1167,6 @@ TRIAL_MODEL_CHECKS: dict[str, str] = {
         'from the runner\'s source, an engine procedure that takes a public name of the runner, and an '
         'identifier the runner spells another way. Each keeps its case between two engine modules. The test '
         'that each module is packaged as its own source no longer holds the runner\'s text among them.',
-    'tests/test_native_single_profile.py':
-        'The test of the verification draft that stays lost four assertions: the gate at AL4 comparing with '
-        'Trial_Inputs!B137, the trial number message at Market_Paths!J3, Trial_Inputs!B70 reading that cell, and '
-        'the live validity cell Risk_Trials!C7. It holds instead that the draft has no trial sheet and no row 7.',
     'tests/test_vba_lint.py':
         'The test that the old runner was excluded pinned what the rules would find in it: 53 findings (rule 3: '
         '5, rule 6: 1 at line 247, rule 10: 3, rule 21: 40, and four identifiers spelled two ways), 94 sites '
@@ -1140,7 +1203,7 @@ REMOVED_SHEET_NAMES: dict[str, dict[str, int]] = {
     'tools/engine_candidate.py': {'Market_Paths': 1},
     'tools/filing_risk_identity.py': {'Market_Paths': 5},
     'tools/market_validation.py': {'Trial_Inputs': 3},
-    'tools/model_plan.py': {'Market_Paths': 4},
+    'tools/model_plan.py': {'Market_Paths': 3},  # one fewer since unit K9-5 removed the formula model's routes
     'tools/native_capture.py': {'Market_Paths': 1},
     'tools/native_results.py': {'Market_Paths': 2},
     'tools/native_risk.py': {'Market_Paths': 3},
@@ -1158,4 +1221,351 @@ FORMULA_READERS: dict[str, str] = {
         'The reader admits the gate without the trial copies only for a workbook that has no Trial_Inputs sheet, '
         'so it asks for that sheet by name (once in the code and once in its comment). It goes with the v1.7.0 '
         'form in unit K9-5.',
+}
+
+
+# Unit K9-5: the formula model is removed. The built workbook loses Targeting_Calc, and the draft loses the funding
+# search, the conversion search and every ledger formula, with the files that authored them and the build options
+# that made formula variants. Below is what became of each test, each check inside a kept file and each helper;
+# test_cutover_phase_5 holds the lists to the tests that exist. A row names a holder only where that test
+# asserts the same rule on the Python or the VBA engine with its own expected values; a rule held in part is
+# counted as not held, and its reason says which part is held and where.
+KANSAS_CALC = 'test_risk_kansas_state_quote_calc.KansasStateQuoteCalcTests'
+MISSOURI_CALC = 'test_risk_missouri_state_quote_calc.MissouriStateQuoteCalcTests'
+OREGON_CALC = 'test_risk_oregon_shared_quote_calc.OregonSharedQuoteCalcTests'
+DISPATCH_CALC = 'test_risk_state_quote_dispatch_calc.StateQuoteDispatchCalcTests'
+QUOTE_CONTRACT = 'test_risk_state_quote_contract.StateQuoteContractTests'
+RULES = 'test_state_rules_equivalence.StateRulesEquivalenceTests'
+OREGON_BASIS = 'test_oregon_dor_basis.'
+OREGON_CHART = 'test_oregon_dor_chart.'
+SCHEDULES_REFUSE = ('test_risk_state_schedules.ConstructedOracleTests.'
+                    'test_the_schedules_refuse_what_the_state_classes_refuse')
+SHOWN_RECORDS = ('test_risk_reconcile_shown_run.RecordedHouseholdTests.'
+                 'test_every_household_reconciles_under_the_cent_rule_and_the_walk_s_moves_are_counted')
+FORMULA_MODEL_TESTS = (
+    RetiredTests(
+        'Recalculated a state\'s formula quote for a year before its schedule starts and expected #N/A, or asked '
+        'the Python rule the same. The formula quotes are deleted. The Python engine refuses Kansas and Oregon '
+        'in 2025 and Missouri in 2026 by name. The #N/A of the formula has nothing left to show it.',
+        ('test_risk_kansas_tax.KansasTaxTests.test_rejects_unsupported_years_statuses_and_absent_owner_facts',
+         SCHEDULES_REFUSE, 'test_risk_shared_state_quote.SharedStateQuoteTests.test_missouri_has_no_2026_chart'),
+        (*_tests(KANSAS_CALC, 'a_year_before_the_published_schedule_is_not_priced'),
+         *_tests(OREGON_CALC, 'a_year_before_the_published_schedule_is_not_priced'),
+         *_tests(MISSOURI_CALC, 'a_year_before_the_chart_is_an_error'))),
+    RetiredTests(
+        'Recalculated the Kansas and Missouri formula quotes in Calc for their own households and compared each '
+        'with the Python rule or a figure worked by hand. The formula quotes are deleted. Not held: the rules '
+        'keep their tests on the Python engine (test_risk_kansas_tax, test_risk_kansas_planning_years, '
+        'test_risk_missouri_2027_tax, test_risk_shared_state_quote) and the VBA quote equals Python on its '
+        'recorded years, but on other households. The figures of these households are asserted nowhere: Kansas '
+        '2,241.41 on 72,500 in 2027, 1,432.31 with either Social Security amount in 2030, 3,845.03 in 2027 and '
+        '2040, a zero tax in 2026, the 2060 retirees of both states, the twelve Kansas and seven Missouri '
+        'households compared field by field, and Missouri\'s split of wages, deferrals and HSA between owners.',
+        (),
+        (*_tests(KANSAS_CALC, 'workbook_matches_the_python_rules', 'published_figures',
+                 'retirees_with_income_owe_kansas_tax', 'social_security_is_exempt',
+                 'later_years_keep_the_2027_amounts', '2026_prices_a_number'),
+         *_tests(MISSOURI_CALC, 'workbook_matches_the_python_rules', 'retirees_with_income_owe_missouri_tax'))),
+    RetiredTests(
+        'Recalculated the Oregon formula quote at the two rounding edges of 2.5% inflation: the credit of 267 '
+        '(266.5 rounds up, with 268 and 266 either side) and the deductions of 5,945 and 2,970. The formula '
+        'quote is deleted. The Python engine gives the same amounts at the same index, with and without the '
+        'guard.',
+        (OREGON_BASIS + 'AnchorTests.test_the_credit_tie_rounds_half_up',
+         OREGON_BASIS + 'OrderTests.test_the_credit_adds_the_guard_before_the_half',
+         OREGON_BASIS + 'AnchorTests.test_each_amount_rounds_after_the_guard_in_one_order'),
+        _tests(OREGON_CALC, 'the_credit_rounds_where_the_python_rules_do', 'the_knife_edges_are_the_decimal_amounts')),
+    RetiredTests(
+        'Recalculated the Oregon formula quote in Calc for 17 households and 24 chart floors and compared it with '
+        'the Python rule, the Oregon reference engine or a figure worked by hand. The formula quote is deleted. '
+        'Not held: the Oregon rule keeps its tests on the Python engine (test_oregon_dor_basis, '
+        'test_oregon_dor_chart, test_risk_oregon_tax) and the VBA quote equals Python on its recorded years, '
+        'but not on these households. Asserted nowhere: 3,576.75 on 47,500 of taxable income in 2026, the zero '
+        'tax of a household with only Social Security, the high-income retiree\'s tax above 50,000, the tax at '
+        'the floors of 2040, the tax at capped floors in 2105 at 5% inflation, and what Calc\'s own FLOOR '
+        'gives with the guard on this host.',
+        (),
+        _tests(OREGON_CALC, 'workbook_matches_the_python_rules', 'workbook_matches_the_oregon_engine',
+               'the_tax_steps_at_each_floor_by_the_band_below', 'published_2026_figures',
+               'retirees_with_income_owe_oregon_tax', 'social_security_only_owes_nothing',
+               'high_inflation_caps_the_lower_breaks_at_the_top_threshold',
+               'the_guard_gives_the_decimal_deduction_on_this_host')),
+    RetiredTests(
+        'Recalculated the formula quote that priced a state from the shared table for a Florida and a Texas '
+        'household and expected zero in every slot. The formula quote is deleted. The Python engine\'s state '
+        'schedules price Florida and Texas at zero for five recorded households.',
+        ('test_risk_state_schedules.StateLocalTests.test_a_state_with_no_income_tax_is_zero_and_adds_no_change',),
+        _tests(DISPATCH_CALC, 'the_table_quote_gives_florida_and_texas_zeros')),
+    RetiredTests(
+        'Recalculated the formula quote that priced a state from the shared table and compared it with the '
+        'per-state formula quotes, slot by slot, or checked its own cells. Both sides are deleted, so the '
+        'comparisons have no object. Not held: California with an opening loss equal in every slot to its old '
+        'quote; Missouri and Oregon with a positive tax and no California carry; taxable income and tax '
+        'following the step columns for every state (the test-side plain pricing asserts the tax identity for '
+        'every state and the taxable identity for California only); a blank state or NY giving #N/A and never '
+        'a zero tax (the reader refuses an unknown state by cell, and test_state_tax_table recalculates the '
+        'selected column for ca only); and a missing input reading a literal zero.',
+        (),
+        _tests(DISPATCH_CALC, 'the_zero_input_stays_zero', 'the_table_quote_prices_california_as_today',
+               'the_table_quote_prices_missouri_and_oregon', 'taxable_income_and_tax_follow_the_step_columns',
+               'the_table_quote_refuses_unknown_jurisdictions')),
+    RetiredTests(
+        'Read the text of the state quote formulas the funding search was written with: which table column a '
+        'slot read, that a table quote had its year amounts, that only AGI and the California carry stayed per '
+        'state, that the slots matched the Python result fields, that a long or deep formula was refused, and '
+        'how a later year of the solver sheet linked a value. The formulas, their slots, the limit check and '
+        'the solver sheet are deleted. Not held: each was a property of that text, and no engine has its like. '
+        'That only California carries a state capital loss is held on the Python engine for California '
+        'against Florida (test_risk_florida_policy) and not for Kansas, Oregon or Missouri.',
+        (),
+        (*_tests(QUOTE_CONTRACT, 'a_build_with_its_own_index_reads_that_state_column',
+                 'a_table_quote_needs_its_year_amounts', 'candidate_authoring_uses_the_versioned_state_quote',
+                 'long_or_deep_formulas_are_refused', 'only_agi_and_california_carry_stay_per_state',
+                 'release_state_slots_hold_no_state_amounts', 'slots_and_python_result_fields_are_one_list',
+                 'state_slots_read_the_selected_table_column', 'the_written_cell_formula_is_checked'),
+         'test_risk_state_quote_contract.LocalSourceTests.test_later_years_share_only_the_opening_links')),
+    RetiredTests(
+        'Recalculated the year amounts the formula rules read from the shared table (Kansas deduction and '
+        'exemption; Oregon deduction, credit, floors and caps; Missouri factor, deduction and pension limit; '
+        'California indexing) and compared them with Python\'s. The formula rules are deleted. The VBA engine '
+        'reads the same table, and every state\'s year policy in VBA equals Python by hex.',
+        ('test_engine_state_policy.Calc.test_vba_policy_equals_for_year_by_hex',),
+        _tests(RULES, 'year_amounts_match_the_twins')),
+    RetiredTests(
+        'Compared the formula rules that priced a state from the shared table with the per-state formulas they '
+        'replaced, bit for bit in Calc, and read their text for state amounts and for the selected column. '
+        'Both sets of formulas are deleted. Not held: the equivalences have no object, and the step identity '
+        '(taxable income is AGI less deduction and subtraction, never below zero; tax never above tax before '
+        'credit) is asserted for every state only by the test-side plain pricing, not by an engine test.',
+        (),
+        (*_tests(RULES, 'cases_price_real_tax', 'generic_rules_match_todays_formulas', 'step_columns_add_up',
+                 'step_columns_keep_every_bit'),
+         *_tests('test_state_rules_equivalence.StateRulesLiteralTests', 'formulas_hold_no_state_amounts',
+                 'selected_column_is_column_h'))),
+    RetiredTests(
+        'Recalculated the California formula quote at twelve edges of the exemption credit in four years and '
+        'compared it with Python. The formula quote is deleted. The Python engine\'s schedule of the credit '
+        'holds the rule for every recorded California year: the first step half a dollar past the threshold, '
+        'one step each 2,500, 6 off per exemption, and zero at the last. The edges of 2040 at 2.5% and of 2060 '
+        'at 4% are not priced by their own figures.',
+        ('test_risk_state_schedules.RuleTableTests.test_california_steps_are_evenly_spaced_and_carry_their_period',),
+        _tests('test_risk_california_credit_steps_calc.CaliforniaCreditStepCalcTests',
+               'workbook_and_python_credit_agree_at_every_edge')),
+    RetiredTests(
+        'Read and recalculated the Roth_Access formulas that drew the conversion layers in order. The ledger '
+        'formulas are deleted from the draft. The Python engine\'s layer rule is held on the same two cases: a '
+        'draw of all access closes every layer at exactly zero, and a partial draw takes the layers in order. '
+        'No VBA test names the case whose shortfall is one rounding unit; the VBA ledger equals Python within '
+        'its parity tests.',
+        ('test_risk_ending_residue.RothLayerResidueTests.test_a_draw_of_all_access_pays_every_layer_in_full',
+         'test_risk_ending_residue.RothLayerResidueTests.test_a_partial_draw_keeps_layer_order'),
+        _tests('test_risk_ending_residue.RothLayerResidueTests', 'workbook_layers_use_the_same_breakpoints',
+               'calc_calculates_the_compiled_layer_draws')),
+    RetiredTests(
+        'Recalculated the draft\'s Healthcare and Projection formulas with a Marketplace start age entered for '
+        'the spouse. The ledger formulas are deleted from the draft. Not held: no test gives either engine an '
+        'expected value for a start age above zero (the spouse joins the Marketplace household from that age, '
+        'the benchmark is the one-person quote before it, and a Single plan ignores the entry). The VBA facts '
+        'equal Python for one constructed household with a start age of 60, by parity only.',
+        (),
+        _tests('test_spouse_marketplace_start.SpouseStartCalculationTests',
+               'joint_credit_includes_the_spouse_from_the_start_age', 'credit_matches_the_python_twin',
+               'single_plan_ignores_the_spouse_start_age')),
+    RetiredTests(
+        'Recalculated the formula draft in Calc for a state and an opening year and read the input gate and '
+        'every year\'s state tax. No workflow ran them (they needed R1_RECALCULATE=1). The ledger formulas are '
+        'deleted from the draft. Not held: the gate recalculated in Calc for the six states (OK, 44 plan '
+        'years), for NY and ca (refused), and the message for Missouri opening in 2025; and the ordinary '
+        'household admitted at opening ages 40, 62 and 70 and priced to 105 in each state. The engines price '
+        'twelve recorded state plans to 105 (test_engine_base_plan_parity), not these households, and the '
+        'reader refuses an unknown state by cell.',
+        (),
+        (*_tests('test_six_state_admission.PlainEngineAdmissionCalcTests',
+                 'every_table_state_is_admitted_through_105', 'a_state_outside_the_table_is_refused',
+                 'a_plan_before_the_first_priced_year_is_refused'),
+         *_tests('test_r1_one_model.OrdinaryHouseholdTests', 'california', 'florida', 'texas', 'kansas', 'oregon',
+                 'missouri'))),
+    RetiredTests(
+        'Recalculated or read the payroll column of the formula draft: the selected state\'s rates from the '
+        'shared table for a working year, and California SDI alone in a build without the table. The formula '
+        'and the build without the table are deleted. The Python rule is held against the Oregon reference '
+        'engine, the table\'s rows are held to the rule, and the Python engine charges California SDI, nothing '
+        'in Florida, and Oregon transit and capped Paid Leave. Two limits, as in RETIRED_TESTS and LAW_CASES: '
+        'no test prices the retired household (opening at 40, wages of 400,000) or a year after 2027, and no '
+        'VBA test prices an Oregon household with wages.',
+        ('test_state_payroll.OregonTwinTests.test_twin_matches_the_reference_engine',
+         'test_state_payroll.OregonTwinTests.test_table_rows_come_from_the_twin',
+         'test_risk_shared_state_quote.SharedStateQuoteTests.test_oregon_charges_transit_and_capped_paid_leave',
+         'test_risk_florida_policy.FloridaPolicyTests.test_single_wages_keep_federal_tax_and_exclude_state_charges',
+         'test_risk_florida_policy.FloridaPolicyTests.test_two_earners_keep_each_social_security_wage_cap'),
+        (*_tests('test_state_payroll.PayrollFormulaTests', 'plain_engine_reads_the_table',
+                 'builds_without_the_table_keep_california_sdi'),
+         *_tests('test_state_payroll.PayrollCalcTests', 'payroll_matches_the_twin',
+                 'oregon_caps_paid_leave_and_charges_transit'))),
+    RetiredTests(
+        'Held the build options that made formula variants of the draft: that each was explicit, excluded the '
+        'others and could not run the old market trial, and what a Single variant wrote on Roth_Access and '
+        'Healthcare. The options and the variants are deleted: the compiler has one route and refuses any '
+        'other option. Not held: there is no variant to hold. Of the Single variant\'s rules, the Python facts '
+        'equal the saved v1.7.0 cells of 14 Single households (test_risk_facts), and no test names the '
+        'two-year Medicare lookback across a change of profile.',
+        (),
+        (*_tests('test_risk_single_profile_workbook_authoring.SingleProfileWorkbookAuthoring',
+                 'single_diagnostic_is_absent_from_default_build', 'solo_account_and_healthcare_behavior',
+                 'diagnostic_cannot_run_the_legacy_native_trial'),
+         *_tests('test_native_single_profile.SingleNativeProfileTest',
+                 'annual_verification_cannot_publish_the_incomplete_context'),
+         *_tests('test_native_state_catalog_runtime.StateCatalogRuntimeTests',
+                 'runtime_is_distinct_from_the_preview_and_other_writers'),
+         *_tests('test_native_state_filing_authoring.StateFilingAuthoringTests',
+                 'both_combined_modes_are_explicit_and_exclude_legacy_modes'),
+         *_tests('test_native_texas_annual_preview.TexasAnnualPreviewTests',
+                 'preview_mode_is_explicit_and_cannot_enable_a_runner'),
+         *_tests('test_risk_workbook_policy_authoring.WorkbookPolicyAuthoringTests', 'compiler_defaults_to_legacy'))),
+    RetiredTests(
+        'Read the text of the Oregon-only formula quote for the guard before each rounding, and of the shared '
+        'formula rules for the bracket tax and the band below a floor. The formulas are deleted. The Python '
+        'engine holds the same rules by value: the guard is added before the division and before the half, the '
+        'band below owns a floor, and the quote is the reference at every floor of 2026, 2027 and 2060.',
+        (OREGON_BASIS + 'OrderTests.test_the_guard_is_added_before_the_division',
+         OREGON_BASIS + 'OrderTests.test_the_credit_adds_the_guard_before_the_half',
+         OREGON_CHART + 'ChartTests.test_the_band_below_owns_the_floor',
+         OREGON_CHART + 'ReferenceTests.test_the_quote_is_the_reference_at_every_floor'),
+        (*_tests(OREGON_BASIS + 'GuardFormulaTests', 'the_legacy_twin_adds_the_guard_before_each_rounding'),
+         *_tests(OREGON_CHART + 'FormulaTests', 'the_bracket_tax_adds_the_roundings_below_the_owner',
+                 'the_legacy_twin_rounds_each_band_after_the_guard'))),
+    RetiredTests(
+        'Read the text of the shared formula rules for how every state\'s year amounts and band taxes were '
+        'rounded from the table: the guard added once before the division, and each band rounded to the dollar '
+        'only where the table switches it on. The formulas are deleted. Not held: the Python engine holds '
+        'Oregon\'s rounding by value (test_oregon_dor_basis, test_oregon_dor_chart), but no engine test asserts '
+        'that the other five states round with no guard and no band rounding, which the one formula showed '
+        'for every column.',
+        (),
+        (*_tests(OREGON_BASIS + 'GuardFormulaTests', 'every_indexed_year_amount_adds_the_guard_before_it_divides'),
+         *_tests(OREGON_CHART + 'FormulaTests',
+                 'each_band_rounding_reads_the_switch_and_the_guard_and_rounds_a_half_up'))),
+    RetiredTests(
+        'Recalculated the formula draft for the twelve recorded state cases and held the result to the record, '
+        'then held the Python engine to the recalculated workbooks under the cent rule. The draft has no ledger '
+        'formula to recalculate. The Python engine reconciles the same twelve records, among 52 households, '
+        'under the cent rule with the same count of values the walk moves in each, and the VBA engine equals '
+        'Python on the twelve plans. No fresh recalculation of a formula workbook is left, by design.',
+        (SHOWN_RECORDS, 'test_engine_base_plan_parity.BasePlanParity.test_base_plan_end_state'),
+        (*_tests('test_shared_state_baseline.RecalculatedBaselineTests',
+                 'this_checkout_reproduces_every_recorded_figure'),
+         *_tests('test_shared_state_baseline.PythonEngineTests',
+                 'python_reconciles_every_recorded_year_of_the_twelve_baselines'))),
+    RetiredTests(
+        'Ran tools/run_risk.py with one money input a dollar above the cap and expected it to stop with the '
+        'status. The command-line tool is deleted. The status text and the reader\'s refusal of the same file '
+        'by cell are held; the exit code and the words "Risk analysis stopped." went with the tool.',
+        ('test_risk_input_cap.RuleTests.test_the_status_names_the_field_the_value_and_the_cap',
+         'test_risk_input_cap.ReaderTests.test_load_scenario'),
+        _tests('test_risk_input_cap.SurfaceTests', 'the_python_run_stops_with_the_status')),
+    RetiredTests(
+        'Tested tools/run_risk.py, tools/prepare_native_cache.py and the snapshot writer of '
+        'tools/risk_workbook.py: the Python command that ran the market analysis on a formula workbook and '
+        'wrote its results into a copy. All three are deleted; the engine workbook runs the analysis itself. '
+        'Not held, and nothing is left to hold for most: the snapshot changed only its own sheet and cleared '
+        'rows past the horizon, refused explicit state inputs in the old format, wrote -0 as 0 and refused a '
+        'subnormal; the command never replaced an output file and refused a workbook open in an office '
+        'program; the cache copy encoded only the compared record and refused a record that differed in letter '
+        'case, and refused the engine\'s completed run; and a year that needs review stopped the command with '
+        'no output. One sentence outlives the tool with no test: the review message of '
+        'tools/risk_engine/annual.py ("No year of this run is shown or saved.").',
+        (),
+        (*_tests('test_risk_workbook.RiskWorkbookTests', 'snapshot_preserves_other_parts_and_clears_prior_horizon',
+                 'legacy_snapshot_format_rejects_explicit_state_inputs',
+                 'snapshot_writer_checks_raw_state_formula_before_assumptions', 'publish_does_not_replace_output',
+                 'refresh_rejects_an_office_owner_lock'),
+         *_tests('test_risk_workbook.NativeRiskRecalculationTests',
+                 'untagged_workbook_keeps_the_original_calculation_input',
+                 'native_cache_encoding_preserves_the_prior_run_and_rejects_corruption'),
+         *_tests('test_native_cache.NativeCacheTests', 'only_compared_capture_fields_are_encoded',
+                 'case_change_in_last_stress_prevents_publication'),
+         *_tests('test_decision_layout.DecisionLayoutTests', 'saved_example_can_prepare_a_scenario_calculation_copy'),
+         *_tests('test_cell_numbers.Writers',
+                 'the_risk_snapshot_writes_negative_zero_as_zero_and_refuses_a_subnormal'),
+         *_tests('test_risk_funding_direct.ReviewTests', 'the_python_run_publishes_nothing_and_says_so'))),
+    RetiredTests(
+        'Checked helpers of the two calculation sheets and of the Calc recalculation of the formula draft: that '
+        'the guide columns of Funding_Calc and Targeting_Calc sat past every candidate column, that the capture '
+        'of all twelve cases used the default worker count, and that the recalculation test accepted a listed '
+        'move. The sheets and the capture are deleted. Not held: there is nothing left to hold.',
+        (),
+        (*_tests('test_report_structure.ReportStructureTests', 'solver_guides_sit_past_every_candidate_column'),
+         *_tests('test_shared_state_baseline.WorkerCountTests', 'capture_all_uses_the_default_worker_count'),
+         *_tests('test_baseline_diff.StateComparisonTests', 'the_calc_test_accepts_a_listed_move'))),
+)
+# The retired tests: how many, the test modules gone with them, the SHA-256 of their sorted IDs, and those not
+# held. "before" is every test ID under tests/ before this unit, and "added" the tests the unit added that are
+# not the new name of a moved test: before - tests + added is the number of tests now, so no other test is gone.
+FORMULA_MODEL_COUNTS = {'tests': 94, 'modules': 9,
+                        'digest': '7a79f3d373e7a0dddd50d91c00d0144cfe1abdf08f69c7c454a10d42fcd1f32e', 'not_held': 74,
+                        'before': 3208, 'added': 10}
+# The tests this unit added outside test_cutover_phase_5, whose own tests are all new: none.
+FORMULA_MODEL_ADDED: tuple[str, ...] = ()
+# Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
+FORMULA_MODEL_HELPERS: dict[str, str] = {
+    'single_profile_acceptance':
+        'Built a Single and a survivor formula variant of the draft and reconciled their ledgers in Calc with the '
+        'Python model, in CI; RETIRED has its command, the tests that hold it and what nothing holds.',
+    'irmaa_return_history_acceptance':
+        'Built a formula variant with the Medicare return history and reconciled its ledgers in Calc with the '
+        'Python model, in CI; RETIRED has its command, the tests that hold it and what nothing holds.',
+    'risk_workbook_acceptance':
+        'A manual check with no test and no CI step: it ran tools/run_risk.py on a formula workbook and read the '
+        'refreshed copy for staleness after an edit. The tool is deleted. The engine build\'s status after an '
+        'edit is held by test_engine_status_formulas.StatusFormulas for a stored result, an edited input and a '
+        'record that differs in letter case; its other cases (asset mix, return basis, a tax table edit, a '
+        'scenario switch) are not held by a literal.',
+}
+# Checks that left a file which stays, by file: what it no longer checks and why.
+FORMULA_MODEL_CHECKS: dict[str, str] = {
+    'tests/ordered_inputs_acceptance.py':
+        'The script reads the engine build and no longer reconciles a recalculated formula ledger with the '
+        'Python model: verify_result (two households, each with and without a roof expense, 60 years each, and '
+        'two ending portfolios) is replaced by verify_ready, which holds that Calc admits each plan and shows '
+        'it as ready, and verify_unused_phase keeps its entry cells and admission without the two-year '
+        'reconcile. RETIRED names what holds the reconcile and what nothing holds.',
+    'tests/test_risk_single_profile_workbook_authoring.py':
+        'One draft is compiled, not a default and a Single variant. The test of the household profile holds its '
+        'input row, the entry checks of Inputs!B71 and the Projection header over blank rows; it no longer reads '
+        'the formulas of Projection CH, F, D, N and AW, which the draft does not author.',
+    'tests/test_report_structure.py':
+        'The Conversion Detail header test holds the one header (State income tax); the California-only header '
+        'belonged to a build option that is deleted.',
+    'tests/test_native_state_catalog_runtime.py':
+        'The ordered catalog test holds that the compiler requires its one option and refuses another; it no '
+        'longer lists the deleted options it excluded.',
+    'tests/test_state_table_required.py':
+        'The compiler test passes the one option; the table is required on every build, not only on a '
+        'multi-state variant.',
+    'tests/test_oregon_dor_basis.py':
+        'The scan for a legislative or CPI constant reads three pricing modules, not five: tools/state_rules.py '
+        'and tools/oregon_shared_quote.py are deleted.',
+    'tests/shared_state_baseline.py':
+        'The capture of a case from a recalculated formula draft (read_sheets, capture, capture_all and the '
+        'command line) is removed. The stored records, their comparison and recalculate_case, which the '
+        'v1.7.0 recorder of python_baseline calls in a v1.7.0 checkout, stay.',
+    'tests/r1_one_model.py':
+        'assess and assess_all are removed: they recalculated the formula draft for 36 cases. The structural '
+        'checks and the cases stay.',
+    'tests/test_spouse_marketplace_start.py':
+        'The two Calc tests that stay read Inputs and the market identity block of the draft; the fixture no '
+        'longer reads Healthcare and Projection, which hold no formula.',
+    'tests/xlsx_acceptance.py':
+        'The --cached route that encoded a scenario\'s saved assumption record with prepare_native_cache is '
+        'removed with that tool. The engine\'s completed run was already refused by it.',
+    'tests/prepare_report_print.py':
+        'The Calc print copy no longer encodes duplicate saved assumption records (prepare_native_cache). It '
+        'refused every engine workbook with a completed run, so no print of a built workbook used it.',
+    'tests/test_risk_reconcile_shown_run.py':
+        'The holder census lists three fewer holders of formula rows: single_profile_acceptance and '
+        'irmaa_return_history_acceptance are deleted and ordered_inputs_acceptance reconciles nothing. One is '
+        'left, audit_cases, and the five mutants of the wrapped call are made from its source.',
+    'tests/test_baseline_diff.py':
+        'state_problems is held on a stand-in capture only; the test that drove the Calc recalculation test '
+        'through it retired with that test.',
 }

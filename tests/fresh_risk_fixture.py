@@ -40,12 +40,13 @@ def fresh_risk_workbook() -> Path:
 
 @cache
 def fresh_formula_workbook() -> Path:
-    """Return the v1.7.0 publication for a test that still reads the formula model; nothing is built.
+    """Return the published v1.7.0 workbook, the published record, for a test that reads it; nothing is built.
 
-    TRANSITIONAL: each caller is a check the cutover has not yet moved to the engine workbook.
-    The tracked workbook is the formula model's last publication, so it is read as it stands
-    once its SHA-256 is v1.7.0's own (``FORMULA_SHA256``). K9-4 and K9-5 retire the callers
-    and this function with the formula model.
+    TRANSITIONAL: the tracked workbook is the formula model's last publication and the only
+    formula workbook left. No source builds another since unit K9-5. It is read as it stands
+    once its SHA-256 is v1.7.0's own (``FORMULA_SHA256``), by the tests that hold the reader to
+    the published layout and the engines to the published figures. The callers and this
+    function go when the release replaces the tracked workbook.
     """
     if workbook := os.environ.get(FORMULA_ENVIRONMENT):
         return Path(workbook)

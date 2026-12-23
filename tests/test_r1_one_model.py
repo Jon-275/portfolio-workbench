@@ -8,23 +8,18 @@ the marker is removed. No check is marked today: Kansas and Oregon are admitted.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 
 from pyopenvba import ExcelFile
 
 from fresh_risk_fixture import fresh_formula_workbook
 import input_order
 from xlsx_read import Workbook
-from r1_one_model import (
-    CASES, LAST_AGE, SOFFICE, Outcome, assess_all, release_sheets, runner_routines, state_sheets,
-)
+from r1_one_model import CASES, release_sheets, runner_routines, state_sheets
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RECALCULATE = os.environ.get('R1_RECALCULATE') == '1'
 
 
 class ReleaseStructureTests(TestCase):
@@ -109,56 +104,3 @@ class CaseSelectionTests(TestCase):
         for case in CASES:
             with self.subTest(case=case.name):
                 self.assertEqual(case.overrides()[sheet][field], 3)
-
-
-@skipUnless(SOFFICE and RECALCULATE, 'Set R1_RECALCULATE=1 with LibreOffice installed to recalculate every case')
-class OrdinaryHouseholdTests(TestCase):
-    """Each state accepts the ordinary household at opening ages 40, 62 and 70 and prices every year to 105."""
-
-    outcomes: dict[str, Outcome]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        """Build the release source once and recalculate every case."""
-        cls.folder = TemporaryDirectory(prefix='r1-cases-')
-        cls.outcomes = assess_all(Path(cls.folder.name))
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        """Remove the recalculated copies."""
-        cls.folder.cleanup()
-
-    def check_state(self, state: str) -> None:
-        """Every case of one state is admitted and priced each year through 105."""
-        for case in (case for case in CASES if case.state == state):
-            outcome = self.outcomes[case.name]
-            with self.subTest(case=case.name):
-                self.assertEqual(outcome.admitted_years, LAST_AGE - case.age + 1)
-                self.assertEqual(outcome.last_age, LAST_AGE)
-                self.assertEqual(outcome.years, LAST_AGE - case.age)
-                self.assertEqual(outcome.unpriced, ())
-
-    def test_california(self) -> None:
-        """California."""
-        self.check_state('CA')
-
-    def test_florida(self) -> None:
-        """Florida."""
-        self.check_state('FL')
-
-    def test_texas(self) -> None:
-        """Texas."""
-        self.check_state('TX')
-
-    def test_kansas(self) -> None:
-        """Kansas."""
-        self.check_state('KS')
-
-    def test_oregon(self) -> None:
-        """Oregon."""
-        self.check_state('OR')
-
-    def test_missouri(self) -> None:
-        """Missouri."""
-        self.check_state('MO')
-

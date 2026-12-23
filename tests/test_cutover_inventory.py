@@ -231,12 +231,12 @@ class Readers(unittest.TestCase):
             self.assertEqual(result['formulas']['Left!B2'], 'Right!A2')
 
     def test_appendix_sources(self) -> None:
-        """Connect the author's row geometry and removed funding row to the package census."""
+        """Connect the author's row geometry to the package census; no calculation sheet is indexed."""
         import engine_candidate
         import plan_report
         from cutover.navigation import HEADINGS, ROUTES
 
-        self.assertEqual(engine_candidate.DROPPED, ('Funding_Calc', 'Market_Paths'))
+        self.assertEqual(engine_candidate.DROPPED, ('Market_Paths',))
         authored = {}
 
         def collect(sheet: str, ref: str, label: str, style: str) -> None:
@@ -248,9 +248,7 @@ class Readers(unittest.TestCase):
         plan_report.configure_index(collect)
         names = {f'B{row + offset}': name for row, _, schedules in plan_report.index_rows()
                  for offset, (name, _, _) in enumerate(schedules, 1)}
-        self.assertEqual(names.pop('B24'), 'Funding_Calc')
-        for key in ('B24', 'E24'):
-            self.assertTrue(authored.pop(key))
+        self.assertEqual([name for name in names.values() if name in ('Funding_Calc', 'Targeting_Calc')], [])
         names[f'B{plan_report.INDEX_LINK_ROW}'] = 'Summary'
         expected = dict(HEADINGS)
         for ref, (location, title, detail) in ROUTES.items():

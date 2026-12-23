@@ -1,8 +1,7 @@
-"""Verify the ordered editor preserves financial results and field validation."""
+"""Verify the entry sheet's layout, its field validation and the input checks of the built workbook."""
 
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
-from math import isclose
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -10,12 +9,10 @@ from zipfile import ZipFile
 from lxml import etree
 
 import input_order
-from risk_engine.annual import AnnualModel, reconcile
-from risk_engine.scenario import SCENARIO_INPUT_ROWS, load_scenario
+from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from six_state_release_matrix import STATES
 from state_policy import STATE_TABLE_COLUMNS, STATE_TABLE_HEADER_ROW
 from workbook_protection_acceptance import check as check_protection
-from workbook_cent_requests import cent_run
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Workbook
@@ -65,47 +62,30 @@ def calculate(source: Path, root: Path, name: str, changes: dict, office: str) -
     return recalculate(fixture, output, output / 'profile', office, 600)
 
 
-def verify_result(path: Path, scenario_id: int, roof: bool) -> float:
-    """Check the base plan against the independent reader and expected expense year."""
-    scenario = load_scenario(path)
-    model = AnnualModel(scenario)
-    # A formula workbook: its rows are requests to the cent, so the run and the check use the cent rule.
-    with cent_run():
-        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
-    assert receipt['years'] == 60
+def verify_ready(path: Path, scenario_id: int) -> None:
+    """A valid plan is admitted and shown as ready; the entry sheet keeps each scenario's own state."""
     state, profile = ('TX', 'Single') if scenario_id == 1 else ('CA', 'Joint')
     with Workbook(path) as book:
-        view, model_inputs, projection = book[input_order.SHEET], book['Inputs'], book['Projection']
+        view, model_inputs = book[input_order.SHEET], book['Inputs']
         assert view['A3'].value == 'Ready to review'
+        assert model_inputs['B70'].value > 0
         assert (model_inputs['B4'].value, model_inputs['B136'].value, model_inputs['B137'].value) == (
             scenario_id, state, profile,
         )
-        assert [projection[f'AX{row}'].value for row in (10, 12)] == [0, 0]
-        assert projection['B11'].value == 2032
-        expected = 12000 * (1.025 ** 6) if roof else 0
-        assert isclose(projection['AX11'].value, expected, abs_tol=.001)
         assert view[input_order.ENTRIES['D136']].value == 'TX'
         assert view[input_order.ENTRIES['E136']].value == 'CA'
-        # The release build has valid market settings and no saved market run yet.
-        assert book['Risk_Data']['Z1'].value == 'missing'
-        end = book['Summary']['B12'].value
-    print(f'PASS {state} {profile}, roof={roof}: {receipt["values_compared"]:,} values, ending portfolio {end:.2f}.',
-          flush=True)
-    return end
+    print(f'PASS {state} {profile}: the plan is admitted and ready to review.', flush=True)
 
 
 def verify_unused_phase(path: Path) -> None:
     """A plan ending before retirement can leave retirement spending blank."""
-    scenario = load_scenario(path)
-    assert scenario.inputs[37] == 0
     with Workbook(path) as book:
-        editor = book[input_order.SHEET]
+        editor, model_inputs = book[input_order.SHEET], book['Inputs']
         assert all(editor[f'B{input_order.ROWS[row]}'].value in (None, '') for row in (9, 37))
-    model = AnnualModel(scenario)
-    with cent_run():
-        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
-    assert receipt['years'] == 2
-    print('PASS the unused retirement budget stays blank and calculates as zero.', flush=True)
+        assert editor['A3'].value == 'Ready to review'
+        assert model_inputs['B70'].value == 3, model_inputs['B70'].value  # the opening year and two plan years
+        assert model_inputs['B37'].value in (0, None, '')
+    print('PASS the unused retirement budget stays blank and the plan is admitted.', flush=True)
 
 
 def verify_invalid(path: Path, text: str) -> None:
@@ -118,36 +98,34 @@ def verify_invalid(path: Path, text: str) -> None:
 
 
 def main() -> None:
-    """Exercise the physical editor, both household scenarios and pasted inputs."""
-    parser = ArgumentParser(description=__doc__)
+    """Exercise the physical editor, both household scenarios and pasted inputs on the built workbook.
+
+    The engines price the plans (``test_cutover_phase_2.FixturesOnPython``); this script holds what the
+    entry sheet and the input checks do when Calc recalculates them.
+    """
+    parser = ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('workbook', type=Path)
     parser.add_argument('--soffice', default='soffice')
     args = parser.parse_args()
     verify_layout(args.workbook)
     with TemporaryDirectory(prefix='ordered-inputs-') as folder, ThreadPoolExecutor(max_workers=2) as pool:
         root = Path(folder)
+
         def run(name: str, changes: dict) -> Path:
             """Calculate one case with its own office process."""
             return calculate(args.workbook, root, name, changes, args.soffice)
 
-        cases = {
-            (scenario, roof): pool.submit(run, f'{scenario}-{int(roof)}',
-                                          {'B4': scenario, **({'D9': None} if scenario == 1 else {}),
-                                           **(ROOF if roof else {})})
-            for scenario in (1, 2) for roof in (False, True)
-        }
+        ready = {scenario: pool.submit(run, f'ready-{scenario}',
+                                       {'B4': scenario, **({'D9': None} if scenario == 1 else {})})
+                 for scenario in (1, 2)}
         invalid = [(pool.submit(run, 'state', {'D136': 'XX'}), 'state tax jurisdiction'),
                    (pool.submit(run, 'expense', {'B75': 2032, 'C75': -1}), 'One-time expenses'),
                    (pool.submit(run, 'age', {'D10': None}), 'Enter your retirement age'),
                    (pool.submit(run, 'spouse-age', {'B4': 2, 'E9': None}), 'Enter your spouse’s age')]
         phase = pool.submit(run, 'unused-retirement', {'D53': 37, 'D37': None, 'D9': ''})
         zero = pool.submit(run, 'explicit-zero', {'D9': 0})
-        # CA Joint moved by -$8.88 (from 3733243.35615218) when #410 rounded the California exemption
-        # credit to whole dollars (ca-individual-v2); the owner approved the change on Dec 12, 2026.
-        for scenario, benchmark in ((1, 1957047.44343761), (2, 3733234.47493281)):
-            clear = verify_result(cases[scenario, False].result(), scenario, False)
-            with_roof = verify_result(cases[scenario, True].result(), scenario, True)
-            assert isclose(clear, benchmark, rel_tol=0, abs_tol=.01) and with_roof < clear
+        for scenario, future in ready.items():
+            verify_ready(future.result(), scenario)
         for future, text in invalid:
             verify_invalid(future.result(), text)
         verify_unused_phase(phase.result())

@@ -65,9 +65,10 @@ HOME = 'Engine_State'
 # The trial model: the nine sheets this unit removes from the workbook.
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
+# This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc: 27 (test_cutover_phase_5 holds it).
 SHEETS = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
-          'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Targeting_Calc', 'Risk_Data',
+          'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Paths', 'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
           'Path_Ledger')
 # The 14 source files deleted whole.
@@ -98,9 +99,12 @@ HEADERS = {'Risk_Trials': (288, 'd19c280e6dadb9032fbfba6aed0b865b88f71470ed16c93
 RANKS = (2000, 'f63fc0f3dea6fd6c5fd5ff8ea5c1ffda0a12666511e899cb4b9e143266017aea')
 STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c')
 BLOCK = (2307, '770935aa097958cbaa812447759126335195f6e97fb02192b152cba2c2437395')
-# The engine modules as they were before this unit: how many, and the SHA-256 of their names and digests.
+# The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
+# a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
+# digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
 MODULES = (31, 'a5bdaed46cf68f126f2102b280d46fbe2ccad1697031b2ad25315699695469a6')
-# The fewest Python files the import census must read under tools/ and tests/ (716 after this unit).
+# The fewest Python files the import census must read under tools/ and tests/ (716 after this unit, 699 after
+# unit K9-5 deleted the formula model's files).
 SCANNED = 700
 
 
@@ -207,7 +211,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(found, dispositions.REMOVED_SHEET_NAMES)
         self.assertEqual(sorted(file for file, counts in found.items() if set(counts) != {STAGING}),
                          sorted(dispositions.FORMULA_READERS))
-        self.assertEqual(engine_candidate.DROPPED, ('Funding_Calc', STAGING))
+        self.assertEqual(engine_candidate.DROPPED, (STAGING,))  # unit K9-5: the draft has no Funding_Calc to drop
 
     def test_retired_tests_are_recorded(self) -> None:
         """Every test that retired with the model is recorded once, with its reason and the tests that hold what is left."""
@@ -225,6 +229,8 @@ class Sources(unittest.TestCase):
             dispositions.transition({'test_gone.Gone.test_gone'}, current)
         gone = {test.split('.')[0] for test in retired} - {test.split('.')[0] for test in current}
         self.assertEqual([module for module in sorted(gone) if (ROOT / 'tests' / f'{module}.py').exists()], [])
+        # A module this unit left with tests, which unit K9-5 then deleted, is not one of this unit's.
+        gone -= {test.split('.')[0] for row in dispositions.FORMULA_MODEL_TESTS for test in row.tests}
         counts = dispositions.TRIAL_MODEL_COUNTS
         self.assertEqual({'tests': len(retired), 'modules': len(gone), 'digest': digest(sorted(retired)),
                           'not_held': sum(len(row.tests) for row in dispositions.TRIAL_MODEL_TESTS if not row.held_by)},
@@ -243,7 +249,11 @@ class Sources(unittest.TestCase):
         moved = {old: new for old, new, _ in dispositions.TRIAL_MODEL_MOVES}
         self.assertEqual((len(moved), len(set(moved.values()))), (12, 12))
         self.assertEqual(sorted((set(moved) | retired) & current), [])
-        self.assertEqual(sorted(set(moved.values()) - current), [])
+        # One moved test retired with the formula model in unit K9-5, which has its row; the other eleven exist.
+        later = {test for row in dispositions.FORMULA_MODEL_TESTS for test in row.tests}
+        self.assertEqual(sorted(set(moved.values()) - current),
+                         ['test_risk_state_quote_contract.LocalSourceTests.test_later_years_share_only_the_opening_links'])
+        self.assertEqual(sorted(set(moved.values()) - current - later), [])
         self.assertEqual(sorted(set(moved) & retired), [])
         own = {test for test in current if test.startswith('test_cutover_phase_4.')}
         added = set(dispositions.TRIAL_MODEL_ADDED) | own
@@ -251,7 +261,10 @@ class Sources(unittest.TestCase):
         self.assertEqual(sorted(added & set(moved.values())), [])
         self.assertEqual(len(added), counts['added'])
         # A moved test is one ID gone and one ID new, so it leaves the count as it was.
-        self.assertEqual(len(current), counts['before'] - len(retired) + len(added))
+        # Unit K9-5 then retired and added tests of its own, which its record counts the same way.
+        after = dispositions.FORMULA_MODEL_COUNTS
+        self.assertEqual(after['before'], counts['before'] - len(retired) + len(added))
+        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
 
 
 class Built(unittest.TestCase):
@@ -268,9 +281,9 @@ class Built(unittest.TestCase):
         cls.addClassCleanup(cls.view.close)
 
     def test_sheet_set(self) -> None:
-        """The build holds the 28 sheets, and no part of it names a removed sheet or holds a broken reference."""
+        """The build holds its sheets, and no part of it names a removed sheet or holds a broken reference."""
         self.assertEqual(tuple(self.view.sheetnames), SHEETS)
-        self.assertEqual(len(SHEETS), 37 - len(REMOVED))
+        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 1)
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -331,7 +344,7 @@ class Built(unittest.TestCase):
             self.assertIn(data['Z8'].value, (None, ''))
 
     def test_budget(self) -> None:
-        """The build is within its budget, with 28 sheets, and the removal is in the figures."""
+        """The build is within its budget, with its sheets, and the removal is in the figures."""
         measured = workbook_budget.measure(self.book)
         budget = workbook_budget.load_budget(ROOT / 'tests' / 'workbook_budget.json', 'build')
         print('build: ' + ', '.join(f'{name} {value}' for name, value in measured.totals.items()))

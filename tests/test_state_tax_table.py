@@ -270,6 +270,17 @@ class StateTaxTableValueTests(TestCase):
                     else:
                         self.assertEqual(value, 0)
 
+    def test_structural_rules_hold_in_every_column(self) -> None:
+        """Brackets start at 0, and only a state on the Single chart rounds its chart base tax."""
+        rows = {row.name: row for row in table.rows()}
+        for state in table.STATES:
+            with self.subTest(state=state):
+                first = rows['Bracket floor 1'].value(state)
+                self.assertIn(first, (0, '=$E$160'))
+                if rows['Chart base tax rounded to the nearest dollar'].value(state):
+                    self.assertEqual(rows['Joint bracket multiplier'].value(state), 1)
+        self.assertEqual(published_tax.CALIFORNIA[160][0], 0)
+
 
 REPORT_TEXT = {
     'CA': ('California', 'US federal and California taxes', 'Published tables (2026 income / 2027 SDI)',

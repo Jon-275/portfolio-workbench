@@ -1,14 +1,11 @@
 """Verify the separate combined workbook authoring and trial gates."""
 
-from contextlib import redirect_stderr
-from io import StringIO
 import unittest
 
 from lxml import etree
 
 import input_validation
 import irmaa_history
-import model_plan
 import native_risk
 import state_filing
 import tax_policy
@@ -16,18 +13,6 @@ from test_native_filing_risk_worksheet import WorksheetPlan
 
 
 class StateFilingAuthoringTests(unittest.TestCase):
-    def test_both_combined_modes_are_explicit_and_exclude_legacy_modes(self) -> None:
-        """Select at most one native schema and one set of calculation guards."""
-        preview, runtime = '--test-state-filing-preview', '--test-state-filing-runtime'
-        arguments = ['baseline.xlsx', 'plan.json']
-        options = model_plan._arguments(arguments)
-        self.assertFalse(options.test_state_filing_preview or options.test_state_filing_runtime)
-        self.assertTrue(model_plan._arguments([*arguments, preview]).test_state_filing_preview)
-        self.assertTrue(model_plan._arguments([*arguments, runtime]).test_state_filing_runtime)
-        for flags in ((preview, runtime), (preview, '--test-florida-policy'),
-                      (runtime, '--test-single-native-candidate')):
-            with self.subTest(flags=flags), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-                model_plan._arguments([*arguments, *flags])
 
     def test_combined_preview_blocks_saved_market_results(self) -> None:
         """Use a separate state and household gate and the correct history horizon."""

@@ -24,8 +24,9 @@ Without ``ENGINE_PARITY_REQUIRE_CALC=1`` the recalculation is skipped by name; w
 
 Two exceptions are counted here and not hidden. The draft still has a sheet named ``Market_Paths``: it
 holds only the market identity block, which the build moves to ``Engine_State`` before it drops the sheet.
-And the published v1.7.0 workbook is still the formula model: the reader takes its layout, and
-``fresh_formula_workbook()`` gives it to the tests that read its record, until the release replaces it.
+And the published v1.7.0 workbook is still the formula model: the reader takes its layout, and the
+transitional fixture of ``fresh_risk_fixture`` gives it to the tests that read its record, until the release
+replaces it.
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ SHEETS = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 
 DELETED = ('tools/funding_search.py', 'tools/run_risk.py', 'tools/prepare_native_cache.py', 'tools/state_rules.py',
            'tools/formula_sources.py', 'tools/oregon_shared_quote.py')
 # The model rows of the draft: rows 5 to 130 of the five ledgers, and the 51 detail rows of the comparison.
-MODEL_ROWS = {**{sheet: (candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW) for sheet in candidate_layout.SHEETS},
+MODEL_ROWS = {**{sheet: (candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW) for sheet in candidate_layout.RELEASE_SHEETS},
               conversion_layout.DETAIL: (5, 55)}
 # The engine modules before this unit, without the one this unit edits: how many, and the SHA-256 of their
 # names and digests. Then that module before the edit, and the line the edit deleted.

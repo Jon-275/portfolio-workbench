@@ -19,7 +19,6 @@ from lxml import etree as E
 from xlsx_read import Workbook, address_parts, q, scan_errors, sheet_parts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from prepare_native_cache import prepare_cache_copy
 from state_catalog import NATIVE_SCHEMA as STATE_CATALOG_NATIVE_SCHEMA
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, WORKBOOK_JURISDICTION_ROW
@@ -286,26 +285,6 @@ def run_case(args: argparse.Namespace, case: dict, shared: dict, row_rules: dict
     return name
 
 
-def scenario_source(source: Path, directory: Path) -> Path:
-    """Verify and encode repeated saved-run text once for all financial fixtures."""
-    with Workbook(source) as book:
-        if 'Funding_Path_Data' not in book.parts:
-            return source
-        results = book['Risk_Data']
-        context = results['Z8'].value
-        count = results['Z10'].value
-        if results['Z6'].value != 'complete':
-            return source
-        if not isinstance(context, str) or not context:
-            raise ValueError('The completed batch lacks its assumption record.')
-        if type(count) is not int or not 1 <= count <= 1000:
-            raise ValueError('A completed workbook has an invalid path count.')
-    encoded = directory / source.name
-    checked = prepare_cache_copy(source, encoded, count, context)
-    print(f'Verified {checked:,} saved assumption records before calculating financial fixtures.', flush=True)
-    return encoded
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", type=Path)
@@ -326,9 +305,7 @@ def main() -> int:
         parser.error("No matching cases")
     args.scratch.mkdir(parents=True, exist_ok=True)
     failures = 0
-    with tempfile.TemporaryDirectory(dir=args.scratch, prefix="verified-fixture-") as scratch, \
-            concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-        args.workbook = scenario_source(args.workbook, Path(scratch))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
         futures = {executor.submit(run_case, args, case, fixtures.get("common_overrides", {}), fixtures.get("row_rules", {})): case["name"] for case in cases}
         for future in concurrent.futures.as_completed(futures):
             name = futures[future]

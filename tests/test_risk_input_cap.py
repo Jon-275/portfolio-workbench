@@ -23,9 +23,7 @@ Invariants:
    ``read_filing_candidate_scenario`` and ``read_state_runtime_scenario``. Each admits the cap.
    The two constructors name the field. Seven sites in all. Each scenario column is read for
    its choice in ``B4``, and an ``Inputs`` sheet that ends early is a ``ScenarioError``, as before.
-6. The Python run shows the status to the person who runs it: ``run_risk`` stops with
-   "Risk analysis stopped. InputAboveCap: ...".
-7. At the cap, the Example's base plan runs, or stops with a named error. Each money row that
+6. At the cap, the Example's base plan runs, or stops with a named error. Each money row that
    stops is named here. A run that ends holds no NaN or infinity in any number, its audited
    workings included. Each row that runs is compared with the Example's own run and counted as
    moving the result, moving only the workings, or not used by the Example, so a row the Example
@@ -36,7 +34,7 @@ Invariants:
    (Before P-5 the released search stopped these plans, and others below the limit, because its
    49 halvings could not close a bracket wider than 2.815e12.)
 
-8. The two workbook reader sites are counted on a population, the 23 audit cases, and refuse
+7. The two workbook reader sites are counted on a population, the 23 audit cases, and refuse
    none; the S2 record's populations load from recorded files and reach only the constructors.
 
 A workbook file cannot hold a NaN (openpyxl reads none), so the two readers that open a file
@@ -46,7 +44,6 @@ that take open workbooks, ``read_plan_inputs`` and the constructors.
 
 from __future__ import annotations
 
-import contextlib
 import io
 import importlib
 import math
@@ -68,7 +65,6 @@ from openpyxl import Workbook, load_workbook
 import audit_cases as audit
 import input_order
 import python_baseline as baseline
-import run_risk
 import saved_ledger
 from risk_engine import money_cap as cap
 from risk_engine.annual import _scenario_of
@@ -442,22 +438,6 @@ class ReaderPopulationTests(TestCase):
                 self.assertGreaterEqual(counted['checked'], len(cases) * len(cap.MONEY_ROWS))
         SEEN['readers'] = '; '.join(f'{site} {counted["calls"]} cases ({counted["checked"]} money values checked, '
                                     f'{counted["refused"]} refused)' for site, counted in counts.items())
-
-
-class SurfaceTests(TestCase):
-    """Where a person sees the status."""
-
-    def test_the_python_run_stops_with_the_status(self) -> None:
-        """``run_risk`` exits 1 and prints the status after "Risk analysis stopped."."""
-        with TemporaryDirectory(prefix='money-cap-run-') as directory:
-            source = Path(directory) / 'plan.xlsm'
-            write_values(baseline.WORKBOOK, source, {'Inputs': {'D25': ABOVE}})
-            shown = io.StringIO()
-            with contextlib.redirect_stderr(shown), self.assertRaises(SystemExit) as stopped:
-                run_risk.main([str(source), '--output', str(Path(directory) / 'report.json'), '--cached'])
-        self.assertEqual(stopped.exception.code, 1)
-        self.assertIn('Risk analysis stopped. InputAboveCap: Inputs!D25 is 1,000,000,000,001.0. A money input '
-                      'must be a number from -1,000,000,000,000 to 1,000,000,000,000 dollars.', shown.getvalue())
 
 
 class AtTheCapTests(TestCase):

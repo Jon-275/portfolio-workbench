@@ -1,4 +1,4 @@
-"""L04 Appendix index census for the generated OOXML, before and after removal."""
+"""L04 Appendix index census for the generated OOXML. The removal it was written for is done (unit K9-5)."""
 
 from hashlib import file_digest
 from pathlib import Path, PurePosixPath
@@ -16,13 +16,16 @@ HEADINGS = {
     'B12': 'Annual schedules',
     'B18': 'Calculation checks',
     'B21': 'Supporting data and calculations',
-    'B28': 'Market trial calculations',
+    'B26': 'Market trial calculations',
 }
 
 # Reviewed E6 index. These expectations are independent of the current report generator. Cutover unit
 # K9-4 removed the nine entries of the trial model (B32 to B40 before it), and the link back to Summary
-# moved up from B42 to B33; the conversion calculation is the one entry left to retire.
-RETIRE = {'B25'}
+# moved up from B42 to B33. Unit K9-5 removed the last entry to retire, the conversion calculation (B25 before
+# it), and the row above it that the build had blanked for the withdrawal calculation, so the entries below
+# moved up two rows and the link back to Summary is at B31. Nothing is left to retire.
+RETIRE: set[str] = set()
+RETIRED_SHEETS = {'Funding_Calc', 'Targeting_Calc'}
 ROUTES = {
     'B9': ("'Annual Detail'!B2", 'Annual detail',
             'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
@@ -42,17 +45,15 @@ ROUTES = {
             'Tax, healthcare costs and withdrawals for each tested conversion.'),
     'B23': ("'Report_Data'!AK1", 'Report data',
             'Source values for the plan and its chart.'),
-    'B25': ("'Targeting_Calc'!BF1", 'Conversion calculation',
-            'The funding trials for the conversion comparison.'),
-    'B26': ("'Risk_Data'!A1", 'Market risk data',
+    'B24': ("'Risk_Data'!A1", 'Market risk data',
             'Saved simulation results and their input comparison.'),
-    'B29': ("'Funding_Paths'!A1", 'Funding paths',
+    'B27': ("'Funding_Paths'!A1", 'Funding paths',
             'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
-    'B30': ("'Funding_Path_Data'!A1", 'Funding path source data',
+    'B28': ("'Funding_Path_Data'!A1", 'Funding path source data',
             'Saved annual values for the three paths. Money is in each year’s dollars.'),
-    'B31': ("'Risk_Trials'!A1", 'Market trials',
+    'B29': ("'Risk_Trials'!A1", 'Market trials',
             'Native Excel results for paired market paths and stresses.'),
-    'B33': ('Summary!B3', 'Back to Summary',
+    'B31': ('Summary!B3', 'Back to Summary',
             ''),
 }
 
@@ -133,15 +134,13 @@ def _landing(archive: ZipFile, part: str, address: str) -> None:
 
 
 def inventory(path: Path, *, removed: bool = False) -> dict:
-    """Bind the 15 routes, or the 14 retained after the removal, to the bytes read from this package."""
+    """Bind the 14 routes to the bytes read from this package; ``removed`` also requires each landing cell."""
     routes = {ref: entry for ref, entry in ROUTES.items() if not removed or ref not in RETIRE}
     targets = {}
     for location, _, _ in routes.values():
         name, address = location.split('!')
         targets[name.strip("'")] = address
-    forbidden = {'Funding_Calc'}
-    if removed:
-        forbidden.update(ROUTES[key][0].split('!')[0].strip("'") for key in RETIRE)
+    forbidden = set(RETIRED_SHEETS)
     try:
         with path.open('rb') as stream, ZipFile(stream) as archive:
             if len(archive.namelist()) != len(set(archive.namelist())):

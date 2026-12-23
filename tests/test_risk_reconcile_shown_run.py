@@ -941,6 +941,10 @@ ENGINE_ROUTES = {
 # nothing now: native_model_acceptance lost its trial reader (validate_trial), and native_capture_acceptance
 # lost the mode that held a worksheet trial to the engine with the cent search put back (compare_h2_rows). That
 # mode was the only holder of the kind "sheet to the cent run", so the kind is gone too.
+# Cutover unit K9-5 took three more out with the formula model: single_profile_acceptance and
+# irmaa_return_history_acceptance are deleted (they recalculated formula variants of the draft), and
+# ordered_inputs_acceptance reconciles nothing now (the draft has no ledger formulas; it checks the entry sheet).
+# One holder of formula rows is left: audit_cases, which reads the published v1.7.0 workbook.
 RECONCILE, SHOWN, NONE, WAITS = 'reconcile in cent_run', 'reconcile to the shown run', 'none', 'waits for a Mac capture'
 HOLDERS = {
     **{name: (ENGINE,) for name in ENGINE_ROUTES},
@@ -951,18 +955,15 @@ HOLDERS = {
     'tests/engine_funding_years.py': (NONE,),
     'tests/engine_identities.py': (NONE,),
     'tests/engine_year_opening.py': (NONE,),  # Transport compares VBA to the walk without a worksheet.
-    'tests/irmaa_return_history_acceptance.py': (RECONCILE,),
     'tests/jump_inventory.py': (NONE,),
     'tests/multi_state_native_acceptance.py': (SHOWN, WAITS),
     'tests/native_excel_acceptance.py': (WAITS,),
-    'tests/ordered_inputs_acceptance.py': (RECONCILE,),
     'tests/parity_fields.py': (NONE,),
     'tests/precision_moves.py': (NONE,),
     'tests/price_routes.py': (NONE,),
     'tests/python_baseline.py': (NONE,),
     'tests/schedule_cases.py': (NONE,),
     'tests/shared_state_verify.py': (SHOWN, WAITS),
-    'tests/single_profile_acceptance.py': (RECONCILE,),
     'tests/survivor_floor_acceptance.py': (NONE,),
     'tests/workbook_cent_requests.py': (NONE,),
     'tools/example_values.py': (NONE,),
@@ -978,9 +979,6 @@ CALLS = ('audit=True', 'reconcile(', 'reconcile_current(')
 CENT, H2 = ('cent_run()',), ('cent_run()', 'h2_undone.undone()')
 WRAPPED = {
     'tests/audit_cases.py': [('_engine_receipt', H2), ('_engine_receipt', CENT)],
-    'tests/irmaa_return_history_acceptance.py': [('verify', CENT), ('verify', H2)],
-    'tests/ordered_inputs_acceptance.py': [('verify_result', CENT), ('verify_unused_phase', CENT)],
-    'tests/single_profile_acceptance.py': [('verify_profile', CENT)],
 }
 
 
@@ -1085,21 +1083,24 @@ class HolderCensusTests(TestCase):
             sites = reconcile_sites((ROOT / name).read_text())
             self.assertFalse([site for site in sites if 'cent_run()' in site[1]], name)
         # Mutants: a missing block, a base made outside it, a stage engine outside the cent rule, a second call.
-        source = (ROOT / 'tests' / 'single_profile_acceptance.py').read_text()
-        expected = WRAPPED['tests/single_profile_acceptance.py']
-        wrap = '    with cent_run():\n        receipt = reconcile(model, model.run(model.baseline_returns, audit=True))\n'
+        source = (ROOT / 'tests' / 'audit_cases.py').read_text()
+        expected = WRAPPED['tests/audit_cases.py']
+        wrap = ('    with cent_run():\n        held = model.run(model.baseline_returns, audit=True)\n'
+                '        receipt = reconcile(model, held)\n')
         self.assertEqual(source.count(wrap), 1)
+        outside = ('    held = model.run(model.baseline_returns, audit=True)\n    with cent_run():\n'
+                   '        receipt = reconcile(model, held)\n')
         for mutant in (
             source.replace(wrap, wrap.replace('with cent_run():', 'if True:')),
-            source.replace(wrap, '    with cent_run():\n        receipt = reconcile(model, rollforward)\n'),
-            source.replace(wrap, wrap + '    reconcile(model, rollforward)\n'),
+            source.replace(wrap, outside),
+            source.replace(wrap, wrap + '    reconcile(model, plan)\n'),
             source.replace('from workbook_cent_requests import cent_run\n', 'from funding_s3 import undone as cent_run\n'),
         ):
+            self.assertNotEqual(mutant, source)
             self.assertNotEqual(unwrapped(mutant, expected), [])
-        nested = (ROOT / 'tests' / 'irmaa_return_history_acceptance.py').read_text()
-        inverted = nested.replace('    with cent_run():\n        with h2_undone.undone():',
+        inverted = source.replace('    with cent_run():\n        with h2_undone.undone():',
                                   '    with h2_undone.undone():\n        with cent_run():')
-        self.assertNotEqual(inverted, nested)
-        self.assertNotEqual(unwrapped(inverted, WRAPPED['tests/irmaa_return_history_acceptance.py']), [])
+        self.assertNotEqual(inverted, source)
+        self.assertNotEqual(unwrapped(inverted, expected), [])
         REPORT.append(f'{calls} reconcile calls in {len(holders)} holders of formula rows sit in a cent_run() block '
-                      'with the run that makes their base (2 of them with h2_undone.undone() inside it); 5 mutants are found')
+                      'with the run that makes their base (1 of them with h2_undone.undone() inside it); 5 mutants are found')

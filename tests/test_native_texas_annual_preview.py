@@ -1,14 +1,11 @@
 """Check the Texas workbook preview admission and authored controls."""
 
-from contextlib import redirect_stderr
-from io import StringIO
 import unittest
 
 from lxml import etree
 from openpyxl import Workbook
 
 import input_validation
-import model_plan
 import market_validation
 import native_risk
 import state_catalog
@@ -44,14 +41,6 @@ def preview(state: str, profile: str) -> tuple[Workbook, Workbook]:
 
 
 class TexasAnnualPreviewTests(unittest.TestCase):
-    def test_preview_mode_is_explicit_and_cannot_enable_a_runner(self) -> None:
-        """Keep the preview flag mutually exclusive with shipped build modes."""
-        args = ['baseline.xlsx', 'plan.json']
-        flag = '--test-texas-annual-preview'
-        self.assertFalse(model_plan._arguments(args).test_texas_annual_preview)
-        self.assertTrue(model_plan._arguments([*args, flag]).test_texas_annual_preview)
-        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-            model_plan._arguments([*args, flag, '--test-state-filing-runtime'])
 
     def test_selector_and_calculation_require_exact_catalog(self) -> None:
         """Author three state choices, with live trials and a disabled saved run."""

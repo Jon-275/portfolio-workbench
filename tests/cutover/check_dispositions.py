@@ -1,7 +1,7 @@
 """I12 requires actual replacement checks for named reader transitions."""
 from unittest import TestCase
 
-from cutover.dispositions import MOVES, build_modes, transition
+from cutover.dispositions import FORMULA_MODEL_TESTS, MOVES, build_modes, transition
 
 
 class Dispositions(TestCase):
@@ -20,10 +20,15 @@ class Dispositions(TestCase):
         out = transition(initial, updated)
         self.assertEqual(out['additions'], ['added'])
         self.assertEqual(out['mapping']['keep'], {'status': 'kept'})
+        later = {test for row in FORMULA_MODEL_TESTS for test in row.tests}
         for old, (target, reason) in MOVES.items():
             self.assertEqual(out['mapping'][old], dict(status='retargeted', target=target, reason=reason))
+            if target in later:  # moved in one unit, and its new home retired in a later one
+                self.assertEqual(transition(initial, updated - {target})['mapping'][old]['status'], 'retired')
+                continue
             with self.assertRaises(ValueError):
                 transition(initial, updated - {target})
+        self.assertEqual(len(later & {target for target, _ in MOVES.values()}), 1)
         with self.assertRaises(ValueError):
             transition(initial | {'lost'}, updated)
 

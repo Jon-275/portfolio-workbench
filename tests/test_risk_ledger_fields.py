@@ -546,6 +546,8 @@ class CensusTests(TestCase):
         # Unit K9-3 adds 2: the retired-step rows name the trial cells the old scripts read and no engine test holds.
         # Unit K9-4 takes 5 away: the Appendix index lost its links to five trial sheets. It also lowers the counts
         # the census began with by 88, to 508, in the 14 files that are deleted or no longer write a trial sheet.
+        # Unit K9-5 lowers them by 13, to 495, in five files: one deleted with the formula model, and four that
+        # no longer write or read a ledger formula and so have none left.
         self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 177)
         self.assertEqual(sum(pinned['files'].values()), 508)
         self.assertEqual(sorted(pinned['raised']), sorted([
