@@ -252,7 +252,7 @@ class JobTests(unittest.TestCase):
         for job, index, command in (
                 ('release_workbook', 3, 'true'), (local.FRESH, 5, 'echo no-op'),
                 ('release_workbook', 4, 'python -m pip install --require-hashes -r tools/requirements.txt'),
-                ('structure_and_reports', 10, "python -m unittest discover -s tests -p 'test_missing.py'"),
+                ('structure_and_reports', 9, "python -m unittest discover -s tests -p 'test_missing.py'"),
                 ('published_workbook_calc', 5, None)):
             data = deepcopy(self.workflow)
             steps = data['jobs'][job]['steps']

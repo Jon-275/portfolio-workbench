@@ -13,7 +13,7 @@ import fresh_diagnostic as obs  # noqa: E402
 import ci_job_local as jobs  # noqa: E402
 
 SHA, TREE = '1' * 40, '2' * 40
-STEP = 'Build the plain and ordered workbooks from this commit'
+STEP = 'Build the workbook from this commit'
 
 
 class Diagnostic(unittest.TestCase):
