@@ -1601,8 +1601,8 @@ FORMULA_MODEL_TESTS = (
 # held. "before" is every test ID under tests/ before this unit, and "added" the tests the unit added that are
 # not the new name of a moved test: before - tests + added is the number of tests now, so no other test is gone.
 FORMULA_MODEL_COUNTS = {'tests': 113, 'modules': 10,
-                        'digest': 'ffa17586befef6ac91ed7a25283102aae5840fbfd861ce476fc23d7398174772', 'not_held': 92,
-                        'before': 3208, 'added': 10}
+                        'digest': 'ffa17586befef6ac91ed7a25283102aae5840fbfd861ce476fc23d7398174772', 'not_held': 90,
+                        'before': 3208, 'added': 13}
 # The tests this unit added outside test_cutover_phase_5, whose own tests are all new: the three that hold the
 # spouse's Marketplace start age on the Python engine.
 FORMULA_MODEL_ADDED: tuple[str, ...] = tuple(SPOUSE_START + name for name in SPOUSE_START_TESTS)
