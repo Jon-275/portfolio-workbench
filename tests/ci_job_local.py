@@ -27,7 +27,7 @@ from ci_results_local import EARLY_NODE, check_results
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
 PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
-         'recovery', 'reports',
+         'recovery',
          'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
 # Pin the reviewed shell dispatcher including selectors and failure handling.
 # A case label and a unittest substring alone do not prove that its tests run.

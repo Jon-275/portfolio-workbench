@@ -58,6 +58,9 @@ TRIAL_MODEL_MOVES = (
 )
 # Unit K9-5: tests that moved out of a module deleted with the formula model, unchanged.
 FORMULA_MODEL_MOVES = (
+    ('test_nightly_parity_workflow.Registry.test_all_sixteen_suites_are_runnable_and_listed',
+     'test_nightly_parity_workflow.Registry.test_all_fifteen_suites_are_runnable_and_listed',
+     'Renamed for its count: the nightly registry has 15 suites and 62 jobs without report-equivalence.'),
     ('test_state_rules_equivalence.StateRulesLiteralTests.test_structural_rules_hold_in_every_column',
      'test_state_tax_table.StateTaxTableValueTests.test_structural_rules_hold_in_every_column',
      'Unchanged: it reads the rows of the shared state tax table, which the build still writes, and never read '
@@ -255,14 +258,15 @@ FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_
 TRACKED_FILES = (
     'tests/reference/test_isolation.py', 'tests/test_california_release_audit.py', 'tests/test_cutover_phase_3.py',
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
-    'tests/test_engine_report_equivalence.py', 'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
+    'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
     'tests/test_reader_refusal_parity.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 18 others run the other files: 24 commands without a row.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 24}
+# Six commands run the fixture's modules, 17 others run the other files: 23 commands without a row. Unit K9-5
+# retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row.
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 21, 'tracked_commands': 17, 'commands': 23}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -515,6 +519,14 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
     'inputs_and_healthcare: python tools/package_model.py workbook/build-template.xlsx "$build_dir/plan.json" '
     '"$build_dir/authored.xlsx" "$build_dir/ordered.xlsx"': (
         DRAFT_HELD, 'The third of the three commands that built that draft; see the first.'),
+    "engine_base_calc: python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'": (
+        (),
+        'Recalculated the formula draft in Calc for 13 plans, wrote its ledger into the engine build as values '
+        'and compared the saved value of each of the 22,725 report formulas both hold (B13). The draft prices no '
+        'ledger after unit K9-5, so the comparison has no second side. Nothing holds this command: no test '
+        'recalculates the build\'s report formulas on a ledger another calculation priced and compares every '
+        'saved value. The text of each formula is held to the draft\'s, unchanged or inside the gate, by '
+        'test_retired_sheet_readers; FORMULA_MODEL_TESTS has its 13 tests.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'. Unit K9-5 deleted both tests with the
 # formula draft they recalculated; FORMULA_MODEL_TESTS has them, and these rows keep their cases.
@@ -662,8 +674,10 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
 OPEN: dict[str, str] = {}
 # The retired commands that nothing holds, by name. Every other retired command names a test that holds it.
+# The second is unit K9-5's: the comparison of report values with the formula draft.
 NOT_HELD: tuple[str, ...] = (
     "structure_and_reports: python -m unittest discover -s tests -p 'test_runner_source_bank.py'",
+    "engine_base_calc: python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'",
 )
 
 def release_jobs() -> dict[str, int]:
@@ -1093,9 +1107,10 @@ RETIRED_HELPERS: dict[str, str] = {
         'retired in an earlier unit (RETIRED has the row and the tests that hold its cases); the script stayed '
         'as a manual check of a preview that no route builds.',
 }
-# Checks that left a file which stays, by file: what it no longer checks and why. Unit K9-5 deleted two files
-# this list named, tests/irmaa_return_history_acceptance.py and tests/test_native_single_profile.py, so their
-# entries went with them (FORMULA_MODEL_HELPERS and FORMULA_MODEL_TESTS have what became of each).
+# Checks that left a file which stays, by file: what it no longer checks and why. Unit K9-5 deleted four files
+# this list named, tests/irmaa_return_history_acceptance.py, tests/test_native_single_profile.py,
+# tests/report_equivalence.py and tests/test_engine_report_equivalence.py, so their entries went with them
+# (FORMULA_MODEL_HELPERS and FORMULA_MODEL_TESTS have what became of each).
 TRIAL_MODEL_CHECKS: dict[str, str] = {
     'tests/phase_readiness_acceptance.py':
         'check_trial_numbers is removed: 76 cases entered a trial number at Risk_Trials!B3 and read the path the '
@@ -1106,9 +1121,6 @@ TRIAL_MODEL_CHECKS: dict[str, str] = {
         'The block on Engine_State is compared with a draft for its 1,559 formulas and 749 captions; its saved '
         'values are no longer compared with the old home, which the build never holds. '
         'test_cutover_phase_4.Built.test_identity_survives holds the block\'s text.',
-    'tests/report_equivalence.py':
-        'The candidate is paired with its draft on 22,725 formulas, 10,764 fewer than before: the 5,973 of '
-        'Market_Paths, now the draft\'s staging sheet, and the 4,791 of row 7 of Funding_Path_Data.',
     'tests/engine_candidate_workbook.py':
         'The candidate fixture is built from the calculated draft. The old bootstrap reconciled a formula example '
         'with the Python engine and ran model_acceptance.py --release on it; there is no formula example to check.',
@@ -1176,14 +1188,6 @@ TRIAL_MODEL_CHECKS: dict[str, str] = {
         'beside them, the command\'s output says "no module" is excluded, and the record\'s sentence that '
         'counted the 40 procedures without a header comment is replaced by the sentence that the runner is '
         'deleted.',
-    'tests/test_engine_report_equivalence.py':
-        'The test of the tracked v1.7.0 package no longer asserts that Market_Paths!BB3 is among the paired '
-        'formulas. The package is refused for its changed sheet scope (it holds Trial_Inputs) where it was '
-        'refused for Tax_Tables, and it counts 28,636 formulas (23,845 and the 4,791 row 7 templates) where it '
-        'counted 34,609. The scope of the comparison counts 23,847 formulas where it counted 34,611, and the '
-        'build pairs 22,761 (22,725 outside the added ones) where it paired 33,525 (33,489). The 10,764 fewer '
-        'are the 4,791 row 7 formulas of Funding_Path_Data, which are gone, and the 5,973 of Market_Paths, '
-        'which left the scope: test_cutover_phase_4 holds the text of the identity block on the build.',
     'tests/test_risk_ledger_fields.py':
         'The census of hand-written ledger coordinates no longer takes an optional Trial_ prefix. Three samples '
         'of the census test name Projection and Checks where they named Trial_Projection and Trial_Checks. No '
@@ -1240,6 +1244,8 @@ OREGON_BASIS = 'test_oregon_dor_basis.'
 OREGON_CHART = 'test_oregon_dor_chart.'
 SCHEDULES_REFUSE = ('test_risk_state_schedules.ConstructedOracleTests.'
                     'test_the_schedules_refuse_what_the_state_classes_refuse')
+CELL_BY_CELL = ('test_retired_sheet_readers.CandidateWorkbookTest.'
+                'test_candidate_equals_release_except_where_listed')
 SHOWN_RECORDS = ('test_risk_reconcile_shown_run.RecordedHouseholdTests.'
                  'test_every_household_reconciles_under_the_cent_rule_and_the_walk_s_moves_are_counted')
 FORMULA_MODEL_TESTS = (
@@ -1497,12 +1503,54 @@ FORMULA_MODEL_TESTS = (
         (*_tests('test_report_structure.ReportStructureTests', 'solver_guides_sit_past_every_candidate_column'),
          *_tests('test_shared_state_baseline.WorkerCountTests', 'capture_all_uses_the_default_worker_count'),
          *_tests('test_baseline_diff.StateComparisonTests', 'the_calc_test_accepts_a_listed_move'))),
+    RetiredTests(
+        'Recalculated the formula draft in Calc for each of 13 plans, wrote the ledger it priced into the engine '
+        'build as values, recalculated the build with its macros off, and compared the saved value of each of '
+        'the 22,725 report formulas both workbooks hold, with the 1,210 slots of the comparison sheet (B13, in '
+        'the pull request checks and as the nightly suite report-equivalence). The draft prices no ledger now, '
+        'so there is no second set of report values to compare. Not held: no test recalculates the report '
+        'formulas of the build on a ledger that another calculation priced and compares every saved value. '
+        'What is held is the text: test_candidate_equals_release_except_where_listed holds each cell of the build '
+        'to the '
+        'draft\'s, unchanged or in one of the listed forms (the same formula inside the gate, the stored plan '
+        'shape, the repaired formulas), and the shown verdict and shortfall age equal Python on four plans, with '
+        'an altered formula found (test_engine_shown_verdict, the nightly suite shown-verdict).',
+        (),
+        _tests('test_engine_report_equivalence.ReportEquivalence', 'kept_sheets_equal')),
+    RetiredTests(
+        'Held that the 30 market checks and the two repaired formulas of the build are those the reviewed '
+        'helpers give from the formula before, and that any other formula in their place is refused. The cell '
+        'by cell comparison holds the same: it computes each repair from the draft\'s formula and takes no '
+        'other text at those cells.',
+        (CELL_BY_CELL,),
+        _tests('test_engine_report_equivalence.Controls', 'only_the_reviewed_market_helpers_are_additions')),
+    RetiredTests(
+        'Tested the controls of that comparison and of its nightly suite: its formula scope and counts, the '
+        'saved market checks and targets it required, that no rounding, coercion or gate was an exception, the '
+        'transfer of the comparison ledger with its signed zeros and true blanks, the statuses it took, the '
+        'refusal of an omitted or repeated plan, and the suite\'s counting of each plan\'s receipt. The '
+        'comparison is deleted (tests/report_equivalence.py, its Basic driver and the suite). Not held: there '
+        'is nothing left to hold.',
+        (),
+        (*_tests('test_engine_report_equivalence.Controls', 'formula_scope_includes_market_and_replaced_details',
+                 'new_market_checks_are_separate_from_paired_formulas',
+                 'market_checks_and_targets_are_real_saved_values', 'no_rounding_coercion_or_gate_exceptions',
+                 'all_conversion_positions_and_provenance',
+                 'only_verified_signed_zero_and_true_blanks_change_on_transfer',
+                 'zero_witness_requires_the_measured_slot_and_exact_prepared_literal',
+                 'missing_chunks_do_not_count_as_equal_withheld_results', 'short_status_requires_reconciliation',
+                 'custom_result_uses_the_release_status_labels', 'omitted_or_repeated_case_does_not_close_matrix'),
+         *_tests('test_nightly_reports.Equivalence', 'matrix_includes_literal_tail_and_named_changes',
+                 'release_pair_and_fresh_per_case_reports', 'cannot_replace_a_named_exception_or_drop_a_slot',
+                 'real_differences_and_signed_zero_transfers_stay_visible',
+                 'other_writer_zeros_are_named_and_never_exempt_read_changes',
+                 'absent_live_result_cannot_be_a_pass'))),
 )
 # The retired tests: how many, the test modules gone with them, the SHA-256 of their sorted IDs, and those not
 # held. "before" is every test ID under tests/ before this unit, and "added" the tests the unit added that are
 # not the new name of a moved test: before - tests + added is the number of tests now, so no other test is gone.
-FORMULA_MODEL_COUNTS = {'tests': 94, 'modules': 9,
-                        'digest': '7a79f3d373e7a0dddd50d91c00d0144cfe1abdf08f69c7c454a10d42fcd1f32e', 'not_held': 74,
+FORMULA_MODEL_COUNTS = {'tests': 113, 'modules': 10,
+                        'digest': 'ffa17586befef6ac91ed7a25283102aae5840fbfd861ce476fc23d7398174772', 'not_held': 92,
                         'before': 3208, 'added': 10}
 # The tests this unit added outside test_cutover_phase_5, whose own tests are all new: none.
 FORMULA_MODEL_ADDED: tuple[str, ...] = ()
@@ -1520,6 +1568,10 @@ FORMULA_MODEL_HELPERS: dict[str, str] = {
         'edit is held by test_engine_status_formulas.StatusFormulas for a stored result, an edited input and a '
         'record that differs in letter case; its other cases (asset mix, return basis, a tax table edit, a '
         'scenario switch) are not held by a literal.',
+    'report_equivalence':
+        'Recalculated the formula draft and the engine build in Calc for a plan, with the draft\'s ledger written '
+        'into the build, and compared the saved values of the report formulas both hold (B13), with its Basic '
+        'driver tests/report_equivalence.bas; RETIRED has its command and FORMULA_MODEL_TESTS its tests.',
 }
 # Checks that left a file which stays, by file: what it no longer checks and why.
 FORMULA_MODEL_CHECKS: dict[str, str] = {

@@ -18,7 +18,7 @@ ENGINE_SHA = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
 PART_COUNTS = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
+    'recovery': (32, 1, 1, 12, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }

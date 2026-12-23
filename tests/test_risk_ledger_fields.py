@@ -555,7 +555,7 @@ class CensusTests(TestCase):
             'tests/cutover/check_audit_map.py', 'tests/cutover/check_example_values.py', 'tests/cutover/check_host_fields.py',
             'tests/cutover/check_shipped_ledger.py', 'tests/test_engine_cutover.py', 'tests/test_native_filing_bootstrap.py',
             'tests/cutover/dispositions.py',
-            'tests/product_context.py', 'tests/test_engine_report_equivalence.py', 'tests/shown_verdict.py', 'tests/reader_refusal_census.json',
+            'tests/product_context.py', 'tests/shown_verdict.py', 'tests/reader_refusal_census.json',
             'tests/product_faults.py', 'tests/test_product_faults.py',
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',

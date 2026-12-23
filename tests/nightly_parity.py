@@ -884,8 +884,8 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
           run=nightly_product_states.run, shards=nightly_product_states.SHARDS, pins=nightly_product_states.PINS,
           read_changes=nightly_product_states.READ_CHANGES, measures=frozenset({'refusals'}), limit_s=3600.0),
-    Suite('report-equivalence', 'cp3-k6', 'every report cell of the candidate equal to the release in Calc', 'sheet',
-          run=nightly_reports.equivalence, pins=nightly_reports.REPORT_PINS, limit_s=3600.0),
+    # The report-equivalence suite (every report cell of the candidate equal to the formula draft's in Calc)
+    # retired with cutover unit K9-5: the draft holds no model to recalculate.
     Suite('shown-verdict', 'cp3-k6', "the shown verdict and shortfall age from the engine's Short flag", 'sheet',
           run=nightly_reports.verdict, pins=nightly_reports.VERDICT_PINS, limit_s=1800.0),
     # The per-shard limit remains provisional until timed with the full matrix.

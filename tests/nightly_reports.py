@@ -1,15 +1,13 @@
-"""Nightly K6 release report equivalence and live first-shortfall verdict.
+"""Nightly live first-shortfall verdict on the engine candidate.
 
-Each job builds its own candidate and companion release. Only CalculatePlan uses
-the product sheet reader. B13 runs a separate observer on the release and candidate
-with workbook macros disabled, supplying release values to the candidate ledgers.
+The job builds its own candidate and the draft it was built from. CalculatePlan uses the product sheet
+reader. The comparison of the candidate's report cells with the formula draft's (B13) retired with cutover
+unit K9-5: the draft holds no model to recalculate.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable
-import json
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,10 +18,6 @@ from unittest.mock import patch
 if TYPE_CHECKING:
     import nightly_parity
 
-PLANS = ('texas-example', 'ca-single', 'ca-joint', 'fl-single', 'fl-joint', 'tx-single', 'tx-joint',
-         'ks-single', 'ks-joint', 'or-single', 'or-joint', 'mo-single', 'mo-joint')
-REPORT_PINS = dict(plans=13, market_checks=390, formulas=295425, literal_slots=15730, converted=14586, unused=845,
-                   exceptions=104, subcent_unfunded=0, compared=311155)
 VERDICT_PINS = dict(plans=5, years=66, subcent_unfunded=3, mutants=1, read=11785, compared=246)
 # Last age, first-year spending. A one-cent difference changes the first gap's size.
 CASES = {'texas': (95, 58000), 'short': (36, 91985.03), 'subcent': (36, 91985.02),
@@ -105,86 +99,6 @@ def _run(shard: int, of: int, limit: float, operation: Callable[..., None]) -> n
     found.counts['changed_on_read'] = len(found.changed_on_read)
     found.first.sort(key=lambda item: nightly.IMPACTS.index(item['impact']))
     return found
-
-
-def equivalence(shard: int, of: int, limit: float) -> nightly_parity.Measured:
-    """Run the complete companion-release matrix, including the conversion ledger."""
-    return _run(shard, of, limit, _reports)
-
-
-def _reports(found: nightly_parity.Measured, book: Path, release: Path, root: Path) -> None:
-    """Use the fresh companion for both the census and the release ledger transfers."""
-    import report_equivalence as b13
-
-    b13.require_full(PLANS)
-    formulas = b13.census(release, book, root)
-    fields = Counter(sheet for sheet, _ in formulas[0] & formulas[1])
-    for name in PLANS:
-        receipt = root / f'{name}.json'
-        try:
-            summary = b13.run_one(name, book, release, formulas, root)
-        except AssertionError:
-            # compare_saved writes all unexpected pairs just before raising.
-            if not receipt.is_file():
-                raise
-            summary = None
-        _report(found, name, fields, json.loads(receipt.read_text()), summary)
-
-
-def _report(found: nightly_parity.Measured, name: str, fields: Counter[str], detail: dict[str, Any],
-            summary: dict[str, Any] | None) -> None:
-    """Count only compared values. Keep banner exceptions and zero evidence distinct."""
-    import nightly_parity as nightly
-    import report_equivalence as b13
-
-    b13.require_market_checks(detail.get('market_checks', {}))
-    ledger = detail['ledger']
-    if (set(detail['named']) != {'!'.join(x) for x in b13.BANNERS | b13.CAPTIONS | b13.GUIDE}
-            or fields.total() != 22725 or ledger['positions'] != 1210 or ledger['unused'] != 65):
-        raise ValueError(f'{name}: incomplete report scope.')
-    failed = bool(detail['unexpected'] or ledger['unexpected'])
-    expected = dict(plan=name, market_checks=len(detail['market_checks']), formulas=fields.total(),
-                    release_formulas=23847, converted=len(b13.GRID),
-                    literal_slots=ledger['positions'], exceptions=len(detail['named']), differences=0,
-                    subcent_unfunded=0, blank_ledger=len(ledger['empty_as_blank']),
-                    raw_ledger_changes=len(ledger['raw_changes']), source_review=len(ledger['source_review']),
-                    writer_zeros=len(ledger['writer_normalizations']))
-    if (summary is None and not failed) or (summary is not None and
-            (failed or any(summary[k] != v for k, v in expected.items()))):
-        raise ValueError(f'{name}: inconsistent B13 evidence.')
-    if summary is not None:
-        for place in summary['normalized']:
-            if not place.startswith(b13.DETAIL + '!'):
-                _add(found.counts, 'other_writer_zeros', 1)
-                found.named.append(f'{name} {place} writer normalization')
-    for key, pair in detail['unexpected'].items():
-        before, after = pair
-        impact = 2
-        if key in ('Planning Metrics!B3', 'Planning Metrics!B25'):
-            impact = 0
-        elif key in ('Planning Metrics!B4', 'Planning Metrics!B26', 'Summary!B8', 'Report_Data!Q6'):
-            impact = 1
-        found.differ(name, 0, key, repr(before), repr(after), nightly.IMPACTS[impact])
-    for key, change in ledger['unexpected'].items():
-        found.differ(name, 0, key, 'release transfer', repr(change), nightly.IMPACTS[2])
-    for key, pair in detail['named'].items():
-        found.named.append(f'{name} {key} named report exception {pair!r}')
-    for category in ('empty_as_blank', 'writer_normalizations'):
-        for key in ledger[category]:
-            found.named.append(f'{name} {key} {category}')
-    for key, change in ledger['source_review'].items():
-        found.changed_on_read.append(f'{name} {key}: {json.dumps(change, sort_keys=True)}')
-    for key, count in fields.items():
-        _add(found.compared_by_field, key, count)
-    _add(found.compared_by_field, 'Conversion Detail literals', ledger['positions'])
-    found.compared += fields.total() + ledger['positions']
-    for key, value in expected.items():
-        if key not in ('plan', 'differences'):
-            _add(found.counts, key, value)
-    found.counts['differences'] = found.differing
-    _add(found.counts, 'unused', ledger['unused'])
-    _add(found.counts, 'plans', 1)
-    found.counts['compared'] = found.compared
 
 
 def verdict(shard: int, of: int, limit: float) -> nightly_parity.Measured:

@@ -88,7 +88,7 @@ class JobTests(unittest.TestCase):
         self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
         matrix = local.plan(self.workflow, self.scope, ['engine_base_calc'])
         self.assertEqual([x.part for x in matrix[1:]], list(local.PARTS))
-        self.assertEqual(len(matrix), 19)
+        self.assertEqual(len(matrix), 18)
         narrow = local.plan(self.workflow, self.scope, ['engine_base_calc'], 'grid-3')
         self.assertEqual([x.part for x in narrow], ['', 'grid-3'])
         self.assertEqual(narrow[-1].steps[-1]['env']['PART'], 'grid-3')

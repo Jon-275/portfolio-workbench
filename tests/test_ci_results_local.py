@@ -20,7 +20,7 @@ from ci_results_local import SKIPS, STEPS, check_results
 MATRIX = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
+    'recovery': (32, 1, 1, 12, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }
@@ -141,15 +141,15 @@ class Results(unittest.TestCase):
                     self.engine('grid-1', raw)
 
     def test_malformed_duplicated_or_inconsistent_transcripts(self) -> None:
-        good = summary(13)
+        good = summary(14)
         for bad in ('', 'OK\n', 'true\n', good * 2, good + 'FAILED (errors=1)\n', good + 'Ran 1 test in 0.1s\n',
-                    good.replace('13 tests', '13 test'), good.replace('0.062s', 'nan'), good.replace('OK', 'FAILED'),
+                    good.replace('14 tests', '14 test'), good.replace('0.062s', 'nan'), good.replace('OK', 'FAILED'),
                     good.replace('OK', 'OK (unexpected successes=1)'), good.replace('OK', 'OK (expected failures=1)'),
                     good.replace('OK', 'OK (skipped=11)'), good.replace('..', '.s'), good.replace('..', '.x'),
                     good.replace('..', '.'), good.replace('---', ''), good.removesuffix('OK\n')):
             with self.subTest(raw=bad), self.assertRaises(ValueError):
-                self.engine('reports', bad)
-        self.assertEqual(self.engine('reports', good.replace('..', '.printed\n.', 1))['passed'], 13)
+                self.engine('ledgers', bad)
+        self.assertEqual(self.engine('ledgers', good.replace('..', '.printed\n.', 1))['passed'], 14)
 
     def test_group_ownership_and_disclosed_exclusions(self) -> None:
         for part, source in [('grid-1', 'grid-2'), ('reader-1', 'reader-3')]:
@@ -527,7 +527,7 @@ class Results(unittest.TestCase):
             row, = [r for r in result['commands'] if any(case.endswith('.' + method) for case in r['reviewed_cases'])]
             self.assertIn(module, row['command'])
             with self.assertRaises(ValueError):
-                results.reviewed_cases('reports', row['command'])
+                results.reviewed_cases('ledgers', row['command'])
             step = self.parts[part]
             self.log.write_text(arm(part))
             removed = step['run'].replace(row['command'], ':')

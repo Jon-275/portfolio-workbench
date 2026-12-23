@@ -25,7 +25,7 @@ class Registration(TestCase):
             'written_view walk'.split()))
         self.assertEqual(result['fields']['written_view']['count'], 414)
         self.assertEqual(result['legacy']['paths']['error'], 20702)
-        self.assertEqual(result['nightly']['shards'], 63)
+        self.assertEqual(result['nightly']['shards'], 62)
         self.assertEqual(len(result['nightly']['kernel_tests']), 3)
         self.assertEqual(result['workflow']['kernel']['job'], 'published_workbook_calc')
         self.assertEqual(result['workflow']['market-paths']['job'], 'engine_base_calc')
