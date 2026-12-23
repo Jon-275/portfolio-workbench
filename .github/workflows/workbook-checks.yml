@@ -376,18 +376,14 @@ jobs:
         run: bash .github/scripts/install-calc.sh
       - name: Check first shortfall reporting in Calc
         run: python -m unittest discover -s tests -p 'test_first_shortfall_year.py'
-      - name: Check the shared state table and state rules in Calc
+      - name: Check the shared state table and the spouse's Marketplace start age in Calc
         run: |
           python -m unittest discover -s tests -p 'test_state_tax_table.py'
-          python -m unittest discover -s tests -p 'test_state_rules_equivalence.py'
           python -m unittest discover -s tests -p 'test_spouse_marketplace_start.py'
       - name: Reconcile the one-year separate-return workbook in Calc
         run: |
           command -v soffice
           python -m unittest discover -s tests -p 'test_risk_mfs_workbook.py'
-      - name: Verify survivor income and medical costs
-        run: |
-          python tests/single_profile_acceptance.py
       - name: Verify market results and report formulas
         run: |
           python tests/report_formula_acceptance.py
@@ -519,7 +515,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3, cutover]
+        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3, cutover]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -595,9 +591,6 @@ jobs:
                 python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
                 python -m unittest discover -s tests -p 'test_california_forecast_year.py'
                 ;;
-              reports)
-                python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'
-                ;;
               cutover)
                 python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k CandidateInCalc
                 ;;
@@ -638,7 +631,6 @@ jobs:
       - name: Check input validation in Calc
         run: |
           python tests/input_validation_acceptance.py
-          python tests/irmaa_return_history_acceptance.py
           python tests/native_filing_identity_acceptance.py
           python tests/native_filing_bootstrap_acceptance.py
 
@@ -664,12 +656,7 @@ jobs:
         run: bash .github/scripts/install-calc.sh
       - name: Verify ordered inputs in Calc
         run: |
-          build_dir=$(mktemp -d "$RUNNER_TEMP/ordered-inputs.XXXXXXXX")
-          python tools/model_plan.py --test-ordered-state-catalog-runtime workbook/build-template.xlsx "$build_dir/plan.json"
-          python tools/author_model.py "$build_dir/plan.json" "$build_dir/authored.xlsx"
-          python tools/package_model.py workbook/build-template.xlsx "$build_dir/plan.json" \
-            "$build_dir/authored.xlsx" "$build_dir/ordered.xlsx"
-          python tests/ordered_inputs_acceptance.py "$build_dir/ordered.xlsx"
+          python tests/ordered_inputs_acceptance.py "$RISK_FRESH_WORKBOOK"
 
   release_workbook:
     needs: [scope, fresh_workbooks]
@@ -780,7 +767,6 @@ jobs:
       - name: Check each state's payroll rules
         run: |
           python -m unittest discover -s tests -p 'test_state_payroll.py' -k OregonTwinTests
-          python -m unittest discover -s tests -p 'test_state_payroll.py' -k PayrollFormulaTests
       - name: Reconcile one-time expenses in Calc
         run: python tests/one_time_expense_acceptance.py "$RISK_FRESH_WORKBOOK"
       - name: Price the representative scenarios and check the engine build
@@ -792,7 +778,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_cutover.py'
           python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'
           python -m unittest discover -s tests -p 'test_cutover_phase_4.py'
-      - name: Compare the six states' released figures with the recorded baseline
+          python -m unittest discover -s tests -p 'test_cutover_phase_5.py'
+      - name: Check the six states' recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'
       - name: Verify the public PDF matches the release plan and a run of the release
         run: |

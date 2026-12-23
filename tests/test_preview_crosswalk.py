@@ -21,11 +21,11 @@ class Crosswalk(unittest.TestCase):
         data = self.data
         self.assertFalse(data['acceptance'])
         self.assertEqual(len(data['ids']), len(set(data['ids'])))
-        self.assertGreater(len(data['ids']), 3000)
+        self.assertGreater(len(data['ids']), 2900)
         self.assertFalse(any(name.startswith(('test_devloop_market.', 'test_devloop_comparison.'))
                              for name in data['ids']))
         self.assertEqual(len(data['tasks']['cp3-k8a']), 8)
-        self.assertEqual(len(data['nightly']), 16)
+        self.assertEqual(len(data['nightly']), 15)
         self.assertEqual(data['ci_gaps'], [])
         self.assertEqual(data['offline'].count(
             'test_base_transaction.CoupledCalculation.test_restore_coupled_mode_before_refresh'), 1)
@@ -34,7 +34,7 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (285, 525))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (285, 512))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
@@ -152,7 +152,7 @@ class Crosswalk(unittest.TestCase):
     def test_matrix_repetitions_have_distinct_shard_ownership(self) -> None:
         matrix = self.data['matrix']
         rows = Counter(name for names in matrix.values() for name in names)
-        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (18, 200, 191))
+        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 187, 178))
         self.assertEqual(matrix['cutover'], ['test_cutover_market_preview.CandidateInCalc.test_original_and_observed_match'])
         for module, n in (('test_market_b3_pilot.', 22), ('test_cutover_market_preview.PreviewControls.', 5)):
             self.assertEqual(sum(name.startswith(module) for name in self.data['offline']), n)

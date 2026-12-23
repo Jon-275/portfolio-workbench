@@ -1,8 +1,6 @@
-"""Offline controls for the two nightly report routes. Never run a host here."""
+"""Offline controls for the nightly shown-verdict route. Never run a host here."""
 
-from collections import Counter
 from dataclasses import asdict
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -11,23 +9,19 @@ from unittest.mock import patch
 
 import engine_candidate_workbook as candidate
 import engine_parity as parity
-import ledger_fields
-from risk_engine import ledger as annual_ledger
 import nightly_parity as nightly
 import nightly_reports as reports
-import report_equivalence as b13
 import shown_verdict as shown
 
 
 class Routes(unittest.TestCase):
     def test_host_and_partition(self) -> None:
-        """Neither suite can skip the host or claim coverage for a partial matrix."""
+        """The suite cannot skip the host or claim coverage for a partial matrix."""
         with patch.object(parity, 'SOFFICE', None), patch.object(candidate, 'build_candidate') as build:
-            for run in (reports.equivalence, reports.verdict):
-                self.assertEqual(run(1, 1, 30).state, 'missing-host')
-                for args in ((0, 1, 30), (1, 2, 30), (1, 1, 0), (1, 1, float('nan'))):
-                    with self.assertRaises(ValueError):
-                        run(*args)
+            self.assertEqual(reports.verdict(1, 1, 30).state, 'missing-host')
+            for args in ((0, 1, 30), (1, 2, 30), (1, 1, 0), (1, 1, float('nan'))):
+                with self.assertRaises(ValueError):
+                    reports.verdict(*args)
             build.assert_not_called()
 
     def test_deadline_precedes_next_host(self) -> None:
@@ -77,8 +71,8 @@ class Routes(unittest.TestCase):
             book.write_bytes(b'changed')
 
         with patch.object(parity, 'SOFFICE', 'offline'), patch.object(candidate, 'build_candidate', build):
-            with patch.object(reports, '_reports', observe):
-                found = reports.equivalence(1, 1, 30)
+            with patch.object(reports, '_verdicts', observe):
+                found = reports.verdict(1, 1, 30)
                 self.assertEqual(found.state, 'error')
                 self.assertIn('release-example.xlsx', found.detail)
             original = build
@@ -89,116 +83,11 @@ class Routes(unittest.TestCase):
                 path.with_name('release-example.xlsx').write_bytes(b'release')
                 return path
 
-            with (patch.object(candidate, 'build_candidate', pair), patch.object(reports, '_reports', observe),
+            with (patch.object(candidate, 'build_candidate', pair), patch.object(reports, '_verdicts', observe),
                   patch.object(shown, 'verify_engine_candidate')):
-                found = reports.equivalence(1, 1, 30)
+                found = reports.verdict(1, 1, 30)
                 self.assertEqual(found.state, 'error')
                 self.assertIn('changed', found.detail)
-
-
-class Equivalence(unittest.TestCase):
-    def setUp(self) -> None:
-        """Keep the per-plan scope even when exercising errors on individual positions."""
-        self.counts = Counter(b13.COUNTS)
-        self.counts[b13.DETAIL] -= len(b13.GRID)
-        self.detail = {'named': {'!'.join(key): [None, ['str', '']]
-                                 for key in b13.BANNERS | b13.GUIDE | b13.CAPTIONS},
-                       'market_checks': {f'Risk_Data!Z{r}': ['b', str(int(r <= 40))] for r in range(15, 45)},
-                       'unexpected': {}, 'ledger': {'positions': 1210, 'unused': 65,
-                       'empty_as_blank': [], 'writer_normalizations': [], 'source_review': {},
-                       'raw_changes': {}, 'unexpected': {}}}
-        self.summary = dict(market_checks=30, formulas=22725, release_formulas=23847, converted=1122, literal_slots=1210,
-                            blank_ledger=0, raw_ledger_changes=0, source_review=0, writer_zeros=0,
-                            exceptions=8, differences=0, subcent_unfunded=0, normalized=[])
-
-    def test_matrix_includes_literal_tail_and_named_changes(self) -> None:
-        """All thirteen plans include each physically unused position and each exception."""
-        self.assertEqual(reports.PLANS, tuple(b13.cases()))
-        found = nightly.Measured()
-        for name in reports.PLANS:
-            reports._report(found, name, self.counts, self.detail, dict(self.summary, plan=name))
-        self.assertEqual(found.compared, 311155)
-        self.assertEqual(found.counts['market_checks'], 390)
-        self.assertEqual(sum(found.compared_by_field.values()), found.compared)
-        for key, value in reports.REPORT_PINS.items():
-            self.assertEqual(found.counts[key], value, key)
-        self.assertTrue(any('Appendix!B24' in line for line in found.named))
-
-    def test_release_pair_and_fresh_per_case_reports(self) -> None:
-        """Count a real comparison only after reading this run's matching detail."""
-        with TemporaryDirectory() as folder:
-            root = Path(folder)
-            book, release = root / 'candidate.xlsm', root / 'release-example.xlsx'
-            common = {(sheet, str(i)) for sheet, count in self.counts.items() for i in range(count)}
-            formulas = (common | b13.GRID, common | b13.BANNERS | b13.CAPTIONS | b13.MARKET_CHECKS)
-
-            def perform(name: str, candidate: Path, original: Path, scope: Any, out: Path) -> dict[str, Any]:
-                """Return correct counts but omit the final evidence file."""
-                self.assertEqual((candidate, original, out), (book, release, root))
-                self.assertIs(scope, formulas)
-                if name != 'mo-joint':
-                    (out / f'{name}.json').write_text(json.dumps(self.detail))
-                return dict(self.summary, plan=name)
-
-            with patch.object(b13, 'census', return_value=formulas), patch.object(b13, 'run_one', perform):
-                found = nightly.Measured()
-                with self.assertRaisesRegex(FileNotFoundError, 'mo-joint'):
-                    reports._reports(found, book, release, root)
-                self.assertEqual(found.counts['plans'], 12)
-
-    def test_cannot_replace_a_named_exception_or_drop_a_slot(self) -> None:
-        """Reject equal-sized but different scopes and an unsupported shortfall."""
-        for missing in ({}, {**self.detail['market_checks'], 'Risk_Data!Z41': ['b', '1']}):
-            with self.assertRaises(ValueError):
-                reports._report(nightly.Measured(), 'ca-single', self.counts, dict(self.detail, market_checks=missing),
-                                dict(self.summary, plan='ca-single'))
-        for item in [dict(self.summary, market_checks=29), dict(self.summary, literal_slots=1209), dict(self.summary, subcent_unfunded=1),
-                     dict(self.summary, plan='tx-joint')]:
-            with self.assertRaises(ValueError):
-                reports._report(nightly.Measured(), 'ca-single', self.counts, self.detail, dict(plan='ca-single') | item)
-        self.detail['named'].pop('Summary!B1')
-        self.detail['named']['Summary!B8'] = None
-        with self.assertRaises(ValueError):
-            reports._report(nightly.Measured(), 'ca-single', self.counts, self.detail,
-                            dict(self.summary, plan='ca-single'))
-
-    def test_real_differences_and_signed_zero_transfers_stay_visible(self) -> None:
-        """A reader sign change has a distinct diagnosis from approved writer behavior."""
-        found = nightly.Measured()
-        self.detail['unexpected']['Summary!B8'] = [['str', 'YES'], ['str', 'NO']]
-        ledger = self.detail['ledger']
-        fields = {f.name: f for f in ledger_fields.comparison_fields()}
-        active = fields['conversion_detail.active_modeled']
-        short = fields['conversion_detail.shortfall']
-        active_cell = f'{b13.DETAIL}!{active.column}{active.row}'
-        written = f'{b13.DETAIL}!{short.column}22'
-        reviewed = f'{b13.DETAIL}!{short.column}35'
-        ledger['unexpected'][active_cell] = {'transfer': 'b', 'live': 'n 0 0 0 0'}
-        ledger['writer_normalizations'] = [written]
-        ledger['source_review'][reviewed] = {'scalar': '0 0 0 0', 'transfer': 'n 0 0 0 0',
-                                             'raw': [['n', '-0'], ['n', '0']]}
-        reports._report(found, 'ca-single', self.counts, self.detail, None)
-        self.assertEqual(found.differing, 2)
-        self.assertEqual(sum(found.by_impact.values()), 2)
-        self.assertTrue(any(written in line for line in found.named))
-        self.assertEqual(len(found.changed_on_read), 1)
-        self.assertIn(f'ca-single {reviewed}', found.changed_on_read[0])
-
-    def test_other_writer_zeros_are_named_and_never_exempt_read_changes(self) -> None:
-        """Keep the addresses for writer changes outside conversion detail."""
-        found = nightly.Measured()
-        error = annual_ledger.CHECKS_TAX_BALANCE_ERROR
-        changed = f'{error.sheet}!{error.column}{annual_ledger.FIRST_ROW + 1}'
-        summary = dict(self.summary, plan='ca-single', normalized=[changed])
-        reports._report(found, 'ca-single', self.counts, self.detail, summary)
-        self.assertTrue(any(changed in line for line in found.named))
-        self.assertFalse(found.changed_on_read)
-        self.assertEqual(found.by_impact, {})
-
-    def test_absent_live_result_cannot_be_a_pass(self) -> None:
-        """An empty difference list alone proves nothing."""
-        with self.assertRaises(ValueError):
-            reports._report(nightly.Measured(), 'ca-single', self.counts, self.detail, None)
 
 
 class Verdict(unittest.TestCase):

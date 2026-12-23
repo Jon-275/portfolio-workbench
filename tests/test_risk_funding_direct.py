@@ -759,42 +759,6 @@ class ReviewTests(TestCase):
         self.assertEqual(review.exception.year, review.exception.written[-1].year + 1)
         self.assertEqual(calls['walks'], 5)
 
-    def test_the_python_run_publishes_nothing_and_says_so(self) -> None:
-        """A review year stops ``run_risk`` before any output; the message names the year and claims no written year.
-
-        The years before the review year are held on the exception only; showing them is the
-        workbook's base-plan runner (unit K-6). A market report built from a partial base would
-        be shown as current, so the Python run writes nothing (AGENTS.md: only successful,
-        fresh results appear as current).
-        """
-        import contextlib
-        import io
-        from tempfile import TemporaryDirectory
-
-        import run_risk
-        original, calls = funding.walk, Counter()
-
-        def failing(facts: object, convert: bool, access: tuple[float, ...] = (), **options: object) -> object:
-            """Send the fifth walked year to review."""
-            calls['walks'] += 1
-            if calls['walks'] == 5:
-                raise WalkNeedsReview('Planted', 1, convert, 'a planted review')
-            return original(facts, convert, access, **options)
-        with TemporaryDirectory(prefix='review-run-') as directory:
-            output = Path(directory) / 'report.json'
-            shown = io.StringIO()
-            with mock.patch.object(funding, 'walk', failing), contextlib.redirect_stderr(shown), \
-                    self.assertRaises(SystemExit) as stopped:
-                run_risk.main([str(python_baseline.WORKBOOK), '--output', str(output), '--cached', '--trials', '1'])
-            self.assertFalse(output.exists())
-        message = shown.getvalue()
-        self.assertEqual(stopped.exception.code, 1)
-        self.assertIn('Risk analysis stopped. ', message)
-        self.assertRegex(message, r'Risk analysis stopped\. \d{4} needs review: NeedsReview Planted')
-        self.assertNotIn('written', message)
-        self.assertNotIn('withheld', message)
-        self.assertIn('No year of this run is shown or saved.', message)
-
     def test_a_paying_candidate_off_its_prediction_needs_review(self) -> None:
         """A plain margin $1.50 above the piece's prediction: the paying candidate is checked too, never moved down silently.
 
@@ -889,6 +853,10 @@ class ReviewTests(TestCase):
                 self.assertGreaterEqual(found.piece, 0)
                 self.assertIn(found.convert, (True, False))
                 self.assertIn('pass', str(found))
+                # The message says what the error holds: the earlier years are kept and no later one is computed.
+                self.assertTrue(str(found).endswith(
+                    f'The run stops at that year and keeps the {first - 1} years computed before it. '
+                    f'No later year is computed.'), str(found))
 
     def test_an_unfunded_year_short_by_under_a_cent_sets_the_shortfall_age(self) -> None:
         """Unfunded with 0.004 unpaid is short; Funded with 0.004 is not; a cent or more is short either way."""

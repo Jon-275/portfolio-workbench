@@ -43,10 +43,6 @@ SCALARS = {
 def use(year, base):
     return f'AND(Tax_Tables!$B$219=1,({year})>={base})'
 
-def indexed(old, new, year, index, base=2027):
-    factor=f'({index})/(1+Inputs!$B$14)' if base==2027 else f'({index})'
-    return f'IF({use(year,base)},{new}*({factor}),{old}*({index}))'
-
 def configure(m):
     s='Tax_Tables'
     m.put(s,'A219','Use published tax-year values', 'label')

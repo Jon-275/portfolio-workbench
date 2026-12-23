@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from native_capture_acceptance import compare_rows, same
 from xlsx_read import Sheet, Workbook, col_letter
 
-from funding_search import ROWS as FUNDING_ROWS_PER_YEAR
 import native_capture as trials
 import native_funding_paths as funding
 from risk_engine.market_batch import _funding_row
@@ -22,6 +21,10 @@ from risk_engine.native_paths import NativeReturnModel
 from risk_engine.paths import RiskInputs, TrialOutcome
 from risk_engine.report import _representative_trials
 from risk_engine.scenario import load_scenario
+
+# Rows per year of the v1.7.0 funding search tables: 72 probes, a summary row, 49 refinements and a result
+# row. Only the published v1.7.0 workbook still holds Trial_Funding_Calc.
+FUNDING_ROWS_PER_YEAR = 123
 
 
 def value(sheet, row, column):

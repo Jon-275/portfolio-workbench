@@ -1,17 +1,14 @@
 """Owner rule R1: every state runs the same model, from any supported opening age through 105.
 
-Build the release source once, then recalculate the ordinary Single and Joint household in
-LibreOffice for each state and opening age. A case passes when every input check admits it (Inputs!B70
-counts the plan years, zero when any check fails) and every projected year through age 105 prices state income tax as a number. The structural
-checks need no recalculation: the release build has no state- or year-specific sheet, and the
-desktop runner calls no state-specific routine.
+The structural checks: the draft has no state- or year-specific sheet, the engine calls no
+state-specific routine, and each case of the ordinary Single and Joint household selects the
+scenario slot it edits. The engines price the cases (``test_engine_base_plan_parity``).
 """
 
 from __future__ import annotations
 
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import run
@@ -19,11 +16,8 @@ from sys import executable
 from tempfile import TemporaryDirectory
 
 import input_order
-from shared_state_baseline import OPTION, ROOT, SOFFICE, build_source, worker_count
+from shared_state_baseline import OPTION, ROOT
 from six_state_release_matrix import _ordinary_controls
-from workbook_recalc import recalculate
-from xlsx_acceptance import prepare_xlsx
-from xlsx_read import Workbook
 
 
 STATES = ('CA', 'FL', 'TX', 'KS', 'OR', 'MO')
@@ -71,43 +65,6 @@ CASES = tuple(Case(state, profile, age) for state in STATES for profile in ('Sin
               for age in OPENING_AGES)
 
 
-@dataclass(frozen=True)
-class Outcome:
-    """What one recalculated case shows."""
-
-    admitted_years: object
-    years: int
-    unpriced: tuple[int, ...]
-    last_age: int | None
-
-
-def assess(source: Path, case: Case, directory: Path) -> Outcome:
-    """Recalculate one case and read the input check and the state tax of every year."""
-    if SOFFICE is None:
-        raise RuntimeError('LibreOffice Calc is required: install it or set SOFFICE_BIN.')
-    work = directory / case.name
-    work.mkdir()
-    fixture = work / 'input.xlsx'
-    prepare_xlsx(source, fixture, case.overrides(), compact=True)
-    saved = work / 'saved'
-    saved.mkdir()
-    calculated = recalculate(fixture, saved, work / 'profile', SOFFICE, 900)
-    with Workbook(calculated) as book:
-        admitted = book['Inputs']['B70'].value
-        projection = book['Projection']
-        years, unpriced, last_age = 0, [], None
-        # Row 5 is the opening year; cash years start on row 6.
-        for row in range(6, 130):
-            year, age = projection[f'B{row}'].value, projection[f'C{row}'].value
-            if not isinstance(year, (int, float)) or not isinstance(age, (int, float)):
-                continue
-            years += 1
-            last_age = int(age)
-            if not isinstance(projection[f'AT{row}'].value, (int, float)):
-                unpriced.append(int(year))
-    return Outcome(admitted, years, tuple(unpriced), last_age)
-
-
 def release_sheets() -> list[str]:
     """Compile the release source plan and return its sheet order."""
     with TemporaryDirectory(prefix='r1-plan-') as folder:
@@ -125,11 +82,3 @@ def state_sheets(names: list[str]) -> list[str]:
 def runner_routines(source: str) -> list[str]:
     """Return every routine the runner's VBA source declares with a state in its name."""
     return sorted(set(STATE_ROUTINE.findall(source)))
-
-
-def assess_all(directory: Path) -> dict[str, Outcome]:
-    """Build the release source once and recalculate every case, as many at once as the environment allows."""
-    source = build_source(directory / 'source')
-    with ThreadPoolExecutor(max_workers=worker_count()) as pool:
-        results = pool.map(lambda case: assess(source, case, directory), CASES)
-        return {case.name: outcome for case, outcome in zip(CASES, results, strict=True)}

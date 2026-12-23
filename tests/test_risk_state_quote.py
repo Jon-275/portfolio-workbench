@@ -235,3 +235,50 @@ class CaliforniaThresholdTests(TestCase):
         )
         with self.assertRaisesRegex(ValueError, 'require the Kansas policy'):
             self.year.evaluate(kansas, 0, 0, 0)
+
+
+# Filing, primary age, spouse age, year, inflation.
+CREDIT_YEARS = (
+    ('Single', 62, 0, 2027, .03),
+    ('MFJ', 67, 66, 2027, .03),
+    ('MFJ', 70, 60, 2040, .025),
+    ('Single', 80, 0, 2060, .04),
+)
+CREDIT_REQUEST = StateQuoteRequest(
+    ordinary_before_ss=0.0, hsa_contribution=0.0, qualified_dividends=0.0, realized_gain=0.0, loss_limit=3_000.0,
+    federal_agi=0.0, federal_taxable_social_security=0.0, federal_income_tax=0.0, sdi=0.0, opening_state_loss=0.0,
+    traditional_draw=0.0, conversion=0.0,
+)
+
+
+def credit_quote(filing: str, primary: int, spouse: int, year: int, inflation: float) -> CaliforniaQuote:
+    """The California quote for one year, from the tracked tables."""
+    index = (1 + inflation) ** (year - 2026)
+    state = TaxTables.from_cells(tax_cells(), state_policy=CALIFORNIA_POLICY).for_year(
+        year, inflation, index, filing, primary, spouse).state
+    assert isinstance(state, CaliforniaQuote)
+    return state
+
+
+def credit_edges(state: CaliforniaQuote) -> tuple[float, ...]:
+    """AGIs on both sides of the threshold, the first steps, the last step and beyond."""
+    threshold, step = state.credit_threshold, state.credit_step
+    last = threshold + step * (state.credit // 6)
+    return (threshold - 1, threshold, threshold + .49, threshold + .5, threshold + 1, threshold + step,
+            threshold + step + .5, threshold + 7 * step + 3, last, last + .5, last + 1, last + 50_000)
+
+
+class CaliforniaCreditStepTests(TestCase):
+    """The California exemption credit at every step edge, in four years."""
+
+    def test_the_credit_falls_by_six_per_exemption_at_each_step(self) -> None:
+        """Half a dollar over the threshold already takes a full step; the credit ends at zero."""
+        for year in CREDIT_YEARS:
+            state = credit_quote(*year)
+            n = state.credit_count
+            price = [state_plain.price(state, replace(CREDIT_REQUEST, federal_agi=agi), detail=False).exemption_credit
+                     for agi in credit_edges(state)]
+            with self.subTest(year=year):
+                self.assertEqual(price[:4], [n * state.credit] * 3 + [n * (state.credit - 6)])
+                self.assertEqual(price[-2:], [0.0, 0.0])
+                self.assertEqual(sorted(price, reverse=True), price)

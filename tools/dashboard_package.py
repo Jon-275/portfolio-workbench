@@ -104,23 +104,6 @@ def _bind_chart(root, expected):
     root.find(".//" + C + "plotVisOnly").set("val", "0")
 
 
-def rebind_dashboard_workbook(root, filename):
-    """Keep chart names on their worksheet when a user renames the file."""
-    del filename  # Retained for callers that also name the exported workbook.
-    names = _SERIES.keys() | _RISK_SERIES.keys()
-    updated = False
-    for formula in root.iter(C + "f"):
-        qualifier, separator, name = (formula.text or "").rpartition("!")
-        local = separator and qualifier.strip("'").lower().endswith(".xlsx")
-        if (local or qualifier.strip("'") == 'Report_Data') and not any(
-                character in qualifier for character in "/\\") and name in names:
-            reference = _CHART_PREFIX + name
-            if formula.text != reference:
-                formula.text = reference
-                updated = True
-    return updated
-
-
 def _combine_charts(line_chart, area_chart):
     """Use the area series and line series on the same pair of Excel axes."""
     area = deepcopy(area_chart.find(f".//{C}plotArea/{C}areaChart"))

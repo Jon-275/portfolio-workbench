@@ -186,6 +186,17 @@ sheets, all exact. The candidate goes to 31,506,458 bytes of worksheet XML,
 291,706 formulas and 11,259,168 formula characters, all exact, with the same
 28 sheets.
 
+Cutover unit K9-5 removes the last sheet of the formula model, `Targeting_Calc`
+(263,638 formulas), and the formula model from the source. The build goes from
+28 sheets to 27, from 291,712 formulas to 28,074, from 32,768,204 to 10,295,232
+bytes of worksheet XML on a Mac, and from a file of about 2.6 million bytes to
+one of about 1.06 million. The `build` ceilings are 10,300,000 bytes of
+worksheet XML (4,768 above the Mac build), and 28,074 formulas, 1,068 of them
+over 500 characters, 6,168,259 formula characters, a longest formula of 5,226
+characters (`Inputs!B71`), one volatile formula and 27 sheets, all exact. The
+candidate goes to 9,439,005 bytes of worksheet XML, 28,068 formulas and
+6,167,602 formula characters, all exact, with the same 27 sheets.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -376,8 +387,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   its exact amount, whole dollars of the total draw, both cents beside each jump it meets and
   every exhaustion point, paying at a margin of at least -1e-9), or the earliest best failed
   one; nothing bisects or searches cents. A year the walk cannot prove stops the run at that
-  year (`annual.YearNeedsReview`, holding the years before it; `run_risk` saves nothing; unit K-6,
-  not yet built, will show the earlier years in the workbook); a year past 2**53 cents is
+  year (`annual.YearNeedsReview`, holding the years before it, which the workbook's engine shows
+  with the review year named); a year past 2**53 cents is
   refused with `DrawAboveCentLimit`; an `Unfunded` year short by less than a cent now sets the
   shortfall age. The released grid search and the certified cent search live on only as a
   test-side oracle, `tests/workbook_cent_requests.py` (moved out of `tools` by unit K-5g;
@@ -470,8 +481,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   (`tools/risk_engine/money_cap.py`). Seven sites check it: `read_plan_inputs`, the four scenario
   readers (before any other check) and the `PlanInputs` and `Scenario` constructors.
   `tests/test_risk_input_cap.py` classifies every field of both shapes from their annotations
-  (6 money fields of 31, 40 money rows), tests each site, and shows that `run_risk` stops with
-  "Risk analysis stopped. InputAboveCap: ...". The cap adds no record: `test_risk_s2_record`
+  (6 money fields of 31, 40 money rows) and tests each site. The cap adds no record: `test_risk_s2_record`
   runs every population once, counts the refusals (0 in each of the 23 audit cases, the other
   29 households, the 3 older plans, the 2,000 endings, the 33 stress codes and the 312 price
   paths) and holds those runs to the stage `S2` record by hex. The workbook's macro shows the
@@ -536,7 +546,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   saved cell, and each year's status to decide a recorded figure. It needs no LibreOffice.
   `tests/older_layout_baseline.py` records under the rule above: copy it and
   `tests/python_baseline.py` into a scratch checkout of the v1.7.0 engine and run it with
-  `--write` there. `tests/single_profile_acceptance.py` runs the engine on such workbooks in Calc.
+  `--write` there.
 - `tests/golden/price_routes_v170.json` holds what the v1.7.0 price route gives the same 52
   households on six price paths each (the entered rate, 4%, 5%, two medical reserves and one
   drawn inflation path): 312 paths, each with its first shortfall age, its real ending
@@ -639,11 +649,11 @@ command taken out of the workflow. Some of that coverage is retired with a recor
 replacement tests run in Calc only in the `full` route (`engine_funding`, `engine_base_calc`), where the
 retired steps ran on integration pull requests too. Thirteen cases of the retired payroll and Texas checks
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
-beside their rows and carry no source citation, because neither retired check had one. The 24 commands
+beside their rows and carry no source citation, because neither retired check had one. The 23 commands
 that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
-the eight test modules that still name `fresh_formula_workbook()`.
-`OPEN` names the one command that still authors a formula draft and checks it with the formula reader;
-cutover unit K9-4 closed the other, the ordered build, and its row is in `RETIRED`. The same module records
+the seven test modules that still name `fresh_formula_workbook()`.
+`OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
+formula draft, and their rows are in `RETIRED`. The same module records
 what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 159 tests in 17 rows, each with the
 reason and the tests of the engine that assert the same behaviour. 98 are held by none: 34 that read the
 text of the old runner, its fragments or its packager options, 9 of the worksheet trial comparison, and the
@@ -651,6 +661,40 @@ text of the old runner, its fragments or its packager options, 9 of the workshee
 their subject under a new name, `TRIAL_MODEL_CHECKS` what left each file that stays, and `RETIRED_HELPERS`
 the 16 deleted test helpers with what each did. `test_cutover_phase_4` holds those lists to the tests that
 exist, and holds the count of tests to the count before the unit less the retired tests plus the added ones.
+
+It records what K9-5 retired with the formula model in the same way. `FORMULA_MODEL_TESTS` names 113 tests in
+26 rows. 23 are held, each by tests of the Python or VBA engine that assert the same rule with their own
+expected values; two of them, a Marketplace start age entered for the spouse, are held by three tests of the
+Python facts added for them (`test_risk_facts.SpouseMarketplaceStartTests`, which `FORMULA_MODEL_ADDED` names).
+90 are held by none, and each row says which part of its rule still has a test and where:
+the Calc recalculations of the Kansas, Missouri and Oregon formula quotes (16), the comparisons of one set
+of formulas with another (11), the text of the formula quotes (12), the credit formula compared with the
+Python function at the spouse's start age (1), the formula draft recalculated for each of the six states (7),
+its input gate recalculated for an unknown state and an early opening year (2), the build options that made
+formula variants (8), `tools/run_risk.py` and its helpers (12), helpers of the two calculation sheets
+(3), the comparison of the build's report values with the formula draft's on 13 plans (1) and that
+comparison's own controls (17). The two gate tests are counted as not held although the pull request checks
+recalculate the gate of the built workbook in `tests/ordered_inputs_acceptance.py` (a state outside the
+table, a lower-case code, and Missouri opening in 2025 with its message): that holder is a script, not a
+test the record can name, and it does not read the market status or admit Kansas in 2025.
+
+With the comparison of report values gone, two things are unheld. No test evaluates the saved report values
+of Annual Detail, Report_Data, Planning Metrics, Asset_Allocation, Income_Targeting and Summary on the 12
+state plans. And no test shows, on any plan but the example, that a report formula reads a cell the engine
+writes as a value the way it read a formula result (a blank against `""`, text against a number, `-0`).
+What still evaluates report values: `tests/model_acceptance.py --release` with `dashboard_acceptance`
+(identities, on the built example only), `tests/example_pdf_acceptance.py` (324 Summary cells and 244 chart
+values of that one plan), `test_engine_shown_verdict` (four cells on four plans, against Python) and
+`tests/report_formula_acceptance.py` (28 amounts on synthetic workbooks). The text of each report formula is
+compared with the draft's by `test_retired_sheet_readers`
+(`test_candidate_equals_release_except_where_listed`, which asserts the count of each listed kind). The same
+source authors that draft and the build, so this is a text check and is no longer anchored to an independent
+formula model.
+
+`FORMULA_MODEL_MOVES` names the 3 tests that kept their subject under a new name,
+`FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 4 deleted test
+scripts. Two retired workflow commands are held by nothing and `NOT_HELD` names them. `test_cutover_phase_5`
+holds those lists to the tests that exist and the built workbook to its 27 sheets.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
@@ -795,7 +839,7 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_engine_funding_mac` | Verify 280 separate one-year funding cases, process ownership, host build, exact results and receipts. Only the lead runs the native driver. | Python and one Calc test |
 | `test_native_funding_controls` | Offline guards for the separate Mac host, boundary and timing checks. With Excel empty and the local host reserved, the lead runs `PYTHONPATH=tools:tests python tests/native_funding_controls.py OUT` in a clean checkout. Use a new private evidence folder. Only the test driver opens the disposable copies under Excel’s Documents folder. Stop on any failed launch or comparison. | Python |
 | `test_engine_context` | The engine candidate's base context (K-6c, end-state 5). With no workbook: the segment of each K-1 value (blank, empty text, TRUE, the text TRUE, 1, 0, a formula and a literal of equal value) is distinct, a number past 15 digits makes its segment an error, the segment formula has each kind branch and the 15-digit guard, chunks keep order and stay within 800 characters, the status order is invalid, none, stale, review, current, the cap cells cover `money_cap`'s rows and `EnginePlan.IsMoneyRow` agrees, the Plan row mask is what the Python reader reads, every `Mix` cell is a plain reference or a profile choice, and the K-1 fixture shares the branches (10 tests). On the built candidate (it fails, never skips, without one): the closure census with its 7 named locked literals and the mutant of a `Mix` cell that reads a stored chunk, `Engine_State` equal to the generator, 838 segments in 6 chunks within their limits, the generated order, no entry cell past 15 digits, and the `Rules` cells equal to Python's reader (7 tests). | Python |
-| `test_retired_sheet_readers` | Retired-sheet readers, the candidate's differences from the release and the report census (K-6c, end-state 7). With the tracked workbook only: Python literals naming a retired sheet equal `retired_sheet_readers.json`, every family names its unit (K9-4 removed the `Trial_*` and `Random_Numbers` families with their sheets, and the `Risk_Trials` count fell from 1,842 to 1,709 because nothing reads the removed trial number `Risk_Trials!B3`), the candidate is built only under the ignored `scratch/` cache and its audit refuses a path in the repository outside `scratch/`, the tracked workbook has no engine part and a copy with an `Engine_State` sheet is refused, the gate and re-point rules and Summary button placement. On the built candidate and the release example beside it: 0 readers of `Funding_Calc` and 0 `#REF!`, the other families equal the pinned counts, the census pinned, every census cell gated and off the live plan shape, the candidate equal to the release except the listed kinds, the engine modules only, the four Summary actions and their macro targets, the fixed macro notice, the path selector links, and the `engine_candidate` budget. | Python |
+| `test_retired_sheet_readers` | Retired-sheet readers, the candidate's differences from the release and the report census (K-6c, end-state 7). With the tracked workbook only: Python literals naming a retired sheet equal `retired_sheet_readers.json`, every family names its unit (K9-4 removed the `Trial_*` and `Random_Numbers` families with their sheets, and the `Risk_Trials` count fell from 1,842 to 1,709 because nothing reads the removed trial number `Risk_Trials!B3`), the candidate is built only under the ignored `scratch/` cache and its audit refuses a path in the repository outside `scratch/`, the tracked workbook has no engine part and a copy with an `Engine_State` sheet is refused, the gate and re-point rules and Summary button placement. On the built candidate and the release example beside it: no part names `Funding_Calc` or `Targeting_Calc` and there is no `#REF!`, the other families equal the pinned counts, the census pinned, every census cell gated and off the live plan shape, the candidate equal to the release except the listed kinds, the engine modules only, the four Summary actions and their macro targets, the fixed macro notice, the path selector links, and the `engine_candidate` budget. | Python |
 | `test_engine_market_parity` | The VBA market generator and paths (K-7a) against Python. `ParityMarket` holds the digests of the six market field lists and the export's operation and field codes, `EnginePaths` the places of the setting vector and Python's code bases, and the nine path constants (1e-12, 0.001, -0.02, 0.04, 0.05, `SHORTFALL` 0.01, pi, 18,000 and 25,000) are Python's literals by hex. In Calc: mode `hostmath` (M19; it lands in the same commit as the path code, so the history does not show it ran first) answers 1,040,318 probes in 13 operand classes (the Box-Muller `Log`, `Sqr`, `Cos` and `Sin`, the `Exp` of every asset shock and the parameter operands of a 1,000-pair Texas Example batch, the other twelve cases' parameters, and 10,000 sampled operands near 1 for the shared `log1p` form), all equal by hex; mode `exact` answers `EngineMath_FSum` on CPython's documented cases, sums near the largest double and 10,000 seeded adversarial lists, and every constant (10,020 probes, 20,048 values), all equal; mode `words` draws the 28 recorded trials of `golden/market_draws_v170.json` (21,000 words) equal to the record; mode `draws` specifies every code of 109 settings (the 13 cases with inflation varied and not at seeds 2026 and 4,294,967,295 at 5 pairs, 21 constructed edges, 35 refused settings and a 1,000-pair subset of codes): 1,044,977 words, normals, account returns, inflation rates, last ages, medical floors, flexible flags and path counts equal by hex, and each of the 35 refusals carries Python's message. The edges include the review's: the symmetry tolerance exactly at 1e-12 (and one unit past it, refused), bounds -0 and +0, weights totalling 99.95%, a near-singular factor, 125 years, correlation -1, seed 0, return basis 2 at multiplier 1e152 (and 1e154, refused), and a no-equity account whose base return r has (1 + r) - 1 != r (the setting gives its own base returns). The 121,856 account returns of random codes equal Python's as it is, now that the CP2 stage LS gives it the shared `log1p` and `sqrt` forms; mode `full` runs the Texas five-pair batch plus stresses and three ranked audits. The fixture uses a fixed date and identity. The test compares all 595,823 positions with the native Python capture, including blanks, then checks malformed manifests cannot leave prior answers. With `ENGINE_MARKET_MUTANTS=1` the 18 planted defects run on eleven sentinel settings and 200 exact probes, each ending as `MUTANTS` says: 17 caught by the settings named and 1 equivalent with the reason (the angle divided before the multiply); skipped by name otherwise, not in CI. The batch order probe compares active execution codes with independently ordered output positions and rejects inactive codes. The batch state checks preserve the first review through later failures and prevent publication on cancellation, including after the third audit. Two in-memory runs compare the stored records and ranked ledgers against independent Python release captures. Separate refusals and reloads test access to discarded results. A disposable ranking probe checks shuffled trial IDs, half-cent boundaries, ties, malformed rows and all 3,000 positions against Python. Three independent reruns check each selected funding row from opening through the final posting, even when all three ranks select the same trial. Forced failures check diagnostics and recovery. Without Calc it pins the workbook's rank position `1 + INT(p * (n - 1) + 0.5)` against Python's `(p * (n - 1) + 50) // 100` for every n in 1..1,000 at the three ranks (3,000 agree), and that each review edge holds the property its name states (16 tests in Calc, 1 opt-in; 6 tests that need no Calc). | Python; Calc for 16 |
 | `test_market_path_run` | The market kernel runs both spending policies, the medical reserves and the longevity stresses. In `record` mode the test submits one household and a contiguous block of trial codes. Calc reads its settings from that household. Python compares all 285 trial positions, including blanks, and 40 audit values per posted year. The 126 slots per balance hold the opening plus up to 125 postings. An adjacent fixed and flexible pair shares its draw and price path. The test checks each result with and without reuse of a zero-cut year series. The harness leaves context and time blank. Ranking, the published batch and the workbook path view require separate checks. | Python and Calc |
 | `test_engine_market_mac` | The Mac driver of the market modes (`engine_market_mac.py`, mode `hostmath`): a receipt passes only from Excel for Mac, this commit, its modules, driver files and fixture, with the run done and all 1,040,318 probes compared and none differing, missing, extra or repeated, each fault named; the pinned count is the parity test's; the launcher script runs `ParityMarket_RunIn` in one place. The whole route with LibreOffice in Excel's place packages the workbook, runs the probes and writes a receipt the saved evidence gives again (1 test in Calc; 4 that need no Calc). | Python; Calc for 1 |
@@ -1059,11 +1103,12 @@ and refusals), `kernel` (Texas base, audit and the five California paths), `quot
 The `seeded-python` suite checks a separate batch of 10,000 seeds in four partitions.
 The sheet checks include `run-states` for input changes and `base-plan` for 13 plans.
 
-The nightly registry has 16 suites and 63 jobs. Four run in Python alone. Six
+The nightly registry has 15 suites and 62 jobs. Four run in Python alone. Six
 `product-states` jobs share a normalized candidate identity and cover the run
-states, input refusals and restores. `report-equivalence` checks 451,087 report
-cells across 13 plans. `shown-verdict` checks the visible result and shortfall
-age under five controls, including an altered result. A missing host, dropped
+states, input refusals and restores. `shown-verdict` checks the visible result and shortfall
+age under five controls, including an altered result. The `report-equivalence` suite retired
+with cutover unit K9-5: it recalculated the formula draft on 13 plans and compared the
+candidate's report cells with it, and the draft prices nothing now. A missing host, dropped
 job or changed package prevents a complete run. Native Excel receipts are
 required separately.
 
@@ -1255,8 +1300,9 @@ active workbook and manual calculation.
 
 ### Record the Excel for Mac receipt
 
-Excel for Mac is the authority for the Runner and the Writer. Close every workbook in Excel, set
-calculation to Automatic, and name a folder that does not exist yet:
+Excel for Mac is the authority for the Runner and the Writer. The receipts on record are stale: they were
+taken before unit K9-5 deleted one line of `EngineSheetRead`, and they are retaken at the Mac walkthrough.
+Close every workbook in Excel, set calculation to Automatic, and name a folder that does not exist yet:
 
 ```sh
 PYTHONPATH=tools:tests python3 tests/engine_state_mac.py scratch/engine-mac-receipt
@@ -1350,17 +1396,14 @@ route runs in headless LibreOffice with `--calc --classes edge,sample`.
 
 ## Verify ordered inputs
 
-Build the release workbook, without its macros, from the fictional template to
-test the Plan Inputs layout and base projection. Use the
-[workbook build](#build-the-workbook) for runner checks.
+Run the check on the [built workbook](#build-the-workbook) to test the Plan
+Inputs layout and the entry rules in Calc: two ready cases, four refused
+entries, an unused phase and an explicit zero. It reads the sheets' own cells
+and no base projection, because the workbook holds no formula model; the
+engines' tests hold the projection.
 
 ```sh
-mkdir -p scratch
-build_dir=$(mktemp -d scratch/ordered-inputs.XXXXXXXX)
-python3 tools/model_plan.py --test-ordered-state-catalog-runtime workbook/build-template.xlsx "$build_dir/plan.json"
-python3 tools/author_model.py "$build_dir/plan.json" "$build_dir/authored.xlsx"
-python3 tools/package_model.py workbook/build-template.xlsx "$build_dir/plan.json" "$build_dir/authored.xlsx" "$build_dir/ordered.xlsx"
-PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/ordered.xlsx"
+PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/retirement-model.xlsm"
 ```
 
 In Mac Excel, use **Start Here** to open **Plan Inputs**. Confirm the shared
@@ -1545,7 +1588,7 @@ python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-pla
 
 ### Prepare a tagged fictional example PDF
 
-Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, the projection verifies and encodes duplicate saved assumption records. It uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
+Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, it uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
 
 Save the desired **Dollar view** on **Summary** before preparing a Calc export. Calc export uses the saved chart values in that view. For the Texas example, set `mac_capture` to the separate, reconciled 1,000-pair Texas Single workbook saved by Mac Excel. Use the **Annual Detail** and dollar-view override options for native Excel previews that can recalculate the chart.
 

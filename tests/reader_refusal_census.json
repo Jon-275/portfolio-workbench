@@ -800,17 +800,7 @@
    "mapping": "unreachable",
    "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
-  "scenario:_read:_invalid:use the native state catalog reader for market": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
-  },
   "scenario:_read:_invalid:use the combined workbook reader for the state": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
-  },
-  "scenario:_read:_invalid:expected a combined workbook preview": {
    "count": 1,
    "mapping": "unreachable",
    "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."

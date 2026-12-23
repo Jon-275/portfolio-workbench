@@ -18,24 +18,17 @@ from test_native_texas_annual_preview import preview
 
 
 class StateCatalogRuntimeTests(unittest.TestCase):
-    def test_runtime_is_distinct_from_the_preview_and_other_writers(self) -> None:
-        """Choose exactly one worksheet format at authoring time."""
-        paths = ['baseline.xlsx', 'plan.json']
-        runtime = '--test-state-catalog-runtime'
-        self.assertTrue(model_plan._arguments([runtime, *paths]).test_state_catalog_runtime)
-        for existing in ('--test-texas-annual-preview', '--test-state-filing-runtime',
-                         '--test-single-native-candidate'):
-            with self.subTest(existing=existing), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-                model_plan._arguments([runtime, existing, *paths])
 
     def test_ordered_catalog_uses_an_explicit_writer_and_the_v6_runner(self) -> None:
-        """Keep layout selection separate from the catalog and legacy receipts."""
+        """The compiler writes one draft: it needs its option and takes no other."""
         paths = ['baseline.xlsx', 'plan.json']
         ordered = '--test-ordered-state-catalog-runtime'
+        self.assertEqual(model_plan.OPTION, ordered)
         with redirect_stderr(StringIO()):
             self.assertTrue(model_plan._arguments([ordered, *paths]).test_ordered_state_catalog_runtime)
-            with self.assertRaises(SystemExit):
-                model_plan._arguments([ordered, '--test-state-catalog-runtime', *paths])
+            for refused in (paths, [ordered, '--test-state-catalog-runtime', *paths]):
+                with self.subTest(refused=refused), self.assertRaises(SystemExit):
+                    model_plan._arguments(refused)
 
     def test_catalog_context_uses_ordered_literal_references(self) -> None:
         """Bind the selected policy and all catalog versions without changing v5."""

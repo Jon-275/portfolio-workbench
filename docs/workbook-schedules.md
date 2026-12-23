@@ -65,11 +65,7 @@ The opening Roth balance uses one account type, chosen under **Account access, w
 | --- | --- |
 | Conversion Detail | Compare the conversion amounts tested for the year selected on Income_Targeting. |
 | Report_Data | Trace the values and chart data shown on Summary in its selected dollar view. |
-| Funding_Calc | Inspect the withdrawal tests for each projected year, including taxes, Marketplace credits and whether a conversion can be funded. |
-| Targeting_Calc | Inspect the same funding tests for each proposed conversion. Each amount starts with the same balances and bills. |
 | Risk_Data | Review saved market statistics and whether the completed run matches the current assumptions. |
-
-In **Funding_Calc** or **Targeting_Calc**, filter **Calculation step** to **Selected draw** for the final withdrawal. Exclude **Skipped** to see the steps used. Keep rows in calculation order. Columns **BD onward** link to the inputs.
 
 <a id="funding_paths-and-the-trial-schedules"></a>
 

@@ -19,7 +19,7 @@ WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 # New modules must be wired or named here with the task that wires them.
 NOT_IN_CI: dict[str, str] = {}
 CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state', 'test_product_reader_groups',
-                               'test_engine_report_equivalence', 'test_engine_shown_verdict', 'test_engine_context',
+                               'test_engine_shown_verdict', 'test_engine_context',
                                'test_engine_market_status', 'test_engine_denominators', 'test_engine_calendar',
                                'test_retired_sheet_readers', 'test_cutover_market_preview'})
 # The Python-only modules K-6a wires into structure_and_reports' engine step.
@@ -154,7 +154,7 @@ class EngineCiWiringTests(unittest.TestCase):
         body = jobs(WORKFLOW.read_text(encoding='utf-8'))['engine_base_calc']
         self.assertIn('fail-fast: false', body)
         groups = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 'market-paths',
-                  'recovery', 'reports',
+                  'recovery',
                   'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
         self.assertIn('part: [' + ', '.join(groups) + ']', body)
         self.assertIn('case "$PART" in', body)
@@ -171,7 +171,6 @@ class EngineCiWiringTests(unittest.TestCase):
                   'market-paths': {'test_market_path_run', 'test_market_rows'},
                   'recovery': {'test_engine_calendar', 'test_engine_denominators', 'test_engine_product_state', 'test_california_schedule_capacity',
                                'test_california_forecast_year'},
-                  'reports': {'test_engine_report_equivalence'},
                   'reader-*': {'test_product_reader_groups'}}
         for group, expected in owners.items():
             section = body.split(f'              {group})\n', 1)[1].split(';;', 1)[0]

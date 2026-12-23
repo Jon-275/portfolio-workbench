@@ -33,8 +33,6 @@ from math import floor
 from unittest import TestCase
 from unittest.mock import patch
 
-import oregon_shared_quote as oregon_twin
-import state_rules
 import state_tax_table as table
 from risk_engine import oregon_shared_quote as oregon
 from risk_engine.facts import compound
@@ -266,13 +264,8 @@ class ReferenceTests(TestCase):
         print(f'\nOregon O4 with the chart: {compared} points, largest gap to the reference {worst!r}')
 
 
-def resolve(key: str) -> str:
-    """Resolve a candidate or projection key to a parenthesized stand-in reference."""
-    return f'(P!{key}9)'
-
-
 class FormulaTests(TestCase):
-    """The rule in the formulas the workbook is written with, read as text: no LibreOffice, no Excel."""
+    """The switch's row in the state tax table, which both engines read."""
 
     def test_row_407_switches_the_rule_on_for_oregon_only(self) -> None:
         """Row 407, appended after the guard row: Oregon 1, every other state 0."""
@@ -280,35 +273,6 @@ class FormulaTests(TestCase):
         row = next(row for row in table.rows() if row.name == table.CHART_ROUNDED)
         self.assertEqual({state: row.value(state) for state in table.STATE_COLUMNS},
                          {state: int(state == 'OR') for state in table.STATE_COLUMNS})
-
-    def test_each_band_rounding_reads_the_switch_and_the_guard_and_rounds_a_half_up(self) -> None:
-        """Nine year amounts, appended after the others: IF(switch=1,ROUNDDOWN(w+guard+1/2,0)-w,0)."""
-        names = [f'{state_rules.BAND_ROUNDING} {n}' for n in range(2, table.BRACKETS + 1)]
-        self.assertEqual(list(state_rules.AMOUNTS[-len(names):]), names)
-        y = state_rules.YearAmounts('Y', 10)
-        for col in (state_rules.column(), state_rules.column(table.STATE_COLUMNS['OR']), state_rules.selected_by('$Z$1')):
-            written = state_rules.year_amounts(resolve, '(P!F9)="Single"', col, y)
-            for n, name in enumerate(names, 2):
-                with self.subTest(column=col.letter if col.index is None else col.index, amount=name):
-                    formula = written[name]
-                    tax = f'{y(state_rules.JOINT)}*{col(f"Bracket rate {n - 1}")}*('
-                    self.assertTrue(formula.startswith(f'IF({col(table.CHART_ROUNDED)}=1,ROUNDDOWN({tax}'))
-                    self.assertIn(f'+{col(table.GUARD)}+1/2,0)-{tax}', formula)
-                    self.assertTrue(formula.endswith(',0)'))
-
-    def test_the_bracket_tax_adds_the_roundings_below_the_owner(self) -> None:
-        """The bracket tax reads the nine roundings once, against the floors capped at the top floor."""
-        y = state_rules.YearAmounts('Y', 10)
-        col = state_rules.column()
-        text = state_rules.bracket_tax(resolve, col, y, '(P!ZZ9)')
-        span = y.span(f'{state_rules.BAND_ROUNDING} 2', f'{state_rules.BAND_ROUNDING} {table.BRACKETS}')
-        self.assertEqual(text.count(span), 1)
-        self.assertTrue(text.endswith(f'*{span})'))
-
-    def test_the_legacy_twin_rounds_each_band_after_the_guard(self) -> None:
-        """Three band roundings, ROUNDDOWN(w+1E-09+1/2,0)-w, each counted above its floor."""
-        text = oregon_twin.quote_fields(resolve, '(P!F9)="Single"')['AT']
-        self.assertEqual(text.count('+1E-09+1/2,0)-'), 3)
 
 
 class InventoryTests(TestCase):

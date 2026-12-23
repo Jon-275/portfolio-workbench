@@ -1,102 +1,99 @@
-"""Selected-year Roth conversion comparison using the shared annual funding engine."""
+"""The Roth conversion comparison: its settings, the selected year's figures and the detail grid's frame.
+
+The engine prices the comparison. This module authors what the reader sees around its output: the three
+settings, the figures of the selected plan year, the labels, and the headers of ``Conversion Detail``.
+The cells the engine or the build fills are authored blank, with the number format they keep.
+"""
+
+from types import ModuleType
 
 from openpyxl.utils.cell import get_column_letter as col_letter
-from funding_search import detail_column, year_amounts
 
 VIEW = 'Income_Targeting'
-CALC = 'Targeting_Calc'
 DETAIL = 'Conversion Detail'
 FIRST_TRIAL = 5
 LAST_TRIAL = 55
-INTERVALS = LAST_TRIAL - FIRST_TRIAL
 BASE_INDEX = '$B$6'
 HEALTH_READY = 'OR($F$5="OK",$F$5="Legacy budget")'
+# The styles of the detail rows the engine writes: text in C, ratios in F and U, money elsewhere.
+DETAIL_STYLES = {**dict.fromkeys('ABCDEFGHIJKLMNOPQRSTUV', 'money'), 'C': 'label', 'F': 'percent_active',
+                 'U': 'percent_active'}
 
 
-def _index(sheet, col, prior=False, selector=BASE_INDEX):
+def _index(sheet: str, col: str, prior: bool = False, selector: str = BASE_INDEX) -> str:
     """Select the current or opening-year observation without volatile lookups."""
     position = f'MAX(1,{selector}-1)' if prior else f'MAX(1,{selector})'
     return f'INDEX({sheet}!${col}$5:${col}$130,{position})'
 
 
-def _context(m):
-    """Cache the common selected-year inputs beside the trial schedule."""
-    position = f'{VIEW}!$B$6'
-    refs = {}
+def summary() -> dict[str, str]:
+    """How each summary cell reads the engine's comparison, written in rows 57 to 59 below the detail grid.
 
-    def ref(sheet, col, prior=False):
-        key = (sheet, col, prior)
-        if key not in refs:
-            rr = 3 + len(refs)
-            address = f'$AV${rr}'  # The solver adds three leading audit columns.
-            refs[key] = address
-            m.put(CALC, f'AX{rr}', f'{sheet} {col}' + (' (opening)' if prior else ''), 'report_caption')
-            m.put(CALC, f'AY{rr}', f'=IF({position}=0,"",{_index(sheet,col,prior,position)})')
-        return refs[key]
+    Each amount is read only when it is a number: Excel would turn an unguarded blank reference into zero.
+    The build shows these cells only while the comparison is current (``conversion_layout``).
+    """
+    def numeric(col: str, row: int) -> str:
+        """Read one cell of the engine's rows, blank unless it holds a number."""
+        source = f"'{DETAIL}'!${col}${row}"
+        return f'IF(ISNUMBER({source}),{source},"")'
 
-    m.put(CALC, 'AX1', 'Selected-year inputs', 'report_section')
-    m.put(CALC, 'AX2', 'Source', 'header')
-    m.put(CALC, 'AY2', 'Value', 'header')
-    p = lambda col: ref('Projection', col)
-    prior = lambda col: ref('Projection', col, True)
-    return {
-        'p': p,
-        'prev': prior,
-        'cash': lambda col: ref('Cash_Flow', 'AB' if col == 'C' else col),
-        'health': lambda col: ref('Healthcare', col),
-        'active': f'AND({position}>0,OR({VIEW}!$F$5="OK",{VIEW}!$F$5="Legacy budget"))',
-        'fed_loss': prior('BW'),
-        'ca_loss': prior('BY'),
-    }
+    formulas = {f'{col}{row}': numeric(source, 59)
+                for col, letters in zip('BCD', ('ABCDEF', 'GHIJKL', 'MNOPQR'), strict=True)
+                for row, source in enumerate(letters, 24)}
+    for cell, letter in (('B34', 'D'), ('B35', 'E'), ('B37', 'F')):
+        formulas[cell] = numeric(letter, 58)
+    code = f"'{DETAIL}'!$H$58"
+    result = f"'{DETAIL}'!$C$57"
+    formulas['C31'] = (f'IF({code}=1,"",IF({code}=2,"Enter a nonnegative amount",'
+                       f'IF({code}=3,"B21 exceeds $1 trillion",IF({code}=4,{result},"Check comparison"))))')
+    return formulas
 
 
-def _trial(m, start, context, requested, *, with_multi_state_policy=False):
-    active = f'AND({context["active"]},ISNUMBER({requested}),{requested}>=0)'
-    final, columns = m.emit_funding_group(CALC, start, {**context, 'active': active}, requested,
-                                         quote=m.tax_policy.StateQuoteBuild(with_multi_state_policy))
-
-    def result(key):
-        return f'{CALC}!${detail_column(columns[key])}${final}'
-
-    return result
-
-
-def detail_headers(*, with_multi_state_policy: bool = False) -> list[str]:
-    """Return the Conversion Detail row 4 headers; column P is the selected state's tax in multi-state builds."""
-    headers = [
+def detail_headers() -> list[str]:
+    """Return the Conversion Detail row 4 headers; column P is the selected state's income tax."""
+    return [
         'Requested conversion','Modeled conversion','Funding result','Federal AGI','ACA MAGI',
         'Income as % of poverty guideline','Taxable Social Security','Taxable account draw',
         'Traditional draw','Roth draw','ACA premium credit','Net healthcare','Federal regular tax',
-        'Alternative minimum tax','Investment income tax','California income tax','Current-year tax',
+        'Alternative minimum tax','Investment income tax','State income tax','Current-year tax',
         'Required cash shortfall','Tax and net healthcare','Cost change vs no conversion',
         'Incremental cost per dollar','Traditional balance before growth',
     ]
-    if with_multi_state_policy:
-        # Column P reads Projection AT, the selected state's income tax.
-        headers[headers.index('California income tax')] = 'State income tax'
-    return headers
 
 
-def configure(m, wb, *, with_multi_state_policy=False):
-    """Replace the frozen sweep, preserving its chart ranges and worksheet."""
-    del wb  # All selected-year data is drawn from the compiled workbook.
+def configure(m: ModuleType) -> None:
+    """Author the comparison view and the frame of its detail grid; the engine's cells stay blank."""
     m.MODULES.append(DETAIL)
 
-    def put(address, value, style=None):
+    def put(address: str, value: object, style: str | None = None) -> None:
+        """Write one cell of the view."""
         m.put(VIEW, address, value, style)
 
-    def label(row, title, help_text=None):
+    def label(row: int, title: str, help_text: str | None = None) -> None:
+        """Write a row's label and, where given, the note beside its value."""
         put(f'A{row}', title, 'label')
         if help_text is not None:
             put(f'C{row}', help_text, 'note')
 
-    def selected(address, expr, style=None):
+    def selected(address: str, expr: str, style: str | None = None) -> None:
+        """Write a figure of the selected year, blank while no year is selected."""
         put(address, f'=IF($B$6=0,"",{expr})', style)
 
-    p = lambda c: _index('Projection', c)
-    p0 = lambda c: _index('Projection', c, True)
-    cash = lambda c: _index('Cash_Flow', c)
-    health = lambda c: _index('Healthcare', c)
+    def p(column: str) -> str:
+        """The selected year's cell in a Projection column."""
+        return _index('Projection', column)
+
+    def p0(column: str) -> str:
+        """The cell of the year before the selected one in a Projection column."""
+        return _index('Projection', column, True)
+
+    def cash(column: str) -> str:
+        """The selected year's cell in a Cash_Flow column."""
+        return _index('Cash_Flow', column)
+
+    def health(column: str) -> str:
+        """The selected year's cell in a Healthcare column."""
+        return _index('Healthcare', column)
 
     put('A1', 'Roth conversion comparison')
     text = 'Compares one retirement year. Each trial recalculates draws, tax and ACA credit.'
@@ -152,29 +149,14 @@ def configure(m, wb, *, with_multi_state_policy=False):
     put('A22', 'Active plan and requested conversion')
     for col,title in zip('ABCD',('Selected-year result','Active plan','Requested scenario','Change')):
         put(f'{col}23',title,'header')
-    m.funding_headers(CALC, table=with_multi_state_policy)
-    context = _context(m)
-    # Every trial reads one block of the selected year's state amounts.
-    context['year_amounts'] = year_amounts(m, CALC, 2, context, m.tax_policy.StateQuoteBuild(with_multi_state_policy),
-                                           m.tax_policy)
-    custom = _trial(m, 2, context, f'{VIEW}!$B$21', with_multi_state_policy=with_multi_state_policy)
+    for address, formula in summary().items():
+        put(address, '=' + formula, 'label' if address == 'C31' else 'money')
     put('A31', 'Funding result', 'label')
     selected('B31', f'IF({HEALTH_READY},{cash("L")},"Check healthcare")', 'label')
-    put('C31', f'=IF($B$6=0,"",IF(NOT({HEALTH_READY}),"Check healthcare",IF(OR(NOT(ISNUMBER($B$21)),$B$21<0),"Enter a nonnegative amount",{_status(custom,"$B$21")})))', 'label')
-
-    top_rows = {
-        24:('Modeled Roth conversion',p('AA'),custom('AA')),
-        25:('Current-year tax',p('AV'),custom('AV')),
-        26:('ACA premium credit',health('R'),custom('PremiumCredit')),
-        27:('Tax and net healthcare',f'{p("AV")}+{health("S")}',f'{custom("AV")}+$B$32-{custom("PremiumCredit")}'),
-        28:('Required cash shortfall',p('Z'),f'MAX(0,-{custom("FundingMargin")})'),
-        29:('Total portfolio withdrawals',f'SUM({p("V")},{p("W")},{p("Y")})',f'SUM({custom("V")},{custom("W")},{custom("Y")})'),
-    }
-    for rr,(title,current,trial) in top_rows.items():
-        put(f'A{rr}',title,'label')
-        selected(f'B{rr}',f'IF({HEALTH_READY},{current},"")','money')
-        put(f'C{rr}',f'=IF(OR($B$6=0,NOT({HEALTH_READY}),$C$31="Enter a nonnegative amount",$C$31="Check funding calculation"),"",{trial})','money')
-        put(f'D{rr}',f'=IF(AND($B$31="Funded",$C$31="Funded"),C{rr}-B{rr},"")','money')
+    for rr, title in ((24, 'Modeled Roth conversion'), (25, 'Current-year tax'), (26, 'ACA premium credit'),
+                      (27, 'Tax and net healthcare'), (28, 'Required cash shortfall'),
+                      (29, 'Total portfolio withdrawals')):
+        put(f'A{rr}', title, 'label')
     put('A30', 'Changes require two fully funded results.')
     put('C30', 'Trials can exceed the plan’s conversion age limit. Account and cash limits still apply.', 'note')
     label(32, 'Gross healthcare before ACA credit', 'Fixed across trials. Future Medicare surcharges are excluded.')
@@ -182,13 +164,10 @@ def configure(m, wb, *, with_multi_state_policy=False):
 
     put('A33', 'Conversion range')
     label(34, 'Upper bound before optional draws', 'After mandatory distributions and any bracket limit. Cash needs may lower it.')
-    selected('B34', f'IF({p("R")}>0,0,MAX(0,MIN($B$10-$B$11,IF(Inputs!$B$48=2,{p("U")},$B$10))))', 'money')
     label(35, 'Largest requested amount shown', 'The sweep covers the lower of the upper bound and the display limit.')
-    put('B35', f'=IF(OR($B$6=0,NOT({HEALTH_READY}),NOT(ISNUMBER($B$36)),$B$36<0),"",ROUNDDOWN(MIN($B$34,$B$36),2))','money')
     label(36, 'Display limit for the sweep', 'Only limits the grid. Enter an amount in selected-year dollars.')
     put('B36', 250000, 'input')
     label(37, 'Approximate spacing between requests', 'The grid includes the largest requested amount.')
-    put('B37', f'=IF(NOT(ISNUMBER($B$35)),"",IF($B$35<0.50,$B$35,$B$35/{INTERVALS}))','money')
     label(38, 'Rows funding the requested amount')
     label(39, 'Requests the plan did not fully fund')
     label(40, 'Baseline used for cost changes', 'Changes use a funded $0 request. Rates compare adjacent funded rows.')
@@ -205,43 +184,8 @@ def configure(m, wb, *, with_multi_state_policy=False):
     detail('A2', 'Costs and withdrawals for each request in the selected retirement year. Amounts use that year’s dollars.', 'report_caption')
     detail('A3', 'Back to Roth conversion comparison', 'report_link')
     detail('D3', f'=IF({VIEW}!$B$6=0,"Choose a retirement age on Income_Targeting","Age "&{VIEW}!$B$9&" in "&{VIEW}!$B$8)', 'report_caption')
-    headers = detail_headers(with_multi_state_policy=with_multi_state_policy)
-    for i,title in enumerate(headers,1): detail(f'{col_letter(i)}4',title,'header')
+    for i,title in enumerate(detail_headers(),1): detail(f'{col_letter(i)}4',title,'header')
 
-    p = lambda column: _index('Projection', column, selector=f'{VIEW}!{BASE_INDEX}')
-    for rr in range(FIRST_TRIAL,LAST_TRIAL+1):
-        step = rr-FIRST_TRIAL
-        if step == 0:
-            detail(f'A{rr}', f'=IF(AND({VIEW}!$B$6>0,ISNUMBER({VIEW}!$B$35)),0,"")', 'money')
-        else:
-            small = f'{VIEW}!$B$35' if step == 1 else '""'
-            detail(f'A{rr}',f'=IF(OR({VIEW}!$B$6=0,NOT(ISNUMBER({VIEW}!$B$35)),{VIEW}!$B$35=0),"",IF({VIEW}!$B$35<0.50,{small},ROUND({step}*{VIEW}!$B$35/{INTERVALS},2)))','money')
-        requested = f'{detail_ref}$A${rr}'
-        get = _trial(m, 2+(step+1)*m.FUNDING_ROWS, context, requested,
-                     with_multi_state_policy=with_multi_state_policy)
-        detail(f'C{rr}',f'=IF(ISNUMBER(A{rr}),{_status(get,f"A{rr}")},"")','label')
-        social_security = p('N')
-        credit = get('PremiumCredit')
-        magi = f'{get("AK")}+{p("AG")}+MAX(0,{social_security}-{get("AI")})'
-        net_health = f'{VIEW}!$B$32-{credit}'
-        values = {
-            'B':get('AA'),'D':get('AK'),'E':magi,'F':f'IF({VIEW}!$B$20>0,E{rr}/{VIEW}!$B$20,"")','G':get('AI'),
-            'H':get('V'),'I':get('W'),'J':get('Y'),'K':credit,'L':net_health,
-            'M':f'{get("AN")}+{get("AO")}','N':get('AQ'),'O':get('AP'),'P':get('AT'),'Q':get('AV'),
-            'R':f'MAX(0,-{get("FundingMargin")})','S':f'Q{rr}+L{rr}',
-            'V':f'MAX(0,{VIEW}!$B$10-I{rr}-B{rr})',
-        }
-        for col,expr in values.items():
-            guard = f'C{rr}="Funded"' if col in ('L','S') else f'AND(ISNUMBER(A{rr}),C{rr}<>"Check funding calculation")'
-            detail(f'{col}{rr}', f'=IF({guard},{expr},"")', 'percent_active' if col=='F' else 'money')
-        detail(f'T{rr}',f'=IF(AND(C{rr}="Funded",$C$5="Funded"),S{rr}-$S$5,"")','money')
-        rate = '""' if step==0 else f'IF(AND(C{rr}="Funded",C{rr-1}="Funded"),IF(B{rr}>B{rr-1},(S{rr}-S{rr-1})/(B{rr}-B{rr-1}),""),"")'
-        detail(f'U{rr}',f'={rate}','percent_active')
-
-
-def _status(result, requested):
-    code = result('FundingStatus')
-    funded = result('AA')
-    return (f'IF({code}="Unfunded","Cash shortfall",'
-            f'IF({code}<>"Funded","Check funding calculation",'
-            f'IF(ABS({funded}-{requested})>0.005,"Request not fully funded","Funded")))')
+    for rr in range(FIRST_TRIAL, LAST_TRIAL + 1):
+        for column, style in DETAIL_STYLES.items():
+            detail(f'{column}{rr}', '', style)

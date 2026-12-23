@@ -88,6 +88,8 @@ def check_chart_structure(workbook: Path) -> None:
 
 
 ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
+# The formula workbook's two search sheets, which no engine workbook holds (cutover units K-6 and K9-5).
+OLD_SOLVER = ('Funding_Calc', 'Targeting_Calc')
 # The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
 TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
                          'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
@@ -101,9 +103,9 @@ def engine_layout(sheets: Iterable[str]) -> bool:
     required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
                                   'Funding_Path_Data', 'Funding_Paths', 'Projection', 'Roth_Access',
                                   'Checks', 'Cash_Flow', 'Healthcare'))
-    if required - names or 'Funding_Calc' in names or names & TRIAL_MODEL:
+    if required - names or names.intersection(OLD_SOLVER) or names & TRIAL_MODEL:
         raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
-                             f'old solver present {"Funding_Calc" in names}, '
+                             f'old solver present {sorted(names.intersection(OLD_SOLVER))}, '
                              f'trial model present {sorted(names & TRIAL_MODEL)}.')
     return True
 
@@ -201,7 +203,7 @@ def check_plan_print_layout(workbook: Path) -> None:
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
             if engine_layout(tabs):
                 technical = tuple(name for name in technical
-                                  if name != 'Funding_Calc' and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
+                                  if name not in OLD_SOLVER and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',
@@ -259,7 +261,8 @@ def check_schedule_layout(archive, parts):
         'Targeting_Calc': ('A2:AS6397', '$A2', 'D6397'),
     }
     if engine_layout(parts):
-        del sheets['Funding_Calc']
+        for name in OLD_SOLVER:
+            del sheets[name]
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
         sheets['Cash_Flow'] = ('A5:AW130', '$A5', 'C130')
@@ -269,7 +272,7 @@ def check_schedule_layout(archive, parts):
     styles = ET.fromstring(archive.read('xl/styles.xml')).find(q('cellXfs'))
     for sheet, (area, key, address) in sheets.items():
         raw = ET.fromstring(archive.read(parts[sheet]))
-        if sheet in ('Funding_Calc', 'Targeting_Calc') and raw.find(f".//{q('c')}[@r='AR1']") is not None:
+        if sheet in OLD_SOLVER and raw.find(f".//{q('c')}[@r='AR1']") is not None:
             # The state return step columns end the solver tables at AS (Targeting_Calc at AT), and
             # the per-year state amounts lengthen them: the stripe ends on the sheet's last row.
             last = raw.find(q('dimension')).get('ref').split(':')[1].lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
@@ -279,7 +282,7 @@ def check_schedule_layout(archive, parts):
             area, address = f'A2:{end}{last}', f'D{max(rows)}'
         fmt = raw.find(f"{q('conditionalFormatting')}[@sqref='{area}']/{q('cfRule')}/{q('formula')}")
         assert fmt is not None and fmt.text == f'AND({key}<>"",MOD(ROW(),2)=1)', sheet
-        if sheet in ('Funding_Calc', 'Targeting_Calc'):
+        if sheet in OLD_SOLVER:
             assert raw.find(q('autoFilter')).get('ref') == area.replace('A2:', 'A1:'), sheet
         cell = raw.find(f".//{q('c')}[@r='{address}']")
         assert cell is not None, (sheet, address)
@@ -291,7 +294,7 @@ def check_probe_formula_encoding(workbook: Path) -> None:
     # Excel for Mac drops shared formulas with cross-sheet references on open.
     with ZipFile(workbook) as archive:
         parts = sheet_parts(archive)
-        for name in ('Funding_Calc', 'Targeting_Calc'):
+        for name in OLD_SOLVER:
             if name not in parts:
                 continue
             with archive.open(parts[name]) as source:

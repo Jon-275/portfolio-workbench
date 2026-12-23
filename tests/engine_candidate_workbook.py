@@ -5,7 +5,8 @@ the base ledgers are empty and both optional analyses are unrun. ``build_candida
 draft from the inputs this module hashes (``INPUTS``), recalculates it once in Calc, builds the
 engine workbook from it, packages the engine modules and audits the package. The calculated
 draft is kept beside the candidate as ``release-example.xlsx``: it is what the candidate is
-compared with (B13, B15). It holds no trial model (cutover unit K9-4). The candidate is cached
+compared with, cell by cell (B15). It holds no trial model (cutover unit K9-4) and no formula model
+(unit K9-5), so the comparison of recalculated report values (B13) retired. The candidate is cached
 under the ignored ``scratch/engine-candidate/<hash>/`` and never written anywhere else in the
 repository. In CI, ``fresh_workbooks`` builds it once and uploads that folder as the
 ``engine-candidate`` artifact; the job that reads it sets ``ENGINE_CANDIDATE`` to the

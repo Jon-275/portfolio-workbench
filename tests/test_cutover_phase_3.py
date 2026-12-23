@@ -50,7 +50,8 @@ from release_workbook import WORKBOOK
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
-# Modules K9-4 and K9-5 delete. The tracked check must run without any of them.
+# Modules of the formula model's build as it stood before K9-4 and K9-5: those two units deleted some and
+# kept the rest as authors of the stored results. The tracked check must run without any of them.
 DELETED = frozenset({'native_risk', 'native_random', 'native_capture', 'native_capture_layout', 'native_funding_paths',
                      'native_results', 'native_bootstrap', 'native_balance_checks', 'native_layout', 'native_package',
                      'prepare_native_cache', 'funding_search', 'targeting', 'risk_workbook', 'run_risk'})
@@ -59,9 +60,13 @@ JOBS = ('scope', 'structure_and_reports', 'risk_tests', 'fresh_workbooks', 'publ
         'release_workbook', 'workbook')
 # The workflow's commands before this unit: how many, and the SHA-256 of their sorted lines.
 BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923')
-# Unit K9-4 retired five more commands, one of them the ordered build that was open, and added its own test.
-AFTER = 213
-ROWS = {'retired': 23, 'retired_tests': 2, 'retargeted': 8, 'replacements': 9, 'added': 6, 'open': 1}
+# Unit K9-4 retired five more commands, one of them the ordered build that was open, and added its own test: 213.
+# Unit K9-5 retired seven (the state rules module, two scripts that built formula variants, the three commands
+# that built the draft for the ordered inputs check, one of them the last open row, and the comparison of report
+# values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
+# retargeted the ordered inputs check and added its own test.
+AFTER = 206
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 7, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
@@ -279,7 +284,8 @@ class ReleaseJobs(TestCase):
         """Each cutover module runs in a job; the build's own checks run where the build and Calc are."""
         for job, module in (('structure_and_reports', 'test_cutover_phase_3'), ('release_workbook', 'test_cutover_phase_2'),
                             ('release_workbook', 'test_engine_release_laws'), ('release_workbook', 'test_engine_cutover'),
-                            ('release_workbook', 'test_cutover_phase_3m'), ('release_workbook', 'test_cutover_phase_4')):
+                            ('release_workbook', 'test_cutover_phase_3m'), ('release_workbook', 'test_cutover_phase_4'),
+                            ('release_workbook', 'test_cutover_phase_5')):
             self.assertIn(f"{job}: python -m unittest discover -s tests -p '{module}.py'", self.commands)
         step = jobs(self.text)['release_workbook'].partition('test_cutover_phase_2.py')[0].rpartition('- name:')[2]
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", step)
@@ -324,7 +330,11 @@ class ReleaseJobs(TestCase):
         workflow = jobs(self.text)
         for name, (targets, reason) in {**retired, **dispositions.RETIRED_TESTS}.items():
             with self.subTest(row=name):
-                self.assertTrue(targets and reason.strip())
+                # A row with no test says so in its reason and is named in NOT_HELD: two rows, counted.
+                self.assertTrue(reason.strip())
+                self.assertEqual(not targets, name in dispositions.NOT_HELD)
+                if not targets:
+                    self.assertIn('Nothing holds this command', reason)
                 self.assertEqual([target for target in targets if target not in ids], [])
                 # A replacement whose Calc leg runs only in the full route is named as such in its row.
                 full = [target for target in targets if target.startswith(dispositions.FULL_ROUTE_ONLY)]
@@ -346,9 +356,12 @@ class ReleaseJobs(TestCase):
             self.assertIn(f"{dispositions.HELD[law]} figures", retired[row][1])
         for name, (_, reason) in moved.items():
             self.assertTrue(reason.strip(), name)
+        self.assertEqual((len(dispositions.NOT_HELD), sorted(set(dispositions.NOT_HELD) - set(retired))), (2, []))
+        later = {test for row in dispositions.FORMULA_MODEL_TESTS for test in row.tests}
         for name in dispositions.RETIRED_TESTS:
             job, _, test = name.partition(': ')
-            self.assertIn(test, ids)
+            # Unit K9-5 deleted the two payroll tests that this unit only stopped selecting.
+            self.assertTrue(test in ids or test in later, name)
             self.assertTrue(any(command.startswith(f'{job}: ') and f"'{test.split('.')[0]}.py' -k " in command
                                 for command in current), name)
 

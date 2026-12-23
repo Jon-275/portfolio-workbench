@@ -81,12 +81,12 @@ PINNED = {
     },
 }
 # A state law's own pricing functions: the plain twins of the schedules. Only the modules named (paths under
-# tools/) may use each; the generator's ``chart_tax`` writes the workbook's formula text, not a price.
+# tools/) may use each.
 LAW_MODULES = ('kansas_shared_quote', 'oregon_shared_quote', 'missouri_shared_quote', 'missouri_tax', 'kansas_tax')
 LAW_USES = {'price': {'risk_engine/kansas_shared_quote.py', 'risk_engine/oregon_shared_quote.py',
                       'risk_engine/missouri_shared_quote.py'},
             'estimate_missouri_tax': {'risk_engine/missouri_tax.py'},
-            'chart_tax': {'risk_engine/missouri_shared_quote.py', 'missouri_state_quote.py'},
+            'chart_tax': {'risk_engine/missouri_shared_quote.py'},
             '_price_kansas_year': {'risk_engine/kansas_tax.py'},
             'quote_kansas_resident': {'risk_engine/kansas_shared_quote.py', 'risk_engine/kansas_tax.py'}}
 ORACLE = ('state_plain', 'state_gap')

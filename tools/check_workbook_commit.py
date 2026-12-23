@@ -470,9 +470,9 @@ def _audit_capture(sheet: Sheet, row: int, record: str, identifiers: range, last
 
 ENGINE_PREFIX = 'Engine'
 ENGINE_SHEET = 'Engine_State'
-# Sheets of the formula model the engine workbook must not hold: the base funding search, and the nine
-# sheets of the trial model (cutover unit K9-4).
-RETIRED_IN_CANDIDATE = ('Funding_Calc', 'Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
+# Sheets of the formula model the engine workbook must not hold: the base funding search, the conversion
+# search (cutover unit K9-5) and the nine sheets of the trial model (cutover unit K9-4).
+RETIRED_IN_CANDIDATE = ('Funding_Calc', 'Targeting_Calc', 'Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
                         'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 ENGINE_ACTIONS = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
                   ('Run market risk', '[0]!CalculateMarket'), ('View path', '[0]!ViewPath')]

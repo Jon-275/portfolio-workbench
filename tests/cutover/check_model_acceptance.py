@@ -33,7 +33,8 @@ class ReleaseStructure(TestCase):
                 'Projection', 'Roth_Access', 'Checks', 'Cash_Flow', 'Healthcare'}
         self.assertTrue(engine_layout(tabs))
         self.assertFalse(engine_layout({'Inputs', 'Funding_Calc'}))
-        for bad in [tabs | {'Funding_Calc'}, *(tabs - {name} for name in tabs)]:
+        self.assertFalse(engine_layout({'Inputs', 'Funding_Calc', 'Targeting_Calc'}))
+        for bad in [tabs | {'Funding_Calc'}, tabs | {'Targeting_Calc'}, *(tabs - {name} for name in tabs)]:
             with self.subTest(change=tabs ^ bad), self.assertRaises(AssertionError):
                 engine_layout(bad)
 

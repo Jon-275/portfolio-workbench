@@ -8,7 +8,6 @@ from lxml import etree
 from openpyxl import Workbook
 
 import input_validation
-import model_plan
 import native_capture
 import native_risk
 from risk_engine.scenario import _workbook_state_policy, workbook_has_explicit_state_policy
@@ -29,12 +28,6 @@ class WorkbookPolicyAuthoringTests(unittest.TestCase):
         self.model.put = put
         self.baseline = Workbook()
         self.baseline.active.title = 'Tax_Tables'
-
-    def test_compiler_defaults_to_legacy(self) -> None:
-        """Require a deliberate test invocation before adding explicit policy cells."""
-        args = ['source.xlsx', 'plan.json']
-        self.assertFalse(model_plan._arguments(args).test_california_policy)
-        self.assertTrue(model_plan._arguments([*args, '--test-california-policy']).test_california_policy)
 
     def test_authoring_matches_the_reader_and_keeps_numeric_tax_validation(self) -> None:
         """Author each scenario's literal and require metadata and a working selector."""

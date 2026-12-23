@@ -1186,11 +1186,12 @@ States and invariants:
   steps) is priced by the return's formula, so a forecast table off whole dollars still prices;
   only the staircase and the trace refuse it. California, Kansas and Missouri then equal the
   plain arithmetic by hex at every recorded request.
-- Oregon is not made exact. Its return, the workbook's formula (`tools/oregon_shared_quote.py`)
-  and the plain class (`oregon_shared_quote.py:141-143`, since unit OR-2 with each band's whole-dollar rounding added above its floor) price the chart as the lower rate times
-  taxable income plus, for each higher band, the step times the amount above its edge. The
+- Oregon is not made exact. Its return and the plain class (`oregon_shared_quote.py:141-143`, since unit
+  OR-2 with each band's whole-dollar rounding added above its floor) price the chart as the lower rate times
+  taxable income plus, for each higher band, the step times the amount above its edge, as the workbook's
+  formula did (`tools/oregon_shared_quote.py`, deleted with the formula model in unit K9-5). The
   schedule reads the same chart in the one form every state uses, `base + rate * (amount -
-  floor)`, so Python Oregon now differs from the workbook's own formula by a few units in the
+  floor)`, so Python Oregon differed from that formula by a few units in the
   last place (or-single's 3,529.75 was 3,529.7500000000005; on the Department of Revenue basis of
   OR-1 the same constructed point is 3,535.0625 against 3,535.0625000000005), within U2, and no displayed cent
   moves. The one form was kept because the VBA engine (K-4) ports a single chart form for

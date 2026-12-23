@@ -44,7 +44,7 @@ ON = {'libreoffice': 'LibreOffice 24.2.7.2 420(Build:2)', 'os': 'Linux-6.8.0-x86
       'python': '3.12.8', 'image': '20261219.1'}
 PYTHON_ONLY = dict(ON, libreoffice='not used')
 BUILT = ('codec', 'facts', 'run-states', 'kernel', 'quote', 'seeded-python', 'seeded-vba', 'words', 'ledger',
-         'base-plan', 'product-states', 'report-equivalence', 'shown-verdict', 'full', 'pairs', 'conversion')
+         'base-plan', 'product-states', 'shown-verdict', 'full', 'pairs', 'conversion')
 
 KEY = 'path 7 year 31 pass 2 request 5'
 
@@ -381,8 +381,7 @@ class Workflow(TestCase):
                          dict.fromkeys(('quote', 'kernel', 'seeded-vba', 'conversion', 'full', 'pairs'), 'transport'))
         self.assertEqual({route for route in routes.values()}, {'transport', 'sheet', 'python'})
         sheet_suites = [suite for suite in nightly.REGISTRY if suite.input_route == 'sheet']
-        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 1), ('report-equivalence', 0),
-                          ('shown-verdict', 0)])
+        self.assertEqual([(suite.id, len(suite.read_changes)) for suite in sheet_suites], [('run-states', 2), ('base-plan', 0), ('product-states', 1), ('shown-verdict', 0)])
 
     def test_sheet_adapters_have_offline_controls_in_the_pull_request_checks(self) -> None:
         workflow = PULL_REQUESTS.read_text(encoding='utf-8')
@@ -484,11 +483,11 @@ class Registry(TestCase):
                 self.assertEqual(receipt['state'], {'none': 'pass', 'skip': 'timeout'}.get(
                     defect, 'error'), receipt['reasons'])
 
-    def test_all_sixteen_suites_are_runnable_and_listed(self) -> None:
-        self.assertEqual(len(nightly.REGISTRY), 16)
+    def test_all_fifteen_suites_are_runnable_and_listed(self) -> None:
+        self.assertEqual(len(nightly.REGISTRY), 15)
         self.assertEqual([s.id for s in nightly.REGISTRY if not s.built], [])
         jobs = nightly.list_shards()['include']
-        self.assertEqual((len(jobs), sum(job['needs_calc'] for job in jobs)), (63, 59))
+        self.assertEqual((len(jobs), sum(job['needs_calc'] for job in jobs)), (62, 58))
         with TemporaryDirectory() as scratch:
             found = receipts(Path(scratch))
         text = nightly.summary_markdown(verdict(found), found, nightly.REGISTRY)
@@ -514,7 +513,6 @@ class ProductNightly(TestCase):
         suites = {suite.id: suite for suite in nightly.REGISTRY}
         for name, run, shards, pins, changes, seconds in (
                 ('product-states', states.run, 6, states.PINS, states.READ_CHANGES, 3600.),
-                ('report-equivalence', reports.equivalence, 1, reports.REPORT_PINS, (), 3600.),
                 ('shown-verdict', reports.verdict, 1, reports.VERDICT_PINS, (), 1800.)):
             suite = suites[name]
             self.assertEqual((suite.run, suite.shards, suite.pins, suite.read_changes, suite.limit_s),

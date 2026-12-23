@@ -20,7 +20,7 @@ from ci_results_local import SKIPS, STEPS, check_results
 MATRIX = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
+    'recovery': (32, 1, 1, 12, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }
@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 57d2f65a45294616b07eba3329a923ab805b14af probe '
+        result = ('K8a isolation c39d77812124457f8cda450aad0239b5c68c56c9 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -141,15 +141,15 @@ class Results(unittest.TestCase):
                     self.engine('grid-1', raw)
 
     def test_malformed_duplicated_or_inconsistent_transcripts(self) -> None:
-        good = summary(13)
+        good = summary(14)
         for bad in ('', 'OK\n', 'true\n', good * 2, good + 'FAILED (errors=1)\n', good + 'Ran 1 test in 0.1s\n',
-                    good.replace('13 tests', '13 test'), good.replace('0.062s', 'nan'), good.replace('OK', 'FAILED'),
+                    good.replace('14 tests', '14 test'), good.replace('0.062s', 'nan'), good.replace('OK', 'FAILED'),
                     good.replace('OK', 'OK (unexpected successes=1)'), good.replace('OK', 'OK (expected failures=1)'),
                     good.replace('OK', 'OK (skipped=11)'), good.replace('..', '.s'), good.replace('..', '.x'),
                     good.replace('..', '.'), good.replace('---', ''), good.removesuffix('OK\n')):
             with self.subTest(raw=bad), self.assertRaises(ValueError):
-                self.engine('reports', bad)
-        self.assertEqual(self.engine('reports', good.replace('..', '.printed\n.', 1))['passed'], 13)
+                self.engine('ledgers', bad)
+        self.assertEqual(self.engine('ledgers', good.replace('..', '.printed\n.', 1))['passed'], 14)
 
     def test_group_ownership_and_disclosed_exclusions(self) -> None:
         for part, source in [('grid-1', 'grid-2'), ('reader-1', 'reader-3')]:
@@ -199,8 +199,12 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, '16d0dea169775b7ecdbf197670caded0df53d811'))
         with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, '57d2f65a45294616b07eba3329a923ab805b14af'))
+        with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, '2cb272e537329eab9c35e66737d966d7e4267e89'))
+        with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '57d2f65a', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'c39d7781', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -398,11 +402,11 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 155)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [1962, 1902, 60])
+        self.assertEqual(sum(len(r['commands']) for r in records), 153)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [1920, 1869, 51])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [99, 1521, 60], 'release_workbook': [8, 70, 0],
-                                  'published_workbook_calc': [10, 135, 0]})
+        self.assertEqual(totals, {'structure_and_reports': [99, 1497, 51], 'release_workbook': [8, 75, 0],
+                                  'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
         """A matching count cannot substitute a different local method or workflow owner."""
@@ -438,10 +442,10 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '528c4fd8a47daf566b5ab1e534db6d4952c4df0010d76244a8e4942a621bd211',
-            'published_workbook_calc': '8fb37abf05dd9486f798b5ce80b696f1d1e05d1b963965b05994565c28a78aa8',
-            'structure_and_reports': 'bddead3ce39c4b7c96a7530c14bd9f1056a8bb8c0aa42033b10a50b8a287979d',
-            'engine_base_calc': '530838366c0ae52c7fec91d43f8f1cf033c5c785c63b08beb061ce6c1ba13037',
+            'release_workbook': '3ec1a57b24bb6d1dad9b156a6da927bf282c024acd3d477df73511dba18afa0a',
+            'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
+            'structure_and_reports': '5105b889bcb9425aa4fd5f7bf082654275e823bce74575bb714917789c43cdbf',
+            'engine_base_calc': 'b838e657a0a7c23694998db5e662f6044864f2aca5ca1cedd318ba7ab8be2639',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
@@ -527,7 +531,7 @@ class Results(unittest.TestCase):
             row, = [r for r in result['commands'] if any(case.endswith('.' + method) for case in r['reviewed_cases'])]
             self.assertIn(module, row['command'])
             with self.assertRaises(ValueError):
-                results.reviewed_cases('reports', row['command'])
+                results.reviewed_cases('ledgers', row['command'])
             step = self.parts[part]
             self.log.write_text(arm(part))
             removed = step['run'].replace(row['command'], ':')

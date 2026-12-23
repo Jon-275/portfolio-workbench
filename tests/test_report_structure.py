@@ -13,11 +13,10 @@ from zipfile import ZipFile
 from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
-from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
+from openpyxl.utils.cell import get_column_letter, range_boundaries
 from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900
 
 from fresh_risk_fixture import fresh_risk_workbook
-import funding_search
 import input_record
 import model_plan
 import native_package
@@ -29,7 +28,6 @@ import risk_presentation
 import start_here
 import state_tax_table
 import targeting
-import tax_policy
 import workbook_guide
 from xlsx_values import X, sheet_parts
 
@@ -151,9 +149,8 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn(state_tax_table.admitted('Inputs!$B$136'), self.cells['Summary']['B6'])
 
     def test_conversion_detail_names_the_state_tax_column(self) -> None:
-        """Column P is the selected state's income tax in multi-state builds and California's otherwise."""
-        self.assertEqual(targeting.detail_headers()[15], 'California income tax')
-        self.assertEqual(targeting.detail_headers(with_multi_state_policy=True)[15], 'State income tax')
+        """Column P is the selected state's income tax: the one build offers every state of the table."""
+        self.assertEqual(targeting.detail_headers()[15], 'State income tax')
 
     def test_policy_version_is_the_table_version(self) -> None:
         """Every multi-state build shows the selected state's version from the shared table."""
@@ -182,19 +179,6 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn('B71<>"OK",B71', self.cells['Inputs']['A3'])
         self.assertIn('change only D10', self.cells['Inputs']['A3'])
         self.assertEqual(self.cells['Inputs']['J13'], 'Tax and shared settings')
-
-    def test_solver_guides_sit_past_every_candidate_column(self) -> None:
-        """The solver guides' five columns start after every candidate, scratch and source column."""
-        logical = [*funding_search.columns(tax_policy).values(),
-                   *funding_search.columns(tax_policy, table=True).values(),
-                   get_column_letter(27 + len(tax_policy.EXTRA_HEADERS) + 3)]  # the conversion request
-        last = max(column_index_from_string(funding_search.detail_column(column)) for column in logical)
-        sources = column_index_from_string('BE')  # The linked source values; the year amounts start at CB.
-        for sheet in ('Funding_Calc', 'Targeting_Calc'):
-            first = column_index_from_string(workbook_guide.TABLE_GUIDES[sheet][0])
-            with self.subTest(sheet=sheet):
-                self.assertGreater(first, max(last, sources))
-                self.assertLess(first + 4, column_index_from_string('CB'))
 
     def test_combined_input_rows_leave_room_for_wrapped_notes(self) -> None:
         """Increase height for combined choices and dated-return guidance only."""

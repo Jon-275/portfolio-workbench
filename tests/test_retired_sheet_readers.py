@@ -19,7 +19,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
 
-import candidate_layout
 import conversion_context
 import conversion_layout
 import check_workbook_commit
@@ -39,6 +38,11 @@ SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(en
 TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
+# The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
+GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
+# The listed differences of the build from its draft, by kind, with the number of cells of each.
+LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
+          'comparison summary': 22, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -116,11 +120,14 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual(report_census.python_sheet_literals(RETIRED_SHEETS), RATCHET['python'])
 
     def test_every_family_has_an_owner(self) -> None:
-        """B14: each retired family names the unit that takes its readers to 0; Funding_Calc is K-6's, at 0."""
+        """B14: each retired family names the unit that takes its readers to 0; the two searches are no family now."""
         self.assertEqual({family: owner for family, (_, owner) in report_census.RETIRED.items()},
                          {family: item['owner'] for family, item in RATCHET['formulas'].items()})
-        self.assertEqual(RATCHET['formulas']['Funding_Calc']['count'], 0)
-        self.assertEqual(RATCHET['formulas']['Targeting_Calc']['count'], 0)
+        # The funding search and the conversion search left with their sheets (cutover unit K9-5): no workbook
+        # the build makes holds either, so neither is a family to count. The build's audit still refuses both.
+        self.assertEqual(list(RATCHET['formulas']), ['Risk_Trials'])
+        for sheet in GONE_SHEETS:
+            self.assertIn(sheet, check_workbook_commit.RETIRED_IN_CANDIDATE)
 
     def test_the_candidate_is_built_only_under_the_ignored_cache(self) -> None:
         """2.4: the candidate's builder takes no destination, and writes under the ignored scratch/ cache."""
@@ -217,18 +224,16 @@ class CandidateWorkbookTest(unittest.TestCase):
                                 continue
                             if area.min_col in (26, 70):
                                 direct[sheet, address, column_letter(area.min_col), area.min_row, area.max_row] += 1
-            # Only the release still reads the conversion amount from Projection. Catch
-            # a new verdict reader even if it avoids the pinned metrics entirely.
+            # Neither reads the conversion amount from Projection: the comparison's own figure comes from the
+            # engine's row below the grid, and the build only withholds it. Catch a new verdict reader even
+            # if it avoids the pinned metrics entirely.
             dollars = Counter({('Planning Metrics', 'B27', 'BR', 5, 130): 1})
-            amount = candidate_layout.column_range('projection.essential_funding_shortfall')
-            target = f'IF($B$6=0,"",IF(OR($F$5="OK",$F$5="Legacy budget"),INDEX({amount},MAX(1,$B$6)),""))'
+            target = 'IF(ISNUMBER(\'Conversion Detail\'!$E$59),\'Conversion Detail\'!$E$59,"")'
             if view is self.release:
-                dollars['Income_Targeting', 'B28', 'Z', 5, 130] = 1
                 dollars['Planning Metrics', 'B25', 'BR', 5, 130] = 1
                 dollars['Planning Metrics', 'B26', 'BR', 5, 130] = 2
             else:
-                target = ('IF(Engine_ConversionStatus="current",IF(ISNUMBER(\'Conversion Detail\'!$E$59),'
-                          '\'Conversion Detail\'!$E$59,""),"")')
+                target = f'IF(Engine_ConversionStatus="current",{target},"")'
             self.assertEqual(view.cell('Income_Targeting', 'B28').formula, target)
             self.assertEqual(direct, dollars)
             targets = {('Planning Metrics', 'B25'), ('Planning Metrics', 'B26')}
@@ -315,7 +320,9 @@ class CandidateWorkbookTest(unittest.TestCase):
         from xml.etree import ElementTree as xml
 
         detail, view = 'Conversion Detail', 'Income_Targeting'
-        self.assertIn('Targeting_Calc', self.candidate.sheetnames)
+        for sheet in GONE_SHEETS:
+            self.assertNotIn(sheet, self.candidate.sheetnames)
+            self.assertNotIn(sheet, self.release.sheetnames)
         for key, value in conversion_context.NAMES.items():
             self.assertEqual(self.candidate.names[key], value)
         for sheet in (detail, view):
@@ -374,12 +381,12 @@ class CandidateWorkbookTest(unittest.TestCase):
             self.assertEqual(chart.find('.//{*}dispBlanksAs').get('val'), 'gap')
 
     def test_retired_readers(self) -> None:
-        """B14: no formula reads Funding_Calc or holds #REF!; the other families equal the ratchet."""
+        """B14: no formula names a removed search sheet or holds #REF!; the family left equals the ratchet."""
         found = report_census.census(self.candidate)
         print('retired readers: ' + ', '.join(f'{family} {count}' for family, count in found.retired.items()))
         self.assertEqual(found.retired, {family: item['count'] for family, item in RATCHET['formulas'].items()})
         self.assertEqual(found.unresolved, ())
-        self.assertEqual(report_census.text_mentions(self.candidate, ['Funding_Calc']), [])
+        self.assertEqual(report_census.text_mentions(self.candidate, list(GONE_SHEETS)), [])
         with ZipFile(self.candidate.path) as archive:
             broken = [part for part in archive.namelist()
                       if part.startswith('xl/') and part.endswith('.xml') and b'#REF!' in archive.read(part)]
@@ -545,11 +552,12 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
         self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')
         self.assertEqual(self.release.names, {k: v for k, v in self.candidate.names.items() if k not in added})
-        original = {k: v for k, v in self.release.local_names.items() if k[0] != 'Funding_Calc'}
+        original = dict(self.release.local_names)
         chart = {('Conversion Detail', name): text for name, text in conversion_layout.chart_names().items()}
         self.assertEqual(original | chart, self.candidate.local_names)
         print('listed differences: ' + ', '.join(f'{kind} {count}' for kind, count in sorted(listed.items())))
         self.assertEqual(other, [], f'{len(other)} unlisted differences')
+        self.assertEqual(listed, LISTED)
 
 
 def _listed(sheet: str, address: str, before: object, after: object, columns: dict[str, list[str]],
@@ -564,13 +572,12 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
     column, row = address_of(address)
     if sheet in ledger_fields.SHEETS and column_letter(column) in columns.get(sheet, ()) \
             and ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW:
-        return 'ledger cell cleared' if right.formula is None and right.value in (None, '') else None
+        # Neither the draft nor the build writes a ledger cell: the engine fills them when it runs.
+        return '' if all(cell.formula is None and cell.value in (None, '') for cell in (left, right)) else None
     if (sheet, address) in repairs:
         return 'verified candidate repair' if right.formula == repairs[sheet, address] else None
     if same:
         return ''
-    if sheet == 'Conversion Detail' and 1 <= column <= 22 and 5 <= row <= 55:
-        return 'cleared comparison' if left.formula and not right.formula and right.value is None else None
     if sheet in ('Income_Targeting', 'Conversion Detail') and address == 'A2':
         return 'comparison banner' if right.formula and right.formula.endswith(',Engine_ConversionBanner)') else None
     if sheet == 'Income_Targeting' and address in conversion_layout._summary():
@@ -581,8 +588,6 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
         if before is None and right.formula is None and right.value == engine_candidate.ACTION_NOTES[address]:
             return 'Summary action guidance'
         return None
-    if sheet == 'Appendix' and address in ('B24', 'E24') and right.formula is None and right.value in (None, ''):
-        return 'guide entry of a dropped sheet'
     if left.formula is not None and right.formula is not None:
         if sheet == 'Planning Metrics' and address in SHORT['metrics']:
             return 'base verdict and gap' if [left.formula, right.formula] == SHORT['metrics'][address] else None

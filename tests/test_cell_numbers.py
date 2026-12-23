@@ -8,9 +8,8 @@ exact transport keeps -0; and no shipped or compared value may be subnormal
 
 1. ``CellNumbers``: -0 becomes +0, counted and named; a subnormal is refused by name;
    every other value is returned with the same bits.
-2. ``xlsx_values.write_values`` (inputs, captures and run state) and
-   ``risk_workbook._replace_snapshot`` (risk results) write +0 for -0 and return the
-   named count, and refuse a subnormal before any file is written.
+2. ``xlsx_values.write_values`` (inputs, captures and run state) writes +0 for -0 and
+   returns the named count, and refuses a subnormal before any file is written.
 3. ``cache_model.py`` (cached formula and chart values) writes every number through
    ``CellNumbers`` and prints its count.
 4. The engine comparison (``engine_parity.compare_values``, and so ``compare_facts`` and the
@@ -47,7 +46,6 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import engine_parity as parity
 import mfs_workbook
 import package_model
-import risk_workbook
 from author_model import author
 from cell_numbers import SMALLEST_NORMAL, CellNumbers, SubnormalValue, is_negative_zero, is_subnormal
 from ledger_fields import ref
@@ -128,17 +126,6 @@ class Writers(TestCase):
             with self.assertRaisesRegex(SubnormalValue, r'^Inputs!B7 holds the subnormal number 5e-324\.'):
                 write_values(shell, Path(scratch) / 'out.xlsx', {'Inputs': {'A1': 1.0, 'B7': TINY}})
             self.assertFalse((Path(scratch) / 'out.xlsx').exists())
-
-    def test_the_risk_snapshot_writes_negative_zero_as_zero_and_refuses_a_subnormal(self) -> None:
-        sheet = etree.fromstring(f'<worksheet xmlns="{X[1:-1]}"><sheetData><row r="5"><c r="AF5"><v>7</v></c></row>'
-                                 '</sheetData></worksheet>'.encode())
-        numbers = CellNumbers()
-        risk_workbook._replace_snapshot(sheet, {'AF5': -0.0, 'AG5': 2.5, 'AH6': -0.0}, numbers)
-        self.assertEqual({cell.get('r'): cell.findtext(X + 'v') for cell in sheet.iter(X + 'c')},
-                         {'AF5': '0.0', 'AG5': '2.5', 'AH6': '0.0'})
-        self.assertEqual(numbers.negative_zeros, [f'{risk_workbook.SHEET}!AF5', f'{risk_workbook.SHEET}!AH6'])
-        with self.assertRaisesRegex(SubnormalValue, rf'^{risk_workbook.SHEET}!AI5 holds the subnormal number'):
-            risk_workbook._replace_snapshot(sheet, {'AI5': -TINY}, CellNumbers())
 
     def test_the_cache_writer_writes_every_number_through_the_rules(self) -> None:
         source = (ROOT / 'tools' / 'cache_model.py').read_text(encoding='utf-8')

@@ -14,11 +14,11 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = '130f4b997af2ef3e1b6997135e08ded845788f009780018b6a694ae2430b688e'
+ENGINE_SHA = '40492e449548eb3cf891b4282155a40bb096cf1f782fbb4da405787e99e6e7ab'
 PART_COUNTS = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 1, 1, 12, 1), 'reports': (13,),
+    'recovery': (32, 1, 1, 12, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }
@@ -37,16 +37,16 @@ PUBLISHED = 'published_workbook_calc'
 RELEASE = 'release_workbook'
 STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
-        '1d71e1f7e0f1d5c11a735f1da702a6b432d22acbe0cc2b400e30fd4a6adfe785', (3, 2), {}),
+        '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        '4234935f6d1d0d5d4cc7931cbf73e7932764b72fc87ffdad46a3775403b9cb6d', (8, 2, 15, 13, 13),
+        'fa78fd8efd52c73d4db97846a47d7dc464cda6371e0b919694828af254962f11', (8, 2, 15, 13, 13, 10),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
-    (RELEASE, "Compare the six states' released figures with the recorded baseline"): (
-        '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (14,), {}),
+    (RELEASE, "Check the six states' recorded baseline"): (
+        '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
     (PUBLISHED, 'Check first shortfall reporting in Calc'): (
         'ec95e4ecefecb78df0ebdbdf7e5d70d6e8727c4b408a9090117a96c9c8160db4', (4,), {}),
-    (PUBLISHED, 'Check the shared state table and state rules in Calc'): (
-        'b14053a8238dce7957b9bb0a2bdc836370e9a24981ccb615a6e6c647b4f811f3', (18, 8, 7), {}),
+    (PUBLISHED, "Check the shared state table and the spouse's Marketplace start age in Calc"): (
+        '68a1e4a6aa5441000d6ed88f0fd19eab3729396cca5ecfa5ca8a3a101238d539', (19, 4), {}),
     (PUBLISHED, 'Reconcile the one-year separate-return workbook in Calc'): (
         'ef4a54c69a139105aae91fffe880a6c81064f9bb3753be3bdf3469df39b6c1aa', (4,), {}),
     (PUBLISHED, 'Run the parity harness and the engine skeleton in Calc'): (
@@ -58,12 +58,12 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 20, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (11, 156, 14, 10, 22, 12, 10, 46, 6, 6, 27, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 11, 12), {}),
+        (11, 150, 14, 10, 21, 12, 9, 46, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'd7a0d90a30942261e269721aa74a7c74ab1a11b167b522ff5dbbcf984d47172f',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
-         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 44, 6, 11, 7, 13, 10, 22, 5, 14), {}),
+         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
@@ -72,10 +72,8 @@ NO_CALC = 'Calc is absent in structure'
 SKIPS = {
     'test_excel_digits_record.py': ((5, 7), 'two private Excel receipts are absent'),
     'test_python_baseline.py': ((1,), 'market hex record is darwin-arm64 only'),
-    'test_native_*.py': ((92,), 'AppleScript requires macOS'),
+    'test_native_*.py': ((90,), 'AppleScript requires macOS'),
     'test_audit_cases.py': ((22,), NO_CALC),
-    'test_six_state_admission.py': ((9, 10, 11), NO_CALC),
-    'test_r1_one_model.py': (tuple(range(2, 8)), NO_CALC),
     'test_engine_facts_export.py': ((20, 21, 22, 26), 'Calc and the full seeded mutant review are separate'),
     'test_engine_payroll_facts.py': ((8, 9), NO_CALC),
     'test_engine_fixture.py': ((27,), 'Linux distinguishes path case'),
@@ -222,7 +220,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 57d2f65a45294616b07eba3329a923ab805b14af probe '
+        re.escape('K8a isolation c39d77812124457f8cda450aad0239b5c68c56c9 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
