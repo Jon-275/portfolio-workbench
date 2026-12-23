@@ -1,5 +1,7 @@
 """Selected portfolio assumptions and the cells that own them in the workbook."""
 
+from collections.abc import Callable
+
 
 SHEET = 'Asset_Allocation'
 TITLE = 'Investment assumptions used by the plan'
@@ -22,7 +24,23 @@ def reference(row):
     return f'{SHEET}!${cell[0]}${cell[1:]}'
 
 
-def configure(put):
+def quotient(numerator: str, divisor: str, without: str) -> str:
+    """A division that gives ``without`` when its divisor is zero or blank, and shows any error as the error.
+
+    ``IFERROR(numerator/divisor, without)`` gave ``without`` for every error, so text in a balance or a
+    broken mix showed as a figure. Testing the divisor keeps the one case that is not an error.
+    """
+    return f'IF({divisor}=0,{without},{numerator}/{divisor})'
+
+
+def configure(put: Callable[..., None]) -> None:
+    """Author the divisions of the retirement mix and the table of the returns the plan uses."""
+    # The retirement mix: each asset's share of the opening balances, and the return of the part that is
+    # not stocks. With no balances a share is 0, and with nothing outside stocks that return is the whole
+    # portfolio's (B78). The build template holds these six cells with IFERROR; these texts replace them.
+    for row in range(71, 76):
+        put(SHEET, f'C{row}', '=' + quotient(f'$B{row}', 'SUM($B$71:$B$75)', '0'))
+    put(SHEET, 'B90', '=' + quotient('SUMPRODUCT($C$73:$C$75,$B$8:$B$10)', '($C$73+$C$74+$C$75)', '$B$78'))
     put(SHEET, 'A97', TITLE, 'detail_band')
     for column, text in zip('ABC', ('Account or measure', 'Working years', 'Retirement')):
         put(SHEET, f'{column}98', text, 'report_table_head')
@@ -35,7 +53,9 @@ def configure(put):
             put(SHEET, f'{column}{99 + offset}', f'=(1+{gross})*(1-Inputs!$B$131)-1', 'percent_active')
         weighted = '+'.join(f'Inputs!$B${balance}*{column}{99 + i}'
                             for i, balance in enumerate((25, 26, 27, 31)))
-        put(SHEET, f'{column}103', f'=IFERROR(({weighted})/SUM(Inputs!$B$25:$B$27,Inputs!$B$31),{column}99)', 'percent_active')
+        # With no balances the return using opening balances is the taxable account's.
+        blended = quotient(f'({weighted})', 'SUM(Inputs!$B$25:$B$27,Inputs!$B$31)', f'{column}99')
+        put(SHEET, f'{column}103', '=' + blended, 'percent_active')
         for row, source in ((104, 'D'), (105, 'C')):
             put(SHEET, f'{column}{row}', f'=INDEX(${source}$54:${source}$65,({profile}-1)*4+1)', 'percent_active')
     put(SHEET, 'A106', 'Account returns include the annual investment fee. The portfolio return uses opening account balances.', 'report_caption')

@@ -39,6 +39,7 @@ from state_policy import (
     CALIFORNIA_POLICY, FLORIDA_POLICY, LEGACY_CA_POLICY_HEADERS,
     MULTI_STATE_NATIVE_CONTEXT, MULTI_STATE_NATIVE_SCHEMA,
     MULTI_STATE_PREVIEW_MARKET_DISABLED, MULTI_STATE_WORKBOOK_SCHEMA, CALIFORNIA_POLICIES, saved_california,
+    PUBLISHED_STATE_POLICY_SELECTOR_FORMULA,
     WORKBOOK_CA_POLICY_VERSION_CELL, WORKBOOK_FLORIDA_POLICY_VERSION_CELL, WORKBOOK_FLORIDA_POLICY_VERSION_LABEL,
     WORKBOOK_JURISDICTION_ERROR, WORKBOOK_JURISDICTION_LABEL, WORKBOOK_JURISDICTION_NOTE, WORKBOOK_JURISDICTION_ROW,
     WORKBOOK_STATE_POLICY_NATIVE_SCHEMA,
@@ -378,9 +379,10 @@ def _multi_state_layout(raw: Workbook, *, selected: int, with_state_filing: bool
     row = WORKBOOK_JURISDICTION_ROW
     if _cell(inputs[f'A{row}'], f'Inputs!A{row}') != WORKBOOK_JURISDICTION_LABEL:
         _invalid(f'Inputs!A{row}', 'missing state tax jurisdiction label')
-    for address, expected in ((f'B{row}', '=' + WORKBOOK_STATE_POLICY_SELECTOR_FORMULA),
-                              ('B128', _MULTI_STATE_CA_LOSS_FORMULA)):
-        if inputs[address].data_type != 'f' or inputs[address].value != expected:
+    # The published v1.7.0 workbook holds the selection inside IFERROR; a build holds it bare (cutover unit K9-7).
+    selections = tuple('=' + text for text in (WORKBOOK_STATE_POLICY_SELECTOR_FORMULA, PUBLISHED_STATE_POLICY_SELECTOR_FORMULA))
+    for address, expected in ((f'B{row}', selections), ('B128', (_MULTI_STATE_CA_LOSS_FORMULA,))):
+        if inputs[address].data_type != 'f' or inputs[address].value not in expected:
             _invalid(f'Inputs!{address}', 'expected the authored selection formula')
     location = f'{get_column_letter(selected + 3)}{row}'
     jurisdiction = _cell(inputs[location], f'Inputs!{location}')
