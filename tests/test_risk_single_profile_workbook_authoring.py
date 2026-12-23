@@ -71,11 +71,11 @@ class SingleProfileWorkbookAuthoring(unittest.TestCase):
         self.assertIn('Projection!$CH$6="Single","Single"', health['Z6'])
         self.assertIn('Projection!$F$6', health['Z8'])
 
-    def test_diagnostic_cannot_run_the_legacy_native_trial(self):
+    def test_diagnostic_cannot_run_the_legacy_native_trial(self) -> None:
+        """The diagnostic's market status says it is disabled, and no plan has a trial sheet to run (K9-4)."""
         self.assertIn('disabled', self.diagnostic['Market_Paths']['AL3'])
-        self.assertEqual(self.diagnostic['Trial_Inputs']['B70'], '=0')
-        self.assertEqual(self.diagnostic['Trial_Projection']['CH4'], 'Living costs before temporary cuts')
-        self.assertEqual(self.diagnostic['Trial_Projection']['CH6'], self.legacy['Trial_Projection']['CH6'])
+        for plan in (self.legacy, self.diagnostic):
+            self.assertEqual([name for name in plan if name.startswith('Trial_')], [])
 
     def test_input_profile_validation_and_protection_are_opt_in(self):
         namespace = workbook_protection.X

@@ -870,6 +870,12 @@ TRIAL_MODEL_CHECKS: dict[str, str] = {
     'tests/test_risk_reconcile_shown_run.py':
         'The holder census lists 34 holders of a reconcile route, 7 fewer: six deleted scripts and the deleted '
         'tools/native_bootstrap.py. Four wrapped calls and the staged Florida case went with them.',
+    'tests/test_risk_single_profile_workbook_authoring.py':
+        'The diagnostic plan has no trial sheet, so the test that it cannot run a trial no longer reads '
+        'Trial_Inputs!B70 or two cells of Trial_Projection; it holds that neither plan has a trial sheet.',
+    'tests/test_engine_facts_mac.py':
+        'The fixture workbook the Mac route sends to Excel holds the engine and harness modules only; the test '
+        'expected the old runner beside them.',
     'tests/test_workbook_protection.py':
         'Two tests that edited the trial selector as a sheet\'s entry cell use the entry cell of Path_Ledger. '
         'Risk_Trials has no entry cell.',

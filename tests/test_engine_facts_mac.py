@@ -135,8 +135,9 @@ class Packaging(TestCase):
         packaged = mac.packaged_sources(Run.out / mac.WORKBOOK)
         names = [module.name for module in (*ENGINE, *HARNESS)]
         self.assertEqual({name: packaged[name] for name in names}, mac.expected_sources())
+        # The old runner was packaged beside them until cutover unit K9-4 deleted it.
         self.assertEqual(sorted(name for name in packaged if not name.startswith(('Sheet', 'ThisWorkbook'))),
-                         sorted([*names, 'MarketRiskRunner']))
+                         sorted(names))
         self.assertEqual(Run.host.calls, [(mac.WORKBOOK, mac.FIXTURE)])
         self.assertFalse((Run.out / 'session').exists())
 

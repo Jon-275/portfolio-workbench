@@ -186,8 +186,8 @@ class ProductState(unittest.TestCase):
         check_workbook_commit.refuse_engine_parts(readers.TRACKED)
         with self.assertRaises(ValueError):
             check_workbook_commit.refuse_engine_parts(self.book)
-        rules = readers.CandidateRulesTest('test_build_refuses_a_candidate_inside_the_repository')
-        rules.test_build_refuses_a_candidate_inside_the_repository()
+        rules = readers.CandidateRulesTest('test_the_candidate_is_built_only_under_the_ignored_cache')
+        rules.test_the_candidate_is_built_only_under_the_ignored_cache()
 
     def test_reader_refusal_parity(self) -> None:
         source = os.environ.get('ENGINE_READER_EVIDENCE')
