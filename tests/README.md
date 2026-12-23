@@ -649,7 +649,7 @@ command taken out of the workflow. Some of that coverage is retired with a recor
 replacement tests run in Calc only in the `full` route (`engine_funding`, `engine_base_calc`), where the
 retired steps ran on integration pull requests too. Thirteen cases of the retired payroll and Texas checks
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
-beside their rows and carry no source citation, because neither retired check had one. The 24 commands
+beside their rows and carry no source citation, because neither retired check had one. The 23 commands
 that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
 the seven test modules that still name `fresh_formula_workbook()`.
 `OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
@@ -662,16 +662,18 @@ their subject under a new name, `TRIAL_MODEL_CHECKS` what left each file that st
 the 16 deleted test helpers with what each did. `test_cutover_phase_4` holds those lists to the tests that
 exist, and holds the count of tests to the count before the unit less the retired tests plus the added ones.
 
-It records what K9-5 retired with the formula model in the same way. `FORMULA_MODEL_TESTS` names 94 tests in
-21 rows. 20 are held, each by tests of the Python or VBA engine that assert the same rule with their own
-expected values. 74 are held by none, and each row says which part of its rule still has a test and where:
+It records what K9-5 retired with the formula model in the same way. `FORMULA_MODEL_TESTS` names 113 tests in
+24 rows. 21 are held, each by tests of the Python or VBA engine that assert the same rule with their own
+expected values. 92 are held by none, and each row says which part of its rule still has a test and where:
 the Calc recalculations of the Kansas, Missouri and Oregon formula quotes (16), the comparisons of one set
 of formulas with another (11), the text of the formula quotes (12), a Marketplace start age entered for the
 spouse (3), the formula draft recalculated for a state and an opening year (9), the build options that made
-formula variants (8), `tools/run_risk.py` and its helpers (12), and helpers of the two calculation sheets
-(3). `FORMULA_MODEL_MOVES` names the 2 tests that kept their subject under a new name,
-`FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 3 deleted test
-scripts. One retired workflow command is held by nothing and `NOT_HELD` names it. `test_cutover_phase_5`
+formula variants (8), `tools/run_risk.py` and its helpers (12), helpers of the two calculation sheets
+(3), the comparison of the build's report values with the formula draft's on 13 plans (1) and that
+comparison's own controls (17). The text of each report formula is still held to the draft's by
+`test_retired_sheet_readers`. `FORMULA_MODEL_MOVES` names the 3 tests that kept their subject under a new name,
+`FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 4 deleted test
+scripts. Two retired workflow commands are held by nothing and `NOT_HELD` names them. `test_cutover_phase_5`
 holds those lists to the tests that exist and the built workbook to its 27 sheets.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
@@ -1081,11 +1083,12 @@ and refusals), `kernel` (Texas base, audit and the five California paths), `quot
 The `seeded-python` suite checks a separate batch of 10,000 seeds in four partitions.
 The sheet checks include `run-states` for input changes and `base-plan` for 13 plans.
 
-The nightly registry has 16 suites and 63 jobs. Four run in Python alone. Six
+The nightly registry has 15 suites and 62 jobs. Four run in Python alone. Six
 `product-states` jobs share a normalized candidate identity and cover the run
-states, input refusals and restores. `report-equivalence` checks 451,087 report
-cells across 13 plans. `shown-verdict` checks the visible result and shortfall
-age under five controls, including an altered result. A missing host, dropped
+states, input refusals and restores. `shown-verdict` checks the visible result and shortfall
+age under five controls, including an altered result. The `report-equivalence` suite retired
+with cutover unit K9-5: it recalculated the formula draft on 13 plans and compared the
+candidate's report cells with it, and the draft prices nothing now. A missing host, dropped
 job or changed package prevents a complete run. Native Excel receipts are
 required separately.
 

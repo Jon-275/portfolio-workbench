@@ -515,7 +515,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reports, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3, cutover]
+        part: [package, base, ledgers, conversion, market, market-kernel, market-paths, recovery, reader-0, reader-1, reader-2, reader-3, grid-0, grid-1, grid-2, grid-3, cutover]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -590,9 +590,6 @@ jobs:
                 python -m unittest discover -s tests -p 'test_engine_calendar.py'
                 python -m unittest discover -s tests -p 'test_california_schedule_capacity.py'
                 python -m unittest discover -s tests -p 'test_california_forecast_year.py'
-                ;;
-              reports)
-                python -m unittest discover -s tests -p 'test_engine_report_equivalence.py'
                 ;;
               cutover)
                 python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k CandidateInCalc
