@@ -18,30 +18,42 @@ An argument may move only where a reference to a cell that holds its value reads
   function as the reader is refused.
 - ``logical``: under a condition it is logical by its root: a comparison, ``AND``, ``OR``, ``NOT``, an
   ``IS`` function, ``EXACT``, ``TRUE``, ``FALSE``, or ``IF``, ``IFERROR`` or ``CHOOSE`` over those. A text
-  is an error as a direct argument of ``AND`` and is ignored through a reference.
+  is an error as a direct argument of ``AND`` and is ignored through a reference. The root is the operator
+  applied last, outside every bracket: ``(A1="x")&"y"`` is a text, not a comparison.
 - ``value``: read by an operator or shown by the cell, it is not a bare reference, and each result it can
   give is a literal, ``TEXT()``, a concatenation, a logical or a cell that holds a formula. An empty cell
-  would pass through a helper as 0.
+  would pass through a helper as 0. A number that is worked out does not move: ``(B1>0)*(C1-D1)`` is one,
+  whatever it compares inside its brackets.
 - ``volatile``: it calls no function that recalculates on every change, and no ``ROW()`` or ``COLUMN()``
   that reads the position of its own cell.
 - ``range``: a range or a defined name in it is read whole wherever the formula sits: inside
   ``SUMPRODUCT``, or as a plain argument of ``COUNT``, ``COUNTA``, ``SUM``, ``MIN``, ``MAX``, ``INDEX`` or
-  ``MATCH``. Anywhere else a range is read at the row or column of its own cell.
+  ``MATCH``. Anywhere else a range is read at the row or column of its own cell. What ``INDEX`` gives is
+  such a range when a row or column number is 0 or left out and the block has more than one: ``INDEX(B1:C9,
+  0,1)`` is a column, and it moves only where one of those functions reads it whole. A number that is 0
+  only when the workbook is calculated is not seen by this rule.
 
 Where the helpers go: ``HELPER_CELLS`` names the first helper cell of each sheet that has a long formula,
 and the helpers run down that column. ``whole`` reads a formula back with its helpers, for a reader that
-holds a cell to the text its generator wrote.
+holds a cell to the text its generator wrote. A helper goes back only where ``split`` could have cut it:
+its reference is all of an argument, the rules above let that argument move, the cell is in the sheet's
+helper column, and it is read once. Text put back anywhere else could read differently from the cells: with
+``B9+$L$7`` and ``1>=B105`` in the helper the text is ``B9+1>=B105`` and the cells work out
+``B9+(1>=B105)``. ``inline`` and ``whole`` refuse such a text.
 
-One more rule is not about the value. ``IF``, ``IFERROR`` and ``CHOOSE`` calculate a branch only in the
-states that choose it, and a helper cell is calculated in every state. An argument inside such a branch can
-therefore hold an error as a helper in a state where its guard kept the formula away from it: the amount of
-the first unpaid year looks a row up that is 0 when no year is unpaid. The cell that reads the helper still
-shows what it showed, because it reads the helper only where it read the argument. ``guarded`` names these
-arguments: inside a branch, and built from more than comparisons, joins, literals and ``IF``, ``AND``,
-``OR``, ``NOT``, ``IFERROR``, ``EXACT``, ``LEN``, ``LEFT`` and the ``IS`` functions. They stay where they
-are when the split needs no more helpers without them. A formula that cannot be brought within the limit
-that way, or only with more helpers, gives them up too. The input checks are such formulas: one of their
-helpers can hold an error while an entry is invalid.
+One more rule is not about the value, and it is a preference, not a refusal. ``IF``, ``IFERROR`` and
+``CHOOSE`` calculate a branch only in the states that choose it, and a helper cell is calculated in every
+state. An argument inside such a branch can therefore hold an error as a helper in a state where its guard
+kept the formula away from it: the amount of the first unpaid year looks a row up that is 0 when no year is
+unpaid. The cell that reads the helper still shows what it showed, because it reads the helper only where
+it read the argument. ``guarded`` names these arguments: inside a branch, and built from more than
+comparisons, joins, literals and ``IF``, ``AND``, ``OR``, ``NOT``, ``IFERROR``, ``EXACT``, ``LEN``,
+``LEFT`` and the ``IS`` functions. ``split`` chooses twice, with and without them, and keeps the choice
+without them only when it exists and needs no more helpers. It seldom does. Of the workbook's 17 long
+formulas, nine cannot be brought within the limit without a guarded cut and two more only with more helpers
+(26 for 18, and 50 for 3), and 70 of the 161 helpers are guarded cuts. So the rule keeps an error out of a
+helper where that costs nothing, as for the amount above, and does not keep helpers free of errors: the
+input and readiness checks have helpers that hold an error while an entry is invalid.
 
 Which arguments move: from the innermost argument outward, a part that is still too long gives up the
 longest argument inside it that may move and fits a helper, until the part fits. Two lengths are given.
@@ -78,7 +90,11 @@ VALUE_OPERATORS = (*COMPARISONS, '&', '+', '-', '*', '/', '^', '%')
 # the sheet uses and the rows 143 to 160 kept for later inputs: its retired rows above must stay empty.
 HELPER_CELLS = {'Inputs': 'L161', 'Asset_Allocation': 'J1', 'Summary': 'O1', 'Risk Results': 'P1',
                 'Engine_State': 'BF1', 'Risk_Data': 'BP1', 'Path_Ledger': 'P1'}
-_CELL = re.compile(r"(?:'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?[0-9]+")
+_SHEET = r"(?:'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!)?"
+_CELL = re.compile(_SHEET + r'\$?[A-Z]{1,3}\$?[0-9]+')
+# One cell or a range of cells, to tell a single row or column from a block.
+_BLOCK = re.compile(_SHEET + r'\$?(?P<column>[A-Z]{1,3})\$?(?P<row>[0-9]+)'
+                    r'(?::\$?(?P<last_column>[A-Z]{1,3})\$?(?P<last_row>[0-9]+))?')
 
 
 class SplitError(ValueError):
@@ -87,19 +103,17 @@ class SplitError(ValueError):
 
 @dataclass(eq=False)
 class _Call:
-    """One function call: its name, its tokens, the part that holds it and its arguments in order."""
+    """One function call: its name, the part that holds it, whether a range operator joins it, its arguments."""
 
     name: str
-    open: int
     holder: _Part
     ranged: bool
-    close: int = -1
     arguments: list[_Part] = field(default_factory=list)
 
 
 @dataclass(eq=False)
 class _Part:
-    """One argument of a call, or the whole formula: where its text and tokens start and end.
+    """One argument of a call, or the whole formula: where its text starts and ends.
 
     ``own`` lists its tokens outside any call inside it, ``calls`` those calls, ``brackets`` how many brackets
     are open in it while it is read, ``left`` how long it is once the arguments cut inside it are references,
@@ -107,11 +121,9 @@ class _Part:
     """
 
     start: int
-    first: int
     call: _Call | None
     index: int
     end: int = -1
-    last: int = -1
     own: list[Token] = field(default_factory=list)
     calls: list[_Call] = field(default_factory=list)
     brackets: int = 0
@@ -123,7 +135,8 @@ def _tokens(text: str) -> list[Token]:
     """The tokens of a formula text; one that cannot be read, or does not read back as it is, is refused."""
     try:
         tokens = Tokenizer('=' + text).items
-    except TokenizerError as error:
+    except (TokenizerError, IndexError) as error:
+        # The tokenizer closes a bracket that was never opened with an IndexError of its own.
         raise SplitError(f'Cannot read the formula {text[:60]!r}.') from error
     if ''.join(token.value for token in tokens) != text:
         raise SplitError(f'Cannot read the formula {text[:60]!r}.')
@@ -133,25 +146,23 @@ def _tokens(text: str) -> list[Token]:
 def _read(text: str) -> tuple[list[Token], _Part]:
     """Read a formula into its tokens and the tree of its calls and their arguments."""
     tokens = _tokens(text)
-    root = _Part(0, 0, None, 0)
+    root = _Part(0, None, 0)
     part, offset = root, 0
-    for number, token in enumerate(tokens):
+    for token in tokens:
         if token.type == Token.FUNC and token.subtype == Token.OPEN:
             name = token.value[:-1].upper()
-            call = _Call(name.rsplit(':', 1)[-1].removeprefix('_XLFN.').removeprefix('_XLWS.'), number, part,
-                         ':' in name)
+            call = _Call(name.rsplit(':', 1)[-1].removeprefix('_XLFN.').removeprefix('_XLWS.'), part, ':' in name)
             part.calls.append(call)
-            part = _Part(offset + len(token.value), number + 1, call, 0)
+            part = _Part(offset + len(token.value), call, 0)
             call.arguments.append(part)
         elif token.type == Token.FUNC and token.subtype == Token.CLOSE:
             if part.call is None or part.brackets:
                 raise SplitError(f'Cannot read the formula {text[:60]!r}.')
-            part.end, part.last = offset, number
-            part.call.close = number
+            part.end = offset
             part = part.call.holder
         elif token.type == Token.SEP and token.subtype == Token.ARG and not part.brackets and part.call is not None:
-            part.end, part.last = offset, number
-            part = _Part(offset + len(token.value), number + 1, part.call, part.index + 1)
+            part.end = offset
+            part = _Part(offset + len(token.value), part.call, part.index + 1)
             part.call.arguments.append(part)
         else:
             if token.type in (Token.PAREN, Token.ARRAY):
@@ -160,13 +171,29 @@ def _read(text: str) -> tuple[list[Token], _Part]:
         offset += len(token.value)
     if part is not root or root.brackets:
         raise SplitError(f'Cannot read the formula {text[:60]!r}.')
-    root.end, root.last = len(text), len(tokens)
+    root.end = len(text)
     return tokens, root
 
 
 def _operators(part: _Part) -> set[str]:
     """The operators a part applies outside the calls inside it."""
     return {token.value for token in part.own if token.type in (Token.OP_IN, Token.OP_PRE, Token.OP_POST)}
+
+
+def _root_operators(part: _Part) -> set[str]:
+    """The operators a part applies last: those outside every bracket, once brackets around all of it are off."""
+    tokens = [token for token in part.own if token.type != Token.WSPACE]
+    while True:
+        depth, found, enclosed = 0, set(), len(tokens) >= 2 and tokens[0].type == Token.PAREN
+        for number, token in enumerate(tokens):
+            if token.type in (Token.PAREN, Token.ARRAY):
+                depth += 1 if token.subtype == Token.OPEN else -1
+                enclosed = enclosed and (depth > 0 or number == len(tokens) - 1)
+            elif depth == 0 and token.type in (Token.OP_IN, Token.OP_PRE, Token.OP_POST):
+                found.add(token.value)
+        if not enclosed:
+            return found
+        tokens = tokens[1:-1]
 
 
 def _alone(part: _Part) -> _Call | Token | None:
@@ -189,7 +216,8 @@ def _logical(part: _Part) -> bool:
         return alone.name in BRANCHES and len(results) >= 1 + (alone.name == 'IFERROR') and all(map(_logical, results))
     if alone is not None:
         return alone.subtype == Token.LOGICAL
-    return bool(_operators(part) & set(COMPARISONS)) and _operators(part) <= set(VALUE_OPERATORS)
+    # A comparison binds last of all operators, so one outside every bracket is the root.
+    return bool(_root_operators(part) & set(COMPARISONS)) and _operators(part) <= set(VALUE_OPERATORS)
 
 
 def _value(part: _Part, is_formula: Callable[[str], bool]) -> bool:
@@ -205,8 +233,9 @@ def _value(part: _Part, is_formula: Callable[[str], bool]) -> bool:
         if alone.subtype == Token.RANGE:
             return _CELL.fullmatch(alone.value) is not None and is_formula(alone.value)
         return alone.subtype in (Token.TEXT, Token.NUMBER, Token.LOGICAL)
-    operators = _operators(part)
-    return bool(operators & {*COMPARISONS, '&'}) and operators <= set(VALUE_OPERATORS)
+    # A comparison at the root gives a logical, and a join at the root with no comparison there a text:
+    # arithmetic binds before both. Arithmetic alone at the root is a number that is worked out.
+    return bool(_root_operators(part) & {*COMPARISONS, '&'}) and _operators(part) <= set(VALUE_OPERATORS)
 
 
 def _reader(part: _Part) -> str:
@@ -234,13 +263,41 @@ def _within(part: _Part) -> list[_Part]:
     return found
 
 
+def _gives_range(call: _Call) -> bool:
+    """Whether a call is an ``INDEX`` that gives more than one cell by its text: a whole row, column or block.
+
+    A row or column number that is 0 or left out takes all rows or columns of the block. The block has one
+    row or one column only when it is written as such a range; a name or anything else may have more.
+    """
+    if call.name != 'INDEX':
+        return False
+    block = _alone(call.arguments[0])
+    rows = columns = 0
+    if isinstance(block, Token) and (found := _BLOCK.fullmatch(block.value)):
+        rows = abs(int(found['last_row'] or found['row']) - int(found['row'])) + 1
+        columns = 1 if (found['last_column'] or found['column']) == found['column'] else 2
+    positions = call.arguments[1:3]
+
+    def all_of(position: int) -> bool:
+        """Whether the row (0) or column (1) number is 0 or left out."""
+        if position >= len(positions) or positions[position].start == positions[position].end:
+            return True
+        number = _alone(positions[position])
+        return isinstance(number, Token) and number.subtype == Token.NUMBER and float(number.value) == 0
+
+    if len(positions) == 1:
+        # One number counts along a single row or column, and takes a whole row of anything else.
+        return all_of(0) if 1 in (rows, columns) else True
+    return (rows != 1 and all_of(0)) or (columns != 1 and all_of(1))
+
+
 def _reads_whole_ranges(part: _Part) -> bool:
-    """Whether each range or name in a part is read whole wherever the formula sits."""
+    """Whether each range or name in a part, and each range an ``INDEX`` gives, is read whole wherever the formula sits."""
     for inner in _within(part):
         ranges = [token for token in inner.own
                   if (token.type == Token.OPERAND and token.subtype == Token.RANGE and not _CELL.fullmatch(token.value))
                   or token.type == Token.WSPACE or (token.type == Token.OP_IN and token.value in (':', ',', ' '))]
-        if not ranges and not any(call.ranged for call in inner.calls):
+        if not ranges and not any(call.ranged or _gives_range(call) for call in inner.calls):
             continue
         around, summed = inner, False
         while around.call is not None and not summed:
@@ -390,48 +447,88 @@ def split(text: str, limit: int, column: str, row: int, *, target: int | None = 
             at = part.end
         texts.append(''.join([*written, text[at:piece.end]]))
     helpers = dict(zip((names[id(part)] for part in cuts), texts[1:]))
-    if max(map(len, texts)) > limit or inline(texts[0], helpers) != text:
+    if max(map(len, texts)) > limit or inline(texts[0], helpers, is_formula=is_formula) != text:
         raise SplitError(f'The split of {text[:60]!r} does not hold.')
     return texts[0], helpers
 
 
-def inline(text: str, helpers: Mapping[str, str]) -> str:
-    """Put each helper's text back where a formula reads the helper, through helpers that read helpers."""
-    def whole(text: str, active: frozenset[str]) -> str:
-        """One text with its helpers put back; a helper that reads itself is refused."""
-        written = []
-        for token in _tokens(text):
-            if token.type == Token.OPERAND and token.value in helpers:
-                if token.value in active:
-                    raise SplitError(f'The helper {token.value} reads itself.')
-                written.append(whole(helpers[token.value], active | {token.value}))
+def _put_back(text: str, helper_at: Callable[[str], str | None], is_formula: Callable[[str], bool]) -> str:
+    """A formula with each helper's text where the formula reads the helper, or a refusal.
+
+    ``helper_at`` gives a helper's text by the reference that reads it, or nothing for any other operand.
+    A helper is put back only where a split could have cut it: its reference is all of an argument, no
+    helper is read twice, and the rules let the argument it holds move.
+    """
+    places: list[tuple[int, int, str]] = []
+
+    def written(text: str, active: frozenset[str], offset: int) -> str:
+        """One text with its helpers put back, noting where each one's text lies in the whole formula."""
+        tokens, root = _read(text)
+        arguments = {id(part.own[0]) for part in _within(root)[1:] if len(part.own) == 1 and not part.calls}
+        pieces: list[str] = []
+        for token in tokens:
+            helper = helper_at(token.value) if token.type == Token.OPERAND else None
+            if helper is None:
+                pieces.append(token.value)
+            elif token.value in active:
+                raise SplitError(f'The helper {token.value} reads itself.')
+            elif id(token) not in arguments:
+                raise SplitError(f'The helper {token.value} is not a whole argument where it is read.')
+            elif any(name == token.value for _, _, name in places):
+                raise SplitError(f'The helper {token.value} is read more than once.')
             else:
-                written.append(token.value)
-        return ''.join(written)
+                at = offset + sum(map(len, pieces))
+                places.append((at, at, token.value))
+                number = len(places) - 1
+                pieces.append(written(helper, active | {token.value}, at))
+                places[number] = (at, at + len(pieces[-1]), token.value)
+        return ''.join(pieces)
 
-    return whole(text, frozenset())
+    whole = written(text, frozenset(), 0)
+    if places:
+        _, root = _read(whole)
+        parts = {(part.start, part.end): part for part in _within(root)[1:]}
+        for first, last, name in places:
+            part = parts.get((first, last))
+            if part is None:
+                raise SplitError(f'The helper {name} does not hold one whole argument.')
+            if rule := refusal(part, is_formula):
+                raise SplitError(f'The helper {name} holds an argument that may not move: {rule}.')
+    return whole
 
 
-def whole(text: str, sheet: str, formula_at: Callable[[str], str | None]) -> str:
+def inline(text: str, helpers: Mapping[str, str], *,
+           is_formula: Callable[[str], bool] = lambda reference: False) -> str:
+    """Put each helper's text back where a formula reads the helper, through helpers that read helpers.
+
+    ``helpers`` holds each helper's text by the reference that reads it. A helper that is not all of an
+    argument, that is read twice or reads itself, or that holds an argument the rules do not let move is
+    refused: the text put back would not say what the cells work out.
+    """
+    return _put_back(text, lambda reference: helpers.get(reference), is_formula)
+
+
+def whole(text: str, sheet: str, formula_at: Callable[[str], str | None], *,
+          is_formula: Callable[[str], bool] = lambda reference: False) -> str:
     """A formula of a sheet with the helper cells it reads put back, as its generator wrote it.
 
     ``formula_at`` gives the formula text of a cell of the sheet by its address, or nothing when the cell
-    holds no formula. Only the sheet's helper column from its first helper cell down is asked for. A helper
-    that holds no formula is left as the reference it is, so the text that comes back differs from the
-    generator's and a reader that compares the two refuses it.
+    holds no formula. Only the sheet's helper column from its first helper cell down is asked for, and only
+    for a reference written as the build writes it (``$L$161``). A helper that holds no formula is left as
+    the reference it is, so the text that comes back differs from the generator's and a reader that compares
+    the two refuses it. A helper that stands where no split puts one is refused here (``inline``).
     """
     first = HELPER_CELLS.get(sheet)
     if first is None:
         return text
     column, start = first.rstrip('0123456789'), int(first[len(first.rstrip('0123456789')):])
-    helpers: dict[str, str] = {}
-    pending = [text]
-    while pending:
-        for row in re.findall(rf'\${column}\$([0-9]+)', pending.pop()):
-            name = f'${column}${row}'
-            if name not in helpers and int(row) >= start:
-                found = formula_at(f'{column}{row}')
-                if found is not None:
-                    helpers[name] = found
-                    pending.append(found)
-    return inline(text, helpers) if helpers else text
+    if f'${column}$' not in text:
+        return text
+    helper = re.compile(rf'\${column}\$([1-9][0-9]*)')
+
+    def helper_at(reference: str) -> str | None:
+        """The formula of a helper cell by the reference that reads it."""
+        found = helper.fullmatch(reference)
+        return formula_at(f'{column}{found[1]}') if found and int(found[1]) >= start else None
+
+    return _put_back(text, helper_at, is_formula)
