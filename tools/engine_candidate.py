@@ -71,7 +71,7 @@ P = 'http://schemas.openxmlformats.org/package/2006/relationships'
 T = 'http://schemas.openxmlformats.org/package/2006/content-types'
 V = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes'
 WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
-# The draft sheets the build drops: the base funding search, and the staging sheet of the market identity block.
+# The draft sheet the build drops: the staging sheet of the market identity block.
 DROPPED = (engine_market_layout.DRAFT,)
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)

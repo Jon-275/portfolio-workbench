@@ -23,6 +23,8 @@ ROOF = {'A75': 'Roof replacement', 'B75': 2032, 'C75': 12000}
 # The state dropdowns list the shared state table's header, one column per state (CA to MO).
 STATE_HEADER = tuple(f'{STATE_TABLE_COLUMNS[state]}{STATE_TABLE_HEADER_ROW}' for state in STATES)
 STATE_LIST = f'Tax_Tables!${STATE_HEADER[0][0]}${STATE_TABLE_HEADER_ROW}:${STATE_HEADER[-1][0]}${STATE_TABLE_HEADER_ROW}'
+# What the input check says for a Missouri plan that opens in 2025: its first priced year is 2027.
+MISSOURI_START = 'State tax rules for MO start in 2027. Choose an opening year of 2026 or later.'
 
 
 def verify_layout(path: Path) -> None:
@@ -119,6 +121,8 @@ def main() -> None:
                                        {'B4': scenario, **({'D9': None} if scenario == 1 else {})})
                  for scenario in (1, 2)}
         invalid = [(pool.submit(run, 'state', {'D136': 'XX'}), 'state tax jurisdiction'),
+                   (pool.submit(run, 'lower-case-state', {'D136': 'ca'}), 'state tax jurisdiction'),
+                   (pool.submit(run, 'early-state', {'D136': 'MO', 'B130': 2025}), MISSOURI_START),
                    (pool.submit(run, 'expense', {'B75': 2032, 'C75': -1}), 'One-time expenses'),
                    (pool.submit(run, 'age', {'D10': None}), 'Enter your retirement age'),
                    (pool.submit(run, 'spouse-age', {'B4': 2, 'E9': None}), 'Enter your spouse’s age')]

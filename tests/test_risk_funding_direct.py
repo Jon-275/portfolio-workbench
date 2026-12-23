@@ -853,6 +853,10 @@ class ReviewTests(TestCase):
                 self.assertGreaterEqual(found.piece, 0)
                 self.assertIn(found.convert, (True, False))
                 self.assertIn('pass', str(found))
+                # The message says what the error holds: the earlier years are kept and no later one is computed.
+                self.assertTrue(str(found).endswith(
+                    f'The run stops at that year and keeps the {first - 1} years computed before it. '
+                    f'No later year is computed.'), str(found))
 
     def test_an_unfunded_year_short_by_under_a_cent_sets_the_shortfall_age(self) -> None:
         """Unfunded with 0.004 unpaid is short; Funded with 0.004 is not; a cent or more is short either way."""

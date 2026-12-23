@@ -214,8 +214,8 @@ class YearNeedsReview(WalkNeedsReview):
         """Keep the walk's review, its year and the years before it."""
         super().__init__(cause.rule, cause.piece, cause.convert, cause.detail)
         self.year, self.written = year, written
-        self.args = (f'{year} needs review: {cause}. The run stops at that year, after computing the '
-                     f'{len(written)} years before it. No year of this run is shown or saved.',)
+        self.args = (f'{year} needs review: {cause}. The run stops at that year and keeps the '
+                     f'{len(written)} years computed before it. No later year is computed.',)
 
 
 class RequestRuleEnded(ValueError):

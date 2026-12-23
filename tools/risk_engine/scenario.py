@@ -1264,10 +1264,10 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
 
 
 def load_scenario(path: str | Path, *, allow_household_diagnostic: bool = False,
-                  allow_state_pilot: bool = False, allow_state_filing_preview: bool = False) -> Scenario:
+                  allow_state_pilot: bool = False) -> Scenario:
     """Validate a saved scenario, including runnable v4, for independent analysis."""
     return _load_scenario(path, allow_household_diagnostic=allow_household_diagnostic,
-                          allow_state_pilot=allow_state_pilot, allow_state_filing_preview=allow_state_filing_preview)
+                          allow_state_pilot=allow_state_pilot)
 
 
 def load_state_runtime_scenario(path: str | Path) -> Scenario:
@@ -1286,8 +1286,7 @@ def _has_state_runtime_schema(raw: Workbook) -> bool:
 
 
 def _load_scenario(path: str | Path, *, allow_household_diagnostic: bool = False,
-                   allow_state_pilot: bool = False, native_state_runtime: bool = False,
-                   allow_state_filing_preview: bool = False) -> Scenario:
+                   allow_state_pilot: bool = False, native_state_runtime: bool = False) -> Scenario:
     """Open the formula and cached views of the same immutable file bytes."""
     try:
         workbook = Path(path).read_bytes()
@@ -1299,8 +1298,7 @@ def _load_scenario(path: str | Path, *, allow_household_diagnostic: bool = False
                     try:
                         return _read(raw, cached, hashlib.sha256(workbook).hexdigest(),
                                      allow_household_diagnostic=allow_household_diagnostic,
-                                     allow_state_pilot=allow_state_pilot, native_state_runtime=native_state_runtime,
-                                     allow_state_filing_preview=allow_state_filing_preview)
+                                     allow_state_pilot=allow_state_pilot, native_state_runtime=native_state_runtime)
                     finally:
                         cached.close()
             finally:
@@ -1324,14 +1322,14 @@ def read_state_runtime_scenario(raw: Workbook, cached: Workbook, workbook_sha256
 
 def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool = False,
           max_stress_age: int | None = None, allow_state_pilot: bool = False,
-          native_state_runtime: bool = False, allow_state_filing_preview: bool = False) -> Scenario:
+          native_state_runtime: bool = False) -> Scenario:
     ordered = input_order.SHEET in raw.sheetnames
     if ordered:
         raw = _ordered_workbook(raw)
     # A money entry above the cap is refused before any route, layout or saved value is checked.
     refuse_entries_above_cap(raw['Inputs'])
     if ordered:
-        if raw.version == input_order.NATIVE_VERSION and (allow_state_filing_preview or not _has_state_runtime_schema(raw)):
+        if raw.version == input_order.NATIVE_VERSION and not _has_state_runtime_schema(raw):
             _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
     # Stable model headers guard fixed-coordinate reads against moved or replaced sheets.
     for sheet, cell, expected in (
@@ -1350,18 +1348,13 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     with_state_catalog = workbook_has_state_catalog(raw)
     catalog_runtime = ('Risk_Data' in raw.sheetnames
                        and raw['Risk_Data']['Z2'].value == state_catalog.NATIVE_SCHEMA)
-    if with_state_catalog and not catalog_runtime and (not allow_state_filing_preview or native_state_runtime):
+    if with_state_catalog and not catalog_runtime:
         _invalid('Risk_Data!Z2', 'the state catalog preview cannot produce a market run')
-    if catalog_runtime and allow_state_filing_preview:
-        _invalid('Risk_Data!Z2', 'use the native state catalog reader for market results')
     with_state_filing = with_state_catalog or workbook_has_state_filing(raw)
     if with_state_filing and (allow_state_pilot or allow_household_diagnostic):
         _invalid('Risk_Data!Z2', 'use the combined workbook reader for the state and filing profile')
-    if allow_state_filing_preview and not with_state_filing:
-        _invalid('Risk_Data!Z2', 'expected a combined workbook preview')
     state_runtime = native_state_runtime or (
-        not (allow_state_pilot or allow_household_diagnostic or allow_state_filing_preview)
-        and _has_state_runtime_schema(raw))
+        not (allow_state_pilot or allow_household_diagnostic) and _has_state_runtime_schema(raw))
     state_pilot = not state_runtime and (with_state_filing or workbook_has_multi_state_policy(raw))
     multi_state = state_pilot or state_runtime
     explicit_policy = None
@@ -1371,12 +1364,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     elif state_pilot:
         selected = _integer(_cell(raw['Inputs']['B4'], 'Inputs!B4'), 'Inputs!B4', 1, 3)
         if with_state_filing:
-            if not allow_state_filing_preview:
-                _invalid('Risk_Data!Z2', 'the combined preview cannot produce a market run')
-            explicit_policy = _state_pilot_policy(raw, cached, selected=selected, with_state_filing=True,
-                                                  with_state_catalog=with_state_catalog)
-        else:
-            explicit_policy = _workbook_state_policy(raw, cached, selected=selected, allow_state_pilot=allow_state_pilot)
+            _invalid('Risk_Data!Z2', 'the combined preview cannot produce a market run')
+        explicit_policy = _workbook_state_policy(raw, cached, selected=selected, allow_state_pilot=allow_state_pilot)
     non_california = explicit_policy is not None and explicit_policy not in CALIFORNIA_POLICIES.values()
     selected, inputs, one_offs = _inputs(
         raw, cached, allow_household_diagnostic=allow_household_diagnostic and not multi_state,

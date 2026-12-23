@@ -90,13 +90,13 @@ KANSAS_CANDIDATE_POLICY = StatePolicy(
 
 KANSAS_PLANNING_POLICY = replace(KANSAS_CANDIDATE_POLICY, version='ks-individual-2027-nominal-v1')
 
-# Priced every year in the shared candidate rows from the household's own figures
-# (tools/kansas_state_quote.py), with no Kansas-only entries.
+# Priced every year by the engines from the household's own figures, with no Kansas-only entries
+# (risk_engine/state_schedules.py, on the law values of risk_engine/kansas_shared_quote.py).
 KANSAS_SHARED_POLICY = replace(KANSAS_CANDIDATE_POLICY, version='ks-individual-v1')
 
-# Priced every year in the shared candidate rows from the household's own figures
-# (tools/oregon_shared_quote.py), with no Oregon-only entries. Since OR-1 it prices the
-# Department of Revenue's estimated 2026 figures (OR-ESTIMATE 2026); v1.7.0 priced the
+# Priced every year by the engines from the household's own figures, with no Oregon-only entries
+# (risk_engine/state_schedules.py, on the law values of risk_engine/oregon_shared_quote.py).
+# Since OR-1 it prices the Department of Revenue's estimated 2026 figures (OR-ESTIMATE 2026); v1.7.0 priced the
 # Legislative Revenue Office's. The version and the source stay as v1.7.0 saved them until the
 # release rebuilds the saved workbook: the engine refuses a saved record whose policy versions
 # differ, and a saved plan's policy is compared whole. The release moves both together.
@@ -109,7 +109,8 @@ OREGON_SHARED_POLICY = StatePolicy(
     sdi_source='',
 )
 
-# Priced every year in the shared candidate rows (tools/missouri_state_quote.py).
+# Priced every year by the engines (risk_engine/state_schedules.py, on the law values of
+# risk_engine/missouri_shared_quote.py).
 MISSOURI_POLICY = StatePolicy(
     jurisdiction='MO',
     version='mo-individual-v1',
