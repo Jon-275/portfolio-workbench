@@ -32,6 +32,7 @@ from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, TextStr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import formula_split
+from workbook_formulas import split_reference
 from xlsx_read import Workbook
 
 
@@ -166,10 +167,16 @@ def market_cells(release):
         cells = set()
         for name in ('Summary', 'Report_Data'):
             sheet = book[name]
+
+            def is_formula(reference: str, name: str = name) -> bool:
+                """Whether a reference names one cell of the workbook that holds a formula."""
+                owner, address = split_reference(reference, name)
+                return owner in book.parts and bool(book[owner][address.replace('$', '')].formula)
+
             for row in sheet.rows.values():
                 for cell in row.values():
                     if cell.formula and 'Risk_Data!' in formula_split.whole(
-                            cell.formula, name, lambda place: sheet[place].formula):
+                            cell.formula, name, lambda place: sheet[place].formula, is_formula=is_formula):
                         cells.add((name, cell.coordinate))
     return cells
 

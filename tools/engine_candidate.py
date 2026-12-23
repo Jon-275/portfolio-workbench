@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
@@ -644,7 +644,13 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         destination.unlink()
         raise ValueError('Expected every inherited reader of the market identity and the market message.')
     _grey(destination, report)
-    _split_long(destination, report)
+    try:
+        _split_long(destination, report)
+    except Exception:
+        # A long formula could not be split: no workbook with a formula over the limit is left behind.
+        destination.unlink()
+        destination.with_name(destination.name + '.split').unlink(missing_ok=True)
+        raise
     return report
 
 
@@ -925,10 +931,25 @@ def formula_parts(view: FormulaView, sheet: str) -> dict[str, str]:
     return found
 
 
+def holds_formula(view: FormulaView, sheet: str) -> Callable[[str], bool]:
+    """A test for a sheet's formulas: whether a reference names one cell that holds a formula."""
+    def held(reference: str) -> bool:
+        """Whether the cell a reference names holds a formula."""
+        owner, address = split_reference(reference, sheet)
+        return owner in view.parts and view.cell(owner, address).is_formula
+
+    return held
+
+
 def whole_formula(view: FormulaView, sheet: str, address: str) -> str | None:
-    """A cell's formula as its generator wrote it: the helper cells of a long formula put back."""
+    """A cell's formula as its generator wrote it: the helper cells of a long formula put back.
+
+    A helper that stands where the build puts none is refused (``formula_split.SplitError``).
+    """
     text = view.cell(sheet, address).formula
-    return text if text is None else formula_split.whole(text, sheet, lambda cell: view.cell(sheet, cell).formula)
+    if text is None:
+        return None
+    return formula_split.whole(text, sheet, lambda cell: view.cell(sheet, cell).formula, is_formula=holds_formula(view, sheet))
 
 
 def _split_long(path: Path, report: CandidateReport) -> None:
@@ -948,19 +969,14 @@ def _split_long(path: Path, report: CandidateReport) -> None:
                     or any(int(node.get('max')) >= index for node in root.iter(x('col')))):
                 raise ValueError(f'{sheet} has a formula over {engine_context.MAX_FORMULA} characters and no free column for its parts.')
             column = column_letter(index)
-
-            def holds_formula(reference: str, sheet: str = sheet) -> bool:
-                """Whether a reference names one cell that holds a formula."""
-                owner, address = split_reference(reference, sheet)
-                return owner in view.parts and view.cell(owner, address).is_formula
-
             cells = {node.get('r'): node for node in root.iter(x('c'))}
             for address in long:
                 formula = cells[address].find(x('f'))
                 if formula.attrib:
                     raise ValueError(f'{sheet}!{address} shares its formula or fills a range; it cannot be split.')
                 formula.text, parts = formula_split.split(held[address].formula, engine_context.MAX_FORMULA, column, row,
-                                                          target=workbook_budget.LONG_FORMULA, is_formula=holds_formula)
+                                                          target=workbook_budget.LONG_FORMULA,
+                                                          is_formula=holds_formula(view, sheet))
                 for reference, text in parts.items():
                     _set_formula(root, cells, reference.replace('$', ''), text)
                 report.parts[f'{sheet}!{address}'] = [reference.replace('$', '') for reference in parts]
