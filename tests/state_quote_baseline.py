@@ -53,10 +53,18 @@ class Setting:
 
 
 def tax_cells() -> dict[str, object]:
-    """Read the numeric Tax_Tables cells of a fresh build, with published tables on."""
+    """Read the numeric Tax_Tables cells of a fresh build at 15 digits, with published tables on.
+
+    The record was priced from a workbook that saved each table number at 15 significant digits,
+    so a rate step such as B7-B6 was 0.02. The engine workbook saves the same step as the double
+    the subtraction gives (0.01999999999999999), which is what Excel holds too. Reading at 15
+    digits gives the record the inputs it was made with; pricing from the saved doubles is held
+    by the engine parity tests.
+    """
     with Workbook(fresh_risk_workbook()) as book:
-        cells: dict[str, object] = {cell.coordinate: cell.value for row in book['Tax_Tables'].iter_rows()
-                                    for cell in row if type(cell.value) in (int, float)}
+        cells: dict[str, object] = {
+            cell.coordinate: cell.value if type(cell.value) is int else float(f'{cell.value:.15g}')
+            for row in book['Tax_Tables'].iter_rows() for cell in row if type(cell.value) in (int, float)}
     cells['B219'] = 1
     return cells
 
