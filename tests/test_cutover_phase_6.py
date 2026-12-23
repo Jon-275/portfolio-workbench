@@ -46,6 +46,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import time
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -62,6 +63,7 @@ import engine_candidate_workbook
 import engine_context
 import engine_market_layout
 import engine_parity as parity
+import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
@@ -574,6 +576,11 @@ class Built(unittest.TestCase):
                     with self.subTest(address=address, kind=kind), self.assertRaises(ScenarioError) as caught:
                         load_plan_inputs(damaged)
                     self.assertIn(f'{HOME}!{address}: expected the authored', str(caught.exception))
+        # The check of the public PDF finds the cells that read the market run through their helper cells.
+        market = {address for sheet, address in example_pdf_acceptance.market_cells(self.book) if sheet == 'Summary'}
+        self.assertLessEqual({'B31', 'B69', 'B100'}, market)
+        self.assertEqual([address for address in ('B31', 'B69', 'B100')
+                          if 'Risk_Data!' in self.view.cell('Summary', address).formula], ['B31', 'B100'])
         # The tax check names the state's row through a helper; the reader still finds the row in its text.
         book = openpyxl.Workbook()
         inputs = book.active
@@ -759,10 +766,10 @@ class CompletedRun(unittest.TestCase):
             raise unittest.SkipTest('The completed run requires ENGINE_PARITY_REQUIRE_CALC=1')
 
     def test_market_sentences(self) -> None:
-        """Recalculated with twins, the completed run stays current and each of the 17 agrees with its twin."""
+        """Recalculated with twins, the completed run stays current, and goes out of date when its seed changes."""
         completed = fresh_risk_fixture.fresh_risk_run()
         with Workbook(completed) as book:
-            run = book['Risk_Data']['BB2'].value
+            run, seed = book['Risk_Data']['BB2'].value, book['Risk_Settings']['B30'].value
             saved = {key: book[key[0]][key[1]].value for key in FROZEN}
             self.assertEqual((book['Risk_Data']['Z1'].value, book['Risk_Data']['Z6'].value), ('current', 'complete'))
         sentences = {('Summary', 'B31'): f'Risk results are current. Run {run} • Conditional on these assumptions.',
@@ -774,15 +781,27 @@ class CompletedRun(unittest.TestCase):
         self.assertEqual(saved, {**SHOWN, **sentences})
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
+            # Rows of a fixed height: laying out the 1,000 rows of results is what made this recalculation long.
             twins = twinned(completed, work / 'twinned.xlsx', fixed_heights=(trial.SHEET, funding_paths.DATA_SHEET))
             prepare_xlsx(work / 'twinned.xlsx', work / 'completed.xlsx', {})
-            shutil.rmtree(work / 'calculated', ignore_errors=True)
-            result, = recalculate_all([work / 'completed.xlsx'], work, parity.SOFFICE or 'soffice', fresh_risk_fixture.RUN_TIMEOUT)
-            shown = compared(result, twins)
-            with Workbook(result) as book:
+            # The same run after its seed is changed, which shows that the copies are calculated and not read.
+            prepare_xlsx(work / 'twinned.xlsx', work / 'changed.xlsx', {'Risk_Settings': {'B30': seed + 1}})
+            started = time.monotonic()
+            result, changed = recalculate_all([work / 'completed.xlsx', work / 'changed.xlsx'], work,
+                                              parity.SOFFICE or 'soffice', fresh_risk_fixture.RUN_TIMEOUT)
+            print(f'completed run: two copies recalculated in {time.monotonic() - started:.0f} s')
+            shown, later = compared(result, twins), compared(changed, twins)
+            with Workbook(result) as book, Workbook(changed) as other:
                 self.assertEqual((book['Risk_Data']['Z1'].value, book['Risk_Data']['Z5'].value), ('current', 'current'))
-        self.assertEqual({key: pair for key, pair in shown.items() if pair[0] != pair[1]}, {})
+                self.assertEqual((other['Risk_Data']['Z1'].value, other['Risk_Data']['Z5'].value), ('stale', 'incomplete'))
+        self.assertEqual({key: pair for key, pair in {**shown, **{(*key, 'changed'): pair for key, pair in later.items()}}.items()
+                          if pair[0] != pair[1]}, {})
         self.assertEqual({key: own[1] for key, (own, _) in shown.items()}, saved)
+        self.assertEqual({key: own[1] for key, (own, _) in later.items() if own[1] != saved[key]},
+                         {('Summary', 'B31'): 'Risk results are out of date. Run market risk to update them.',
+                          ('Summary', 'B69'): 'Risk results are out of date. Run market risk to update them.',
+                          ('Summary', 'B100'): 'Risk results are out of date. Run market risk to update them.',
+                          ('Risk Results', 'B3'): 'Risk results are out of date. Run market risk to update them.'})
 
 
 if __name__ == '__main__':

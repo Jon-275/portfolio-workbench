@@ -46,6 +46,7 @@ from cutover import dispositions, market_controls
 from cutover.phase_reader import read_market_context
 from cutover.workbook_readers import extras
 import cutover_record
+import engine_candidate
 import engine_candidate_workbook
 import engine_market_layout as layout
 import engine_parity as parity
@@ -180,8 +181,11 @@ class Built(unittest.TestCase):
         captions = [address for address in block_addresses()
                     if address in old and not old[address].is_formula and old[address].value not in (None, '')]
         self.assertEqual((len(formulas), len(captions)), (1559, 749))
-        self.assertEqual([address for address in formulas
-                          if address not in home or home[address].formula != old[address].formula], [])
+        # Unit K9-6 moved arguments of AL4, AL5 and AL6 to helper cells: each text is read with its helpers put back.
+        self.assertEqual([address for address in formulas if address not in home
+                          or engine_candidate.whole_formula(self.view, HOME, address) != old[address].formula], [])
+        self.assertEqual([address for address in formulas if home[address].formula != old[address].formula],
+                         ['AL4', 'AL5', 'AL6'])
         self.assertEqual([address for address in captions if home[address].value != old[address].value], [])
         self.assertEqual([address for address in captions if home[address].is_formula], [])
         filled = [address for address in block_addresses()
@@ -209,8 +213,13 @@ class Built(unittest.TestCase):
     def test_identity_closes_over_kept_sheets(self) -> None:
         """BB3 and AL3 are settled by the base visits from the input sheets, in 721 segments over 26 settings."""
         controls = order.market_controls(self.view)
-        self.assertEqual(Counter(sheet for sheet, _ in controls),
+        # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
+        helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
+                   for reference in engine_candidate.formula_parts(self.view, sheet)}
+        self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
                          {HOME: 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+        self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
+                         {HOME: 35, 'Inputs': 58, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
                   for item in references(self.view.cell(sheet, address).formula, sheet, self.view)}
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})

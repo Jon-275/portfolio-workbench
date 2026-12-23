@@ -668,7 +668,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1554,6 +1555,9 @@ FORMULA_MODEL_COUNTS = {'tests': 113, 'modules': 10,
                         'before': 3208, 'added': 10}
 # The tests this unit added outside test_cutover_phase_5, whose own tests are all new: none.
 FORMULA_MODEL_ADDED: tuple[str, ...] = ()
+# Unit K9-6 split the long formulas. It retired no test and moved none: "before" is every test ID under tests/
+# before it, and "added" its own tests in test_cutover_phase_6, so before + added is the number of tests now.
+LONG_FORMULA_COUNTS = {'before': 3105, 'tests': 0, 'added': 12}
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 FORMULA_MODEL_HELPERS: dict[str, str] = {
     'single_profile_acceptance':

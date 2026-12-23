@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import unittest
 
+import engine_candidate
 import engine_candidate_workbook
 import engine_context as ec
 from engine_context import (
@@ -236,6 +237,12 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertIs(engine_fixture_workbook.SEGMENT_BRANCHES, ec.SEGMENT_BRANCHES)
 
 
+def long_formula_helpers(view: FormulaView) -> set[tuple[str, str]]:
+    """The helper cells of the candidate's long formulas (unit K9-6), which the graphs count apart."""
+    return {(sheet, reference.replace('$', '')) for sheet in view.sheetnames
+            for reference in engine_candidate.formula_parts(view, sheet)}
+
+
 class CandidateContextTest(unittest.TestCase):
     """The context on the built candidate. A missing candidate fails these tests."""
 
@@ -257,15 +264,22 @@ class CandidateContextTest(unittest.TestCase):
         import base_calculation_order as order
 
         graph = order.precedents(self.view)
-        self.assertEqual(Counter(s for s, _ in graph), {
+        helpers = long_formula_helpers(self.view)
+        self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
             'Inputs': 420, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
         ):
             chain.extend([('Inputs', 'B70'), (ec.STATE_SHEET, 'B4')])
             for source, dependent in zip(chain, chain[1:]):
-                self.assertIn(source, graph[dependent])
+                # A long formula reads some of its sources through its helper cells.
+                read, seen = set(graph[dependent]), set()
+                while read & helpers - seen:
+                    seen |= read & helpers
+                    read |= {source for helper in seen for source in graph[helper]}
+                self.assertIn(source, read)
         visits = ('Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State')
         self.assertFalse(order.unresolved(graph, visits))
         for i in range(len(visits)):
@@ -286,14 +300,20 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        self.assertEqual(len(graph), 6504 + 1 + 688 + 42 + 1559)
-        self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
+        helpers = long_formula_helpers(self.view)
+        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559)
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
+                         {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
+        self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
+        self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
+            'Risk_Data': [('Summary', 'O3'), ('Summary', 'O4'), ('Summary', 'O5')]})
         self.assertFalse(order.unresolved(graph, first + later))
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
-        self.assertEqual(Counter(s for s, _ in controls), {
+        self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             'Engine_State': 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 58, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
             with self.subTest(omit=i):
@@ -321,7 +341,9 @@ class CandidateContextTest(unittest.TestCase):
         root = ElementTree.fromstring(self.view.archive.read(self.view.parts[layout.SHEET]))
         self.assertEqual(root.find('{*}sheetProtection').get('sheet'), '1')
         self.assertEqual(self.view.cell(layout.SHEET, 'B3').value, 1)
-        self.assertEqual(root.find('.//{*}c[@r="H3"]/{*}f').text, layout.status_formula())
+        # Over 800 characters, so its arguments are in helper cells (unit K9-6) and it is read whole.
+        self.assertEqual(engine_candidate.whole_formula(self.view, layout.SHEET, 'H3'), layout.status_formula())
+        self.assertLessEqual(len(root.find('.//{*}c[@r="H3"]/{*}f').text), ec.MAX_FORMULA)
         empty = {f'{col}{row}' for col in 'ABCDEFGH' for row in range(7, 132)} | {'K3', 'L3', 'M3', 'N3'}
         cells = {cell.get('r'): cell for cell in root.findall('.//{*}sheetData/{*}row/{*}c')}
         self.assertEqual(len(empty.intersection(cells) - {'K3', 'L3', 'M3', 'N3'}), 1000)
@@ -521,7 +543,9 @@ class CandidateContextTest(unittest.TestCase):
             cell = state.get(address)
             self.assertIsNotNone(cell, address)
             assert cell is not None
-            shown = f'={cell.formula}' if cell.formula is not None else cell.value
+            # A formula is read whole: the long ones have arguments in helper cells (unit K9-6).
+            whole = engine_candidate.whole_formula(self.view, ec.STATE_SHEET, address)
+            shown = f'={whole}' if whole is not None else cell.value
             self.assertEqual(shown, expected, address)
         for name, text in layout.names.items():
             self.assertEqual(self.view.names.get(name), text, name)
