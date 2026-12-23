@@ -52,9 +52,11 @@ The bounded 2026 Head of Household and Qualifying Surviving Spouse cases include
 
 ## Single base projection diagnostic
 
+> Cutover unit K9-5 removed the formula model, so this section and the next are a record. `tools/model_plan.py` has one build now, which holds both household profiles, and takes none of the `--test-single-...` options named here. `tests/single_profile_acceptance.py` went with the formulas it recalculated. Each can be read at the `v1.7.0` tag.
+
 `tools/model_plan.py --test-single-filing-profile` creates a disposable one-person or joint workbook. The normal build keeps the current joint-to-survivor behavior. The diagnostic validates the active profile in `Inputs` row 137 and checks annual household identity separately from the filing code. Single uses the entered amounts for that person and requires primary ownership of the modeled traditional account and HSA. Spouse and survivor assumptions stay in the file for Joint scenarios and have no effect on Single calculations or printed assumptions. The diagnostic assumes Single filing in both Medicare lookback years. The guarded v3 candidate checks the applicable prior return facts.
 
-Run `PYTHONPATH=tools python tests/single_profile_acceptance.py` to rebuild and compare the Single and survivor annual ledgers in Calc and Python. The native workbook and ordinary risk entry point reject the diagnostic until the versioned market context and both engine paths are qualified. The workbook, PDF, and public guides stay on the released scope until then.
+`tests/single_profile_acceptance.py` rebuilt and compared the Single and survivor annual ledgers in Calc and Python. The native workbook and ordinary risk entry point reject the diagnostic until the versioned market context and both engine paths are qualified. The workbook, PDF, and public guides stay on the released scope until then.
 
 ## Annual trial verification
 

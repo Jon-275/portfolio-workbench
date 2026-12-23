@@ -186,6 +186,17 @@ sheets, all exact. The candidate goes to 31,506,458 bytes of worksheet XML,
 291,706 formulas and 11,259,168 formula characters, all exact, with the same
 28 sheets.
 
+Cutover unit K9-5 removes the last sheet of the formula model, `Targeting_Calc`
+(263,638 formulas), and the formula model from the source. The build goes from
+28 sheets to 27, from 291,712 formulas to 28,074, from 32,768,204 to 10,295,232
+bytes of worksheet XML on a Mac, and from a file of about 2.6 million bytes to
+one of about 1.06 million. The `build` ceilings are 10,300,000 bytes of
+worksheet XML (4,768 above the Mac build), and 28,074 formulas, 1,068 of them
+over 500 characters, 6,168,259 formula characters, a longest formula of 5,226
+characters (`Inputs!B71`), one volatile formula and 27 sheets, all exact. The
+candidate goes to 9,439,005 bytes of worksheet XML, 28,068 formulas and
+6,167,602 formula characters, all exact, with the same 27 sheets.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -376,8 +387,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   its exact amount, whole dollars of the total draw, both cents beside each jump it meets and
   every exhaustion point, paying at a margin of at least -1e-9), or the earliest best failed
   one; nothing bisects or searches cents. A year the walk cannot prove stops the run at that
-  year (`annual.YearNeedsReview`, holding the years before it; `run_risk` saves nothing; unit K-6,
-  not yet built, will show the earlier years in the workbook); a year past 2**53 cents is
+  year (`annual.YearNeedsReview`, holding the years before it, which the workbook's engine shows
+  with the review year named); a year past 2**53 cents is
   refused with `DrawAboveCentLimit`; an `Unfunded` year short by less than a cent now sets the
   shortfall age. The released grid search and the certified cent search live on only as a
   test-side oracle, `tests/workbook_cent_requests.py` (moved out of `tools` by unit K-5g;
@@ -470,8 +481,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   (`tools/risk_engine/money_cap.py`). Seven sites check it: `read_plan_inputs`, the four scenario
   readers (before any other check) and the `PlanInputs` and `Scenario` constructors.
   `tests/test_risk_input_cap.py` classifies every field of both shapes from their annotations
-  (6 money fields of 31, 40 money rows), tests each site, and shows that `run_risk` stops with
-  "Risk analysis stopped. InputAboveCap: ...". The cap adds no record: `test_risk_s2_record`
+  (6 money fields of 31, 40 money rows) and tests each site. The cap adds no record: `test_risk_s2_record`
   runs every population once, counts the refusals (0 in each of the 23 audit cases, the other
   29 households, the 3 older plans, the 2,000 endings, the 33 stress codes and the 312 price
   paths) and holds those runs to the stage `S2` record by hex. The workbook's macro shows the
@@ -536,7 +546,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   saved cell, and each year's status to decide a recorded figure. It needs no LibreOffice.
   `tests/older_layout_baseline.py` records under the rule above: copy it and
   `tests/python_baseline.py` into a scratch checkout of the v1.7.0 engine and run it with
-  `--write` there. `tests/single_profile_acceptance.py` runs the engine on such workbooks in Calc.
+  `--write` there.
 - `tests/golden/price_routes_v170.json` holds what the v1.7.0 price route gives the same 52
   households on six price paths each (the entered rate, 4%, 5%, two medical reserves and one
   drawn inflation path): 312 paths, each with its first shortfall age, its real ending
@@ -641,9 +651,9 @@ retired steps ran on integration pull requests too. Thirteen cases of the retire
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
 beside their rows and carry no source citation, because neither retired check had one. The 24 commands
 that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
-the eight test modules that still name `fresh_formula_workbook()`.
-`OPEN` names the one command that still authors a formula draft and checks it with the formula reader;
-cutover unit K9-4 closed the other, the ordered build, and its row is in `RETIRED`. The same module records
+the seven test modules that still name `fresh_formula_workbook()`.
+`OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
+formula draft, and their rows are in `RETIRED`. The same module records
 what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 159 tests in 17 rows, each with the
 reason and the tests of the engine that assert the same behaviour. 98 are held by none: 34 that read the
 text of the old runner, its fragments or its packager options, 9 of the worksheet trial comparison, and the
@@ -651,6 +661,18 @@ text of the old runner, its fragments or its packager options, 9 of the workshee
 their subject under a new name, `TRIAL_MODEL_CHECKS` what left each file that stays, and `RETIRED_HELPERS`
 the 16 deleted test helpers with what each did. `test_cutover_phase_4` holds those lists to the tests that
 exist, and holds the count of tests to the count before the unit less the retired tests plus the added ones.
+
+It records what K9-5 retired with the formula model in the same way. `FORMULA_MODEL_TESTS` names 94 tests in
+21 rows. 20 are held, each by tests of the Python or VBA engine that assert the same rule with their own
+expected values. 74 are held by none, and each row says which part of its rule still has a test and where:
+the Calc recalculations of the Kansas, Missouri and Oregon formula quotes (16), the comparisons of one set
+of formulas with another (11), the text of the formula quotes (12), a Marketplace start age entered for the
+spouse (3), the formula draft recalculated for a state and an opening year (9), the build options that made
+formula variants (8), `tools/run_risk.py` and its helpers (12), and helpers of the two calculation sheets
+(3). `FORMULA_MODEL_MOVES` names the 2 tests that kept their subject under a new name,
+`FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 3 deleted test
+scripts. One retired workflow command is held by nothing and `NOT_HELD` names it. `test_cutover_phase_5`
+holds those lists to the tests that exist and the built workbook to its 27 sheets.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
@@ -1350,17 +1372,14 @@ route runs in headless LibreOffice with `--calc --classes edge,sample`.
 
 ## Verify ordered inputs
 
-Build the release workbook, without its macros, from the fictional template to
-test the Plan Inputs layout and base projection. Use the
-[workbook build](#build-the-workbook) for runner checks.
+Run the check on the [built workbook](#build-the-workbook) to test the Plan
+Inputs layout and the entry rules in Calc: two ready cases, four refused
+entries, an unused phase and an explicit zero. It reads the sheets' own cells
+and no base projection, because the workbook holds no formula model; the
+engines' tests hold the projection.
 
 ```sh
-mkdir -p scratch
-build_dir=$(mktemp -d scratch/ordered-inputs.XXXXXXXX)
-python3 tools/model_plan.py --test-ordered-state-catalog-runtime workbook/build-template.xlsx "$build_dir/plan.json"
-python3 tools/author_model.py "$build_dir/plan.json" "$build_dir/authored.xlsx"
-python3 tools/package_model.py workbook/build-template.xlsx "$build_dir/plan.json" "$build_dir/authored.xlsx" "$build_dir/ordered.xlsx"
-PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/ordered.xlsx"
+PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/retirement-model.xlsm"
 ```
 
 In Mac Excel, use **Start Here** to open **Plan Inputs**. Confirm the shared
@@ -1545,7 +1564,7 @@ python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-pla
 
 ### Prepare a tagged fictional example PDF
 
-Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, the projection verifies and encodes duplicate saved assumption records. It uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
+Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, it uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
 
 Save the desired **Dollar view** on **Summary** before preparing a Calc export. Calc export uses the saved chart values in that view. For the Texas example, set `mac_capture` to the separate, reconciled 1,000-pair Texas Single workbook saved by Mac Excel. Use the **Annual Detail** and dollar-view override options for native Excel previews that can recalculate the chart.
 
