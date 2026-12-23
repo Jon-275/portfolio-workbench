@@ -44,9 +44,9 @@ KERNEL = 'test_engine_kernel_parity'
 RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
             'test_product_state_receipts.ProductStateReceipts.test_reconcile')
 REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
-RISK = '879e404073cbddeaa53aa8a714286be2886a5ce2f4ef550205bd649b84cad9bd'
+RISK = 'd1451c11f5f195c94fe04495701b156226f7827e966ddbc129792fcbb46cce20'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = 'ebeb42ddac9ba78793b98435b01e39cf76c58d6244fcbc9d96c6daca34534989'
+OWNER_PIN = 'a6f4f04eb9ac200fa08604d7d8e5992bf55dd78ddd0140bb81c656a900e2fe06'
 Row = dict[str, Any]
 
 

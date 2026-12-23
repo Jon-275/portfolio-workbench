@@ -107,7 +107,7 @@ class Equivalence(unittest.TestCase):
                        'unexpected': {}, 'ledger': {'positions': 1210, 'unused': 65,
                        'empty_as_blank': [], 'writer_normalizations': [], 'source_review': {},
                        'raw_changes': {}, 'unexpected': {}}}
-        self.summary = dict(market_checks=30, formulas=33489, release_formulas=34611, converted=1122, literal_slots=1210,
+        self.summary = dict(market_checks=30, formulas=22725, release_formulas=23847, converted=1122, literal_slots=1210,
                             blank_ledger=0, raw_ledger_changes=0, source_review=0, writer_zeros=0,
                             exceptions=8, differences=0, subcent_unfunded=0, normalized=[])
 
@@ -117,7 +117,7 @@ class Equivalence(unittest.TestCase):
         found = nightly.Measured()
         for name in reports.PLANS:
             reports._report(found, name, self.counts, self.detail, dict(self.summary, plan=name))
-        self.assertEqual(found.compared, 451087)
+        self.assertEqual(found.compared, 311155)
         self.assertEqual(found.counts['market_checks'], 390)
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         for key, value in reports.REPORT_PINS.items():

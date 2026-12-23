@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parent if HERE.parent == Path('/yaml') else HERE.parents[1]))
 import ci_container_local as ci  # noqa: E402
 
-STEP = 'Build the plain and ordered workbooks from this commit'
+STEP = 'Build the workbook from this commit'
 CG, PROC, TRACE = map(Path, ('/sys/fs/cgroup', '/proc', '/trace'))
 base_command = ci.command
 ROLES = {'soffice': 'calc', 'soffice.bin': 'calc', 'oosplash': 'calc',
@@ -29,7 +29,7 @@ ROLES = {'soffice': 'calc', 'soffice.bin': 'calc', 'oosplash': 'calc',
 
 
 def target(sha: str, tree: str) -> list[str]:
-    """Keep setup, both original builds and all their original clocks."""
+    """Keep setup, the original build and all its original clocks."""
     ci.validate(sha, tree, 'full')
     return ['--sha', sha, '--tree', tree, '--route', 'full', '--step', STEP, 'fresh_workbooks']
 

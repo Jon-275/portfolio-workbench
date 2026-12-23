@@ -9,6 +9,53 @@ WALK = 'test_risk_reconcile_walk_undone.'
 SHOWN = 'test_risk_reconcile_shown_run.'
 MATRIX = 'test_risk_shared_state_matrix_inputs.MatchedMatrixInputsTests.'
 FILING = 'test_native_filing_bootstrap.FilingBootstrapTest.test_'
+# Unit K9-4: tests that kept their subject and lost the part that named the old runner or the trial sheets,
+# and three tests of living code that moved out of a module deleted with the old runner. Each is (old, new, why).
+TRIAL_MODEL_MOVES = (
+    ('test_engine_packaging.EnginePackagingTests.'
+     'test_an_engine_module_cannot_take_the_name_of_the_runner_or_of_a_document_module',
+     'test_engine_packaging.EnginePackagingTests.test_an_engine_module_cannot_take_the_name_of_a_document_module',
+     'There is no old runner whose name could be taken; the document module case is unchanged.'),
+    ('test_engine_skeleton.FixtureWorkbook.test_the_fixture_holds_the_runner_and_the_six_engine_modules',
+     'test_engine_skeleton.FixtureWorkbook.test_the_fixture_holds_the_engine_modules_and_no_other',
+     'The fixture is packaged from the engine modules alone.'),
+    ('test_engine_skeleton.Sources.test_the_lint_finds_nothing_alone_or_beside_the_old_runner',
+     'test_engine_skeleton.Sources.test_the_lint_finds_nothing_alone_or_with_the_harness',
+     'The same lint of the engine sources, without the old runner beside them.'),
+    ('test_native_state_filing_authoring.StateFilingAuthoringTests.'
+     'test_combined_preview_keeps_live_trials_but_blocks_saved_market_results',
+     'test_native_state_filing_authoring.StateFilingAuthoringTests.test_combined_preview_blocks_saved_market_results',
+     'The preview has no live trial; the saved results are still blocked.'),
+    ('test_report_structure.ReportStructureTests.test_live_and_saved_trial_columns_share_display_units',
+     'test_report_structure.ReportStructureTests.test_saved_trial_columns_keep_their_display_units',
+     'Row 7, the live trial, has no cell to compare a column with. The eleven saved columns are held to the '
+     'number formats those cells had, written in the test.'),
+    ('test_retired_sheet_readers.CandidateRulesTest.test_build_refuses_a_candidate_inside_the_repository',
+     'test_retired_sheet_readers.CandidateRulesTest.test_the_candidate_is_built_only_under_the_ignored_cache',
+     'The build script takes no candidate option; the fixture still writes only under the ignored cache.'),
+    ('test_risk_mfs_macro_admission.DiagnosticAdmissionTest.'
+     'test_rejects_each_reserved_sheet_or_the_marker_in_all_modes',
+     'test_risk_mfs_macro_admission.DiagnosticAdmissionTest.test_rejects_each_reserved_sheet_or_the_marker',
+     'The packager has one mode, the engine package, and refuses the same sheets and marker.'),
+    ('test_risk_workbook_policy_authoring.WorkbookPolicyAuthoringTests.'
+     'test_native_context_binds_state_and_trial_links',
+     'test_risk_workbook_policy_authoring.WorkbookPolicyAuthoringTests.test_native_context_binds_the_state',
+     'The context still binds the state; there is no Trial_Inputs link to bind.'),
+    ('test_vba_lint.RepositorySourceTests.test_the_old_runner_is_excluded_and_its_findings_are_counted',
+     'test_vba_lint.RepositorySourceTests.test_no_module_is_excluded_from_the_lint',
+     'The one excluded module is deleted, so the lint excludes none.'),
+    ('test_native_table_state_runner.PythonReaderStateTests.test_engine_prices_every_table_state',
+     'test_state_tax_table.StateTaxTablePlanTests.test_engine_prices_every_table_state',
+     'Unchanged: it never read the old runner, and moved out of the module deleted with it.'),
+    ('test_native_table_state_runner.StateColumnHeaderTests.test_release_plan_state_tax_headers_are_state_neutral',
+     'test_state_tax_table.StateTaxTablePlanTests.test_plan_state_tax_headers_are_state_neutral',
+     'It reads the plan the one build route authors and holds the two headers on Projection. The same two '
+     'headers on Trial_Projection (AS4 and AT4) are no longer checked: that sheet is gone.'),
+    ('test_runner_source_bank.RunnerSourceBankTests.test_later_years_share_only_the_opening_links',
+     'test_risk_state_quote_contract.LocalSourceTests.test_later_years_share_only_the_opening_links',
+     'The links of the base solver sheet, which stays, with Inputs as the example sheet. The refresh '
+     'schedule the old runner derived from them (formula_sources.source_bank) is deleted and not asserted.'),
+)
 MOVES = {
     FILING + 'default_command_remains_on_the_release_bootstrap': (
         FILING + 'default_command_uses_current_engine_fixture',
@@ -101,12 +148,19 @@ MOVES = {
     MATRIX + 'test_the_walk_count_is_optional_until_cp3_and_a_receipt_without_it_is_named': (
         MATRIX + 'test_no_receipt_carries_a_walk_count',
         'The walk count left the receipt with the reconcile key that fed it.'),
+    **{old: (new, reason) for old, new, reason in TRIAL_MODEL_MOVES},
 }
 
 
 def build_modes(source: str) -> list[str]:
-    """Take only the options accepted by the public shell dispatcher, excluding private audit labels."""
+    """Take only the options accepted by the public shell dispatcher, excluding private audit labels.
+
+    Since cutover unit K9-4 the script has one route and no dispatcher: it refuses any call but a template
+    and a destination, and then it has no mode.
+    """
     branches = re.findall(r'^\s*([\w|-]+)\)\s+candidate_mode=\$1;\s*shift\s*;;', source, re.M)
+    if not branches and 'candidate_mode' not in source and re.search(r'^if \[\[ \$# -ne 2 \]\]; then$', source, re.M):
+        return []
     if len(branches) != 1:
         raise ValueError('Cannot identify the public build dispatcher')
     flags = branches[0].split('|')
@@ -116,11 +170,19 @@ def build_modes(source: str) -> list[str]:
 
 
 def transition(original: set[str], current: set[str]) -> dict:
-    """Compare discovered IDs. Changed implementations still need their own numerical evidence."""
+    """Compare discovered IDs. Changed implementations still need their own numerical evidence.
+
+    A test that is gone is one that moved (``MOVES``) or one that retired with the trial model
+    (``TRIAL_MODEL_TESTS``); any other is refused.
+    """
     rows = {}
+    retired = {test: row for row in TRIAL_MODEL_TESTS for test in row.tests}
     for key in sorted(original):
         if key in current:
             rows[key] = {'status': 'kept'}
+            continue
+        if key in retired:
+            rows[key] = dict(status='retired', reason=retired[key].reason, held_by=list(retired[key].held_by))
             continue
         if key not in MOVES:
             raise ValueError(f'No replacement for {key}')
@@ -335,7 +397,6 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'script\'s second reading of the path guideline (12) is the same engine figure.'),
     'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"': (
         ('test_cutover_phase_3m.Readiness.test_six_cases_hold_on_the_engine_build',
-         'test_cutover_phase_3m.Readiness.test_trial_numbers_and_path_counts',
          'test_cutover_phase_3m.Built.test_entry_rules_for_pay_and_spending'),
         'Recalculated six households on the v1.7.0 formula workbook and read each with that workbook\'s reader: '
         f'{READINESS["checks"]} checks. The same six cases are recalculated on the engine build with the script\'s '
@@ -348,8 +409,47 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'read as 0 (2), and five refusals of a blank or mistyped entry (5). The other '
         f'{READINESS["not_held"]} are not held: the formula reader refused a changed saved selection at Inputs!B12 '
         '(125 and 0.00000001), and the engine reader reads no saved cell, so those two copies load as entered '
-        'and the test counts them. The entry rules and the 76 trial-number cases run on the engine build '
-        'unchanged.'),
+        'and the test counts them. The entry rules run on the engine build unchanged. The script\'s 76 '
+        'trial-number cases ran there until unit K9-4 removed the trial selector they entered; TRIAL_MODEL_TESTS '
+        'has their test and the engine test that resolves every trial code.'),
+    # Unit K9-4: the commands that went with the trial model.
+    "structure_and_reports: python -m unittest discover -s tests -p 'test_runner_source_bank.py'": (
+        ('test_risk_state_quote_contract.LocalSourceTests.test_later_years_share_only_the_opening_links',
+         'test_cutover_phase_4.Sources.test_deleted_files_are_gone'),
+        'Held the old runner\'s refresh of the trial solver\'s linked values to the rows each build mode wrote. '
+        'The runner, the trial solver and the build modes are deleted. The test of how a solver sheet links a '
+        'value once moved to test_risk_state_quote_contract, which risk_tests runs.'),
+    "structure_and_reports: python -m unittest discover -s tests -p 'test_six_state_registry_native_dispatch.py'": (
+        ('test_cutover_phase_4.Built.test_sheet_set',
+         'test_engine_packaging.EnginePackagingTests.test_engine_package_adds_each_module_as_its_own_source'),
+        'Held that the release receipt selected the old runner to verify a packaged workbook. The packager has one '
+        'package, the engine modules, and the build is audited as that.'),
+    'structure_and_reports: python tests/native_order_acceptance.py "$RISK_FRESH_WORKBOOK"': (
+        ('test_cutover_phase_4.Built.test_sheet_set',
+         'test_cutover_phase_4.CompletedRun.test_run_is_current_and_figures_hold',
+         'test_cutover_phase_3m.Sources.test_refresh_visits_no_sheet_of_the_trial_model'),
+        'Walked the order in which the old runner calculated the trial sheets of the fresh build and refused a '
+        'read of a cell not yet calculated. The build has no trial sheet and no old runner; the engine prices a '
+        'path in VBA and a completed run keeps its figures.'),
+    'published_workbook_calc: python tests/single_native_profile_acceptance.py': (
+        ('test_engine_release_laws.SurvivorShare.test_survivor_pays_the_entered_share_of_medical_costs_and_reserve',
+         'test_risk_single_profile_workbook_authoring.SingleProfileWorkbookAuthoring.'
+         'test_solo_account_and_healthcare_behavior',
+         'test_engine_funding_years.YearsInLibreOffice.'
+         'test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code'),
+        'Built Single and survivor formula previews and compared the trial each showed on its trial sheets with '
+        'the Python engine, in the years before the first yielding sale. A preview has no trial sheet now. The '
+        'survivor\'s share of costs is held on the Python engine, the Single preview keeps its authoring test, '
+        'and the VBA years equal Python. No test prices the script\'s own five households on a market path.'
+        + full_route('engine_funding', 'YearsInLibreOffice')),
+    'fresh_workbooks: PYTHON_BIN=python bash tools/build_model.sh --ordered-inputs-candidate '
+    'workbook/build-template.xlsx "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"': (
+        ('test_cutover_phase_4.Sources.test_one_build_route',
+         'test_california_release_audit.CaliforniaReleaseAuditTests.'
+         'test_build_projects_flags_and_does_not_publish_a_failed_audit'),
+        'Built the ordered formula variant as RISK_FRESH_ORDERED_WORKBOOK. It was open in unit K9-3 for want of '
+        'a task. No test or script read that variable any more: only the fixture that named it, with no caller. '
+        'The build script has one route and refuses the option.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -483,23 +583,579 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_release_laws.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
+# Unit K9-4 closed the second of the two, the ordered build: its row is in RETIRED.
 OPEN: dict[str, str] = {
     'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
     'workbook/build-template.xlsx "$build_dir/plan.json"':
         'Authors the draft the engine build starts from (example_values.build_from_template passes the same '
         'option) and checks its ordered inputs in Calc with the formula workbook\'s reader, before the engine '
-        'sheets are added. No CP4 task is registered for this step: cp4-l1a1, cp4-l1a2 and cp4-l1b change the '
-        'ordered inputs it checks, and none names moving the check to the engine build.',
-    'fresh_workbooks: PYTHON_BIN=python bash tools/build_model.sh --ordered-inputs-candidate '
-    'workbook/build-template.xlsx "$RUNNER_TEMP/fresh-workbooks/ordered/retirement-model.xlsm"':
-        'Builds the ordered formula variant that structure_and_reports, risk_tests and the validation jobs read as '
-        'RISK_FRESH_ORDERED_WORKBOOK. No CP4 task is registered for this build: cp4-l1a1, cp4-l1a2 and cp4-l1b '
-        'change the ordered inputs, and none names retiring the variant or its readers.',
+        'sheets are added. It stays open after unit K9-4: the option is how the one build route authors its '
+        'draft, and the check reads that draft\'s formula ledgers with the formula reader, which unit K9-5 '
+        'removes. Closing it means moving the check to the engine build, and no task names that.',
 }
 
 def release_jobs() -> dict[str, int]:
     """Count this unit's rows: commands retired, tests retired, commands retargeted, their replacements, added, open."""
     return {'retired': len(RETIRED), 'retired_tests': len(RETIRED_TESTS), 'retargeted': len(RETARGETED),
             'replacements': sum(len(new) for new, _ in RETARGETED.values()), 'added': len(ADDED), 'open': len(OPEN)}
+
+
+# Unit K9-4: the trial model is removed. The nine sheets that priced one market path at a time, row 7 of the two
+# capture sheets, the old runner and the build options that made formula variants are gone. Below is what became
+# of each test, each check inside a kept file and each helper that went with them; test_cutover_phase_4 holds the
+# lists to the tests that exist. A test that only lost the part naming the trial model is in MOVES above.
+class RetiredTests(NamedTuple):
+    """Tests that retired together: why, and the tests that hold what is left of their subject.
+
+    An empty ``held_by`` says that nothing holds it, and those tests are counted as not held.
+    """
+
+    reason: str
+    held_by: tuple[str, ...]
+    tests: tuple[str, ...]
+
+
+def _tests(prefix: str, *names: str) -> tuple[str, ...]:
+    """Spell the test IDs of one class from their names without the ``test_`` prefix."""
+    return tuple(f'{prefix}.test_{name}' for name in names)
+
+
+RUNNER_TESTS = (
+    *_tests('test_macro_runner_contract.MacroRunnerContractTests',
+        'cancellation_cleanup_and_early_failure_keep_explicit_guards',
+        'capture_waits_for_dependencies_and_reconciles_before_storage',
+        'compiler_exports_every_named_capture_area_used_by_runner',
+        'empty_and_text_inputs_cannot_be_coerced_to_numeric_seeds_or_counts',
+        'every_failed_or_suspect_full_calculation_gets_one_ordered_retry',
+        'primary_and_full_path_batches_finish_before_publication',
+        'ranking_fields_and_release_version_match_the_worksheet_compiler',
+        'reuse_requires_a_verified_current_fixed_partner',
+        'run_has_no_automatic_external_or_platform_specific_actions',
+        'run_timestamp_is_numeric_and_handles_either_excel_date_system'),
+    *_tests('test_macro_runner_contract.OrderedInputRunnerTests',
+        'ordered_guard_reads_the_live_editor_and_binds_the_relay'),
+    *_tests('test_native_filing_vba_preflight.FilingVbaPreflightTests',
+        'no_existing_packager_admits_v3_or_partial_filing_layout',
+        'optional_runner_dispatches_v1_and_v2_without_filing_state',
+        'v3_composition_rechecks_before_publish_and_preserves_old_batch',
+        'v3_positive_case_and_cache_type_check', 'v3_rejects_wrong_types_order_gate_and_mixed_identity',
+        'v3_requires_history_through_the_longest_trial'),
+    *_tests('test_native_multi_state_preflight.MultiStateRunnerTests',
+        'calculates_trial_state_before_the_other_trial_inputs', 'canonical_states_are_admitted',
+        'leaves_the_funding_source_refresh_to_the_workbook_bank',
+        'policy_is_validated_before_state_or_publication_writes',
+        'tampered_state_inputs_preserve_prior_metadata'),
+    *_tests('test_native_state_catalog_preflight.StateCatalogPreflightTests',
+        'all_earlier_runner_sources_are_byte_for_byte_unchanged', 'catalog_source_refuses_other_modes',
+        'package_requires_dedicated_flag_and_raw_pairing',
+        'v6_validates_catalog_and_typed_identity_before_writing'),
+    *_tests('test_native_policy_preflight.PolicyPreflightTests',
+        'bootstrap_requires_the_workbook_and_record_versions_to_pair',
+        'candidate_package_requires_a_matching_verification_mode',
+        'default_runner_stays_v1_and_overlay_gates_running', 'explicit_selection_and_recalculated_binding',
+        'full_runner_rejects_calculated_context_before_taking_over_inspection',
+        'full_runner_rejects_raw_values_without_touching_prior_results',
+        'only_recognized_legacy_layouts_can_run_without_policy_markers',
+        'package_refuses_mixed_formats_and_recognizes_legacy'),
+    *_tests('test_native_state_filing_contract.StateFilingNativeContractTests',
+        'capture_and_publication_checks_cannot_be_replaced',
+        'full_record_binds_effective_inputs_and_ordered_identity',
+        'older_package_routes_reject_partial_v5_markers',
+        'runner_checks_the_combined_identity_before_mutation_and_publish'),
+    *_tests('test_native_table_state_runner.TableStateRunnerTests',
+        'runner_admits_each_table_state_with_the_record_the_workbook_writes',
+        'runner_names_no_state_and_uses_the_shared_batch_gate',
+        'runner_refuses_an_unknown_state_and_a_drifted_table'),
+    *_tests('test_runner_source_bank.RunnerSourceBankTests',
+        'every_solver_formula_column_is_calculated_each_year',
+        'every_staged_runner_refreshes_exactly_its_written_source_rows',
+        'packaging_reads_the_bank_from_the_workbook_formulas',
+        'uneven_or_unread_source_rows_have_no_fixed_schedule'),
+    *_tests('test_six_state_registry_native_dispatch.RegisteredNativeRunnerTests',
+        'release_receipt_selects_its_runner'),
+    *_tests('test_engine_packaging.EnginePackagingTests',
+        'a_casing_split_inside_the_old_runner_alone_is_not_a_new_refusal',
+        'a_fault_seam_finding_in_the_old_runner_is_refused',
+        'default_package_is_the_runner_alone_with_the_same_text',
+        'the_engine_flag_comes_from_the_caller_not_the_workbook'),
+    *_tests('test_vba_lint.CommandTests',
+        'the_old_runner_is_part_of_the_project_checks_and_only_its_casing_is_counted'),
+    *_tests('test_risk_ending_residue.EndingBalanceRankTests',
+        'runner_compares_the_same_whole_cents'),
+    *_tests('test_report_structure.ReportStructureTests',
+        'run_and_cancel_remain_distinct_accessible_nonprinting_controls'),
+    *_tests('test_engine_skeleton.Sources',
+        'no_module_uses_an_identifier_the_old_runner_spells_two_ways'),
+    *_tests('test_risk_state_policy.RunnerVersionTests',
+        'a_saved_runner_differs_only_in_the_california_literal'),
+)
+SHEETS_TESTS = (
+    *_tests('test_capture_unpaid_chain.CaptureUnpaidChainTests',
+        'checked_identities_match_the_generated_formulas', 'consistent_trial_passes',
+        'each_link_and_captured_field_is_checked', 'ranked_path_checks_the_unpaid_chain',
+        'stale_tail_takes_the_ordered_retry', 'stale_unpaid_tail_is_rejected',
+        'unpaid_spending_allows_only_sub_cent_differences'),
+    *_tests('test_native_order.OrderedCalculationTests',
+        'a_range_resolves_its_internal_dependencies', 'cumulative_index_endpoints_are_both_visible',
+        'cyclic_and_unknown_cell_references_do_not_pass',
+        'earlier_range_must_recalculate_after_new_cross_sheet_precedent',
+        'future_year_rejected_and_previous_year_already_settled',
+        'inactive_solver_years_follow_the_model_horizon_and_full_table_width',
+        'later_funding_inputs_must_be_calculated_before_their_withdrawal_search',
+        'shared_solver_formula_cannot_read_a_future_year_at_its_far_end',
+        'state_amounts_cannot_read_the_withdrawal_search', 'trial_expenses_must_reach_the_same_public_input',
+        'v4_must_prepare_state_before_using_trial_inputs',
+        'year_amounts_are_calculated_before_the_withdrawal_search'),
+    *_tests('test_risk_trial_formula_diagnostic.TrialFormulaDiagnosticTests',
+        'calc_distinguishes_arithmetic_errors_from_review'),
+    *_tests('test_native_filing_candidate.NativeFilingCandidateTests',
+        'blank_history_and_authored_rank_formulas_are_allowed',
+        'candidate_capture_formula_is_the_real_native_formula',
+        'read_only_pairing_accepts_both_input_and_packaged_extensions',
+        'reject_guarded_or_forged_capture_and_partial_gates',
+        'reject_inexact_selectors_and_formula_backed_facts', 'reject_legacy_wrong_engine_or_nonliteral_markers',
+        'reject_record_with_missing_market_settings_chunk', 'reject_results_in_metadata_or_any_stored_column',
+        'reject_shortened_assumptions_and_forced_current_status',
+        'unreadable_archive_error_does_not_name_the_file'),
+    *_tests('test_native_single_profile.SingleNativeProfileTest',
+        'cloned_ledgers_share_the_profile_and_keep_filing_separate',
+        'live_paths_use_household_state_for_mortgage_and_medical_costs'),
+    *_tests('test_native_filing_recovery_check.RecoveryCheckTest',
+        'retry_checks_displayed_trial_and_funding_values'),
+    *_tests('test_cutover_phase_3m.Readiness',
+        'trial_numbers_and_path_counts'),
+)
+CALIFORNIA_TESTS = (
+    *_tests('test_risk_california_policy_parity.CaliforniaParityTests',
+        'credit_expectations_follow_the_form_540_steps', 'existing_cases_retain_independent_expectations',
+        'legacy_workbook_cannot_count_as_v2_parity', 'new_threshold_cases_isolate_credit_and_surcharge',
+        'requested_cases_fail_closed_on_unknown_or_duplicate_name',
+        'surtax_cases_zero_every_ordinary_california_rate'),
+)
+CAPTURE_TESTS = (
+    *_tests('test_native_capture_pairs.H2CaptureTests',
+        'a_cell_whole_dollar_requests_move_is_named_apart_from_the_h2_cells',
+        'a_path_with_no_yielding_sale_may_still_move_by_the_walk', 'a_year_before_the_first_yielding_sale_may_not_move',
+        'captured_row_must_equal_the_engine_run', 'h2_trial_is_backed_by_the_undone_run_and_names_the_moved_cells',
+        'layout_years', 'summary_cells_may_move_before_the_first_yielding_sale',
+        'trial_with_no_yielding_sale_matches_the_worksheet_directly', 'worksheet_must_equal_the_run_with_h2_undone'),
+)
+HARNESS_TESTS = (
+    *_tests('test_native_reuse_profile.ReuseProfileTests',
+        'companion_evidence_replays_with_the_extra_runner',
+        'macro_partitions_existing_clock_intervals_and_counts_success',
+        'overlay_counts_exactly_the_two_existing_calls', 'parse_matches_both_calls_to_one_regular_profile',
+        'parse_rejects_invalid_receipts_and_reconciliation', 'zero_partner_calls_require_zero_partner_time'),
+    *_tests('test_native_stage_profile.StageProfileTests',
+        'candidate_rejects_an_edit_outside_the_vba_project', 'counts_and_exclusive_timing_partition',
+        'evidence_binds_source_capture_and_report_timestamp', 'invalid_or_partial_profile_cannot_be_reconciled',
+        'overlay_changes_only_the_expected_vba', 'overlay_rejects_absent_or_ambiguous_runner_anchors'),
+    *_tests('test_native_guarded_calculation.GuardedCalculationTests',
+        'matched_results_reject_mixed_environment_and_reused_batches',
+        'overlay_preserves_publication_and_the_existing_ordered_routine',
+        'profile_counts_reconcile_to_the_declared_full_scale_fixture',
+        'profile_requires_plausible_fallback_counts_and_same_batch',
+        'warm_medians_require_three_distinct_replays_in_each_original_session'),
+    *_tests('test_native_funding_proof_overlay.NativeFundingProofOverlayTests',
+        'ambiguous_and_malformed_quotes_stay_with_the_old_guard',
+        'canary_rejects_two_injections_and_restores_the_protected_claim',
+        'canary_restores_the_protected_claim_after_a_calculation_error',
+        'missing_formula_aborts_before_selection', 'proof_rejects_even_when_old_guard_passes',
+        'receipt_and_natural_driver_contract_stay_distinct'),
+    *_tests('test_native_funding_proof_package.NativeFundingProofPackageTests',
+        'admits_exact_content_fingerprints_for_both_pinned_sizes', 'complete_bank_shape_and_live_claim_mapping',
+        'fresh_zip_metadata_cannot_change_the_workbook_identity',
+        'package_changes_only_trial_checks_and_preserves_original_cells',
+        'pin_rejects_changed_payloads_names_and_duplicate_members',
+        'runner_reads_the_result_column_the_witness_writes', 'shift_preserves_qualified_sources_and_text',
+        'unpinned_source_and_overlaps_leave_no_output', 'verifier_detects_changes_after_bank_packaging'),
+    *_tests('test_native_funding_proof_replay.MatchedFundingReplayTests',
+        'rejects_changed_candidate_process_and_saved_predecessor',
+        'rejects_mislabeled_capture_or_mismatched_environment',
+        'rejects_mismatched_provenance_between_otherwise_valid_arms',
+        'rejects_other_scale_or_a_shared_cold_process', 'rejects_receipt_or_saved_batch_disagreement',
+        'rejects_unbound_api_receipts', 'replays_files_and_keeps_cold_and_api_metadata_separate'),
+    *_tests('test_native_funding_proof_replay.ProofCandidatePackageTests',
+        'checks_natural_overlay_and_unmodified_bank_parts'),
+    *_tests('test_native_funding_witness_formulas.NativeFundingWitnessFormulaTests',
+        'all_local_references_are_acyclic_and_defined_in_the_quote_row',
+        'breakpoints_and_quote_dependencies_stay_in_the_aligned_year',
+        'disposition_only_refutes_supported_funded_candidates',
+        'quote_reads_prefunding_cash_and_previous_year_state', 'rejects_opening_and_beyond_capacity_rows'),
+    *_tests('test_native_mac_api_driver.MacDriverTests',
+        'a_failed_session_keeps_its_working_copy', 'applescript_checks_paths_and_restores_only_save_alerts',
+        'discard_refuses_a_folder_the_harness_did_not_make', 'excel_opens_only_a_copy_inside_its_own_container',
+        'failed_open_trust_pid_receipt_or_save_stops_without_retrying',
+        'handoff_refuses_a_different_process_after_close',
+        'handoff_waits_for_exit_and_times_out_if_excel_stays_running',
+        'invalid_package_or_existing_excel_never_opens', 'records_both_arms_with_exact_predecessors',
+        'working_copy_must_match_the_immediate_saved_predecessor'),
+)
+
+
+def _named(tests: tuple[str, ...], *names: str) -> tuple[str, ...]:
+    """Pick tests from a list by the end of their ID. Each name must end exactly one test."""
+    picked = []
+    for name in names:
+        found = [test for test in tests if test.endswith(name)]
+        if len(found) != 1:
+            raise ValueError(f'{name} ends {len(found)} tests')
+        picked.append(found[0])
+    return tuple(picked)
+
+
+# The tests of the old runner, by what each read in it. A row names a holder only where a test of the engine
+# asserts the same behaviour; RUNNER_SOURCE is the rest, and nothing is named for it.
+SKELETON, MARKET_WRITE = 'test_engine_skeleton.Sources.', 'test_market_transaction.MarketTransaction.'
+PACKAGING, LINT = 'test_engine_packaging.EnginePackagingTests.', 'test_vba_lint.RepositorySourceTests.'
+RUNNER_HELD = (
+    RetiredTests(
+        'Read in the old runner that one run is active at a time and that Cancel and an error leave through one '
+        'cleanup, which restores Excel\'s settings. The engine\'s runner is held to the same: a request is claimed '
+        'before it can replace the running one, and every exit passes CleanExit, which closes the writer, '
+        'restores the Excel state and clears the running and cancel flags. The old cleanup also restored the '
+        'trial selector, which is gone.',
+        (SKELETON + 'test_a_request_is_claimed_before_it_replaces_the_running_one',),
+        _named(RUNNER_TESTS, 'cancellation_cleanup_and_early_failure_keep_explicit_guards')),
+    RetiredTests(
+        'Read or ran the old runner to show that every result is ready and the assumption record is checked '
+        'again before anything is published, and that a refusal leaves the prior batch. The engine\'s writer '
+        'checks every block and the current context before it opens a sheet for writing, a direct commit cannot '
+        'skip that check, and a cancelled or failed publication leaves the prior batch exactly. The identity '
+        'markers these tests forged (schema versions, the trial sheets\' gates) are gone and are not held.',
+        (MARKET_WRITE + 'test_preflight_numbers_and_context', MARKET_WRITE + 'test_direct_commit_cannot_skip_preflight',
+         'test_live_market.LiveMarketTransaction.test_market_publication_and_recovery'),
+        _named(RUNNER_TESTS, 'primary_and_full_path_batches_finish_before_publication',
+               'v3_composition_rechecks_before_publish_and_preserves_old_batch',
+               'policy_is_validated_before_state_or_publication_writes',
+               'runner_checks_the_combined_identity_before_mutation_and_publish',
+               'full_runner_rejects_raw_values_without_touching_prior_results',
+               'full_runner_rejects_calculated_context_before_taking_over_inspection')),
+    RetiredTests(
+        'Read in the old runner that a pair count or a seed that is empty or text is refused, not coerced. The '
+        'census of the engine reader\'s refusals has a case for each site: a text pair count, a seed or a count '
+        'outside its whole numbers, and a logical at Risk_Settings!B5, whose refusal must read "Enter a number '
+        'at Risk_Settings!B5". The census runs through the engine in Calc in the four reader steps of the '
+        'engine_base_calc job (tests/product_state_receipts.py), which is not a unit test; the two tests named '
+        'here hold its cases and the exact refusal it must find. In Calc the workbook\'s market status reads '
+        'invalid for a seed that is text, a logical or empty.',
+        ('test_reader_refusal_parity.ReaderRefusalCensusTests.test_every_site_has_a_witness_or_a_specific_reason',
+         'test_reader_refusal_parity.ReaderProofControls.test_exact_calc_refusal_precedence_and_active_cap_address',
+         'test_engine_market_status.Live.test_precedence_and_invalid_equal_value_edits'),
+        _named(RUNNER_TESTS, 'empty_and_text_inputs_cannot_be_coerced_to_numeric_seeds_or_counts')),
+    RetiredTests(
+        'Read in the old runner that the run time is stored as a number and moved by 1,462 days in a workbook on '
+        'the 1904 date system. The engine\'s reader makes the same adjustment, once.',
+        ('test_calc_binary.MarketDateBridge.test_only_workbook_epoch_is_supplied_by_calc',),
+        _named(RUNNER_TESTS, 'run_timestamp_is_numeric_and_handles_either_excel_date_system')),
+    RetiredTests(
+        'Read in the old runner the proof that lets a flexible path reuse its fixed partner. The engine prices '
+        'two pairs with and without reuse and both equal the Python engine.',
+        ('test_market_path_run.RecordInCalc.test_pair_reuse_and_full_recalculation_agree',),
+        _named(RUNNER_TESTS, 'reuse_requires_a_verified_current_fixed_partner')),
+    RetiredTests(
+        'Read in the old runner that paths are ranked by whole cents of the ending balance. The rank formulas '
+        'of the workbook keep their Calc test, and the engine\'s rank helper equals Python at all three positions '
+        'for every batch size.',
+        ('test_risk_ending_residue.EndingBalanceRankTests.test_rank_formulas_compare_whole_cents_in_calc',
+         'test_engine_market_parity.FixedRanking.test_fixed_codes_match_python_at_all_three_positions'),
+        _named(RUNNER_TESTS, 'runner_compares_the_same_whole_cents')),
+    RetiredTests(
+        'Read in the old runner that it acts only on its own workbook, starts nothing by itself and writes no '
+        'formula. In the engine only the reader and the writer reach a sheet, nothing names the active workbook, '
+        'sheet or selection or runs code by a text, only the writer changes a sheet, and the document modules '
+        'stay empty. The old list of other forbidden words (Shell, CreateObject, SaveAs, Kill, ChDir, '
+        'MacScript) is not repeated for the engine.',
+        (SKELETON + 'test_only_the_reader_and_the_writer_can_reach_a_sheet_and_nothing_runs_code_by_a_text',
+         SKELETON + 'test_only_the_writer_changes_a_sheet',
+         PACKAGING + 'test_document_modules_stay_empty_and_references_stay_approved'),
+        _named(RUNNER_TESTS, 'run_has_no_automatic_external_or_platform_specific_actions')),
+    RetiredTests(
+        'Checked the Run and Cancel buttons the old packager drew: two shapes, each with a name, a description '
+        'and its own macro, neither printed. The build\'s buttons are held the same way: each has its name and a '
+        'description, is shown, does not print, fits its rows and starts one public procedure of the engine\'s '
+        'runner.',
+        ('test_retired_sheet_readers.CandidateWorkbookTest.test_one_runner_and_the_calculate_button',),
+        _named(RUNNER_TESTS, 'run_and_cancel_remain_distinct_accessible_nonprinting_controls')),
+    RetiredTests(
+        'Packaged the old runner alone and checked that its text in the workbook is its source, and that a '
+        'project with other modules than the caller asked for is refused. The engine package holds each listed '
+        'module as its own source and nothing else. There is no flag to choose a project by.',
+        (PACKAGING + 'test_engine_package_adds_each_module_as_its_own_source',
+         PACKAGING + 'test_each_engine_module_is_compared_with_its_own_source',
+         PACKAGING + 'test_a_module_outside_the_list_is_refused'),
+        _named(RUNNER_TESTS, 'default_package_is_the_runner_alone_with_the_same_text',
+               'the_engine_flag_comes_from_the_caller_not_the_workbook')),
+    RetiredTests(
+        'Held the old runner to the project checks while its own counted casing findings were left out: a call '
+        'of the test entry from it was refused, and no engine module could use an identifier it spelled two '
+        'ways. No module is left out of the lint now, every module that exists is clean alone and together, a '
+        'second casing of an identifier is refused at packaging, and the test entry is reached from one place.',
+        (LINT + 'test_no_module_is_excluded_from_the_lint',
+         LINT + 'test_every_engine_and_harness_module_that_exists_is_clean',
+         PACKAGING + 'test_an_identifier_with_two_casings_is_refused',
+         SKELETON + 'test_a_fault_reaches_the_seam_only_from_the_test_entry_point'),
+        _named(RUNNER_TESTS, 'a_casing_split_inside_the_old_runner_alone_is_not_a_new_refusal',
+               'a_fault_seam_finding_in_the_old_runner_is_refused',
+               'the_old_runner_is_part_of_the_project_checks_and_only_its_casing_is_counted',
+               'no_module_uses_an_identifier_the_old_runner_spells_two_ways')),
+    RetiredTests(
+        'Compared the constants of the old runner (field positions, the capacity of 1,000 pairs, the names of '
+        'the capture areas) with the layout the Python authors write. The engine\'s row writer declares the '
+        'shapes of the same layout, and the build has the stored results under the names the engine writes to.',
+        ('test_market_rows.MarketRowsContract.test_shapes_follow_the_release_layout',
+         'test_cutover_phase_4.Built.test_stored_layout'),
+        _named(RUNNER_TESTS, 'compiler_exports_every_named_capture_area_used_by_runner',
+               'ranking_fields_and_release_version_match_the_worksheet_compiler')),
+)
+RUNNER_SOURCE = tuple(test for test in RUNNER_TESTS if not any(test in row.tests for row in RUNNER_HELD))
+TRIAL_NUMBER_TESTS = _named(SHEETS_TESTS, 'test_cutover_phase_3m.Readiness.test_trial_numbers_and_path_counts')
+TRIAL_MODEL_TESTS = (
+    *RUNNER_HELD,
+    RetiredTests(
+        'Read the text of the old runner (RunMarketRisk.bas), of its preflight fragments or of the packager '
+        'options that fitted them to a formula workbook, or ran that text on a small workbook: how it calculated '
+        'and retried the trial sheets, which schema versions and gates of the trial model it admitted, how the '
+        'fragments were composed and paired with a workbook, and the refresh schedule read from '
+        'Trial_Funding_Calc. Those files, options and sheets are deleted. No test is named as their holder: the '
+        'engine admits a workbook by its own reader and context record, which have their own tests, and this '
+        'record does not map them one to one.',
+        (),
+        RUNNER_SOURCE),
+    RetiredTests(
+        'Entered each of 76 trial numbers at the selector Risk_Trials!B3 and read the path the trial sheets '
+        'priced for it and the count of listed paths. The selector and those sheets are gone. The engine '
+        'resolves every active trial code of every batch size to its storage position and refuses a code '
+        'outside the batch (tests/market_order_probes.py).',
+        ('test_engine_market_parity.BatchOrder.test_execution_order_and_storage_positions',),
+        TRIAL_NUMBER_TESTS),
+    RetiredTests(
+        'Checked the trial sheets themselves: the formulas that captured a path from them and reconciled it, the '
+        'order in which the old runner calculated them, the candidate checks of a formula variant and the live '
+        'trial and funding rows (row 7). The nine sheets and row 7 are gone. The stored results they fed keep '
+        'their names, headers and ranks, a completed run of the engine is current with the selected paths of '
+        'the Python reference, and each value the build ships equals the Python engine.',
+        ('test_cutover_phase_4.Built.test_sheet_set', 'test_cutover_phase_4.Built.test_stored_layout',
+         'test_cutover_phase_4.CompletedRun.test_run_is_current_and_figures_hold',
+         'test_engine_cutover.Cutover.test_shipped_values_equal_python',
+         'test_cutover_phase_3m.Readiness.test_six_cases_hold_on_the_engine_build'),
+        tuple(test for test in SHEETS_TESTS if test not in TRIAL_NUMBER_TESTS)),
+    RetiredTests(
+        'Checked the case tables of a script that built a California formula variant and compared it in Calc '
+        'with the Python rule. The build option and the script are deleted. The Form 540 credit steps, the '
+        'filing thresholds and the surcharge above $1,000,000 of taxable income keep their tests on the Python '
+        'rule and on the workbook formula.',
+        ('test_risk_california_exemption.CaliforniaExemptionTests.'
+         'test_all_filing_thresholds_and_joint_and_separate_reductions',
+         'test_risk_california_credit_steps_calc.CaliforniaCreditStepCalcTests.'
+         'test_workbook_and_python_credit_agree_at_every_edge',
+         'test_risk_state_quote.CaliforniaThresholdTests.test_mental_health_surcharge_starts_above_one_million'),
+        CALIFORNIA_TESTS),
+    RetiredTests(
+        'Held the mode of tests/native_capture_acceptance.py that entered a trial number and compared the '
+        'worksheet trial with the engine run with H2 undone, cell by cell, and the helpers that gave a layout '
+        'column its year. There is no worksheet trial, so the mode and its helpers are deleted. Nothing holds '
+        'them: they compared the trial sheets only.',
+        (),
+        CAPTURE_TESTS),
+    RetiredTests(
+        'Checked the Mac desktop harnesses that timed the old runner or replayed its funding proof in Excel. Each '
+        'overlaid RunMarketRisk.bas with counters or a witness and packaged the result, so none can run without '
+        'that file. The harnesses and their tests are deleted with it. Nothing holds what they measured: they '
+        'measured the old runner only.',
+        (),
+        HARNESS_TESTS),
+)
+# The retired tests: how many, the test modules gone with them, the SHA-256 of their sorted IDs, and those not
+# held. "before" is every test ID under tests/ before this unit, and "added" the tests the unit added that are
+# not the new name of a moved test: before - tests + added is the number of tests now, so no other test is gone.
+TRIAL_MODEL_COUNTS = {'tests': 159, 'modules': 21,
+                      'digest': '59f5664a086b8ad7123548cd23209b8cf4e9a7cd634d3062fed0b73f10ce7a03', 'not_held': 98,
+                      'before': 3348, 'added': 19}
+# The tests this unit added outside test_cutover_phase_4, whose own tests are all new.
+TRIAL_MODEL_ADDED = (
+    'test_engine_packaging.EnginePackagingTests.test_a_workbook_without_the_state_sheet_is_refused',
+    'test_native_inspection.EngineBuildRestorationTests.test_a_changed_stored_result_or_control_is_refused',
+    'test_native_inspection.EngineBuildRestorationTests.test_a_restored_batch_passes_without_an_inspection',
+    'test_native_inspection.EngineBuildRestorationTests.test_workbooks_of_two_kinds_are_refused',
+    'test_risk_shared_state_editable_layout.SharedEditorLayoutTests.'
+    'test_an_engine_build_has_one_path_and_no_trial_relay',
+    'test_risk_state_filing_layout.StateFilingLayoutTests.'
+    'test_the_gate_without_the_trial_copies_needs_a_workbook_without_the_trial_model',
+)
+# Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
+# Four were manual checks that no test and no CI step ran when this unit began.
+RETIRED_HELPERS: dict[str, str] = {
+    'california_policy_parity':
+        'Built a California formula variant and reconciled it in Calc with the Python rule. Its case tables had '
+        'the tests of CALIFORNIA_TESTS.',
+    'desktop_funding_proof_replay': 'Replayed two Mac funding-proof runs of the old runner (HARNESS_TESTS).',
+    'desktop_guarded_calculation': 'Prepared a Mac experiment that overlaid the old runner (HARNESS_TESTS).',
+    'desktop_policy_preflight': 'Packaged a workbook with the old runner and its state-policy fragment (RUNNER_TESTS).',
+    'desktop_reuse_profile': 'Timed the old runner\'s two reuse checks in Excel for Mac (HARNESS_TESTS).',
+    'desktop_stage_profile': 'Profiled the stages of the old runner in Excel for Mac (HARNESS_TESTS).',
+    'florida_policy_parity':
+        'A manual check, named only in docs/development/model-contracts.md: it recalculated a Florida formula '
+        'pilot in Calc and compared both annual models. It read the trial sheets of that pilot, which no route '
+        'builds. Florida owing no state tax is held on the Python engine by '
+        'test_risk_state_quote.StateQuoteContractTests.test_florida_and_texas_charge_nothing.',
+    'mac_funding_proof_driver': 'Drove a Mac funding-proof session of the old runner through Excel (HARNESS_TESTS).',
+    'native_filing_desktop_candidate':
+        'A manual helper with no test: it wrote two fictional input sets for the Single v3 desktop check of a '
+        'formula candidate packaged with the old runner. No route builds that candidate.',
+    'native_funding_proof_overlay': 'Overlaid a funding-quote check on the old runner (HARNESS_TESTS).',
+    'native_funding_proof_package': 'Installed a witness bank beside the old runner\'s sheets (HARNESS_TESTS).',
+    'native_funding_witness_formulas': 'Generated the witness formulas for that bank (HARNESS_TESTS).',
+    'native_order_acceptance':
+        'Verified in CI the order in which the old runner calculated the trial sheets; RETIRED has its command '
+        'and SHEETS_TESTS its unit tests.',
+    'single_native_profile_acceptance':
+        'Compared in CI the Single and survivor trials on the trial sheets of a formula variant with the Python '
+        'model; RETIRED has its command.',
+    'state_filing_preview_acceptance':
+        'Recalculated state and household choices of a formula preview in Calc. Its CI command retired in an '
+        'earlier unit (RETIRED has the row and the tests that hold its cases); the script stayed as a manual '
+        'check and read the preview\'s trial sheets, which no route builds.',
+    'texas_annual_preview_acceptance':
+        'Compared the Texas, Florida and California calculations of a formula preview in Calc. Its CI command '
+        'retired in an earlier unit (RETIRED has the row and the tests that hold its cases); the script stayed '
+        'as a manual check of a preview that no route builds.',
+}
+# Checks that left a file which stays, by file: what it no longer checks and why.
+TRIAL_MODEL_CHECKS: dict[str, str] = {
+    'tests/phase_readiness_acceptance.py':
+        'check_trial_numbers is removed: 76 cases entered a trial number at Risk_Trials!B3 and read the path the '
+        'trial sheets priced for it. The selector and those sheets are gone. The engine resolves each trial code '
+        'and refuses one outside the batch in '
+        'test_engine_market_parity.BatchOrder.test_execution_order_and_storage_positions.',
+    'tests/test_cutover_phase_3m.py':
+        'The block on Engine_State is compared with a draft for its 1,559 formulas and 749 captions; its saved '
+        'values are no longer compared with the old home, which the build never holds. '
+        'test_cutover_phase_4.Built.test_identity_survives holds the block\'s text.',
+    'tests/report_equivalence.py':
+        'The candidate is paired with its draft on 22,725 formulas, 10,764 fewer than before: the 5,973 of '
+        'Market_Paths, now the draft\'s staging sheet, and the 4,791 of row 7 of Funding_Path_Data.',
+    'tests/engine_candidate_workbook.py':
+        'The candidate fixture is built from the calculated draft. The old bootstrap reconciled a formula example '
+        'with the Python engine and ran model_acceptance.py --release on it; there is no formula example to check.',
+    'tests/prepare_report_print.py':
+        'The comparison of the workbook\'s old runner with its source (package_macro.verify_project) is removed '
+        'from the one function that called it, which checks the source of a report before printing.',
+    'tests/multi_state_native_acceptance.py':
+        'The pairing of the old runner with its workbook (state_policy_runner.verify_pairing) is removed.',
+    'tests/irmaa_return_history_acceptance.py':
+        'Ten cases stay and two are removed: they entered stress trial 2203, which outlives the plan, and read '
+        'its end age, its history message and its rows on Trial_Healthcare. The checks of Trial_Inputs!B70, '
+        'the live row\'s status and the removed readiness cell J3 went from the cases that stay.',
+    'tests/native_excel_acceptance.py':
+        'On a workbook without the trial sheets the restoration check compares the run controls and every '
+        'stored result field; it has no selector, live row or Trial_Funding_Calc to compare. On the published '
+        'v1.7.0 workbook it is unchanged.',
+    'tests/shared_state_editable_layout.py':
+        'The second input relay, on Trial_Inputs, is checked only where a workbook has that sheet.',
+    'tests/native_filing_desktop_acceptance.py':
+        'After a retry the script compared the live trial row and the live funding row with their saved captures, '
+        'and required a trial selector. Row 7 and the selector are gone.',
+    'tests/native_model_acceptance.py':
+        'validate_trial is removed: it compared a trial shown on the trial sheets with the Python engine. '
+        'compare_years and walk_moves stay.',
+    'tests/test_risk_reconcile_shown_run.py':
+        'The holder census lists 33 holders of a reconcile route, 8 fewer. Six files are deleted: five scripts '
+        '(the California, Florida, state filing preview and Texas preview checks and the Single native profile '
+        'check) and tools/native_bootstrap.py. Two stay and hold nothing: native_model_acceptance.py is trimmed '
+        'of validate_trial, and native_capture_acceptance.py of the mode that held a worksheet trial, which was '
+        'the only holder of the kind "sheet to the cent run". Four wrapped calls and the staged Florida case '
+        'went with them.',
+    'tests/test_risk_single_profile_workbook_authoring.py':
+        'The diagnostic plan has no trial sheet, so the test that it cannot run a trial no longer reads '
+        'Trial_Inputs!B70 or two cells of Trial_Projection; it holds that neither plan has a trial sheet.',
+    'tests/test_engine_facts_mac.py':
+        'The fixture workbook the Mac route sends to Excel holds the engine and harness modules only; the test '
+        'expected the old runner beside them.',
+    'tests/test_workbook_protection.py':
+        'Two tests that edited the trial selector as a sheet\'s entry cell use the entry cell of Path_Ledger. '
+        'Risk_Trials has no entry cell.',
+    'tests/test_native_state_catalog_runtime.py':
+        'Three assertions on the old runner\'s source for the ordered catalog are removed.',
+    'tests/test_native_texas_annual_preview.py':
+        'The preview\'s readiness names no Trial_Inputs cell, and the old packager\'s refusal of the preview '
+        'layout (two cases) is removed with that packager.',
+    'tests/test_native_filing_recovery_check.py':
+        'Two cases of a missing or changed trial selector are removed from the recovery test that stays.',
+    'tests/test_macro_runner_contract.py':
+        'Three refusals (a duplicate procedure, a reserved variable name and a reserved parameter name, in four '
+        'samples) are given to the declaration audit directly, where the test packaged an old runner that had '
+        'them. test_engine_packaging holds the first two at packaging '
+        '(test_earlier_protections_apply_to_each_engine_module). The two samples of a reserved parameter name '
+        'are held at the audit only, in MacroDeclarationTests of this module.',
+    'tests/native_capture_acceptance.py':
+        'One mode is left, --codes pairs. The modes that entered trial codes (a list, or all) and held each '
+        'worksheet trial to the engine run with H2 undone are removed with compare_h2_rows, engine_rows and the '
+        'two year helpers; CAPTURE_TESTS has their tests.',
+    'tests/test_engine_packaging.py':
+        'Three tests that stay lost the case that named the old runner: a module in the workbook that differs '
+        'from the runner\'s source, an engine procedure that takes a public name of the runner, and an '
+        'identifier the runner spells another way. Each keeps its case between two engine modules. The test '
+        'that each module is packaged as its own source no longer holds the runner\'s text among them.',
+    'tests/test_native_single_profile.py':
+        'The test of the verification draft that stays lost four assertions: the gate at AL4 comparing with '
+        'Trial_Inputs!B137, the trial number message at Market_Paths!J3, Trial_Inputs!B70 reading that cell, and '
+        'the live validity cell Risk_Trials!C7. It holds instead that the draft has no trial sheet and no row 7.',
+    'tests/test_vba_lint.py':
+        'The test that the old runner was excluded pinned what the rules would find in it: 53 findings (rule 3: '
+        '5, rule 6: 1 at line 247, rule 10: 3, rule 21: 40, and four identifiers spelled two ways), 94 sites '
+        'left to review (rule 2: 66, rule 8: 3, rule 9: 14, rule 19: 4, rule 23: 7), and which findings counted '
+        'as the old runner\'s own. Those pins are gone with the file; the test now holds that no module is '
+        'excluded. The test that every module is clean lints the packaged modules without the old runner '
+        'beside them, the command\'s output says "no module" is excluded, and the record\'s sentence that '
+        'counted the 40 procedures without a header comment is replaced by the sentence that the runner is '
+        'deleted.',
+    'tests/test_engine_report_equivalence.py':
+        'The test of the tracked v1.7.0 package no longer asserts that Market_Paths!BB3 is among the paired '
+        'formulas. The package is refused for its changed sheet scope (it holds Trial_Inputs) where it was '
+        'refused for Tax_Tables, and it counts 28,636 formulas (23,845 and the 4,791 row 7 templates) where it '
+        'counted 34,609. The scope of the comparison counts 23,847 formulas where it counted 34,611, and the '
+        'build pairs 22,761 (22,725 outside the added ones) where it paired 33,525 (33,489). The 10,764 fewer '
+        'are the 4,791 row 7 formulas of Funding_Path_Data, which are gone, and the 5,973 of Market_Paths, '
+        'which left the scope: test_cutover_phase_4 holds the text of the identity block on the build.',
+    'tests/test_risk_ledger_fields.py':
+        'The census of hand-written ledger coordinates no longer takes an optional Trial_ prefix. Three samples '
+        'of the census test name Projection and Checks where they named Trial_Projection and Trial_Checks. No '
+        'count of the census changed (683 places).',
+    'tests/test_california_release_audit.py':
+        'The build script\'s formula options are each refused with its usage text; the audit of a formula '
+        'candidate built through them is removed.',
+}
+# Each product file that still names a removed sheet, with how often. Market_Paths alone is the draft's staging
+# sheet for the market identity block (model_plan, native_risk, native_capture and native_results author it,
+# engine_candidate moves it and drops the sheet, report_census lists it) or the published v1.7.0 layout that the
+# reader and its messages still take (risk_engine/scenario, filing_risk_identity).
+REMOVED_SHEET_NAMES: dict[str, dict[str, int]] = {
+    'tools/check_workbook_commit.py': {
+        'Market_Paths': 3, 'Random_Numbers': 1, 'Trial_Inputs': 1, 'Trial_Cash_Flow': 1, 'Trial_Projection': 1,
+        'Trial_Roth_Access': 1, 'Trial_Healthcare': 1, 'Trial_Checks': 1, 'Trial_Funding_Calc': 1},
+    'tools/engine_candidate.py': {'Market_Paths': 1},
+    'tools/filing_risk_identity.py': {'Market_Paths': 5},
+    'tools/market_validation.py': {'Trial_Inputs': 3},
+    'tools/model_plan.py': {'Market_Paths': 4},
+    'tools/native_capture.py': {'Market_Paths': 1},
+    'tools/native_results.py': {'Market_Paths': 2},
+    'tools/native_risk.py': {'Market_Paths': 3},
+    'tools/report_census.py': {'Market_Paths': 1},
+    'tools/risk_engine/scenario.py': {'Market_Paths': 21, 'Trial_Inputs': 2},
+}
+# The three that name another removed sheet, and why each may.
+FORMULA_READERS: dict[str, str] = {
+    'tools/check_workbook_commit.py': 'The audit of an engine workbook refuses each of the nine sheets by name.',
+    'tools/market_validation.py':
+        'The gate of the published v1.7.0 workbook compares the profile and the state with their copies on '
+        'Trial_Inputs, and the reader still admits that form. The build writes the gate without them. The '
+        'v1.7.0 form goes with the formula reader in unit K9-5.',
+    'tools/risk_engine/scenario.py':
+        'The reader admits the gate without the trial copies only for a workbook that has no Trial_Inputs sheet, '
+        'so it asks for that sheet by name (once in the code and once in its comment). It goes with the v1.7.0 '
+        'form in unit K9-5.',
+}

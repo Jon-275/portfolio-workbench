@@ -99,13 +99,18 @@ def _dropdown_findings(archive: ZipFile, part: str) -> Iterator[str]:
 
 
 def _route_findings(book: Workbook) -> Iterator[str]:
-    """Trace edits into the one active selection the annual and trial paths use."""
+    """Trace edits into the one active selection the annual path uses, and the trial path where a workbook has one.
+
+    Only the published v1.7.0 workbook has a trial path: no engine build holds Trial_Inputs since cutover unit K9-4.
+    """
     inputs = {logical: blank_safe(f"'Plan Inputs'!{absolute_coordinate(input_order.ENTRIES[logical])}")
               for logical in ('B4', *(f'{column}{row}' for column in 'DEF' for row in (136, 137)))}
     active_state = blank_safe('INDEX($D$136:$F$136,1,$B$4)')
     inputs.update(B136=f'IFERROR({active_state},"")', B137='INDEX($D$137:$F$137,1,$B$4)')
     trial = {address: blank_safe(f'Inputs!{address}') for address in ('B4', 'B136', 'B137')}
     for sheet, expected in (('Inputs', inputs), ('Trial_Inputs', trial)):
+        if sheet not in book.parts:
+            continue
         cells = book[sheet]
         for address, formula in expected.items():
             if cells[address].formula != formula:
@@ -116,7 +121,7 @@ def verify_layout(path: Path) -> None:
     """Reject fixed Missouri slots, legacy sheet banks and divergent input relays."""
     with ZipFile(path) as archive:
         parts = sheet_parts(archive)
-        required = {'Plan Inputs', 'Inputs', 'Trial_Inputs', 'Tax_Tables'}
+        required = {'Plan Inputs', 'Inputs', 'Tax_Tables'}
         if missing := required - parts.keys():
             raise ValueError(f'Missing shared editor sheets: {", ".join(sorted(missing))}.')
         findings = list(_dropdown_findings(archive, parts['Plan Inputs']))

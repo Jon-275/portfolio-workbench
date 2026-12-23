@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 from openpyxl.formula.tokenizer import Tokenizer
 
+from formula_sources import LocalSources
+from funding_search import ROWS
 from risk_engine.state_quote import CONTRACT, StateQuoteResult
 import model_plan
 import state_quote_slots
@@ -234,3 +236,31 @@ def choose_arguments(formula: str) -> list[str]:
         else:
             current += token.value
     return [*arguments, current]
+
+
+class LocalSourceTests(TestCase):
+    """The solver sheet links each source value once, and each year reads its own link."""
+
+    def test_later_years_share_only_the_opening_links(self) -> None:
+        """Give each later year its own link to a value first read after the opening year."""
+        cells: dict[str, object] = {}
+        sources = LocalSources(lambda _sheet, address, value, _style=None: cells.__setitem__(address, value))
+        for year in range(4):
+            first = 2 + year * ROWS
+            # Every year reads the same Tax_Tables cell and its own Inputs cell; only the opening year reads the rate.
+            reads = '=Tax_Tables!$H$284+Inputs!$B$' + str(6 + year)
+            if year == 0:
+                reads += '+Tax_Tables!$B$10'
+            cells[f'A{first}'] = sources.localize('Funding_Calc', reads, first)
+        self.assertEqual([cells.get(f'BE{row}') for row in range(2, 9)],
+                         ["='Tax_Tables'!$H$284", "='Inputs'!$B$6", "='Tax_Tables'!$B$10",
+                          "='Inputs'!$B$7", "='Inputs'!$B$8", "='Inputs'!$B$9", None])
+        self.assertEqual(cells[f'A{2 + 3 * ROWS}'], '=$BE$2+$BE$7')
+        cells.clear()
+        sources = LocalSources(lambda _sheet, address, value, _style=None: cells.__setitem__(address, value))
+        for year in range(4):
+            first = 2 + year * ROWS
+            reads = '=Inputs!$B$' + str(6 + year) + ('+Tax_Tables!$H$284' if year else '')
+            cells[f'A{first}'] = sources.localize('Funding_Calc', reads, first)
+        # A value first read in the second year is linked again by each later year.
+        self.assertEqual(cells[f'A{2 + 3 * ROWS}'], '=$BE$7+$BE$8')

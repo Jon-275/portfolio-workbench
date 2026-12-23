@@ -20,7 +20,7 @@ class Navigation(TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / 'synthetic.zip'
-        self.retire = {'B25', *(f'B{r}' for r in range(32, 41))}
+        self.retire = {'B25'}
         self.links = {key: route[0] for key, route in ROUTES.items()}
         self.labels = dict(HEADINGS)
         self.targets = {}
@@ -64,7 +64,7 @@ class Navigation(TestCase):
         return self.path
 
     def remove_routes(self) -> None:
-        """Remove the ten approved sheets and both texts for each link."""
+        """Remove the approved sheet and both texts for its link."""
         for ref in self.retire:
             del self.targets[self.links.pop(ref).split('!')[0].strip("'")]
             del self.labels[ref], self.labels['E' + ref[1:]]
@@ -72,10 +72,11 @@ class Navigation(TestCase):
     def test_approved_records(self) -> None:
         """Use independent digests of the reviewed JSON, including every caption."""
         before = inventory(self.package())
-        self.assertEqual(before['links'], 24)
+        self.assertEqual(before['links'], 15)
         self.assertEqual(set(before['retire']), self.retire)
-        for field, pin in [('all_entries', '02103c59bdc870874061ced9810f67c8d61f8fbdb327b08aafc5a9922c86d81a'),
-                           ('retire', '0ea34d2b5c0cab781c5ee0ab055c3376f7a3d51b721b1912eae03c202f21b076')]:
+        # Both pins moved with cutover unit K9-4: the nine entries of the trial model left the reviewed index.
+        for field, pin in [('all_entries', 'cf82476883a14fca888930fc45a12e5c4e45dacb61913d4af3cbe9b4cb2ab94c'),
+                           ('retire', 'b4851d6d7b1af9837747769507203f9d63a40f832c95a1b410f05c89bb621b98')]:
             self.assertEqual(sha256(json.dumps(before[field], sort_keys=True).encode()).hexdigest(), pin)
         with self.assertRaises(ValueError):
             inventory(self.path, removed=True)
@@ -88,24 +89,24 @@ class Navigation(TestCase):
 
     def test_drift_and_orphans(self) -> None:
         """Refuse changed titles, explanations, missing links, moved captions and dangling labels."""
-        for ref in ('B25', 'E32', 'B42', 'B3', 'E24', 'B59'):
+        for ref in ('B25', 'E31', 'B33', 'B3', 'E24', 'B59'):
             original = self.labels.copy()
             with self.subTest(ref=ref), self.assertRaises(ValueError):
                 self.labels[ref] = 'Drift'
                 inventory(self.package())
             self.labels = original
-        for target in ("'Market_Paths'!B1", "Summary!B3", ''):
-            self.links['B32'] = target
+        for target in ("'Risk_Trials'!B1", "Summary!B3", ''):
+            self.links['B31'] = target
             with self.subTest(target=target), self.assertRaises(ValueError):
                 inventory(self.package())
-        del self.links['B32']
+        del self.links['B31']
         with self.assertRaises(ValueError):
             inventory(self.package())
 
     def test_stale_text_or_dead_target_after_removal(self) -> None:
         """A moved old caption and an absent landing cell each invalidate the remaining index."""
         self.remove_routes()
-        self.labels['E59'] = ROUTES['B32'][2]
+        self.labels['E59'] = ROUTES['B25'][2]
         with self.assertRaises(ValueError):
             inventory(self.package(), removed=True)
         del self.labels['E59']

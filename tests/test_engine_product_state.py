@@ -28,6 +28,8 @@ import shown_verdict
 import test_engine_shown_verdict as verdict
 import test_retired_sheet_readers as readers
 
+# The standard module of the published v1.7.0 workbook, which the engine workbook must never hold.
+OLD_RUNNER = 'MarketRiskRunner'
 NATIVE = ('logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-entry-makes-context-error', 'pasted-17-digit-input-is-invalid',
           'save-and-reopen-stays-current', 'second-workbook-open-and-active')
 
@@ -167,7 +169,7 @@ class ProductState(unittest.TestCase):
         for book in (self.book, readers.TRACKED):
             modules = native_base_plan.read_modules(book)
             review_seam.assert_unarmed(modules)
-            name = next(key for key in modules if key in ('EngineWalk', package_macro.MODULE))
+            name = next(key for key in modules if key in ('EngineWalk', OLD_RUNNER))
             modules[name] += '\nmTestReview = True\n'
             with self.assertRaisesRegex(ValueError, 'review test hook'):
                 review_seam.assert_unarmed(modules)
@@ -175,7 +177,7 @@ class ProductState(unittest.TestCase):
     def test_packager_refuses_both_runners(self) -> None:
         package_macro.verify_engine_candidate(self.book)
         modules = native_base_plan.read_modules(self.book)
-        modules[package_macro.MODULE] = native_base_plan.read_modules(readers.TRACKED)[package_macro.MODULE]
+        modules[OLD_RUNNER] = native_base_plan.read_modules(readers.TRACKED)[OLD_RUNNER]
         with patch.object(package_macro.ExcelFile, 'vba_modules', return_value=modules):
             with self.assertRaisesRegex(ValueError, 'unexpected modules'):
                 package_macro.verify_engine_candidate(self.book)
@@ -184,8 +186,8 @@ class ProductState(unittest.TestCase):
         check_workbook_commit.refuse_engine_parts(readers.TRACKED)
         with self.assertRaises(ValueError):
             check_workbook_commit.refuse_engine_parts(self.book)
-        rules = readers.CandidateRulesTest('test_build_refuses_a_candidate_inside_the_repository')
-        rules.test_build_refuses_a_candidate_inside_the_repository()
+        rules = readers.CandidateRulesTest('test_the_candidate_is_built_only_under_the_ignored_cache')
+        rules.test_the_candidate_is_built_only_under_the_ignored_cache()
 
     def test_reader_refusal_parity(self) -> None:
         source = os.environ.get('ENGINE_READER_EVIDENCE')

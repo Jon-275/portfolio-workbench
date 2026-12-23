@@ -39,13 +39,11 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
     from desktop_evidence import vba_identity
     from model_acceptance import check_release_package
     from multi_state_native_acceptance import compare_current
-    from package_macro import verify_project
     from workbook_privacy import audit_fixture, audit_package
 
     check_release_package(source)
     check_native_package(source)
     audit_package(source)
-    verify_project(source, state_catalog_preflight=True)
     if vba_identity(source) != vba_identity(desktop):
         raise ValueError('The Mac capture must use the same Texas runner source and libraries.')
     with Workbook(source) as book:

@@ -10,7 +10,6 @@ tie-breakers decide.
 
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -27,18 +26,9 @@ from risk_engine.paths import TrialOutcome
 from risk_engine.report import _representative_trials, ending_cents
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = (ROOT / 'tools/vba/RunMarketRisk.bas').read_text()
 # Phase 3 ca-joint, path 1353, 2045: the Roth draw equals the summed access of two layers,
 # but the draw less the first layer is 27386.614082216838, an ulp pair below the second.
 ACCESS = (5735.515790633965, 27386.61408221684, 0.0, 0.0)
-
-
-def runner_procedure(name: str) -> str:
-    """Return one VBA procedure of the market risk runner."""
-    match = re.search(rf'^Private Function {name}\b.*?^End Function$', RUNNER, re.M | re.S)
-    if match is None:
-        raise AssertionError(f'Missing runner procedure: {name}')
-    return match[0]
 
 
 def roth_row(r: int) -> dict[str, str]:
@@ -148,15 +138,6 @@ class EndingBalanceRankTests(unittest.TestCase):
         cent = TrialOutcome(92, 70, 0.01, 0.0)
         empty = TrialOutcome(5, 80, 0.0, 500_000.0)
         self.assertEqual(_representative_trials([cent, empty])[0], ('Low', 10, 5))
-
-    def test_runner_compares_the_same_whole_cents(self) -> None:
-        """ComparePaths ranks by the whole-cent key Python uses before its tie-breakers."""
-        compare = runner_procedure('ComparePaths')
-        self.assertIn('difference = EndingCents(data(a, ENDING_REAL_FIELD)) - EndingCents(data(b, ENDING_REAL_FIELD))',
-                      compare)
-        self.assertNotIn('CDbl(data(a, ENDING_REAL_FIELD)) - CDbl(data(b, ENDING_REAL_FIELD))', compare)
-        cents = runner_procedure('EndingCents')
-        self.assertIn('EndingCents = Int(CDbl(value) * 100# + 0.5)', cents)
 
     def test_rank_formulas_compare_whole_cents_in_calc(self) -> None:
         """The worksheet rank that validates the chosen paths ties residue the same way."""

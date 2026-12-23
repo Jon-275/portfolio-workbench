@@ -1,19 +1,16 @@
-"""Check the multi-module packager with small fictional engine modules.
+"""Check the engine packager with small fictional engine modules.
 
 Invariants:
 
-1. Without `engine`, the package holds the runner alone, with the text packaged before.
-2. With `engine`, the project holds the runner and every listed engine module, and each
-   module equals its own source.
-3. The caller sets `engine`. An audit never reads it from the workbook.
-4. An engine module is refused if it breaks a port rule, shares a public name with
+1. The project holds every listed engine module and nothing else, and each module equals
+   its own source.
+2. An engine module is refused if it breaks a port rule, shares a public name with
    another module, or spells an identifier in a casing another module does not use.
-5. Every earlier protection still applies to every module.
-6. The old runner is part of the project checks. Only its own counted casing findings
-   are left out: a runner that calls the engine's test entry is refused.
-7. An engine module cannot take the name of the runner or of a document module.
+3. Every earlier protection still applies to every module.
+4. An engine module cannot take the name of a document module.
+
+The old runner is deleted (cutover unit K9-4), so nothing here packages a module beside it.
 """
-import inspect
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -27,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import package_macro as packager
-from package_macro import MODULE, SOURCE, package_macro, verify_project, verify_released_project
+from package_macro import package_engine_candidate, verify_engine_candidate
 import vba_modules
 from vba_modules import VbaModule
 
@@ -49,15 +46,6 @@ Public Sub SampleWrite()
     ThisWorkbook.Worksheets(1).Range("A1").Value2 = sampleAmount
 End Sub
 '''
-RUNNER = '''Attribute VB_Name = "MarketRiskRunner"
-Option Explicit
-
-Public Sub SampleRun()
-    Dim sampleTotal As Double
-    sampleTotal = 1
-End Sub
-'''
-
 
 class EnginePackagingTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -65,6 +53,7 @@ class EnginePackagingTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         book = Workbook()
+        book.active.title = 'Engine_State'
         book.save(self.root / 'example.xlsx')
         book.close()
         self.engine = (VbaModule('SampleKernel', self.root / 'SampleKernel.bas', 'kernel'),
@@ -80,17 +69,17 @@ class EnginePackagingTests(unittest.TestCase):
         self.engine[0].path.write_text(kernel, encoding='ascii')
         self.engine[1].path.write_text(sheet, encoding='ascii')
 
-    def package(self, **options: object) -> Path:
+    def package(self) -> Path:
         """Package the blank workbook into a new file and return it."""
         self.count += 1
         destination = self.root / f'example-{self.count}.xlsm'
-        package_macro(self.root / 'example.xlsx', destination, **options)
+        package_engine_candidate(self.root / 'example.xlsx', destination)
         return destination
 
-    def refused(self, error: str, **options: object) -> None:
+    def refused(self, error: str) -> None:
         """Require the package to fail with the error and leave no workbook."""
         with self.assertRaisesRegex(ValueError, error):
-            self.package(**options)
+            self.package()
         self.assertEqual(list(self.root.glob('*.xlsm')), [])
 
     @staticmethod
@@ -99,148 +88,87 @@ class EnginePackagingTests(unittest.TestCase):
         with ExcelFile(path) as workbook:
             return dict(workbook.vba_modules())
 
-    def test_default_package_is_the_runner_alone_with_the_same_text(self) -> None:
+    def test_engine_package_adds_each_module_as_its_own_source(self) -> None:
         packaged = self.package()
         modules = self.modules(packaged)
         from review_seam import assert_unarmed
         assert_unarmed(modules)
-        self.assertEqual(set(modules), {MODULE, 'ThisWorkbook', 'Sheet1'})
-        self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
-        verify_project(packaged)
-        for function in (package_macro, verify_project):
-            self.assertIs(inspect.signature(function).parameters['engine'].default, False)
-        self.assertNotIn('engine', inspect.signature(verify_released_project).parameters)
-
-    def test_engine_package_adds_each_module_as_its_own_source(self) -> None:
-        packaged = self.package(engine=True)
-        modules = self.modules(packaged)
-        from review_seam import assert_unarmed
-        assert_unarmed(modules)
-        self.assertEqual(set(modules), {MODULE, 'SampleKernel', 'SampleSheet', 'ThisWorkbook', 'Sheet1'})
-        self.assertEqual(modules[MODULE].splitlines(), SOURCE.read_text(encoding='ascii').splitlines())
+        self.assertEqual(set(modules), {'SampleKernel', 'SampleSheet', 'ThisWorkbook', 'Sheet1'})
         self.assertEqual(modules['SampleKernel'].splitlines(), KERNEL.splitlines())
         self.assertEqual(modules['SampleSheet'].splitlines(), SHEET.splitlines())
-        verify_project(packaged, engine=True)
-
-    def test_the_engine_flag_comes_from_the_caller_not_the_workbook(self) -> None:
-        with_engine = self.package(engine=True)
-        without = self.package()
-        with self.assertRaisesRegex(ValueError, 'unexpected records'):
-            verify_project(with_engine)
-        with self.assertRaisesRegex(ValueError, 'unexpected records'):
-            verify_project(without, engine=True)
-        # The module audit refuses both on its own, behind the binary-record check.
-        with patch.object(packager, 'audit_project_metadata'):
-            with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-                verify_project(with_engine)
-            with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-                verify_project(without, engine=True)
+        verify_engine_candidate(packaged)
 
     def test_each_engine_module_is_compared_with_its_own_source(self) -> None:
-        packaged = self.package(engine=True)
+        packaged = self.package()
         self.write(KERNEL, SHEET.replace('SampleTwice(2)', 'SampleTwice(4)'))
         with self.assertRaisesRegex(ValueError, 'embedded module SampleSheet differs from its source'):
-            verify_project(packaged, engine=True)
+            verify_engine_candidate(packaged)
         self.write(KERNEL.replace('twice the amount', 'two times the amount'), SHEET)
         with self.assertRaisesRegex(ValueError, 'embedded module SampleKernel differs from its source'):
-            verify_project(packaged, engine=True)
+            verify_engine_candidate(packaged)
         self.write(KERNEL, SHEET)
-        verify_project(packaged, engine=True)
-        with patch.object(packager, 'SOURCE', self.root / 'runner.bas'):
-            (self.root / 'runner.bas').write_text(RUNNER, encoding='ascii')
-            with self.assertRaisesRegex(ValueError, 'embedded runner differs from its published source'):
-                verify_project(packaged, engine=True)
+        verify_engine_candidate(packaged)
 
     def test_a_module_outside_the_list_is_refused(self) -> None:
-        packaged = self.package(engine=True)
+        packaged = self.package()
         with patch.object(vba_modules, 'ENGINE', self.engine[:1]):
             with self.assertRaisesRegex(ValueError, 'unexpected records'):
-                verify_project(packaged, engine=True)
+                verify_engine_candidate(packaged)
             with patch.object(packager, 'audit_project_metadata'):
                 with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-                    verify_project(packaged, engine=True)
+                    verify_engine_candidate(packaged)
+
+    def test_a_workbook_without_the_state_sheet_is_refused(self) -> None:
+        book = Workbook()
+        book.save(self.root / 'plain.xlsx')
+        book.close()
+        with self.assertRaisesRegex(ValueError, 'must have its Engine_State sheet'):
+            package_engine_candidate(self.root / 'plain.xlsx', self.root / 'plain.xlsm')
+        self.assertEqual(list(self.root.glob('*.xlsm')), [])
 
     def test_an_engine_module_that_breaks_a_port_rule_is_refused(self) -> None:
         self.write(KERNEL.replace('sampleAmount + sampleAmount', 'IIf(sampleAmount > 0, sampleAmount, 0)'), SHEET)
-        self.refused('SampleKernel breaks the VBA port rules. 1 findings: SampleKernel:6: rule 6', engine=True)
+        self.refused('SampleKernel breaks the VBA port rules. 1 findings: SampleKernel:6: rule 6')
         # The kernel rules follow the module's kind: the same sheet access is allowed in the Excel-only module.
         self.write(KERNEL.replace('SampleTwice = sampleAmount + sampleAmount',
                                   'SampleTwice = ThisWorkbook.Worksheets(1).Range("A1").Value2'), SHEET)
-        self.refused('SampleKernel breaks the VBA port rules. 3 findings', engine=True)
+        self.refused('SampleKernel breaks the VBA port rules. 3 findings')
 
     def test_a_public_procedure_name_in_two_modules_is_refused(self) -> None:
         duplicate = SHEET + "\n' Return the amount.\nPublic Function SampleTwice(ByVal other As Double) As Double\nEnd Function\n"
         self.write(KERNEL, duplicate)
-        self.refused('cannot be packaged together. 2 findings: SampleKernel:5: public-name', engine=True)
+        self.refused('cannot be packaged together. 2 findings: SampleKernel:5: public-name')
         private = duplicate.replace('Public Function SampleTwice', 'Private Function SampleTwice')
         self.write(KERNEL, private.replace('SampleTwice(2)', '2'))
-        self.package(engine=True)
-        for path in self.root.glob('*.xlsm'):
-            path.unlink()
-        # The runner counts as a module: an engine procedure may not take one of its public names.
-        self.write(KERNEL, SHEET.replace('SampleWrite', 'SampleRun'))
-        self.refused('cannot be packaged together. 2 findings: MarketRiskRunner:4: public-name: .*; '
-                     'SampleSheet:5: public-name', engine=True, test_runner_source=RUNNER)
+        self.package()
 
     def test_an_identifier_with_two_casings_is_refused(self) -> None:
         self.write(KERNEL, SHEET.replace('sampleAmount', 'SampleAmount'))
-        self.refused('cannot be packaged together. 2 findings: SampleKernel:5: casing: .*SampleAmount, sampleAmount',
-                     engine=True)
-        # Excel keeps one casing for the whole project, so the runner's spelling counts too.
-        self.write(KERNEL, SHEET.replace('Dim sampleAmount', 'Dim SampleTotal As Double\n    Dim sampleAmount'))
-        self.refused('cannot be packaged together. 1 findings: SampleSheet:6: casing: .*SampleTotal, sampleTotal',
-                     engine=True, test_runner_source=RUNNER)
-        self.package(engine=True)
+        self.refused('cannot be packaged together. 2 findings: SampleKernel:5: casing: .*SampleAmount, sampleAmount')
+        self.write(KERNEL, SHEET)
+        self.package()
 
-    def test_a_casing_split_inside_the_old_runner_alone_is_not_a_new_refusal(self) -> None:
-        # The released runner spells five identifiers two ways. The engine modules here use none of them.
-        self.package(engine=True)
-        for path in self.root.glob('*.xlsm'):
-            path.unlink()
-        self.write(KERNEL, SHEET.replace('sampleAmount', 'count'))
-        self.refused('cannot be packaged together. 1 findings: SampleSheet:6: casing: .*Count, count', engine=True)
-
-    def test_a_fault_seam_finding_in_the_old_runner_is_refused(self) -> None:
-        self.package(engine=True, test_runner_source=RUNNER)
-        for path in self.root.glob('*.xlsm'):
-            path.unlink()
-        for call, named in (('EngineTest_Run 6, 1', 'EngineTest_Run is a test entry point'),
-                            ('Application.Run "Engine" & "Test_Run", 6, 1', 'Run starts a procedure by a name')):
-            with self.subTest(call=call):
-                faulty = RUNNER.replace('    sampleTotal = 1\n', f'    sampleTotal = 1\n    {call}\n')
-                self.refused(f'cannot be packaged together. 1 findings: MarketRiskRunner:7: fault-seam: {named}',
-                             engine=True, test_runner_source=faulty)
-        # Without the engine there is no test entry to reach, and the runner is packaged as before.
-        self.package(test_runner_source=RUNNER.replace('    sampleTotal = 1\n', '    sampleTotal = 1\n    SampleRun\n'))
-
-    def test_an_engine_module_cannot_take_the_name_of_the_runner_or_of_a_document_module(self) -> None:
-        taken = VbaModule(MODULE, self.root / f'{MODULE}.bas', 'kernel')
-        taken.path.write_text(KERNEL.replace('SampleKernel', MODULE), encoding='ascii')
-        with patch.object(vba_modules, 'ENGINE', (taken,)):
-            self.refused(f'An engine module may not take the name of the runner, {MODULE}', engine=True)
-        packaged = self.package(engine=True)
-        runner = SOURCE.read_text(encoding='ascii')
+    def test_an_engine_module_cannot_take_the_name_of_a_document_module(self) -> None:
+        packaged = self.package()
         documents = {'ThisWorkbook', 'Sheet1'}
         with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-            packager._audit_modules(packaged, documents | {'SampleSheet'},
-                                    {MODULE: runner, 'SampleKernel': KERNEL, 'SampleSheet': SHEET}, 'published')
-        packager._audit_modules(packaged, documents, {MODULE: runner, 'SampleKernel': KERNEL, 'SampleSheet': SHEET},
-                                'published')
+            packager._audit_modules(packaged, documents | {'SampleSheet'}, {'SampleKernel': KERNEL, 'SampleSheet': SHEET})
+        packager._audit_modules(packaged, documents, {'SampleKernel': KERNEL, 'SampleSheet': SHEET})
 
     def test_earlier_protections_apply_to_each_engine_module(self) -> None:
         self.write(KERNEL + "\n' Repeat the name.\nPrivate Sub sampletwice()\nEnd Sub\n", SHEET)
-        self.refused('duplicate VBA procedure', engine=True)
+        self.refused('duplicate VBA procedure')
         self.write(KERNEL, SHEET.replace('Dim sampleAmount As Double', 'Dim sampleAmount As Double, tAb As Double'))
-        self.refused('reserved VBA variable name', engine=True)
+        self.refused('reserved VBA variable name')
         self.write(KERNEL.replace('Attribute VB_Name = "SampleKernel"', 'Attribute VB_Name = "Other"'), SHEET)
-        self.refused('SampleKernel must start with its own Attribute VB_Name line', engine=True)
+        self.refused('SampleKernel must start with its own Attribute VB_Name line')
         self.engine[0].path.write_text(KERNEL.replace('twice', 'twic\u00e9'), encoding='latin-1')
         with self.assertRaises(UnicodeDecodeError):
-            self.package(engine=True)
+            self.package()
         self.assertEqual(list(self.root.glob('*.xlsm')), [])
 
     def test_document_modules_stay_empty_and_references_stay_approved(self) -> None:
-        packaged = self.package(engine=True)
+        packaged = self.package()
         real = ExcelFile.vba_modules
 
         def with_sheet_code(workbook: ExcelFile) -> dict[str, str]:
@@ -251,13 +179,13 @@ class EnginePackagingTests(unittest.TestCase):
 
         with patch.object(ExcelFile, 'vba_modules', with_sheet_code):
             with self.assertRaisesRegex(ValueError, 'Unexpected code in a workbook or worksheet module'):
-                verify_project(packaged, engine=True)
+                verify_engine_candidate(packaged)
         with patch.object(ExcelFile, 'references', lambda workbook: []):
             with self.assertRaisesRegex(ValueError, 'Unexpected library reference'):
-                verify_project(packaged, engine=True)
+                verify_engine_candidate(packaged)
         with patch.object(ExcelFile, 'forms', lambda workbook: ['SampleForm']):
             with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
-                verify_project(packaged, engine=True)
+                verify_engine_candidate(packaged)
 
 
 class ModuleListTests(unittest.TestCase):
@@ -286,11 +214,11 @@ class ModuleListTests(unittest.TestCase):
         self.assertFalse(VbaModule('Sample', ROOT / 'Sample.bas', 'kernel').pending)
         names = [module.name for module in (*vba_modules.ENGINE, *vba_modules.HARNESS)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertNotIn(MODULE, names)
+        self.assertNotIn('MarketRiskRunner', names)
         for module in (*vba_modules.ENGINE, *vba_modules.HARNESS):
             self.assertEqual(module.path.name, f'{module.name}.bas')
             self.assertTrue(module.path.is_relative_to(ROOT / 'tools' / 'vba'))
-            self.assertNotEqual(module.path.parent, SOURCE.parent)
+            self.assertNotEqual(module.path.parent, ROOT / 'tools' / 'vba')
 
     def test_sources_are_read_as_strict_ascii_and_named_once(self) -> None:
         with TemporaryDirectory() as directory:

@@ -38,9 +38,11 @@ COUNTS = {
     'Start Here': 0, 'Plan Inputs': 100, 'Inputs': 523, 'Summary': 265, 'Planning Metrics': 40,
     'Asset_Allocation': 107, 'Income_Targeting': 44, 'Risk_Settings': 4, 'Tax_Tables': 215,
     'Appendix': 0, 'Annual Detail': 1136, 'Risk Results': 768, 'Conversion Detail': 1123,
-    'Report_Data': 2281, 'Risk_Data': 2120, 'Funding_Paths': 15121, 'Funding_Path_Data': 4791,
-    'Market_Paths': 5973,
+    'Report_Data': 2281, 'Risk_Data': 2120, 'Funding_Paths': 15121, 'Funding_Path_Data': 0,
 }
+# The companion's staging sheet for the market identity block, which the candidate holds on Engine_State.
+# Its 1,559 formulas are not paired here: test_cutover_phase_4 holds their text on the build.
+STAGING = 'Market_Paths'
 RETIRED = {name for names, _ in report_census.RETIRED.values() for name in names}
 DETAIL = 'Conversion Detail'
 TARGET = 'Income_Targeting'
@@ -68,6 +70,8 @@ def scope(view: FormulaView, *, engine: bool = False) -> dict[Cell, str]:
     if engine:
         expected.remove('Funding_Calc')
         expected.update((*candidate_layout.ENGINE_SHEETS, STATE, 'Path_Ledger'))
+    else:
+        expected.add(STAGING)
     if set(view.sheetnames) != expected:
         raise ValueError(f'Changed sheet scope: {expected.symmetric_difference(view.sheetnames)}')
     result = {}
@@ -385,7 +389,7 @@ def compare_saved(release: Path, result: Path, formulas: tuple[set[Cell], set[Ce
             raise ValueError(f'Unexpected guide entry: {key}.')
     permitted = BANNERS | CAPTIONS | GUIDE
     kept = formulas[0] & formulas[1]
-    if len(kept) != 33489 or formulas[0] - kept != GRID or formulas[1] - kept != ADDED:
+    if len(kept) != 22725 or formulas[0] - kept != GRID or formulas[1] - kept != ADDED:
         raise ValueError('Unexpected retained formula population.')
     before = {k: left[k] for k in kept}
     after = {k: right[k] for k in kept}

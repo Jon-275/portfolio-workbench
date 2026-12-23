@@ -492,8 +492,15 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
     gate_inputs = ('Inputs!B70', 'Risk_Settings!B29', 'Risk_Settings!B30', 'Risk_Settings!B35', '"OK"')
     if with_state_filing:
         _state_filing_controls(raw, selected)
-        inspections = catalog_trial_gates(with_state_catalog=with_state_catalog,
-                                          trial_identity=home == _MARKET_CONTROL_SHEETS[-1])
+        # A workbook without the trial model has the gate with no trial copies to compare: the engine
+        # workbook, on Engine_State, and the draft its build starts from, on Market_Paths. A workbook
+        # with a Trial_Inputs sheet is the published v1.7.0 layout, whose gate on Market_Paths compares
+        # the profile and the state with their copies there; the shorter gate is refused for it.
+        inspections: set[str] = set()
+        if 'Trial_Inputs' not in raw.sheetnames:
+            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False)
+        if home == _MARKET_CONTROL_SHEETS[-1]:
+            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog)
         for address, formulas in (
             ('AL3', {state_filing.BATCH_STATUS_FORMULA}),
             ('AL4', inspections),

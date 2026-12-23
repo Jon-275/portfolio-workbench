@@ -467,7 +467,7 @@ class ReviewListTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    def run_main(self, sources: dict[str, str], *, pending: bool = True, old_runner: str | None = None) -> tuple[int, str]:
+    def run_main(self, sources: dict[str, str], *, pending: bool = True) -> tuple[int, str]:
         """Run the command over fictional kernel modules, with one listed module that has no file."""
         with TemporaryDirectory() as directory:
             modules = []
@@ -476,13 +476,9 @@ class CommandTests(unittest.TestCase):
                 path.write_text(source, encoding='ascii')
                 modules.append(VbaModule(name, path, 'kernel'))
             absent = VbaModule('SampleLater', Path(directory) / 'SampleLater.bas', 'harness', pending=pending)
-            excluded = EXCLUDED
-            if old_runner is not None:
-                (Path(directory) / 'RunMarketRisk.bas').write_text(old_runner, encoding='ascii')
-                excluded = (VbaModule('MarketRiskRunner', Path(directory) / 'RunMarketRisk.bas', 'excel'),)
             output = StringIO()
             with (patch.object(vba_lint, 'ENGINE', tuple(modules)), patch.object(vba_lint, 'HARNESS', (absent,)),
-                  patch.object(vba_lint, 'EXCLUDED', excluded), redirect_stdout(output)):
+                  redirect_stdout(output)):
                 return vba_lint.main([]), output.getvalue()
 
     def test_clean_modules_pass_and_everything_left_out_is_named_and_counted(self) -> None:
@@ -490,11 +486,10 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('SampleOne (kernel): 0 findings.', text)
         self.assertIn('Project checks over 1 modules: 0 findings.', text)
-        self.assertIn('Project checks over the 1 packaged modules beside the old runner: 0 findings.', text)
+        self.assertIn('Project checks over the 1 packaged modules: 0 findings.', text)
         self.assertIn('Modules not written yet and not linted: 1 (SampleLater).', text)
         self.assertNotIn('no source file', text)
-        self.assertIn('Excluded from the lint: MarketRiskRunner (RunMarketRisk.bas), the old runner. '
-                      'The rules would find 53 there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).', text)
+        self.assertIn('Excluded from the lint: no module.', text)
         self.assertIn('Left to review: 13 rules (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23), 1 listed sites.', text)
 
     def test_a_listed_module_with_no_file_fails_unless_it_is_marked_as_not_written(self) -> None:
@@ -517,44 +512,12 @@ class CommandTests(unittest.TestCase):
         self.assertIn('  SampleTwo:5: public-name: Public procedure Sample is also declared in SampleOne.', text)
         self.assertEqual(text.count('  SampleOne:7: rule 6:'), 1)
 
-    def test_the_old_runner_is_part_of_the_project_checks_and_only_its_casing_is_counted(self) -> None:
-        clean = {'SampleOne': in_sub('Dim years As Long\nyears = years Mod 4')}
-        runner = ("Option Explicit\n\n' Run.\nPublic Sub SampleRun()\n    Dim sampleTotal As Double\n"
-                  '    sampleTotal = 1\n    SampleTotal = 2\nEnd Sub\n')
-        code, text = self.run_main(clean, old_runner=runner)
-        self.assertEqual(code, 0)
-        self.assertIn('The rules would find 1 there (casing: 1).', text)
-        for added, finding in (
-                ('    EngineTest_Run 6, 1\n', 'MarketRiskRunner:8: fault-seam: EngineTest_Run is a test entry point'),
-                ('    Application.Run "Engine" & "Test_Run", 6, 1\n', 'MarketRiskRunner:8: fault-seam: Run starts a procedure'),
-                ("End Sub\n' Run again.\nPublic Sub Sample()\n", 'MarketRiskRunner:10: public-name: Public procedure Sample'),
-                ('    Dim Years As Long\n', 'SampleOne:6: casing: Identifier is spelled with 2 casings')):
-            with self.subTest(added=added):
-                code, text = self.run_main(clean, old_runner=runner.replace('End Sub\n', f'{added}End Sub\n'))
-                self.assertEqual(code, 1)
-                self.assertIn(f'  {finding}', text)
-                self.assertIn('Project checks over 1 modules: 0 findings.', text)
-
 
 class RepositorySourceTests(unittest.TestCase):
-    def test_the_old_runner_is_excluded_and_its_findings_are_counted(self) -> None:
-        self.assertEqual([(excluded.name, excluded.path) for excluded in EXCLUDED],
-                         [('MarketRiskRunner', ROOT / 'tools' / 'vba' / 'RunMarketRisk.bas')])
+    def test_no_module_is_excluded_from_the_lint(self) -> None:
+        self.assertEqual(EXCLUDED, ())
+        self.assertFalse(hasattr(vba_lint, 'old_runner_counted'))
         self.assertNotIn('MarketRiskRunner', {listed.name for listed in (*vba_modules.ENGINE, *vba_modules.HARNESS)})
-        source = EXCLUDED[0].path.read_text(encoding='ascii')
-        found = lint_module(EXCLUDED[0], source)
-        self.assertEqual(Counter(finding.rule for finding in found), Counter({'3': 5, '6': 1, '10': 3, '21': 40}))
-        self.assertEqual([finding.line for finding in found if finding.rule == '6'], [247])
-        casing = lint_project({'MarketRiskRunner': source})
-        self.assertEqual({finding.rule for finding in casing}, {'casing'})
-        self.assertTrue(all(vba_lint.old_runner_counted(finding) for finding in casing))
-        self.assertFalse(vba_lint.old_runner_counted(Finding('MarketRiskRunner', 1, 'fault-seam', 'a')))
-        self.assertFalse(vba_lint.old_runner_counted(Finding('MarketRiskRunner', 1, 'public-name', 'a')))
-        self.assertFalse(vba_lint.old_runner_counted(Finding('EngineRunner', 1, 'casing', 'a')))
-        self.assertEqual(sorted(finding.message.split(': ')[1] for finding in casing),
-                         ['Areas, areas.', 'Column, column.', 'Count, count.', 'Name, name.'])
-        self.assertEqual(Counter(site.rule for site in review_sites(EXCLUDED[0], source)),
-                         Counter({'2': 66, '8': 3, '9': 14, '19': 4, '23': 7}))
 
     def test_every_engine_and_harness_module_that_exists_is_clean(self) -> None:
         present = {listed: listed.path.read_text(encoding='ascii')
@@ -564,11 +527,9 @@ class RepositorySourceTests(unittest.TestCase):
                 self.assertEqual([str(finding) for finding in lint_module(listed, source)], [])
         together = {listed.name: source for listed, source in present.items()}
         self.assertEqual([str(finding) for finding in lint_project(together)], [])
-        # The workbook holds the engine modules beside the old runner, and never the harness.
+        # The workbook holds the engine modules, and never the harness.
         packaged = {listed.name: source for listed, source in present.items() if listed.kind != 'harness'}
-        packaged[EXCLUDED[0].name] = EXCLUDED[0].path.read_text(encoding='ascii')
-        self.assertEqual([str(finding) for finding in lint_project(packaged)
-                          if not vba_lint.old_runner_counted(finding)], [])
+        self.assertEqual([str(finding) for finding in lint_project(packaged)], [])
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
         words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
@@ -628,10 +589,8 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
                       f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. The header fields of '
                       'rule 21 are also left to review, and the list does not name them', record)
-        old_runner = sum(finding.rule == '21' for finding in
-                         lint_module(EXCLUDED[0], EXCLUDED[0].path.read_text(encoding='ascii')))
-        self.assertIn(f'the lint finds {old_runner} procedures there with no header comment, counts them and does '
-                      'not refuse them.', record)
+        self.assertIn('The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the '
+                      'trial model in cutover unit K9-4, and the lint now excludes no module.', record)
 
     def test_procedure_headers_reads_comments_as_the_lint_does(self) -> None:
         source = ("Option Explicit\n' Not a header.\nDim kept As Long\n"

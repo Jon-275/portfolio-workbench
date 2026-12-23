@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
 from native_capture_acceptance import check_refresh_date
-from native_excel_acceptance import assumptions, compared_fields, funding, positions, same_saved_value, trials
+from native_excel_acceptance import assumptions, compared_fields, funding, identity, positions, same_saved_value, trials
 from native_filing_desktop_acceptance import compare_retained
 from native_results import ENGINE
 from risk_engine.annual import reconcile
@@ -18,7 +18,6 @@ from risk_engine.scenario import load_state_runtime_scenario
 import state_catalog
 import state_filing
 from state_policy import MULTI_STATE_NATIVE_SCHEMA, WORKBOOK_JURISDICTION_LABEL
-from state_policy_runner import verify_pairing
 from xlsx_read import Workbook, col_letter
 
 
@@ -77,7 +76,7 @@ def _completed_batch(path: Path, schema: str = MULTI_STATE_NATIVE_SCHEMA) -> Bat
             raise AssertionError('Risk_Data!Z7 needs a valid completed run time.')
         record = results['Z8']
         if (record.formula is not None or not isinstance(record.value, str) or not record.value
-                or record.value != book['Market_Paths']['BB3'].value):
+                or record.value != identity(book)['BB3'].value):
             raise AssertionError('Risk_Data!Z8 must contain the complete live assumption record.')
         _capture_records(book, positions(book), record.value)
         return Batch(count, seed, record.value)
@@ -101,9 +100,6 @@ def reconcile_current(reference: Path, desktop: Path, *, state: str, pairs: int 
         raise ValueError('The state catalog comparison requires the selected household profile.')
     schema = state_catalog.NATIVE_SCHEMA if catalog else (
         state_filing.NATIVE_SCHEMA if profile is not None else MULTI_STATE_NATIVE_SCHEMA)
-    for path in (reference, desktop):
-        verify_pairing(path, with_multi_state_runtime=profile is None,
-                       with_state_filing_runtime=profile is not None and not catalog, with_state_catalog=catalog)
     expected, actual = (load_state_runtime_scenario(path) for path in (reference, desktop))
     if expected.state_policy.jurisdiction != state or actual.state_policy.jurisdiction != state:
         raise AssertionError('The reference and Mac capture must use the requested state.')
@@ -150,7 +146,7 @@ def compare_stale_pair(desktop: Path, switched: Path, batch: Batch, *, filing_sw
     if (previous.selected != active.selected or same_state != filing_switch or same_profile == filing_switch):
         raise AssertionError('Change only the chosen state or household profile in the same scenario slot.')
     with Workbook(desktop) as before, Workbook(switched) as after:
-        results, market = after['Risk_Data'], after['Market_Paths']
+        results, market = after['Risk_Data'], identity(after)
         if results['Z1'].value != 'stale' or results['Z8'].value != batch.context or market['BB3'].value == batch.context:
             raise AssertionError('The selection change did not mark the retained batch stale.')
         if (after['Risk_Settings']['B29'].value, after['Risk_Settings']['B30'].value) != (batch.count, batch.seed):

@@ -88,6 +88,9 @@ def check_chart_structure(workbook: Path) -> None:
 
 
 ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
+# The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
+TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
+                         'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
 
 
 def engine_layout(sheets: Iterable[str]) -> bool:
@@ -98,9 +101,10 @@ def engine_layout(sheets: Iterable[str]) -> bool:
     required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
                                   'Funding_Path_Data', 'Funding_Paths', 'Projection', 'Roth_Access',
                                   'Checks', 'Cash_Flow', 'Healthcare'))
-    if required - names or 'Funding_Calc' in names:
+    if required - names or 'Funding_Calc' in names or names & TRIAL_MODEL:
         raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
-                             f'old solver present {"Funding_Calc" in names}.')
+                             f'old solver present {"Funding_Calc" in names}, '
+                             f'trial model present {sorted(names & TRIAL_MODEL)}.')
     return True
 
 
@@ -196,7 +200,8 @@ def check_plan_print_layout(workbook: Path) -> None:
                          'Report_Data', 'Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Risk_Trials',
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
             if engine_layout(tabs):
-                technical = tuple(name for name in technical if name != 'Funding_Calc') + tuple(ENGINE_TABS)
+                technical = tuple(name for name in technical
+                                  if name != 'Funding_Calc' and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',

@@ -323,8 +323,8 @@ NOT_RUN = 'Market risk has not been run. Run market risk to include results.'
 
 def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
     """Require the release to open with no stored market run and no run stamps (R1)."""
-    # Imported here: the tracked check must not load the formula model's capture layout (K9-3).
-    from native_capture_layout import ANNUAL_CAPACITY, FIRST_CAPTURE_ROW
+    # Imported here: the tracked check loads the capture layout only when it reads saved results.
+    from risk_engine.market_layout import ANNUAL_CAPACITY, FIRST_CAPTURE_ROW
 
     results = workbook['Risk_Data']
     for row in range(6, 15 if engine else 12):
@@ -360,7 +360,7 @@ def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
 
 def _audit_saved_batch(workbook: Workbook, record: str, opening_age: int, ending_age: int, opening_year: int) -> None:
     """Validate all saved fields, their active horizons, and linked closing balances."""
-    from native_capture_layout import (
+    from risk_engine.market_layout import (
         ANNUAL_CAPACITY, FIRST_CAPTURE_ROW, FUNDING_ANNUAL_FIRST, FUNDING_CLOSING_OFFSET,
         FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST, TRIAL_RECORD_COLUMN,
     )
@@ -470,7 +470,10 @@ def _audit_capture(sheet: Sheet, row: int, record: str, identifiers: range, last
 
 ENGINE_PREFIX = 'Engine'
 ENGINE_SHEET = 'Engine_State'
-RETIRED_IN_CANDIDATE = ('Funding_Calc',)
+# Sheets of the formula model the engine workbook must not hold: the base funding search, and the nine
+# sheets of the trial model (cutover unit K9-4).
+RETIRED_IN_CANDIDATE = ('Funding_Calc', 'Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
+                        'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 ENGINE_ACTIONS = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
                   ('Run market risk', '[0]!CalculateMarket'), ('View path', '[0]!ViewPath')]
 
@@ -540,7 +543,7 @@ def summary_actions(path: Path) -> list[tuple[str, str]]:
 def audit_engine_candidate(path: Path, *, shipped: bool = False) -> int:
     """Audit a built engine candidate: its file type, sheets, buttons and privacy; print its digest.
 
-    The VBA modules are checked against their sources when ``package_macro.py --engine-candidate``
+    The VBA modules are checked against their sources when ``package_macro.package_engine_candidate``
     packages them (that check needs the VBA reader, which this stdlib-only audit does not load).
     The candidate must live outside the repository or under its ignored ``scratch/`` cache.
     """
@@ -719,6 +722,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--tracked', action='store_true',
                       help='Audit every workbook in the Git index, including unchanged files.')
+    # The four formula candidate modes audit a workbook built before cutover unit K9-4 removed the trial model.
+    # No route builds one now: they are for a file kept from an earlier build.
     mode.add_argument('--california-candidate', type=Path, metavar='WORKBOOK',
                       help='Audit a fictional v2 candidate and print its digests.')
     mode.add_argument('--florida-candidate', type=Path, metavar='WORKBOOK',

@@ -32,7 +32,7 @@ def example_book(path: Path) -> None:
 def examples(parent: Path, repo: Path) -> tuple[Path, Path]:
     """Populate the current source and engine handoff layouts with no real workbook build."""
     fresh = parent / 'fresh-workbooks'
-    for name in ('plain/retirement-model.xlsm', 'ordered/retirement-model.xlsm', 'plain/release-run.xlsx'):
+    for name in ('plain/retirement-model.xlsm', 'plain/release-run.xlsx'):
         example_book(fresh / name)
     engine = parent / 'engine-candidate'
     version = candidate.tree_hash(repo)

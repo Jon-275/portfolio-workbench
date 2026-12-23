@@ -79,15 +79,7 @@ In **Funding_Calc** or **Targeting_Calc**, filter **Calculation step** to **Sele
 | --- | --- |
 | Funding_Paths | Follow annual income, withdrawals, balances and unpaid costs in the low, median and high paths. It follows Summary's dollar view. |
 | Funding_Path_Data | Match a saved trial number and year to its source values in that year's dollars. |
-| Risk_Trials | Select a trial in **B3**. Row 7 shows its result; saved results start in row 8. Enter **0** to return to the base plan. |
-| Market_Paths | Read the selected trial's returns, inflation and spending cuts. |
-| Random_Numbers | Inspect the seed and repeatable random-number calculation. |
-| Trial_Inputs | Review the selected trial's inputs and stress-test changes. |
-| Trial_Cash_Flow | Trace that trial's income, withdrawals, tax and unpaid costs. |
-| Trial_Projection | Follow its account activity and balances. |
-| Trial_Roth_Access | Check available Roth withdrawals by owner. |
-| Trial_Healthcare | Check coverage, credits, HSA use and added medical reserves. |
-| Trial_Checks | Compare closing balances with opening balances, transactions and returns. Columns **N–Y** should be zero in active years. |
-| Trial_Funding_Calc | Inspect the trial's annual withdrawal and tax calculation. |
+| Risk_Trials | Read the saved result of every trial. Saved trials start in row 8. |
+| Path_Ledger | See one path year by year: enter its code in **B3**, then choose **View path** on **Summary**. Check **Displayed code** and **View status** before using the figures. |
 
-If **Trial_Checks J** says **Review**, inspect the differences in that year and **Trial_Cash_Flow AM**. On **Market_Paths**, AH is the allowed cut, AI is the balance threshold and AE is the actual cut. [Runner checks and saved data](macro-runner.md)
+The workbook no longer has a sheet for each step of one trial: the run calculates every trial with the base plan's annual rules and saves its results. [Runner checks and saved data](macro-runner.md)

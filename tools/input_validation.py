@@ -105,9 +105,6 @@ RULES = {
         _custom('B34', 'AND(ISNUMBER(B34),B34>=0,B34<1)', 'Enter persistence from 0% to less than 100%.'),
         _minimum('B35:B36', -1, 'Enter inflation above −100%.', strict=True),
     ),
-    'Risk_Trials': (
-        _between('B3', -1, 2207, 'Enter a whole trial number from the list on this sheet.', whole=True),
-    ),
 }
 
 

@@ -341,32 +341,38 @@ class ReportStructureTests(unittest.TestCase):
             for address in addresses:
                 self.assertEqual(table[address], style, address)
 
-    def test_live_and_saved_trial_columns_share_display_units(self):
+    def test_saved_trial_columns_keep_their_display_units(self) -> None:
+        """The eleven saved columns the live trial row shared its units with keep those number formats."""
         with ZipFile(fresh_risk_workbook()) as archive:
             parts = sheet_parts(archive)
-            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X+'cellXfs')
-            def format_id(style):
-                return int(formats[int(style)].get('numFmtId','0'))
+            styles = etree.fromstring(archive.read('xl/styles.xml'))
+            formats = styles.find(X+'cellXfs')
+            custom = {int(node.get('numFmtId')): node.get('formatCode') for node in styles.find(X+'numFmts')}
+
+            def shown(style: str) -> int | str:
+                """A style's number format: its code when the workbook defines it, else the built-in ID."""
+                number = int(formats[int(style)].get('numFmtId', '0'))
+                return custom.get(number, number)
+
             def column_styles(definitions):
                 return {
                     get_column_letter(col): node.get('style', '0')
                     for node in definitions
                     for col in range(int(node.get('min')), int(node.get('max')) + 1)
                 }
-            # Only read the column definitions and current row from the large trial ledger.
+            # Only read the column definitions of the large trial ledger. Until cutover unit K9-4 row 7 held the
+            # live trial, and each of these columns was held to that row's cell. The row has no cell now, so the
+            # formats those cells had are written here: General, whole numbers (1), whole dollars, ten decimal
+            # places and a date (14).
             with archive.open(parts['Risk_Trials']) as sheet:
-                columns = {}
-                for _, node in etree.iterparse(sheet, events=('end',), tag=(X+'cols', X+'row')):
-                    if node.tag == X+'cols':
-                        columns = column_styles(node)
-                    elif node.get('r') == '7':
-                        for col in ('B','C','D','E','F','I','K','L','AB','AE','AG'):
-                            current = node.find(f"{X}c[@r='{col}7']")
-                            self.assertEqual(format_id(current.get('s')), format_id(columns[col]), col)
-                        self.assertEqual(format_id(columns['AB']), 14)
-                        break
+                for _, node in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
+                    columns = column_styles(node)
+                    break
                 else:
-                    self.fail('Missing current trial row')
+                    self.fail('Missing trial ledger column formats')
+            self.assertEqual({column: shown(columns[column]) for column in ('B','C','D','E','F','I','K','L','AB','AE','AG')},
+                             {'B': 0, 'C': 1, 'D': 1, 'E': 1, 'F': '"$"#,##0', 'I': 1, 'K': 1, 'L': '0.0000000000',
+                              'AB': 14, 'AE': '0.0000000000', 'AG': 1})
             with archive.open(parts[native_funding_paths.DATA_SHEET]) as sheet:
                 for _, cols in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
                     source = column_styles(cols)
@@ -416,34 +422,6 @@ class ReportStructureTests(unittest.TestCase):
             self.assertEqual([etree.QName(node).localname for node in book],
                              ['sheets','externalReferences','definedNames',*trailing])
             self.assertEqual([el.text for el in book.find(x+'definedNames')], ["'Risk_Trials'!$B$7"])
-
-    def test_run_and_cancel_remain_distinct_accessible_nonprinting_controls(self):
-        d = native_package.D
-        drawing = etree.Element(d + 'wsDr')
-        native_package.install_buttons(drawing)
-        native_package.install_buttons(drawing)
-        self.assertEqual(len(drawing), 2)
-        right_edge = 0
-        ids = set()
-        for anchor, name, procedure in zip(drawing, ('Run market risk', 'Cancel'),
-                                           ('RunMarketRisk', 'CancelMarketRisk'), strict=True):
-            shape = anchor.find(d + 'sp')
-            body = shape.find(d + 'txBody').find(native_package.A + 'bodyPr')
-            self.assertEqual(body.get('wrap'), 'none')
-            self.assertEqual((body.get('lIns'), body.get('rIns')), ('12700', '12700'))
-            self.assertEqual(shape.find('.//' + native_package.A + 'rPr').get('sz'), '1000')
-            self.assertEqual(shape.get('macro'), '[0]!' + procedure)
-            properties = shape.find('.//' + d + 'cNvPr')
-            self.assertEqual(properties.get('name'), name)
-            self.assertTrue(properties.get('descr'))
-            ids.add(properties.get('id'))
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'col'), '10')
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'row'), '19')
-            left = int(anchor.findtext(d + 'from/' + d + 'colOff'))
-            self.assertGreaterEqual(left, right_edge)
-            right_edge = left + int(anchor.find(d + 'ext').get('cx'))
-            self.assertEqual(anchor.find(d + 'clientData').get('fPrintsWithSheet'), '0')
-        self.assertEqual(len(ids), 2)
 
     def test_appendix_links_each_funding_path_view_once(self):
         items = [

@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+import engine_context
 import input_order
 from six_state_release_matrix import STALE_EDIT_ROW, STALE_EDIT_STEP, stale_edit, verify_stale_transition
 from xlsx_read import Workbook, q, sheet_parts
@@ -17,10 +18,13 @@ from fresh_risk_fixture import fresh_risk_run
 
 SLOT = 1  # The release example selects scenario 1.
 NEW_RECORD = 'native-risk-v6|restored inputs'
+# The first chunk of the base plan's live inputs and of the inputs its stored result was priced from.
+LIVE, STORED = f'B{engine_context.LIVE_ROW}', f'B{engine_context.STORED_ROW}'
+RESTORED = 'restored base inputs'
 # What Excel shows once the restore withholds the completed result: a stale status, hidden figures
 # and the restored inputs' assumption record.
 WITHHELD = {
-    'Risk_Data': {'Z1': 'stale'}, 'Engine_State': {'BB3': NEW_RECORD},
+    'Risk_Data': {'Z1': 'stale'}, 'Engine_State': {'BB3': NEW_RECORD, 'B2': 'stale', LIVE: RESTORED},
     'Summary': {'F12': '', 'K24': ''}, 'Risk Results': {'B7': '', 'F7': ''}, 'Funding_Paths': {'A6': '', 'B6': ''},
 }
 
@@ -65,7 +69,14 @@ class StaleTransitionTests(TestCase):
         with Workbook(cls.release) as book:
             cls.stamp = book['Risk_Data']['Z7'].value
         cls.saved = cls.root / 'reopened.xlsm'
-        write_values(cls.release, cls.saved, {'Risk_Data': {'Z7': cls.stamp + 1, 'Z8': NEW_RECORD}})
+        cls.rerun(cls.saved, {'Z7': cls.stamp + 1, 'Z8': NEW_RECORD})
+
+    @classmethod
+    def rerun(cls, saved: Path, batch: dict[str, object]) -> None:
+        """Save a rerun for the restored inputs: the base plan priced from them, and the given batch cells."""
+        written = saved.with_name(f'written-{saved.name}')
+        write_values(cls.release, written, {'Risk_Data': batch, 'Engine_State': {STORED: RESTORED}})
+        with_cached_values(written, saved, {'Engine_State': {LIVE: RESTORED, 'BB3': NEW_RECORD}})
 
     def check(self, *, first: Path | None = None, stale: Path | None = None, saved: Path | None = None) -> None:
         """Verify the transition with any of the three saves replaced."""
@@ -84,7 +95,7 @@ class StaleTransitionTests(TestCase):
         """A result still shown as current after the input changed is not withheld."""
         current = self.root / 'current.xlsm'
         with_cached_values(self.release, current, {sheet: cells for sheet, cells in WITHHELD.items() if sheet != 'Risk_Data'})
-        with self.assertRaisesRegex(ValueError, 'did not mark the completed result stale'):
+        with self.assertRaisesRegex(ValueError, 'Expected a completed stale market batch'):
             self.check(stale=current)
 
     def test_rejects_a_withheld_save_that_lost_the_completed_batch(self) -> None:
@@ -107,12 +118,12 @@ class StaleTransitionTests(TestCase):
 
     def test_rejects_a_rerun_of_the_edited_inputs(self) -> None:
         """The final batch must be new and belong to the restored inputs."""
-        for name, values in (('same-batch', {'Risk_Data': {'Z7': self.stamp + 1}}),
-                             ('other-record', {'Risk_Data': {'Z7': self.stamp + 1, 'Z8': 'native-risk-v6|other'}}),
-                             ('old-stamp', {'Risk_Data': {'Z8': NEW_RECORD}})):
+        for name, values in (('same-batch', {'Z7': self.stamp + 1}),
+                             ('other-record', {'Z7': self.stamp + 1, 'Z8': 'native-risk-v6|other'}),
+                             ('old-stamp', {'Z8': NEW_RECORD})):
             with self.subTest(case=name):
                 saved = self.root / f'{name}.xlsm'
-                write_values(self.release, saved, values)
+                self.rerun(saved, values)
                 with self.assertRaisesRegex(ValueError, 'does not belong to the restored inputs'):
                     self.check(saved=saved)
 

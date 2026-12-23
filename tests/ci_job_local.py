@@ -53,15 +53,15 @@ Step = dict[str, Any]
 # Reviewed job definitions include their setup actions, lock selection, producers,
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
-    FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
-    'release_workbook': '206c8bce0345e9df88c041de3855b2e52ed4b85ba5847767d4297787d6e620ac',
-    'published_workbook_calc': '6a40123dc085cdfb28a6c09677482ddd237e26acb4ce6587711ef15968a07936',
-    'structure_and_reports': '0104f44855a9531a09500cbfa27c481569de480640865a63929210eb0bb42b17',
+    FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
+    'release_workbook': 'f52d6f2c96765c7c8e27dbd11e6a6bc11b3d7068666a2deab0d0bf4bfd7ac0b8',
+    'published_workbook_calc': '6cfc97313a421194be09effc04ed7dda962140304152c83324cd88839b43fea8',
+    'structure_and_reports': '768677746b8c919cc7ab481bd2e50f227fc4e75b6521e343db52f3e5b3b627b2',
     ENGINE: '5c3766bc8f7eed741a3cd4176fbd029a2a7c46f322757cb6b6ba01ae34f124d7',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '0623483a58cdcce4f40851c9e3d10ff67648bbea0b99157a22f76d098cb4b679'
+PAIR_PIN = 'c11ce8f964c6c12bcc53189df2bb7b399166f9f10169e63ddc208aacd6b07bd2'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
@@ -206,7 +206,7 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
     if job in ('published_workbook_calc', 'structure_and_reports') and (job, target) != EARLY_NODE:
         providers = [s for s in selected if 'GITHUB_ENV' in s.get('run', '')]
         if len(providers) != 1 or any(k + '=' not in providers[0]['run'] for k in
-                                      ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN')):
+                                      ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_RUN')):
             raise ValueError('Missing fresh workbook environment provider.')
     if job == ENGINE:
         body = selected[-1]['run']

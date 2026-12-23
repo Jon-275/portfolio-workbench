@@ -442,7 +442,7 @@ class ReceiptCompletion(unittest.TestCase):
                     log.write_text('synthetic observed output')
                     exports = []
                     if 'GITHUB_ENV' in step['run']:
-                        exports = ['RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN', 'RISK_FRESH_WORKBOOK']
+                        exports = ['RISK_FRESH_RUN', 'RISK_FRESH_WORKBOOK']
                     row.update(status='passed', exports=exports, log_sha256=local.digest(log),
                                results=self.results(item.job, item.part, step, log))
                 rows.append(row)
@@ -677,7 +677,7 @@ class ReceiptCompletion(unittest.TestCase):
             temp = Path(env['RUNNER_TEMP'])
             fresh = temp / 'fresh-workbooks'
             engine = repo / 'scratch' / 'engine-candidate'
-            if 'plain and ordered' in step['name']:
+            if step['name'] == 'Build the workbook from this commit':
                 _, candidate = examples(temp, jobs.ROOT)
                 engine.parent.mkdir()
                 candidate.rename(engine)
@@ -686,11 +686,10 @@ class ReceiptCompletion(unittest.TestCase):
                 self.assertFalse(engine.exists())
                 Path(env['GITHUB_ENV']).write_text(
                     f'RISK_FRESH_WORKBOOK={fresh}/plain/retirement-model.xlsm\n'
-                    f'RISK_FRESH_ORDERED_WORKBOOK={fresh}/ordered/retirement-model.xlsm\n'
                     f'RISK_FRESH_RUN={fresh}/plain/release-run.xlsx\n')
             elif step['name'] == local.TWO_ROUTES[0][1]:
                 self.assertTrue(all(Path(env[k]).is_file() for k in
-                                    ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN')))
+                                    ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_RUN')))
                 lines = [s for s in step['run'].splitlines() if 'unittest' in s or 'python tests/test_' in s]
                 counts = results.STEPS[local.TWO_ROUTES[0]][1]
                 log.write_text(''.join(summary(n, next((positions for module, (positions, _) in results.SKIPS.items()
@@ -717,7 +716,7 @@ class ReceiptCompletion(unittest.TestCase):
             self.assertEqual(len(set(workspaces)), 3)
             self.requested, self.target = [job for job, step in local.TWO_ROUTES], local.TWO_ROUTES
             self.verify()
-            for name, total in (('structure_and_reports', 767), ('engine_base_calc-package', 44)):
+            for name, total in (('structure_and_reports', 762), ('engine_base_calc-package', 44)):
                 folder = self.base / name
                 ledger = folder / 'steps.json'
                 saved = ledger.read_bytes()
@@ -758,7 +757,7 @@ class ReceiptCompletion(unittest.TestCase):
         with self.assertRaises((ValueError, OSError)):
             self.verify()
         (self.out / 'omitted').rename(name)
-        for member in ('fresh-workbooks/ordered/retirement-model.xlsm', 'engine-candidate/*/release-example.xlsx'):
+        for member in ('fresh-workbooks/plain/retirement-model.xlsm', 'engine-candidate/*/release-example.xlsx'):
             path, = (self.base / 'artifacts').glob(member)
             saved = path.read_bytes()
             path.write_bytes(saved + b'changed')

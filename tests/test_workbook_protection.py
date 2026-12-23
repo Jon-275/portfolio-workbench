@@ -32,7 +32,7 @@ class ProtectionTests(unittest.TestCase):
             with self.subTest(formula=formula):
                 self.assertIsNotNone(_RETIRED_REFERENCE.search(formula))
 
-    def test_optional_named_styles_do_not_affect_cell_protection(self):
+    def test_optional_named_styles_do_not_affect_cell_protection(self) -> None:
         styles = ET.fromstring(f'<styleSheet xmlns="{X[1:-1]}"><cellXfs count="1">'
                                '<xf><protection locked="0" hidden="1"/></xf></cellXfs></styleSheet>')
         guard = WorksheetProtection(styles)
@@ -40,7 +40,7 @@ class ProtectionTests(unittest.TestCase):
         self.assertEqual((options.get('locked'), options.get('hidden')), ('1', '0'))
         sheet = ET.fromstring(f'<worksheet xmlns="{X[1:-1]}"><sheetData><row r="3">'
                               '<c r="B3"/></row></sheetData></worksheet>')
-        guard.apply('Risk_Trials', sheet)
+        guard.apply(engine_view_layout.SHEET, sheet)
         index = int(sheet.find(f".//{X}c[@r='B3']").get('s'))
         self.assertEqual(guard.xfs[index].find(X + 'protection').get('locked'), '0')
         with self.assertRaisesRegex(ValueError, 'needs a cell format'):
@@ -69,12 +69,12 @@ class ProtectionTests(unittest.TestCase):
         self.assertIsNone(sheet.find(f'.//{X}c[@r="B90"]').get('s'))
         self.assertEqual(guard.xfs.get('count'), '2')
 
-    def test_formula_cannot_be_unlocked_by_a_stale_address(self):
+    def test_formula_cannot_be_unlocked_by_a_stale_address(self) -> None:
         styles = ET.fromstring(f'<styleSheet xmlns="{X[1:-1]}"><cellStyleXfs/><cellXfs><xf/></cellXfs></styleSheet>')
         sheet = ET.fromstring(f'<worksheet xmlns="{X[1:-1]}"><sheetData><row r="3"><c r="B3">'
                               '<f>1+1</f></c></row></sheetData></worksheet>')
-        with self.assertRaisesRegex(ValueError, 'Risk_Trials!B3'):
-            WorksheetProtection(styles).apply('Risk_Trials', sheet)
+        with self.assertRaisesRegex(ValueError, f'{engine_view_layout.SHEET}!B3'):
+            WorksheetProtection(styles).apply(engine_view_layout.SHEET, sheet)
 
     def test_entry_contract_matches_the_scenarios_and_each_numeric_field_has_one_rule(self):
         root = ET.Element(X + 'worksheet')
@@ -89,13 +89,12 @@ class ProtectionTests(unittest.TestCase):
                                'Asset_Allocation': {'A24','A33','A42'}}.get(name, set())
                 self.assertEqual(set(checked), _entry_cells(name, root) - text_fields)
 
-    def test_trial_sheets_and_output_cells_cannot_be_edited(self):
+    def test_trial_sheets_and_output_cells_cannot_be_edited(self) -> None:
         root = ET.Element(X + 'worksheet')
         for name in ('Start Here','README','Risk_Data','Funding_Path_Data','Trial_Inputs','Projection','Checks','Annual Detail',
-                     'Year_Policy', 'Funding_Detail', 'Engine_State'):
+                     'Year_Policy', 'Funding_Detail', 'Engine_State', 'Risk_Trials'):
             self.assertEqual(_entry_cells(name, root), set(), name)
-        self.assertEqual(_entry_cells('Risk_Trials', root), {'B3'})
-        # The path code a person enters before choosing View path.
+        # The path code a person enters before choosing View path: the one entry cell left on a results sheet.
         self.assertEqual(_entry_cells(engine_view_layout.SHEET, root), {'B3'})
         self.assertEqual(engine_view_layout.READER['Engine_ViewSelector'], '$B$3')
 

@@ -136,8 +136,8 @@ class Readers(unittest.TestCase):
         """Use exact tracked lines, including fragments, even when Excel adds dollar signs."""
         found = record.readers()
         for label, file in [('AL3', 'tests/native_isolation.applescript'),
-                            ('BB3', 'tools/vba/RunnerFilingPreflight.fragment'),
-                            ('Market_Paths', 'tools/vba/tests/RunnerChecks.fragment'),
+                            ('Engine_MarketReady', 'tools/vba/engine/EngineSheetRead.bas'),
+                            ('Market_Paths', 'tools/native_risk.py'),
                             ('Risk_Trials', 'tools/native_funding_paths.py'),
                             ('Engine_MarketReady', 'tools/engine_market_layout.py'),
                             ('Z8', 'tools/engine_market_layout.py')]:
@@ -236,7 +236,7 @@ class Readers(unittest.TestCase):
         import plan_report
         from cutover.navigation import HEADINGS, ROUTES
 
-        self.assertEqual(engine_candidate.DROPPED, ('Funding_Calc',))
+        self.assertEqual(engine_candidate.DROPPED, ('Funding_Calc', 'Market_Paths'))
         authored = {}
 
         def collect(sheet: str, ref: str, label: str, style: str) -> None:

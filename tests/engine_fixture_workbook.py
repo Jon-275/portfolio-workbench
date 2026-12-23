@@ -39,7 +39,7 @@ from openpyxl.workbook.defined_name import DefinedName
 # One source for the kind markers: the candidate's context generator (K-6c) uses the same branches.
 from engine_context import SEGMENT_BRANCHES, SEGMENT_END, SEGMENT_ERROR
 import workbook_protection
-from package_macro import package_macro
+from package_macro import package_engine_candidate
 from xlsx_read import Workbook as SavedWorkbook
 from xlsx_values import X, sheet_parts
 
@@ -253,7 +253,7 @@ def build_fixture(folder: Path, *, version: str | None = None, variant: str = ST
                                        inputs=inputs)
     guarded = protect(plain, folder / 'engine-fixture.xlsx')
     packaged = folder / 'engine-fixture.xlsm'
-    package_macro(guarded, packaged, engine=True)
+    package_engine_candidate(guarded, packaged)
     return packaged
 
 

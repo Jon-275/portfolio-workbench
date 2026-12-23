@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
 import native_results as results
-import report_census
 from risk_engine.plan_inputs import RISK_RUN_ROWS
 from risk_engine.scenario import RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, RISK_STRESS_ROWS
 import state_catalog
@@ -25,22 +24,19 @@ OUTPUTS = {
 CONTROLS = {'Engine_LiveMarketContext': trial.CONTEXT, 'Engine_MarketStatus': f'{results.SHEET}!$Z$1',
             'Engine_MarketReady': trial.READY}
 # The market identity block: the typed assumption record, the readiness checks, the stress end age
-# and the correlation and return parameters the checks read. The release draft authors it on DRAFT.
-# The build moves it to HOME at the same addresses (cutover unit K9-3m).
+# and the correlation and return parameters the checks read. The release draft authors it on DRAFT,
+# a staging sheet that holds nothing else since cutover unit K9-4. The build moves it to HOME at the
+# same addresses (cutover unit K9-3m) and drops the sheet.
 HOME = trial.CONTEXT.split('!')[0]
 DRAFT = results.CONTEXT.split('!')[0]
 BLOCK = ('BA1:BD725', 'AK3:AL6', 'F3', 'AO6:AY22')
-# What a block formula may read. Risk_Trials!B3 is the entered path code, a literal.
+# What a block formula may read.
 BLOCK_SOURCES = ('Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings')
-BLOCK_LITERALS = ((trial.SHEET, 'B3'),)
-# The trial model's copies of the state and the household profile, which only the draft's AL4 compares.
-TRIAL_COPIES = (',EXACT(Inputs!$B$136,Trial_Inputs!$B$136)', ',EXACT(Inputs!$B$137,Trial_Inputs!$B$137)')
 # The readiness message as a formula on another sheet names it: relative, as the release wrote it.
 READY = trial.READY.replace('$', '')
 # The cells whose text the build inherits from the draft, where the draft names the block's old home,
 # and the two tokens the build re-points in them (``repoint``).
-INHERITED = {results.SHEET: ('Z5', 'AB2', 'BB20'), trial.SHEET: ('B7', f'{trial.SIGNATURE}7'),
-             funding.DATA_SHEET: ('B7', f'{funding.SIGNATURE}7')}
+INHERITED = {results.SHEET: ('Z5', 'AB2', 'BB20')}
 MOVED = {results.CONTEXT: trial.CONTEXT, f'{DRAFT}!AL3': READY}
 
 
@@ -59,9 +55,8 @@ def block_addresses() -> list[str]:
 def home_cells(view: FormulaView) -> dict[str, object]:
     """The block as the build writes it on HOME: each draft formula and caption, text unchanged.
 
-    One formula differs from the draft's: AL4 loses its two comparisons with the trial model's
-    copies of the state and the household profile. A block formula that reads anything but an
-    input sheet, the block itself or the entered path code is refused.
+    A block formula that reads anything but an input sheet or the block itself is refused, and
+    so is one that spells out the draft sheet's name.
     """
     draft = view.sheet(DRAFT)
     block = set(block_addresses())
@@ -76,29 +71,20 @@ def home_cells(view: FormulaView) -> dict[str, object]:
             cells[address] = cell.value
             continue
         text = cell.formula
-        if address == 'AL4':
-            if any(text.count(copy) != 1 for copy in TRIAL_COPIES):
-                raise ValueError(f'Unexpected trial identity checks at {DRAFT}!AL4.')
-            for copy in TRIAL_COPIES:
-                text = text.replace(copy, '')
         if f'{DRAFT}!' in text:
             raise ValueError(f'{DRAFT}!{address} names {DRAFT} in its own formula and would still read it after the move.')
         for item in references(text, DRAFT, view):
             inside = item.sheet == DRAFT and item.size <= len(block) and block.issuperset(item.cells())
-            entered = item.size == 1 and (item.sheet, next(item.cells())) in BLOCK_LITERALS
-            if entered and view.cell(item.sheet, next(item.cells())).is_formula:
-                raise ValueError(f'{item.sheet}!{next(item.cells())} must stay an entered value.')
-            if not inside and not entered and item.sheet not in BLOCK_SOURCES:
+            if not inside and item.sheet not in BLOCK_SOURCES:
                 raise ValueError(f'{DRAFT}!{address} reads {item.sheet} outside the market identity block.')
         cells[address] = '=' + text
     return cells
 
 
 def old_readers(view: FormulaView, *, skip: Iterable[str] = ()) -> list[str]:
-    """Each formula or name outside the trial model that reads the block on DRAFT, as ``Sheet!A1``.
+    """Each formula or name outside DRAFT that reads the block on it, as ``Sheet!A1``.
 
-    The trial model is ``report_census.TRIAL_MODEL``, DRAFT included; ``skip`` adds sheets the
-    caller drops. A sheet whose part never names DRAFT is not opened.
+    ``skip`` names the sheets the caller drops. A sheet whose part never names DRAFT is not opened.
     """
     block = [area(part, DRAFT) for part in BLOCK]
 
@@ -111,7 +97,7 @@ def old_readers(view: FormulaView, *, skip: Iterable[str] = ()) -> list[str]:
 
     found = []
     for sheet in view.sheetnames:
-        if sheet in report_census.TRIAL_MODEL or sheet in skip:
+        if sheet == DRAFT or sheet in skip:
             continue
         if DRAFT.encode() not in view.archive.read(view.parts[sheet]):
             continue
@@ -119,7 +105,7 @@ def old_readers(view: FormulaView, *, skip: Iterable[str] = ()) -> list[str]:
                      if cell.formula and reads(cell.formula, sheet))
     found.extend(name for name, text in view.names.items() if reads(text, view.sheetnames[0]))
     found.extend(f'{owner}!{name}' for (owner, name), text in view.local_names.items()
-                 if owner not in report_census.TRIAL_MODEL and reads(text, owner))
+                 if owner != DRAFT and reads(text, owner))
     return found
 
 

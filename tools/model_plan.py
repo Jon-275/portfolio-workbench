@@ -645,34 +645,34 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument('output', type=Path)
     states = parser.add_mutually_exclusive_group()
     states.add_argument('--test-california-policy', action='store_true',
-                        help='Author the explicit California policy in a disposable test candidate.')
+                        help='Author the explicit California policy in a disposable draft.')
     states.add_argument('--test-florida-policy', action='store_true',
                         help='Author the California and Florida state selection pilot without saved market runs.')
     states.add_argument('--test-multi-state-runtime', action='store_true',
-                        help='Author a disposable CA and FL draft for desktop risk qualification.')
+                        help='Author a disposable CA and FL draft that can save market results.')
     states.add_argument('--test-state-filing-preview', action='store_true',
                         help='Author the combined state and household preview without saved results.')
     states.add_argument('--test-ordered-inputs-runtime', action='store_true',
-                        help='Build the ordered workbook for Mac native qualification.')
+                        help='Author the draft with the ordered input sheet.')
     states.add_argument('--test-ordered-state-catalog-runtime', action='store_true',
-                        help='Build the ordered CA, FL and TX workbook for Mac native qualification.')
+                        help='Author the ordered draft with the state table. tools/build_model.sh builds the workbook from it.')
     states.add_argument('--test-state-filing-runtime', action='store_true',
-                        help='Author the combined state and household candidate for native qualification.')
+                        help='Author the combined state and household draft that can save market results.')
     states.add_argument('--test-texas-annual-preview', action='store_true',
                         help='Author an annual CA, FL and TX preview with no saved market runs.')
     states.add_argument('--test-state-catalog-runtime', action='store_true',
-                        help='Author a disposable CA, FL and TX native runtime draft.')
+                        help='Author a disposable draft with the state table that can save market results.')
     household = parser.add_mutually_exclusive_group()
     household.add_argument('--test-single-filing-profile', action='store_true',
-                           help='Author a disposable Joint or Single workbook without native market risk.')
+                           help='Author a disposable Joint or Single draft with market results disabled.')
     household.add_argument('--test-single-native-profile', action='store_true',
-                           help='Author disposable annual Joint or Single trials without saving market results.')
+                           help='Author the Joint or Single market identity in a draft with market results disabled.')
     household.add_argument('--test-single-irmaa-history', action='store_true',
-                           help='Verify dated Medicare return inputs and inspect annual trials without saved results.')
+                           help='Author dated Medicare return inputs in a draft with market results disabled.')
     household.add_argument('--test-single-native-identity', action='store_true',
-                           help='Verify the California Single filing and Medicare risk identity without saving results.')
+                           help='Author the California Single filing and Medicare risk identity in a draft with market results disabled.')
     household.add_argument('--test-single-native-candidate', action='store_true',
-                           help='Author a disposable California filing candidate for the Mac risk harness.')
+                           help='Author a disposable California filing draft that can save market results.')
     options = parser.parse_args(argv)
     old_filing_mode = any((options.test_single_filing_profile, options.test_single_native_profile,
                            options.test_single_irmaa_history, options.test_single_native_identity,
@@ -787,7 +787,6 @@ def main() -> None:
     if options.test_single_filing_profile:
         _diagnostic_single_household(wb)
     if options.test_single_filing_profile:
-        put('Trial_Inputs', 'B70', '=0', 'whole')
         put('Market_Paths', 'AL3', filing_profile.MARKET_DISABLED_REASON, 'report_caption')
     plan_report.configure_index(put)
     input_record.configure(put, with_single_filing_profile=diagnostic, with_state_filing=with_state_filing,

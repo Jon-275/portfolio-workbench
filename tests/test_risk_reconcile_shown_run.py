@@ -933,29 +933,28 @@ ENGINE_ROUTES = {
 # Every file outside the unit tests that runs the engine with audited rows, or calls one of the holders:
 # what it holds a workbook to. RECONCILE: a formula workbook's rows through ``annual.reconcile`` inside
 # ``cent_run()``. SHOWN: saved rows through ``annual.reconcile`` to the run shown, with no cent rule (rows the
-# engine wrote; and the formula build of ``native_bootstrap``, which can import no test-side rule). SHEET: the
-# trial sheets or worksheet rows of a formula workbook to the engine with the cent search put back, the walk
-# counted beside it. NONE: no workbook cell is held to an engine value a request rule can move. WAITS: a Mac
-# Excel capture against the Python reference, which cannot run until Excel may be driven again.
-RECONCILE, SHOWN, SHEET, NONE, WAITS = 'reconcile in cent_run', 'reconcile to the shown run', 'sheet to the cent run', \
-    'none', 'waits for a Mac capture'
+# engine wrote). NONE: no workbook cell is held to an engine value a request rule can move. WAITS: a Mac Excel
+# capture against the Python reference, which cannot run until Excel may be driven again.
+# Cutover unit K9-4 took eight holders out with the trial model and the candidate builds they read. Six files are
+# deleted: the four policy parity scripts (California, Florida, state filing preview, Texas preview), the Single
+# native profile script and tools/native_bootstrap.py, which built the formula example. Two files stay and hold
+# nothing now: native_model_acceptance lost its trial reader (validate_trial), and native_capture_acceptance
+# lost the mode that held a worksheet trial to the engine with the cent search put back (compare_h2_rows). That
+# mode was the only holder of the kind "sheet to the cent run", so the kind is gone too.
+RECONCILE, SHOWN, NONE, WAITS = 'reconcile in cent_run', 'reconcile to the shown run', 'none', 'waits for a Mac capture'
 HOLDERS = {
     **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
     'tests/brokerage_reference_check.py': (NONE,),
-    'tests/california_policy_parity.py': (RECONCILE, SHEET),
     'tests/cutover_record.py': (NONE,),  # Its own ``reconcile`` compares test IDs, not workbook rows.
     'tests/engine_fixture.py': (NONE,),
     'tests/engine_funding_years.py': (NONE,),
     'tests/engine_identities.py': (NONE,),
     'tests/engine_year_opening.py': (NONE,),  # Transport compares VBA to the walk without a worksheet.
-    'tests/florida_policy_parity.py': (RECONCILE, SHEET),
     'tests/irmaa_return_history_acceptance.py': (RECONCILE,),
     'tests/jump_inventory.py': (NONE,),
     'tests/multi_state_native_acceptance.py': (SHOWN, WAITS),
-    'tests/native_capture_acceptance.py': (SHEET,),
     'tests/native_excel_acceptance.py': (WAITS,),
-    'tests/native_model_acceptance.py': (SHEET,),
     'tests/ordered_inputs_acceptance.py': (RECONCILE,),
     'tests/parity_fields.py': (NONE,),
     'tests/precision_moves.py': (NONE,),
@@ -963,38 +962,26 @@ HOLDERS = {
     'tests/python_baseline.py': (NONE,),
     'tests/schedule_cases.py': (NONE,),
     'tests/shared_state_verify.py': (SHOWN, WAITS),
-    'tests/single_native_profile_acceptance.py': (SHEET,),
     'tests/single_profile_acceptance.py': (RECONCILE,),
-    'tests/state_filing_preview_acceptance.py': (RECONCILE, SHEET),
     'tests/survivor_floor_acceptance.py': (NONE,),
-    'tests/texas_annual_preview_acceptance.py': (RECONCILE, SHEET),
     'tests/workbook_cent_requests.py': (NONE,),
     'tools/example_values.py': (NONE,),
-    'tools/native_bootstrap.py': (SHOWN,),
     'tools/risk_engine/annual.py': (SHOWN,),
     'tools/risk_engine/market.py': (NONE,),
     'tools/risk_engine/market_batch.py': (NONE,),
     'tools/risk_engine/report.py': (NONE,),
 }
 # What a file of each kind must name: the route by which the run it holds is reached.
-ROUTES = {RECONCILE: ('with cent_run():',), SHOWN: ('reconcile(', 'reconcile_current('),
-          SHEET: ('funding_s3.undone()', 'h2_undone.undone()', 'validate_trial(')}
-CALLS = ('audit=True', 'validate_trial(', 'compare_h2_rows(', 'reconcile(', 'reconcile_current(')
+ROUTES = {RECONCILE: ('with cent_run():',), SHOWN: ('reconcile(', 'reconcile_current(')}
+CALLS = ('audit=True', 'reconcile(', 'reconcile_current(')
 # The wrapped calls: file, function, and the with-blocks around each ``reconcile`` call, outermost first.
 CENT, H2 = ('cent_run()',), ('cent_run()', 'h2_undone.undone()')
 WRAPPED = {
     'tests/audit_cases.py': [('_engine_receipt', H2), ('_engine_receipt', CENT)],
-    'tests/california_policy_parity.py': [('verify_annual_result', CENT)],
-    'tests/florida_policy_parity.py': [('verify_annual', CENT)],
     'tests/irmaa_return_history_acceptance.py': [('verify', CENT), ('verify', H2)],
     'tests/ordered_inputs_acceptance.py': [('verify_result', CENT), ('verify_unused_phase', CENT)],
     'tests/single_profile_acceptance.py': [('verify_profile', CENT)],
-    'tests/state_filing_preview_acceptance.py': [('verify_annual', CENT)],
-    'tests/texas_annual_preview_acceptance.py': [('verify_preview', CENT)],
 }
-# One ``reconcile`` call of a formula holder is not in a ``cent_run()`` block: its function runs only inside
-# ``h2_undone.undone()`` (the stage S1c engine, cent search included), where ``cent_run()`` would refuse to start.
-STAGED = {'tests/florida_policy_parity.py': ('_verify_conversions', 'verify_conversions')}
 
 
 def reconcile_sites(source: str) -> list[tuple[str, tuple[str, ...], bool]]:
@@ -1031,37 +1018,15 @@ def reconcile_sites(source: str) -> list[tuple[str, tuple[str, ...], bool]]:
     return [site[:3] for site in sorted(sites, key=lambda site: site[3])]
 
 
-def unwrapped(source: str, expected: Sequence[tuple[str, tuple[str, ...]]],
-              staged: tuple[str, str] | None = None) -> list[str]:
+def unwrapped(source: str, expected: Sequence[tuple[str, tuple[str, ...]]]) -> list[str]:
     """Name what keeps a formula holder's ``reconcile`` calls from being the expected wrapped ones."""
     problems = []
     sites = reconcile_sites(source)
-    wrapped = [site for site in sites if staged is None or site[0] != staged[0]]
-    if [site[:2] for site in wrapped] != list(expected):
-        problems.append(f'calls {[site[:2] for site in wrapped]}, expected {list(expected)}')
-    problems += [f'{owner}: the base is not a run made inside the block' for owner, _, inside in wrapped if not inside]
+    if [site[:2] for site in sites] != list(expected):
+        problems.append(f'calls {[site[:2] for site in sites]}, expected {list(expected)}')
+    problems += [f'{owner}: the base is not a run made inside the block' for owner, _, inside in sites if not inside]
     if 'from workbook_cent_requests import cent_run' not in source:
         problems.append('cent_run is not imported from workbook_cent_requests')
-    if staged is not None:
-        function, caller = staged
-        if [site[:2] for site in sites if site[0] == function] != [(function, ())]:
-            problems.append(f'{function} does not hold one plain reconcile call')
-        tree = ast.parse(source)
-        parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
-        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                 and node.func.id == function]
-        for call in calls:
-            above, blocks, owner = parents.get(call), [], None
-            while above is not None:
-                if isinstance(above, ast.With):
-                    blocks += [ast.unparse(item.context_expr) for item in above.items]
-                if isinstance(above, ast.FunctionDef) and owner is None:
-                    owner = above.name
-                above = parents.get(above)
-            if (owner, blocks) != (caller, ['h2_undone.undone()']):
-                problems.append(f'{function} is called outside h2_undone.undone() in {owner}')
-        if len(calls) != 1:
-            problems.append(f'{function} is called {len(calls)} times')
     return problems
 
 
@@ -1093,24 +1058,17 @@ class HolderCensusTests(TestCase):
                     self.assertTrue(any(route in text for route in ROUTES[kind]), (name, kind))
             if RECONCILE not in kinds and name != f'tests/{MODULE}.py':
                 self.assertNotIn('cent_run', text, f'{name} is not a holder of formula rows')
-        # The three holders the council named hold the sheet to the cent run and count the walk beside it.
-        for name in ('tests/native_model_acceptance.py', 'tests/single_native_profile_acceptance.py',
-                     'tests/native_capture_acceptance.py'):
-            text = (ROOT / name).read_text()
-            self.assertIn('funding_s3.undone()', text, name)
-            self.assertTrue('walk_moves(' in text or 'walked' in text, name)
-        # The conversion check prices its year inside ``h2_undone.undone``; taking the solver by module attribute
-        # lets that stage engine's cent search reach it. Imported by name it ran the walk on the rule before H2 and
-        # stopped at a missed knot (seen in Calc: texas_annual_preview_acceptance and florida_policy_parity).
-        conversions = (ROOT / 'tests' / 'florida_policy_parity.py').read_text()
-        self.assertIn('funding_rules.solve_funding(', conversions)
-        self.assertNotRegex(conversions, r'from risk_engine\.funding import [^\n]*\bsolve_funding\b')
+        # Of the three holders the council named, none is left: the last, native_capture_acceptance, held a
+        # worksheet trial, and it calls no engine run now.
+        self.assertNotIn('tests/native_capture_acceptance.py', found)
+        self.assertEqual([name for name in ('compare_h2_rows', 'validate_trial')
+                          if any(f'{name}(' in (ROOT / file).read_text() for file in found)], [])
         counts = Counter(kind for kinds in HOLDERS.values() for kind in kinds)
         waiting = sorted(name for name, kinds in HOLDERS.items() if WAITS in kinds)
         shown = sorted(name for name, kinds in HOLDERS.items() if SHOWN in kinds)
         REPORT.append(f'holder census: {len(HOLDERS)} files outside the unit tests run audited rows or call a holder: '
                       f'{counts[RECONCILE]} hold formula rows through reconcile inside cent_run(), {counts[SHOWN]} '
-                      f'reconcile to the run shown ({", ".join(shown)}), {counts[SHEET]} hold sheets to the cent run, '
+                      f'reconcile to the run shown ({", ".join(shown)}), '
                       f'{counts[ENGINE]} compare VBA against the walk, {counts[NONE]} hold no workbook cell a request '
                       f'rule can move, and {counts[WAITS]} compare a Mac Excel capture ({", ".join(waiting)})')
 
@@ -1121,7 +1079,7 @@ class HolderCensusTests(TestCase):
         calls = 0
         for name in holders:
             source = (ROOT / name).read_text()
-            self.assertEqual(unwrapped(source, WRAPPED[name], STAGED.get(name)), [], name)
+            self.assertEqual(unwrapped(source, WRAPPED[name]), [], name)
             calls += len(WRAPPED[name])
         for name in sorted(name for name, kinds in HOLDERS.items() if SHOWN in kinds):
             sites = reconcile_sites((ROOT / name).read_text())
@@ -1143,11 +1101,5 @@ class HolderCensusTests(TestCase):
                                   '    with h2_undone.undone():\n        with cent_run():')
         self.assertNotEqual(inverted, nested)
         self.assertNotEqual(unwrapped(inverted, WRAPPED['tests/irmaa_return_history_acceptance.py']), [])
-        florida = (ROOT / 'tests' / 'florida_policy_parity.py').read_text()
-        bare = florida.replace('    with h2_undone.undone():\n        _verify_conversions(', '    if True:\n        _verify_conversions(')
-        self.assertNotEqual(bare, florida)
-        self.assertNotEqual(unwrapped(bare, WRAPPED['tests/florida_policy_parity.py'],
-                                      STAGED['tests/florida_policy_parity.py']), [])
         REPORT.append(f'{calls} reconcile calls in {len(holders)} holders of formula rows sit in a cent_run() block '
-                      'with the run that makes their base (2 of them with h2_undone.undone() inside it); 1 more runs '
-                      'only inside h2_undone.undone() (florida_policy_parity._verify_conversions); 6 mutants are found')
+                      'with the run that makes their base (2 of them with h2_undone.undone() inside it); 5 mutants are found')
