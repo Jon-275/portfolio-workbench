@@ -54,7 +54,7 @@ def fixture() -> AuditWorkbook:
         for address, value in cells.items():
             put(book[name], address, value)
     put(book['Inputs'], 'B7', 'Example plan', 'INDEX(D7:F7,1,B4)')
-    put(book['Inputs'], 'B136', 'CA', 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")')
+    put(book['Inputs'], 'B136', 'CA', 'IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4))')
     put(book['Inputs'], 'B129', 'OK',
         'IF(AND(EXACT($B$136,"CA"),EXACT(INDEX($D$136:$F$136,1,$B$4),"CA")),"OK","Check state tax jurisdiction")')
     put(book['Market_Paths'], 'BB3', RECORD, '"native-risk-v2|"&BD5')
@@ -346,6 +346,9 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
             ('Inputs', 'F136', 'CA', '="CA"', 'policy markers'),
             ('Inputs', 'H136', 'additional private input', None, 'unexpected state policy data'),
             ('Inputs', 'B136', 'CA', '"CA"', 'state selection'),
+            # The published text, which showed a scenario selector that is not 1, 2 or 3 as a blank state.
+            ('Inputs', 'B136', 'CA', 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")',
+             'state selection'),
             ('Inputs', 'B129', 'OK', '"OK"', 'state selection'),
             ('Inputs', 'B7', 'personal scenario', '"personal scenario"', 'state selection'),
             ('Inputs', 'D8', 93, '93', 'literal whole ages'),

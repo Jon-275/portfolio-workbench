@@ -19,14 +19,14 @@ are rewritten; the others stay, each for the reason its class gives.
   comparing the two builds cell by cell, and the counts are in the pull request.
 - E5. The counts are shown: the calls are printed by sheet and class, and the totals are held (95 kept in
   cells, 10 rewritten, 2 outside cells, none refused).
-- E6. No engine module changed (``test_cutover_phase_5`` holds every module's digest), and no rewritten
+- E6. No engine module changed: the modules have the digest phase 4 holds since unit K9-5. No rewritten
   formula is over 800 characters.
 
 With a broken input the ten cells now show the Excel error where they showed 0, the target mix or a blank.
 In each such state a status cell already reads other than ``OK`` and the market identity is an error, so
 the run is refused.
 
-``Parser`` and ``Rule`` need no workbook. ``Built`` reads the build's formula texts: from the workbook
+``Parser``, ``Rule`` and ``Sources`` need no workbook. ``Built`` reads the build's formula texts: from the workbook
 ``RISK_FRESH_WORKBOOK`` names, or else from one it authors without a spreadsheet program, by the route the
 build takes before Calc calculates it (plan, author, package, ``engine_candidate.build``). The saved values
 need the calculated build, and that test is skipped by name without it.
@@ -35,6 +35,7 @@ need the calculated build, and that test is skipped by name without it.
 from __future__ import annotations
 
 from collections import Counter
+from hashlib import sha256
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -46,16 +47,22 @@ from openpyxl.formatting.rule import FormulaRule
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
+import candidate_layout
 import engine_candidate
 import engine_candidate_workbook
 import fresh_risk_fixture
 import iferror_audit as audit
+import ledger_fields
+from test_cutover_phase_4 import MODULES, digest
+from vba_modules import ENGINE
 from workbook_formulas import FormulaView
 
 MIX, METRICS = 'Asset_Allocation', 'Planning Metrics'
 _BLEND = ('IFERROR((Inputs!$B$25*{0}99+Inputs!$B$26*{0}100+Inputs!$B$27*{0}101+Inputs!$B$31*{0}102)'
           '/SUM(Inputs!$B$25:$B$27,Inputs!$B$31),{0}99)')
-_WAGES = 'INDEX(Projection!${}$5:${}$130,MAX(1,Inputs!$B$10-Engine_FirstAge))'
+_FINAL = 'INDEX({},MAX(1,Inputs!$B$10-Engine_FirstAge))'
+_TAX, _WAGES = (_FINAL.format(candidate_layout.column_range(field))
+                for field in ('projection.current_year_tax', 'projection.gross_wages'))
 # The nine divisions as the build of before held them: an error showed as 0 or as the target mix.
 DIVIDED = {
     **{f'{MIX}!C{row}': f'IFERROR($B{row}/SUM($B$71:$B$75),0)' for row in range(71, 76)},
@@ -64,7 +71,7 @@ DIVIDED = {
     f'{MIX}!C103': _BLEND.format('C'),
     f'{METRICS}!B39': ('IF(Engine_BaseStatus="current",IF(OR(Engine_YearCount=0,Inputs!$B$10>Engine_LastAge),"",'
                        'IF((Inputs!$B$10<=Engine_FirstAge),"n/a - no working years",'
-                       f'IFERROR({_WAGES.format("AV", "AV")}/{_WAGES.format("I", "I")},0))),"")'),
+                       f'IFERROR({_TAX}/{_WAGES},0))),"")'),
 }
 # The state selection as the build of before held it: a bad scenario selector showed as a blank state.
 SELECTION = 'Inputs!B136'
@@ -82,9 +89,10 @@ KEPT = {
     'Income_Targeting': {'sentinel': 1},
 }
 OUTSIDE = {'Conversion Detail!@format': 'TRUE', 'Path_Ledger!@validation': 'FALSE'}
-# The readers of the chosen conversion year: each shows nothing, or a prompt, while the position is 0.
-YEAR_READERS = ('Income_Targeting!F5', *(f'Income_Targeting!B{row}' for row in (*range(7, 21), 31, 32)),
-                'Conversion Detail!D3')
+# The readers of the chosen conversion year on its own sheet: each shows nothing, or a prompt, while the
+# position is 0. One more reader is a cell above the comparison table, which the test finds by its sheet.
+YEAR = 'Income_Targeting'
+YEAR_READERS = (f'{YEAR}!F5', *(f'{YEAR}!B{row}' for row in (*range(7, 21), 31, 32)))
 # Saved values of the fictional example that only the entries decide, equal on every host.
 VALUES = {f'{MIX}!C71': 0.35, f'{MIX}!C72': 0.2, f'{MIX}!C73': 0.35, f'{MIX}!C74': 0.1, f'{MIX}!C75': 0.0,
           f'{MIX}!B90': 0.04472222222222222, f'{MIX}!B103': 0.06345968749999997, f'{MIX}!C103': 0.05872156249999994,
@@ -250,6 +258,16 @@ class Rule(unittest.TestCase):
                                  ('Inputs!@validation', 'validation', '0'): audit.REFUSED})
 
 
+class Sources(unittest.TestCase):
+    """E6 in the sources."""
+
+    def test_engine_is_untouched(self) -> None:
+        """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
+        lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE]
+        self.assertEqual((len(lines), digest(lines)), MODULES)
+        self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
+
+
 class Built(unittest.TestCase):
     """E1 to E6 on the build: its formula texts, and its saved values when it is calculated."""
 
@@ -279,6 +297,18 @@ class Built(unittest.TestCase):
         text = self.view.cell(*split(place)).formula
         self.assertIsNotNone(text, place)
         return text or ''
+
+    def formula_outside(self, place: str) -> str:
+        """The one formula text held at a place outside the cells."""
+        (text,) = [text for where, _, _, text in audit.inventory(self.view) if where == place]
+        return text
+
+    def number(self, sheet: str, address: str) -> float:
+        """A saved number of the build."""
+        value = self.view.cell(sheet, address).value
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            self.fail(f'{sheet}!{address} holds no number: {value!r}')
+        return float(value)
 
     def test_every_call_is_classified(self) -> None:
         """No call is refused, and the calls by sheet and class are the 95 that stay, with two outside cells."""
@@ -328,18 +358,16 @@ class Built(unittest.TestCase):
         self.assertEqual(readers['Path_Ledger!K4'], ('Path_Ledger!@validation',))
         self.assertIn('OR(AND(B3>=1,B3<=$K$4),AND(B3>1000,B3<=1000+$K$4),', self.formula_outside('Path_Ledger!@validation'))
         # The chosen conversion year: every reader shows nothing, or a prompt, while it is 0.
-        self.assertEqual(readers['Income_Targeting!B6'], YEAR_READERS)
-        for place in YEAR_READERS:
+        found = readers[f'{YEAR}!B6']
+        beside = tuple(place for place in found if split(place)[0] == YEAR)
+        self.assertEqual(beside, YEAR_READERS)
+        self.assertEqual([split(place)[0] for place in found if place not in beside], [ledger_fields.COMPARISON])
+        for place in found:
             text = self.formula(place)
-            test = 'IF(Income_Targeting!$B$6=0,"' if place.startswith('Conversion') else 'IF($B$6=0,"'
+            test = 'IF($B$6=0,"' if place in beside else f'IF({YEAR}!$B$6=0,"'
             # The test is made once, and it is the first thing the reader does with the position.
             self.assertEqual((place, text.count(test)), (place, 1))
             self.assertEqual(text.index('$B$6'), text.index(test) + test.index('$B$6'), place)
-
-    def formula_outside(self, place: str) -> str:
-        """The one formula text held at a place outside the cells."""
-        (text,) = [text for where, _, _, text in audit.inventory(self.view) if where == place]
-        return text
 
     def test_saved_values_hold(self) -> None:
         """The ten cells hold the values of the build of before, and none of their formulas is over 800 characters."""
@@ -350,14 +378,14 @@ class Built(unittest.TestCase):
         saved = {place: self.view.cell(*split(place)).value for place in VALUES}
         self.assertEqual(saved, VALUES)
         # The two blended returns are the segments of the market identity that read them.
-        segments = [self.view.cell('Engine_State', address).value for address in ('BB103', 'BB104')]
+        segments = [self.number('Engine_State', address) for address in ('BB103', 'BB104')]
         self.assertEqual(segments, [VALUES[f'{MIX}!B103'], VALUES[f'{MIX}!C103']])
         # Tax over wages of the final working year: the quotient of the two ledger cells the formula reads.
-        first, last = (self.view.cell('Inputs', address).value for address in ('B8', 'B10'))
-        row = 4 + int(last - first)
-        tax, wages = (self.view.cell('Projection', f'{column}{row}').value for column in ('AV', 'I'))
+        row = 4 + int(self.number('Inputs', 'B10') - self.number('Inputs', 'B8'))
+        tax, wages = (self.number(*split(ledger_fields.ref(field, row).replace('$', '')))
+                      for field in ('projection.current_year_tax', 'projection.gross_wages'))
         self.assertGreater(wages, 0)
-        self.assertEqual(self.view.cell(*split(f'{METRICS}!B39')).value, tax / wages)
+        self.assertEqual(self.number(METRICS, 'B39'), tax / wages)
 
 
 if __name__ == '__main__':

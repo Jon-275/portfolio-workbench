@@ -57,7 +57,8 @@ def stage(path: Path, *, fixed_missouri: bool = False, mounted: bool = False, tr
             source = f"'Plan Inputs'!${column}${physical}"
             inputs[f'{column}{canonical}'] = f'=IF(ISBLANK({source}),"",{source})'
     inputs['B4'] = '=IF(ISBLANK(\'Plan Inputs\'!$B$4),"",\'Plan Inputs\'!$B$4)'
-    inputs['B136'] = f'=IFERROR(IF(ISBLANK(INDEX({inputs_state},1,$B$4)),"",INDEX({inputs_state},1,$B$4)),"")'
+    active_state = f'IF(ISBLANK(INDEX({inputs_state},1,$B$4)),"",INDEX({inputs_state},1,$B$4))'
+    inputs['B136'] = f'=IFERROR({active_state},"")' if trial_sheet else '=' + active_state
     inputs['B137'] = '=INDEX($D$137:$F$137,1,$B$4)'
     for address, source in (('B4', 'B4'), ('B136', trial_state), ('B137', 'B137')):
         trial[address] = f'=IF(ISBLANK(Inputs!{source}),"",Inputs!{source})'
