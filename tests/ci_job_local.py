@@ -54,7 +54,7 @@ Step = dict[str, Any]
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
     FRESH: '3984b9fbbf222644cb26b5ddb59c515ed0727d7657019fd76c600ac80bc5e23a',
-    'release_workbook': 'a2aa8b640942bc39a46c8db240ca0eb5bd9c0a2edaebca87da107acf45e148d7',
+    'release_workbook': '206c8bce0345e9df88c041de3855b2e52ed4b85ba5847767d4297787d6e620ac',
     'published_workbook_calc': '6a40123dc085cdfb28a6c09677482ddd237e26acb4ce6587711ef15968a07936',
     'structure_and_reports': '0104f44855a9531a09500cbfa27c481569de480640865a63929210eb0bb42b17',
     ENGINE: '5c3766bc8f7eed741a3cd4176fbd029a2a7c46f322757cb6b6ba01ae34f124d7',
