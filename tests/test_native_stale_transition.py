@@ -20,7 +20,7 @@ NEW_RECORD = 'native-risk-v6|restored inputs'
 # What Excel shows once the restore withholds the completed result: a stale status, hidden figures
 # and the restored inputs' assumption record.
 WITHHELD = {
-    'Risk_Data': {'Z1': 'stale'}, 'Market_Paths': {'BB3': NEW_RECORD},
+    'Risk_Data': {'Z1': 'stale'}, 'Engine_State': {'BB3': NEW_RECORD},
     'Summary': {'F12': '', 'K24': ''}, 'Risk Results': {'B7': '', 'F7': ''}, 'Funding_Paths': {'A6': '', 'B6': ''},
 }
 

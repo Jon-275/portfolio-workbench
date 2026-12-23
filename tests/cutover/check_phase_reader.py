@@ -57,10 +57,11 @@ class PhaseReader(unittest.TestCase):
 
     def test_engine_readiness(self) -> None:
         """Only an unrun engine reaches the catalog reader, which owns the full identity check."""
-        self.book.create_sheet('Engine_State')
+        state = self.book.create_sheet('Engine_State')
         risk = self.book['Risk_Data']
         risk['Z2'] = NATIVE_SCHEMA
-        self.book['Market_Paths']['BB3'] = 'native-risk-v6|catalog|'
+        # The engine workbook holds readiness and the record on its state sheet, not on Market_Paths.
+        state['AL3'], state['BB3'] = 'OK', 'native-risk-v6|catalog|'
         with patch('risk_engine.scenario._state_runtime_policy') as validate:
             with self.assertRaisesRegex(ValueError, 'empty market'):
                 self.read()

@@ -165,10 +165,12 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # command names, so a file that reaches the model only through an import is not found, and a
 # reader of the ordered variant is not counted (OPEN names its build). test_cutover_phase_3
 # holds both lists and the counts to the workflow.
-# The seven test modules that name the fixture fresh_formula_workbook(): six read the v1.7.0
-# workbook through it, and test_cutover_phase_2 holds its refusal of any other file.
-FIXTURE_MODULES = ('test_cutover_phase_2', 'test_macro_runner_contract', 'test_r1_one_model', 'test_risk_annual',
-                   'test_risk_payroll_annual_cash', 'test_risk_scenario', 'test_risk_workbook')
+# The eight test modules that name the fixture fresh_formula_workbook(): seven read the v1.7.0
+# workbook through it, and test_cutover_phase_2 holds its refusal of any other file. Unit K9-3m adds
+# test_cutover_phase_3m, which reads the v1.7.0 workbook's assumption record on Market_Paths to hold that the
+# reader still takes the published layout.
+FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
+                   'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario', 'test_risk_workbook')
 # The other files a workflow command names that name the tracked v1.7.0 workbook in their own text. Some read
 # its formula sheets and others its saved values, its bytes, its size or its privacy: which is not sorted here.
 TRACKED_FILES = (
@@ -180,13 +182,16 @@ TRACKED_FILES = (
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Five commands run the fixture's modules, 18 others run the other files: 23 commands without a row.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 5, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 23}
+# Six commands run the fixture's modules, 18 others run the other files: 24 commands without a row.
+INSIDE = {'fixture_modules': 8, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 18, 'commands': 24}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
 # The audit's checks: those whose recorded value is held to the frozen v1.7.0 ledger, and those with no frozen value.
 AUDIT = {'checks': 190, 'replayed': 167, 'not_replayed': 23}
+# The six readiness cases of the retired step: what the script checked, and what test_cutover_phase_3m holds
+# on the engine build, each exactly as the script compared it.
+READINESS = {'checks': 52, 'held': 50, 'not_held': 2}
 # Replacement tests whose Calc leg runs only in the full route, in engine_funding or engine_base_calc. The steps
 # they replace ran on integration pull requests too, and each row that names one says so.
 FULL_ROUTE_ONLY = ('test_engine_funding_years.YearsInLibreOffice.', 'test_conversion_matrix.LiveMatrix.',
@@ -328,6 +333,23 @@ RETIRED: dict[str, tuple[tuple[str, ...], str]] = {
         'no trial selector. Trial_Healthcare!M5, N5, O5 and R5, the trial\'s opening row (16): the engine writes no '
         'opening row for a path, and the base plan\'s opening row is held, with its year and price index. The '
         'script\'s second reading of the path guideline (12) is the same engine figure.'),
+    'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"': (
+        ('test_cutover_phase_3m.Readiness.test_six_cases_hold_on_the_engine_build',
+         'test_cutover_phase_3m.Readiness.test_trial_numbers_and_path_counts',
+         'test_cutover_phase_3m.Built.test_entry_rules_for_pay_and_spending'),
+        'Recalculated six households on the v1.7.0 formula workbook and read each with that workbook\'s reader: '
+        f'{READINESS["checks"]} checks. The same six cases are recalculated on the engine build with the script\'s '
+        f'own entries and expected values, and {READINESS["held"]} checks are held exactly, as the script compared '
+        'them. Inputs!B71, Inputs!B70 and the market check (now Engine_State!AL3) in each case, and the message at '
+        'Risk_Settings!A44 in the three cases with a market message (21): the engine build shows that message '
+        'whatever the base status since cutover unit K9-3m. The assumption record read or refused with the '
+        'message (6). The engine workbook\'s reader in place of the formula reader: the three selected amounts in '
+        'the five cases with a valid plan and the refusal of the sixth (16), a blank or zero saved selection '
+        'read as 0 (2), and five refusals of a blank or mistyped entry (5). The other '
+        f'{READINESS["not_held"]} are not held: the formula reader refused a changed saved selection at Inputs!B12 '
+        '(125 and 0.00000001), and the engine reader reads no saved cell, so those two copies load as entered '
+        'and the test counts them. The entry rules and the 76 trial-number cases run on the engine build '
+        'unchanged.'),
 }
 # Each test a kept command no longer selects, written 'job: test id'.
 RETIRED_TESTS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -460,18 +482,10 @@ LAW_CASE_COUNTS = (9, 4)
 ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_cutover_phase_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_engine_release_laws.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_engine_cutover.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 OPEN: dict[str, str] = {
-    'release_workbook: python tests/phase_readiness_acceptance.py "$RELEASE_WORKBOOK"':
-        'Stays on the v1.7.0 workbook for the owner to decide. On the engine build its entry rules and 76 '
-        'trial-number cases pass, and its six readiness cases give the Inputs!B71, Inputs!B70 and Market_Paths!AL3 '
-        'the script expects. Risk_Settings!A44 differs in three of the six: the engine build shows the market '
-        'message there only while the base plan is current, so after an entry changes it is blank where the script '
-        'expects "Enter retirement spending on Plan Inputs for the longer market tests." (retirement at 100 and at '
-        '105) and "Extend or correct the plan" (retirement during the base plan). The script then stops at the '
-        'formula workbook\'s reader, which checks saved ledger rows the engine build does not recalculate. No '
-        'engine test holds the six cases.',
     'inputs_and_healthcare: python tools/model_plan.py --test-ordered-state-catalog-runtime '
     'workbook/build-template.xlsx "$build_dir/plan.json"':
         'Authors the draft the engine build starts from (example_values.build_from_template passes the same '

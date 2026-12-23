@@ -1,5 +1,5 @@
 {
-  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; chart_sources and shape as counted.",
+  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; census_in_part: the census cells that show an input message whatever the base status and withhold only the result they read; chart_sources and shape as counted.",
   "formulas": {
     "Funding_Calc": {
       "count": 0,
@@ -18,7 +18,7 @@
       "owner": "K-7"
     },
     "Risk_Trials": {
-      "count": 1841,
+      "count": 1842,
       "owner": "K-7"
     }
   },
@@ -119,6 +119,9 @@
     "Risk_Settings": 2,
     "Summary": 183
   },
+  "census_in_part": [
+    "Risk_Settings!A44"
+  ],
   "census_names": [
     "RMChartPortfolioAge",
     "RMChartPortfolioBalance",

@@ -181,7 +181,7 @@ def check_run_of_release(release: Path, run: Path, *, rules_undone: bool = False
         unrun = 'none' if engine else 'missing'
         assert status == unrun, f'The release must ship with empty market results ({unrun!r}), not {status!r}'
         assert results['Z1'].value == 'current' and results['Z6'].value == 'complete', 'The run is not complete'
-        live = shipped['Market_Paths']['BB3'].value
+        live = shipped['Engine_State' if engine else 'Market_Paths']['BB3'].value
         assert isinstance(live, str) and live and results['Z8'].value == live, \
             'The run used different assumptions from the release'
         settings = shipped['Risk_Settings']

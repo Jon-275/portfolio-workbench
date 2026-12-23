@@ -44,29 +44,35 @@ def validation_formula(*, with_state_policy: bool = False) -> str:
 
 def filing_inspection_formula(*, with_state_policy: bool, with_irmaa_history: bool,
                               with_state_filing: bool = False, with_state_catalog: bool = False,
-                              with_state_table: bool = False) -> str:
+                              with_state_table: bool = False, trial_identity: bool = True) -> str:
     """Build the annual trial gate from the effective household and market inputs.
 
     ``with_state_table`` admits every state the shared state tax table lists.
+    ``trial_identity`` compares the household profile and the state with the trial model's
+    copies on ``Trial_Inputs``. The engine workbook's gate on ``Engine_State`` leaves both
+    comparisons out: each copy is the input it would be compared with.
     """
     selected = f'Inputs!$B${PROFILE_ROW}'
-    cloned = f'Trial_Inputs!$B${PROFILE_ROW}'
-    matching = (f'AND(OR(EXACT({selected},"Joint"),EXACT({selected},"Single")),'
-                f'EXACT({selected},{cloned}))')
+    profile = [f'OR(EXACT({selected},"Joint"),EXACT({selected},"Single"))']
+    if trial_identity:
+        profile.append(f'EXACT({selected},Trial_Inputs!$B${PROFILE_ROW})')
+    matching = 'AND(' + ','.join(profile) + ')'
     annual_validation = validation_formula(with_state_policy=with_state_policy)[1:]
     if with_irmaa_history:
         annual_validation = f'IF({INSPECTION_HISTORY_ADDRESS}="OK",{annual_validation},{INSPECTION_HISTORY_ADDRESS})'
     household = f'IF(IFERROR({matching},FALSE()),{annual_validation},"Check household identity for the annual trial")'
     if with_state_filing:
         state = f'Inputs!$B${WORKBOOK_JURISDICTION_ROW}'
-        trial_state = f'Trial_Inputs!$B${WORKBOOK_JURISDICTION_ROW}'
         policies = state_catalog.POLICIES if with_state_catalog else (CALIFORNIA_POLICY, FLORIDA_POLICY)
         known_states = 'OR(' + ','.join(f'EXACT({state},"{policy.jurisdiction}")' for policy in policies) + ')'
         if with_state_table:
             from state_tax_table import admitted
 
             known_states = admitted(state)
-        state_matches = f'IFERROR(AND({known_states},EXACT({state},{trial_state})),FALSE())'
+        listed = [known_states]
+        if trial_identity:
+            listed.append(f'EXACT({state},Trial_Inputs!$B${WORKBOOK_JURISDICTION_ROW})')
+        state_matches = 'IFERROR(AND(' + ','.join(listed) + '),FALSE())'
         return (f'=IF(Inputs!B129<>"OK",Inputs!B129,IF({state_matches},{household},'
                 '"Check state identity for the annual trial"))')
     return '=' + household

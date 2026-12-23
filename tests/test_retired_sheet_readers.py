@@ -40,6 +40,13 @@ SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(en
 TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
+# The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
+MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'), ('Risk_Trials', 'B7'),
+                  ('Risk_Trials', 'JZ7'), ('Funding_Path_Data', 'B7'), ('Funding_Path_Data', 'GBH7'))
+# The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
+MARKET_MESSAGE_BEFORE = 'IF(Market_Paths!AL3<>"OK",Market_Paths!AL3,IF(Risk_Data!Z9="","",Risk_Data!Z9))'
+MARKET_MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
+                  'IF(Engine_BaseStatus="current",IF(Risk_Data!Z9="","",Risk_Data!Z9),""))')
 _SHEET_DATA = re.compile(rb'<sheetData[ >].*?</sheetData>|<sheetData/>', re.S)
 _PROTECTION = re.compile(rb'<sheetProtection[^>]*/>')
 
@@ -410,10 +417,19 @@ class CandidateWorkbookTest(unittest.TestCase):
               f'{sum(map(len, self.census.chart_sources.values()))} chart sources, {len(self.census.shape)} shape cells')
 
     def test_census_cells_are_withheld_and_read_the_stored_shape(self) -> None:
-        """B16 by structure: every census cell is gated, and no withheld cell reads the live plan shape."""
+        """B16 by structure: every census cell is gated, and no withheld cell reads the live plan shape.
+
+        One cell is withheld in part: the market input message is an input check and is always
+        shown, and only the run status it reads is gated.
+        """
+        in_part = []
         for sheet, cells in self.census.cells.items():
             for address in cells:
                 formula = self.candidate.cell(sheet, address).formula or ''
+                if (sheet, address) == engine_candidate.MESSAGE:
+                    self.assertEqual(formula, MARKET_MESSAGE)
+                    in_part.append(f'{sheet}!{address}')
+                    continue
                 if sheet == 'Conversion Detail' and address_of(address)[1] >= 5:
                     self.assertFalse(formula, address)
                     self.assertIsNone(self.candidate.cell(sheet, address).value, address)
@@ -423,6 +439,7 @@ class CandidateWorkbookTest(unittest.TestCase):
                 self.assertTrue(formula.startswith(f'IF({gate},'), f'{sheet}!{address}')
                 for live in report_census.SHAPE:
                     self.assertIsNone(re.search(re.escape(live) + '(?![0-9])', formula), f'{sheet}!{address}')
+        self.assertEqual(in_part, RATCHET['census_in_part'])
 
     def _repairs(self) -> dict[tuple[str, str], str]:
         """Require each corrected formula, protected blank ID, validation and empty series cache."""
@@ -448,6 +465,15 @@ class CandidateWorkbookTest(unittest.TestCase):
                 expected[key] = before.replace(match, f'$Z${row + 7}')
         for key in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
             expected[key] = engine_denominators.formula(*key, self.release.cell(*key).formula)
+        # The market identity moved to Engine_State (K9-3m): seven inherited readers name its new home.
+        for key in MARKET_READERS:
+            before = self.release.cell(*key).formula
+            expected[key] = before.replace('Market_Paths!$BB$3', 'Engine_State!$BB$3').replace(
+                'Market_Paths!AL3', 'Engine_State!AL3')
+            self.assertNotEqual(expected[key], before, key)
+            self.assertNotIn('Market_Paths', expected[key], key)
+        self.assertEqual(self.release.cell(*engine_candidate.MESSAGE).formula, MARKET_MESSAGE_BEFORE)
+        expected[engine_candidate.MESSAGE] = MARKET_MESSAGE
         for key, rule in expected.items():
             self.assertEqual(self.candidate.cell(*key).formula, rule, key)
         with ZipFile(self.candidate.path) as archive:

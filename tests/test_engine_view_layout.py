@@ -23,7 +23,7 @@ def isolated() -> BytesIO:
     risk = book.create_sheet('Risk_Data')
     for cell, value in {'A1': 'current', 'Z1': 'current', 'Z6': 'complete', 'Z8': KEY, 'Z10': 2, 'Z11': 137}.items():
         risk[cell] = value
-    book.create_sheet('Market_Paths')['BB3'] = KEY
+    book.create_sheet('Engine_State')['BB3'] = KEY
     risk['A2'] = 123
     trials = book.create_sheet('Risk_Trials')
     for row, code in enumerate((1, 1002, 2101, 2207, 2001), 8):
@@ -33,7 +33,7 @@ def isolated() -> BytesIO:
                                        'Engine_FirstAge': 'Risk_Data!$A$2',
                                        'Engine_Out_MarketIDs': 'Risk_Trials!$A$8:$A$12',
                                        'Engine_Out_MarketTrials': 'Risk_Trials!$B$8:$AG$12',
-                                       'Engine_LiveMarketContext': 'Market_Paths!$BB$3'}).items():
+                                       'Engine_LiveMarketContext': 'Engine_State!$BB$3'}).items():
         book.defined_names.add(DefinedName(name, attr_text=area))
     before, after = BytesIO(), BytesIO()
     book.save(before)

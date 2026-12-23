@@ -20,8 +20,9 @@ class trial:
     """Market outcome columns with parallel real and nominal histories."""
 
     SHEET = 'Risk_Trials'
-    MARKET = 'Market_Paths'
-    CONTEXT = f'{MARKET}!$BB$3'
+    # The live assumption record and the market readiness message, both on Engine_State (cutover unit K9-3m).
+    CONTEXT = 'Engine_State!$BB$3'
+    READY = 'Engine_State!$AL$3'
     CAPACITY = 1000
     FIRST = FIRST_CAPTURE_ROW
     LAST = FIRST + 2 * CAPACITY + 33 - 1

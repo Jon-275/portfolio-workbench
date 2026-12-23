@@ -40,17 +40,18 @@ each macro call. The AppleScript dictionary does not expose a readable cursor se
 check samples the live plan and its report. Use `native_base_plan.py` separately to check saved
 results, every ledger cell and the reopened workbook.
 
-At each step the selected state must agree on Inputs and Trial_Inputs in B136 and on
-Market_Paths in BB710. Market_Paths!AL3 must show OK, Risk_Data!Z1 must show missing because
-there is no market batch, and Risk_Settings!A44 must have no warning. These checks detect a
-missed state refresh even when the base report has the expected number of rows.
+At each step the selected state on Inputs in B136 must agree with its segment of the market
+assumption record on Engine_State in BB710. Engine_State!AL3 must show OK, Risk_Data!Z1 must
+show missing because there is no market batch, and Risk_Settings!A44 must have no warning. These
+checks detect a missed state refresh even when the base report has the expected number of rows.
+The runner no longer refreshes the trial model's sheets, so the driver reads none of them.
 
 ## Evidence and recovery
 
 The initial `started.json` records the commit and hashes for the launcher and candidate.
 The mode files `manual.json` and `automatic.json` contain the control and plan hashes, launcher
 output and diagnostics. Each numbered observation gives the step, control value before and
-after, status, report row count, the three state codes, the three market indicators, outcome
+after, status, report row count, the two state codes, the three market indicators, outcome
 and message. Only `passed.json` records successful
 completion of both modes against one build and one unchanged source. A failed run stops before
 the next mode.

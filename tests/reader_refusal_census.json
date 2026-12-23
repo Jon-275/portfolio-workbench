@@ -358,7 +358,7 @@
   "scenario:_state_runtime_layout:_invalid:expected the authored combined market validation formula": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "Market_Paths!AL3:AL6 are locked readiness formulas. The market tests vary their referenced literals."
+   "reason": "Engine_State!AL3:AL6 are locked readiness formulas. The market tests vary their referenced literals."
   },
   "scenario:_state_runtime_layout:_invalid:expected the authored state and market validation formula": {
    "count": 1,
@@ -368,7 +368,7 @@
   "scenario:_state_runtime_layout:_invalid:expected the authored assumption record formula": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "Market_Paths!BB3 is the protected context expression. The settings change its inputs only."
+   "reason": "Engine_State!BB3 is the protected context expression. The settings change its inputs only."
   },
   "scenario:_ordered_workbook:_invalid:{}": {
    "count": 1,

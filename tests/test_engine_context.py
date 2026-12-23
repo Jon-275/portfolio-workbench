@@ -258,7 +258,7 @@ class CandidateContextTest(unittest.TestCase):
 
         graph = order.precedents(self.view)
         self.assertEqual(Counter(s for s, _ in graph), {
-            'Inputs': 420, 'Asset_Allocation': 22, 'Tax_Tables': 2, 'Engine_State': 1007 + 688 + 42})
+            'Inputs': 420, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -273,7 +273,7 @@ class CandidateContextTest(unittest.TestCase):
                 self.assertIn((ec.STATE_SHEET, 'B2'), order.unresolved(graph, visits[:i] + visits[i + 1:]))
 
     def test_scoped_report_order(self) -> None:
-        """Trace the VBA visits, counting reads of the two market calculation sheets separately."""
+        """Trace the VBA visits: the base visits settle the market identity, the later ones the reports."""
         from collections import Counter
         from pathlib import Path
         import base_calculation_order as order
@@ -286,23 +286,25 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        self.assertEqual(len(graph), 6504 + 2 + 688 + 42)
+        self.assertEqual(len(graph), 6504 + 1 + 688 + 42 + 1559)
         self.assertEqual({s: Counter(t for t, _ in items) for s, items in readers.items()}, {
-            'Market_Paths': {'Risk_Settings': 1},
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertFalse(order.unresolved(graph, first + later))
+        # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
-        self.assertFalse(order.unresolved(controls, first + later))
-        self.assertEqual({cell for sheet, cell in controls if sheet == 'Trial_Inputs'}, {'B136', 'B137'})
-        stale = order.unresolved(controls, first + [name for name in later if name != 'Trial_Inputs'])
-        self.assertIn(('Market_Paths', 'AL3'), stale)
-        self.assertLess(later.index('Market_Paths'), later.index('Risk_Trials'))
+        self.assertEqual(Counter(s for s, _ in controls), {
+            'Engine_State': 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+        self.assertFalse(order.unresolved(controls, first))
+        for i in range(len(first)):
+            with self.subTest(omit=i):
+                self.assertIn((ec.STATE_SHEET, 'AL3'), order.unresolved(controls, first[:i] + first[i + 1:]))
+        self.assertFalse({'Trial_Inputs', 'Market_Paths'} & set(first + later))
         self.assertLess(later.index('Risk_Trials'), later.index('Risk_Data'))
         self.assertLess(later.index('Risk_Data'), later.index('Risk_Settings', later.index('Risk_Data')))
         self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
         for cell in ('KA8', 'KB8', 'KA1007', 'KB1007'):
             self.assertTrue(self.view.cell('Risk_Trials', cell).is_formula, cell)
-        for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Income_Targeting', 'Market_Paths'):
+        for removed in ('Planning Metrics', 'Risk_Data', 'Report_Data', 'Income_Targeting'):
             with self.subTest(removed=removed):
                 missing = order.unresolved(graph, first + [sheet for sheet in later if sheet != removed])
                 self.assertTrue(any(s != removed for s, _ in missing))
@@ -337,10 +339,10 @@ class CandidateContextTest(unittest.TestCase):
             'Engine_Out_MarketDetails': 'Risk_Data!$Z$9:$Z$14',
             'Engine_Out_MarketPaths': 'Funding_Path_Data!$B$8:$GBH$10',
             'Engine_Out_MarketPathIDs': 'Funding_Path_Data!$A$8:$A$10',
-            'Engine_LiveMarketContext': 'Market_Paths!$BB$3',
+            'Engine_LiveMarketContext': 'Engine_State!$BB$3',
             'Engine_MarketContext': 'Risk_Data!$Z$8',
             'Engine_MarketStatus': 'Risk_Data!$Z$1',
-            'Engine_MarketReady': 'Market_Paths!$AL$3'})
+            'Engine_MarketReady': 'Engine_State!$AL$3'})
         self.assertEqual({k: self.view.names[k] for k in names}, names)
         risk = load_plan_inputs(self.view.path).risk
         expected = [risk.stress_years, *risk.guardrail, risk.return_basis, risk.pairs, risk.seed,
@@ -372,7 +374,7 @@ class CandidateContextTest(unittest.TestCase):
         import engine_market_layout as layout
 
         with FormulaView(self.view.path) as mutated:
-            formulas = mutated.sheet('Market_Paths')
+            formulas = mutated.sheet(layout.HOME)
             for row in layout.SETTING_ROWS:
                 address, = [a for a, cell in formulas.items() if a.startswith('BB') and cell.formula
                             and f'Risk_Settings!B{row})' in cell.formula]

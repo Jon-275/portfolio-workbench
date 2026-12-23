@@ -27,7 +27,7 @@ def observations(mode: str) -> list[str]:
         held = 11 if mode == 'manual' else index + 21
         state = 'TX' if index == 1 else 'FL'
         plan, count, message = observed.split('|', 2)
-        result.append(f'{index}|{held}|{held}|{plan}|{count}|{state}|{state}|{state}|OK|missing||{message}')
+        result.append(f'{index}|{held}|{held}|{plan}|{count}|{state}|{state}|OK|missing||{message}')
     return result + ['closed']
 
 
@@ -50,10 +50,10 @@ class Isolation(unittest.TestCase):
             good = observations(mode)
             probe.verify(mode, good)
             for step in range(1, 6):
-                for field in range(12):
+                for field in range(11):
                     with self.subTest(mode=mode, step=step, field=field), self.assertRaises(ValueError):
                         bad = good.copy()
-                        parts = bad[step].split('|', 11)
+                        parts = bad[step].split('|', 10)
                         parts[field] = '99'
                         bad[step] = '|'.join(parts)
                         probe.verify(mode, bad)

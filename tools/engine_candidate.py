@@ -20,6 +20,10 @@ sheets already cloned from the formula ledgers). The candidate differs from it o
 - the other report sheets carry the base banner and the Summary chart starts without cached prices;
 - two divided report fields guard their denominators in the inputs, readiness and report;
 - market reports require current inputs and use the recorded trial IDs for their three selectors;
+- the market identity block (the assumption record, the readiness checks and what they read) moves from
+  ``Market_Paths`` to ``Engine_State`` at the same addresses, and every reader outside the trial model
+  reads it there (``engine_market_layout``);
+- the market input message on ``Risk_Settings`` is always shown; only its run status is withheld;
 - the four product actions sit beside Summary navigation, outside its print area.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
@@ -32,7 +36,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
 import sys
@@ -67,6 +71,10 @@ DROPPED = ('Funding_Calc',)
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
 GATE = 'Engine_BaseStatus="current"'
+# A census cell withheld in part: its market input message is an input check and is always shown, as
+# v1.7.0 showed it. Only the run status it reads is withheld with the reports.
+MESSAGE = ('Risk_Settings', 'A44')
+RUN_STATUS = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
 GREY_DXF = (f'<dxf xmlns="{X}"><font><color rgb="FF7F7F7F"/></font>'
             '<fill><patternFill patternType="solid"><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>')
 # Child order of a worksheet (ECMA-376 CT_Worksheet), to place a new element where Excel expects it.
@@ -117,6 +125,9 @@ class CandidateReport:
     dropped: tuple[str, ...] = DROPPED
     added: tuple[str, ...] = (*candidate_layout.ENGINE_SHEETS, STATE, engine_view_layout.SHEET)
     gated: dict[str, list[str]] = field(default_factory=dict)
+    in_part: list[str] = field(default_factory=list)
+    market_block: int = 0
+    market_readers: list[str] = field(default_factory=list)
     chart_sources: dict[str, list[str]] = field(default_factory=dict)
     repointed: dict[str, list[str]] = field(default_factory=dict)
     banners: dict[str, str] = field(default_factory=dict)
@@ -137,7 +148,10 @@ class CandidateReport:
             f'cleared ledger cells: {sum(self.cleared.values())} ({", ".join(f"{k} {v}" for k, v in self.cleared.items())})',
             f'dropped sheets: {", ".join(self.dropped)}; added sheets: {", ".join(self.added)}',
             f'withheld report cells: {sum(map(len, self.gated.values()))} on {len(self.gated)} sheets, '
-            f'of which chart sources {sum(map(len, self.chart_sources.values()))}',
+            f'of which chart sources {sum(map(len, self.chart_sources.values()))}; '
+            f'withheld in part: {len(self.in_part)} ({", ".join(self.in_part) or "none"})',
+            f'market identity: {self.market_block} formulas moved to {STATE}; inherited readers re-pointed: '
+            f'{len(self.market_readers)} ({", ".join(self.market_readers) or "none"})',
             f're-pointed to the stored plan shape: {sum(map(len, self.repointed.values()))}',
             f'banner cells: {len(self.banners)}; links removed: {len(self.removed_links)}; '
             f'cells removed: {len(self.removed_cells)}',
@@ -198,6 +212,50 @@ def gate(formula: str, *, chart: bool = False, zero: bool = False) -> str:
     """
     other = '0' if zero else 'NA()' if chart else '""'
     return f'IF({GATE},{formula},{other})'
+
+
+def market_message(formula: str) -> str:
+    """Show the market input message whatever the base status; withhold only the run status it reads."""
+    ready = engine_market_layout.READY
+    if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_STATUS})':
+        raise ValueError(f'Unexpected market message at {"!".join(MESSAGE)}.')
+    return f'IF({ready}<>"OK",{ready},{gate(RUN_STATUS)})'
+
+
+def _rehome_market(view: FormulaView, layout: engine_context.StateLayout,
+                   report: CandidateReport) -> engine_context.StateLayout:
+    """Lay the market identity block out on ``Engine_State`` at the draft's own addresses.
+
+    Each reader the draft has outside the trial model must be one the build re-points or
+    rewrites; any other is refused, so no reader is left on the old home unnoticed.
+    """
+    cells = engine_market_layout.home_cells(view)
+    if taken := sorted(cells.keys() & layout.cells.keys()):
+        raise ValueError(f'{STATE}!{taken[0]} is laid out twice.')
+    handled = {f'{sheet}!{address}' for sheet, addresses in engine_market_layout.INHERITED.items() for address in addresses}
+    handled |= {f'{engine_market_layout.results.SHEET}!Z1', '!'.join(MESSAGE)}
+    readers = set(engine_market_layout.old_readers(view, skip=DROPPED))
+    if readers != handled:
+        raise ValueError(f'Unexpected readers of the market identity: {sorted(readers ^ handled)}.')
+    report.market_block = sum(isinstance(value, str) and value.startswith('=') for value in cells.values())
+    return replace(layout, cells={**layout.cells, **cells})
+
+
+def _repoint_market(root: etree._Element, sheet: str, report: CandidateReport) -> None:
+    """Re-point a sheet's inherited readers of the market identity to its new home."""
+    wanted = set(engine_market_layout.INHERITED[sheet])
+    rows = {address_of(address)[1] for address in wanted}
+    cells = {node.get('r'): node for row in root.find(x('sheetData')) if int(row.get('r')) in rows
+             for node in row if node.get('r') in wanted}
+    for address in engine_market_layout.INHERITED[sheet]:
+        formula = cells[address].find(x('f')) if address in cells else None
+        if formula is None or formula.get('t') is not None or not formula.text:
+            raise ValueError(f'Expected a plain formula at {sheet}!{address}.')
+        moved = engine_market_layout.repoint(formula.text)
+        if moved == formula.text:
+            raise ValueError(f'{sheet}!{address} does not read the market identity.')
+        _set_formula(root, cells, address, moved)
+        report.market_readers.append(f'{sheet}!{address}')
 
 
 def runs(addresses: Sequence[str]) -> str:
@@ -454,7 +512,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         for column, caption in candidate_layout.comparison_headers():
             if view.cell(conversion_layout.DETAIL, column + '4').value != caption:
                 raise ValueError(f'Unexpected conversion header in column {column}.')
-        layout = conversion_context.extend(engine_context.state_layout(view))
+        layout = _rehome_market(view, conversion_context.extend(engine_context.state_layout(view)), report)
         found = report_census.census(view)
         if found.unresolved:
             raise ValueError(f'A formula names a sheet the workbook does not hold: {"; ".join(found.unresolved)}.')
@@ -484,7 +542,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         if set(additions.values()) & set(view.archive.namelist()):
             raise ValueError('A worksheet part already occupies a candidate destination.')
         names = dict(layout.names)
-        names.update(engine_market_layout.names(view))
+        names.update(engine_market_layout.names(view, home=engine_market_layout.DRAFT))
         names.update(engine_view_layout.names())
         if distinguish_unrun:
             names.update(engine_market_status.HELPERS)
@@ -528,7 +586,8 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                 elif part.startswith('xl/drawings/drawing') and part.endswith('.xml'):
                     data = _buttons(data, report)
                 elif (sheet in candidate_layout.SHEETS or sheet in gated_sheets
-                      or sheet in engine_denominators.SHEETS or sheet in ('Appendix', 'Risk_Settings', 'Risk_Data')):
+                      or sheet in engine_denominators.SHEETS or sheet in ('Appendix', 'Risk_Settings', 'Risk_Data')
+                      or sheet in engine_market_layout.INHERITED):
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
@@ -544,6 +603,8 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                     if sheet == 'Risk_Data':
                         _market_status(root, distinguish_unrun=distinguish_unrun)
                         engine_market_ranks.apply(root)
+                    if sheet in engine_market_layout.INHERITED:
+                        _repoint_market(root, sheet, report)
                     if distinguish_unrun and sheet in ('Summary', 'Risk Results'):
                         for cell in root.iter(x('c')):
                             rule = cell.findtext(x('f'))
@@ -570,6 +631,10 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
     if report.buttons_added != [item[1] for item in ACTIONS]:
         destination.unlink()
         raise ValueError('Expected one Summary drawing with all four engine actions.')
+    if (len(report.market_readers) != sum(map(len, engine_market_layout.INHERITED.values()))
+            or report.in_part != ['!'.join(MESSAGE)]):
+        destination.unlink()
+        raise ValueError('Expected every inherited reader of the market identity and the market message.')
     _grey(destination, report)
     return report
 
@@ -611,7 +676,10 @@ def _gate_sheet(root: etree._Element, view: FormulaView, sheet: str, found: repo
         text, replaced = repoint(short_reader(sheet, address, text), sheet)
         if replaced:
             report.repointed.setdefault(sheet, []).append(address)
-        if address in census:
+        if (sheet, address) == MESSAGE and address in census:
+            text = market_message(text)
+            report.in_part.append(f'{sheet}!{address}')
+        elif address in census:
             text = gate(text, chart=address in charts, zero=address in zeros)
             report.gated.setdefault(sheet, []).append(address)
             if address in charts:

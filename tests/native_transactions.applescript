@@ -43,7 +43,7 @@ on observeBook(book)
         set end of fieldsSeen to my integerText(value of range "B21" of incomeSheet)
         set end of fieldsSeen to my integerText(value of range "C24" of incomeSheet)
         set end of fieldsSeen to value of range "Z5" of marketSheet
-        set end of fieldsSeen to value of range "AL3" of worksheet "Market_Paths" of book
+        set end of fieldsSeen to value of range "AL3" of worksheet "Engine_State" of book
         set AppleScript's text item delimiters to "|"
         return fieldsSeen as text
     end tell
