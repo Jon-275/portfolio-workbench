@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 4702b98f79a7ef77025f6784e3eb22fc6e9012d0 probe '
+        result = ('K8a isolation 8f3d580b6899b014384d5767a6cfbb25d71fa35b probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -193,10 +193,10 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, 'ec12324da0afd56542dd6f46225af3d8bc3054fa'))
         with self.assertRaises(ValueError):
-            self.engine('conversion', raw.replace(tree, '3678edf78acb9c6178a098530bd8f784e2ce3ef2'))
+            self.engine('conversion', raw.replace(tree, '4702b98f79a7ef77025f6784e3eb22fc6e9012d0'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '4702b98f', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '8f3d580b', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -395,9 +395,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 156)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2108, 2048, 60])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2109, 2049, 60])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [101, 1682, 60], 'release_workbook': [7, 57, 0],
+        self.assertEqual(totals, {'structure_and_reports': [101, 1682, 60], 'release_workbook': [7, 58, 0],
                                   'published_workbook_calc': [10, 133, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -434,7 +434,7 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '4978bb0dd43e51b3dc09b0b11f3d74ca27191ee626fb7331c1f92f06830e4b24',
+            'release_workbook': 'af8213110dc9db5b97a2786f2deb76cb7884a9c917cc3990cfbfeaa9e99dd0ee',
             'published_workbook_calc': '9b7ee2594eb008ded3507dae2b3fb512e5dad49c29d20d5bc7a30aec3d69e9c1',
             'structure_and_reports': '18d02d72049553eb8a03afb42967990423b49b76f41ee000dd38118dc79d2ee9',
             'engine_base_calc': '530838366c0ae52c7fec91d43f8f1cf033c5c785c63b08beb061ce6c1ba13037',
