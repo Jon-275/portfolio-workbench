@@ -434,4 +434,4 @@ def whole(text: str, sheet: str, formula_at: Callable[[str], str | None]) -> str
                 if found is not None:
                     helpers[name] = found
                     pending.append(found)
-    return inline(text, helpers)
+    return inline(text, helpers) if helpers else text
