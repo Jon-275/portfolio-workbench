@@ -33,8 +33,13 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = '81afa0dfed358a269e6c232ca19f6fe687e95a48fa5bb255e10d484ed9d02a79'
-COUNTS = {'blank': 3794, 'zero': 1, 'chart': 630, 'banner': 11}
+GATE_DIGEST = '4a2f13492f616f42db371e2fa9e656527c2b222ed25c7000e21de8fe0d274f0a'
+COUNTS = {'blank': 3793, 'zero': 1, 'chart': 630, 'banner': 11}
+# One cell is withheld in part and is not among the blanks (cutover unit K9-3m): Risk_Settings!A44 shows the
+# market input message whatever the base status, and withholds only the last run's status. Its text is held here;
+# test_cutover_phase_3m holds what it shows.
+IN_PART = {'Risk_Settings!A44': 'IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
+                                'IF(Engine_BaseStatus="current",IF(Risk_Data!Z9="","",Risk_Data!Z9),""))'}
 
 
 def expected(model: annual.AnnualModel) -> ledger_view.View:
@@ -184,11 +189,17 @@ def install(profile: Path) -> None:
 def gates(book: Path) -> dict[str, str]:
     """Enumerate the guarded report formulas. Q2 alone keeps a numeric print-area sentinel."""
     found = {}
+    part: set[str] = set()
     with FormulaView(book) as view:
         for sheet in (*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS, *candidate_layout.SHEETS):
             for addr, cell in view.sheet(sheet).items():
                 text = cell.formula or ''
                 key = f'{sheet}!{addr}'
+                if key in IN_PART:
+                    if text != IN_PART[key]:
+                        raise ValueError(f'Unexpected partly withheld formula at {key}')
+                    part.add(key)
+                    continue
                 if text == 'Engine_Banner':
                     found[key] = 'banner'
                 elif text.startswith('IF(Engine_BaseStatus="current",'):
@@ -201,7 +212,7 @@ def gates(book: Path) -> dict[str, str]:
                     else:
                         raise ValueError(f'Unexpected review fallback at {key}')
     digest = sha256(''.join(f'{key} {kind}\n' for key, kind in sorted(found.items())).encode()).hexdigest()
-    if (digest != GATE_DIGEST or Counter(found.values()) != COUNTS
+    if (digest != GATE_DIGEST or Counter(found.values()) != COUNTS or part != set(IN_PART)
             or {k for k, v in found.items() if v == 'banner'} !=
             {f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS}):
         raise ValueError(f'Review census changed: {Counter(found.values())}')

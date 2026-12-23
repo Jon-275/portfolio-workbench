@@ -61,7 +61,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.WORKBOOK)
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.WORKBOOK)
-            self.assertEqual(len(cells), 4436)
+            self.assertEqual(len(cells), 4435)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             metrics['XFD1'] = metrics.pop('B8')
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
