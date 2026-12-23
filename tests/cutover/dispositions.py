@@ -1609,7 +1609,7 @@ FORMULA_MODEL_COUNTS = {'tests': 113, 'modules': 10,
 FORMULA_MODEL_ADDED: tuple[str, ...] = tuple(SPOUSE_START + name for name in SPOUSE_START_TESTS)
 # Unit K9-6 split the long formulas. It retired no test and moved none: "before" is every test ID under tests/
 # before it, and "added" its own tests in test_cutover_phase_6, so before + added is the number of tests now.
-LONG_FORMULA_COUNTS = {'before': 3108, 'tests': 0, 'added': 12}
+LONG_FORMULA_COUNTS = {'before': 3108, 'tests': 0, 'added': 15}
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 FORMULA_MODEL_HELPERS: dict[str, str] = {
     'single_profile_acceptance':
