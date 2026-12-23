@@ -46,7 +46,7 @@ from engine_fixture_workbook import (
     STORED_CONTEXTS, VARIANTS, Cells, Input, build_calculation_workbook, build_fixture, engine_version, input_cells,
     segment, segment_formula, stub_expected,
 )
-from package_macro import MODULE, SOURCE, verify_project
+from package_macro import verify_engine_candidate
 from vba_lint import FAULT_SEAM, FAULT_SEAM_TEST_ENTRY, Token, _is_op, _name, _statements, lint_module, lint_project
 from vba_modules import ENGINE, HARNESS, sources
 
@@ -185,11 +185,10 @@ class Sources(TestCase):
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])
 
-    def test_the_lint_finds_nothing_alone_or_beside_the_old_runner(self) -> None:
+    def test_the_lint_finds_nothing_alone_or_with_the_harness(self) -> None:
         for module in ENGINE:
             self.assertEqual([str(finding) for finding in lint_module(module, self.engine[module.name])], [])
-        together = {**self.engine, MODULE: SOURCE.read_text(encoding='ascii')}
-        self.assertEqual([str(finding) for finding in lint_project(together) if finding.module != MODULE], [])
+        self.assertEqual([str(finding) for finding in lint_project(self.engine)], [])
         self.assertEqual([str(finding) for finding in lint_project({**self.engine, **sources(HARNESS)})], [])
 
     def test_no_module_uses_an_identifier_the_old_runner_spells_two_ways(self) -> None:
@@ -515,17 +514,15 @@ class Sources(TestCase):
 class FixtureWorkbook(TestCase):
     """The packaged fixture workbook."""
 
-    def test_the_fixture_holds_the_runner_and_the_six_engine_modules(self) -> None:
+    def test_the_fixture_holds_the_engine_modules_and_no_other(self) -> None:
         with TemporaryDirectory() as scratch:
             packaged = build_fixture(Path(scratch) / 'build')
-            verify_project(packaged, engine=True)
-            with self.assertRaisesRegex(ValueError, 'unexpected records'):
-                verify_project(packaged)
+            verify_engine_candidate(packaged)
             with ExcelFile(packaged) as workbook:
                 modules = dict(workbook.vba_modules())
             engine = sources(ENGINE)
             self.assertEqual({name for name in modules if not name.startswith(('Sheet', 'ThisWorkbook'))},
-                             {MODULE, *engine})
+                             set(engine))
             for name, source in engine.items():
                 self.assertEqual(modules[name].splitlines(), source.splitlines())
             book = load_workbook(packaged, keep_vba=True)
@@ -543,7 +540,7 @@ class FixtureWorkbook(TestCase):
     def test_the_product_workbook_holds_no_engine_module(self) -> None:
         with ExcelFile(ROOT / 'workbook' / 'retirement-model.xlsm') as workbook:
             modules = set(workbook.vba_modules())
-        self.assertIn(MODULE, modules)
+        self.assertIn('MarketRiskRunner', modules)
         self.assertEqual(sorted(name for name in modules if name.startswith(('Engine', 'Parity'))), [])
 
     def test_each_faulty_variant_differs_from_the_fixture_in_its_one_cell(self) -> None:

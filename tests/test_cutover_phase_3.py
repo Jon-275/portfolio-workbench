@@ -59,8 +59,9 @@ JOBS = ('scope', 'structure_and_reports', 'risk_tests', 'fresh_workbooks', 'publ
         'release_workbook', 'workbook')
 # The workflow's commands before this unit: how many, and the SHA-256 of their sorted lines.
 BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923')
-AFTER = 217
-ROWS = {'retired': 18, 'retired_tests': 2, 'retargeted': 8, 'replacements': 9, 'added': 5, 'open': 2}
+# Unit K9-4 retired five more commands, one of them the ordered build that was open, and added its own test.
+AFTER = 213
+ROWS = {'retired': 23, 'retired_tests': 2, 'retargeted': 8, 'replacements': 9, 'added': 6, 'open': 1}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
@@ -278,7 +279,7 @@ class ReleaseJobs(TestCase):
         """Each cutover module runs in a job; the build's own checks run where the build and Calc are."""
         for job, module in (('structure_and_reports', 'test_cutover_phase_3'), ('release_workbook', 'test_cutover_phase_2'),
                             ('release_workbook', 'test_engine_release_laws'), ('release_workbook', 'test_engine_cutover'),
-                            ('release_workbook', 'test_cutover_phase_3m')):
+                            ('release_workbook', 'test_cutover_phase_3m'), ('release_workbook', 'test_cutover_phase_4')):
             self.assertIn(f"{job}: python -m unittest discover -s tests -p '{module}.py'", self.commands)
         step = jobs(self.text)['release_workbook'].partition('test_cutover_phase_2.py')[0].rpartition('- name:')[2]
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", step)

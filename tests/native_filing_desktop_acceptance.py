@@ -9,8 +9,7 @@ from sys import path
 path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from filing_risk_identity import FILING_NATIVE_SCHEMA, FILING_ROWS
 from filing_risk_identity import read_selected_filing_identity, validate_native_filing_context
-from native_capture_acceptance import compare_rows
-from native_excel_acceptance import compare_restoration, funding, positions, same, same_saved_value, trials, value
+from native_excel_acceptance import compare_restoration, funding, identity, same, same_saved_value, trials, value
 from xlsx_read import Workbook
 
 
@@ -36,7 +35,8 @@ def compare(reference: Path, desktop: Path) -> int:
     _match('Outcomes', expected['trial_count'], 2 * pairs + 33)
     _match('Seed', expected['seed'], 2026)
     with Workbook(desktop) as book:
-        results, market, inputs, tables = (book[name] for name in ('Risk_Data', 'Market_Paths', 'Inputs', 'Tax_Tables'))
+        results, inputs, tables = (book[name] for name in ('Risk_Data', 'Inputs', 'Tax_Tables'))
+        market = identity(book)
         for address, target in {
             'Z1': 'current', 'Z2': FILING_NATIVE_SCHEMA, 'Z5': 'current', 'Z6': 'complete',
             'Z10': pairs, 'Z11': 2026, 'AB3': 2 * pairs + 33,
@@ -46,7 +46,7 @@ def compare(reference: Path, desktop: Path) -> int:
         if type(stamp) not in (int, float) or stamp <= 0:
             raise AssertionError('Risk_Data!Z7 needs a completed run time.')
         record = results['Z8'].value
-        _match('Market_Paths!BB3', market['BB3'].value, record)
+        _match('The live assumption record', market['BB3'].value, record)
         selection = ('B4', *(f'{col}{row}' for row in FILING_ROWS for col in 'BDEF'))
         raw = {address: '=' + inputs[address].formula if inputs[address].formula is not None else inputs[address].value
                for address in selection}
@@ -103,22 +103,6 @@ def compare_retained(reference: Path, desktop: Path) -> int:
     return count
 
 
-def _compare_retry_inspection(recovered: Workbook, selector: int) -> None:
-    """Check the recalculated trial and funding detail against their saved captures."""
-    trial_sheet = recovered[trials.SHEET]
-    trial_row = positions(recovered).get(selector)
-    if trial_row is None:
-        raise AssertionError('The retry is missing the selected trial.')
-    compare_rows(trial_sheet, trial_sheet, trials.FIRST - 1, trial_row, trials.SIGNATURE_COLUMN,
-                 selector, refresh_date=True)
-
-    paths = recovered[funding.DATA_SHEET]
-    ranked = [row for row in range(funding.FIRST_ROW, funding.LAST_ROW + 1) if value(paths, row, 1) == selector]
-    if len(ranked) != 1:
-        raise AssertionError('Select one of the three ranked trials to check its full funding detail.')
-    compare_rows(paths, paths, funding.CURRENT_ROW, ranked[0], funding.SIGNATURE_COLUMN, selector, first=2)
-
-
 def compare_recovery(reference: Path, before: Path, cancelled: Path, retry: Path) -> int:
     """Check saved cancellation, retained results and a fresh successful retry."""
     if any(left.samefile(right) for left, right in combinations((before, cancelled, retry), 2)):
@@ -141,17 +125,11 @@ def compare_recovery(reference: Path, before: Path, cancelled: Path, retry: Path
             for address in hidden:
                 if sheet[address].value not in (None, ''):
                     raise AssertionError(f'{name}!{address} still displays the previous batch.')
-        selector = prior[trials.SHEET]['B3'].value
-        if type(selector) not in (int, float) or not float(selector).is_integer() or selector <= 0:
-            raise AssertionError('Select a completed trial before testing cancellation.')
-        if not same_saved_value(recovered[trials.SHEET]['B3'].value, selector):
-            raise AssertionError('The retry inspection selector differs from the prior trial.')
         prior_run, retry_run = (book['Risk_Data'] for book in (prior, recovered))
         _match('Retry assumption record', retry_run['Z8'].value, prior_run['Z8'].value)
         stamp = retry_run['Z7'].value
         if type(stamp) not in (int, float) or stamp <= prior_run['Z7'].value:
             raise AssertionError('The retry must publish a newer completed run.')
-        _compare_retry_inspection(recovered, int(selector))
     compare_restoration(before, cancelled)
     return compare(reference, retry)
 

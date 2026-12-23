@@ -27,7 +27,7 @@ from lxml import etree
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import native_capture as trial
 import native_funding_paths as paths
-from native_capture_layout import (
+from risk_engine.market_layout import (
     ANNUAL_CAPACITY, FUNDING_ANNUAL_FIRST, FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST,
     TRIAL_RECORD_COLUMN,
 )

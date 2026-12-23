@@ -206,7 +206,7 @@ def select(job: str, obj: Step, scope: Scope, part: str, target: str | None) -> 
     if job in ('published_workbook_calc', 'structure_and_reports') and (job, target) != EARLY_NODE:
         providers = [s for s in selected if 'GITHUB_ENV' in s.get('run', '')]
         if len(providers) != 1 or any(k + '=' not in providers[0]['run'] for k in
-                                      ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_ORDERED_WORKBOOK', 'RISK_FRESH_RUN')):
+                                      ('RISK_FRESH_WORKBOOK', 'RISK_FRESH_RUN')):
             raise ValueError('Missing fresh workbook environment provider.')
     if job == ENGINE:
         body = selected[-1]['run']

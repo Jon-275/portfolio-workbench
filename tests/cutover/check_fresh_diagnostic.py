@@ -44,8 +44,9 @@ class Diagnostic(unittest.TestCase):
         self.assertEqual(plan[0].timeout, 2700)
         self.assertEqual(len(plan[0].steps), 5)
         body = plan[0].steps[-1]['run']
-        self.assertEqual(body.count('tools/build_model.sh'), 2)
-        self.assertLess(body.index('plain/retirement-model.xlsm'), body.index('--ordered-inputs-candidate'))
+        self.assertEqual(body.count('tools/build_model.sh'), 1)
+        self.assertIn('plain/retirement-model.xlsm', body)
+        self.assertNotIn('-candidate', body)
 
     def test_only_change_guest_entry_and_add_trace(self) -> None:
         run = self.root / 'run'

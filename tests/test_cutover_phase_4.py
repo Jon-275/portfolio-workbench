@@ -75,7 +75,7 @@ DELETED = ('tools/vba/RunMarketRisk.bas', 'tools/vba/RunnerFilingPreflight.fragm
            'tools/vba/tests/RunnerChecks.fragment', 'tools/vba/tests/RunnerStageProfile.fragment',
            'tools/native_bootstrap.py', 'tools/state_policy_runner.py', 'tools/filing_native_candidate.py',
            'tools/filing_policy_runner.py', 'tools/native_random.py', 'tools/native_balance_checks.py',
-           'tools/cache_model.py', 'tools/native_capture_layout.py')
+           'tools/ordered_input_runner.py', 'tools/native_capture_layout.py')
 # The draft's staging sheet for the market identity block, and the product files that still name it:
 # the build that moves the block and drops the sheet, the three authors of the block, the reader's
 # fallback for the published v1.7.0 layout, and the audit that refuses the nine sheets by name.
@@ -99,7 +99,7 @@ STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c'
 BLOCK = (2307, '770935aa097958cbaa812447759126335195f6e97fb02192b152cba2c2437395')
 # The engine modules as they were before this unit: how many, and the SHA-256 of their names and digests.
 MODULES = (31, 'a5bdaed46cf68f126f2102b280d46fbe2ccad1697031b2ad25315699695469a6')
-# The fewest Python files the import census must read under tools/ and tests/ (733 after this unit).
+# The fewest Python files the import census must read under tools/ and tests/ (716 after this unit).
 SCANNED = 700
 
 
@@ -228,6 +228,8 @@ class Sources(unittest.TestCase):
                           'not_held': sum(len(row.tests) for row in dispositions.TRIAL_MODEL_TESTS if not row.held_by)},
                          dispositions.TRIAL_MODEL_COUNTS)
         self.assertEqual([name for name in dispositions.RETIRED_HELPERS if (ROOT / 'tests' / f'{name}.py').exists()], [])
+        for name, lost in dispositions.TRIAL_MODEL_CHECKS.items():
+            self.assertTrue((ROOT / name).is_file() and lost.strip(), name)
 
 
 class Built(unittest.TestCase):
@@ -320,18 +322,18 @@ class Built(unittest.TestCase):
 class CompletedRun(unittest.TestCase):
     """T3 and T4 on a completed 1,000-pair run of the build, and what recalculating it costs."""
 
-    run: Path
+    completed: Path
 
     @classmethod
     def setUpClass(cls) -> None:
         """Take the completed run of the fresh build."""
         if not parity.calc_required():
             raise unittest.SkipTest('The completed run requires ENGINE_PARITY_REQUIRE_CALC=1')
-        cls.run = fresh_risk_fixture.fresh_risk_run()
+        cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current_and_figures_hold(self) -> None:
         """The run is current with the counts of before, and every stored copy of the record equals the live one."""
-        with Workbook(self.run) as book:
+        with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
             data, home = book['Risk_Data'], book[HOME]
@@ -361,10 +363,12 @@ class CompletedRun(unittest.TestCase):
 
     def test_recalculation_time(self) -> None:
         """Recalculating the completed run fits the fixture's limit, and the seconds it took are printed."""
-        self.assertGreaterEqual(fresh_risk_fixture.RUN_TIMEOUT, 60)
+        # The guide's rule for a Calc limit: the measured seconds times 2.55, rounded up to ten, never under 60.
+        measured, limit = fresh_risk_fixture.MEASURED_RUN_SECONDS, fresh_risk_fixture.RUN_TIMEOUT
+        self.assertEqual(limit, max(60, -(-(measured * 255) // 1000) * 10))
         with TemporaryDirectory(prefix='phase-4-') as folder:
             started = time.monotonic()
-            example_values.recalculate(self.run, Path(folder) / 'recalculated.xlsx', soffice=parity.SOFFICE or 'soffice',
+            example_values.recalculate(self.completed, Path(folder) / 'recalculated.xlsx', soffice=parity.SOFFICE or 'soffice',
                                        timeout=fresh_risk_fixture.RUN_TIMEOUT, market_status='current')
             seconds = time.monotonic() - started
         print(f'completed-run recalculation: {seconds:.0f} s (fixture limit {fresh_risk_fixture.RUN_TIMEOUT} s)')

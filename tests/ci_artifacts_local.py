@@ -39,7 +39,7 @@ def _workbook(path: Path) -> bytes:
 def required(key: str, folder: Path, repo: Path) -> None:
     """Require exactly the workbooks and input identity expected in one clean job checkout."""
     if key == 'fresh-workbooks':
-        files = {'plain/retirement-model.xlsm', 'ordered/retirement-model.xlsm', 'plain/release-run.xlsx'}
+        files = {'plain/retirement-model.xlsm', 'plain/release-run.xlsx'}
     elif key == 'engine-candidate':
         # This is the build-input digest printed by --hash, distinct from the Git tree ID.
         version = candidate.tree_hash(repo)

@@ -19,8 +19,13 @@ STATE_LIST = 'Tax_Tables!$B$282:$G$282'
 def stage(path: Path, *, fixed_missouri: bool = False, mounted: bool = False, trial_state: str = 'B136',
           locked: bool = False, one_slot: bool = False, hidden: bool = False,
           hidden_row: bool = False, merged: bool = False, state_list: str = STATE_LIST,
-          header: tuple[str, ...] = ('CA', 'FL', 'TX', 'KS', 'OR', 'MO'), header_formula: bool = False) -> None:
-    """Write the smallest workbook that presents the shared editor and relays."""
+          header: tuple[str, ...] = ('CA', 'FL', 'TX', 'KS', 'OR', 'MO'), header_formula: bool = False,
+          trial_sheet: bool = True, inputs_state: str = '$D$136:$F$136') -> None:
+    """Write the smallest workbook that presents the shared editor and relays.
+
+    ``trial_sheet`` adds the v1.7.0 workbook's second relay. ``inputs_state`` replaces the range the
+    active state is read from.
+    """
     book = Workbook()
     editor = book.active
     editor.title = 'Plan Inputs'
@@ -52,10 +57,12 @@ def stage(path: Path, *, fixed_missouri: bool = False, mounted: bool = False, tr
             source = f"'Plan Inputs'!${column}${physical}"
             inputs[f'{column}{canonical}'] = f'=IF(ISBLANK({source}),"",{source})'
     inputs['B4'] = '=IF(ISBLANK(\'Plan Inputs\'!$B$4),"",\'Plan Inputs\'!$B$4)'
-    inputs['B136'] = '=IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")'
+    inputs['B136'] = f'=IFERROR(IF(ISBLANK(INDEX({inputs_state},1,$B$4)),"",INDEX({inputs_state},1,$B$4)),"")'
     inputs['B137'] = '=INDEX($D$137:$F$137,1,$B$4)'
     for address, source in (('B4', 'B4'), ('B136', trial_state), ('B137', 'B137')):
         trial[address] = f'=IF(ISBLANK(Inputs!{source}),"",Inputs!{source})'
+    if not trial_sheet:
+        book.remove(trial)
     if hidden_row:
         editor.row_dimensions[9].hidden = True
     if merged:
@@ -71,6 +78,20 @@ class SharedEditorLayoutTests(TestCase):
             candidate = Path(temporary) / 'shared.xlsx'
             stage(candidate)
             verify_layout(candidate)
+
+    def test_an_engine_build_has_one_path_and_no_trial_relay(self) -> None:
+        """Without the trial sheet (cutover unit K9-4) the editor and the one relay on Inputs are still held."""
+        with TemporaryDirectory() as temporary:
+            candidate = Path(temporary) / 'engine.xlsx'
+            stage(candidate, trial_sheet=False)
+            verify_layout(candidate)
+            for flags, message in (({'inputs_state': 'D136'}, r'Inputs!B136 must read the shared active scenario'),
+                                   ({'locked': True}, r'Plan Inputs!F10 must be editable')):
+                with self.subTest(flags=flags):
+                    candidate.unlink()
+                    stage(candidate, trial_sheet=False, **flags)
+                    with self.assertRaisesRegex(ValueError, message):
+                        verify_layout(candidate)
 
     def test_release_workbook_offers_the_state_table(self) -> None:
         """The tracked release workbook passes the check run before every Excel case."""

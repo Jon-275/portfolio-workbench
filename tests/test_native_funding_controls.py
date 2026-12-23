@@ -73,9 +73,11 @@ class Controls(unittest.TestCase):
             root = Path(folder)
             book = root / 'test.xlsm'
             book.write_bytes(b'fixture')
-            for i, actions in enumerate(([OSError('open')], ['opened', 'ran', OSError('close')])):
+            # The host's own discard holds the guard (safe_to_discard), so the removal beneath it is watched.
+            for i, actions in enumerate(([OSError('open')], ['policy-unchanged|/build', 'ran', OSError('close')])):
                 host = controls.annual.FundingExcelHost()
-                with patch.object(host, 'session', return_value=root), patch.object(host, 'discard') as discard, \
+                with patch.object(host, 'session', return_value=root), \
+                        patch('excel_session.discard_working_copy') as discard, \
                         patch.object(facts, 'package', return_value=book), patch.object(controls.annual.years, 'write_years'), \
                         patch.object(controls.native, 'Excel') as excel:
                     excel.return_value.pid.return_value = '42'

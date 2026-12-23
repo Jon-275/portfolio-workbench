@@ -1,5 +1,5 @@
 {
-  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; census_in_part: the census cells that show an input message whatever the base status and withhold only the result they read; chart_sources and shape as counted.",
+  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; census_in_part: the census cells that show an input message whatever the base status and withhold only the result they read; chart_sources and shape as counted. Cutover unit K9-4 removed the trial model, and the counts moved by that alone: the Trial_* (5,196) and Random_Numbers (750) families left with their sheets, so nothing is left to count; Risk_Trials fell from 1,842 to 1,709 because the removed sheets and Engine_State!F3 no longer read its selector; the python literals fell from 86 in 11 sheet names to 39 in 3 with the deleted authors; and the six Risk* names left census_names because the stored trial and path rows no longer read the base result through the row 7 templates.",
   "formulas": {
     "Funding_Calc": {
       "count": 0,
@@ -9,16 +9,8 @@
       "count": 0,
       "owner": "K-8"
     },
-    "Trial_*": {
-      "count": 5196,
-      "owner": "K-7"
-    },
-    "Random_Numbers": {
-      "count": 750,
-      "owner": "K-7"
-    },
     "Risk_Trials": {
-      "count": 1842,
+      "count": 1709,
       "owner": "K-7"
     }
   },
@@ -27,31 +19,21 @@
       "tools/check_workbook_commit.py": 1,
       "tools/engine_candidate.py": 1,
       "tools/model_plan.py": 2,
-      "tools/native_risk.py": 2,
       "tools/package_model.py": 4,
       "tools/plan_report.py": 1,
       "tools/report_census.py": 3,
       "tools/report_layout.py": 1,
       "tools/workbook_guide.py": 1
     },
-    "Random_Numbers": {
-      "tools/native_random.py": 1,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 3
-    },
     "Risk_Trials": {
       "tools/check_workbook_commit.py": 3,
-      "tools/input_validation.py": 1,
       "tools/native_capture.py": 1,
       "tools/native_funding_paths.py": 1,
       "tools/native_results.py": 1,
       "tools/native_risk.py": 1,
       "tools/plan_report.py": 1,
       "tools/report_census.py": 3,
-      "tools/risk_engine/market_layout.py": 1,
-      "tools/state_policy_runner.py": 2,
-      "tools/workbook_protection.py": 1
+      "tools/risk_engine/market_layout.py": 1
     },
     "Targeting_Calc": {
       "tools/model_plan.py": 1,
@@ -61,51 +43,6 @@
       "tools/report_layout.py": 3,
       "tools/targeting.py": 1,
       "tools/workbook_guide.py": 1
-    },
-    "Trial_Cash_Flow": {
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
-    },
-    "Trial_Checks": {
-      "tools/native_balance_checks.py": 1,
-      "tools/native_layout.py": 1,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
-    },
-    "Trial_Funding_Calc": {
-      "tools/native_layout.py": 2,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1,
-      "tools/state_policy_runner.py": 1
-    },
-    "Trial_Healthcare": {
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
-    },
-    "Trial_Inputs": {
-      "tools/model_plan.py": 1,
-      "tools/native_layout.py": 1,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
-    },
-    "Trial_Projection": {
-      "tools/native_balance_checks.py": 1,
-      "tools/native_capture.py": 4,
-      "tools/native_layout.py": 1,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
-    },
-    "Trial_Roth_Access": {
-      "tools/native_balance_checks.py": 1,
-      "tools/native_risk.py": 1,
-      "tools/plan_report.py": 1,
-      "tools/report_census.py": 1
     }
   },
   "census": {
@@ -128,12 +65,6 @@
     "RMChartRiskBand",
     "RMChartRiskFloor",
     "RMChartRiskMedian",
-    "RiskPathCurrent",
-    "RiskPathResults",
-    "RiskPathTrials",
-    "RiskTrialCurrent",
-    "RiskTrialIDs",
-    "RiskTrialResults",
     "_xlnm.Print_Area"
   ],
   "chart_sources": {

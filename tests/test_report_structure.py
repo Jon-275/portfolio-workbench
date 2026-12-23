@@ -341,7 +341,7 @@ class ReportStructureTests(unittest.TestCase):
             for address in addresses:
                 self.assertEqual(table[address], style, address)
 
-    def test_live_and_saved_trial_columns_share_display_units(self):
+    def test_saved_trial_columns_keep_their_display_units(self) -> None:
         with ZipFile(fresh_risk_workbook()) as archive:
             parts = sheet_parts(archive)
             formats = etree.fromstring(archive.read('xl/styles.xml')).find(X+'cellXfs')
@@ -353,20 +353,19 @@ class ReportStructureTests(unittest.TestCase):
                     for node in definitions
                     for col in range(int(node.get('min')), int(node.get('max')) + 1)
                 }
-            # Only read the column definitions and current row from the large trial ledger.
+            # Only read the column definitions and row 7 from the large trial ledger. Row 7 held the live trial
+            # until cutover unit K9-4; it is empty now, and the saved rows take the column formats.
             with archive.open(parts['Risk_Trials']) as sheet:
                 columns = {}
                 for _, node in etree.iterparse(sheet, events=('end',), tag=(X+'cols', X+'row')):
                     if node.tag == X+'cols':
                         columns = column_styles(node)
                     elif node.get('r') == '7':
-                        for col in ('B','C','D','E','F','I','K','L','AB','AE','AG'):
-                            current = node.find(f"{X}c[@r='{col}7']")
-                            self.assertEqual(format_id(current.get('s')), format_id(columns[col]), col)
+                        self.assertEqual(len(node), 0)
                         self.assertEqual(format_id(columns['AB']), 14)
                         break
                 else:
-                    self.fail('Missing current trial row')
+                    self.fail('Missing row 7 of the trial ledger')
             with archive.open(parts[native_funding_paths.DATA_SHEET]) as sheet:
                 for _, cols in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
                     source = column_styles(cols)
@@ -416,34 +415,6 @@ class ReportStructureTests(unittest.TestCase):
             self.assertEqual([etree.QName(node).localname for node in book],
                              ['sheets','externalReferences','definedNames',*trailing])
             self.assertEqual([el.text for el in book.find(x+'definedNames')], ["'Risk_Trials'!$B$7"])
-
-    def test_run_and_cancel_remain_distinct_accessible_nonprinting_controls(self):
-        d = native_package.D
-        drawing = etree.Element(d + 'wsDr')
-        native_package.install_buttons(drawing)
-        native_package.install_buttons(drawing)
-        self.assertEqual(len(drawing), 2)
-        right_edge = 0
-        ids = set()
-        for anchor, name, procedure in zip(drawing, ('Run market risk', 'Cancel'),
-                                           ('RunMarketRisk', 'CancelMarketRisk'), strict=True):
-            shape = anchor.find(d + 'sp')
-            body = shape.find(d + 'txBody').find(native_package.A + 'bodyPr')
-            self.assertEqual(body.get('wrap'), 'none')
-            self.assertEqual((body.get('lIns'), body.get('rIns')), ('12700', '12700'))
-            self.assertEqual(shape.find('.//' + native_package.A + 'rPr').get('sz'), '1000')
-            self.assertEqual(shape.get('macro'), '[0]!' + procedure)
-            properties = shape.find('.//' + d + 'cNvPr')
-            self.assertEqual(properties.get('name'), name)
-            self.assertTrue(properties.get('descr'))
-            ids.add(properties.get('id'))
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'col'), '10')
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'row'), '19')
-            left = int(anchor.findtext(d + 'from/' + d + 'colOff'))
-            self.assertGreaterEqual(left, right_edge)
-            right_edge = left + int(anchor.find(d + 'ext').get('cx'))
-            self.assertEqual(anchor.find(d + 'clientData').get('fPrintsWithSheet'), '0')
-        self.assertEqual(len(ids), 2)
 
     def test_appendix_links_each_funding_path_view_once(self):
         items = [

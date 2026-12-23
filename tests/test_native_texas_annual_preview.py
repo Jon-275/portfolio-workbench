@@ -9,10 +9,10 @@ from openpyxl import Workbook
 
 import input_validation
 import model_plan
+import market_validation
 import native_risk
 import state_catalog
 import state_tax_table
-from package_macro import _require_compatible_layout
 from risk_engine.scenario import (
     ScenarioError, _state_pilot_policy, validate_state_filing_layout, workbook_has_state_catalog,
 )
@@ -33,7 +33,7 @@ def preview(state: str, profile: str) -> tuple[Workbook, Workbook]:
         book['Market_Paths']['AL3'] = 'This state preview can inspect trials. It cannot save market results.'
         book['Market_Paths']['BB3'] = None
     raw['Risk_Data']['Z1'] = '="invalid"'
-    raw['Market_Paths']['AL4'] = native_risk.filing_inspection_formula(
+    raw['Market_Paths']['AL4'] = market_validation.filing_inspection_formula(
         with_state_policy=True, with_irmaa_history=True, with_state_filing=True,
         with_state_catalog=True, with_state_table=True,
     )
@@ -68,14 +68,13 @@ class TexasAnnualPreviewTests(unittest.TestCase):
         for address in ('B270', 'B271', 'B272'):
             reference = f'Tax_Tables!${address[0]}${address[1:]}'
             self.assertIn(f'NOT(_xlfn.ISFORMULA({reference}))', cells['Inputs']['B129'])
-        native_risk._calendar_and_returns(
+        native_risk._readiness(
             plan, with_state_policy=True, with_single_native_profile=True, with_irmaa_history=True,
             with_state_filing_preview=True, with_state_catalog=True,
         )
         market = cells['Market_Paths']
-        self.assertIn('AL4', market['J3'])
         self.assertIn(state_tax_table.admitted('Inputs!$B$136'), market['AL4'])
-        self.assertIn('EXACT(Inputs!$B$136,Trial_Inputs!$B$136)', market['AL4'])
+        self.assertNotIn('Trial_Inputs', market['AL4'])
         self.assertIn('cannot save market results', market['AL3'])
         root = etree.Element(f'{input_validation.X}worksheet')
         input_validation.apply('Inputs', root, with_state_policy=True, with_multi_state_policy=True,
@@ -98,7 +97,7 @@ class TexasAnnualPreviewTests(unittest.TestCase):
 
     def test_reader_refuses_a_preview_built_before_the_table_gate(self) -> None:
         """A preview whose trial gate predates the shared state table no longer loads, for any state."""
-        older = native_risk.filing_inspection_formula(with_state_policy=True, with_irmaa_history=True,
+        older = market_validation.filing_inspection_formula(with_state_policy=True, with_irmaa_history=True,
                                                       with_state_filing=True, with_state_catalog=True)
         for policy in (CALIFORNIA_POLICY, FLORIDA_POLICY, TEXAS_POLICY):
             with self.subTest(state=policy.jurisdiction):
@@ -118,9 +117,6 @@ class TexasAnnualPreviewTests(unittest.TestCase):
         self.assertTrue(workbook_has_state_catalog(raw))
         with self.assertRaisesRegex(ScenarioError, 'the state catalog preview'):
             validate_state_filing_layout(raw)
-        for preflight in (False, True):
-            with self.subTest(preflight=preflight), self.assertRaisesRegex(ValueError, 'catalog preview'):
-                _require_compatible_layout(raw, multi_state_preflight=False, state_filing_preflight=preflight)
 
     def test_rejects_partial_catalog_and_unsupported_or_stale_selection(self) -> None:
         """Fail closed if someone pastes a formula, edits a marker or injects saved risk."""

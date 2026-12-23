@@ -42,8 +42,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
             opened.__getitem__.side_effect = sheets.__getitem__
             mocks.enter_context(patch('desktop_evidence.vba_identity', side_effect=runners))
             for dependency in ('check_workbook_commit.check_native_package', 'model_acceptance.check_release_package',
-                               'package_macro.verify_project', 'workbook_privacy.audit_package',
-                               'workbook_privacy.audit_fixture', 'multi_state_native_acceptance.verify_pairing'):
+                               'workbook_privacy.audit_package', 'workbook_privacy.audit_fixture'):
                 mocks.enter_context(patch(dependency))
             for dependency, result in (
                 ('load_state_runtime_scenario', scenario), ('_completed_batch', batch),

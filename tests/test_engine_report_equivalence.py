@@ -9,14 +9,15 @@ class Controls(unittest.TestCase):
     def test_formula_scope_includes_market_and_replaced_details(self) -> None:
         book = reports.ROOT / 'workbook' / 'retirement-model.xlsm'
         with reports.FormulaView(book) as view:
-            # The tracked v1.7 package predates the two catalog formulas in the release build.
-            with self.assertRaisesRegex(ValueError, 'Tax_Tables'):
+            # The tracked v1.7 package still holds the trial model, which the companion draft does not.
+            with self.assertRaisesRegex(ValueError, 'Changed sheet scope.*Trial_Inputs'):
                 reports.scope(view)
             formulas = {(s, a): cell.formula for s in reports.COUNTS
                         for a, cell in view.sheet(s).items() if cell.is_formula}
-            self.assertEqual(len(formulas), 34609)
-            self.assertEqual(sum(reports.COUNTS.values()), 34611)
-            self.assertIn(('Market_Paths', 'BB3'), formulas)
+            # It predates the two catalog formulas of the build and holds the 4,791 row 7 templates.
+            self.assertEqual(len(formulas), 23845 + 4791)
+            self.assertEqual(sum(reports.COUNTS.values()), 23847)
+            self.assertNotIn(reports.STAGING, reports.COUNTS)
             self.assertEqual(len(reports.GRID), 1122)
             self.assertTrue(reports.GRID <= formulas.keys())
             self.assertEqual(len(reports.cases()), 13)
@@ -36,8 +37,8 @@ class Controls(unittest.TestCase):
             cells[sheet][address] = template
         view = SimpleNamespace(sheetnames=sheets, sheet=cells.__getitem__)
         after = reports.scope(view, engine=True)
-        self.assertEqual(len(after), 33525)
-        self.assertEqual(len(after.keys() - reports.ADDED), 33489)
+        self.assertEqual(len(after), 22761)
+        self.assertEqual(len(after.keys() - reports.ADDED), 22725)
         cells['Risk_Data'].pop('Z44')
         with self.assertRaisesRegex(ValueError, 'Risk_Data'):
             reports.scope(view, engine=True)
@@ -100,7 +101,7 @@ class Controls(unittest.TestCase):
     def test_all_conversion_positions_and_provenance(self) -> None:
         self.assertEqual(len(reports.SLOTS), 1210)
         self.assertEqual(len(reports.TRANSFERS), 1144)
-        self.assertEqual(sum(reports.COUNTS.values()) - len(reports.GRID), 33489)
+        self.assertEqual(sum(reports.COUNTS.values()) - len(reports.GRID), 22725)
         self.assertEqual(reports.TRANSFERS['F58'], ('Income_Targeting', 'B37'))
         self.assertEqual(reports.TRANSFERS['L59'], ('Income_Targeting', 'C29'))
         self.assertEqual(reports.TRANSFERS['M59'], ('Income_Targeting', 'D24'))

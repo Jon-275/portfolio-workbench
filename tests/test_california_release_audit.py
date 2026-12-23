@@ -429,10 +429,6 @@ else:
         if os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
             raise SystemExit(1)
         Path(arguments[-1]).write_bytes(b'engine')
-    if script == 'package_macro.py':
-        Path(arguments[-1]).write_bytes(b'candidate')
-    if script == 'check_workbook_commit.py' and os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
-        raise SystemExit(1)
 """, encoding='utf-8')
             tool.chmod(0o700)
             env = dict(os.environ, PYTHON_BIN=str(tool), BUILD_PYTHON=sys.executable, BUILD_DRIVER=str(driver),
@@ -448,26 +444,15 @@ else:
                     self.assertEqual(result.returncode, int(reject), result.stderr)
                     self.assertEqual(output.exists(), not reject)
                     self.assertEqual(log.read_text(encoding='utf-8').split(), ['example_values.py'])
-            # --formula-candidate keeps the v1.7 formula release and its catalog runner until K-9 removes it.
-            for candidate, reject in ((False, False), (False, True), (True, False), (True, True)):
-                with self.subTest(candidate=candidate, reject=reject):
-                    env['FAIL_CANDIDATE_AUDIT'] = '1' if reject else '0'
-                    options = ['--california-candidate'] if candidate else ['--formula-candidate']
-                    output = folder / f'{candidate}-{reject}.xlsm'
+            # The build takes no option (cutover unit K9-4): each mode of the formula model is refused before
+            # anything runs.
+            for option in ('--formula-candidate', '--california-candidate', '--ordered-inputs-candidate'):
+                with self.subTest(option=option):
+                    output = folder / f'{option}.xlsm'
                     log.write_text('', encoding='utf-8')
-                    result = subprocess.run(
-                        ['bash', str(ROOT / 'tools/build_model.sh'), *options, str(baseline), str(output)],
-                        env=env, check=False, capture_output=True, text=True,
-                    )
-                    self.assertEqual(result.returncode, int(reject), result.stderr)
-                    self.assertEqual(output.exists(), not reject)
-                    commands = log.read_text(encoding='utf-8').splitlines()
-                    self.assertEqual(commands[0].strip(), 'model_plan.py ' + (
-                        '--test-california-policy' if candidate else '--test-ordered-state-catalog-runtime'))
-                    package = 'package_macro.py ' + ('--state-policy-preflight' if candidate else '--release')
-                    self.assertIn(package, (line.strip() for line in commands))
-                    audit = '--california-candidate' if candidate else '--state-catalog-candidate'
-                    self.assertIn(f'check_workbook_commit.py {audit}', commands)
-                    if not candidate:
-                        self.assertIn('native_bootstrap.py --soffice --test-state-catalog-runtime --empty-market-results',
-                                      commands)
+                    result = subprocess.run(['bash', str(ROOT / 'tools/build_model.sh'), option, str(baseline), str(output)],
+                                            env=env, check=False, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn('BASELINE.xlsx OUTPUT.xlsm', result.stderr)
+                    self.assertFalse(output.exists())
+                    self.assertEqual(log.read_text(encoding='utf-8'), '')

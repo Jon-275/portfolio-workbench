@@ -14,7 +14,8 @@ import nightly_parity as nightly
 import parity_fields as fields
 
 # Reviewed CP3 nightly inventory. The digest covers counts and limits, but not callback identities.
-REGISTRY = 'b3685dd3eab41f0e70a5902b689ab5cd3383d8cffa8a810a72c0648601bd9574'
+# Moved with cutover unit K9-4: the report suite pins fewer formulas now that the trial model is gone.
+REGISTRY = '7d1d6b45f8e79ef962124acd3fe18e0437cfdb9e56cf17bc6f123055a69bc280'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')

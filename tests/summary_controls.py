@@ -94,18 +94,29 @@ def exercise(test: TestCase, tracked: Path) -> None:
         sheet_part = PurePosixPath(parts['Summary'])
         rels = str(sheet_part.parent / '_rels' / (sheet_part.name + '.rels'))
         package = {part: archive.read(part) for part in ('xl/workbook.xml', 'xl/_rels/workbook.xml.rels', rels, str(sheet_part))}
+    # The tracked v1.7.0 drawing still runs the old macros, and the builder refuses it as it stands. The
+    # draft's drawing has none: it is the tracked one less its two buttons.
+    with test.assertRaisesRegex(ValueError, 'Unexpected macro in the draft drawings'):
+        engine_candidate._buttons(data, engine_candidate.CandidateReport(), summary=True)
+    plain = etree.fromstring(data)
+    old = [anchor for anchor in plain if any(node.get('macro') for node in anchor.iter())]
+    test.assertEqual(len(old), 2)
+    for anchor in old:
+        plain.remove(anchor)
     report = engine_candidate.CandidateReport()
-    drawing = etree.fromstring(engine_candidate._buttons(data, report))
+    drawing = etree.fromstring(engine_candidate._buttons(etree.tostring(plain), report, summary=True))
     test.assertEqual(sorted(report.buttons_added), [label for label, _ in EXPECTED])
-    test.assertEqual(sorted(report.buttons_removed), ['Cancel', 'Run market risk'])
+    test.assertEqual(engine_candidate._buttons(etree.tostring(plain), engine_candidate.CandidateReport(), summary=False),
+                     etree.tostring(plain))
     engine_candidate._action_panel(summary)
     engine_candidate._market_link(settings)
     inspect(test, summary, drawing, settings)
     test.assertEqual(audit.summary_actions(tracked), [('Cancel', '[0]!CancelMarketRisk'),
                                                      ('Run market risk', '[0]!RunMarketRisk')])
     for altered in (data.replace(b'RunMarketRisk', b'EngineTest_Run'), data.replace(b'CancelMarketRisk', b'CalculatePlan')):
-        with test.assertRaises(ValueError):
-            engine_candidate._buttons(altered, engine_candidate.CandidateReport())
+        for summary_drawing in (True, False):
+            with test.assertRaises(ValueError):
+                engine_candidate._buttons(altered, engine_candidate.CandidateReport(), summary=summary_drawing)
     with test.assertRaises(ValueError):
         engine_candidate._action_panel(summary)
 

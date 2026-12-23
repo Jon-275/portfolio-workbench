@@ -1,4 +1,9 @@
-"""Exercise dated Medicare lookback returns in the visible and live trial ledgers."""
+"""Exercise dated Medicare lookback returns in the visible ledgers of a preview draft.
+
+The draft has no trial sheet and no trial selector (cutover unit K9-4), so the two cases that entered a
+stress trial outliving the plan are gone; ``native_filing_identity_acceptance`` holds that the opening-year
+return is needed at the longest trial's horizon.
+"""
 
 import argparse
 from pathlib import Path
@@ -21,20 +26,18 @@ from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Workbook, q, sheet_parts
 
 CASES = {
-    'single-history': ({}, {}, 2001),
-    'survivor-transition': ({137: 'Joint', 138: 'Single', 139: 'MFJ'}, {}, 2001),
-    'spouse-only': ({9: 62, 54: 999, 104: 68, 105: 63, 109: 2_500, 137: 'Joint', 138: 'Single'}, {}, 2001),
+    'single-history': ({}, {}),
+    'survivor-transition': ({137: 'Joint', 138: 'Single', 139: 'MFJ'}, {}),
+    'spouse-only': ({9: 62, 54: 999, 104: 68, 105: 63, 109: 2_500, 137: 'Joint', 138: 'Single'}, {}),
     'two-covered': ({9: 62, 54: 999, 105: 63, 109: 2_500, 122: 250_000, 123: 250_000,
-                     137: 'Joint', 139: 'MFJ'}, {}, 2001),
+                     137: 'Joint', 139: 'MFJ'}, {}),
     'dormant': ({104: 65, 122: None, 123: 'Unused', 138: 'MFS', 139: 'Unused', 140: 2021, 141: None},
-                {}, 2001),
-    'missing-status': ({138: None}, {}, 2001),
-    'unsupported-status': ({138: 'MFS'}, {}, 2001),
-    'missing-magi': ({122: None}, {}, 2001),
-    'wrong-year': ({}, {'B130': 2027}, 2001),
-    'ambiguous': ({9: 62, 105: 63, 137: 'Joint', 138: 'Single'}, {}, 2001),
-    'extended-missing': ({53: 63, 104: 64, 139: None}, {}, 2203),
-    'extended-present': ({53: 63, 104: 64, 139: 'MFJ'}, {}, 2203),
+                {}),
+    'missing-status': ({138: None}, {}),
+    'unsupported-status': ({138: 'MFS'}, {}),
+    'missing-magi': ({122: None}, {}),
+    'wrong-year': ({}, {'B130': 2027}),
+    'ambiguous': ({9: 62, 105: 63, 137: 'Joint', 138: 'Single'}, {}),
 }
 INVALID = {
     'missing-status': 'Enter MFJ',
@@ -60,12 +63,12 @@ def build(root: Path, *, mode: str = '--test-single-irmaa-history') -> Path:
 
 def calculate(draft: Path, root: Path, name: str, office: str) -> Path:
     """Save one synthetic plan in an isolated Calc instance."""
-    changes, general, trial = CASES[name]
+    changes, general = CASES[name]
     source = root / f'{name}.xlsx'
     saved = root / name
     saved.mkdir()
     overrides = {'Inputs': {'B4': 1, **{f'D{r}': value for r, value in (COMMON | changes).items()}, **general},
-                 'Risk_Trials': {'B3': trial}, 'Risk_Settings': {'B31': 0}}
+                 'Risk_Settings': {'B31': 0}}
     prepare_xlsx(draft, source, overrides, compact=True)
     return recalculate(source, saved, saved / 'profile', office, 600)
 
@@ -98,34 +101,23 @@ def stale_lookback(path: Path, target: Path) -> None:
 
 
 def verify(path: Path, name: str) -> None:
-    """Check base readiness, live trial readiness and per-person surcharge accounting."""
+    """Check base readiness, the history check and per-person surcharge accounting."""
     with Workbook(path) as book:
-        inputs, market = book['Inputs'], book['Market_Paths']
-        trial, health, base = book['Trial_Inputs'], book['Healthcare'], book['Projection']
+        inputs, market = book['Inputs'], book['Market_Paths']  # the draft's staging sheet for the readiness cells
+        health, base = book['Healthcare'], book['Projection']
         for address in ('G122', 'G123'):
             assert inputs[address].value == 'For a return Medicare uses, enter adjusted gross income plus tax-exempt interest.'
         assert market['AL3'].value == MARKET_DISABLED_REASON
-        assert book['Risk_Trials']['C7'].value == 0
         if name in INVALID:
             expected = INVALID[name]
             assert expected in inputs['B142'].value and expected in market['AL5'].value
-            assert inputs['B70'].value == trial['B70'].value == 0
+            assert inputs['B70'].value == 0
             assert base['CH5'].value in (None, '')
             reject(path, expected)
             return
         assert inputs['B142'].value == 'OK'
         assert inputs['B70'].value > 1
-        if name == 'extended-missing':
-            assert market['F3'].value == 100
-            assert 'opening-year return' in market['AL5'].value
-            assert trial['B70'].value == 0
-        else:
-            assert market['AL5'].value == market['J3'].value == 'OK'
-            assert trial['B70'].value > 1
-        if name == 'extended-present':
-            assert trial['B70'].value == 39
-            assert book['Trial_Healthcare']['Z7'].value == 'MFJ'
-            assert book['Trial_Healthcare']['L7'].value == 0
+        assert market['AL5'].value == 'OK'
         if name == 'single-history':
             assert [health[f'Z{row}'].value for row in (6, 7, 8)] == ['MFJ', 'Single', 'Single']
             assert base['F6'].value == 'Single'

@@ -24,6 +24,8 @@ from functools import cache
 from typing import Any
 from unittest import TestCase
 
+from openpyxl.utils.cell import get_column_letter
+
 from risk_engine import market_batch
 import saved_ledger
 import v170_precision
@@ -74,7 +76,7 @@ class CaptureTests(TestCase):
                 self.assertEqual(rows[f'A{row}'], spec.code)
                 self.assertEqual(rows.get(f'E{row}'), path.first_failure_age)
                 self.assertEqual(rows[f'G{row}'], path.ending_balance_real)
-                self.assertEqual(rows[f'{trial.L(last_age)}{row}'], LAST_AGES.get(spec.code, 95))
+                self.assertEqual(rows[f'{get_column_letter(last_age)}{row}'], LAST_AGES.get(spec.code, 95))
         self.assertEqual(plan().ages[-1], 95)
 
     def test_the_tapes_are_the_specifications_returns_and_the_prices_they_ran_on(self) -> None:

@@ -50,8 +50,8 @@ SCRIPT = Path(__file__).with_suffix('.applescript')
 SOURCES = (Path(str(engine_state_cases.__file__)), Path(__file__), SCRIPT, Path(str(engine_fixture_workbook.__file__)))
 # Every sheet of the fixture: the inputs, the state and each ledger. The snapshot must read them all.
 SHEET_TOTAL = 2 + len(LEDGERS)
-# The one module Excel's save is known to change: it re-cases identifiers of the old runner.
-RECASED_ALLOWED = ('MarketRiskRunner',)
+# The modules Excel's save is known to change. None: the old runner, whose identifiers Excel re-cased, is deleted.
+RECASED_ALLOWED: tuple[str, ...] = ()
 STUB_PARITY = {'paths_run': 0, 'fields_compared': 0, 'fields_differing': 0,
                'note': 'The kernel is a stub with no financial rule, so there is no parity run yet.'}
 # The settings the script reads before and after every run, in its order.
@@ -84,10 +84,9 @@ def digest(path: Path) -> str:
 
 def module_hashes() -> dict[str, str]:
     """The SHA-256 of every VBA source a fixture workbook is packaged from, and of the harness."""
-    from package_macro import MODULE, SOURCE
     from vba_modules import ENGINE, HARNESS
 
-    return {MODULE: digest(SOURCE), **{module.name: digest(module.path) for module in (*ENGINE, *HARNESS)}}
+    return {module.name: digest(module.path) for module in (*ENGINE, *HARNESS)}
 
 
 def source_hashes() -> dict[str, str]:
@@ -185,11 +184,10 @@ def list_of(value: object) -> list[object]:
 
 def recased_modules(saved: Path) -> list[str]:
     """The packaged modules whose text differs from their source after Excel saved the workbook."""
-    from package_macro import MODULE, SOURCE
     from pyopenvba import ExcelFile
     from vba_modules import ENGINE, sources
 
-    expected = {MODULE: SOURCE.read_text(encoding='ascii'), **sources(ENGINE)}
+    expected = sources(ENGINE)
     with ExcelFile(saved) as workbook:
         embedded = dict(workbook.vba_modules())
     return sorted(name for name, source in expected.items()
@@ -259,7 +257,7 @@ def verify(found: dict[str, object], *, workbook: Path | None = None) -> list[st
     else:
         changed = sorted(str(name) for name in recased if name not in RECASED_ALLOWED)
         if changed:
-            problems.append(f"Excel's save changed {len(changed)} modules other than the old runner: "
+            problems.append(f"Excel's save changed {len(changed)} modules: "
                             f'{", ".join(changed)}.')
     if found.get('parity') != STUB_PARITY:
         problems.append('The parity counts are not those of the stub kernel: no path run, no field compared, none '

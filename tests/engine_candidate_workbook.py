@@ -1,8 +1,12 @@
 """Build the engine candidate once per tree hash, and find it for the tests that read it.
 
-Design K-6, 2.4 and end-state 8. The candidate is built by ``tools/build_model.sh
---engine-candidate`` from the inputs this module hashes (``INPUTS``). It is cached under the
-ignored ``scratch/engine-candidate/<hash>/`` and never written anywhere else in the
+Design K-6, 2.4 and end-state 8. The candidate is the engine workbook before any plan is priced:
+the base ledgers are empty and both optional analyses are unrun. ``build_candidate`` authors the
+draft from the inputs this module hashes (``INPUTS``), recalculates it once in Calc, builds the
+engine workbook from it, packages the engine modules and audits the package. The calculated
+draft is kept beside the candidate as ``release-example.xlsx``: it is what the candidate is
+compared with (B13, B15). It holds no trial model (cutover unit K9-4). The candidate is cached
+under the ignored ``scratch/engine-candidate/<hash>/`` and never written anywhere else in the
 repository. In CI, ``fresh_workbooks`` builds it once and uploads that folder as the
 ``engine-candidate`` artifact; the job that reads it sets ``ENGINE_CANDIDATE`` to the
 downloaded file, and this module checks the artifact's tree hash against the checkout's.
@@ -22,10 +26,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'scratch' / 'engine-candidate'
 NAME = 'retirement-model.xlsm'
+# The calculated draft the candidate is built from, kept beside it.
+EXAMPLE = 'release-example.xlsx'
 HASH_FILE = 'tree-hash.txt'
 INPUTS = ('tools', 'contracts', 'workbook/build-template.xlsx')
 SKIPPED_PARTS = ('__pycache__', '.DS_Store')
@@ -85,8 +92,47 @@ def candidate(*, build: bool = True) -> Path:
     return build_candidate(expected)
 
 
+def author(folder: Path) -> Path:
+    """Author the draft the engine workbook is built from, and return it."""
+    plan, authored, draft = (folder / name for name in ('plan.json', 'authored.xlsx', 'draft.xlsx'))
+    template = ROOT / 'workbook' / 'build-template.xlsx'
+    for tool, *arguments in (('model_plan.py', '--test-ordered-state-catalog-runtime', template, plan),
+                             ('author_model.py', plan, authored),
+                             ('package_model.py', template, plan, authored, draft)):
+        subprocess.run([sys.executable, ROOT / 'tools' / tool, *arguments], cwd=ROOT, check=True,
+                       stdout=subprocess.DEVNULL)
+    return draft
+
+
+def build_into(folder: Path, *, timeout: int = 600) -> None:
+    """Build the candidate and the calculated draft it is compared with into an empty folder."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from check_workbook_commit import audit_engine_candidate
+    from engine_candidate import build
+    from package_macro import package_engine_candidate
+    from workbook_recalc import clear_formula_results, recalculate
+
+    with TemporaryDirectory(dir=folder) as scratch:
+        work = Path(scratch)
+        draft = author(work)
+        clean, engine = work / 'clean' / 'retirement-model.xlsx', work / 'engine.xlsx'
+        clean.parent.mkdir()
+        clear_formula_results(draft, clean)
+        calculated = recalculate(clean, work / 'calculated', work / 'profile',
+                                 os.environ.get('SOFFICE_BIN', 'soffice'), timeout)
+        example = work / EXAMPLE
+        subprocess.run([sys.executable, ROOT / 'tools' / 'cache_model.py', draft, calculated, example],
+                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        build(example, engine)
+        package_engine_candidate(engine, work / NAME)
+        if audit_engine_candidate(work / NAME):
+            raise ValueError('The engine candidate failed its audit.')
+        os.link(example, folder / EXAMPLE)
+        os.link(work / NAME, folder / NAME)
+
+
 def build_candidate(expected: str | None = None) -> Path:
-    """Build the candidate into the cache with ``build_model.sh --engine-candidate`` and record its tree hash."""
+    """Build the candidate into the cache and record its tree hash."""
     expected = expected or tree_hash()
     folder = CACHE / expected
     if (folder / NAME).is_file():
@@ -94,13 +140,11 @@ def build_candidate(expected: str | None = None) -> Path:
     staging = CACHE / f'.{expected}.building'
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
-    environment = {**os.environ, 'PYTHON_BIN': os.environ.get('PYTHON_BIN', sys.executable)}
-    result = subprocess.run(['bash', str(ROOT / 'tools' / 'build_model.sh'), '--engine-candidate',
-                             str(ROOT / 'workbook' / 'build-template.xlsx'), str(staging / NAME)],
-                            cwd=ROOT, env=environment, check=False)
-    if result.returncode:
+    try:
+        build_into(staging)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         shutil.rmtree(staging, ignore_errors=True)
-        raise CandidateMissing(f'The engine candidate build failed with exit code {result.returncode}.')
+        raise CandidateMissing(f'The engine candidate build failed: {error}') from error
     if tree_hash() != expected:
         shutil.rmtree(staging, ignore_errors=True)
         raise CandidateMissing('The tree changed during the candidate build.')

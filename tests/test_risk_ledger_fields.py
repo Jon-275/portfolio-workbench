@@ -544,7 +544,10 @@ class CensusTests(TestCase):
         # The engine cutover checks add 29 in nine test-side files: the reviewed link destinations and output
         # rectangles, and the cells that their refusals and reports print.
         # Unit K9-3 adds 2: the retired-step rows name the trial cells the old scripts read and no engine test holds.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 182)
+        # Unit K9-4 takes 5 away: the Appendix index lost its links to five trial sheets. It also lowers the counts
+        # the census began with by 88, to 508, in the 14 files that are deleted or no longer write a trial sheet.
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 177)
+        self.assertEqual(sum(pinned['files'].values()), 508)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
             'tests/cutover/check_audit_map.py', 'tests/cutover/check_example_values.py', 'tests/cutover/check_host_fields.py',

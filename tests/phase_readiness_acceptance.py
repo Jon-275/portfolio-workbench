@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
-from openpyxl import Workbook as NewWorkbook
 from openpyxl.worksheet.cell_range import MultiCellRange
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from fixtures import COMMON
 from cutover.phase_reader import read_market_context
 from native_capture_acceptance import prepare_trial_copy
+from native_excel_acceptance import identity
 from risk_engine.scenario import ScenarioError, load_scenario
 from workbook_recalc import recalculate
 from xlsx_acceptance import joint_fixture_selection, prepare_xlsx
@@ -95,7 +95,7 @@ def case_entries(source: Path, case: tuple) -> tuple[dict, dict, str, str]:
     return inputs, changes, base, market
 
 
-def check_case(source, folder, case, office):
+def check_case(source: Path, folder: Path, case: tuple[object, ...], office: str) -> None:
     label = case[0]
     inputs, changes, base, market = case_entries(source, case)
     in_file = folder / ('scenario' + source.suffix)
@@ -106,7 +106,7 @@ def check_case(source, folder, case, office):
     with Workbook(result) as book:
         equal('Base input check', book['Inputs']['B71'].value, base)
         equal('Base row count', book['Inputs']['B70'].value, 4 if base == 'OK' else 0)
-        equal('Market input check', book['Market_Paths']['AL3'].value, market)
+        equal('Market input check', identity(book)['AL3'].value, market)
         status = book['Risk_Settings']['A44'].value
         if market != 'OK':
             equal('User-facing market message', status, market)
@@ -166,47 +166,10 @@ def check_entry_rules(workbook):
     equal('Excel entry rules for pay and spending', observed, expected)
 
 
-def check_trial_numbers(workbook, office, root):
-    with Workbook(workbook) as source:
-        selection = source['Market_Paths']['J3'].formula
-    book = NewWorkbook()
-    book.remove(book.active)
-    expected = {}
-    invalid_id = 'Enter a listed trial number'
-    review = 'Review risk assumptions'
-    stress_bounds = (2001, 2013, 2101, 2113, 2201, 2207)
-    invalid = (-2, 0.5, '2', '=NA()', 2014, 2100, 2114, 2200, 2208)
-    for count, status, allowed, rejected in (
-        (1, 'OK', (-1, 0, 1, 1001, *stress_bounds), (2, 1002, *invalid)),
-        (1000, 'OK', (1, 1000, 1001, 2000, *stress_bounds), invalid),
-        (5, LONGER, (1, 5, 1001, 1005, 2203), (6, 1006)),
-        ('bad count', review, (0, 1, 1001, 2203), invalid),
-        ('5', review, (-1, 1005), (2208,)),
-        ('=NA()', review, (0, 1, 1001, 2203), invalid),
-    ):
-        settings = book.create_sheet()
-        settings['B29'] = count
-        for codes, result in ((allowed, status), (rejected, invalid_id)):
-            for code in codes:
-                market = book.create_sheet()
-                market['B3'], market['AL3'], market['AL4'] = code, status, status
-                market['J3'] = '=' + selection.replace('Risk_Settings!', settings.title + '!')
-                expected[market.title] = (count, code, result)
-    fixture = root / 'trial-numbers.xlsx'
-    book.save(fixture)
-    out = root / 'trial-numbers-out'
-    out.mkdir()
-    with Workbook(recalculate(fixture, out, root / 'trial-numbers-profile', office, 90)) as actual:
-        for name, (count, code, result) in expected.items():
-            equal(f'Trial {code!r}, path count {count!r}', actual[name]['J3'].value, result)
-    print(f'PASS {len(expected)} trial number and path-count cases.', flush=True)
-
-
-def verify(workbook, office):
+def verify(workbook: Path, office: str) -> None:
     check_entry_rules(workbook)
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
-        check_trial_numbers(workbook, office, root)
         cleared = root / ('source' + workbook.suffix)
         prepare_trial_copy(workbook, cleared)
         for index, case in enumerate(CASES):

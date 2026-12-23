@@ -15,26 +15,23 @@ FORMULA_PUBLICATION = ROOT / 'workbook' / 'retirement-model.xlsm'
 FORMULA_SHA256 = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 ENVIRONMENT = 'RISK_FRESH_WORKBOOK'
 FORMULA_ENVIRONMENT = 'RISK_FRESH_FORMULA_WORKBOOK'
-ORDERED_ENVIRONMENT = 'RISK_FRESH_ORDERED_WORKBOOK'
 RUN_ENVIRONMENT = 'RISK_FRESH_RUN'
 
 
 @cache
-def fresh_risk_workbook(*, ordered: bool = False) -> Path:
+def fresh_risk_workbook() -> Path:
     """Use the workbook CI built for this commit, or build one with LibreOffice.
 
-    The plain build is the default: since K9-1 it is the engine workbook, with the base plan
-    calculated and both optional analyses unrun. The ordered build adds the Plan Inputs editor
-    with the state and household choices that the Missouri ordered settlement tests read.
+    There is one build: the engine workbook, with the Plan Inputs editor, the base plan
+    calculated and both optional analyses unrun.
     """
-    if workbook := os.environ.get(ORDERED_ENVIRONMENT if ordered else ENVIRONMENT):
+    if workbook := os.environ.get(ENVIRONMENT):
         return Path(workbook)
     directory = TemporaryDirectory(prefix='fresh-risk-fixture-')
     atexit.register(directory.cleanup)
     workbook_path = Path(directory.name) / 'retirement-model.xlsm'
-    mode = ('--ordered-inputs-candidate',) if ordered else ()
     subprocess.run(
-        ('bash', 'tools/build_model.sh', *mode, 'workbook/build-template.xlsx', str(workbook_path)),
+        ('bash', 'tools/build_model.sh', 'workbook/build-template.xlsx', str(workbook_path)),
         cwd=ROOT, env={'PYTHON_BIN': sys.executable, **os.environ},
         check=True, stdout=subprocess.DEVNULL,
     )
@@ -59,6 +56,19 @@ def fresh_formula_workbook() -> Path:
     return FORMULA_PUBLICATION
 
 
+# Seconds one Calc call of the release run may take: the slowest call's measured time times 2.55, rounded up
+# to ten (the guide's rule for a Calc limit). The slowest call recalculates and saves the completed run, and
+# MEASURED_RUN_SECONDS is that call alone on an idle Mac, 22 December 2026, after cutover unit K9-4 removed
+# the trial model. The whole run took 1,099 s, and 1,071 s with the trial model, so its formulas were not the
+# cost. Nearly all of the time is spent opening the file: Calc on a Mac lays out the text of each cell to
+# choose row heights (ScDocShell::UpdateAllRowHeights), and the run stores its 15,285-character assumption
+# record 4,066 times in 2,033 rows of Risk_Trials that have no set height. The hosted Linux runner makes
+# the same two calls inside the script's own 600 s. The limit returns to 600 when the call takes 235 s or
+# less here.
+MEASURED_RUN_SECONDS = 996
+RUN_TIMEOUT = 2540
+
+
 @cache
 def fresh_risk_run() -> Path:
     """Use CI's run of the fresh release build, or run market risk on it with the independent runner.
@@ -72,9 +82,7 @@ def fresh_risk_run() -> Path:
     directory = TemporaryDirectory(prefix='fresh-risk-run-')
     atexit.register(directory.cleanup)
     run = Path(directory.name) / 'release-run.xlsx'
-    # Measured 1,071 s on the lead's Mac (22 December 2026) while the trial model's formulas are still in the
-    # workbook: Calc evaluates them over the written batch on load. K9-4 removes them; return to 600 then.
-    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=1800)
+    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=RUN_TIMEOUT)
     return run
 
 

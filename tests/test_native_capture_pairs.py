@@ -11,7 +11,7 @@ from native_capture_acceptance import (
     EngineRows, compare_h2_rows, compare_rows, expected_cut, funding_year, trial_year, validate_cut_decisions,
     validate_uncut_pairs,
 )
-from native_capture_layout import (
+from risk_engine.market_layout import (
     ANNUAL_CAPACITY, FUNDING_ANNUAL_FIRST, FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST,
     TRIAL_RECORD_COLUMN,
 )

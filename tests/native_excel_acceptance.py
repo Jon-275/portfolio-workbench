@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from native_capture_acceptance import compare_rows, same
-from xlsx_read import Workbook, col_letter
+from xlsx_read import Sheet, Workbook, col_letter
 
 from funding_search import ROWS as FUNDING_ROWS_PER_YEAR
 import native_capture as trials
@@ -29,8 +29,13 @@ def value(sheet, row, column):
     return cell.value if cell else None
 
 
-def assumptions(book):
-    market = book['Market_Paths']
+def identity(book: Workbook) -> Sheet:
+    """The sheet that holds the market identity: Engine_State, or Market_Paths in a v1.7.0 workbook."""
+    return book['Engine_State' if 'Engine_State' in book.parts else 'Market_Paths']
+
+
+def assumptions(book: Workbook) -> dict[object, object]:
+    market = identity(book)
     return {value(market, row, 53): value(market, row, 54) for row in market.rows
             if row >= 5 and value(market, row, 53) not in (None, 'Risk input 29')}
 
@@ -78,7 +83,13 @@ def same_saved_value(before, after):
     return type(before) is type(after) and before == after
 
 
-def restored_controls(reference, saved):
+def has_trial_model(book: Workbook) -> bool:
+    """Whether a workbook holds the v1.7.0 trial sheets. No engine build does since cutover unit K9-4."""
+    return 'Trial_Inputs' in book.parts
+
+
+def restored_controls(reference: Workbook, saved: Workbook) -> tuple[object, int]:
+    """Hold the run controls to the reference; with the trial sheets, the trial selector and its horizon too."""
     status = saved['Risk_Data']['Z6'].value
     interrupted = status in ('cancelled', 'failed')
     if interrupted:
@@ -87,11 +98,12 @@ def restored_controls(reference, saved):
                 or not message.strip() or message == reference['Risk_Data']['Z9'].value):
             raise AssertionError('The interrupted run has no matching report status and explanation.')
     controls = {
-        trials.SHEET: ('B3',),
-        'Trial_Inputs': ('B70',),
         'Risk_Settings': ('B6', 'B29', 'B30'),
         'Risk_Data': ('Z6', 'Z7', 'Z8', 'Z9', 'Z10', 'Z11', 'AB3'),
     }
+    inspected = has_trial_model(saved)
+    if inspected:
+        controls = {trials.SHEET: ('B3',), 'Trial_Inputs': ('B70',), **controls}
     for sheet, addresses in controls.items():
         for address in addresses:
             # Excel replaces the status and explanation when an interruption retains the prior batch.
@@ -99,6 +111,8 @@ def restored_controls(reference, saved):
                 continue
             if not same_saved_value(reference[sheet][address].value, saved[sheet][address].value):
                 raise AssertionError(f'{sheet}!{address} was not restored.')
+    if not inspected:
+        return None, 0
     selector = saved[trials.SHEET]['B3'].value
     years = saved['Trial_Inputs']['B70'].value
     if type(years) not in (int, float) or not 0 <= years <= trials.ANNUAL_CAPACITY or years != int(years):
@@ -142,7 +156,7 @@ def check_saved_funding_detail(before_rows, after_rows, years):
                     raise AssertionError(f'Inactive funding cell Trial_Funding_Calc!{cell.coordinate} still displays a value.')
 
 
-def compare_restoration(reference, desktop, pass_cell=None):
+def compare_restoration(reference: Path | str, desktop: Path | str, pass_cell: str | None = None) -> bool:
     """Check that the prior financial batch and inspection survived a recovery exercise."""
     if Path(reference).samefile(desktop):
         raise AssertionError('Use separate workbooks saved before and after the recovery exercise.')
@@ -153,6 +167,9 @@ def compare_restoration(reference, desktop, pass_cell=None):
                 raise AssertionError('Specify the saved exercise verdict as Sheet!A1.')
             if after[sheet][address].value != 'PASS':
                 raise AssertionError(f'The saved Excel exercise did not pass at {pass_cell}.')
+        inspected = has_trial_model(before)
+        if inspected != has_trial_model(after):
+            raise AssertionError('Only one of the two workbooks has the trial sheets.')
         selector, years = restored_controls(before, after)
         stored_rows = positions(before)
         if after['Risk_Data']['Z6'].value not in ('cancelled', 'failed'):
@@ -177,9 +194,11 @@ def compare_restoration(reference, desktop, pass_cell=None):
                 raise AssertionError('The reference has no valid result for the selected trial.')
             compare_rows(saved, original, current, stored_rows[selector], trials.SIGNATURE_COLUMN,
                          selector, refresh_date=True)
-        check_saved_funding_detail(before.iter_sheet_rows('Trial_Funding_Calc'),
-                                   after.iter_sheet_rows('Trial_Funding_Calc'), years)
-    print(f'PASS restored inspection, inactive funding detail and {count:,} stored result fields.')
+        if inspected:
+            check_saved_funding_detail(before.iter_sheet_rows('Trial_Funding_Calc'),
+                                       after.iter_sheet_rows('Trial_Funding_Calc'), years)
+    print(f'PASS restored {"inspection, inactive funding detail" if inspected else "run controls"} '
+          f'and {count:,} stored result fields.')
     return True
 
 

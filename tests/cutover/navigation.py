@@ -19,8 +19,10 @@ HEADINGS = {
     'B28': 'Market trial calculations',
 }
 
-# Reviewed E6 index. These expectations are independent of the current report generator.
-RETIRE = {'B25', *(f'B{row}' for row in range(32, 41))}
+# Reviewed E6 index. These expectations are independent of the current report generator. Cutover unit
+# K9-4 removed the nine entries of the trial model (B32 to B40 before it), and the link back to Summary
+# moved up from B42 to B33; the conversion calculation is the one entry left to retire.
+RETIRE = {'B25'}
 ROUTES = {
     'B9': ("'Annual Detail'!B2", 'Annual detail',
             'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
@@ -50,25 +52,7 @@ ROUTES = {
             'Saved annual values for the three paths. Money is in each year’s dollars.'),
     'B31': ("'Risk_Trials'!A1", 'Market trials',
             'Native Excel results for paired market paths and stresses.'),
-    'B32': ("'Market_Paths'!A1", 'Market path and prices',
-            'Returns, inflation and spending cuts for a selected trial.'),
-    'B33': ("'Random_Numbers'!A1", 'Random number method',
-            'Visible trial seeds, state transitions and uniform draws.'),
-    'B34': ("'Trial_Inputs'!A1", 'Trial assumptions',
-            'Linked plan inputs and the selected stress overrides.'),
-    'B35': ("'Trial_Cash_Flow'!A1", 'Trial cash flow',
-            'Income, draws, taxes, spending and unpaid costs.'),
-    'B36': ("'Trial_Projection'!A1", 'Trial projection',
-            'Balances and account activity for the selected path.'),
-    'B37': ("'Trial_Roth_Access'!A1", 'Trial Roth access',
-            'Owner-specific availability and Roth balance changes.'),
-    'B38': ("'Trial_Healthcare'!A1", 'Trial healthcare',
-            'Coverage costs, credits and additional medical reserves.'),
-    'B39': ("'Trial_Checks'!A1", 'Trial checks',
-            'Annual reconciliation for the selected path.'),
-    'B40': ("'Trial_Funding_Calc'!A1", 'Trial withdrawal calculation',
-            'The same annual withdrawal and tax solver used by the main plan.'),
-    'B42': ('Summary!B3', 'Back to Summary',
+    'B33': ('Summary!B3', 'Back to Summary',
             ''),
 }
 
@@ -149,7 +133,7 @@ def _landing(archive: ZipFile, part: str, address: str) -> None:
 
 
 def inventory(path: Path, *, removed: bool = False) -> dict:
-    """Bind the 24 original or 14 retained routes to the bytes read from this package."""
+    """Bind the 15 routes, or the 14 retained after the removal, to the bytes read from this package."""
     routes = {ref: entry for ref, entry in ROUTES.items() if not removed or ref not in RETIRE}
     targets = {}
     for location, _, _ in routes.values():

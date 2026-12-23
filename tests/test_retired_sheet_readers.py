@@ -15,7 +15,6 @@ from collections import Counter
 from pathlib import Path
 import re
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -41,8 +40,7 @@ TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
-MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'), ('Risk_Trials', 'B7'),
-                  ('Risk_Trials', 'JZ7'), ('Funding_Path_Data', 'B7'), ('Funding_Path_Data', 'GBH7'))
+MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
 MARKET_MESSAGE_BEFORE = 'IF(Market_Paths!AL3<>"OK",Market_Paths!AL3,IF(Risk_Data!Z9="","",Risk_Data!Z9))'
 MARKET_MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
@@ -124,15 +122,12 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual(RATCHET['formulas']['Funding_Calc']['count'], 0)
         self.assertEqual(RATCHET['formulas']['Targeting_Calc']['count'], 0)
 
-    def test_build_refuses_a_candidate_inside_the_repository(self) -> None:
-        """2.4: the candidate is built outside the repository or under the ignored scratch/ cache."""
-        result = subprocess.run(
-            ['bash', str(ROOT / 'tools' / 'build_model.sh'), '--engine-candidate',
-             str(ROOT / 'workbook' / 'build-template.xlsx'), str(ROOT / 'workbook' / 'engine-candidate.xlsm')],
-            capture_output=True, text=True, check=False, env={'PATH': '/usr/bin:/bin', 'PYTHON_BIN': sys.executable})
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn('outside the repository or under scratch/', result.stderr)
-        self.assertFalse((ROOT / 'workbook' / 'engine-candidate.xlsm').exists())
+    def test_the_candidate_is_built_only_under_the_ignored_cache(self) -> None:
+        """2.4: the candidate's builder takes no destination, and writes under the ignored scratch/ cache."""
+        self.assertEqual(engine_candidate_workbook.CACHE, ROOT / 'scratch' / 'engine-candidate')
+        source = Path(str(engine_candidate_workbook.__file__)).read_text(encoding='utf-8')
+        self.assertNotIn('build_model.sh', source)
+        self.assertEqual(source.count('CACHE / '), 2)
         ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/retirement-model.xlsm'],
                                  cwd=ROOT, check=False)
         self.assertEqual(ignored.returncode, 0)
@@ -465,7 +460,8 @@ class CandidateWorkbookTest(unittest.TestCase):
                 expected[key] = before.replace(match, f'$Z${row + 7}')
         for key in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
             expected[key] = engine_denominators.formula(*key, self.release.cell(*key).formula)
-        # The market identity moved to Engine_State (K9-3m): seven inherited readers name its new home.
+        # The market identity moved to Engine_State (K9-3m): three inherited readers name its new home. The four
+        # on row 7 of the capture sheets left with the trial model (K9-4).
         for key in MARKET_READERS:
             before = self.release.cell(*key).formula
             expected[key] = before.replace('Market_Paths!$BB$3', 'Engine_State!$BB$3').replace(
