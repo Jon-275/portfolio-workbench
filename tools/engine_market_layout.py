@@ -89,6 +89,8 @@ def home_cells(view: FormulaView) -> dict[str, object]:
             if text.count(PATH_CODE_TERM) != 1:
                 raise ValueError(f'Unexpected stress end age at {DRAFT}!F3.')
             text = text.replace(PATH_CODE_TERM, '0')
+        if f'{DRAFT}!' in text:
+            raise ValueError(f'{DRAFT}!{address} names {DRAFT} in its own formula and would still read it after the move.')
         for item in references(text, DRAFT, view):
             inside = item.sheet == DRAFT and item.size <= len(block) and block.issuperset(item.cells())
             if not inside and item.sheet not in BLOCK_SOURCES:

@@ -37,7 +37,9 @@ from io import StringIO
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 from openpyxl.utils import get_column_letter
 
@@ -142,6 +144,14 @@ class Sources(unittest.TestCase):
                               'EngineViewRead.bas'}, modules.keys())
         self.assertEqual([(name, word) for name, text in modules.items()
                           for word in ('Market_Paths', 'Trial_Inputs') if word in text], [])
+
+    def test_a_block_formula_naming_the_old_sheet_is_refused(self) -> None:
+        """A draft formula that spells out its own sheet would still read the old sheet after the move."""
+        cell = SimpleNamespace(formula=f'{layout.DRAFT}!AL5', value=None)
+        view = SimpleNamespace(sheet=lambda name: {'AL6': cell})
+        with mock.patch.object(layout, 'references', return_value=[]), self.assertRaises(ValueError) as caught:
+            layout.home_cells(view)
+        self.assertIn(f'{layout.DRAFT}!AL6 names {layout.DRAFT}', str(caught.exception))
 
     def test_refresh_visits_no_sheet_of_the_trial_model(self) -> None:
         """The refresh visits the state sheet with the base inputs, and no trial-model sheet at all."""
