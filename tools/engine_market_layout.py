@@ -81,6 +81,8 @@ def home_cells(view: FormulaView) -> dict[str, object]:
                 raise ValueError(f'Unexpected trial identity checks at {DRAFT}!AL4.')
             for copy in TRIAL_COPIES:
                 text = text.replace(copy, '')
+        if f'{DRAFT}!' in text:
+            raise ValueError(f'{DRAFT}!{address} names {DRAFT} in its own formula and would still read it after the move.')
         for item in references(text, DRAFT, view):
             inside = item.sheet == DRAFT and item.size <= len(block) and block.issuperset(item.cells())
             entered = item.size == 1 and (item.sheet, next(item.cells())) in BLOCK_LITERALS
