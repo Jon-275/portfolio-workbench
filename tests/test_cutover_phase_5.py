@@ -268,7 +268,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1068, 5226))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1053, 799))
 
 
 class CompletedRun(unittest.TestCase):
