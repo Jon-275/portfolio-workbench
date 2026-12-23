@@ -197,6 +197,26 @@ characters (`Inputs!B71`), one volatile formula and 27 sheets, all exact. The
 candidate goes to 9,439,005 bytes of worksheet XML, 28,068 formulas and
 6,167,602 formula characters, all exact, with the same 27 sheets.
 
+Cutover unit K9-6 splits every formula over 800 characters into helper cells
+(`tools/formula_split.py`). The build had 17 such formulas and gains 161 helper
+cells: `Inputs!L161:L218`, `Asset_Allocation!J1:J4`, `Summary!O1:O7`,
+`Risk Results!P1` and `Engine_State!BF1:BF91`. It goes from 28,074 formulas to
+28,235, from 1,068 formulas over 500 characters to 1,053, from a longest formula
+of 5,226 characters to one of 799, from 6,168,259 to 6,169,192 formula
+characters and from 10,295,232 to 10,305,902 bytes of worksheet XML on a Mac.
+Three ceilings rise, and the reason is the helper cells: each is a new formula
+cell, and the formula that gave up an argument reads it through a reference of
+six or seven characters. The `build` ceilings are 11,000 bytes higher at
+10,311,000 bytes of worksheet XML (5,098 above the Mac build), and 28,235
+formulas, 1,053 of them over 500 characters, 6,169,192 formula characters and a
+longest formula of 799 characters, all exact. The candidate had 18 formulas over
+800 characters: `Risk_Data!Z5` and `Path_Ledger!H3` are longer there, and
+`Risk Results!B3` is shorter. It gains 172 helper cells: those of the build
+without `Summary!O6:O7` and `Risk Results!P1`, and `Risk_Data!BP1:BP6` and
+`Path_Ledger!P1:P8`. It goes to 9,445,382 bytes of worksheet XML, 28,240
+formulas, 1,053 over 500 characters, 6,168,585 formula characters and a longest
+formula of 799 characters, all exact, with the same 27 sheets.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -675,6 +695,19 @@ comparison's own controls (17). The text of each report formula is still held to
 `FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 4 deleted test
 scripts. Two retired workflow commands are held by nothing and `NOT_HELD` names them. `test_cutover_phase_5`
 holds those lists to the tests that exist and the built workbook to its 27 sheets.
+
+Cutover unit K9-6 brings every formula within 800 characters. Seventeen were longer; the last pass of the
+build (`tools/formula_split.py`) moves whole arguments of each to helper cells in one hidden, locked column
+of the same sheet, and changes nothing else: putting each helper's text back gives the formula of before,
+character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build,
+the cut rules, the helpers' privacy (each is read by one cell, and by no name, print area, conditional
+format or validation), the saved values and the market identity, and that the Python reader takes the
+build and refuses an edited helper. With `ENGINE_PARITY_REQUIRE_CALC=1` it recalculates 37 states in one
+Calc session with the old text in a twin cell beside each of the 17 (629 comparisons), and a completed
+1,000-pair run the same way. A helper is calculated in every state, so a helper of an input check can hold
+an error while an entry is invalid; the check reads it only where it read the argument and shows the same
+message. The test prints the count for each state and requires none in the shipped example. Read a split
+formula with `engine_candidate.whole_formula`, which puts the helpers back.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
