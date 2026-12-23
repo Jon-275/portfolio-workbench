@@ -696,6 +696,23 @@ formula model.
 scripts. Two retired workflow commands are held by nothing and `NOT_HELD` names them. `test_cutover_phase_5`
 holds those lists to the tests that exist and the built workbook to its 27 sheets.
 
+Cutover unit K9-7 holds every `IFERROR` and `IFNA` of the build to one rule, so that none shows an error as a
+result. `tests/iferror_audit.py` reads the saved workbook without calculating it and gives each call a class
+by the form of its fallback and by what reads its cell, not by a list of addresses. A call stays as a
+`guard` (`FALSE()` or `TRUE()` in a check), as a `text` (a status or label that is not `OK`, `current`, empty
+or a number), as a `blank` in a cell that no formula, defined name, conditional format, validation or chart
+reads, or as one of three named zeros that mean "not ready": `Engine_State!B4`, which the base status needs
+above 0; `Path_Ledger!K4`, which only the path selector's validation reads; and `Income_Targeting!B6`,
+which every reader tests for 0 first. A number, a cell, an expression, or a blank that something reads, is
+refused with the reason. A print area is not a reader, and the test prints how many it left out. The build
+has 95 such calls in cells (62 guards, 23 texts, 7 blanks, 3 zeros) and one each in a conditional format and
+a validation. Ten calls failed the rule and are rewritten: `Asset_Allocation!C71:C75`, `B90`, `B103`, `C103`
+and `Planning Metrics!B39` test their divisor for zero where they caught every error, and `Inputs!B136` lost
+its call. `test_cutover_phase_7` holds the rule on small workbooks, the counts by sheet and class, each
+rewrite to its text of before, the readers of the three zeros, the engine modules to their digest, and with
+`RISK_FRESH_WORKBOOK` the saved values. Without it the module authors the build's formulas in Python and starts no spreadsheet program. A
+new call needs no entry anywhere: it passes the rule or the test names it.
+
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's
 own entries and expected values, and runs its entry rules there. Its 76 trial-number cases retired with
