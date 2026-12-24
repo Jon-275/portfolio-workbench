@@ -1717,7 +1717,7 @@ CP4_L2A = TaskCount('cp4-l2a')
 CP4_L2B = TaskCount('cp4-l2b')
 
 # Milestone L06: the independent references for the policy units.
-CP5_H6_2 = TaskCount('cp5-h6-2', added=7, modules=('test_policy_h6_2',))
+CP5_H6_2 = TaskCount('cp5-h6-2', added=9, modules=('test_policy_h6_2',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141

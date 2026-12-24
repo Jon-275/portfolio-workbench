@@ -561,6 +561,8 @@ cent-level comparison still runs.
   `from policy_reference import LAW, rmd`. `tests/test_policy_h6_2.py` checks all of it.
   Pass every amount as a `Fraction`; `f` is the year's prices over those of 2027, while `price_index` takes the prices
   from the opening year on. `limits` and `exempt` never fall only if they are given last year's result as `previous`.
+  `tests/law_block_check.py` compares the source blocks of `Tax_Tables` with `law.json`, so two people have read each
+  figure; its `LAYOUT` names the rows and columns of each block.
 - `tests/mutants_cp5.json` registers the mistakes each policy unit must catch, and
   `python tests/mutation_cp5.py --task cp5-h7-a` plants the ready ones in throwaway copies. The unit that
   adds a mutant registers it. An entry waits as `pending: <task>` until its unit gives the file, the text

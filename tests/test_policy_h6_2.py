@@ -1,15 +1,19 @@
 """Task cp5-h6-2: the law figures, the independent references and the mutant register that later policy units use."""
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import shutil
 import unittest
 from collections import Counter
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import law_block_check
 import mutation_cp5
 from policy_reference import LAW, NAMES, law, social_security, worked_cases
 from reference.test_isolation import static_violations, tool_stems
@@ -61,6 +65,39 @@ class Fixtures(unittest.TestCase):
                             self.assertNotEqual(misses(planted), [])
                         except ValueError as stopped:
                             self.assertRegex(str(stopped), 'is missing')
+
+
+    def test_the_block_comparison_can_fail(self) -> None:
+        """A faithful grid passes; a wrong, missing, swapped or unread figure is named."""
+        for name, block in law_block_check.expected(LAW, social_security.factor).items():
+            grid: list[list[object]] = [['A label'], *([None, *run] for run in block.lists), [float(min(block.labels)), *block.singles]]
+            with self.subTest(block=name):
+                self.assertEqual(law_block_check.differences(name, block, grid), [])
+                last = grid[-1] if block.singles else grid[1]
+                right = last[-1]
+                assert isinstance(right, Fraction)
+                last[-1] = right + 1
+                self.assertGreaterEqual(len(law_block_check.differences(name, block, grid)), 2)
+                last[-1] = None
+                self.assertGreaterEqual(len(law_block_check.differences(name, block, grid)), 1)
+        block = law_block_check.expected(LAW, social_security.factor)['medicare_surcharge']
+        swapped = [[*run] for run in (*block.lists, block.singles)]
+        swapped[0][0], swapped[1][0] = swapped[1][0], swapped[0][0]
+        self.assertEqual(len(law_block_check.differences('swapped', block, swapped)), 2)
+
+    def test_tax_table_source_blocks_equal_the_fixtures(self) -> None:
+        """Each source block of cp4-l2b holds the figures of law.json. Red until cp4-l2b lands.
+
+        It reads law_sources.BLOCKS, a mapping from the block id to a block whose ``rows`` are its cells, A to H.
+        If cp4-l2b gives the cells under another name, change that one line here.
+        """
+        if importlib.util.find_spec('law_sources') is None:
+            self.fail('waiting for cp4-l2b: tools/law_sources.py does not exist yet')
+        blocks = importlib.import_module('law_sources').BLOCKS
+        for name, block in law_block_check.expected(LAW, social_security.factor).items():
+            with self.subTest(block=name):
+                self.assertIn(name, blocks)
+                self.assertEqual(law_block_check.differences(name, block, blocks[name].rows), [])
 
 
 class Reference(unittest.TestCase):
