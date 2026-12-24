@@ -1,0 +1,1 @@
+The local ARM64 Linux check now expects the CPU capabilities its guest reports under macOS 27.3.1: one more than before (`dl_hwcap2` bit 21). The image, its libraries and the comparison key (glibc, machine, Python, FP, Advanced SIMD) are unchanged, and the earlier value is refused.
