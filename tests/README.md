@@ -1564,7 +1564,7 @@ happened. The lists hold:
 - `LOOKS`: the elements in which one of the 24 sheets looks other than at CP3.
   `Look('cp4-l2a', 'Projection', ('cols', 'sheetData'), '<digest>', '<digest>')`
 - `NAMES`: a defined name, with its text before and after.
-  `Name('cp4-l1b', 'Engine_In_Plan', 'Inputs!$B$1:$B$141', 'Inputs!$B$1:$B$159')`
+  `Name('cp4-l1b', 'Engine_In_Plan', 'Inputs!$B$1:$B$141', 'Inputs!$B$1:$B$153')`
 - `MODULES`: a VBA engine module that differs, the procedures that differ in it, and the file's
   SHA-256 before and after. `(declarations)` is the text above the first procedure, `(end)` the text
   below the last, and `(order)` says that the procedures it keeps stand in another order.
@@ -1622,7 +1622,8 @@ What the gate does not hold:
 - The base view of the 55 recorded plans. Their ledger and funding numbers are held by hex; the view's
   414 fields are held for the example's four readings only.
 - Any figure of the 55 recorded plans under a staged value: their saved records have no cell for one.
-  Staged values are tried in the example only, and the market run only at each entry's last value.
+  The gate tries staged values in the example only, and the market run only at each entry's last value.
+  `test_new_inputs_inactive` enters the last value of every staged input in five of those plans.
 - The visible labels against their inputs (step 5 above).
 - How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional
   formats, protection, widths and links are new work with tests of their own.
