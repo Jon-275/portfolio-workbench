@@ -130,117 +130,47 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`tests/workbook_budget.json` holds three sets of ceilings. `tracked` limits the released workbook
-in the repository. `build` limits a workbook built from the current source, which CI measures
-through `RISK_FRESH_WORKBOOK`; that test is skipped when the variable is not set. `tracked` holds
-the v1.7.0 values. The CI build stores 80 more bytes of worksheet XML than a Mac build of the
-same source (153,736,317 against 153,736,237 at v1.7.0) with every formula figure equal.
+`tests/workbook_budget.json` holds three sets of ceilings, and `test_workbook_budget` measures a
+workbook against each:
 
-While the build was the formula workbook, three of its ceilings were higher than the released
-file's, because the Oregon units changed the formulas a build wrote:
-
-| Unit | Worksheet XML | Formula cells | Formula characters | What grew |
-| --- | ---: | ---: | ---: | --- |
-| OR-1 (merge `9d14e8ee`) | +46,519 | +4 | +41,844 | The indexing guard: each indexed amount adds the state's guard before rounding, and Tax_Tables gains the guard row. Funding_Calc +20,818 bytes, Trial_Funding_Calc +20,824, Tax_Tables +4,386, Targeting_Calc +491. |
-| OR-2 (merge `743af017`) | +761,544 | +2,290 | +469,747 | Chart band rounding: nine band-rounding amounts per year row (1,125 cells in Funding_Calc and in Trial_Funding_Calc, 9 in Targeting_Calc), 10 cells that read them in each of those sheets, and the switch row on Tax_Tables. Funding_Calc +372,347 bytes, Trial_Funding_Calc +374,567, Targeting_Calc +13,950, Tax_Tables +680. |
-
-A Mac build then measured 154,544,300 bytes of worksheet XML, 1,650,688 formula cells and
-48,046,755 formula characters; the CI build measured 154,544,380 bytes. Those were the build
-ceilings until cutover unit K9-4 (below). The tracked ceilings stay at the v1.7.0 values.
-
-The `engine_candidate` budget includes the annual path display, the conversion grid
-and the protected market checks. Risk_Data adds 26 setting checks, three selected
-trial checks and one completeness check. These bring the candidate from 995,441
-to 995,471 formulas. Using saved trial IDs in 60 selectors lowers the combined
-formula limit by 2,375 characters to 34,924,944 and removes one formula over
-500 characters. Three checks now read the trial sheet and the prior status
-decision no longer reads it directly, a net increase of two readers. The
-candidate retains 37 sheets and a worksheet XML limit of 99,990,168 bytes.
-
-Each of the 26 setting checks now identifies a calculation error in its source
-cell before evaluating the setting. The guards in `Risk_Data!Z15:Z40` add 37
-characters for each of five single-digit rows and 39 for each of 21 two-digit
-rows. Those 1,004 characters bring the candidate limit to exactly 34,925,948,
-still 1,371 below the limit before selector changes. The worksheet XML fits
-the existing limit. Tracked and release workbook ceilings are unchanged.
-
-Cutover unit K9-3m moves the market identity to `Engine_State`: 1,559 formulas
-(the 1,489 of the assumption record and the 70 of the readiness checks and the
-correlation block) and their 749 captions and values are written there, and
-stayed on `Market_Paths` until K9-4 removed that sheet. The candidate went from
-995,471 to 997,030 formulas, from 7,399 to 7,402 formulas over 500 characters
-(`AL4`, `AL5` and `AL6`), from 34,925,948 to 35,059,472 formula characters and
-from 99,990,168 to 100,156,389 bytes of worksheet XML, all exact. It kept 37
-sheets.
-
-Cutover unit K9-4 removes the trial model: nine sheets with 700,247 formulas,
-and row 7 of `Risk_Trials` (286 formulas) and `Funding_Path_Data` (4,791). The
-build goes from 37 sheets to 28, from 997,036 formulas to 291,712, from
-103,567,288 to 32,768,204 bytes of worksheet XML on a Mac, and from a file of
-about 7.7 million bytes to one of about 2.6 million (the file size moves by a
-few bytes with the build stamp). The `build` ceilings are now those of the
-engine build: 32,770,000 bytes of worksheet XML (1,796 above the Mac build),
-and 291,712 formulas, 2,524 of them over 500 characters, 11,259,825 formula
-characters, a longest formula of 5,899 characters, one volatile formula and 28
-sheets, all exact. The candidate goes to 31,506,458 bytes of worksheet XML,
-291,706 formulas and 11,259,168 formula characters, all exact, with the same
-28 sheets.
-
-Cutover unit K9-5 removes the last sheet of the formula model, `Targeting_Calc`
-(263,638 formulas), and the formula model from the source. The build goes from
-28 sheets to 27, from 291,712 formulas to 28,074, from 32,768,204 to 10,295,232
-bytes of worksheet XML on a Mac, and from a file of about 2.6 million bytes to
-one of about 1.06 million. The `build` ceilings are 10,300,000 bytes of
-worksheet XML (4,768 above the Mac build), and 28,074 formulas, 1,068 of them
-over 500 characters, 6,168,259 formula characters, a longest formula of 5,226
-characters (`Inputs!B71`), one volatile formula and 27 sheets, all exact. The
-candidate goes to 9,439,005 bytes of worksheet XML, 28,068 formulas and
-6,167,602 formula characters, all exact, with the same 27 sheets.
-
-Cutover unit K9-6 splits every formula over 800 characters into helper cells
-(`tools/formula_split.py`). The build had 17 such formulas and gains 161 helper
-cells: `Inputs!L161:L218`, `Asset_Allocation!J1:J4`, `Summary!O1:O7`,
-`Risk Results!P1` and `Engine_State!BF1:BF91`. It goes from 28,074 formulas to
-28,235, from 1,068 formulas over 500 characters to 1,053, from a longest formula
-of 5,226 characters to one of 799, from 6,168,259 to 6,169,192 formula
-characters and from 10,295,231 to 10,305,902 bytes of worksheet XML on a Mac
-(the K9-5 build measured 10,295,232 before its review round and 10,295,231
-after it).
-Three ceilings rise, and the reason is the helper cells: each is a new formula
-cell, and the formula that gave up an argument reads it through a reference of
-six or seven characters. The `build` ceilings are 11,000 bytes higher at
-10,311,000 bytes of worksheet XML (5,098 above the Mac build), and 28,235
-formulas, 1,053 of them over 500 characters, 6,169,192 formula characters and a
-longest formula of 799 characters, all exact. The candidate had 18 formulas over
-800 characters: `Risk_Data!Z5` and `Path_Ledger!H3` are longer there, and
-`Risk Results!B3` is shorter. It gains 172 helper cells: those of the build
-without `Summary!O6:O7` and `Risk Results!P1`, and `Risk_Data!BP1:BP6` and
-`Path_Ledger!P1:P8`. It goes to 9,445,382 bytes of worksheet XML, 28,240
-formulas, 1,053 over 500 characters, 6,168,585 formula characters and a longest
-formula of 799 characters, all exact, with the same 27 sheets.
-
-Cutover unit K9-7 rewrites ten formulas that hid an error (see the cutover
-phases below). Nine write their divisor twice, `IF(D=0,F,N/D)` where they were
-`IFERROR(N/D,F)`, and are 14 to 63 characters longer, and `Inputs!B136` is 12
-shorter: 206 formula characters more in all, and no formula cell more or
-fewer. The build goes from 6,169,192 to 6,169,398 formula characters, which is
-its ceiling, exact, and from 10,305,902 to 10,306,108 bytes of worksheet XML on
-a Mac, 4,892 under the ceiling of 10,311,000, which stays. The candidate goes
-from 6,168,585 to 6,168,791 formula characters and from 9,445,382 to 9,445,588
-bytes of worksheet XML, both exact. No other figure moves.
+- `tracked` is the published workbook in the repository, `workbook/retirement-model.xlsm`. It is
+  v1.7.0, the formula workbook, until the release replaces it, and its ceilings are the v1.7.0 values.
+- `build` is a workbook built from the current source, the engine workbook.
+- `engine_candidate` is the candidate the `engine_base_calc` job builds and checks.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
-function Excel recalculates on every change, and the sheet count. A build is not held to file
-size, because its compressed size depends on the machine that built it.
+function Excel recalculates on every change, and the sheet count. `tools/workbook_budget.py` reads
+them from the package and starts no spreadsheet program.
 
-`test_workbook_budget` fails when a workbook exceeds a ceiling and names the longest formulas.
-It also fails when a figure is more than 2% under its ceiling: lower the ceiling in the same
-change, so the gain cannot be lost. Raise one only with a stated reason in the pull request.
+A workbook over a ceiling is a finding, and the test names its longest formulas. A figure more than
+2% under its ceiling is a finding too: lower the ceiling in the same change, so the gain cannot be
+lost. A build is not held to the file size of its block, because its compressed size depends on the
+machine that built it; the worksheet XML ceiling of `build` sits a few thousand bytes above a Mac
+build for the same reason (a hosted build stores a few bytes more).
+
+The v1.8.0 plan sets four ceilings of its own, and they are literal numbers in the test, not in the
+file: no formula over 800 characters, no more than 150,000 formula cells, 27 sheets, and a file of
+no more than 3,000,000 bytes. `test_the_plan_ceilings_hold_on_a_fresh_build` measures a fresh build
+against them and prints the figures, and `test_no_budget_block_exceeds_a_plan_ceiling` keeps the
+`build` and `engine_candidate` ceilings in the file from being raised past them. The `tracked` block
+is held to them once the published workbook is no longer v1.7.0. The size of the VBA project has
+no ceiling.
+
+The two tests of a fresh build read the workbook `RISK_FRESH_WORKBOOK` names, as in the
+`structure_and_reports` job. With `ENGINE_PARITY_REQUIRE_CALC=1` and no such variable they build one
+through `fresh_risk_fixture`, which needs LibreOffice, so they run under the acceptance of the
+cutover below. With neither they are skipped by name.
+
+To move a ceiling, measure the workbook, change the number in the same pull request and say why in
+it. A ceiling goes up only with a stated reason. The figures of each earlier unit, from the Oregon
+units to the cutover, are in `CHANGELOG.md`, the notes under `changes/` and the history of this
+file.
 
 ```sh
 python3 tools/workbook_budget.py workbook/retirement-model.xlsm
 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget
+ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget test_engine_cutover
 ```
 
 The first command prints each sheet's size and formula counts. A formula cell is any cell with
@@ -504,7 +434,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   its run and its `reconcile` call in one block. No script holds a worksheet trial any more:
   the trial-sheet checks (the mode of `native_capture_acceptance` that entered a trial number,
   `native_model_acceptance.validate_trial`, `single_native_profile_acceptance`) and
-  `tools/native_bootstrap.py`, which built the formula candidates, went with the trial model in
+  the script that built the formula candidates went with the trial model in
   cutover unit K9-4. `native_capture_acceptance` keeps one mode, `--codes pairs`, which checks
   the saved pairs and cut decisions of a completed run.
   Money-input cap (owner ruling of 2026-12-16, round 3): the Python engine refuses any money
@@ -703,7 +633,7 @@ the Calc recalculations of the Kansas, Missouri and Oregon formula quotes (16), 
 of formulas with another (11), the text of the formula quotes (12), the credit formula compared with the
 Python function at the spouse's start age (1), the formula draft recalculated for each of the six states (7),
 its input gate recalculated for an unknown state and an early opening year (2), the build options that made
-formula variants (8), `tools/run_risk.py` and its helpers (12), helpers of the two calculation sheets
+formula variants (8), the Python runner of the formula workbook and its helpers (12), helpers of the two calculation sheets
 (3), the comparison of the build's report values with the formula draft's on 13 plans (1) and that
 comparison's own controls (17). The two gate tests are counted as not held although the pull request checks
 recalculate the gate of the built workbook in `tests/ordered_inputs_acceptance.py` (a state outside the
@@ -825,7 +755,35 @@ module holds the move of the market identity: the assumption record and the read
 `Engine_State` (`BB3`, `AL3:AL6`) at the addresses they had on `Market_Paths`, every reader
 reads them there, and a completed run stays current. Its Calc classes are skipped by name
 unless `ENGINE_PARITY_REQUIRE_CALC=1` is set; the six cases take about two minutes and the completed run
-about 18 more unless `RISK_FRESH_RUN` names one.
+about 20 seconds more unless `RISK_FRESH_RUN` names one.
+
+The closeout of the cutover (task `cp3-k9`) runs every cutover check and closes the count. The modules
+`tests/cutover/check_*.py` hold the helpers the cutover wrote; no workflow step ran 45 of the 49, and four
+had gone red unseen. `structure_and_reports` now runs them all in one command, after phase 3: 144 tests.
+Some are skipped by name in that job. The one live Calc check runs with Calc in `release_workbook`, through
+`test_engine_cutover`. The 15 tests of `check_documents`, `check_fresh_diagnostic` and
+`check_registered_modes` read the workflow with PyYAML, which the locked test requirements do not hold, so
+no workflow job runs them: run the command on a development host, where all but the Calc check run. One
+test needs the Git history of v1.7.0, which a pull request's checkout does not have; a local job run has
+it. `CLOSEOUT_TESTS` names the 18 tests the closeout retired, none of them held by
+another test: the 17 of a census of the build script and reader routes of before the cutover, which read
+files that are gone, and one trace through a sheet chain that unit K9-3m moved. `CLOSEOUT_COUNTS` closes
+the count: 3,348 tests before the cutover, less 159 and plus 19 at K9-4, less 113 and plus 13 at K9-5, plus
+15 at K9-6, plus 24 at K9-7, less 18 and plus 10 at the closeout, 3,139 now. `test_engine_cutover` holds
+that count, the command, and the row heights and run limit below.
+
+No comparison of the whole population of checks with the tree of before the cutover is run. The roadmap
+asked for one against a recorded baseline, C0 (`tests/cutover_record.py --compare-map`), and no accepted
+baseline record exists: the ones on disk are previews. The count records above are the accounting, unit by
+unit. They count test methods and workflow commands; they do not show, for a check that ran before the
+cutover through a script mode or the nightly registry, that a row accounts for it.
+
+The result rows of `Risk_Trials` (8 to 2040) keep a set height of 16 points, the sheet's default, written
+on each row. Without it LibreOffice measured the wrapped assumption record in two columns for each of
+2,033 rows whenever it loaded a completed run, which took about 16 minutes on a Mac (971 s, against 5 s
+now); the unrun sheet looks the same. `MEASURED_RUN_SECONDS` in `tests/fresh_risk_fixture.py` is the
+longest Calc call of the completed run on a Mac, and `RUN_TIMEOUT` follows the rule above (measured time
+times 2.55, never under 60). Phase 6 recalculates 37 states in one session and has its own measured limit.
 
 `test_engine_release_laws` reads an engine build. Name one in `RISK_FRESH_WORKBOOK`, as below; without
 the variable the test builds one with LibreOffice first.
@@ -833,6 +791,7 @@ the variable the test builds one with LibreOffice first.
 ```sh
 RISK_FRESH_WORKBOOK=/path/to/retirement-model.xlsm PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws
 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3
+PYTHONPATH=tools:tests python3 -m unittest discover -s tests/cutover -p 'check_*.py'
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3m
 python3 tests/workbook_protection_acceptance.py "$RISK_FRESH_WORKBOOK"
 ```
@@ -901,8 +860,8 @@ cannot suppress a finding. What it leaves out is counted and named:
   checked by review until plan unit D-2a adds their check (see the record's
   [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
 - **Not written yet: 0 modules.** All thirty-one engine modules and all eight harness modules have a file.
-- **Excluded: no module.** The old runner, `MarketRiskRunner` (`RunMarketRisk.bas`), was the one excluded
-  module. It was deleted with the trial model in cutover unit K9-4.
+- **Excluded: no module.** The old market runner was the one excluded module. It was deleted with the
+  trial model in cutover unit K9-4.
 
 **Reproduce a VBA seed.** Python v4 keeps its 90 strata. In the VBA tests, each cycle takes the
 72 supported positions in that order. For slot `i`, `vba_seed_cases.source(i)` returns the original
@@ -1372,6 +1331,22 @@ folder for the Mac run. Keep each host's complete set together. Apply the
 [native ARM64 qualification rule](../docs/decisions/engine-architecture.md#native-arm64-qualification)
 at each registration and checkpoint. Keep the [release evidence](../docs/publishing.md#parity-evidence-for-v18)
 on the exact tree to be merged. The local Linux time measures this guest only.
+
+**Local job runs.** `tests/ci_container_local.py` runs whole jobs of `workbook-checks.yml` in the same
+image, on a clean clone of one commit, with no network and no download. Give it a checkout with its own
+`.git` folder at the tested commit, a new output folder outside the checkout, and the full commit and tree
+IDs. The three jobs that build and calculate the workbooks run together and pass their artifacts on:
+
+```sh
+python tests/ci_container_local.py --repo /path/to/checkout --out /path/to/new-output \
+    --sha FULL_SHA --tree FULL_TREE --route full fresh_workbooks published_workbook_calc release_workbook
+```
+
+`tests/ci_job_local.py` runs each job's steps and refuses a job whose text in the workflow is not the
+reviewed one (`JOB_PINS`), and `tests/ci_results_local.py` holds each step to its commands and the count of
+tests each runs. A change to a pinned job or to the tests one of its commands runs moves those pins in the
+same change. The receipts are in the output folder; a run with `--probe` checks the image and the clone
+only and is never a job receipt.
 
 **The workflow.** `.github/workflows/nightly-parity.yml` runs the same shards on GitHub's Ubuntu
 24.04 runners, at 09:41 UTC or by hand, against the highest `integration/<version>` branch (or the
