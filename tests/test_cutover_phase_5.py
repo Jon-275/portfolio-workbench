@@ -32,7 +32,6 @@ replaces it.
 from __future__ import annotations
 
 from collections import Counter
-from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -46,6 +45,7 @@ from zipfile import ZipFile
 import candidate_layout
 import check_workbook_commit
 import conversion_layout
+import cp4_gate
 from cutover import dispositions
 import engine_candidate
 import engine_market_layout
@@ -76,9 +76,12 @@ DELETED = ('tools/funding_search.py', 'tools/run_risk.py', 'tools/prepare_native
 MODEL_ROWS = {**{sheet: (candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW) for sheet in candidate_layout.RELEASE_SHEETS},
               conversion_layout.DETAIL: (5, 55)}
 # The engine modules before this unit, without the one this unit edits: how many, and the SHA-256 of their
-# names and digests. Then that module before the edit, and the line the edit deleted.
+# names and digests. Then that module before the edit, its one procedure the edit changed, as it was before, and
+# the line the edit deleted. The digests are held against the CP3 record of the CP4 gate, since a task of milestone
+# L05 may edit a module where it declares it; the procedure is held in the tree.
 OTHER_MODULES = (30, '72488f23102ed7870eadd4ad4f6cd37c77253ecabbbf81803b23fb438aa55881')
 REFRESH_MODULE = ('EngineSheetRead', 'de0ad64178bca87a4314fdc0fc6aff69af610c985e6c2425e8d9c826c942a746')
+REFRESH_PART = ('RefreshReports', 'bd92245241cb8a7dece4586bfd51f56ded1f3def08566c086a4c8fc5881e5eca')
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
@@ -116,20 +119,24 @@ class Sources(unittest.TestCase):
             self.assertTrue(not (ROOT / 'tests' / f'{name}.py').exists() and len(did.split()) >= 8, name)
 
     def test_refresh_visits_built_sheets_only(self) -> None:
-        """The engine refreshes only sheets of the build, and its source differs from before by one line."""
+        """The engine refreshes only sheets of the build, and its source differed from before by one line."""
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
         self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (36, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
-        lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE
-                 if module.name != REFRESH_MODULE[0]]
+        recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
+        lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
         self.assertEqual((len(lines), digest(lines)), OTHER_MODULES)
+        self.assertEqual(cp4_gate.engine_findings(), [])
         after = '    RefreshSheet "Conversion Detail", refresh\n    RefreshSheet "Income_Targeting", refresh\n    RefreshSheet "Funding_Paths", refresh\n'
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)
-        before = now.replace(after, REFRESH_LINE + after)
-        self.assertEqual(sha256(before.encode('ascii')).hexdigest(), REFRESH_MODULE[1])
+        edited = dict(cp4_gate.module_parts(now))[REFRESH_PART[0]]
+        self.assertEqual(cp4_gate.text_digest(edited.replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
+        # The whole module of before can be made only from the CP3 text, so not once a task declares an edit of it.
+        if cp4_gate.text_digest(now) == recorded[REFRESH_MODULE[0]]:
+            self.assertEqual(cp4_gate.text_digest(now.replace(after, REFRESH_LINE + after)), REFRESH_MODULE[1])
 
     def test_draft_holds_no_model(self) -> None:
         """The plan authors neither calculation sheet nor a model row, and the build finds nothing to clear."""

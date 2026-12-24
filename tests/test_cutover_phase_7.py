@@ -45,7 +45,6 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
-from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
@@ -62,6 +61,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import candidate_layout
 import check_workbook_commit
+import cp4_gate
 from cutover import dispositions
 import engine_candidate
 import engine_candidate_workbook
@@ -504,9 +504,10 @@ class Sources(unittest.TestCase):
     """E6 in the sources."""
 
     def test_engine_is_untouched(self) -> None:
-        """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
-        lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE]
+        """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
+        lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
+        self.assertEqual(cp4_gate.engine_findings(), [])
 
     def test_no_other_test_is_gone(self) -> None:
         """This unit retired no test: the tests of before, its own and the two it added beside them were the tests then."""

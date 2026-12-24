@@ -1,6 +1,6 @@
 """The CP4 no-movement gate: figures, formulas, literals and engine modules stay CP3's while L05 stages its structures.
 
-Milestone L05 adds 17 staged inputs, 60 blank ledger fields and 6 law source blocks. None is used by a rule,
+Milestone L05 adds staged inputs, blank ledger fields and law source blocks. None is used by a rule,
 so none may change a result. This module is written before any of them and holds each L05 task to that.
 
 States of a staged item (an input, a ledger field or a source block):
@@ -202,19 +202,33 @@ class Record(TestCase):
                 self.assertEqual([line.split(': ')[1][:33] for line in found_ones], [] if enough else ['a staged entry is placed or staged'[:33]])
 
     def test_the_count_of_tests_closes(self) -> None:
-        """The tests of before L05, less those it retired, plus its own and those it added elsewhere, are the tests of now."""
-        current, counts = known_tests(), dispositions.STAGING_COUNTS
-        own = {test for test in current if test.split('.')[0] in dispositions.STAGING_MODULES}
-        added = set(dispositions.STAGING_ADDED)
-        retired = {test for row in dispositions.STAGING_TESTS for test in row.tests}
-        self.assertEqual((sorted(added - current), sorted(added & own), sorted(retired & current)), ([], [], []))
-        for row in dispositions.STAGING_TESTS:
-            self.assertTrue(row.tests and row.reason.strip())
-            self.assertEqual(sorted(set(row.held_by) - current), [], row.reason)
-        self.assertEqual((counts['tests'], counts['added']), (len(retired), len(own | added)))
-        # The record follows the closeout's, and the records after the closeout carry the count to now.
-        self.assertIs(dispositions.LATER_COUNTS[0], counts)
+        """The record of each task of L05 is what it did to the tests, and the records together give the tests of now."""
+        current, records = known_tests(), dispositions.LATER_COUNTS
+        self.assertEqual([record.task for record in records[:1 + len(gate.TASKS)]], ['cp4-l0', *gate.TASKS])
+        gone = {test for record in records for row in record.retired for test in row.tests}
+        self.assertEqual(sorted(gone & current), [])
+        for record in records:
+            with self.subTest(task=record.task):
+                elsewhere = {test for other in records if other is not record for test in other.tests}
+                own = {test for test in current | gone if test.split('.')[0] in record.modules} - elsewhere
+                self.assertEqual((sorted(set(record.tests) - current - gone), sorted(own & set(record.tests))), ([], []))
+                self.assertEqual((record.added, record.gone),
+                                 (len(own) + len(record.tests), sum(len(row.tests) for row in record.retired)))
+                for row in record.retired:
+                    self.assertTrue(row.tests and row.reason.strip())
+                    self.assertEqual(sorted(set(row.held_by) - current), [], row.reason)
         self.assertEqual(len(current), dispositions.tests_now())
+        # Two records that each add tests carry the count in turn; one that does not fit the chain is refused.
+        first = records[0]
+        more = tuple(first._replace(task=task, added=added, modules=(f'test_{task}',)) for task, added in (('one', 2), ('two', 3)))
+        with patch.object(dispositions, 'LATER_COUNTS', (*records, *more)):
+            self.assertEqual(dispositions.tests_now(), len(current) + 5)
+        for name, value, said in (('LATER_COUNTS', (*records, first), 'Two count records name'),
+                                  ('LATER_COUNTS', (*records, more[0]._replace(modules=first.modules)), 'Two count records name'),
+                                  ('LATER_COUNTS', (*records, more[0]._replace(gone=10 ** 6)), 'retires 1000000 tests'),
+                                  ('LATER_BEFORE', dispositions.LATER_BEFORE + 1, 'the closeout leaves')):
+            with self.subTest(said=said), patch.object(dispositions, name, value), self.assertRaisesRegex(ValueError, said):
+                dispositions.tests_now()
 
 
 class Engine(TestCase):
@@ -329,8 +343,8 @@ class Engines(TestCase):
 
     def test_vba_modules_differ_only_as_declared(self) -> None:
         """Each module is CP3's byte for byte, or declared with exactly the parts that differ."""
-        record, texts = gate.recorded_build()['modules'], gate.sources()
-        self.assertEqual(gate.module_findings(record, texts, gate.declared().modules), [])
+        texts = gate.sources()
+        self.assertEqual(gate.engine_findings(), [])
         SEEN.update(modules=len(texts), module_parts=sum(len(gate.module_parts(text)) for text in texts.values()))
 
 
@@ -371,16 +385,23 @@ def cp3_layout() -> dict[str, str]:
 
 
 def planned_rows(place: int) -> dict[int, int]:
-    """Where cp4-l1a1 puts each CP3 row of Plan Inputs: 17 new rows end three sections, and row 124 moves.
+    """Where cp4-l1a1 puts each CP3 row of Plan Inputs: 11 new rows, and eight rows that move to another section.
 
-    ``place`` is the place row 124 (the long-term-care share) takes among the rows of the survivor section.
+    The rows of each list end their section, in order: a number is the Inputs row of a line that is there, ``None``
+    a new one. ``place`` is the place row 124 (the long-term-care share) takes in the survivor section, 7 the last.
     """
-    labels, share = gate.recorded_build()['literals']['Plan Inputs'], int(cp3_layout()['D124'][1:])
+    seen = {int(address[1:]): int(cell[1:]) for address, cell in cp3_layout().items()}
+    labels = gate.recorded_build()['literals']['Plan Inputs']
     heading = {text.strip('"'): int(address[1:]) for address, text in labels.items() if address[0] == 'A' and int(address[1:]) > 6}
-    order: list[int | None] = [row for row in range(7, 129) if row != share]
-    for title, new in (('Savings and contributions', 10), ('Spending and healthcare', 5), ('Review your plan', 2)):
-        order[order.index(heading[title]):order.index(heading[title])] = [None] * new
-    order.insert(order.index(heading['Survivor and long-term care']) + 1 + place, share)
+    ends: dict[str, tuple[int | None, ...]] = {
+        'Savings and contributions': (None,) * 6, 'Spending and healthcare': (121, None, None, None),
+        'Review your plan': (None, None, 138, 140, 122, 139, 141, 123)}
+    moved = {seen[row] for rows in ends.values() for row in rows if row} | {seen[124]}
+    order: list[int | None] = [row for row in range(7, 129) if row not in moved]
+    for following, rows in ends.items():
+        at = order.index(heading[following])
+        order[at:at] = [seen[row] if row else None for row in rows]
+    order.insert(order.index(heading['Survivor and long-term care']) + 1 + place, seen[124])
     return {row: 7 + position for position, row in enumerate(order) if row is not None}
 
 
@@ -497,9 +518,9 @@ class Controls(TestCase):
             self.assertEqual((len(lines), 'did not change' in lines[0]), (1, True), lines)
             lines = gate.sheet_findings(build, build, 'Inputs', replace(nothing, formulas=(replace(entry, cells=('B143',), kind='added'),)))
             self.assertEqual((len(lines), '0 in this tree' in lines[0]), (1, True), lines)
-            elsewhere = replace(entry, sheet='Projection', cells=('CI4',), kind='added')
-            lines = gate.sheet_findings(build, build, 'Projection', replace(nothing, literals=(elsewhere,)))
-            self.assertEqual((len(lines), 'declares literals Projection!CI4' in lines[0]), (1, True), lines)
+            elsewhere = replace(entry, sheet='Appendix', cells=('ZZ1',), kind='added')
+            lines = gate.sheet_findings(build, build, 'Appendix', replace(nothing, literals=(elsewhere,)))
+            self.assertEqual((len(lines), 'declares literals Appendix!ZZ1' in lines[0]), (1, True), lines)
             name = gate.Name('cp4-l1b', 'Engine_In_Plan', build['names']['Engine_In_Plan'], 'Inputs!$B$1:$B$159')
             self.assertEqual(len(gate.name_findings(build['names'], build['names'], (name,))), 1)
             record = gate.modules_of({'Planted': MODULE})
@@ -547,7 +568,7 @@ class Controls(TestCase):
             self.assertEqual(len(gate.sheet_findings(build, changed, 'Engine_State', replace(nothing, formulas=tuple(entries[:1])))), 1)
             self.assertEqual(gate.sheet_findings(build, changed, 'Summary', replace(nothing, formulas=tuple(entries))), [])
 
-        with self.subTest('the planned layout of 17 new rows, for each place row 124 may take'):
+        with self.subTest('the planned layout, for each place row 124 may take'):
             for place in range(8):
                 goes = planned_rows(place)
                 relays = {source: re.sub(r'(?<=[A-Z]\$)\d+', lambda found: str(goes.get(int(found[0]), int(found[0]))), sheets['Inputs'][source])
@@ -560,6 +581,9 @@ class Controls(TestCase):
                 self.assertEqual({source: text for source, text in gate.expected_cells(build, 'Inputs', shifts, 'sheets').items() if source in relays},
                                  relays, place)
                 self.assertEqual(gate.expected_cells(build, 'Plan Inputs', shifts, 'literals'), labels, place)
+            self.assertEqual([(shift.rows, shift.by) for shift in shifts], [
+                ((21, 29), 6), ((30, 34), 10), ((35, 100), 18), ((101, 101), -65), ((102, 102), 17), ((103, 108), -56),
+                ((109, 109), 20), ((110, 118), 10), ((119, 128), 11)])
 
         with self.subTest('one staged value copied into a live row, and one staged field that holds a value'):
             declared = replace(listed, staged_inputs=(), staged_blocks=())

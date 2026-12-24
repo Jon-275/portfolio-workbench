@@ -925,6 +925,20 @@ def module_findings(record: Mapping[str, Any], texts: Mapping[str, str], entries
     return problems
 
 
+def engine_findings() -> list[str]:
+    """Hold this tree's engine modules to the CP3 record but for the parts the declared lists name.
+
+    The engine checks of ``test_cutover_phase_4`` to ``test_cutover_phase_7`` hold it too.
+    """
+    return module_findings(recorded_build()['modules'], sources(), declared().modules)
+
+
+def recorded_engine() -> list[str]:
+    """The name and SHA-256 of each engine module at CP3, a line each, in the order the product lists its modules."""
+    record = recorded_build()['modules']
+    return [f'{module.name}\t{record[module.name]["sha256"]}' for module in ENGINE if module.name in record]
+
+
 def cp3_module(name: str) -> str:
     """Read an engine module as the CP3 commit has it. The record keeps only its hashes, so this needs a full clone."""
     return subprocess.run(('git', 'show', f'{CP3_COMMIT}:tools/vba/engine/{name}.bas'), cwd=ROOT, check=True,
