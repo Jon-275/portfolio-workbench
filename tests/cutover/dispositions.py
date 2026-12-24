@@ -678,7 +678,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'",
+         # The closeout: every cutover check module in one command. Until then no workflow step ran 45 of them.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.

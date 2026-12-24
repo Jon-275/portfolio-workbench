@@ -82,7 +82,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             printf '%s\n' 'route=full' >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_BASE_REF" == integration/* ]]; then
-            # Integration PRs run six core jobs; the integration-to-main PR runs all 8.
+            # Integration PRs run six core jobs; the integration-to-main PR runs all ten.
             # A documentation-only PR, as judged by the base branch's classifier, runs the
             # documentation checks instead. Any other answer, or a classifier that cannot be
             # read or exits with an error whatever it printed, keeps the core jobs.
@@ -210,6 +210,9 @@ jobs:
         # and market-paths parts of engine_base_calc require Calc for all host methods,
         # including the Mac driver exercised in Calc. Actual Excel evidence stays separate.
         # K-6 readers that require the built candidate run only in engine_base_calc.
+        # The last command runs every cutover check module (tests/cutover/check_*.py). One of
+        # them is a live Calc check, skipped by name here; release_workbook runs it with Calc
+        # through test_engine_cutover.
         run: |
           python tools/vba_lint.py
           python tools/engine_fields.py --check
@@ -278,6 +281,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_market_b3_pilot.py'
           python -m unittest discover -s tests -p 'test_cutover_market_preview.py' -k PreviewControls
           python -m unittest discover -s tests -p 'test_cutover_phase_3.py'
+          PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'
 
   risk_tests:
     needs: [scope, fresh_workbooks]
