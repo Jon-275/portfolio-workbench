@@ -85,6 +85,8 @@ REFRESH_PART = ('RefreshReports', 'bd92245241cb8a7dece4586bfd51f56ded1f3def08566
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
+# Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
+STAGED_FORMULAS = 55
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -278,7 +280,7 @@ class Built(unittest.TestCase):
         self.assertEqual(measured.totals['formula_cells'], budget['formula_cells'])
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
-        self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS)
+        self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS)
         self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1053, 799))
 
 

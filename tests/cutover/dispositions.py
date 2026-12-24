@@ -683,7 +683,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # The closeout: every cutover check module in one command. Until then no workflow step ran 45 of them.
          "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'",
          # Milestone L05: the gate that holds every figure, formula and engine module to CP3 while it stages.
-         "release_workbook: python -m unittest discover -s tests -p 'test_cp4_gate.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cp4_gate.py'",
+         # Milestone L05: the visible order of Plan Inputs, its two layout versions and the input rows no rule reads.
+         "release_workbook: python -m unittest discover -s tests -p 'test_ordered_inputs.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1701,7 +1703,7 @@ class TaskCount(NamedTuple):
 CP4_L0 = TaskCount('cp4-l0', added=16, modules=('test_cp4_gate',))
 
 # The input rows and the layout.
-CP4_L1A1 = TaskCount('cp4-l1a1')
+CP4_L1A1 = TaskCount('cp4-l1a1', added=15, modules=('test_ordered_inputs',))
 
 # The status, checks and notes of the input rows.
 CP4_L1A2 = TaskCount('cp4-l1a2')

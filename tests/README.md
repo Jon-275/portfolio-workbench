@@ -679,7 +679,7 @@ text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 
 `Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
 is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
 which is an error in those states where it was a blank; the tax check shows what it showed. The test
-holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
+holds these counts and requires none in the shipped example. Of the 160 helpers, 69 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
 cannot be brought within 800 characters without one. Read a split formula with
 `engine_candidate.whole_formula`, which puts the helpers back.
@@ -716,7 +716,7 @@ The rule has limits, and the test holds what it can of each:
   requires `ISNUMBER(B130)`.
 - It does not see what the engine's code does with a cell. A defined name is a reader of a blank whether or
   not a formula uses it, because the engine reads most inputs through names. The engine also loads blocks
-  by sheet and address. Two of them hold kept cells: `Plan Inputs!A1:F128` holds the seven blanks and
+  by sheet and address. Two of them hold kept cells: `Plan Inputs!A1:F139` holds the seven blanks and
   `Income_Targeting!B5:B36` holds the zero at `B6`. The test reads the engine's sources and holds that the
   addresses the engine uses from those blocks include none of them.
 - It does not follow `OFFSET`, `INDIRECT`, a reference across several sheets or a reference to another
