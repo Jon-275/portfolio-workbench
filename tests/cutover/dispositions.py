@@ -683,7 +683,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # The closeout: every cutover check module in one command. Until then no workflow step ran 45 of them.
          "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'",
          # Milestone L05: the gate that holds every figure, formula and engine module to CP3 while it stages.
-         "release_workbook: python -m unittest discover -s tests -p 'test_cp4_gate.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cp4_gate.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h6_2.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1715,9 +1716,12 @@ CP4_L2A = TaskCount('cp4-l2a')
 # The law source blocks.
 CP4_L2B = TaskCount('cp4-l2b')
 
+# Milestone L06: the independent references for the policy units.
+CP5_H6_2 = TaskCount('cp5-h6-2', added=7, modules=('test_policy_h6_2',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
-LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B)
+LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2)
 
 
 def tests_now() -> int:
