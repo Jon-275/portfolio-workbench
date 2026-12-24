@@ -787,6 +787,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_cutover_phase_6.py'
           python -m unittest discover -s tests -p 'test_cutover_phase_7.py'
           python -m unittest discover -s tests -p 'test_cp4_gate.py'
+          python -m unittest discover -s tests -p 'test_new_fields_inactive.py'
       - name: Check the six states' recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'
       - name: Verify the public PDF matches the release plan and a run of the release

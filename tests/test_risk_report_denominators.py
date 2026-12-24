@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from math import inf
 from pathlib import Path
+import re
 from unittest import TestCase
 
 from lxml import etree
@@ -100,13 +101,16 @@ class Divisors(TestCase):
         vm.initialise()
         for legacy in (False, True):
             column = 'BM' if legacy else 'BK'
+            message = ('income as a share of the poverty line. Check Legacy Marketplace income reference' if legacy else
+                       'the savings target. Check Safe withdrawal rate')
             extra = ((1., 1.e-300, 1.e-30), (1.e308, 1., 1.)) if legacy else ((1.e308, 1., 4.),)
             for amount, basis, index in ((1., 0., 1.), (1., -1., 1.), (1., 1., 0.), (1., inf, 1.),
                                          (1.e5, 1.e-307, 1.), (1., 1., inf), *extra):
                 args = (amount, basis, index, legacy)
                 with self.subTest(args=args), self.assertRaisesRegex(ValueError, column):
                     ledger_view._report_ratio(*args, row=6)
-                with self.subTest(args=args), self.assertRaisesRegex(VBARuntimeError, column):
+                with self.subTest(args=args), \
+                        self.assertRaisesRegex(VBARuntimeError, re.escape(f'{message} and Inflation (CPI) in Plan Inputs.')):
                     vm.run('ReportRatio', list(args), module='EngineLedger')
             for args in ((1., 3., .7, legacy), (-0., 1.e-300, 1., legacy), (54000., 1.e-300, 1., legacy)):
                 amount, basis, index, _ = args

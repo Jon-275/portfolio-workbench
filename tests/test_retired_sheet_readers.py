@@ -44,8 +44,8 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 'helper cell of a long formula': 73, 're-pointed': 1,
-          'verified candidate repair': 97, 'withheld': 4420}
+          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 73,
+          'marker of a staged column': 30, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -64,13 +64,13 @@ class CandidateRulesTest(unittest.TestCase):
         summary_controls.exercise(self, TRACKED)
 
     def test_historical_and_final_layout(self) -> None:
-        """Check the exact historical and final layout and the reviewed schema-2 columns."""
+        """Check the exact historical and final layout and the reviewed columns of schema 4."""
         historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '280ca408218942dfcd919642d4f60f24e47b099938a3bc595d5a2df075254ffc')
+                         '7f9d5b79f037bc73f4c97e91cd1c66f9250e2616354f9710f14ade614439eef4')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
@@ -270,8 +270,8 @@ class CandidateWorkbookTest(unittest.TestCase):
     def test_seven_blank_output_ranges(self) -> None:
         """Check real worksheet targets, locked cells, widths and headers with independent range endpoints."""
         from xml.etree import ElementTree
-        ends = dict(Projection='CH', Cash_Flow='AW', Healthcare='AF', Roth_Access='AP',
-                    Checks='M', Year_Policy='EO', Funding_Detail='AU')
+        ends = dict(Projection='DJ', Cash_Flow='AW', Healthcare='AH', Roth_Access='AP',
+                    Checks='M', Year_Policy='FW', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
                          {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail', 'Engine_Out_Path_Ledger'} | {
                              'Engine_Out_Market' + s for s in ('Trials', 'IDs', 'Header', 'Details', 'Paths', 'PathIDs')})
@@ -617,6 +617,14 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             and ledger_fields.FIRST_ROW <= row <= ledger_fields.LAST_ROW:
         # Neither the draft nor the build writes a ledger cell: the engine fills them when it runs.
         return '' if all(cell.formula is None and cell.value in (None, '') for cell in (left, right)) else None
+    if row in (3, 4) and before is None:
+        # The draft has no cell above a column that v1.7.0 did not have: the build authors them (task cp4-l2a).
+        for field in ledger_fields.load():
+            if (field.sheet, field.column, field.v170_column) == (sheet, column_letter(column), ''):
+                if row == 4:
+                    return 'header of an added column' if right == Cell(None, field.header, 's') else None
+                marked = field.name in ledger_fields.staged() and right == Cell(None, engine_candidate.NOT_USED, 's')
+                return 'marker of a staged column' if marked else None
     if (sheet, address) in repairs:
         return 'verified candidate repair' if right.formula == repairs[sheet, address] else None
     if same:

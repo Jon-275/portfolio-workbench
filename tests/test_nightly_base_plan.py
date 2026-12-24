@@ -110,8 +110,8 @@ class BaseNightly(unittest.TestCase):
         financial = self.enterContext(patch.object(base, 'financial_checks', wraps=base.financial_checks))
         found = nightly.Measured()
         report = adapter._measure(found, self.root, self.book, name, 'call CalculatePlan -> done|ok')
-        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (2357, 52164, 1210))
-        self.assertEqual((found.compared, found.differing), (53374, 0))
+        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (2357, 60228, 1210))
+        self.assertEqual((found.compared, found.differing), (61438, 0))
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         saved.assert_called_once()
         financial.assert_called_once()
@@ -127,7 +127,7 @@ class BaseNightly(unittest.TestCase):
             file.write_text('\n'.join(lines) + '\n', encoding='ascii')
         bad = nightly.Measured()
         adapter._measure(bad, self.root, self.book, name, 'call CalculatePlan -> done|ok')
-        self.assertEqual((bad.compared, bad.differing, len(bad.first)), (53374, 3, 3))
+        self.assertEqual((bad.compared, bad.differing, len(bad.first)), (61438, 3, 3))
         self.assertEqual(bad.by_impact.get(nightly.IMPACTS[3]), 1)
         self.assertEqual(nightly.shard_state(asdict(bad))[0], 'differ')
         detail.write_text('', encoding='ascii')
@@ -160,17 +160,17 @@ class BaseNightly(unittest.TestCase):
 
         def checked(found: nightly.Measured, folder: Path, plan: Path, name: str, message: str) -> dict:
             """Stand in for already exercised comparisons to test aggregation independently."""
-            found.compared += 53374
-            found.compared_by_field[name] = 53374
-            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=52164, loaded=2357,
+            found.compared += 61438
+            found.compared_by_field[name] = 61438
+            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=60228, loaded=2357,
                         comparison_cells=1210, differing=0, negative_zeros=0, comparison_save_changes=[],
-                        types={'b': 52164},
+                        types={'b': 60228},
                         by_sheet={s: 126 * len(c) for s, c in base.candidate_layout.headers().items()})
 
         self.enterContext(patch.object(adapter, '_measure', side_effect=checked))
         result = adapter.run(1, 1, 60.)
         self.assertEqual({key: result.counts[key] for key in adapter.PINS}, adapter.PINS)
-        self.assertEqual(result.compared, 693862)
+        self.assertEqual(result.compared, 798694)
         self.assertEqual(len({call.args[1] for call in self.host.call_args_list}), 13)
         with patch.object(base, 'cases', return_value={'texas-example': {}}), self.assertRaises(ValueError):
             adapter.run(1, 1, 60.)

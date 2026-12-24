@@ -191,7 +191,7 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
     detail = detail_cells(plan, SETTINGS)
     path = path_cells(plan)
     batch = market_cells(plan, live.value, stamp.value)
-    if (len(view.cells), len(detail), len(path)) != (52164, 1210, 1000) or batch[KEY] != live.value:
+    if (len(view.cells), len(detail), len(path)) != (60228, 1210, 1000) or batch[KEY] != live.value:
         raise ValueError('Unexpected output coverage.')
     literals: dict[Coord, object] = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items()}
     literals.update(detail)

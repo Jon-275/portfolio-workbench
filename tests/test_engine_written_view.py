@@ -78,7 +78,8 @@ UNIT_RULES = EXACT_UNITS | DOLLAR_UNITS | RELATIVE_UNITS | TEXT_UNITS
 RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
 SOURCE_KINDS = frozenset({
     'audit', 'audit or facts', 'audit or ledger.tax', 'facts', 'ledger.tax', 'ledger.status', 'ledger.seasoned',
-    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'formula', 'not sourced'})
+    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'formula', 'not sourced',
+    'staged'})
 # The differences the design decides, each named: M2's first-year blank, and the field with no source.
 M2_FIRST_YEAR = ('projection.implied_portfolio_return', ledger.FIRST_ROW + 1)
 NOT_SOURCED = frozenset(ledger_view.NOT_SOURCED)
@@ -103,9 +104,9 @@ def agrees(unit: str, saved: Any, written: Any) -> tuple[bool, float]:
 
 
 def new_fields() -> tuple[ledger.Field, ...]:
-    """Return the release ledgers' fields that ``annual``'s ``audit`` does not hold in every plan."""
+    """Return the v1.7.0 fields that ``annual``'s ``audit`` does not hold in every plan."""
     return tuple(item for sheet in RELEASE_SHEETS for item in ledger.COLUMNS[sheet]
-                 if ledger_view.field_source(item.name) != 'audit')
+                 if item.v170_column and ledger_view.field_source(item.name) != 'audit')
 
 
 @cache
@@ -149,20 +150,21 @@ class FieldSourceTests(unittest.TestCase):
     """The field-source table: each registered field has exactly one source, of a known kind."""
 
     def test_schema_two_assignments(self) -> None:
-        """Pin the reviewed 486593a7 schema including source, type, units and both column maps."""
+        """Pin the reviewed registry of schema 4 including source, type, units and both column maps."""
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '62c28184975b4e03ad7abdc9701220c8a93b10faf1a8a8885ca8b07e684a292c')
+                         '4eb3234aa7e975586e4891223af052ce0685bce595a39c6d30a46d10e09a9de8')
 
     def test_every_field_has_one_known_source(self) -> None:
-        """Every one of the 414 registered fields names one source kind; the not-sourced ones are named."""
+        """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
         sources = {name: ledger_view.field_source(name) for name in ledger.BY_NAME}
-        self.assertEqual(len(sources), 414)
+        self.assertEqual(len(sources), 478)
         unknown = {name: kind for name, kind in sources.items() if kind not in SOURCE_KINDS}
         self.assertEqual(unknown, {})
         self.assertEqual({name for name, kind in sources.items() if kind == 'not sourced'},
                          {'cash_flow.draw_search_width'})
+        self.assertEqual({name for name, kind in sources.items() if kind == 'staged'}, set(ledger.STAGED))
         counts = Counter(sources.values())
         print(f'\nfield sources: {dict(sorted(counts.items()))}; not sourced: {sorted(NOT_SOURCED)}')
 
@@ -226,9 +228,9 @@ class FieldSourceTests(unittest.TestCase):
 
 
 class LedgerFieldsTests(unittest.TestCase):
-    """``parity_fields.LEDGER_FIELDS``: the registry's 414 fields in its order, and their pinned digest."""
+    """``parity_fields.LEDGER_FIELDS``: the registry's 478 fields in its order, and their pinned digest."""
 
-    DIGEST = '9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca'
+    DIGEST = '004969c7d30548bb3e3927cdca181c2c6c2d2ecda5b3adae81173b85054ca643'
 
     def test_ledger_fields_follow_the_registry(self) -> None:
         """The list is every registered field as ``sheet!column``, sheet by sheet in the registry's order."""
@@ -236,8 +238,8 @@ class LedgerFieldsTests(unittest.TestCase):
         self.assertEqual(tuple(ledger.COLUMNS), ledger_fields.SHEETS)
         self.assertEqual(parity_fields.LEDGER_FIELDS,
                          tuple(f'{item.sheet}!{item.column}' for item in ledger.BY_NAME.values()))
-        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 414)
-        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 414)
+        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 478)
+        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 478)
 
     def test_digest_is_pinned(self) -> None:
         """A change of the list changes the digest, which ParityLedger (K-6b) holds; this pin moves with it."""
