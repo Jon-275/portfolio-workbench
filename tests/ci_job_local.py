@@ -18,8 +18,6 @@ from tempfile import TemporaryDirectory
 import time
 from typing import Any
 
-import yaml
-
 import ci_artifacts_local
 import ci_container_local
 from ci_results_local import EARLY_NODE, check_results
@@ -89,20 +87,26 @@ class Instance:
     excluded: list[str]
 
 
-class UniqueLoader(yaml.SafeLoader):
-    """Never select one of two conflicting job or step definitions."""
+def parse(text: str) -> dict[str, Any]:
+    """Parse workflow text with the safe loader. PyYAML is imported here only: the jobs' locked packages hold none."""
+    import yaml
 
-    def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
-        """Detect duplicate keys before accepting the mapping."""
-        result = super().construct_mapping(node, deep=deep)
-        if len(result) != len(node.value):
-            raise ValueError(f'Duplicate workflow key near {node.start_mark}')
-        return result
+    class UniqueLoader(yaml.SafeLoader):
+        """Never select one of two conflicting job or step definitions."""
+
+        def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
+            """Detect duplicate keys before accepting the mapping."""
+            result = super().construct_mapping(node, deep=deep)
+            if len(result) != len(node.value):
+                raise ValueError(f'Duplicate workflow key near {node.start_mark}')
+            return result
+
+    return yaml.load(text, Loader=UniqueLoader)
 
 
 def read() -> dict[str, Any]:
-    """Parse with the safe loader. Workflow event declarations are outside these job requests."""
-    return yaml.load(WORKFLOW.read_text('utf-8'), Loader=UniqueLoader)
+    """Parse the tracked workflow. Its event declarations are outside these job requests."""
+    return parse(WORKFLOW.read_text('utf-8'))
 
 
 def allowed(condition: str, scope: Scope) -> bool:

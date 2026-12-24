@@ -6,6 +6,7 @@ absent the tests are skipped by name.
 from __future__ import annotations
 
 from contextlib import redirect_stdout
+from importlib.util import find_spec
 from io import StringIO
 import json
 from pathlib import Path
@@ -16,14 +17,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fresh_diagnostic as obs  # noqa: E402
-try:
-    import ci_job_local as jobs  # noqa: E402
-except ModuleNotFoundError as missing:
-    if missing.name != 'yaml':
-        raise
-    NO_YAML = 'PyYAML is not installed (the locked test requirements hold none): run this check on a development host'
-else:
-    NO_YAML = ''
+import ci_job_local as jobs  # noqa: E402
+
+NO_YAML = '' if find_spec('yaml') else (
+    'PyYAML is not installed (the locked test requirements hold none): run this check on a development host')
 
 SHA, TREE = '1' * 40, '2' * 40
 STEP = 'Build the workbook from this commit'
