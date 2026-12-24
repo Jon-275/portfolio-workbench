@@ -147,6 +147,9 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
             for col in 'DEF':
                 put('Inputs', f'{col}{staged.row}', staged.carry, entry)
             put('Inputs', f'G{staged.row}', staged.note, 'note')
+            put('Inputs', f'I{staged.row}', input_validation.staged_check(staged), 'note')
+        put('Inputs', f'A{input_order.STAGED_STATUS_ROW}', 'Check of input rows 143 to 153', 'label')
+        put('Inputs', f'B{input_order.STAGED_STATUS_ROW}', input_validation.staged_status(), 'note')
     put('Inputs','A84','One-time expense check','label')
     put('Inputs','B84',input_validation.expense_check(),'note')
     put('Inputs','A130','Opening year for plan and balances','label')
@@ -192,7 +195,9 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
                                        input_validation.core_input_checks(single_profile=solo)):
         readiness = f'IF({condition},"{message}",{readiness})'
     put('Inputs', 'B71', f'=IFERROR(IF({selector},{readiness},"Choose scenario 1, 2 or 3"),"Check scenario and ages")')
-    put('Inputs','B70','=IF(AND(B71="OK",B84="OK",B99="OK",B125="OK",B129="OK",B133="OK"),B53-B8+1,0)')
+    checks = [71, 84, 99, 125, 129, 133, *([input_order.STAGED_STATUS_ROW] if with_ordered_inputs else [])]
+    ready = ','.join(f'B{row}="OK"' for row in checks)
+    put('Inputs', 'B70', f'=IF(AND({ready}),B53-B8+1,0)')
     investment_results.configure(put)
     for col in 'DEF':
         styles['Inputs'][f'{col}55'] = 'percent_input'

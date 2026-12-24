@@ -9,6 +9,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter, range_boundaries
 
 import input_order
+import input_validation
 import report_layout
 
 X = report_layout.X
@@ -43,7 +44,7 @@ def _birth_year_rule(rule: ET._Element) -> None:
 
 
 def _validations(root: ET._Element, model: ET._Element) -> None:
-    """Copy each rule and adjust its relative formula before moving each input."""
+    """Copy each rule and adjust its relative formula before moving each input. Add those of the staged rows."""
     layouts = model.find(X + 'dataValidations')
     section = report_layout._replace(root, 'dataValidations', ('hyperlinks', 'printOptions', 'pageMargins'))
     for rule in layouts:
@@ -61,12 +62,16 @@ def _validations(root: ET._Element, model: ET._Element) -> None:
                     if source in input_order.BIRTH_YEARS[input_order.NATIVE_VERSION]:
                         _birth_year_rule(updated)
                     section.append(updated)
+    for staged in input_order.STAGED:
+        cells = ' '.join(input_order.ENTRIES[f'{column}{staged.row}'] for column in 'DEF')
+        input_validation.append_rule(section, input_validation.staged_rule(staged, cells))
     section.set('count', str(len(section)))
 
 
 def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str], active_fill: int) -> None:
     """Apply the editor's layout, number formats, navigation and validation."""
-    report_layout._columns(root, (39, 16, 13, 15, 15, 16, 43, 31))
+    # The status column holds a sentence of 200 characters on the two lines every entry row has room for.
+    report_layout._columns(root, (39, 16, 13, 15, 15, 16, 43, 90, 3, 31))
     view = root.find(f'{X}sheetViews/{X}sheetView')
     view.set('zoomScale', '90')
     view.set('zoomScaleNormal', '90')
@@ -104,14 +109,14 @@ def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str
     sheet = f"'{input_order.SHEET}'!"
     report_layout._link(root, {
         'A5': f"{sheet}A{headings['Household and plan dates']}",
-        'B5': f'{sheet}H8',
+        'B5': f'{sheet}J8',
         'C5': f"{sheet}A{headings['Savings and contributions']}",
         'E5': f"{sheet}A{headings['Investment and cost assumptions']}",
         'G5': f'{sheet}G{last}',
         'G4': 'Summary!B3',
         f"A{headings['Review your plan'] + 1}": 'Summary!B3',
-        **{f'H{row}': f'{sheet}A{heading}' for row, heading in enumerate(headings.values(), 8)},
-        f'H{7 + len(headings)}': f'{sheet}G{last}',
+        **{f'J{row}': f'{sheet}A{heading}' for row, heading in enumerate(headings.values(), 8)},
+        f'J{7 + len(headings)}': f'{sheet}G{last}',
     })
     _validations(root, model)
     scenarios = {source: target for source, target in input_order.ENTRIES.items() if source[0] in 'DEF'}
