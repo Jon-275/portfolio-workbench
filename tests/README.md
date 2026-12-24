@@ -219,6 +219,16 @@ without `Summary!O6:O7` and `Risk Results!P1`, and `Risk_Data!BP1:BP6` and
 formulas, 1,053 over 500 characters, 6,168,585 formula characters and a longest
 formula of 799 characters, all exact, with the same 27 sheets.
 
+Cutover unit K9-7 rewrites ten formulas that hid an error (see the cutover
+phases below). Nine write their divisor twice, `IF(D=0,F,N/D)` where they were
+`IFERROR(N/D,F)`, and are 14 to 63 characters longer, and `Inputs!B136` is 12
+shorter: 206 formula characters more in all, and no formula cell more or
+fewer. The build goes from 6,169,192 to 6,169,398 formula characters, which is
+its ceiling, exact, and from 10,305,902 to 10,306,108 bytes of worksheet XML on
+a Mac, 4,892 under the ceiling of 10,311,000, which stays. The candidate goes
+from 6,168,585 to 6,168,791 formula characters and from 9,445,382 to 9,445,588
+bytes of worksheet XML, both exact. No other figure moves.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -733,10 +743,12 @@ module recalculates 37 states in one Calc session with the old text in a twin ce
 
 A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
 reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
-showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
+showed before. In Calc, 213 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
 the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
-text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
-`Engine_State`, because the readiness checks read the selected scenario as the input checks do. The test
+text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 35 on `Inputs` and 28 on
+`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
+is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
+which is an error in those states where it was a blank; the tax check shows what it showed. The test
 holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
 cannot be brought within 800 characters without one. Read a split formula with
@@ -782,12 +794,20 @@ The rule has limits, and the test holds what it can of each:
 - A print area or print title is a reader only of what its formula computes with. The print area of
   `Annual Detail` reads `Report_Data!$Q$2` to find its last row; the range it prints is not read.
 
+A call is judged in the formula its generator wrote. The build moves whole arguments of a long formula to
+helper cells (unit K9-6), and 25 of the calls sit in 14 helper cells. The audit puts each helper's text back
+where its formula reads it, by the splitter's own rules, and leaves the helper cell out: such a call is
+counted once, at the cell its formula belongs to, and stands where it stood before the split. A helper that
+anything but its formula reads, that two formulas read, or that stands where the build puts none stops the
+audit.
+
 `test_cutover_phase_7` holds the rule on small workbooks, the counts by sheet and class, the guards' sides
 and places, each rewrite to its text of before, the references to the three zeros, the engine modules to
 their digest, and with `RISK_FRESH_WORKBOOK` the saved values. Without it the module authors the build's
-formulas in Python and starts no spreadsheet program. A new call must pass the rule. One that passes still
-changes the count of its sheet and class: the test then lists the calls of that sheet and class, and the
-count table in the test is changed with it.
+formulas in Python and starts no spreadsheet program. The `release_workbook` job runs it with the fresh
+build, after phase 6. A new call must pass the rule. One that passes still changes the count of its sheet
+and class: the test then lists the calls of that sheet and class, and the count table in the test is changed
+with it.
 
 A build holds the active state, `Inputs!B136`, bare, and the published v1.7.0 workbook holds it in `IFERROR`.
 The Python reader and the layout check take each text on its own layout only (the published layout is the

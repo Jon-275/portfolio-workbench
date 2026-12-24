@@ -528,7 +528,10 @@ class Sources(unittest.TestCase):
         counts = dispositions.LONG_FORMULA_COUNTS
         own = {test for test in current if test.startswith('test_cutover_phase_6.')}
         self.assertEqual((counts['tests'], len(own)), (0, counts['added']))
-        self.assertEqual(len(current), counts['before'] + counts['added'])
+        # Unit K9-7 then added tests of its own, which its record counts the same way.
+        after = dispositions.IFERROR_COUNTS
+        self.assertEqual(after['before'], counts['before'] + counts['added'])
+        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
 
     def test_engine_is_untouched(self) -> None:
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""

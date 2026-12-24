@@ -30,6 +30,9 @@ are rewritten; the others stay, each for the reason its class gives.
 A build holds ``Inputs!B136`` bare and the published v1.7.0 workbook holds it in ``IFERROR``; the build's
 audit and the Python reader each take the one text of their layout.
 
+The build moves whole arguments of a long formula to helper cells (unit K9-6). A call is judged in its whole
+formula: the audit puts the helpers back, so a call in a helper cell is counted once, at its formula's cell.
+
 With a broken input the ten cells now show the Excel error where they showed 0, the target mix or a blank.
 
 ``Parser``, ``Rule`` and ``Sources`` need no workbook. ``Built`` reads the build's formula texts: from the workbook
@@ -59,6 +62,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import candidate_layout
 import check_workbook_commit
+from cutover import dispositions
 import engine_candidate
 import engine_candidate_workbook
 import formula_split
@@ -66,6 +70,7 @@ import fresh_risk_fixture
 import iferror_audit as audit
 import investment_results
 import ledger_fields
+from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
 from vba_modules import ENGINE
 from workbook_formulas import Area, FormulaView, X, area
@@ -502,6 +507,15 @@ class Sources(unittest.TestCase):
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
         lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE]
         self.assertEqual((len(lines), digest(lines)), MODULES)
+
+    def test_no_other_test_is_gone(self) -> None:
+        """This unit retired no test: the tests of before, its own and the two it added beside them are the tests of now."""
+        current = known_tests()
+        counts = dispositions.IFERROR_COUNTS
+        own = {test for test in current if test.startswith('test_cutover_phase_7.')}
+        self.assertEqual(sorted(set(dispositions.IFERROR_ADDED) - current), [])
+        self.assertEqual((counts['tests'], len(own | set(dispositions.IFERROR_ADDED))), (0, counts['added']))
+        self.assertEqual(len(current), counts['before'] + counts['added'])
 
 
 class Built(unittest.TestCase):

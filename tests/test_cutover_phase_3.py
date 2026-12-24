@@ -285,7 +285,8 @@ class ReleaseJobs(TestCase):
         for job, module in (('structure_and_reports', 'test_cutover_phase_3'), ('release_workbook', 'test_cutover_phase_2'),
                             ('release_workbook', 'test_engine_release_laws'), ('release_workbook', 'test_engine_cutover'),
                             ('release_workbook', 'test_cutover_phase_3m'), ('release_workbook', 'test_cutover_phase_4'),
-                            ('release_workbook', 'test_cutover_phase_5'), ('release_workbook', 'test_cutover_phase_6')):
+                            ('release_workbook', 'test_cutover_phase_5'), ('release_workbook', 'test_cutover_phase_6'),
+                            ('release_workbook', 'test_cutover_phase_7')):
             self.assertIn(f"{job}: python -m unittest discover -s tests -p '{module}.py'", self.commands)
         step = jobs(self.text)['release_workbook'].partition('test_cutover_phase_2.py')[0].rpartition('- name:')[2]
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", step)
