@@ -559,6 +559,8 @@ cent-level comparison still runs.
   figure worked by hand; `combined_households.py` prices the first year of households where several rules meet.
   A test outside the folder imports them through `tests/policy_reference.py`:
   `from policy_reference import LAW, rmd`. `tests/test_policy_h6_2.py` checks all of it.
+  Pass every amount as a `Fraction`; `f` is the year's prices over those of 2027, while `price_index` takes the prices
+  from the opening year on. `limits` and `exempt` never fall only if they are given last year's result as `previous`.
 - `tests/mutants_cp5.json` registers the mistakes each policy unit must catch, and
   `python tests/mutation_cp5.py --task cp5-h7-a` plants the ready ones in throwaway copies. The unit that
   adds a mutant registers it. An entry waits as `pending: <task>` until its unit gives the file, the text
