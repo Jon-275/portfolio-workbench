@@ -1,8 +1,8 @@
 {
- "commit": "e983caa09d2b2ddb82147414d05716caa02f24e9",
+ "commit": "8b4db115f3e8972dd0027ab4c54121d0f008ba44",
  "host": "Excel for Mac",
  "host_build": "16.118.26121439",
- "macos_build": "26.7.3 (Darwin Kernel Version 25.6.0: Mon Oct 12 00:41:41 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_T6050)",
+ "macos_build": "27.3.1 (Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050)",
  "architecture": "arm64",
  "locale": "en_US",
  "classes": [
@@ -20,20 +20,20 @@
  "sources": {
   "tests/ExcelDigits.bas": "8b13af42b60b24a5eaa2bbb78517f20c5037005cd58fda316a81ddad01e8536d",
   "tests/excel_digits.py": "1fe2e91576134f50d28352478aa713a2f9ebf41ab085e4381f196d91f74f1c48",
-  "tests/excel_digits_mac.py": "88c128dbcbb93548d4ad901e6254e20ad6623132083fa7e535cfe0c7493c184d",
+  "tests/excel_digits_mac.py": "cf71ef2272c8582a81f6622c3aa47532d2acc2c755cbb6b63db36d663446727e",
   "tests/excel_digits_mac.applescript": "77438ac67e9b24cafca0a4942134fd97d12da4704d9375a1368244329e2be723"
  },
  "shown": {
-  "tools/xlsx_values.py": "02297c2f8b74dc6c43bbc245b12294b38814c17cde745a8f46f0f15648a3c9b6",
+  "tools/xlsx_values.py": "02aac6befd0ec09d900a05f8d8db2d39fe27ff58159fbe269a6f2a4903744a9e",
   "tools/vba/harness/ParityCodec.bas": "0894f25d00d0752ab6bebc976481b594c4686281d1fec30e0047cab083b54193"
  },
  "probe": "opened",
  "left_out": 0,
  "same_process": true,
  "files": {
-  "excel-digits.xlsm": "19e401193155ed7a13645b5195143946627829df24025d7961ee01693ba7d6c7",
-  "save1.xlsm": "d2581b8152714fc5def3a3a3e7257289ea89327bb7b2b36dc94c918f3679cad4",
-  "save2.xlsm": "c6687f0f5152ace480244b436163bb5620a33771daac3ee9e5a285ab1b2029c0"
+  "excel-digits.xlsm": "0eb199cb55ee9707487de69c82ebb24912b7784a78230d1e587c33f2ad4ef2bf",
+  "save1.xlsm": "59017c6b683406fb42939c234c3ae341ddf7948cb81d9e96375b2a269f31aa39",
+  "save2.xlsm": "57514a52dc5666fb2ffefca5b4463f4f1dc937160ae210c1db537206765d5305"
  },
  "outcome": "done",
  "step": "done",
@@ -50,17 +50,17 @@
  "phases": [
   {
    "name": "probe",
-   "seconds": 0.7,
+   "seconds": 0.8,
    "budget": 30.0
   },
   {
    "name": "open-1",
-   "seconds": 0.6,
+   "seconds": 0.7,
    "budget": 30.0
   },
   {
    "name": "measure",
-   "seconds": 4.7,
+   "seconds": 5.6,
    "budget": 60.0
   },
   {
@@ -80,7 +80,7 @@
   },
   {
    "name": "readback",
-   "seconds": 2.1,
+   "seconds": 2.5,
    "budget": 30.0
   },
   {
@@ -95,17 +95,17 @@
   },
   {
    "name": "scoring",
-   "seconds": 3.5,
+   "seconds": 4.2,
    "budget": 30.0
   },
   {
    "name": "whole",
-   "seconds": 15.5,
+   "seconds": 17.8,
    "budget": 300.0
   }
  ],
  "state": "measured",
- "verified_at": "e983caa09d2b2ddb82147414d05716caa02f24e9",
+ "verified_at": "8b4db115f3e8972dd0027ab4c54121d0f008ba44",
  "scoring": {
   "tests/excel_digits.py": "1fe2e91576134f50d28352478aa713a2f9ebf41ab085e4381f196d91f74f1c48"
  },
