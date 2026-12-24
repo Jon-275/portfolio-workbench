@@ -38,6 +38,11 @@ What the rule does not establish:
 
 A print area or a print title is a reader only of the cells its formula computes with (those inside a
 function); the ranges it prints are not read. ``Audit.print_names`` counts those names.
+
+The build moves whole arguments of a formula over 800 characters to helper cells of the same sheet
+(``formula_split``, cutover unit K9-6). A call is judged in the formula its generator wrote: ``whole`` puts
+each helper's text back where its formula reads it and leaves the helper cell out, so a call that sits in a
+helper cell is counted once, at the cell the formula belongs to, and stands where it stood before the split.
 """
 
 from __future__ import annotations
@@ -52,6 +57,8 @@ from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
 from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import range_boundaries
 
+import engine_candidate
+import formula_split
 from workbook_formulas import Area, FormulaView, X, address_of, column_letter, references
 
 KEPT = ('guard', 'text', 'blank', 'sentinel')
@@ -372,13 +379,48 @@ def _outside(view: FormulaView) -> Iterator[tuple[str, str, str, str, etree._Ele
                 yield f'{sheet or part}!@{kind}', sheet, kind, text, holder
 
 
-def inventory(view: FormulaView) -> list[tuple[str, str, str, str]]:
-    """Every formula that holds a call, as (place, sheet, kind, text): cells first, then everything outside cells."""
-    found: list[tuple[str, str, str, str]] = []
+def whole(view: FormulaView) -> tuple[dict[str, str], frozenset[str]]:
+    """Each formula cell's text by its place, as its generator wrote it, and the helper cells put back to get it.
+
+    A helper cell of a long formula is left out of the texts: its text stands in the formula that reads it.
+    A helper that stands where the build puts none stops the audit (``formula_split`` refuses it), and so does
+    a helper that is not put back into exactly one formula, since its calls would be missed or counted twice.
+    """
+    texts: dict[str, str] = {}
+    helpers: set[str] = set()
     for sheet in view.sheetnames:
-        for address, cell in view.sheet(sheet).items():
-            if cell.formula and calls(cell.formula):
-                found.append((f'{sheet}!{address}', sheet, 'cell', cell.formula))
+        held = {address: cell.formula for address, cell in view.sheet(sheet).items() if cell.formula}
+        is_formula = engine_candidate.holds_formula(view, sheet)
+        put: dict[str, set[str]] = {}
+        for address, text in held.items():
+            asked = put.setdefault(address, set())
+
+            def formula_at(cell: str, asked: set[str] = asked) -> str | None:
+                """A helper cell's formula, noted as put back."""
+                if cell in held:
+                    asked.add(cell)
+                return held.get(cell)
+
+            try:
+                texts[f'{sheet}!{address}'] = formula_split.whole(text, sheet, formula_at, is_formula=is_formula)
+            except formula_split.SplitError as error:
+                raise ValueError(f'{sheet}!{address}: {error}') from None
+        inside = set().union(*put.values())
+        owners = Counter(cell for address, asked in put.items() if address not in inside for cell in asked)
+        for cell in sorted(inside):
+            if owners[cell] != 1:
+                raise ValueError(f'{sheet}!{cell} is a helper cell put back into {owners[cell]} formulas, not into one.')
+            del texts[f'{sheet}!{cell}']
+            helpers.add(f'{sheet}!{cell}')
+    return texts, frozenset(helpers)
+
+
+def inventory(view: FormulaView) -> list[tuple[str, str, str, str]]:
+    """Every formula that holds a call, as (place, sheet, kind, text): cells first, then everything outside cells.
+
+    A cell's text is its whole formula (``whole``), so a call in a helper cell is listed with its formula's cell.
+    """
+    found = [(place, place.rsplit('!', 1)[0], 'cell', text) for place, text in whole(view)[0].items() if calls(text)]
     found.extend((place, sheet, kind, text) for place, sheet, kind, text, _ in _outside(view) if calls(text))
     return found
 
@@ -431,12 +473,15 @@ def readers(view: FormulaView) -> tuple[list[Reader], int]:
     A reader is a cell formula, a defined name, a conditional format, a validation or a chart. A print name
     reads only what its functions compute with. A reference to something that is no sheet of the workbook
     (a run of sheets, another workbook) is refused, because the cells it reads are not followed.
+
+    A cell reads what its whole formula reads (``whole``). A helper cell of a long formula is no reader of
+    its own, and nothing but its formula may read it: any other reader of a helper stops the audit.
     """
     found: list[Reader] = []
-    for sheet in view.sheetnames:
-        for address, cell in view.sheet(sheet).items():
-            if cell.formula:
-                found.append(Reader(f'{sheet}!{address}', sheet, 'cell', cell.formula, tuple(_reads(view, sheet, cell.formula))))
+    texts, helpers = whole(view)
+    for place, text in texts.items():
+        sheet = place.rsplit('!', 1)[0]
+        found.append(Reader(place, sheet, 'cell', text, tuple(_reads(view, sheet, text))))
     printed = 0
     for place, sheet, kind, text, holder in _outside(view):
         home = sheet or view.sheetnames[0]
@@ -453,6 +498,9 @@ def readers(view: FormulaView) -> tuple[list[Reader], int]:
             if area.sheet.casefold() not in known:
                 raise ValueError(f'{reader.place} refers to {area.sheet!r}, which is no sheet of the workbook: '
                                  'a reference across sheets or to another workbook is not followed.')
+    for cell, by in read_by(found, set(helpers)).items():
+        if by:
+            raise ValueError(f'{cell} is a helper cell of a long formula, and {_some(list(by))} reads it too.')
     return found, printed
 
 
