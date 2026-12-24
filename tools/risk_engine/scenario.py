@@ -379,10 +379,12 @@ def _multi_state_layout(raw: Workbook, *, selected: int, with_state_filing: bool
     row = WORKBOOK_JURISDICTION_ROW
     if _cell(inputs[f'A{row}'], f'Inputs!A{row}') != WORKBOOK_JURISDICTION_LABEL:
         _invalid(f'Inputs!A{row}', 'missing state tax jurisdiction label')
-    # The published v1.7.0 workbook holds the selection inside IFERROR; a build holds it bare (cutover unit K9-7).
-    selections = tuple('=' + text for text in (WORKBOOK_STATE_POLICY_SELECTOR_FORMULA, PUBLISHED_STATE_POLICY_SELECTOR_FORMULA))
-    for address, expected in ((f'B{row}', selections), ('B128', (_MULTI_STATE_CA_LOSS_FORMULA,))):
-        if inputs[address].data_type != 'f' or inputs[address].value not in expected:
+    # The published v1.7.0 workbook, which alone has a Trial_Inputs sheet, holds the selection inside IFERROR;
+    # a build holds it bare (cutover unit K9-7). Each layout takes its own text and not the other's.
+    published = 'Trial_Inputs' in raw.sheetnames
+    selection = PUBLISHED_STATE_POLICY_SELECTOR_FORMULA if published else WORKBOOK_STATE_POLICY_SELECTOR_FORMULA
+    for address, expected in ((f'B{row}', '=' + selection), ('B128', _MULTI_STATE_CA_LOSS_FORMULA)):
+        if inputs[address].data_type != 'f' or inputs[address].value != expected:
             _invalid(f'Inputs!{address}', 'expected the authored selection formula')
     location = f'{get_column_letter(selected + 3)}{row}'
     jurisdiction = _cell(inputs[location], f'Inputs!{location}')

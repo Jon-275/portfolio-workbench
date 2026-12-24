@@ -540,8 +540,21 @@ def summary_actions(path: Path) -> list[tuple[str, str]]:
         return sorted(actions)
 
 
+def audit_state_selection(workbook: Workbook) -> None:
+    """Refuse a build whose active state would show a bad scenario selector as a blank state.
+
+    A build holds the selection bare, so a selector that is not 1, 2 or 3 shows as the error it is. The
+    published v1.7.0 workbook wrapped the selection in IFERROR (cutover unit K9-7).
+    """
+    from state_policy import WORKBOOK_JURISDICTION_ROW, WORKBOOK_STATE_POLICY_SELECTOR_FORMULA
+
+    address = f'B{WORKBOOK_JURISDICTION_ROW}'
+    if workbook['Inputs'][address].formula != WORKBOOK_STATE_POLICY_SELECTOR_FORMULA:
+        raise ValueError(f'Inputs!{address} must hold the active state selection, without IFERROR around it.')
+
+
 def audit_engine_candidate(path: Path, *, shipped: bool = False) -> int:
-    """Audit a built engine candidate: its file type, sheets, buttons and privacy; print its digest.
+    """Audit a built engine candidate: its file type, sheets, buttons, state selection and privacy; print its digest.
 
     The VBA modules are checked against their sources when ``package_macro.package_engine_candidate``
     packages them (that check needs the VBA reader, which this stdlib-only audit does not load).
@@ -567,8 +580,9 @@ def audit_engine_candidate(path: Path, *, shipped: bool = False) -> int:
         if not modules or any('MarketRiskRunner' in item for item in modules):
             raise ValueError('The engine candidate must carry the engine modules and no market runner.')
         audit_package(path)
-        if shipped:
-            with Workbook(path) as workbook:
+        with Workbook(path) as workbook:
+            audit_state_selection(workbook)
+            if shipped:
                 _audit_empty_results(workbook, engine=True)
         digest = sha256(path.read_bytes()).hexdigest()
     except (AssertionError, BadZipFile, ElementTree.ParseError, IndexError, KeyError, OSError, ValueError) as exc:

@@ -24,12 +24,41 @@ def reference(row):
     return f'{SHEET}!${cell[0]}${cell[1:]}'
 
 
+def one_term(text: str) -> bool:
+    """Whether a formula text is one term: a reference, a number, a function call or an expression in brackets.
+
+    One term can divide, be divided or be compared as it is written, with no brackets added around it.
+    """
+    depth, quote, closed = 0, '', False
+    for character in text:
+        if closed:
+            return False
+        if quote:
+            quote = '' if character == quote else quote
+        elif character in '"\'':
+            quote = character
+        elif character in '({':
+            depth += 1
+        elif character in ')}':
+            depth -= 1
+            if depth < 0:
+                return False
+            closed = depth == 0
+        elif depth == 0 and character in '+-*/^&=<>,;% ':
+            return False
+    return bool(text) and depth == 0 and not quote
+
+
 def quotient(numerator: str, divisor: str, without: str) -> str:
     """A division that gives ``without`` when its divisor is zero or blank, and shows any error as the error.
 
     ``IFERROR(numerator/divisor, without)`` gave ``without`` for every error, so text in a balance or a
-    broken mix showed as a figure. Testing the divisor keeps the one case that is not an error.
+    broken mix showed as a figure. Testing the divisor keeps the one case that is not an error. The three
+    texts are written as given, so each must be one term: a sum or a product is passed in brackets.
     """
+    for text in (numerator, divisor, without):
+        if not one_term(text):
+            raise ValueError(f'A quotient needs each of its three texts as one term, in brackets if need be: {text!r}')
     return f'IF({divisor}=0,{without},{numerator}/{divisor})'
 
 
