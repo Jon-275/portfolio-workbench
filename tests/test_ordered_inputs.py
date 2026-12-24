@@ -14,9 +14,15 @@ Invariants:
   year. A blank stays blank. On v1 the entry is the age. Every reader and writer of ``Inputs`` deals in ages.
 - I8. A birth year that gives an age outside 0 to 125 is refused by the name of its visible cell, and a bad opening
   year is named before it.
+- I9. Each staged row accepts the values ``VALUES`` lists, in Excel's entry rule and in the check of ``Inputs`` column
+  I alike. A blank is accepted where the row may be blank, and is not a 0.
+- I10. ``Inputs!B154`` is "OK" or the first of those checks that is not, ``B70`` needs it, and the first cell of ``Plan
+  Inputs`` that speaks shows it after every older message. The spouse rows are checked only in a Joint plan.
+- I11. Column H of ``Plan Inputs`` is the status column, and the section index stands in column J.
 
 The CP4 gate (``test_cp4_gate``) holds that nothing else in the workbook moved. It does not hold that a visible
-label is on the row whose entry feeds the input of that name, which ``Build`` does.
+label is on the row whose entry feeds the input of that name, which ``Build`` does, nor the entry rules, number
+formats, widths and links of ``Plan Inputs``, which ``Validation`` and ``Status`` do.
 """
 
 from __future__ import annotations
@@ -26,7 +32,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 from unittest import TestCase, main
 from zipfile import ZipFile
 
@@ -54,6 +60,45 @@ RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan 
 
 AGE_RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([DEF])\$(\d+)\),\"\",IF\(COUNT\('Plan Inputs'!\$\1\$\2,\$B\$130\)=2,"
                        r"\$B\$130-'Plan Inputs'!\$\1\$\2,'Plan Inputs'!\$\1\$\2\)\)")
+
+
+# What each staged row accepts and what it refuses: blank, zero, a value inside, the ends, one past them, a part of a
+# whole number and a text. ``ordered_inputs_acceptance`` enters the same values in Calc.
+_CHOICE = ((None, 1, 2), (0, 3, 1.5, '1'))
+_SHARE = ((0, 0.35, 1), (None, -0.01, 1.01, '35%'))
+_MONTH = ((None, 1, 12), (0, 13, 6.5, '7'))
+_WAGES = ((None, 0, 1e12), (-1, 1e12 + 1, '700'))
+VALUES: dict[int, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
+    143: _CHOICE, 144: _SHARE, 145: _SHARE, 146: ((0, 24000, 1e12), (None, -1, 1e12 + 1, '9000')),
+    147: ((62, 67, 70), (None, 61, 71, 66.5, '67')), 148: _CHOICE, 149: _CHOICE, 150: _MONTH, 151: _MONTH, 152: _WAGES, 153: _WAGES,
+}
+JOINT_ONLY = (146, 147, 149, 151, 153)
+# What the plan status says of each row, before the place it adds.
+ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'Enter a percentage from 0% to 100%',
+         146: 'Enter an amount from 0 to 1 trillion', 147: 'Enter a whole age from 62 to 70', 148: 'Enter 1 or 2', 149: 'Enter 1 or 2',
+         150: 'Enter a whole month from 1 to 12', 151: 'Enter a whole month from 1 to 12',
+         152: 'Enter an amount from 0 to 1 trillion', 153: 'Enter an amount from 0 to 1 trillion'}
+
+
+def said_of(row: int) -> str:
+    """The message of the plan status for a staged row with a value it refuses."""
+    blank = ', or leave it blank' if None in VALUES[row][0] else ''
+    return f'{ASKED[row]} on Plan Inputs row {input_order.ROWS[row]}{blank}'
+
+
+class Range(NamedTuple):
+    """The values an entry rule or a check accepts."""
+
+    low: float
+    high: float
+    whole: bool
+    blank: bool
+
+    def accepts(self, value: object) -> bool:
+        """Whether a cell with this value is accepted, a text never."""
+        if value is None:
+            return self.blank
+        return isinstance(value, (int, float)) and self.low <= value <= self.high and (not self.whole or value == int(value))
 
 
 def text_of(cells: Mapping[str, str], address: str) -> str | None:
@@ -312,7 +357,7 @@ class Build(TestCase):
     """I6, and the pairing of each visible label with the input its row feeds."""
 
     def test_rows_are_placed_and_unwired(self) -> None:
-        """Each staged row has its label, unit, note, links and active cell, and row 154 is empty."""
+        """Each staged row has its label, unit, note, links and active cell, and rows 155 to 160 are empty."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
         for staged in input_order.STAGED:
@@ -326,7 +371,7 @@ class Build(TestCase):
                 for column in 'DEF':
                     self.assertEqual(formulas['Inputs'][f'{column}{row}'], input_order.relay(f'{column}{row}')[1:])
         for cells in (texts['Inputs'], formulas['Inputs']):
-            self.assertEqual([address for address in cells if re.fullmatch(r'[A-Z]+(15[4-9]|160)', address)], [])
+            self.assertEqual([address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)], [])
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
         """Read through the links alone, every visible label is the one its input has always had."""
@@ -396,6 +441,116 @@ class Build(TestCase):
         held = cp4_gate.found_build()['literals'][engine_context.STATE_SHEET]
         self.assertEqual(places, {row: held[f'K{row}'].strip('"') for row in places})
         self.assertEqual((len(places), set(re.findall(r'"L(\d+)" of statusSheet', driver))), (2, set(places)))
+
+
+class Validation(TestCase):
+    """I9: what may be typed in a staged row, and what the plan status says of a value that was pasted."""
+
+    def test_each_rule(self) -> None:
+        """Each row's entry rule and its check accept the listed values, refuse the others and ask for the same."""
+        checks = cp4_gate.found_build()['sheets']['Inputs']
+        with ZipFile(cp4_gate.authored()) as archive:
+            root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
+            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X + 'cellXfs')
+        styles = {cell.get('r'): int(cell.get('s', '0')) for cell in root.iter(X + 'c')}
+        rules = [(rule, cell) for rule in root.iter(X + 'dataValidation') for cell in (rule.get('sqref') or '').split()]
+        self.assertEqual(tuple(VALUES), STAGED_ROWS)
+        for row, (accepted, refused) in VALUES.items():
+            shown, asked = input_order.ROWS[row], said_of(row)
+            for column in 'DEF':
+                (rule,) = [rule for rule, cell in rules if cell == f'{column}{shown}']
+                typed = Range(float(rule.findtext(X + 'formula1')), float(rule.findtext(X + 'formula2')),
+                              rule.get('type') == 'whole', rule.get('allowBlank') == '1')
+                self.assertEqual((rule.get('operator'), rule.get('errorStyle'), rule.get('showErrorMessage')), ('between', 'stop', '1'))
+                self.assertEqual(rule.get('error'), asked.replace(f' on Plan Inputs row {shown}', '') + '.')
+                with self.subTest(row=row, column=column):
+                    self.assertEqual([value for value in (*accepted, *refused) if typed.accepts(value)], list(accepted))
+            cell = f'B{row}'
+            whole = f',{cell}=INT({cell})' if typed.whole else ''
+            blank = f'IF(ISTEXT({cell}),{cell}="",FALSE)' if typed.blank else 'FALSE'
+            message = f'"{asked}"'
+            if row in JOINT_ONLY:
+                message = f'IF(ISTEXT(B137),IF(EXACT(B137,"Joint"),{message},"OK"),"OK")'
+            self.assertEqual(checks[f'I{row}'], f'IF(IF(ISNUMBER({cell}),AND({cell}>={typed.low:.0f},{cell}<={typed.high:.0f}{whole}),{blank}),'
+                             f'"OK",{message})')
+            # A share is shown as the one for long-term care is, an amount as an opening balance, the rest as whole numbers.
+            like = {144: 124, 145: 124, 146: 25, 152: 25, 153: 25}.get(row)
+            code = '1' if like is None else formats[styles[f'D{input_order.ROWS[like]}']].get('numFmtId')
+            with self.subTest(row=row, format=code):
+                self.assertEqual({formats[styles[f'{column}{shown}']].get('numFmtId') for column in 'BDEF'}, {code})
+
+
+class Chain(TestCase):
+    """I10: a staged value that is refused blocks the plan, and nothing else in the readiness checks changes."""
+
+    def test_readiness(self) -> None:
+        """B154 takes the checks in row order, B70 and A3 read it last, and the older checks keep their text."""
+        build = cp4_gate.found_build()
+        whole = cp4_gate.whole_formulas(build['sheets'], 'Inputs')
+        chain = '"OK"'
+        for row in reversed(STAGED_ROWS):
+            chain = f'IF(I{row}<>"OK",I{row},{chain})'
+        self.assertEqual(whole['B154'], chain)
+        self.assertEqual(whole['B70'], 'IF(AND(B71="OK",B84="OK",B99="OK",B125="OK",B129="OK",B133="OK",B154="OK"),B53-B8+1,0)')
+        shown = build['sheets'][input_order.SHEET]['A3']
+        named = re.findall(r'Inputs!B(\d+)<>"OK"', shown)
+        self.assertEqual(named, ['71', '129', '133', '84', '99', '125'])
+        self.assertTrue(shown.startswith('IF(Inputs!B70>0,"Ready to review",'))
+        self.assertTrue(shown.endswith('IF(Inputs!B125<>"OK",Inputs!B125,Inputs!B154)' + ')' * 6))
+        for text in (whole['B154'], shown, *(whole[f'I{row}'] for row in STAGED_ROWS)):
+            self.assertLessEqual(len(text), 500)
+            self.assertNotIn('IFERROR', text)
+        # The gate holds that only a declared cell changed. These checks are cut into helper cells and may not be one.
+        frozen = {('Inputs', cell) for cell in ('B71', 'B84', 'B99', 'B125', 'B129', 'B142')} | {('Engine_State', 'B4')}
+        for entry in cp4_gate.declared().formulas:
+            if entry.task != 'cp4-l1a1':
+                self.assertEqual({(entry.sheet, cell) for cell in cp4_gate.addresses(entry.cells)} & frozen, set())
+
+
+class Status(TestCase):
+    """I11: the status column beside each input, and the section index after it."""
+
+    def test_status_column(self) -> None:
+        """Column H has a heading, room for a sentence of 200 characters and no formula; the index is in column J."""
+        build = cp4_gate.found_build()
+        texts = {cell: text.strip('"') for cell, text in build['literals'][input_order.SHEET].items()}
+        with ZipFile(cp4_gate.authored()) as archive:
+            root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
+            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X + 'cellXfs')
+        links = {link.get('ref'): (link.get('location') or '').rpartition('!')[2] for link in root.iter(X + 'hyperlink')}
+        index = {f'J{place}': title for place, (title, _) in enumerate(input_order.SECTIONS, 8)}
+        self.assertEqual((texts['H6'], texts['J7']), ('Status', 'Find a section'))
+        self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
+                         {'H6': 'Status', 'J7': 'Find a section', **index,
+                          **{f'H{input_order.ROWS[row]}': input_order.NOT_USED_YET for row in STAGED_ROWS}})
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], [])
+        self.assertEqual(links['B5'], 'J8')
+        self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
+        for cell, title in index.items():
+            last = f'G{input_order.EXPENSE_FIRST + 7}'
+            self.assertEqual(links[cell], last if title == 'One-time expenses' else f'A{input_order.HEADINGS[title]}')
+        widths = {place: float(column.get('width')) for column in root.iter(X + 'col')
+                  for place in range(int(column.get('min')), int(column.get('max')) + 1)}
+        self.assertGreaterEqual(2 * widths[8], 180, 'two lines, which every entry row has room for, hold 200 characters')
+        styles = {cell.get('r'): formats[int(cell.get('s', '0'))] for cell in root.iter(X + 'c')}
+        for row in STAGED_ROWS:
+            self.assertEqual(styles[f'H{input_order.ROWS[row]}'].find(X + 'alignment').get('wrapText'), '1')
+
+
+class Notes(TestCase):
+    """The notes beside the staged rows, and the older texts next to them that must not change."""
+
+    def test_notes(self) -> None:
+        """Each note says what to enter, and what a blank means where one is accepted. It promises no rule."""
+        texts = cp4_gate.found_build()['literals']['Inputs']
+        for staged in input_order.STAGED:
+            with self.subTest(staged.key):
+                self.assertEqual('Blank = not ' in staged.note, None in VALUES[staged.row][0])
+                self.assertEqual(staged.note.startswith('Joint only. '), staged.row in JOINT_ONLY)
+                self.assertNotRegex(staged.note, '(?i)not used|the plan|the model|will ')
+        was = cp4_gate.recorded_build()['literals']['Inputs']
+        for cell in ('A44', 'A45', 'A67', 'A124', 'G44', 'G45', 'G67', 'G124'):
+            self.assertEqual(texts.get(cell), was.get(cell), cell)
 
 
 if __name__ == '__main__':
