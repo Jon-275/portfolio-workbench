@@ -1,4 +1,6 @@
 """Offline controls for the one-time expense transition to stored engine rows."""
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -54,8 +56,11 @@ class ExpenseRoute(TestCase):
             events = []
             refresh.side_effect = lambda *a, **kw: events.append('refresh')
             with patch.object(expense, 'write_values') as write, patch.object(expense, 'check_current') as current, \
-                    patch.object(expense, 'edited_report', side_effect=lambda *a: events.append('stale')):
+                    patch.object(expense, 'edited_report', side_effect=lambda *a: events.append('stale')), \
+                    redirect_stdout(StringIO()) as shown:
                 expense.verify(root / 'source.xlsm', root, 'office', refresh=refresh)
+            # The script's one line is read here, so the progress line of the run holds marks only.
+            self.assertRegex(shown.getvalue(), r'\APASS scheduled bills [^\n]+\n\Z')
             self.assertEqual(events, ['refresh', 'stale', 'refresh'])
             self.assertEqual(refresh.call_args_list, [
                 call(root / 'entered.xlsx', root / 'saved.xlsx', soffice='office', timeout=600),

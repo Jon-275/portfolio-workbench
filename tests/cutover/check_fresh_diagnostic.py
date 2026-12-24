@@ -1,6 +1,8 @@
 """Offline controls for the optional first-build observer. Run this file explicitly with -I -B."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import sys
@@ -18,6 +20,9 @@ STEP = 'Build the workbook from this commit'
 
 class Diagnostic(unittest.TestCase):
     def setUp(self) -> None:
+        # The observer prints the record it writes. The tests read the written file, and the progress line of
+        # the run holds marks only.
+        self.enterContext(redirect_stdout(StringIO()))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
