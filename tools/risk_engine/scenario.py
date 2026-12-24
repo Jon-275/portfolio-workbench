@@ -1161,8 +1161,43 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         _invalid(f'Healthcare!T{row}', 'healthcare assumptions need review')
 
 
+# The two fields of a plan year that an engine run can leave blank (``risk_engine.ledger_view``), by sheet and
+# column: the implied portfolio return and the draw search width. Then the two columns of the projection that
+# the return's rule reads: the total portfolio and the net portfolio cash flow. Written here by hand, since the
+# reader does not read the field registry; a test holds them to it.
+_ENGINE_RETURN, _ENGINE_WIDTH = ('Projection', 'BP'), ('Cash_Flow', 'Z')
+_TOTAL_PORTFOLIO, _NET_PORTFOLIO_CASH_FLOW = 'BH', 'BO'
+
+
+def _engine_blank(sheet: str, column: str, row: int, projection: Cells, prior: Cells | None) -> bool:
+    """Say whether the engine writes no value at this cell of a plan year, so that a blank there is not a missing result.
+
+    The engine has no source for the draw search width, the width of the v1.7.0 cent search, and writes none in
+    any plan year. It writes no implied portfolio return in the first plan year, nor in a year whose capital, the
+    prior close plus the year's net portfolio cash flow, is zero. ``projection`` is the year's own row and
+    ``prior`` the row before it, which the opening row does not have: both fields are filled there.
+    """
+    if prior is None:
+        return False
+    if (sheet, column) == _ENGINE_WIDTH:
+        return True
+    if (sheet, column) != _ENGINE_RETURN:
+        return False
+    if row == _FIRST_ROW + 1:
+        return True
+    close, flow = prior[_TOTAL_PORTFOLIO], projection[_NET_PORTFOLIO_CASH_FLOW]
+    return type(close) in (int, float) and type(flow) in (int, float) and close + flow == 0
+
+
 def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
-                non_california: bool = False, state_income_tax: bool = False) -> tuple[YearSnapshot, ...]:
+                non_california: bool = False, state_income_tax: bool = False,
+                engine: bool = False) -> tuple[YearSnapshot, ...]:
+    """Read the saved rows of the plan, refusing a row that is incomplete or does not reconcile.
+
+    ``engine`` says that the workbook is an engine workbook, whose run leaves two fields of a plan year blank
+    by rule (``_engine_blank``). In any other layout, the published v1.7.0 one among them, every cell of an
+    active year but the Medicare return status must hold a saved value.
+    """
     household_profile = PROFILE_ROW in inputs
     columns_by_sheet = dict(_MODEL_RANGES)
     columns_by_sheet['Projection'] += int(benefit_floor) + int(household_profile)
@@ -1189,6 +1224,8 @@ def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                 if sheet == 'Healthcare' and col == 'Z' and value in (None, ''):
                     continue
                 if value in (None, ''):
+                    if engine and _engine_blank(sheet, col, row, p, snapshots[-1].projection if snapshots else None):
+                        continue
                     _invalid(location, 'missing saved calculation; recalculate the workbook')
                 if col in text_columns or (sheet == 'Projection' and col == HOUSEHOLD_COLUMN):
                     if not isinstance(value, str):
@@ -1432,7 +1469,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     benefit_floor = benefit_header is not None
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
-                                 state_income_tax=explicit_policy in SHARED_POLICIES)
+                                 state_income_tax=explicit_policy in SHARED_POLICIES,
+                                 engine=_MARKET_CONTROL_SHEETS[0] in raw.sheetnames)
     return Scenario(selected, MappingProxyType(inputs), MappingProxyType(tax), allocation,
                     MappingProxyType(sequence), stress_returns, return_basis,
                     opening.projection, opening.cash, opening.health, opening.roth, tuple(years),
