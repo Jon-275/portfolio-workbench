@@ -674,11 +674,11 @@ module recalculates 37 states in one Calc session with the old text in a twin ce
 
 A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
 reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
-showed before. In Calc, 213 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
+showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
 the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
-text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 35 on `Inputs` and 28 on
-`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
-is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
+text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
+`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 34
+is there since unit K9-7: `Inputs!L194`, a helper of the tax check, reads the active state `Inputs!B136`,
 which is an error in those states where it was a blank; the tax check shows what it showed. The test
 holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
