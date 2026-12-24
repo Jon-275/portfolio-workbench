@@ -44,6 +44,7 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     For j = 1 To POLICY_AT
         kinds(r, j) = ENGINE_CELL_NUMBER
     Next j
+    EngineLedgerFields_BlankStaged r, kinds
     kinds(r, PROJECTION_PHASE) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_FILING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_HOUSEHOLD_PROFILE) = ENGINE_CELL_TEXT
@@ -179,8 +180,10 @@ Private Function ReportRatio(ByVal amount As Double, ByVal basis As Double, ByVa
     Exit Function
 Invalid:
     On Error GoTo 0
-    If legacy Then Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot represent the Projection BM income ratio. Check row 102 and inflation."
-    Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot represent the Projection BK savings target. Check row 44 and inflation."
+    If legacy Then Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot calculate income as a share of the poverty line. " & _
+            "Check Legacy Marketplace income reference and Inflation (CPI) in Plan Inputs."
+    Err.Raise ENGINE_ERROR, "EngineLedger", "Cannot calculate the savings target. " & _
+            "Check Safe withdrawal rate and Inflation (CPI) in Plan Inputs."
 End Function
 
 ' Rule: reconcile all flows to a cent and preserve the distinction between funding and balance checks.

@@ -12,8 +12,12 @@ A writer shows ``table[code - base]``. ``python tools/ledger_fields.py --check``
 the committed constants differ from a fresh write.
 
 Schema 3 registers the separate conversion sheet's grid, separator, custom row,
-setup and summary cells. Annual callers keep their original seven sheets and
-414-field width. Use comparison_fields() for the separate comparison output.
+setup and summary cells. Annual callers keep their seven sheets. Use
+comparison_fields() for the separate comparison output.
+
+Schema 4 (task cp4-l2a) adds the ``staged`` map: each field that no rule writes yet, with the
+task that will. A staged field has its place, unit and type, and both engines leave it blank
+in every row. The task that writes a field takes it out of the map in the same change.
 
 Names follow one convention. A name is ``<sheet>.<field>``: the sheet name in lower case, then
 the row-4 header in lower snake case with its abbreviations spelled out (``Fed`` is
@@ -21,7 +25,8 @@ the row-4 header in lower snake case with its abbreviations spelled out (``Fed``
 ``spouse_age``) and a ratio joined by ``to``. A name starts with a letter, so a header that
 starts with a number puts the noun first (``401(k) deferrals`` is ``deferrals_401k``, ``72(t)
 SEPP payment`` is ``sepp_72t_payment``). ``Yr`` is ``plan_year_number``: the count of plan
-years from the opening year, not a price index. A name never changes once a release uses
+years from the opening year, not a price index. Words in brackets at the end of a header only
+state its unit, so the name leaves them out. A name never changes once a release uses
 it; the header and the column may.
 
 The same file gives the VBA engine its constants (``emit_vba``) and report authors their
@@ -51,7 +56,7 @@ SHEETS = RELEASE_SHEETS + ENGINE_SHEETS
 UNITS = ('usd_nominal', 'usd_real', 'index', 'rate', 'age', 'year', 'count', 'flag', 'text')
 TYPES = ('number', 'integer', 'text')
 WRITERS = ('facts', 'policy', 'funding', 'settle', 'identity')
-SCHEMA = 3
+SCHEMA = 4
 COMPARISON = 'Conversion Detail'
 COMPARISON_ROWS = {'first_row': 5, 'last_row': 59, 'blank_row': 56, 'custom_row': 57}
 HEADER_ROW, FIRST_ROW, LAST_ROW = 4, 5, 130
@@ -66,6 +71,7 @@ CENSUS_RULE = (
 )
 _NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 _COLUMN = re.compile(r'[A-Z]{1,3}')
+_TASK = re.compile(r'cp[0-9]+(-[a-z0-9]+)+')
 _SHEET = f'(?:{"|".join((*SHEETS, COMPARISON))})'
 _COORDINATES = (
     re.compile(_SHEET + r"'?!\$?[A-Z]{1,3}(?![A-Za-z_(])"),
@@ -107,7 +113,7 @@ class ComparisonField:
 
 
 def _comparison(record: Mapping[str, Any]) -> tuple[ComparisonField, ...]:
-    """Read the comparison overlay without adding slots to the 414-wide annual transport."""
+    """Read the comparison overlay without adding slots to the annual transport."""
     sheets = record.get('sheet_rows')
     if not isinstance(sheets, dict) or set(sheets) != {COMPARISON}:
         raise ValueError('Expected the comparison row layout.')
@@ -185,6 +191,7 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
     _comparison(record)
     found += problems(fields)
     found += code_problems(fields, record.get('codes'))
+    found += staged_problems(fields, record.get('staged'))
     if isinstance(record.get('codes'), dict):
         found += base_problems(record['codes'], record.get('code_bases'))
     if found:
@@ -216,6 +223,22 @@ def code_problems(fields: Sequence[Field], codes: object) -> list[str]:
     return found
 
 
+def staged_problems(fields: Sequence[Field], staged: object) -> list[str]:
+    """Name every way the staged map breaks the rules: a registered field that v1.7.0 did not have, and a task id."""
+    if not isinstance(staged, dict):
+        return ['staged must be an object of field names and task ids']
+    found = []
+    by_name = {field.name: field for field in fields}
+    for name, task in staged.items():
+        if name not in by_name:
+            found.append(f'staged: {name!r} is not a registered field')
+        elif by_name[name].v170_column:
+            found.append(f'staged: {name} is a v1.7.0 field, which is written')
+        if not isinstance(task, str) or not _TASK.fullmatch(task):
+            found.append(f'staged: {name} names {task!r}, which is not a task id')
+    return found
+
+
 def base_problems(codes: Mapping[str, object], bases: object) -> list[str]:
     """Name every way the code bases break the rules: one base for each code table, each 0 or 1."""
     if not isinstance(bases, dict) or set(bases) != set(codes):
@@ -236,6 +259,13 @@ def codes(path: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
     load(path)
     record = json.loads(path.read_text(encoding='ascii'))
     return {name: tuple(table) for name, table in record['codes'].items()}
+
+
+def staged(path: Path = REGISTRY) -> dict[str, str]:
+    """Return the staged fields of a registry file that ``load`` accepts, each with the task that will write it."""
+    fields = load(path)
+    named = json.loads(path.read_text(encoding='ascii'))['staged']
+    return {field.name: named[field.name] for field in fields if field.name in named}
 
 
 def problems(fields: Sequence[Field]) -> list[str]:
@@ -275,11 +305,12 @@ def problems(fields: Sequence[Field]) -> list[str]:
 
 def emit(fields: Sequence[Field]) -> str:
     """Return the text of ``tools/risk_engine/ledger.py`` for these fields, with the registry's code tables."""
-    return _emit(fields, codes(REGISTRY), code_bases(REGISTRY))
+    return _emit(fields, codes(REGISTRY), code_bases(REGISTRY), staged(REGISTRY))
 
 
-def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]], bases: Mapping[str, int]) -> str:
-    """Return the text of ``tools/risk_engine/ledger.py`` for these fields and code tables."""
+def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]], bases: Mapping[str, int],
+          later: Mapping[str, str]) -> str:
+    """Return the text of ``tools/risk_engine/ledger.py`` for these fields, code tables and staged fields."""
     lines = [
         '"""Ledger field constants, written by ``tools/ledger_fields.py``; do not edit by hand.',
         '',
@@ -316,17 +347,23 @@ def _emit(fields: Sequence[Field], tables: Mapping[str, Sequence[str]], bases: M
     lines.append('CODE_BASES: dict[str, int] = {')
     lines += [f'    {name!r}: {bases[name]!r},' for name in tables]
     lines.append('}')
+    lines.append('# The staged fields, blank in every row, each with the task that will write it.')
+    lines.append('STAGED: dict[str, str] = {')
+    lines += [f'    {name!r}: {task!r},' for name, task in later.items()]
+    lines.append('}')
     return '\n'.join(lines) + '\n'
 
 
 def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None = None, *,
              path: Path = REGISTRY) -> str:
-    """Return the source of the VBA module ``EngineLedgerFields``: each field's column number and each code table.
+    """Return the source of the VBA module ``EngineLedgerFields``: field columns, code tables and the staged cells.
 
     A constant has the same name as in Python. A code table is one text constant,
     ``<FIELD>_CODES``, its texts in code order joined by ``|`` (no text holds one), and its
     base ``<FIELD>_CODE_BASE``, the code of the first text (a writer shows text
-    ``code - base`` of the split list). The engine package and the parity profile use this same source.
+    ``code - base`` of the split list). ``EngineLedgerFields_BlankStaged`` sets the staged cells of
+    the release sheets to blank in one row; a row of the engine sheets starts blank. The engine
+    package and the parity profile use this same source.
     """
     tables = codes(path) if tables is None else tables
     bases = code_bases(path)
@@ -366,6 +403,14 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
             raise ValueError(f'A text of the code table {name} holds | or a quote.')
         lines.append(f'Public Const {constant(name)}_CODES As String = "{"|".join(table)}"')
         lines.append(f'Public Const {constant(name)}_CODE_BASE As Long = {bases.get(name, 1)}')
+    starts = dict(zip(SHEETS[1:], ('FLOW_AT + ', 'CARE_AT + ', 'ROTH_AT + ', 'CHECKS_AT + '), strict=False))
+    later = staged(path)
+    lines += ['', "' Rule: no rule writes a staged field yet, so its cell of a release sheet is blank, never zero.",
+              "' Source: record:the-year-opening-in-vba", "' Python: risk_engine.ledger_view:_zeros",
+              'Public Sub EngineLedgerFields_BlankStaged(ByVal r As Long, ByRef kinds() As Long)']
+    lines += [f'    kinds(r, {starts.get(field.sheet, "")}{constant(field.name)}) = ENGINE_CELL_BLANK'
+              for field in fields if field.sheet in RELEASE_SHEETS and field.name in later]
+    lines.append('End Sub')
     return '\n'.join(lines) + '\n'
 
 
@@ -491,7 +536,8 @@ def census_report(found: Mapping[str, Any], pinned: Mapping[str, Any]) -> str:
 
 def stale(path: Path = REGISTRY, generated: Path = GENERATED) -> bool:
     """Say whether the committed constants differ from a fresh write of the registry."""
-    return not generated.is_file() or generated.read_text(encoding='ascii') != _emit(load(path), codes(path), code_bases(path))
+    return not generated.is_file() or generated.read_text(encoding='ascii') != _emit(
+        load(path), codes(path), code_bases(path), staged(path))
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -530,7 +576,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             print(f'{VBA_GENERATED} is stale: run python tools/ledger_fields.py', file=sys.stderr)
             return 1
     else:
-        python_source = _emit(fields, codes(REGISTRY), code_bases(REGISTRY))
+        python_source = _emit(fields, codes(REGISTRY), code_bases(REGISTRY), staged(REGISTRY))
         vba_source = emit_vba(fields, path=REGISTRY)
         GENERATED.write_text(python_source, encoding='ascii')
         VBA_GENERATED.write_text(vba_source, encoding='ascii')

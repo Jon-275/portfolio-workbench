@@ -18,7 +18,9 @@ and the settled pass's funding record), a fact cell of ``facts.saved_rows``, a v
 year's ``YearTax`` (``policy_view``), a base year (``TaxTables.base_year``), or a named
 formula of other fields, which follows the v1.7.0 workbook formula of that column. A field
 with no source in the engine is listed in ``NOT_SOURCED`` with its reason and written
-blank; ``tests/test_engine_written_view.py`` counts and names it.
+blank; ``tests/test_engine_written_view.py`` counts and names it. A **staged** field
+(``ledger.STAGED``) is one that no rule writes yet: blank in every row, and refused if
+anything gives it a value.
 
 M2: the implied portfolio return (``projection.implied_portfolio_return``) is blank in the first plan year and
 wherever the prior close plus the year's net cash flow is 0, the v1.7.0 ``IFERROR`` case.
@@ -97,8 +99,10 @@ def field_source(name: str) -> str:
 
     ``audit``, ``audit or facts``, ``audit or ledger.tax``, ``facts``, ``ledger.tax``,
     ``ledger.status``, ``ledger.seasoned``, ``ledger.funding``, ``walk``, ``review``,
-    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``formula`` or ``not sourced``.
+    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``formula``, ``not sourced`` or ``staged``.
     """
+    if name in ledger.STAGED:
+        return 'staged'
     item = ledger.BY_NAME[name]
     sheet, column = item.sheet, item.column
     if name in NOT_SOURCED:
@@ -206,6 +210,11 @@ def _report_ratio(amount: float, basis: float, index: float, legacy: bool, *, ro
     return result
 
 
+def _zeros(sheet: str) -> dict[str, Value]:
+    """Return the opening row of a ledger before its formulas: 0 in every column but the staged ones, which stay blank."""
+    return {field.column: 0.0 for field in ledger.COLUMNS[sheet] if field.name not in ledger.STAGED}
+
+
 def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     """Return row 5 of the five ledgers: the opening row, by the v1.7.0 row-5 formulas."""
     b = plan.b
@@ -214,9 +223,8 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     share = 1.0 if single else b(90)
     year = b(130) if plan.text(130) not in (None, '') else 2026.0
     age = b(8)
-    proj: dict[str, Value] = dict.fromkeys(
-        (f.column for f in ledger.COLUMNS['Projection']), 0.0)
-    access: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Roth_Access']), 0.0)
+    proj = _zeros('Projection')
+    access = _zeros('Roth_Access')
     access.update(A=year, B=age, C=0.0 if single else b(9))
     kind = b(28)
     access['D'] = b(27) * share if kind == 1 else 0.0
@@ -251,11 +259,11 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['BW'], proj['BY'] = b(127), b(128)
     proj['CG'] = 1.0
     proj['CH'] = household
-    flow: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Cash_Flow']), 0.0)
+    flow = _zeros('Cash_Flow')
     flow.update(A=year, B=age, L='Opening balances')
     flow['AI'] = min(0.0, proj['BC'], proj['BE'], proj['BF'], proj['BG'])
     flow['AM'] = _reconciliation(flow)
-    care: dict[str, Value] = dict.fromkeys((f.column for f in ledger.COLUMNS['Healthcare']), 0.0)
+    care = _zeros('Healthcare')
     care.update(A=year, B=age, C=proj['D'], D='Opening balances', E='Opening balances', T='Opening balances', Z=proj['F'])
     checks = _checks(year, age, flow)
     return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access, 'Checks': checks}
@@ -584,6 +592,10 @@ def kernel_values(model: Any, years: Sequence[Any], review: Any = None) -> dict[
         review_row = FIRST_ROW + len(years)
         for name, value in _review_row(review).items():
             values['Funding_Detail', review_row, ledger.BY_NAME[f'funding_detail.{name}'].column] = value
+    later = {(ledger.BY_NAME[name].sheet, ledger.BY_NAME[name].column): name for name in ledger.STAGED}
+    for (sheet, number, column), value in values.items():
+        if (sheet, column) in later:
+            raise ValueError(f'{later[sheet, column]} is staged and holds {value!r} in row {number}.')
     for fields in ledger.COLUMNS.values():
         for item in fields:
             for row in range(FIRST_ROW, LAST_ROW + 1):
