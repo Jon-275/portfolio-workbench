@@ -138,12 +138,15 @@ def build_candidate(expected: str | None = None) -> Path:
     folder = CACHE / expected
     if (folder / NAME).is_file():
         return folder / NAME
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from workbook_recalc import RecalculationError
+
     staging = CACHE / f'.{expected}.building'
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     try:
         build_into(staging)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError, RecalculationError) as error:
         shutil.rmtree(staging, ignore_errors=True)
         raise CandidateMissing(f'The engine candidate build failed: {error}') from error
     if tree_hash() != expected:
