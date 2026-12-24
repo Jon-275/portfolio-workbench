@@ -103,6 +103,7 @@ def audit_fixture(workbook, *, state_filing_candidate=False):
         expected_inputs['D11'] = 1
         expected_inputs.update({address: value for address, value in input_order.CARRY.items()
                                 if address in input_order.LAYOUTS[layout['version']]})
+        expected_inputs = input_order.entered(expected_inputs, layout['version'])
     groups = {}
     for address, value in expected_inputs.items():
         sheet, cell = input_order.literal_location(address, **layout)

@@ -27,11 +27,11 @@ _WORKBOOK = fresh_formula_workbook()
 
 
 def _replace_saved_number(source: Path, destination: Path, sheet: str, coordinate: str, value: float) -> None:
+    if sheet == 'Inputs' and not coordinate.startswith('B'):
+        with Workbook(source) as book:
+            sheet, coordinate = input_order.literal_location(coordinate, **input_order.layout_of(book))
     with ZipFile(source) as original, ZipFile(destination, 'x') as modified:
-        parts = sheet_parts(original)
-        if sheet == 'Inputs' and not coordinate.startswith('B'):
-            sheet, coordinate = input_order.literal_location(coordinate, ordered=input_order.SHEET in parts)
-        part = parts[sheet]
+        part = sheet_parts(original)[sheet]
         for entry in original.infolist():
             payload = original.read(entry)
             if entry.filename == part:

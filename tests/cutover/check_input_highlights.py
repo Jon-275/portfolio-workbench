@@ -69,7 +69,7 @@ class InputHighlights(TestCase):
         ordered_input_layout.apply(editor, model, defaultdict(lambda: '0'), ['0'], 7)
         warning, active, existing = _rules(editor)
         self.assertEqual(existing, (3, 'H3', 'H3<0', '3'))
-        self.assertEqual(warning, (1, 'D12:F12 D14:F14 D15:F15',
+        self.assertEqual(warning, (1, 'D12:F12 D16:F16 D17:F17',
                                    'AND($B$4=COLUMN()-3,ISBLANK(D12))', '8'))
         self.assertEqual((active[0], active[2], active[3]), (2, '$B$4=COLUMN()-3', '7'))
         targets = active[1].split()

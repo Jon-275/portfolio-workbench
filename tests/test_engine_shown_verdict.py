@@ -20,9 +20,9 @@ class Offline(unittest.TestCase):
         self.assertEqual(EDGES['texas-example'], (36, 9198502))
         self.assertEqual(verdict.overrides('texas'), {})
         for case, price in [('subcent', 91985.02), ('short', 91985.03)]:
-            self.assertEqual(verdict.overrides(case), {'Plan Inputs': {'D15': 36, 'D41': price}})
+            self.assertEqual(verdict.overrides(case), {'Plan Inputs': {'D17': 36, 'D41': price}})
         for case in ('following', 'mutant'):
-            self.assertEqual(verdict.overrides(case), {'Plan Inputs': {'D15': 37, 'D41': 91985.02}})
+            self.assertEqual(verdict.overrides(case), {'Plan Inputs': {'D17': 37, 'D41': 91985.02}})
         with self.assertRaises(ValueError):
             verdict.overrides('missing')
 

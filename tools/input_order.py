@@ -62,9 +62,9 @@ STAGED = (
     StagedInput('spouse_benefit_basis', 149, 'Spouse Social Security benefit basis', '1 or 2',
                 'Joint only. Needed when there is a benefit amount. 1 = quoted at the claim age. '
                 '2 = quoted at full retirement age. Blank = not confirmed.', '', joint_only=True),
-    StagedInput('primary_birth_month', 150, 'Primary birth month', 'month',
+    StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
                 'Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', ''),
-    StagedInput('spouse_birth_month', 151, 'Spouse birth month', 'month',
+    StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
                 'Joint only. Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', '',
                 joint_only=True),
     StagedInput('primary_prior_sponsor_wages', 152,
@@ -86,8 +86,8 @@ def staged_values(entered: Mapping[int, object], *, joint: bool) -> dict[int, ob
 
 
 SECTIONS = (
-    ('Household and plan dates', (130, 136, 137, 7, 8, 9, 10, 53)),
-    ('Pay and retirement income', (11, 12, 44, 45, 146, 147, 148, 149, 150, 151)),
+    ('Household and plan dates', (130, 136, 137, 7, 8, 150, 9, 151, 10, 53)),
+    ('Pay and retirement income', (11, 12, 44, 45, 146, 147, 148, 149)),
     ('Savings and contributions', (25, 26, 27, 31, 32, 33, 34, 35, 121, 143, 152, 153)),
     ('Spending and healthcare', (36, 37, 42, 43, 144, 145, 138, 140, 122, 139, 141, 123)),
     ('Review your plan', ()),
@@ -102,12 +102,15 @@ SECTIONS = (
 
 
 LABELS = {
-    130: 'Opening year', 8: 'Your current age', 9: 'Spouse age (Joint only)',
+    130: 'Opening year', 8: 'Your birth year', 9: 'Spouse birth year (Joint only)',
     10: 'Retirement age', 53: 'Plan through age', 11: 'Number of wage earners',
     32: 'Annual pre-tax 401(k) contributions',
 }
+UNITS = {8: 'year', 9: 'year'}
 MEDICARE_YEARS = 'Needed only when someone has Medicare in the first two plan years.'
 NOTES = {
+    8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
+    9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
     44: 'Enter the total yearly benefit for the Social Security claim age below.',
     45: 'Use the claim age from the Social Security benefit estimate above.',
@@ -177,6 +180,13 @@ _V1_ROWS = {
 }
 V1_ENTRIES = _entry_map(_V1_ROWS, 121)
 LAYOUTS: Mapping[str, Mapping[str, str]] = {V1_VERSION: V1_ENTRIES, NATIVE_VERSION: ENTRIES}
+# The ages of Inputs whose visible cell holds a birth year. The v1 cells hold the age itself.
+BIRTH_YEARS: Mapping[str, frozenset[str]] = {
+    V1_VERSION: frozenset(), NATIVE_VERSION: frozenset(f'{column}{row}' for column in 'DEF' for row in (8, 9))}
+OLDEST_AGE = 125
+# What the example enters, for an edit that is written with no workbook at hand.
+EXAMPLE_ENTRIES: Mapping[str, object] = {
+    'B130': 2026, **{f'{column}{row}': year for column in 'DEF' for row, year in ((8, 1991), (9, 1993))}}
 
 
 class Layout(TypedDict):
@@ -200,10 +210,36 @@ def known_version(marker: object) -> str:
     return marker
 
 
+def age_or_birth_year(value: object, opening_year: object) -> object:
+    """Turn a birth year into the age reached in the opening year, or that age back. All but numbers stay as they are."""
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or isinstance(opening_year, bool) or not isinstance(opening_year, (int, float))):
+        return value
+    return opening_year - value
+
+
+def entered(values: Mapping[str, object], version: str, held: Mapping[str, object] = EXAMPLE_ENTRIES) -> dict[str, object]:
+    """Write edits of Inputs as its visible cells hold them: an age as a birth year where the layout asks for one.
+
+    An edit of Inputs names ages, so one of the opening year alone keeps the ages of the ``held`` entries, whose birth
+    years then move with it. A person who changes the opening year on Plan Inputs changes the ages.
+    """
+    found, was, now = dict(values), held.get('B130'), values.get('B130', held.get('B130'))
+    for source in sorted(BIRTH_YEARS[version]):
+        if source in values:
+            found[source] = age_or_birth_year(values[source], now)
+        elif was != now and held.get(source) not in (None, ''):
+            found[source] = age_or_birth_year(age_or_birth_year(held[source], was), now)
+    return found
+
+
 def moved_entries(cells: Mapping[str, object], was: str, now: str) -> dict[str, object]:
     """Move edits of visible cells from one layout version to where another keeps the same entries."""
     logical = {visible: source for source, visible in LAYOUTS[was].items()}
-    return fixture_entries({logical[address]: value for address, value in cells.items()}, now)
+    values = {logical[address]: value for address, value in cells.items()}
+    opening = values.get('B130', EXAMPLE_ENTRIES['B130'])
+    return fixture_entries({source: age_or_birth_year(value, opening) if source in BIRTH_YEARS[was] else value
+                            for source, value in values.items()}, now)
 
 
 def absolute_coordinate(address: str) -> str:
@@ -215,9 +251,14 @@ def absolute_coordinate(address: str) -> str:
 
 
 def relay(address: str, version: str = NATIVE_VERSION) -> str:
-    """Forward a literal to the calculation grid while retaining an empty entry."""
+    """Forward a literal to the calculation grid while retaining an empty entry.
+
+    A birth year goes there as the age reached in the opening year. Anything but two numbers goes as it is, so that
+    a text is still refused as a text and a bad opening year causes no error in a cell.
+    """
     source = f"'{SHEET}'!{absolute_coordinate(LAYOUTS[version][address])}"
-    return f'=IF(ISBLANK({source}),"",{source})'
+    value = f'IF(COUNT({source},$B$130)=2,$B$130-{source},{source})' if address in BIRTH_YEARS[version] else source
+    return f'=IF(ISBLANK({source}),"",{value})'
 
 
 _LITERAL_CHECK = re.compile(r'(?<=ISFORMULA\()(?:Inputs!)?(\$?[A-Z]+\$?\d+)\)')
@@ -286,20 +327,23 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
 
     for source, target in ROWS.items():
         front(f'A{target}', LABELS.get(source, value(f'A{source}')), 'label')
-        front(f'C{target}', 'Shared' if source in SHARED else value(f'C{source}') or '', 'report_caption')
+        front(f'C{target}', 'Shared' if source in SHARED else UNITS.get(source, value(f'C{source}') or ''), 'report_caption')
         front(f'G{target}', NOTES.get(source, value(f'G{source}') or ''), 'report_caption')
         if source not in SHARED:
             active = f'Inputs!B{source}'
+            entry = f'INDEX(D{target}:F{target},1,$B$4)'
+            if f'D{source}' in BIRTH_YEARS[NATIVE_VERSION]:
+                active = entry  # Inputs holds the age this year gives.
             if source in NUMERIC_PHASE_INPUTS:
-                entry = f'INDEX(D{target}:F{target},1,$B$4)'
                 active = f'IFERROR(IF(OR(ISBLANK({entry}),{entry}=""),"",{active}),"")'
             front(f'B{target}', f'={active}', 'input_active')
     for column, label in zip('ABC', ('Expense', 'Year', 'Cost in opening-year dollars'), strict=True):
         front(f'{column}{EXPENSE_HEADING + 1}', label, 'report_table_head')
     front(f'G{EXPENSE_HEADING + 1}', 'Shared across all scenarios', 'report_section')
     front(f'G{EXPENSE_FIRST}', EXPENSE_EXAMPLE, 'report_body')
+    opening = value('B130')
     for source, target in ENTRIES.items():
-        entry = value(source)
+        entry = age_or_birth_year(value(source), opening) if source in BIRTH_YEARS[NATIVE_VERSION] else value(source)
         front(target, '' if entry is None else entry, 'input')
         put('Inputs', source, relay(source), None)
     # Excel INDEX returns zero for an empty literal cell. Keep that numeric
@@ -326,16 +370,17 @@ def literal_location(address: str, *, ordered: bool, version: str = NATIVE_VERSI
 
 
 def fixture_entries(values: Mapping[str, object], version: str = NATIVE_VERSION) -> dict[str, object]:
-    """Translate canonical edit locations for disposable QA fixtures."""
-    return {LAYOUTS[version][address]: value for address, value in values.items()}
+    """Translate canonical edits of the example for disposable QA fixtures."""
+    return {LAYOUTS[version][address]: value for address, value in entered(values, version).items()}
 
 
-def route_entries(overrides: dict, *, ordered: bool, version: str = NATIVE_VERSION) -> dict:
-    """Translate logical fixture edits for a workbook with the ordered editor."""
+def route_entries(overrides: dict, *, ordered: bool, version: str = NATIVE_VERSION,
+                  held: Mapping[str, object] = EXAMPLE_ENTRIES) -> dict:
+    """Translate logical fixture edits for a workbook with the ordered editor, which has the ``held`` entries."""
     if not ordered or 'Inputs' not in overrides:
         return overrides
     result = {sheet: dict(cells) for sheet, cells in overrides.items() if sheet != 'Inputs'}
-    for address, value in overrides['Inputs'].items():
+    for address, value in entered(overrides['Inputs'], version, held).items():
         sheet, cell = literal_location(address, ordered=ordered, version=version)
         target = result.setdefault(sheet, {})
         if cell in target:

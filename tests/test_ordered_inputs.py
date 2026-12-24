@@ -203,9 +203,8 @@ class BirthYears(TestCase):
         build = cp4_gate.authored()
         reason = 'enter a whole birth year that gives an age from 0 to 125 in the opening year'
         for cell in ('E12', 'E14'):
-            for value, said in ((2027, reason), (1900, reason), (1991.5, reason), (35, reason), ('1991', 'a finite number'),
-                                (None, 'a finite number')):
-                with self.subTest(cell=cell, value=value), self.assertRaisesRegex(ScenarioError, f'^Plan Inputs!{re.escape(cell)}: .*{said}'):
+            for value in (2027, 1900, 1991.5, 35, '1991', None):
+                with self.subTest(cell=cell, value=value), self.assertRaisesRegex(ScenarioError, f'^Plan Inputs!{cell}: {reason}'):
                     load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, cell: value}})
         for opening in (None, 2025, '2026'):
             with self.subTest(opening=opening), self.assertRaisesRegex(ScenarioError, '^Inputs!B130: '):
@@ -232,12 +231,21 @@ class BirthYears(TestCase):
         build = cp4_gate.found_build()
         with ZipFile(cp4_gate.authored()) as archive:
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
+            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X + 'cellXfs')
+        # A year shows as 1991, not as 1,991: number format 1 is a plain whole number.
+        styles = {cell.get('r'): int(cell.get('s', '0')) for cell in root.iter(X + 'c')}
+        self.assertEqual({formats[styles[f'{column}{row}']].get('numFmtId') for column in 'BDEF' for row in (12, 14)}, {'1'})
         rules = {cell: rule for rule in root.iter(X + 'dataValidation') for cell in (rule.get('sqref') or '').split()}
         for source in sorted(BIRTH_YEARS):
             rule = rules[input_order.ENTRIES[source]]
             self.assertEqual((rule.get('type'), rule.get('operator'), rule.findtext(X + 'formula1'), rule.findtext(X + 'formula2')),
                              ('whole', 'between', '$B$8-125', '$B$8'))
             self.assertIn('birth year', rule.get('error') or '')
+        # The one rule that asks whether a retired year is shown takes the age from the birth year.
+        for column in 'DEF':
+            cell, last, retirement, birth = (input_order.ENTRIES[f'{column}{row}'] for row in (62, 53, 10, 8))
+            self.assertEqual(rules[cell].findtext(X + 'formula1'),
+                             f'AND(ISNUMBER({cell}),{cell}>=0,OR({cell}>0,{last}<MAX({retirement},$B$8-{birth}+1)))')
         status = cp4_gate.whole_formulas(build['sheets'], 'Inputs')['B71']
         first = [status.index(text) for text in ('Enter the opening year', 'Enter your birth year on Plan Inputs row 12',
                                                  'Check your birth year on Plan Inputs row 12', 'Enter your spouse’s birth year on Plan Inputs row 14',
@@ -246,7 +254,7 @@ class BirthYears(TestCase):
         self.assertNotIn('Enter your current age', status)
         for visible in (12, 14):
             entry = f'INDEX(D{visible}:F{visible},1,$B$4)'
-            self.assertEqual(build['sheets'][input_order.SHEET][f'B{visible}'], f'IF(ISBLANK({entry}),"",{entry})')
+            self.assertEqual(build['sheets'][input_order.SHEET][f'B{visible}'], f'IFERROR(IF(OR(ISBLANK({entry}),{entry}=""),"",{entry}),"")')
 
 
 class Carry(TestCase):
@@ -382,6 +390,12 @@ class Build(TestCase):
         self.assertEqual({(what, int(row)) for what, row in named},
                          {('safe withdrawal rate', rate), ('Marketplace income reference', reference)})
         self.assertEqual(len(named), len(re.findall(r'Plan Inputs row \d+', source)) + 2)
+        # The driver of the Excel checks finds two entries by their place in Engine_State. No check in Calc runs it.
+        driver = Path(__file__).with_name('engine_state_mac.applescript').read_text(encoding='utf-8')
+        places = dict(re.findall(r'"K(\d+)" of statusSheet\) is not "(Plan Inputs![A-Z]+\d+)"', driver))
+        held = cp4_gate.found_build()['literals'][engine_context.STATE_SHEET]
+        self.assertEqual(places, {row: held[f'K{row}'].strip('"') for row in places})
+        self.assertEqual((len(places), set(re.findall(r'"L(\d+)" of statusSheet', driver))), (2, set(places)))
 
 
 if __name__ == '__main__':

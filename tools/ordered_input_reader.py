@@ -1,6 +1,7 @@
 """Read the active literals at the visible positions of the workbook's own layout version."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 from openpyxl.cell.read_only import EmptyCell, ReadOnlyCell
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
@@ -9,7 +10,16 @@ from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 import input_order
 
-Cell = ReadOnlyCell | EmptyCell
+
+@dataclass(frozen=True)
+class Age:
+    """The age a birth year gives in the opening year, read as an entered number."""
+
+    value: int | float
+    data_type: str = 'n'
+
+
+Cell = ReadOnlyCell | EmptyCell | Age
 
 
 class OrderedInputs:
@@ -27,6 +37,14 @@ class OrderedInputs:
             if link is None or link.value != input_order.relay(source, version):
                 raise ValueError(f'The calculation link to {target} has changed.')
             self.entries[source] = visible[target]
+        # The visible address and cell of each birth year. The entry at its logical address is the age.
+        self.birth_years = {source: (entries[source], self.entries[source]) for source in input_order.BIRTH_YEARS[version]}
+        opening = self.entries['B130']
+        for source, (_, cell) in self.birth_years.items():
+            if cell.data_type == opening.data_type == 'n':
+                age = input_order.age_or_birth_year(cell.value, opening.value)
+                if isinstance(age, (int, float)):
+                    self.entries[source] = Age(age)
 
     @staticmethod
     def _cells(sheet: ReadOnlyWorksheet, *, rows: int, columns: int) -> dict[str, Cell]:

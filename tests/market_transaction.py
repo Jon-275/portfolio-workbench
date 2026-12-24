@@ -162,7 +162,7 @@ def identical(tag: str, expected: Cells, actual: Cells) -> None:
 
 def plan_copy(candidate: Path, plan: Path) -> PlanInputs:
     """Change only ordered example entries and batch settings, retaining verified VBA."""
-    entries = {input_order.ENTRIES[k]: v for k, v in [('D8', 124), ('D10', 124), ('D53', 125)]}
+    entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
     write_values(candidate, plan, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': ORIGINAL, 'B32': 0}})
     verify_engine_candidate(plan)
     inputs = load_plan_inputs(plan)

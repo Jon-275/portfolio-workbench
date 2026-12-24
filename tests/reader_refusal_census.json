@@ -45,8 +45,8 @@
   "plan_inputs:_entered:_integer:Inputs!{}{}": {
    "count": 1,
    "mapping": "invalid",
-   "case": "age",
-   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "case": "retirement-age",
+   "reason": "Plan Inputs!D16 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:expected a scenario name": {
    "count": 1,
@@ -58,7 +58,7 @@
    "count": 1,
    "mapping": "invalid",
    "case": "blank-pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:expected a share from zero to one": {
    "count": 1,
@@ -73,9 +73,8 @@
   },
   "plan_inputs:_entered:_integer:Inputs!B130": {
    "count": 1,
-   "mapping": "invalid",
-   "case": "year",
-   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "mapping": "unreachable",
+   "reason": "A candidate enters birth years, so check_birth_years refuses the same opening year before this read. Only the v1.7.0 layout reaches it."
   },
   "plan_inputs:_entered:_number:Inputs!B131": {
    "count": 1,
@@ -176,7 +175,7 @@
    "count": 1,
    "mapping": "invalid",
    "case": "blank-pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_integer:_number:{}": {
    "count": 1,
@@ -187,8 +186,8 @@
   "scenario:_integer:_invalid:integer outside the supported range": {
    "count": 1,
    "mapping": "invalid",
-   "case": "age",
-   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "case": "retirement-age",
+   "reason": "Plan Inputs!D16 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_matches:_number:{}": {
    "count": 1,
@@ -573,13 +572,13 @@
    "count": 1,
    "mapping": "invalid",
    "case": "end",
-   "reason": "Plan Inputs!D15 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D17 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
    "count": 1,
    "mapping": "invalid",
    "case": "pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a fraction from zero to one": {
    "count": 1,
@@ -854,6 +853,18 @@
    "count": 1,
    "mapping": "unreachable",
    "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
+  },
+  "scenario:check_birth_years:_integer:Inputs!B130": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "year",
+   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:check_birth_years:_invalid:enter a whole birth year that gives an": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "age",
+   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   }
  }
 }

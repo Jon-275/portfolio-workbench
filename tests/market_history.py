@@ -48,10 +48,10 @@ def commands() -> list[str]:
     result = ['call CalculatePlan', 'capture withheld ' + ' '.join(BASE), f'plan 4 {input_order.ROWS[108]} n {fixture.encode(3000.)}']
     for age in (65, 66):
         if age == 66:
-            result.append(f'plan 4 15 n {fixture.encode(66.)}')
+            result.append(f'plan 4 {input_order.ROWS[53]} n {fixture.encode(66.)}')
         result.extend(['call CalculatePlan', f'inputs base{age}.txt', 'call CalculateMarket', f'inputs market{age}.txt',
                        'call ViewPath', f'capture age{age} ' + ' '.join(AREAS)])
-    result.extend([f'plan 4 15 n {fixture.encode(65.)}', f'plan 4 {input_order.ROWS[141]} b', 'call CalculatePlan', 'call CalculateMarket',
+    result.extend([f'plan 4 {input_order.ROWS[53]} n {fixture.encode(65.)}', f'plan 4 {input_order.ROWS[141]} b', 'call CalculatePlan', 'call CalculateMarket',
                    'capture missing ' + ' '.join(AREAS)])
     return result
 

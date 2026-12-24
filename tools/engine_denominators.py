@@ -7,9 +7,9 @@ import input_order
 from workbook_formulas import X
 
 SHEETS = ('Inputs', 'Plan Inputs', 'Planning Metrics')
-# The visible rows of the two entries a report divides by, and of the ages that say whether a retired year is shown.
+# The visible rows of the two entries a report divides by, and of what says whether a retired year is shown.
 _RATE_ROW, _REFERENCE_ROW = input_order.ROWS[41], input_order.ROWS[62]
-_AGE, _RETIREMENT, _LAST = (input_order.ROWS[row] for row in (8, 10, 53))
+_OPENING, _BIRTH, _RETIREMENT, _LAST = (input_order.ROWS[row] for row in (130, 8, 10, 53))
 _RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {_RATE_ROW}.'
 _REFERENCE = f'Enter a positive legacy Marketplace income reference on Plan Inputs row {_REFERENCE_ROW} for retirement.'
 _TARGET = '(MAX(0,Inputs!$B$37-Inputs!$B$38)+Inputs!$B$42)/Inputs!$B$41'
@@ -55,7 +55,7 @@ def _validation(root: etree._Element) -> None:
                 item.set('error', 'Use zero or a positive amount. A projected retirement year requires a positive amount.')
                 item.find(X + 'formula1').text = (
                     f'AND(ISNUMBER({address}),{address}>=0,OR({address}>0,'
-                    f'{column}{_LAST}<MAX({column}{_RETIREMENT},{column}{_AGE}+1)))')
+                    f'{column}{_LAST}<MAX({column}{_RETIREMENT},$B${_OPENING}-{column}{_BIRTH}+1)))')
 
 
 def apply(root: etree._Element, sheet: str) -> None:

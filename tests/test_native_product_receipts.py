@@ -43,7 +43,7 @@ class NativeProducts(unittest.TestCase):
         script = base.native.SCRIPT.read_text('ascii').split('if actionName is "logical-transfer" then')[1]
         block = script.split('if actionName is "precision-transfer" then')[0]
         for required in ['has formula', 'value2', 'class of', 'pgrep', 'input-check.xlsm', 'expectedPath',
-                         'calculation automatic', 'E28', 'K35', 'L35', 'Q2', 'B2', 'boolean', "'TRUE", '=NA()']:
+                         'calculation automatic', 'E28', 'K36', 'L36', 'Q2', 'B2', 'boolean', "'TRUE", '=NA()']:
             self.assertIn(required, block)
         for forbidden in ['clipboard', 'calculate\n', 'display alerts', 'run VB macro', 'set automation security',
                           'save ', 'close ', 'activate', 'quit']:
@@ -88,7 +88,7 @@ class NativeProducts(unittest.TestCase):
                               for stage in ('formula', 'literal', 'after')])
         script = base.native.SCRIPT.read_text('ascii').split('if actionName is "precision-transfer" then')[1]
         block = script.split('if actionName is "precision" then')[0]
-        for required in ['has formula', 'value2', 'pgrep', 'input-check.xlsm', 'L39', '274877906944']:
+        for required in ['has formula', 'value2', 'pgrep', 'input-check.xlsm', 'L40', '274877906944']:
             self.assertIn(required, block)
         for forbidden in ['clipboard', 'calculate\n', 'display alerts', 'run VB macro', 'set automation security']:
             self.assertNotIn(forbidden, block)

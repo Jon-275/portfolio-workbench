@@ -32,8 +32,9 @@ class ReaderRefusalCensusTests(unittest.TestCase):
         print('Reader guard sites', census.tally(mapped))
 
     def test_python_reader_reaches_each_mapped_site(self):
+        import cp4_gate
         from reader_refusal_census_cases import PROBES, prove_python
-        found = prove_python(census.ROOT / 'workbook' / 'retirement-model.xlsm')
+        found = prove_python(cp4_gate.authored())
         self.assertEqual(set(found), {case.name for case in PROBES})
         for site, item in census.census().items():
             if 'case' in item:

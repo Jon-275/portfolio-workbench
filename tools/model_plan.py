@@ -159,14 +159,23 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
     put('Inputs','B133','=IFERROR(IF(AND(ISNUMBER(B130),B130=INT(B130),B130>=2026,B130<=9999-125,ISNUMBER(B131),B131>=0,B131<1,OR(B132="",AND(ISNUMBER(B132),B132>-1))),"OK","Check opening year, fees and healthcare inflation"),"Check opening year, fees and healthcare inflation")','note')
     selector = 'AND(ISNUMBER(B4),B4=INT(B4),B4>=1,B4<=3)'
     age_checks = []
-    for number, label in ((8, 'your current age'), (10, 'your retirement age'), (53, 'the last age to show')):
+    whole_ages = ((8, 'your current age'), (10, 'your retirement age'), (53, 'the last age to show'))
+    if with_ordered_inputs:
+        # The ages come from birth years, so a bad opening year is named before them.
+        whole_ages = whole_ages[1:]
+        for wrong in ('COUNT(B130)<>1', 'OR(B130<>INT(B130),B130<2026,B130>9999-125)'):
+            age_checks.append((wrong, 'Enter the opening year on Inputs row 130 as a whole year from 2026 to 9874'))
+        joint = f'EXACT(B{input_validation.WORKBOOK_HOUSEHOLD_PROFILE_ROW},"Joint")'
+        for number, whose, applies in ((8, 'your birth year', ''), (9, 'your spouse’s birth year', f'{joint},')):
+            age_checks.append((f'AND({applies}COUNT(INDEX(D{number}:F{number},1,B4))<>1)', f'Enter {whose} on Inputs row {number}'))
+            age_checks.append((f'AND({applies}OR(B{number}<>INT(B{number}),B{number}<0,B{number}>{input_order.OLDEST_AGE}))',
+                               f'Check {whose} on Inputs row {number}. It must give an age from 0 to {input_order.OLDEST_AGE} '
+                               'in the opening year'))
+    for number, label in whole_ages:
         source = f'INDEX(D{number}:F{number},1,B4)'
         age_checks.append((f'COUNT({source})<>1', f'Enter {label} on Inputs'))
         age_checks.append((f'OR(B{number}<>INT(B{number}),B{number}<0,B{number}>125)',
                            f'Enter {label} as a whole number from 0 to 125'))
-    if with_ordered_inputs:
-        age_checks.append((f'AND(EXACT(B{input_validation.WORKBOOK_HOUSEHOLD_PROFILE_ROW},"Joint"),'
-                           'COUNT(INDEX(D9:F9,1,B4))<>1)', 'Enter your spouse’s age on Inputs'))
     working = 'AND(B53>B8,B10>B8+1)'
     retired = 'B53>=MAX(B10,B8+1)'
     required = [

@@ -185,7 +185,7 @@ def prepare(book: Path, root: Path) -> Path:
     with FormulaView(plan) as view:
         if view.cell('Plan Inputs', flag_cell).value is not True:
             raise ValueError('Missing Boolean witness.')
-        for address, label in [('K35', flag_cell), ('K75', ENTRIES['D38']), ('K126', ENTRIES['D137'])]:
+        for address, label in [('K36', flag_cell), ('K76', ENTRIES['D38']), ('K127', ENTRIES['D137'])]:
             if view.cell(STATE, address).value != f'Plan Inputs!{label}':
                 raise ValueError(f'Moved context segment {address}.')
     return plan

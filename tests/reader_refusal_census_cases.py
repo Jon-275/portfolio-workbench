@@ -56,6 +56,7 @@ def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> P
 NUMBER = 'expected a finite number.'
 INTEGER = 'integer outside the supported range.'
 RANGE = 'expected a fraction from zero to one.'
+BIRTH_YEAR = 'enter a whole birth year that gives an age from 0 to 125 in the opening year.'
 HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140': 2025,
            'D139': 'Single', 'D123': 0, 'D141': 2026}
 RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
@@ -77,8 +78,9 @@ PROBES = (
     plan('selector', {'B4': 4}, f'Inputs!B4: {INTEGER}', SELECTOR),
     plan('jurisdiction', {'D136': 'ZZ'}, 'Inputs!D136: unsupported or missing state tax jurisdiction.'),
     plan('filing', {'D137': 'Other'}, 'Inputs!D137: expected Joint or Single.'),
-    plan('age', {'D8': 126}, f'Inputs!D8: {INTEGER}'),
-    plan('age-formula', {'D8': '=35'}, 'Inputs!D8: formula error or expected a literal value.',
+    plan('age', {'D8': 126}, f'Plan Inputs!D12: {BIRTH_YEAR}'),
+    plan('retirement-age', {'D10': 126}, f'Inputs!D10: {INTEGER}'),
+    plan('age-formula', {'D8': '=1991'}, 'Plan Inputs!D12: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D12'),
     plan('title', {'D7': None}, 'Inputs!D7: expected a scenario name.'),
     plan('blank-pay', {'D12': None}, f'Inputs!D12: {NUMBER}'),

@@ -17,7 +17,7 @@ def _targets(areas: str) -> set[str]:
 
 def check_editor(rules: list[dict], editable: set[str]) -> dict[int, dict]:
     """Check Excel relative anchoring and precedence against actual editable fields."""
-    required = {f'{col}{row}' for col in 'DEF' for row in (12, 14, 15)}
+    required = {f'{col}{row}' for col in 'DEF' for row in (12, 16, 17)}
     if len(rules) != 2:
         raise ValueError('Expected the required warning and active plan highlight.')
     warning, active = sorted(rules, key=lambda r: r['priority'])

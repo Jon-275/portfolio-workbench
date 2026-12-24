@@ -12,9 +12,9 @@ class EditorTests(TestCase):
 
     def setUp(self) -> None:
         """Use three input rows and a fourth optional one in each plan."""
-        self.cells = {f'{column}{row}' for row in (12, 13, 14, 15) for column in 'DEF'}
+        self.cells = {f'{column}{row}' for row in (12, 13, 16, 17) for column in 'DEF'}
         self.rules = [
-            dict(priority=1, color='FFFAE7E3', areas='D12:F12 D14:F14 D15:F15',
+            dict(priority=1, color='FFFAE7E3', areas='D12:F12 D16:F16 D17:F17',
                  formula='AND($B$4=COLUMN()-3,ISBLANK(D12))'),
             dict(priority=2, color='FFDCEAF5', areas=' '.join(sorted(self.cells)),
                  formula='$B$4=COLUMN()-3'),
@@ -26,12 +26,12 @@ class EditorTests(TestCase):
         self.assertEqual(len(report), 3)
         for active, col in enumerate('DEF', 1):
             self.assertEqual(report[active]['active'], sorted(c for c in self.cells if c[0] == col))
-            self.assertEqual(report[active]['warnings'], [f'{col}{r}' for r in (12, 14, 15)])
+            self.assertEqual(report[active]['warnings'], [f'{col}{r}' for r in (12, 16, 17)])
 
     def test_wrong_cell_or_rule(self) -> None:
         """Reject shifted warnings, inactive fills, duplicates, bad colors and inverted priorities."""
         for index, key, value in (
-            (0, 'areas', 'D12:F12 D14:F14'), (0, 'areas', 'D12:F12 D13:F14 D15:F15'),
+            (0, 'areas', 'D12:F12 D16:F16'), (0, 'areas', 'D12:F12 D13:F13 D17:F17'),
             (0, 'formula', 'ISBLANK(D12)'), (0, 'formula', 'AND($B$4=COLUMN()-3,ISBLANK($D12))'),
             (0, 'priority', 3), (0, 'color', 'FFDCEAF5'), (1, 'areas', ''),
             (1, 'areas', self.rules[1]['areas'] + ' D12'), (1, 'formula', '$B$4=COLUMN()-2'),

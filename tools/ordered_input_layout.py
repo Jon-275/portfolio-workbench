@@ -12,6 +12,9 @@ import input_order
 import report_layout
 
 X = report_layout.X
+# The rows shown in another number format than their logical cell: a birth year as a plain whole number (format 1,
+# as the opening year), the workplace distribution ages in the general format (0).
+NUMBER_FORMATS = {8: '1', 9: '1', 95: '0', 96: '0'}
 _CELL = re.compile(r'(\$?)([A-Z]{1,3})(\$?)([0-9]+)')
 
 
@@ -32,6 +35,13 @@ def _formula(text: str, origin: str, cell: str) -> str:
     return ''.join(token.value for token in tokens.items)
 
 
+def _birth_year_rule(rule: ET._Element) -> None:
+    """Ask for the birth years that give the ages the rule accepts."""
+    opening = input_order.absolute_coordinate(input_order.ENTRIES['B130'])
+    rule.find(X + 'formula1').text, rule.find(X + 'formula2').text = f'{opening}-{input_order.OLDEST_AGE}', opening
+    rule.set('error', f'Enter a whole birth year that gives an age from 0 to {input_order.OLDEST_AGE} in the opening year.')
+
+
 def _validations(root: ET._Element, model: ET._Element) -> None:
     """Copy each rule and adjust its relative formula before moving each input."""
     layouts = model.find(X + 'dataValidations')
@@ -48,6 +58,8 @@ def _validations(root: ET._Element, model: ET._Element) -> None:
                     updated.set('sqref', input_order.ENTRIES[source])
                     for item in updated:
                         item.text = _formula(item.text, origin, source)
+                    if source in input_order.BIRTH_YEARS[input_order.NATIVE_VERSION]:
+                        _birth_year_rule(updated)
                     section.append(updated)
     section.set('count', str(len(section)))
 
@@ -69,11 +81,11 @@ def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str
     }
     inputs = {cell.get('r'): cell for cell in root.find(X + 'sheetData').iter(X + 'c')}
     for source, address in input_order.ENTRIES.items():
-        code = '0' if int(source[1:]) in (95, 96) else model_formats[source]
+        code = NUMBER_FORMATS.get(int(source[1:]), model_formats[source])
         inputs[address].set('s', styles['input_value', code])
     for source, row in input_order.ROWS.items():
         if source not in input_order.SHARED:
-            code = '0' if source in (95, 96) else model_formats[f'B{source}']
+            code = NUMBER_FORMATS.get(source, model_formats[f'B{source}'])
             inputs[f'B{row}'].set('s', styles['input_selected', code])
         inputs[f'A{row}'].set('s', styles['input_label', '0'])
     inputs['B4'].set('s', styles['report_active'])

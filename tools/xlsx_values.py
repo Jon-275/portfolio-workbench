@@ -127,7 +127,9 @@ def write_values(source: str | Path, destination: str | Path, values: Mapping[st
         if 'Inputs' in values and input_order.SHEET in parts:
             with FormulaView(source) as view:
                 version=input_order.known_version(view.cell('Inputs', input_order.MARKER).value)
-            values=input_order.route_entries(values, ordered=True, version=version)
+                held={address: view.cell(input_order.SHEET, input_order.LAYOUTS[version][address]).value
+                      for address in ('B130', *input_order.BIRTH_YEARS[version])}
+            values=input_order.route_entries(values, ordered=True, version=version, held=held)
         if values.keys()-parts.keys():raise ValueError('A requested worksheet is missing.')
         updates={}
         shared_part='xl/sharedStrings.xml'

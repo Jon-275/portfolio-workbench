@@ -142,7 +142,7 @@ class Divisors(TestCase):
                 with self.assertRaises(ValueError):
                     rules.formula(sheet, address, '1')
         # The entry checks follow the visible rows of a new build, so they are applied to its draft.
-        age, retirement, last, rate, reference = (ROWS[row] for row in (8, 10, 53, 41, 62))
+        birth, retirement, last, rate, reference = (ROWS[row] for row in (8, 10, 53, 41, 62))
         with TemporaryDirectory() as folder, FormulaView(engine_candidate_workbook.author(Path(folder))) as book:
             root = etree.fromstring(book.archive.read(book.parts['Plan Inputs']))
             before = {node.get('sqref'): etree.tostring(node) for node in root.iter(X + 'dataValidation')}
@@ -157,6 +157,6 @@ class Divisors(TestCase):
                 self.assertIsNone(custom.get('operator'))
                 self.assertEqual(custom.findtext(X + 'formula1'),
                                  f'AND(ISNUMBER({column}{reference}),{column}{reference}>=0,OR({column}{reference}>0,'
-                                 f'{column}{last}<MAX({column}{retirement},{column}{age}+1)))')
+                                 f'{column}{last}<MAX({column}{retirement},$B$8-{column}{birth}+1)))')
             with self.assertRaises(ValueError):
                 rules.apply(root, 'Plan Inputs')
