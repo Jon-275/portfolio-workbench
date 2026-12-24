@@ -1,11 +1,14 @@
-"""Hold the tracked workbook to its size and formula budget."""
+"""Hold the tracked workbook and a fresh build to their size and formula budgets."""
 
+from hashlib import sha256
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import SkipTest, TestCase
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import engine_parity
+import fresh_risk_fixture
 from workbook_budget import LONG_FORMULA, findings, load_budget, measure, measure_sheet
 
 
@@ -16,6 +19,22 @@ FRESH = os.environ.get('RISK_FRESH_WORKBOOK', '')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 LONG = '1+' * 300 + '1'
+# The plan's ceilings for the engine workbook (v1.8.0 release checklist): the most formula cells, the longest
+# formula in characters, the most sheets, and the largest file in bytes. They are written here and read from
+# no other file, so a budget block cannot be raised past them without this test changing too.
+PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 27, 'file_bytes': 3_000_000}
+
+
+def fresh_build() -> Path:
+    """Return the fresh build to measure, or skip by name.
+
+    The build is the one ``RISK_FRESH_WORKBOOK`` names. With no such variable it is built here, through the
+    fixture, when Calc is required (``ENGINE_PARITY_REQUIRE_CALC=1``); otherwise the test is skipped.
+    """
+    if FRESH or engine_parity.calc_required():
+        return fresh_risk_fixture.fresh_risk_workbook()
+    raise SkipTest(f'set RISK_FRESH_WORKBOOK to a workbook built from this source, or {engine_parity.REQUIRE_CALC}=1 '
+                   'to build one here')
 
 
 def sheet(*cells: str) -> bytes:
@@ -174,11 +193,32 @@ class BudgetTests(TestCase):
 
 
 class TrackedWorkbookTests(TestCase):
-    """The released workbook and a fresh build each stay within their budget."""
+    """The released workbook and a fresh build each stay within their budget, and no budget promises more than the plan."""
 
     def test_the_tracked_workbook_is_within_budget(self) -> None:
         self.assertEqual(findings(measure(WORKBOOK), load_budget(BUDGET, 'tracked')), [])
 
-    @skipUnless(FRESH, 'set RISK_FRESH_WORKBOOK to a workbook built from this source')
     def test_a_fresh_build_is_within_budget(self) -> None:
-        self.assertEqual(findings(measure(FRESH), load_budget(BUDGET, 'build'), exempt=('file_bytes',)), [])
+        """The fresh build equals the ``build`` block: over a ceiling, or more than 2% under one, is a finding."""
+        self.assertEqual(findings(measure(fresh_build()), load_budget(BUDGET, 'build'), exempt=('file_bytes',)), [])
+
+    def test_the_plan_ceilings_hold_on_a_fresh_build(self) -> None:
+        """The fresh build is within each of the plan's four ceilings, the size of the file among them."""
+        totals = measure(fresh_build()).totals
+        print('\nfresh build against the plan: ' + ', '.join(
+            f'{name} {totals[name]:,} of {limit:,}' for name, limit in PLAN.items()))
+        self.assertEqual({name: totals[name] for name, limit in PLAN.items() if totals[name] > limit}, {})
+
+    def test_no_budget_block_exceeds_a_plan_ceiling(self) -> None:
+        """A ceiling for a build is never above the plan's; the tracked workbook is exempt only while it is v1.7.0."""
+        blocks = ['build', 'engine_candidate']
+        if sha256(WORKBOOK.read_bytes()).hexdigest() != fresh_risk_fixture.FORMULA_SHA256:
+            blocks.append('tracked')
+        for block in blocks:
+            budget = load_budget(BUDGET, block)
+            # A build's file size has no ratchet (it depends on the machine's compressor), so its block has no
+            # such ceiling to compare; the tracked block has one.
+            limits = {name: limit for name, limit in PLAN.items() if name != 'file_bytes' or block == 'tracked'}
+            with self.subTest(block=block):
+                self.assertEqual({name: budget.get(name) for name, limit in limits.items()
+                                  if type(budget.get(name)) is not int or budget[name] > limit}, {})
