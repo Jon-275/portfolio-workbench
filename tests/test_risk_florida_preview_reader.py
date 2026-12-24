@@ -27,7 +27,9 @@ class FloridaPreviewReaderTests(unittest.TestCase):
         self.raw, self.saved = Workbook(), Workbook()
         for book in (self.raw, self.saved):
             book.active.title = 'Inputs'
-            for sheet in ('Tax_Tables', 'Risk_Data', 'Market_Paths'):
+            # The preview layout is a workbook with the trial model: the reader takes the state selection
+            # inside IFERROR from such a workbook only.
+            for sheet in ('Tax_Tables', 'Risk_Data', 'Market_Paths', 'Trial_Inputs'):
                 book.create_sheet(sheet)
             book['Inputs']['B4'] = 1
         for cell, value in _MARKERS.items():
