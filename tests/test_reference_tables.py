@@ -11,6 +11,10 @@ will close it; once the table is fixed the entry is stale and must be removed.
 One fixture has no cell of its own but is still compared: the Oregon joint chart base tax,
 which the planner derives from the bracket floors and rates. The comparison derives it the
 same way from the saved table values and lists what it finds like any other difference.
+
+The fixtures read for the v1.8.0 policy references (evidence row 39 on) have no cell in the
+tracked workbook. They are counted here as policy_fixtures and not compared; test_policy_h6_2 holds
+the source blocks that milestone L05 adds to Tax_Tables to them.
 """
 from __future__ import annotations
 
@@ -63,6 +67,7 @@ TABLE_RULES = {
 }
 
 
+POLICY_FROM = 39  # the first evidence row of the policy fixtures
 BASE_TAX = 'or.chart.base_tax.mfj Tax_Tables!F286:F288,F295:F298,F308'
 
 
@@ -144,10 +149,13 @@ def chart_base_tax(sheet: Any, floors: str, rates: str, switch: str) -> list[str
 
 def observe(law: Any) -> dict[str, Any]:
     """Compare every fixture with its table cells and return the differences and the fixtures without cells."""
-    differences, missing, partly, compared, derived_count = [], [], [], 0, 0
+    differences, missing, partly, compared, derived_count, policy = [], [], [], 0, 0, 0
     with Workbook(WORKBOOK) as book:
         sheet = book['Tax_Tables']
         for fixture_id, fixture in law.fixtures.items():
+            if fixture.evidence_row >= POLICY_FROM:
+                policy += 1
+                continue
             if fixture_id in DERIVED:
                 derived_count += 1
                 derived = chart_base_tax(sheet, *DERIVED[fixture_id])
@@ -174,7 +182,7 @@ def observe(law: Any) -> dict[str, Any]:
                         'fixture': fixture_id, 'cells': f'Tax_Tables!{address}',
                         'fixture_value': [str(value) for value in values], 'table_value': [str(value) for value in table],
                         'table_rule_value': ruled, 'reconciled_by_table_rule': ruled == [str(value) for value in values]})
-    counts = {'fixtures': len(law.fixtures), 'ranges_compared': compared, 'derived_compared': derived_count,
+    counts = {'fixtures': len(law.fixtures), 'policy_fixtures': policy, 'ranges_compared': compared, 'derived_compared': derived_count,
               'equal': compared + derived_count - len(differences),
               'different': len(differences), 'open_expected': len(unreconciled(differences)),
               'no_table_counterpart': len(missing), 'partly_compared': len(partly)}
@@ -249,8 +257,8 @@ class ReferenceTableTest(unittest.TestCase):
         floors = law.values('fed.ordinary.floors.single')
         moved = observe(law.changed('fed.ordinary.floors.single', (*floors[:-1], floors[-1] + 1)))
         self.assertEqual(problems(self.record(), moved), [
-            "counts {'fixtures': 31, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 26, 'different': 7, 'open_expected': 3, "
-            "'no_table_counterpart': 0, 'partly_compared': 1} != {'fixtures': 31, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 25, "
+            "counts {'fixtures': 89, 'policy_fixtures': 58, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 26, 'different': 7, 'open_expected': 3, "
+            "'no_table_counterpart': 0, 'partly_compared': 1} != {'fixtures': 89, 'policy_fixtures': 58, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 25, "
             "'different': 8, 'open_expected': 4, 'no_table_counterpart': 0, 'partly_compared': 1}",
             'open difference not marked expected fed.ordinary.floors.single Tax_Tables!E144:E150',
             "unlisted difference ('fed.ordinary.floors.single', 'Tax_Tables!E144:E150')"])
@@ -346,8 +354,11 @@ class ReferenceTableTest(unittest.TestCase):
 
     def test_each_fixture_value_is_written_on_the_line_it_cites(self) -> None:
         fixtures = load_law().fixtures
-        unplaced = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.asserted_at is None]
-        print(f'\nfixtures checked against the repository line that states them: {len(fixtures) - len(unplaced)}; '
+        policy = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.evidence_row >= POLICY_FROM]
+        self.assertEqual((len(policy), {fixtures[name].asserted_at for name in policy}), (58, {None}))
+        unplaced = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.asserted_at is None and fixture_id not in policy]
+        print(f'\nfixtures checked against the repository line that states them: {len(fixtures) - len(unplaced) - len(policy)}; '
+              f'policy fixtures, which no line states: {len(policy)}; '
               f'with no repository line, so not checked: {len(unplaced)} {unplaced}')
         self.assertEqual(unplaced, ['ss.benefit.base_amount.single', 'ss.benefit.adjusted_base_amount.single',
                                     'ss.benefit.adjusted_base_amount.mfj', 'ss.benefit.inclusion_rates',

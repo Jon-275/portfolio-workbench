@@ -11,16 +11,19 @@ from law import (LAW_FILE, QUALIFIED, STATUSES, VERIFICATION_FILE, evidence_prob
                  prose_rows, recorded_hashes, section_differences)
 
 RETRIEVED = '2026-12-15'
+POLICY_RETRIEVED = '2026-12-24'  # evidence rows 39 on, read for the v1.8.0 policy references (task cp5-h6-2)
 INDIRECT = ('fed.gain.rates', 'payroll.social_security_rate.employee', 'payroll.medicare_rate.employee', 'or.standard_deduction.mfj',
             'or.exemption_credit', 'or.federal_tax_subtraction.first_step_per_filer')
 OTHER_BASIS = ('or.lro.standard_deduction.mfj', 'or.lro.exemption_credit')
+PROVISIONAL = ('rmd.start_age.born_1959',)
 # Fixtures whose section text corrects or extends the section of their evidence row; the section is the one field not compared.
 SECTIONS = ['fed.gain.floors.single', 'fed.gain.floors.mfj', 'fed.gain.rates', 'ss.benefit.inclusion_rates']
-# Group of each quantity the work relies on without a fixture; None is a quantity outside the seven groups.
-NOT_YET_FIXTURED = [5, 7, 7, 7, 2, None, None]
+# Group of each quantity the work relies on without a fixture; None is a quantity outside the groups.
+NOT_YET_FIXTURED = [5, 7, 7, 7, None, None, None]
 ADDED_ROWS = {29: 'or.standard_deduction.mfj', 30: 'or.exemption_credit', 31: 'ss.benefit.base_amount.single',
               32: 'ss.benefit.adjusted_base_amount.single', 33: 'ss.benefit.adjusted_base_amount.mfj', 34: 'ss.benefit.inclusion_rates'}
 V0_ROWS = {35, 36, 37, 38}
+POLICY_ROWS = range(39, 117)
 
 
 class LawFixtureTest(unittest.TestCase):
@@ -36,24 +39,24 @@ class LawFixtureTest(unittest.TestCase):
         law = load()
         counts = law.counts()
         print(f'\nlaw fixtures by status: {counts}; not yet fixtured: {len(law.not_yet_fixtured)}')
-        for name in (*INDIRECT, *OTHER_BASIS):
+        for name in (*INDIRECT, *OTHER_BASIS, *PROVISIONAL):
             print(f'  {law.fixtures[name].status}: {name}: {law.fixtures[name].qualification}')
         for item in law.not_yet_fixtured:
             print(f'  not yet fixtured (fixture {item["fixture"]}): {item["quantity"]}: {item["reason"]} Relied on by: {item["relied_on_by"]}')
         self.assertEqual(tuple(counts), STATUSES)
-        self.assertEqual(counts, {'repo_asserted': 0, 'verified': 23, 'confirmed_indirectly': 6, 'verified_other_basis': 2})
+        self.assertEqual(counts, {'repo_asserted': 0, 'verified': 80, 'confirmed_indirectly': 6, 'verified_other_basis': 2, 'provisional': 1})
         self.assertEqual(sum(counts.values()), len(law.fixtures))
         by_status = {status: tuple(name for name, fixture in law.fixtures.items() if fixture.status == status) for status in QUALIFIED}
-        self.assertEqual(by_status, {'confirmed_indirectly': INDIRECT, 'verified_other_basis': OTHER_BASIS})
-        self.assertEqual({fixture.group for fixture in law.fixtures.values()}, set(range(1, 8)))
+        self.assertEqual(by_status, {'confirmed_indirectly': INDIRECT, 'verified_other_basis': OTHER_BASIS, 'provisional': PROVISIONAL})
+        self.assertEqual({fixture.group for fixture in law.fixtures.values()}, set(range(1, 11)))
         self.assertEqual([item['fixture'] for item in law.not_yet_fixtured], NOT_YET_FIXTURED)
         self.assertTrue(all(str(item['reason']).strip() and str(item['relied_on_by']).strip() and item['seen_at'] for item in law.not_yet_fixtured))
         named = ' '.join(str(item['quantity']) for item in law.not_yet_fixtured)
-        for figure in ('2,900', '2,910', '6,000', '83.70', '15.40', '112,000', '141,000', '4,500', '9,000', '678', '10,618'):
+        for figure in ('2,900', '2,910', '678', '10,618', 'SB 1249', 'Schedule D', 'Kansas'):
             with self.subTest(figure=figure):
                 self.assertIn(figure, named)
         relied = ' '.join(str(item['relied_on_by']) for item in law.not_yet_fixtured)
-        for phrase in ('1,189.20', '3,980', 'edge/senior', 'control/medicare', 'age/excess', 'other/health', 'E4 and E5', 'H3 and E8'):
+        for phrase in ('E4 and E5', 'H3 and E8', '3,700', 'CX2'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, relied)
 
@@ -64,7 +67,7 @@ class LawFixtureTest(unittest.TestCase):
             document['not_yet_fixtured'][0].update(change)
             return document
         parse(damaged(fixture=None))
-        for change in ({'fixture': 8}, {'fixture': '5'}, {'fixture': True}, {'reason': ' '}, {'relied_on_by': ''}, {'quantity': None}, {'seen_at': []},
+        for change in ({'fixture': 11}, {'fixture': '5'}, {'fixture': True}, {'reason': ' '}, {'relied_on_by': ''}, {'quantity': None}, {'seen_at': []},
                        {'seen_at': 'tools/published_tax.py:8'}, {'seen_at': ['']}, {'extra': 'planted'}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 parse(damaged(**change))
@@ -84,12 +87,12 @@ class LawFixtureTest(unittest.TestCase):
                 self.assertTrue(all(fixture.source[key] for key in ('agency', 'document', 'section', 'url')), fixture.source)
                 self.assertTrue(str(fixture.source['url']).startswith('https://'))
                 self.assertRegex(fixture.sha256 or '', r'^[0-9a-f]{64}$')
-                self.assertEqual(fixture.retrieved, RETRIEVED)
+                self.assertEqual(fixture.retrieved, POLICY_RETRIEVED if fixture.evidence_row in POLICY_ROWS else RETRIEVED)
                 self.assertIsNotNone(fixture.quote)
 
     def test_every_hash_and_verified_value_matches_the_verification_record(self) -> None:
         law, record = load(), load_verification()
-        self.assertEqual(len(record['rows']), 38)
+        self.assertEqual(len(record['rows']), 116)
         self.assertEqual(evidence_problems(law, record), [])
         compared = list(law.fixtures)
         prose, sections = prose_rows(law, record), section_differences(law, record)
@@ -101,7 +104,7 @@ class LawFixtureTest(unittest.TestCase):
               f'{len(sections)} {sections}')
         self.assertEqual(prose, [])
         self.assertEqual(sections, SECTIONS)
-        self.assertEqual((len(hashes), len(compared) - len(prose)), (16, 31))
+        self.assertEqual((len(hashes), len(compared) - len(prose)), (40, 89))
         self.assertTrue(hashes <= recorded_hashes(record)[0])
 
     def test_a_wrong_hash_value_row_or_date_is_caught(self) -> None:
@@ -133,7 +136,7 @@ class LawFixtureTest(unittest.TestCase):
                          ['or.lro.exemption_credit: value differs from the value read on evidence row 21'])
         self.assertEqual(problems('rmd.uniform_lifetime.divisors.age72_to_80', value=['27.4', '26.5']),
                          ['rmd.uniform_lifetime.divisors.age72_to_80: value differs from the value read on evidence row 27'])
-        self.assertEqual(problems('ss.wage_base', evidence_row=39), ['ss.wage_base: evidence row 39 is not in the record'])
+        self.assertEqual(problems('ss.wage_base', evidence_row=117), ['ss.wage_base: evidence row 117 is not in the record'])
         self.assertEqual(problems('ss.wage_base', retrieved='2026-12-14'), ['ss.wage_base: retrieved 2026-12-14 differs from the record 2026-12-15'])
         self.assertEqual(problems('ss.wage_base', corroboration=[{'document': 'Planted', 'url': 'https://example.invalid', 'sha256': 'cd' * 32}]),
                          ['ss.wage_base: corroboration hash cdcdcdcdcdcd is not in the record'])
@@ -176,12 +179,13 @@ class LawFixtureTest(unittest.TestCase):
     def test_the_record_names_its_rows_truthfully_and_says_how_it_differs_from_the_check_output(self) -> None:
         record, law = load_verification(), load()
         rows = {row['row']: row for row in record['rows']}
-        self.assertEqual({number: row['id'] for number, row in rows.items() if 'origin' in row and row['id']}, ADDED_ROWS)
+        self.assertEqual({number: row['id'] for number, row in rows.items() if 'origin' in row and row['id'] and number not in POLICY_ROWS}, ADDED_ROWS)
         # Rows 35 to 38: the documents of step V0 of unit OR-2, read for the chart rounding rule; no fixture is made from them.
-        self.assertEqual({number for number, row in rows.items() if 'origin' in row and not row['id']}, V0_ROWS)
+        self.assertEqual({number for number, row in rows.items() if 'origin' in row and not row['id'] and number not in POLICY_ROWS}, V0_ROWS)
         for number in V0_ROWS:
             self.assertRegex(rows[number]['sha256'], r'^[0-9a-f]{64}$')
             self.assertIn('test_oregon_dor_chart', rows[number]['origin'])
+        self.assertTrue(all('cp5-h6-2' in rows[number]['origin'] and rows[number]['retrieved'] == POLICY_RETRIEVED for number in POLICY_ROWS))
         self.assertTrue(all('Added after the check' in rows[number]['origin'] for number in ADDED_ROWS))
         self.assertEqual({number: law.fixtures[name].evidence_row for number, name in ADDED_ROWS.items()}, {number: number for number in ADDED_ROWS})
         # The Legislative Revenue Office rows carry the ids of the fixtures that hold 5,820 and 263, never the ids that now hold 5,800 and 260.
@@ -202,7 +206,8 @@ class LawFixtureTest(unittest.TestCase):
         notice = record['notice']
         for phrase in ('Rows 1 to 28 come from the check\'s result file', 'local path of each saved file is left out', 'reworded',
                        'rows 7, 25 and 27 are shortened', 'or.lro.standard_deduction.mfj', 'supports list',
-                       'Rows 29 to 34 are not from the result file', 'Rows 35 to 38 record the documents read in step V0'):
+                       'Rows 29 to 34 are not from the result file', 'Rows 35 to 38 record the documents read in step V0',
+                       'Rows 39 to 116 were read on 2026-12-24'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, notice)
 
@@ -221,6 +226,7 @@ class LawFixtureTest(unittest.TestCase):
                 ('absolute path', damaged(10, notes='Saved under /tmp/check/usc-26-1.htm.')),
                 ('first person', damaged(28, source_value='none published that I could locate')),
                 ('first person plural', damaged(28, notes='A forms index that we did not query.')),
+                ('first person us', damaged(28, notes='The site told us nothing.')),
                 ('extra field', damaged(1, local_file='rp-26-35.pdf')), ('supports text', damaged(27, supports='rmd')),
                 ('blank origin', damaged(29, origin=' '))):
             with self.subTest(change=name), self.assertRaises(ValueError):
@@ -261,7 +267,7 @@ class LawFixtureTest(unittest.TestCase):
             document['fixtures'][0]['source'][field] = None
             with self.subTest(field=field), self.assertRaises(ValueError):
                 parse(document)
-        for name in (*INDIRECT, *OTHER_BASIS):
+        for name in (*INDIRECT, *OTHER_BASIS, *PROVISIONAL):
             document = self.document()
             del self.entry(document, name)['qualification']
             with self.subTest(fixture=name), self.assertRaises(ValueError):
@@ -272,6 +278,14 @@ class LawFixtureTest(unittest.TestCase):
             parse(document)
         document['fixtures'][0]['qualification'] = 'Read in a later edition.'
         self.assertEqual(parse(document).counts()['confirmed_indirectly'], 7)
+        # A provisional value says when to look again, and no other status may carry that date.
+        for name, day in ((PROVISIONAL[0], None), (PROVISIONAL[0], 'soon'), ('ss.wage_base', '2027-01-05')):
+            document = self.document()
+            entry = self.entry(document, name)
+            entry.pop('review_by', None)
+            entry.update({} if day is None else {'review_by': day})
+            with self.subTest(fixture=name, review_by=day), self.assertRaises(ValueError):
+                parse(document)
 
     def test_malformed_entries_are_rejected(self) -> None:
         def damage(change: str) -> dict[str, Any]:
@@ -291,7 +305,7 @@ class LawFixtureTest(unittest.TestCase):
             elif change == 'reviewer field':
                 first['reviewer'] = 'A. Reviewer'
             elif change == 'bad group':
-                first['fixture'] = 8
+                first['fixture'] = 11
             elif change == 'long quote':
                 first['quote'] = ' '.join(['word'] * 15)
             elif change == 'empty quote':
