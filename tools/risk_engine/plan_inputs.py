@@ -210,7 +210,7 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
         reader._invalid('Inputs!B41', 'enter a positive safe withdrawal rate')
     if last_age >= max(retirement_age, opening_age + 1) and values[62] == 0:
         reader._invalid('Inputs!B62', 'enter a positive legacy Marketplace income reference for retirement')
-    return values
+    return values | reader.staged_entries(sheet, column, profile)
 
 
 def _law(book: Any) -> dict[str, Cell]:
@@ -276,7 +276,8 @@ def read_plan_inputs(book: Any) -> PlanInputs:
         {5: risk.stress_years, **dict(zip((6, 7, 8), risk.guardrail))}, risk.stress_returns, risk.return_basis,
         real_wage_growth=conventions.real_wage_growth, benefit_floor=conventions.benefit_floor,
         retained_basis=conventions.retained_basis, explicit_policy=policy, state_runtime=True, with_state_filing=True,
-        california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog)
+        california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog,
+        staged=reader.staged_part(book, values))
     return PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
                       policy, conventions, digest)
 

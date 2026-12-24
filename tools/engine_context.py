@@ -94,7 +94,7 @@ FORMULA_MARK, LITERAL_MARK = 'f', 'v'
 BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules')
 PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
 LAW_COLUMNS = 'ABCDEFGH'
-PLAN_ROW_TOTAL = 141
+PLAN_ROW_TOTAL = 153
 ASSETS = len(ASSET_ROWS)
 ACCOUNT_COLUMNS = 'BCDE'
 PROFILES = 3
@@ -156,11 +156,12 @@ def plan_rows() -> tuple[int, ...]:
 
     The selected scenario's rows (``SCENARIO_INPUT_ROWS`` less 122 and 123, which ``_entered``
     takes from the dated history), the scenario choice in row 4, the household profile, the
-    opening year, the fee and the healthcare inflation (130 to 132), and the history rows
-    ``_history`` reads. Every other row of the block loads as blank.
+    opening year, the fee and the healthcare inflation (130 to 132), the history rows
+    ``_history`` reads, and the rows no rule uses yet (``input_order.STAGED``). Every other row of the block loads as blank.
     """
     history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
     rows = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+    rows |= {staged.row for staged in input_order.STAGED}
     return tuple(sorted(rows))
 
 
@@ -637,10 +638,19 @@ def reader_mapping() -> str:
         lines.extend(('        Case ' + ', '.join(map(str, rows[start:start + 15])),
                       '            PlanEntry = True'))
     lines.extend(('    End Select', 'End Function', '',
+                  "' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).",
+                  'Private Function PlanBlank(ByVal r As Long) As Boolean',
+                  '    Select Case r',
+                  '        Case ' + ', '.join(map(str, input_order.OPTIONAL_BLANKS)),
+                  '            PlanBlank = True',
+                  '    End Select', 'End Function', '',
                   "' Keep unused spouse values out of the calculation.",
                   'Private Sub ApplySingleDefaults(ByRef held As Variant)'))
     for row, value in SINGLE_DORMANT_INPUTS.items():
         lines.append(f'    held({row}, 1) = {value}#')
+    for staged in input_order.STAGED:
+        if staged.joint_only:
+            lines.append(f'    held({staged.row}, 1) = ' + ('Empty' if staged.optional else f'{staged.carry}#'))
     lines.extend(('End Sub', '',
                   "' Check each link before using its resolved year or amount.",
                   'Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String',

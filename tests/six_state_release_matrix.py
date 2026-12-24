@@ -151,7 +151,7 @@ def shared_household_cells(book: Workbook, slot: int) -> dict[tuple[str, str], t
         if cell.formula is not None or cell.data_type == 'e':
             raise ValueError(f'Plan Inputs!{physical} must be a literal household value.')
         row = int(logical[1:])
-        optional_blank = 75 <= row <= 82 or 138 <= row <= 141
+        optional_blank = 75 <= row <= 82 or row in input_order.OPTIONAL_BLANKS
         fact = ('blank', None) if optional_blank and cell.value in (None, '') else _fixture_value(cell)
         cells[('Plan Inputs', key)] = (physical, fact)
     for sheet in ('Asset_Allocation', 'Risk_Settings'):

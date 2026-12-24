@@ -38,7 +38,7 @@ Public Const CODE_COVERAGE_WORKING_BUDGET As Long = 7
 Public Const CODE_COVERAGE_NOT_COVERED As Long = 8
 
 ' Input block layouts
-Public Const PLAN_ROW_TOTAL As Long = 141
+Public Const PLAN_ROW_TOTAL As Long = 153
 Public Const LAW_ROW_TOTAL As Long = 265
 Public Const LAW_COLUMN_TOTAL As Long = 8
 Public Const BLOCK_PLAN As Long = 1

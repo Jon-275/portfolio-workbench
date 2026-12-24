@@ -19,7 +19,7 @@ CODES: dict[str, dict[str, int]] = {
 }
 BLOCKS: tuple[str, ...] = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Market', 'View', 'Samples')
 OPTIONAL_BLOCKS: tuple[str, ...] = ('Payroll',)
-PLAN_ROW_TOTAL = 141
+PLAN_ROW_TOTAL = 153
 LAW_ROW_TOTAL = 265
 LAW_COLUMN_TOTAL = 8
 BLOCK_PLAN = 1

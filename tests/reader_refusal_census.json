@@ -478,6 +478,30 @@
    "mapping": "unreachable",
    "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
   },
+  "scenario:check_birth_years:_integer:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "year",
+   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:check_birth_years:_invalid:enter a whole birth year that gives an": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "age",
+   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:staged_entries:_invalid:formula error or expected a literal value": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "staged-formula",
+   "reason": "Plan Inputs!D37 holds a formula; VBA names the cell"
+  },
+  "scenario:staged_entries:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "staged",
+   "reason": "Plan Inputs!D37 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
+  },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,
    "mapping": "unreachable",
@@ -853,18 +877,6 @@
    "count": 1,
    "mapping": "unreachable",
    "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
-  },
-  "scenario:check_birth_years:_integer:{}": {
-   "count": 1,
-   "mapping": "invalid",
-   "case": "year",
-   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
-  },
-  "scenario:check_birth_years:_invalid:enter a whole birth year that gives an": {
-   "count": 1,
-   "mapping": "invalid",
-   "case": "age",
-   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   }
  }
 }

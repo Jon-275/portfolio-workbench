@@ -286,8 +286,18 @@ Private Function PlanEntry(ByVal r As Long) As Boolean
             PlanEntry = True
         Case 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124
             PlanEntry = True
-        Case 126, 127, 128, 130, 131, 132, 137, 138, 139, 140, 141
+        Case 126, 127, 128, 130, 131, 132, 137, 138, 139, 140, 141, 143, 144, 145, 146
             PlanEntry = True
+        Case 147, 148, 149, 150, 151, 152, 153
+            PlanEntry = True
+    End Select
+End Function
+
+' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).
+Private Function PlanBlank(ByVal r As Long) As Boolean
+    Select Case r
+        Case 122, 123, 138, 139, 140, 141, 143, 148, 149, 150, 151, 152, 153
+            PlanBlank = True
     End Select
 End Function
 
@@ -315,6 +325,11 @@ Private Sub ApplySingleDefaults(ByRef held As Variant)
     held(118, 1) = 0#
     held(120, 1) = 0#
     held(126, 1) = 1#
+    held(146, 1) = 0#
+    held(147, 1) = 67#
+    held(149, 1) = Empty
+    held(151, 1) = Empty
+    held(153, 1) = Empty
 End Sub
 
 ' Check each link before using its resolved year or amount.
@@ -362,7 +377,7 @@ End Function
 
 ' All five ranges must refer to this workbook's own input cells.
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
-    ReadBaseArea "Plan", "Inputs", "$B$1:$B$141", jurisdiction
+    ReadBaseArea "Plan", "Inputs", "$B$1:$B$153", jurisdiction
     ReadBaseArea "Law", "Tax_Tables", "$A$1:$H$265", jurisdiction
     ReadBaseArea "Mix", "Engine_State", "$B$23:$F$40", jurisdiction
     ReadBaseArea "OneOffs", "Inputs", "$B$75:$C$83", jurisdiction
@@ -412,22 +427,26 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
         If PlanEntry(r) Or r = 136 Then
             place = "Inputs!B" & CStr(r)
             If IsError(held(r, 1)) Then Refuse "Calculation error at " & place
-            Select Case r
-                Case 7, 136, 137
-                    If VarType(held(r, 1)) <> vbString Then Refuse "Expected text at " & place
-                    If Len(Trim$(held(r, 1))) = 0 Then Refuse "Missing text at " & place
-                Case 122, 123, 138 To 141
-                    If ExpenseBlank(held(r, 1)) Then held(r, 1) = Empty
-                Case Else
-                    If ExpenseBlank(held(r, 1)) Then
-                        If r = 132 Then held(r, 1) = held(14, 1)
-                        If r = 72 Then held(r, 1) = 0#
-                        If r >= 102 And r <= 124 Then
-                            If held(101, 1) = 0# Then held(r, 1) = 0#
+            If PlanBlank(r) And ExpenseBlank(held(r, 1)) Then
+                held(r, 1) = Empty
+            Else
+                Select Case r
+                    Case 7, 136, 137
+                        If VarType(held(r, 1)) <> vbString Then Refuse "Expected text at " & place
+                        If Len(Trim$(held(r, 1))) = 0 Then Refuse "Missing text at " & place
+                    Case 122, 123, 138 To 141
+                        ' The dated returns are checked below, where the plan uses them.
+                    Case Else
+                        If ExpenseBlank(held(r, 1)) Then
+                            If r = 132 Then held(r, 1) = held(14, 1)
+                            If r = 72 Then held(r, 1) = 0#
+                            If r >= 102 And r <= 124 Then
+                                If held(101, 1) = 0# Then held(r, 1) = 0#
+                            End If
                         End If
-                    End If
-                    If VarType(held(r, 1)) <> vbDouble Then Refuse "Expected a number at " & place
-            End Select
+                        If VarType(held(r, 1)) <> vbDouble Then Refuse "Expected a number at " & place
+                End Select
+            End If
         End If
     Next r
     CheckReportDivisors held(41, 1), held(62, 1), held(8, 1), held(10, 1), held(53, 1)
@@ -872,8 +891,10 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Plan Inputs", "D105 F106 E106 D106 F107 E107 D107 F108 E108 D108 F109 E109 D109 F110 E110 D110 F111 E111 D111 F112"
     CheckEntries held, expressions, "Plan Inputs", "E112 D112 F113 E113 D113 F114 E114 D114 F115 E115 D115 F116 E116 D116 F117 E117 D117 F118 E118 D118"
     CheckEntries held, expressions, "Plan Inputs", "F36 E36 D36 F49 E49 D49 F52 E52 D52 F129 E129 D129 F73 E73 D73 F96 E96 D96 F9 E9"
-    CheckEntries held, expressions, "Plan Inputs", "D9 F97 E97 D97 B60 B61 F47 E47 D47 F50 E50 D50 F48 E48 D48 F51 E51 D51 B132 C132"
-    CheckEntries held, expressions, "Plan Inputs", "B133 C133 B134 C134 B135 C135 B136 C136 B137 C137 B138 C138 B139 C139"
+    CheckEntries held, expressions, "Plan Inputs", "D9 F97 E97 D97 B60 B61 F47 E47 D47 F50 E50 D50 F48 E48 D48 F51 E51 D51 F37 E37"
+    CheckEntries held, expressions, "Plan Inputs", "D37 F45 E45 D45 F46 E46 D46 F23 E23 D23 F24 E24 D24 F25 E25 D25 F26 E26 D26 F13"
+    CheckEntries held, expressions, "Plan Inputs", "E13 D13 F15 E15 D15 F38 E38 D38 F39 E39 D39 B132 C132 B133 C133 B134 C134 B135 C135 B136"
+    CheckEntries held, expressions, "Plan Inputs", "C136 B137 C137 B138 C138 B139 C139"
     held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Value2
     expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Formula
     CheckEntries held, expressions, "Tax_Tables", "A6 B6 C6 E6 A7 B7 C7 E7 A8 B8 C8 E8 A9 B9 C9 E9 A10 B10 C10 E10"
@@ -932,6 +953,11 @@ Public Function EngineSheetRead_PrepareBase() As Long
                      "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement."
                     Refuse ready
             End Select
+        End If
+        ' The status of the inputs that no rule uses yet names the row and what to enter.
+        ready = ThisWorkbook.Worksheets("Inputs").Range("B154").Value2
+        If VarType(ready) = vbString Then
+            If ready <> "OK" Then Refuse ready
         End If
         Refuse "Check the active plan inputs."
     End If
