@@ -1,0 +1,1 @@
+The local ARM64 Linux check uses an image with the Python bridge to LibreOffice (`python3-uno`), which the workbook build has needed since the engine build became the default. The image is the earlier reviewed one plus that package; its C library, LibreOffice, Python and locked packages are unchanged, and an image without the bridge is refused before any job starts.

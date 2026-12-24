@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ci_job_local import Instance
 
-IMAGE = 'sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9'
+IMAGE = 'sha256:7ca22c68f5860a5a396dea07be6f05f1100f9e6a588305c4ae60b69ff1becdd9'
 KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
 YAML_VERSION = '6.0.4'
 YAML_DIGEST = '8eaa09ea804566aa7db23ecc93d929f94b2ac1d322821fe5c2fa437ed8cd41fd'
@@ -60,7 +60,8 @@ TOOLCHAIN = {
 CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13fb26181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
 ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
            kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
-           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')
+           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', uno_package='4:24.2.7-0ubuntu0.24.04.7',
+           git='git version 2.43.0')
 TWO_ROUTES = (
     ('structure_and_reports', 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'),
     ('engine_base_calc', 'package'),
@@ -310,6 +311,7 @@ def arm_host() -> dict[str, object]:
     record = dict(image=IMAGE, host_key=key, os=system['PRETTY_NAME'], kernel=platform.release(),
                   python=sys.version, glibc_package=read('dpkg-query', '-W', '-f=${Version}', 'libc6'),
                   calc_package=read('dpkg-query', '-W', '-f=${Version}', 'libreoffice-calc'),
+                  uno_package=read('dpkg-query', '-W', '-f=${Version}', 'python3-uno'),
                   cpu=cpu, hwcaps=[name for name in ('fp', 'asimd') if key[name]], git=read('git', '--version'))
     check_arm(record)
     return record
