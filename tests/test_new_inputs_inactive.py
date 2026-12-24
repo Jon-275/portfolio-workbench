@@ -1,9 +1,10 @@
-"""Hold that the inputs no rule uses yet change nothing, and that the workbook says so beside each one.
+"""Hold that the inputs no rule uses yet change nothing.
+
+``test_ordered_inputs.Status`` holds that the workbook says so beside each one.
 
 - N1. A staged input that is placed reaches no reader: whatever its cell holds, ``PlanInputs`` and its digest are
   those of the same scenario with the cell as built, and no segment of the saved context is read from it.
-- N2. The sheet says so: column H of ``Plan Inputs`` shows "Not used yet" on each of these rows and on no other.
-- N3. The Social Security benefit a person already enters keeps its meaning: no basis converts it.
+- N2. The Social Security benefit a person already enters keeps its meaning: no basis converts it.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ from risk_engine import plan_inputs
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 
 COLUMN = {1: 'D', 2: 'E', 3: 'F'}
-NOT_USED = '"Not used yet"'
 
 
 def read(book: Path, scenario: int, entered: Mapping[str, Any]) -> PlanInputs:
@@ -43,7 +43,7 @@ def reached(book: Path, scenario: int, entries: Sequence[cp4_gate.StagedInput]) 
 
 
 class Placed(TestCase):
-    """N1, N2 and N3 on the build of this tree."""
+    """N1 and N2 on the build of this tree."""
 
     def test_no_reader_sees_a_staged_value(self) -> None:
         """Each value of each input, alone in each scenario, leaves the inputs, digest and context cells equal."""
@@ -57,13 +57,6 @@ class Placed(TestCase):
         context = {text.strip('"') for cell, text in state.items() if cell.startswith(engine_context.SEGMENT_SOURCE_COLUMN)}
         self.assertIn(f'{input_order.SHEET}!{input_order.ENTRIES["D44"]}', context)
         self.assertEqual(staged & context, set())
-
-    def test_each_staged_row_says_not_used_yet(self) -> None:
-        """The status is a fixed text on the 11 rows, and no other row of the sheet has one."""
-        cells = cp4_gate.found_build()['literals'][input_order.SHEET]
-        said = {cell for cell, text in cells.items() if text == NOT_USED}
-        self.assertEqual(said, {f'H{input_order.ROWS[staged.row]}' for staged in input_order.STAGED})
-        self.assertEqual(len(said), 11)
 
     def test_an_existing_benefit_is_not_converted(self) -> None:
         """The household benefit is read as it is entered, whatever the basis rows and the spouse rows say."""

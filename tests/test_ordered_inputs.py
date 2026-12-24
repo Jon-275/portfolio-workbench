@@ -660,7 +660,7 @@ class Status(TestCase):
         self.assertEqual((texts['H6'], texts['J7']), ('Status', 'Find a section'))
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
-                          **{f'H{input_order.ROWS[row]}': input_order.NOT_USED_YET for row in STAGED_ROWS}})
+                          **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS}})
         self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], [])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
@@ -673,22 +673,25 @@ class Status(TestCase):
         styles = {cell.get('r'): formats[int(cell.get('s', '0'))] for cell in root.iter(X + 'c')}
         for row in STAGED_ROWS:
             self.assertEqual(styles[f'H{input_order.ROWS[row]}'].find(X + 'alignment').get('wrapText'), '1')
+        # Only the three entry cells of each row may be typed in on the protected sheet, and the headings stay in view.
+        unlocked = {cell for cell, style in styles.items() for lock in style.iter(X + 'protection') if lock.get('locked') == '0'}
+        for row in STAGED_ROWS:
+            shown = input_order.ROWS[row]
+            self.assertEqual({cell for cell in unlocked if cell[1:] == str(shown)}, {f'{column}{shown}' for column in 'DEF'})
+        (pane,) = root.iter(X + 'pane')
+        self.assertEqual([pane.get(name) for name in ('ySplit', 'topLeftCell', 'state')], ['6', 'A7', 'frozen'])
 
 
 class Notes(TestCase):
-    """The notes beside the staged rows, and the older texts next to them that must not change."""
+    """The notes beside the staged rows. The CP4 gate holds the older texts next to them."""
 
     def test_notes(self) -> None:
         """Each note says what to enter, and what a blank means where one is accepted. It promises no rule."""
-        texts = cp4_gate.found_build()['literals']['Inputs']
         for staged in input_order.STAGED:
             with self.subTest(staged.key):
                 self.assertEqual('Blank = not ' in staged.note, None in VALUES[staged.row][0])
                 self.assertEqual(staged.note.startswith('Joint only. '), staged.row in JOINT_ONLY)
                 self.assertNotRegex(staged.note, '(?i)not used|the plan|the model|will ')
-        was = cp4_gate.recorded_build()['literals']['Inputs']
-        for cell in ('A44', 'A45', 'A67', 'A124', 'G44', 'G45', 'G67', 'G124'):
-            self.assertEqual(texts.get(cell), was.get(cell), cell)
 
 
 if __name__ == '__main__':
