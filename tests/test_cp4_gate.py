@@ -46,6 +46,7 @@ Not held here, and why.
 - The VBA engine is not run: it runs only in Calc and Excel, so its figures are held by its unchanged text
   (N4) and by each task's Calc parity checks. The test harness modules under ``tools/vba/harness`` are no part
   of the product.
+- The base view is held for the example only. The 55 plans hold the ledger and funding numbers (N1).
 - Staged values are entered in the example only. The 55 plans are read from saved records, which have no cell
   for a staged input, so they hold the engine and the blank fields and no staged value.
 - How ``Plan Inputs``, ``Inputs`` and ``Engine_State`` look (formats, validations, conditional formats,
@@ -81,7 +82,7 @@ import python_baseline as baseline
 from test_cutover_phase_3 import known_tests
 from test_python_baseline import differences
 
-MANIFEST_SHA256 = 'a7b40860fde8b40901befa4d5a9dfa4d1b0578665b289aa8d7a99bb096dc116d'
+MANIFEST_SHA256 = '466f513dada4e3b5fdb22a7e1398de883fb9b6a7e2ae23fe032b667c0fa96eaa'
 BY_HEX = baseline.machine() == ls_record.manifest()['machine']
 SEEN: Counter[str] = Counter()
 # A small module for the controls: two procedures under their comments, and a constant above them.
@@ -496,7 +497,8 @@ class Controls(TestCase):
             self.assertEqual((len(lines), 'did not change' in lines[0]), (1, True), lines)
             lines = gate.sheet_findings(build, build, 'Inputs', replace(nothing, formulas=(replace(entry, cells=('B143',), kind='added'),)))
             self.assertEqual((len(lines), '0 in this tree' in lines[0]), (1, True), lines)
-            lines = gate.sheet_findings(build, build, 'Projection', replace(nothing, literals=(replace(entry, sheet='Projection', cells=('CI4',), kind='added'),)))
+            elsewhere = replace(entry, sheet='Projection', cells=('CI4',), kind='added')
+            lines = gate.sheet_findings(build, build, 'Projection', replace(nothing, literals=(elsewhere,)))
             self.assertEqual((len(lines), 'declares literals Projection!CI4' in lines[0]), (1, True), lines)
             name = gate.Name('cp4-l1b', 'Engine_In_Plan', build['names']['Engine_In_Plan'], 'Inputs!$B$1:$B$159')
             self.assertEqual(len(gate.name_findings(build['names'], build['names'], (name,))), 1)
