@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,8 @@ def fresh_formula_workbook() -> Path:
 # less here.
 MEASURED_RUN_SECONDS = 996
 RUN_TIMEOUT = 2540
+# How long the run took when this process made one, for a test to print.
+RUN_SECONDS: list[float] = []
 
 
 @cache
@@ -83,7 +86,9 @@ def fresh_risk_run() -> Path:
     directory = TemporaryDirectory(prefix='fresh-risk-run-')
     atexit.register(directory.cleanup)
     run = Path(directory.name) / 'release-run.xlsx'
-    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=RUN_TIMEOUT)
+    build, started = fresh_risk_workbook(), time.monotonic()
+    run_release_example(build, run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=RUN_TIMEOUT)
+    RUN_SECONDS.append(time.monotonic() - started)
     return run
 
 
