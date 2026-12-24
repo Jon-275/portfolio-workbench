@@ -65,9 +65,9 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # that built the draft for the ordered inputs check, one of them the last open row, and the comparison of report
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
 # retargeted the ordered inputs check and added its own test: 206. Units K9-6 and K9-7 each added their own test.
-# The closeout and tasks cp4-l0 and cp4-l1a1 each added one.
-AFTER = 211
-ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 12, 'open': 0}
+# The closeout and tasks cp4-l0, cp4-l1a1 and cp4-l1a2 each added one.
+AFTER = 212
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 13, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',

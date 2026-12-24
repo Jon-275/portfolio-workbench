@@ -28,7 +28,9 @@ class StagedInput:
     """An input row that is placed and that no rule reads yet.
 
     ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
-    it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells.
+    it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
+    accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
+    carry value is blank. ``ask`` says so to the person.
     """
 
     key: str
@@ -37,44 +39,66 @@ class StagedInput:
     unit: str
     note: str
     carry: int | str
+    low: int
+    high: int
+    ask: str
     style: str = 'input'
     joint_only: bool = False
+
+    @property
+    def whole(self) -> bool:
+        """Whether the row accepts whole numbers only."""
+        return self.style == 'input'
+
+    @property
+    def optional(self) -> bool:
+        """Whether the row may be blank."""
+        return self.carry == ''
 
 
 # Older design notes call the first five rows B17 to B21. Inputs rows 17 to 24 are the names of the investment
 # return measures in both engines (as are 63 to 66, 134 and 135), so no input is on one of them.
 RETURN_MEASURE_ROWS = frozenset((*range(17, 25), *range(63, 67), 134, 135))
+_CHOICE = (1, 2, 'Enter 1 or 2')
+_SHARE = (0, 1, 'Enter a percentage from 0% to 100%')
+_MONTH = (1, 12, 'Enter a whole month from 1 to 12')
+_AMOUNT = (0, 10 ** 12, 'Enter an amount from 0 to 1 trillion')
 STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
-                '1 = self-only. 2 = family. Blank = not confirmed.', ''),
+                '1 = self-only. 2 = family. Blank = not confirmed.', '', *_CHOICE),
     StagedInput('hsa_share_before_medicare', 144, 'HSA-qualified share of healthcare cost, pre-Medicare', '%',
-                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, 'percent'),
+                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, *_SHARE, 'percent'),
     StagedInput('hsa_share_with_medicare', 145, 'HSA-qualified share of healthcare cost, age 65+', '%',
-                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, 'percent'),
+                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, *_SHARE, 'percent'),
     StagedInput('spouse_benefit_amount', 146, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit before the next January increase.', 0, 'money', joint_only=True),
+                'Joint only. Enter the yearly benefit before the next January increase.', 0, *_AMOUNT, 'money',
+                joint_only=True),
     StagedInput('spouse_claim_age', 147, 'Spouse Social Security claim age', 'years',
                 'Joint only. Enter a whole age from 62 to 70. If benefits have started, enter the age they began.', 67,
-                joint_only=True),
+                62, 70, 'Enter a whole age from 62 to 70', joint_only=True),
     StagedInput('primary_benefit_basis', 148, 'Primary Social Security benefit basis', '1 or 2',
                 'Needed when there is a benefit amount. 1 = quoted at the claim age. '
-                '2 = quoted at full retirement age. Blank = not confirmed.', ''),
+                '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE),
     StagedInput('spouse_benefit_basis', 149, 'Spouse Social Security benefit basis', '1 or 2',
                 'Joint only. Needed when there is a benefit amount. 1 = quoted at the claim age. '
-                '2 = quoted at full retirement age. Blank = not confirmed.', '', joint_only=True),
+                '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE, joint_only=True),
     StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
-                'Enter 1 to 12, the month you were born. Blank = not given.', ''),
+                'Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH),
     StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
-                'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', joint_only=True),
+                'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH, joint_only=True),
     StagedInput('primary_prior_sponsor_wages', 152,
                 'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
-                'Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '', 'money'),
+                'Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '', *_AMOUNT,
+                'money'),
     StagedInput('spouse_prior_sponsor_wages', 153,
                 'Spouse opening-year Social Security wages from this employer (W-2 box 3)', '$',
                 'Joint only. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '',
-                'money', joint_only=True),
+                *_AMOUNT, 'money', joint_only=True),
 )
-# Inputs row 154 is kept for the check of these rows, and rows 155 to 160 are spare.
+# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 160 are spare.
+STAGED_STATUS_ROW = 154
+# What the status column of Plan Inputs says beside each of them. The task that first uses a row takes it off.
+NOT_USED_YET = 'Not used yet'
 CARRY = {f'{column}{staged.row}': staged.carry for staged in STAGED for column in 'DEF'}
 
 
@@ -296,7 +320,8 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
     front('A2', 'Choose a scenario and work through the first four sections. Then open Summary.', 'report_body')
     front('A3', '=IF(Inputs!B70>0,"Ready to review",IF(Inputs!B71<>"OK",Inputs!B71,'
           'IF(Inputs!B129<>"OK",Inputs!B129,IF(Inputs!B133<>"OK",Inputs!B133,'
-          'IF(Inputs!B84<>"OK",Inputs!B84,IF(Inputs!B99<>"OK",Inputs!B99,Inputs!B125))))))', 'report_caption')
+          'IF(Inputs!B84<>"OK",Inputs!B84,IF(Inputs!B99<>"OK",Inputs!B99,'
+          f'IF(Inputs!B125<>"OK",Inputs!B125,Inputs!B{STAGED_STATUS_ROW})))))))', 'report_caption')
     front('A4', 'Scenario to view or edit (1–3)', 'report_section')
     front('C4', '=IFERROR(LEFT(Inputs!B7,31)&" · "&Inputs!B136&" · "&Inputs!B137,'
           '"Choose a scenario")', 'report_caption')
@@ -306,11 +331,14 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
     front('C5', 'Savings and contributions', 'report_link')
     front('E5', 'Advanced inputs', 'report_link')
     front('G5', 'One-time expenses', 'report_link')
-    for cell, label in zip('ABCDEFG', ('Assumption', 'Active value', 'Units', 'Scenario 1', 'Scenario 2', 'Scenario 3', 'Notes'), strict=True):
+    for cell, label in zip('ABCDEFGH', ('Assumption', 'Active value', 'Units', 'Scenario 1', 'Scenario 2', 'Scenario 3', 'Notes',
+                                       'Status'), strict=True):
         front(f'{cell}6', label, 'report_table_head')
-    front('H7', 'Find a section', 'report_section')
+    for staged in STAGED:
+        front(f'H{ROWS[staged.row]}', NOT_USED_YET, 'report_caption')
+    front('J7', 'Find a section', 'report_section')
     for index, label in enumerate(HEADINGS, 8):
-        front(f'H{index}', label, 'report_link')
+        front(f'J{index}', label, 'report_link')
     for label, row in HEADINGS.items():
         front(f'A{row}', label, 'detail_band')
     front(f"A{HEADINGS['Review your plan'] + 1}", 'Open Summary', 'report_link')

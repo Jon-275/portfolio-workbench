@@ -86,7 +86,8 @@ REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
-STAGED_FORMULAS = 55
+# Task cp4-l1a2 added a check of each on Inputs and their status in B154.
+STAGED_FORMULAS = 67
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
