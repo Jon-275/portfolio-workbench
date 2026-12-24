@@ -188,12 +188,13 @@ def transition(original: set[str], current: set[str]) -> dict:
     """Compare discovered IDs. Changed implementations still need their own numerical evidence.
 
     A test that is gone is one that moved (``MOVES``) or one that retired with the trial model
-    (``TRIAL_MODEL_TESTS``), with the formula model (``FORMULA_MODEL_TESTS``) or at the closeout
-    (``CLOSEOUT_TESTS``); any other is refused.
+    (``TRIAL_MODEL_TESTS``), with the formula model (``FORMULA_MODEL_TESTS``), at the closeout
+    (``CLOSEOUT_TESTS``) or with a later task (its record in ``LATER_COUNTS``); any other is refused.
     A test that moved and whose new home retired in a later unit is retired, with both reasons.
     """
     rows = {}
-    retired = {test: row for row in (*TRIAL_MODEL_TESTS, *FORMULA_MODEL_TESTS, *CLOSEOUT_TESTS)
+    retired = {test: row for row in (*TRIAL_MODEL_TESTS, *FORMULA_MODEL_TESTS, *CLOSEOUT_TESTS,
+                                         *(row for record in LATER_COUNTS for row in record.retired))
                for test in row.tests}
     for key in sorted(original):
         if key in current:
@@ -680,7 +681,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'",
          # The closeout: every cutover check module in one command. Until then no workflow step ran 45 of them.
-         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'")
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'",
+         # Milestone L05: the gate that holds every figure, formula and engine module to CP3 while it stages.
+         "release_workbook: python -m unittest discover -s tests -p 'test_cp4_gate.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1672,6 +1675,72 @@ CLOSEOUT_ADDED: tuple[str, ...] = (
     'test_the_published_layout_refuses_a_blank_in_a_field_an_engine_run_leaves_blank',
     'test_retired_sheet_readers.CandidateRulesTest.test_a_build_that_cannot_run_calc_is_a_missing_candidate',
 )
+
+
+class TaskCount(NamedTuple):
+    """The tests one task after the closeout added and retired.
+
+    ``added`` and ``gone`` are how many. ``modules`` are the test modules it adds, whose tests are its own but for
+    those another record names; ``tests`` are the tests it adds to any other module; ``retired`` are the tests it
+    retires, each row with its reason and what holds it.
+    """
+
+    task: str
+    added: int = 0
+    gone: int = 0
+    modules: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
+    retired: tuple[RetiredTests, ...] = ()
+
+
+# Milestone L05 (checkpoint CP4) stages inputs, ledger fields and law source blocks that no rule uses yet. Each of
+# its tasks has one record here, in its own place. A task that adds or retires a test fills its own record and
+# changes no other line, so two branches that each fill theirs merge without a conflict.
+# test_cp4_gate.Record.test_the_count_of_tests_closes holds each record, and tests_now() carries the count to the
+# five count checks of the cutover.
+CP4_L0 = TaskCount('cp4-l0', added=16, modules=('test_cp4_gate',))
+
+# The input rows and the layout.
+CP4_L1A1 = TaskCount('cp4-l1a1')
+
+# The status, checks and notes of the input rows.
+CP4_L1A2 = TaskCount('cp4-l1a2')
+
+# Both engines read the inputs.
+CP4_L1B = TaskCount('cp4-l1b')
+
+# The ledger fields.
+CP4_L2A = TaskCount('cp4-l2a')
+
+# The law source blocks.
+CP4_L2B = TaskCount('cp4-l2b')
+
+# How many tests there were before the first of these records, and the records. A later milestone appends its own.
+LATER_BEFORE = 3141
+LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B)
+
+
+def tests_now() -> int:
+    """Return the number of tests the count records give for now: the closeout's, then each later record in turn.
+
+    Records that do not follow the closeout's are refused, and so are two that name one task, module or test, and one
+    that retires more tests than there are.
+    """
+    closeout = {name: value for name, value in CLOSEOUT_COUNTS.items() if isinstance(value, int)}
+    count = closeout['before'] - closeout['tests'] + closeout['added']
+    if count != LATER_BEFORE:
+        raise ValueError(f'The later count records start from {LATER_BEFORE} tests; the closeout leaves {count}.')
+    claimed = [name for record in LATER_COUNTS
+               for name in (record.task, *record.modules, *record.tests, *(test for row in record.retired for test in row.tests))]
+    if twice := sorted({name for name in claimed if claimed.count(name) > 1}):
+        raise ValueError(f'Two count records name {twice}.')
+    for record in LATER_COUNTS:
+        if record.gone > count:
+            raise ValueError(f'The record of {record.task} retires {record.gone} tests of {count}.')
+        count += record.added - record.gone
+    return count
+
+
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 CLOSEOUT_HELPERS: dict[str, str] = {
     'cutover/dependency_inventory':

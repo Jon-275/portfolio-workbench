@@ -770,7 +770,8 @@ of the build script and reader routes of before the cutover, which read files th
 stale test is kept: the trace of a report's conditional format in `check_retirement_paths` asserts the
 chain the tracer follows now, which no longer runs on to a sheet that unit K9-3m moved. `CLOSEOUT_COUNTS`
 closes the count: 3,348 tests before the cutover, less 159 and plus 19 at K9-4, less 113 and plus 13 at
-K9-5, plus 15 at K9-6, plus 24 at K9-7, less 17 and plus 11 at the closeout, 3,141 now.
+K9-5, plus 15 at K9-6, plus 24 at K9-7, less 17 and plus 11 at the closeout, 3,141 then. Each
+task after it has one `TaskCount` record in `LATER_COUNTS`, and `tests_now` adds them up.
 `test_engine_cutover` holds that count, the command, and the row heights, stated range and run limit below.
 
 No comparison of the whole population of checks with the tree of before the cutover is run. The roadmap
@@ -1505,6 +1506,129 @@ In Mac Excel, use **Start Here** to open **Plan Inputs**. Confirm the shared
 opening year, state and filing dropdowns and ages. Add the worked expense,
 switch scenarios, save a disposable copy, and inspect the result in Summary
 and the 2032 projection row.
+
+## Check the CP4 no-movement gate
+
+Milestone L05 stages inputs, ledger fields and law source blocks that no rule uses yet, so none of
+them may change a result. `test_cp4_gate` holds every task of the milestone to that. It
+starts no spreadsheet program and needs no built workbook: it authors the engine draft from the
+source, which holds every formula, literal, name and entered value of the build.
+
+```sh
+PYTHONPATH=tools:tests python3 -m unittest test_cp4_gate
+```
+
+It takes about a minute and a half, and about three minutes with 17 staged inputs listed. It
+compares this tree with two records of CP3, the tree that closed the cutover:
+
+- `tests/golden/python_ls/`, for the Python engine: the 55 base plans by hex, and the market run by
+  hex on the machine that recorded it. On another machine the market's outcomes must be equal and
+  its endings equal to the cent, and the digests the record holds (the return and inflation tapes,
+  the 2,000 endings, the amounts and path of each price path) are not compared; the closing line
+  names them.
+- `tests/golden/cp4_gate/`, written once by `tests/cp4_gate.py --write` from the CP3 tree: every
+  formula and every literal cell of the 27 sheets, the defined names, how each of the 24 sheets the
+  milestone does not move looks, each VBA engine module and each of its procedures, and the build's
+  example as the Python reader and engine give it. The example is read four times: in its three
+  scenarios, and in scenario 2 with the fictional costs, HSA, first death and years of care of a
+  couple on detailed healthcare. Each reading holds the inputs read and the base view by field name,
+  and the three scenarios also the market run.
+
+How a sheet looks is one hash for each element of its file: `sheetData` (row heights and each cell's
+format), `cols`, `sheetProtection`, `dataValidations`, `conditionalFormatting`, `hyperlinks`,
+`drawing` with its charts, `visibility` and the rest. A new style elsewhere in the workbook does not
+change it.
+
+The gate has a frozen part and a declared part. The frozen part is `tests/test_cp4_gate.py`,
+`tests/cp4_gate.py` and the record; a task that needs one of them changed has a finding to raise,
+not an edit to make. The declared part is `tests/cp4_declared_inputs.py` and
+`tests/cp4_declared_fields.py`, where a task lists what it changes. The gate accepts exactly what is
+listed: a difference that no entry declares fails it, and so does an entry that is not what
+happened. The lists hold:
+
+- `SHIFTS`: a block of cells of `Plan Inputs`, `Inputs` or `Engine_State` that moves by whole rows.
+  These three sheets are compared after the shifts are applied to the CP3 record: to where each cell
+  is, to each reference to it, and to a cell or row a text names.
+  `Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (21, 29), 10)`
+- `FORMULAS`: formula cells of those three sheets that are new, gone or changed once the shifts are
+  applied, with their count and the digest of their texts before and after. A long formula is
+  compared whole, with its helper cells put back, so a cut that falls elsewhere is no change. On the
+  other 24 sheets no formula may change.
+  `Cells('cp4-l1a1', 'Inputs', ('D143:D159',), 'added', 17, None, '<digest>')`
+- `LITERALS`: the same for a literal cell (a number, text or logical) of any sheet. On `Tax_Tables`
+  only new cells inside the range of a declared source block.
+  `Cells('cp4-l2a', 'Projection', ('CI4',), 'added', 1, None, '<digest>')`
+- `LOOKS`: the elements in which one of the 24 sheets looks other than at CP3.
+  `Look('cp4-l2a', 'Projection', ('cols', 'sheetData'), '<digest>', '<digest>')`
+- `NAMES`: a defined name, with its text before and after.
+  `Name('cp4-l1b', 'Engine_In_Plan', 'Inputs!$B$1:$B$141', 'Inputs!$B$1:$B$159')`
+- `MODULES`: a VBA engine module that differs, the procedures that differ in it, and the file's
+  SHA-256 before and after. `(declarations)` is the text above the first procedure, `(end)` the text
+  below the last, and `(order)` says that the procedures it keeps stand in another order.
+  The engine checks of `test_cutover_phase_4` to `test_cutover_phase_7` read this list too.
+  `Module('cp4-l1a1', 'EngineSheetRead', ('ExpenseSource', 'PlanEntry'), '<sha256>', '<sha256>')`
+- `STAGED_INPUTS`: each staged input with its key, its `Inputs` row, one value of each class it
+  accepts (blank as `None`, zero, the default, the largest) and its state. Every new entry cell of
+  the layout map must be listed. The values are all different (`0` and `0.0` are one) and one is
+  neither blank nor zero; of texts or logicals, two are not blank. `joint_only` marks a row that a
+  Single plan holds at its dormant value.
+  `StagedInput('cp4-l1b', 'spouse_benefit_amount', 146, (0, 24000, 1e12), 'staged', joint_only=True)`
+- `STAGED_FIELDS`: the name of each staged ledger field. `'projection.senior_deduction'`
+- `STAGED_BLOCKS`: each staged source block with its whole range, titles and notes included, one of
+  its number cells, values for that cell and its state. The ranges are below row 407 of
+  `Tax_Tables` and do not overlap.
+  `StagedBlock('cp4-l2b', 'senior_deduction', 'A480:H488', 'B482', (6000, 1), 'staged')`
+- `READER_FIELDS`: a part the reader's `PlanInputs` gains, with the keys of the staged inputs or
+  blocks it is read from, each of them in the state `staged`.
+  `ReaderField('cp4-l1b', 'staged', ('hsa_coverage', 'spouse_benefit_amount'))`
+- `FINGERPRINT`: the digest schema of a new build. The reader's digest of the CP3 parts must stay
+  the recorded one. `'risk-scenario-v7'`
+
+Each value of each staged input and block is entered alone in each of the four readings, and the
+CP3 inputs and the base view must stay the record's. While an entry is `placed`, no value may move
+the fingerprint or what is read. Once it is `staged`, each value must have a fingerprint of its own
+and be read as itself, except that a Single plan gives one fingerprint for every value of a
+`joint_only` row. The market run is repeated once in scenario 1 and once in scenario 2, with every
+staged entry at its last value. A staged field must be blank in every row of the example and of the
+55 recorded plans.
+
+What a later task does:
+
+1. Run `PYTHONPATH=tools:tests python3 tests/cp4_gate.py --declare cp4-l1a1`, with its own task name.
+   While `Plan Inputs` has rows whose shift is not declared, it prints only the shifts: check the
+   rows of each block, paste them and run it again.
+2. Read each entry it prints before pasting it. Above each one, as comments, are the texts of before
+   and after: of a range the first cell, the last and every distinct form its formulas take
+   relative to their cells, of a long text the words that changed, and of a module the changed lines
+   of each procedure (these come from the CP3 commit, so they need a full clone). The gate proves that
+   the list matches the tree; only a reader can say that a listed change is one the task means to make.
+   For a sheet's look only the elements that differ are named, so look at the sheet.
+3. Replace an older entry that names the same cells, module, name or sheet; each entry names the task
+   that last wrote it. Entries that are still true are not printed again.
+4. Write `STAGED_INPUTS`, `STAGED_FIELDS`, `STAGED_BLOCKS`, `READER_FIELDS` and `FINGERPRINT` by hand,
+   and move the state of an input or block to `staged` in the task that wires it.
+5. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
+   labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
+6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
+   and retires, and change no other record.
+
+What the gate does not hold:
+
+- The VBA engine's figures. It runs only in Calc and Excel: the gate holds its text, and each task's
+  Calc checks hold its figures.
+- The base view of the 55 recorded plans. Their ledger and funding numbers are held by hex; the view's
+  414 fields are held for the example's four readings only.
+- Any figure of the 55 recorded plans under a staged value: their saved records have no cell for one.
+  Staged values are tried in the example only, and the market run only at each entry's last value.
+- The visible labels against their inputs (step 5 above).
+- How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional
+  formats, protection, widths and links are new work with tests of their own.
+- The workbook-wide settings: calculation mode, opening view and theme.
+- Every number of a source block but the one its entry names: the others are held as declared
+  literals, not tried.
+- Saved results and the build stamp (`Engine_State!B12`), which the draft does not have.
+- That the workbook, the Python reader and the VBA reader refuse the same values, which the input
+  tasks test.
 
 ## Check a change
 

@@ -41,6 +41,7 @@ from zipfile import ZipFile
 
 import base_calculation_order as order
 import check_workbook_commit
+import cp4_gate
 from cutover import dispositions, market_controls
 from cutover.generator_headers import resolve_header, resolve_market_header
 import cutover_record
@@ -102,6 +103,8 @@ BLOCK = (2307, '770935aa097958cbaa812447759126335195f6e97fb02192b152cba2c2437395
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
+# The CP3 record of the CP4 gate holds the same 31 modules part by part, and the test proves it by this digest. So
+# the modules of the tree are held to that record, but for the parts a task of milestone L05 declares.
 MODULES = (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f')
 # The fewest Python files the import census must read under tools/ and tests/ (716 after this unit, 697 after
 # unit K9-5 deleted the formula model's files).
@@ -186,9 +189,10 @@ class Sources(unittest.TestCase):
         self.assertNotIn('--ordered-inputs-candidate', (ROOT / 'tests' / 'fresh_risk_fixture.py').read_text('utf-8'))
 
     def test_engine_modules_untouched(self) -> None:
-        """No engine module changed or names a removed sheet, and its 31 Python headers still resolve."""
-        lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE]
+        """No engine module changed but as declared, or names a removed sheet, and its 31 Python headers still resolve."""
+        lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
+        self.assertEqual(cp4_gate.engine_findings(), [])
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         headers = Counter(reference.split(':')[0] for text in sources.values()
@@ -271,7 +275,8 @@ class Sources(unittest.TestCase):
         self.assertEqual(later_still['before'], after['before'] - after['tests'] + after['added'])
         self.assertEqual(last['before'], later_still['before'] - later_still['tests'] + later_still['added'])
         self.assertEqual(closeout['before'], last['before'] - last['tests'] + last['added'])
-        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
 
 
 class Built(unittest.TestCase):

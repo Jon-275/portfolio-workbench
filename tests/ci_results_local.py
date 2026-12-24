@@ -39,7 +39,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        'ca6170066ab78a98116833680b7ce6e72b1ea271acc0c8f40c558bd5c630b8b1', (8, 2, 21, 13, 13, 10, 15, 22),
+        '0f8d98e0ce52773441da72d79e8470317f655ccab1156438058af576332bd7ff', (8, 2, 21, 13, 13, 10, 15, 22, 16),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),

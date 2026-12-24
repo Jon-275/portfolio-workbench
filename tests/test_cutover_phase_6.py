@@ -64,6 +64,7 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 
 import base_calculation_order as order
 import check_workbook_commit
+import cp4_gate
 from cutover import dispositions
 import engine_candidate
 import engine_candidate_workbook
@@ -79,7 +80,6 @@ from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_poli
 from state_policy import WORKBOOK_JURISDICTION_ROW
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
-from vba_modules import ENGINE
 import workbook_budget
 from workbook_formulas import Area, FormulaError, FormulaView, X, address_of, area, column_letter, references
 import workbook_protection
@@ -533,12 +533,14 @@ class Sources(unittest.TestCase):
         after, closeout = dispositions.IFERROR_COUNTS, dispositions.CLOSEOUT_COUNTS
         self.assertEqual(after['before'], counts['before'] + counts['added'])
         self.assertEqual(closeout['before'], after['before'] - after['tests'] + after['added'])
-        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
 
     def test_engine_is_untouched(self) -> None:
-        """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
-        lines = [f'{module.name}\t{sha256(module.path.read_bytes()).hexdigest()}' for module in ENGINE]
+        """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
+        lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
+        self.assertEqual(cp4_gate.engine_findings(), [])
         self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
         self.assertEqual(LIMIT, 800)
 
