@@ -1625,10 +1625,12 @@ IFERROR_COUNTS = {'before': 3123, 'tests': 0, 'added': 24}
 IFERROR_ADDED: tuple[str, ...] = (
     'test_risk_state_filing_layout.StateFilingLayoutTests.test_each_layout_takes_its_own_state_selection_only',
     'test_risk_shared_state_editable_layout.SharedEditorLayoutTests.test_each_layout_takes_its_own_state_selection_only')
-# The closeout of the cutover (task cp3-k9) retired the tests of two cutover checks that had gone stale, and put
+# The closeout of the cutover (task cp3-k9) retired the tests of one cutover check that had gone stale, and put
 # every cutover check module into the workflow (ADDED). Until then no workflow step, hook or task ran 45 of the
-# 49 check modules, so neither stale check was seen. Nothing holds the retired tests, and they are counted as
-# not held: each checked the route to the cutover, which is done, and no behaviour of the workbook.
+# 49 check modules, so the stale check was not seen. Nothing holds the retired tests, and they are counted as
+# not held: each checked the route to the cutover, which is done, and no behaviour of the workbook. A second
+# stale check, the trace of a report's conditional format in check_retirement_paths, is not retired: its one
+# failing test was retargeted to the chain the tracer follows now.
 CLOSEOUT_TESTS = (
     RetiredTests(
         'Checked a census of the Python sources made before the cutover (tests/cutover/dependency_inventory.py, '
@@ -1648,23 +1650,12 @@ CLOSEOUT_TESTS = (
                  'declared_holders', 'divergence_controls', 'distinct_sites'),
          *_tests('check_dependencies.RouteReview', 'diagnostic_sibling', 'current_dynamic_and_command_routes',
                  'unlisted_and_aliased_holders', 'effective_reach_and_openings', 'missing_or_retargeted_routes'))),
-    RetiredTests(
-        'Traced, on a small workbook, a conditional format of a report sheet through the market gate on '
-        'Market_Paths to Trial_Inputs, the second sheet family the gate read. Unit K9-3m moved the gate to '
-        'Engine_State, and the tracer follows the gate\'s helper cells on that sheet only '
-        '(tests/cutover/workbook_readers.py), so the chain out of Market_Paths is no longer followed and the '
-        'test had failed since that unit, unseen. No build has either sheet. Not held: the chain it traced '
-        'exists in no workbook the tracer is given. The tracer\'s other two tests stay (a path through a whole '
-        'range and a scoped name, and a report that reads a retired sheet directly or through INDIRECT), and '
-        'the rule itself is still followed to Market_Paths in the same fixture.',
-        (),
-        _tests('check_retirement_paths.Paths', 'cross_family_and_report_rules')),
 )
 # The retired tests: how many, the check modules gone with them, the SHA-256 of their sorted IDs, and those not
 # held. "before" is every test ID under tests/ before the closeout, and "added" the tests it added: before - tests
 # + added is the number of tests now, so no other test is gone.
-CLOSEOUT_COUNTS = {'tests': 18, 'modules': 1,
-                   'digest': '90ff2df42da7f307daf0b35b598c948aecb1c15e8f623d693d86fccd7ed66a56', 'not_held': 18,
+CLOSEOUT_COUNTS = {'tests': 17, 'modules': 1,
+                   'digest': '5ab12568eeb83f2e0bd7eb76e8450e0bf5602d570f3813053a3182bdd6308091', 'not_held': 17,
                    'before': 3147, 'added': 10}
 # The tests the closeout added.
 CLOSEOUT_ADDED: tuple[str, ...] = (

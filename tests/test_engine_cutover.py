@@ -183,7 +183,7 @@ class Cutover(TestCase):
 
         Calc chooses the height of a row with none set when it opens a file, by laying out the row's text. A
         completed run stores its assumption record, 15,285 characters, twice in each row of Risk_Trials, in
-        wrapped columns, so 2,033 rows with no set height took about 17 minutes to open.
+        wrapped columns, so 2,033 rows with no set height took 971 seconds to open on a Mac.
         """
         for state, path in (('build', fresh_risk_workbook()), ('completed run', fresh_risk_run())):
             held, loose = row_heights(path, trial.SHEET)

@@ -174,7 +174,8 @@ def prerequisites(job: str, steps: list[Step], index: int) -> set[int]:
             keep.add(position)
         elif 'GITHUB_ENV' in command and (job != 'release_workbook' or 'RELEASE_RUN' not in command
                                          or '$RELEASE_RUN' in run):
-            # The release job's second run takes 18 minutes: keep it only for the step that reads it.
+            # The release job's second run is read by one step: keep it only for that step. It takes about half
+            # a minute on a Mac, and took 18 minutes before the result rows of Risk_Trials kept a set height.
             keep.add(position)
     return keep
 

@@ -63,3 +63,23 @@ class Paths(TestCase):
         self.book['Summary']['A2'] = '=INDIRECT("Bridge!B4")'
         with self.assertRaisesRegex(ValueError, 'Summary!A2'):
             self.scan()
+
+    def test_cross_family_and_report_rules(self) -> None:
+        """A rule on A8:A9 reads B8 and B9, and is traced from B9 to the reader that enters the retired sheet.
+
+        Until unit K9-3m the tracer also followed the market gate out of Market_Paths, so the same rule was
+        traced on to Trial_Inputs, the second sheet family the gate read. The gate's helper cells are now
+        followed on Engine_State only, and no build has either sheet, so the rule ends where it enters
+        Market_Paths and nothing reaches Trial_Inputs through the gate.
+        """
+        from openpyxl.formatting.rule import FormulaRule
+
+        w = self.book
+        w['Bridge']['B4'] = '=Gate'
+        w['Summary']['B9'] = '=A1'
+        w['Summary'].conditional_formatting.add('A8:A9', FormulaRule(formula=['B8>0']))
+        affected = self.scan()['reports']
+        path = affected['Market_Paths']['Summary!@cfRule1/formula']
+        self.assertEqual(path, ['Summary!@cfRule1/formula', 'Summary!B9', 'Summary!A1',
+                                'Report_Data!B2', 'Bridge!B4'])
+        self.assertEqual(affected['Trial_Inputs'], {})
