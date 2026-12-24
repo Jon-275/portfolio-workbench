@@ -14,14 +14,17 @@ Invariants:
   year. A blank stays blank. On v1 the entry is the age. Every reader and writer of ``Inputs`` deals in ages.
 - I8. A birth year that gives an age outside 0 to 125 is refused by the name of its visible cell, and a bad opening
   year is named before it.
+- I9. An edit of ``Inputs`` that moves the opening year keeps the ages of the workbook it is made in, whoever writes it.
 
 The CP4 gate (``test_cp4_gate``) holds that nothing else in the workbook moved. It does not hold that a visible
-label is on the row whose entry feeds the input of that name, which ``Build`` does.
+label is on the row whose entry feeds the input of that name, which ``Build`` does, nor the entry rules, number
+formats and links of ``Plan Inputs``, which ``Editor`` holds to the tracked workbook's.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from copy import deepcopy
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -36,12 +39,15 @@ import cp4_gate
 import engine_context
 import engine_denominators
 import input_order
+from model_acceptance import check_release_package
 import python_baseline as baseline
 import saved_ledger
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS, ScenarioError
+from reader_refusal_census_cases import moved_entries
 from workbook_formulas import FormulaView
 from workbook_privacy import audit_fixture
+from xlsx_acceptance import prepare_xlsx
 from xlsx_read import Workbook
 from xlsx_values import X, sheet_parts, write_values
 
@@ -65,6 +71,45 @@ def text_of(cells: Mapping[str, str], address: str) -> str | None:
 def on_return_keys(rows: tuple[int, ...]) -> list[int]:
     """The rows that both engines already use for an investment return measure."""
     return [row for row in rows if row in input_order.RETURN_MEASURE_ROWS]
+
+
+def editor(root: Any, styles: Any, version: str) -> dict[tuple[str, str], object]:
+    """The entry rule and number format of each input by its ``Inputs`` address, and where each link lands.
+
+    A rule names the inputs it reads by their ``Inputs`` addresses, and a link lands on a text, or in a row with none on
+    the input of that row.
+    """
+    logical = {visible: source for source, visible in input_order.LAYOUTS[version].items()}
+
+    def named(text: str | None) -> str:
+        """A formula of a rule with each visible cell as its input. A cell of another sheet stays."""
+        return re.sub(r'\w+![$A-Z\d:]+|\$?\b([A-Z]{1,2})\$?(\d+)\b',
+                      lambda at: logical[at[1] + at[2]] if at[1] else at[0], text or '')
+
+    codes = {code.get('numFmtId'): code.get('formatCode') for code in styles.iter(X + 'numFmt')}
+    formats, cells = styles.find(X + 'cellXfs'), {cell.get('r'): cell for cell in root.iter(X + 'c')}
+    found: dict[tuple[str, str], object] = {}
+    for rule in root.iter(X + 'dataValidation'):
+        kept = {name: value for name, value in rule.attrib.items() if name != 'sqref'}
+        for visible in rule.get('sqref').split():
+            found['rule', logical[visible]] = (kept, named(rule.findtext(X + 'formula1')), named(rule.findtext(X + 'formula2')))
+    for visible, source in logical.items():
+        number = formats[int(cells[visible].get('s', '0'))].get('numFmtId')
+        found['format', source] = codes.get(number, number)
+    for link in root.iter(X + 'hyperlink'):
+        sheet, _, target = link.get('location').rpartition('!')
+        if sheet.strip("'") == input_order.SHEET:
+            place = 'top' if int(link.get('ref')[1:]) < input_order.SECTION_START else 'index'
+            landed = ''.join(cells[target].itertext()) if target in cells else ''
+            landed = landed or logical[f'A{target[1:]}']
+            found['link', f'{place}: {"".join(cells[link.get("ref")].itertext())}'] = landed
+    return found
+
+
+def editor_of(book: Path) -> tuple[Any, Any]:
+    """Read the parts of a workbook that hold the look of ``Plan Inputs``: the sheet and the styles."""
+    with ZipFile(book) as archive:
+        return tuple(etree.fromstring(archive.read(part)) for part in (sheet_parts(archive)[input_order.SHEET], 'xl/styles.xml'))
 
 
 def with_values(source: Path, target: Path, cells: Mapping[str, Mapping[str, Any]]) -> Path:
@@ -152,7 +197,7 @@ class Version(TestCase):
                 with self.subTest(visible), FormulaView(book) as view:
                     self.assertEqual(view.cell(input_order.SHEET, visible).value, 7654.25)
                     self.assertEqual(load_plan_inputs(book).values[25], 7654.25)
-        self.assertEqual(input_order.moved_entries({'D22': 1, 'C128': 2}, V1, V2), {'D28': 1, 'C139': 2})
+        self.assertEqual(moved_entries({'D22': 1, 'C128': 2}, V1, V2), {'D28': 1, 'C139': 2})
 
     def test_tracked_workbook_reads_as_before(self) -> None:
         """The recorded households load from the tracked v1 workbook to their recorded entries and v6 digests."""
@@ -207,7 +252,7 @@ class BirthYears(TestCase):
                 with self.subTest(cell=cell, value=value), self.assertRaisesRegex(ScenarioError, f'^Plan Inputs!{cell}: {reason}'):
                     load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, cell: value}})
         for opening in (None, 2025, '2026'):
-            with self.subTest(opening=opening), self.assertRaisesRegex(ScenarioError, '^Inputs!B130: '):
+            with self.subTest(opening=opening), self.assertRaisesRegex(ScenarioError, '^Plan Inputs!B8: '):
                 load_plan_inputs(build, overrides={input_order.SHEET: {'B8': opening}})
         single = load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, 'E10': 'Single', 'E14': 2027}})
         self.assertEqual(single.values[9], 0)
@@ -225,6 +270,18 @@ class BirthYears(TestCase):
                          {'D12': 1970, 'B8': 2030, **{f'{c}12': 1995 for c in 'EF'}, **{f'{c}14': 1997 for c in 'DEF'}})
         self.assertEqual(input_order.fixture_entries({'D8': '', 'E9': None, 'F9': '=33'}), {'D12': '', 'E14': None, 'F14': '=33'})
         self.assertEqual(input_order.fixture_entries({'D8': 60}, V1), {'D12': 60})
+
+    def test_a_new_opening_year_keeps_the_ages_of_the_workbook(self) -> None:
+        """A workbook whose ages are not the example's keeps them when an edit of Inputs moves the opening year."""
+        writers: tuple[Callable[[Path, Path, dict[str, dict[str, Any]]], object], ...] = (with_values, prepare_xlsx)
+        for source in (baseline.WORKBOOK, cp4_gate.authored()):
+            for write in writers:
+                with self.subTest(source=source.name, write=write.__name__), TemporaryDirectory() as folder:
+                    older, moved = (Path(folder) / f'{name}{source.suffix}' for name in ('older', 'moved'))
+                    with_values(source, older, {'Inputs': {'B4': 2, 'E8': 60, 'E9': 58}})
+                    write(older, moved, {'Inputs': {'B130': 2028}})
+                    values = load_plan_inputs(moved).values
+                    self.assertEqual((values[130], values[8], values[9]), (2028, 60, 58))
 
     def test_the_sheet_asks_for_a_birth_year(self) -> None:
         """The entry rule, the messages of the plan status and the active cell all speak of the birth year."""
@@ -308,6 +365,84 @@ class Scenarios(TestCase):
         self.assertEqual(len({inputs.digest for inputs in found}), 3)
 
 
+class Editor(TestCase):
+    """What a person meets on ``Plan Inputs`` beside the texts: the entry rules, the number formats and the links."""
+
+    def test_rules_formats_and_links_are_the_tracked_workbooks(self) -> None:
+        """Each older input has the rule and format it had, and each section link lands on its heading.
+
+        Three things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
+        year; the safe withdrawal rate must be above 0; the Marketplace income reference must be when the plan shows
+        a retired year. The engine build asks for the last two, and the tracked workbook was built without them.
+        """
+        was = editor(*editor_of(baseline.WORKBOOK), V1)
+        root, styles = editor_of(cp4_gate.authored())
+
+        def moved(root: Any) -> set[tuple[str, str]]:
+            """Name what is not the tracked workbook's."""
+            now = editor(root, styles, V2)
+            return {key for key in was.keys() | now.keys() if was.get(key) != now.get(key) and key[1] not in input_order.CARRY}
+
+        rules = {source for kind, source in was if kind == 'rule'}
+        self.assertEqual(len(rules), 311)
+        self.assertEqual(set(input_order.V1_ENTRIES) - rules, {'D7', 'E7', 'F7', *(f'A{row}' for row in range(75, 83))}, 'texts')
+        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 62)), *(('format', source) for source in BIRTH_YEARS)}
+        self.assertEqual(moved(root), named)
+        found = {what: landed for (kind, what), landed in editor(root, styles, V2).items() if kind == 'link'}
+        first = input_order.SECTIONS[0][0]
+        self.assertEqual({what: landed for what, landed in found.items() if what.partition(': ')[2] != landed},
+                         {'top: Section index': first, 'top: Advanced inputs': 'Investment and cost assumptions',
+                          'top: One-time expenses': 'A82', 'index: One-time expenses': 'A82'}, 'the last row shows the whole table')
+        self.assertEqual({what for what in found if what.startswith('index')}, {f'index: {title}' for title, _ in input_order.SECTIONS})
+
+        def planted(change: Callable[[Any], None]) -> set[tuple[str, str]]:
+            """Name what a change of the sheet moves beside the differences above."""
+            changed = deepcopy(root)
+            change(changed)
+            return moved(changed) - named
+
+        def of(root: Any, tag: str, attribute: str, value: str) -> Any:
+            """The one element with this attribute."""
+            (node,) = [node for node in root.iter(X + tag) if node.get(attribute) == value]
+            return node
+
+        saved, stock = input_order.ENTRIES['D25'], input_order.ENTRIES['D15']
+        self.assertEqual(planted(lambda sheet: setattr(of(sheet, 'dataValidation', 'sqref', stock).find(X + 'formula2'), 'text', '4')),
+                         {('rule', 'D15')}, 'a widened rule')
+        self.assertEqual(planted(lambda sheet: of(sheet, 'dataValidation', 'sqref', saved).getparent().remove(
+            of(sheet, 'dataValidation', 'sqref', saved))), {('rule', 'D25')}, 'a dropped rule')
+        self.assertEqual(planted(lambda sheet: of(sheet, 'c', 'r', saved).set('s', of(sheet, 'c', 'r', stock).get('s'))),
+                         {('format', 'D25')}, 'a wrong format')
+        index = next(link.get('ref') for link in root.iter(X + 'hyperlink') if link.get('location').endswith(
+            f"!A{input_order.HEADINGS['Pay and retirement income']}"))
+        self.assertEqual(planted(lambda sheet: of(sheet, 'hyperlink', 'ref', index).set('location', "'Plan Inputs'!A17")),
+                         {('link', 'index: Pay and retirement income')}, 'a wrong link')
+
+
+class Checks(TestCase):
+    """The checks a published workbook passes, at the new rows and the new layout."""
+
+    def test_the_new_rows_hold_no_private_value(self) -> None:
+        """The privacy check passes the build, and refuses any value in a new row but the one the build holds."""
+        with Workbook(cp4_gate.authored()) as book:
+            audit_fixture(book, state_filing_candidate=True)
+        with TemporaryDirectory() as folder:
+            for staged in input_order.STAGED:
+                visible = input_order.ENTRIES[f'D{staged.row}']
+                book_path = with_values(cp4_gate.authored(), Path(folder) / f'{visible}.xlsx', {input_order.SHEET: {visible: 9}})
+                with self.subTest(visible), Workbook(book_path) as book, self.assertRaisesRegex(
+                        ValueError, f'^Plan Inputs!{visible} differs from the synthetic example'):
+                    audit_fixture(book, state_filing_candidate=True)
+
+    def test_a_new_release_has_the_current_layout(self) -> None:
+        """A new build with the older marker is refused as a release, and the tracked workbook keeps its own."""
+        check_release_package(baseline.WORKBOOK)
+        with TemporaryDirectory() as folder:
+            book = with_values(cp4_gate.authored(), Path(folder) / 'older.xlsx', {'Inputs': {input_order.MARKER: V1}})
+            with self.assertRaisesRegex(AssertionError, 'layout'):
+                check_release_package(book)
+
+
 class Build(TestCase):
     """I6, and the pairing of each visible label with the input its row feeds."""
 
@@ -325,6 +460,10 @@ class Build(TestCase):
                 self.assertEqual(formulas[input_order.SHEET][f'B{visible}'], f'Inputs!B{row}')
                 for column in 'DEF':
                     self.assertEqual(formulas['Inputs'][f'{column}{row}'], input_order.relay(f'{column}{row}')[1:])
+        month = 'Enter 1 to 12, the month you were born. Blank = not given.'
+        self.assertEqual([text_of(texts['Inputs'], f'G{row}') for row in (150, 151)], [month, f'Joint only. {month}'])
+        # Rows 8 and 9 hold the age reached in the opening year, which the birth year gives.
+        self.assertEqual([text for cell, text in texts['Inputs'].items() if 'start of the opening year' in text], [])
         for cells in (texts['Inputs'], formulas['Inputs']):
             self.assertEqual([address for address in cells if re.fullmatch(r'[A-Z]+(15[4-9]|160)', address)], [])
 

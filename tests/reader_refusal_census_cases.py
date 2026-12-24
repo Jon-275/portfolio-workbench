@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from traceback import extract_tb
@@ -27,6 +28,16 @@ CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
 VALID = 'accepted'
 
 
+def moved_entries(cells: Mapping[str, object], was: str, now: str) -> dict[str, object]:
+    """Move edits of visible cells from one layout version to where another keeps the same entries."""
+    logical = {visible: source for source, visible in input_order.LAYOUTS[was].items()}
+    values = {logical[address]: value for address, value in cells.items()}
+    opening = values.get('B130', input_order.EXAMPLE_ENTRIES['B130'])
+    return input_order.fixture_entries({
+        source: input_order.age_or_birth_year(value, opening) if source in input_order.BIRTH_YEARS[was] else value
+        for source, value in values.items()}, now)
+
+
 @dataclass(frozen=True)
 class Probe:
     name: str
@@ -41,7 +52,7 @@ class Probe:
 
     def entered(self, version: str) -> dict[str, Any]:
         """The edits at the addresses of a workbook of this layout version."""
-        return input_order.moved_entries(self.edits, input_order.NATIVE_VERSION, version) if self.sheet == PLAN else self.edits
+        return moved_entries(self.edits, input_order.NATIVE_VERSION, version) if self.sheet == PLAN else self.edits
 
     @property
     def mapping(self) -> str:
@@ -86,7 +97,7 @@ PROBES = (
     plan('blank-pay', {'D12': None}, f'Inputs!D12: {NUMBER}'),
     plan('care', {'D101': 2}, f'Inputs!B101: {INTEGER}'),
     plan('survivor', {'D137': 'Joint', 'D55': 1.25}, 'Inputs!D55: expected a share from zero to one.'),
-    plan('year', {'B130': 2025}, f'Inputs!B130: {INTEGER}'),
+    plan('year', {'B130': 2025}, f'Plan Inputs!B8: {INTEGER}'),
     plan('fee', {'B131': 'bad'}, f'Inputs!B131: {NUMBER}'),
     plan('medical', {'B132': 'bad'}, f'Inputs!B132: {NUMBER}'),
     plan('fee-range', {'B131': 1}, 'Inputs!B131:B132: fee or healthcare inflation is outside the supported range.'),
