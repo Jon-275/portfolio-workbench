@@ -242,6 +242,14 @@ def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     return twins
 
 
+# Seconds the one LibreOffice session that recalculates the 37 states may take: its measured time on a Mac,
+# 23 December 2026 (40.6 s), times 2.55, rounded up to ten and never under 60, the guide's rule for a Calc
+# limit. The session used the limit of the completed run while that was 2,540 s; that limit is 60 s since the
+# closeout, which 37 workbooks would not fit on a hosted runner.
+MEASURED_STATES_SECONDS = 41
+STATES_TIMEOUT = 110
+
+
 def recalculate_all(sources: Sequence[Path], folder: Path, office: str, timeout: int) -> list[Path]:
     """Recalculate several workbooks in one LibreOffice session, and return the saved copies in order."""
     saved = folder / 'calculated'
@@ -950,7 +958,8 @@ class Corpus(unittest.TestCase):
             for number, changes in enumerate(corpus.values()):
                 entered.append(work / f'state-{number:02d}{book.suffix}')
                 prepare_xlsx(work / ('twinned' + book.suffix), entered[-1], changes)
-            results = recalculate_all(entered, work, parity.SOFFICE or 'soffice', fresh_risk_fixture.RUN_TIMEOUT)
+            self.assertEqual(STATES_TIMEOUT, max(60, -(-(MEASURED_STATES_SECONDS * 255) // 1000) * 10))
+            results = recalculate_all(entered, work, parity.SOFFICE or 'soffice', STATES_TIMEOUT)
             shown = {name: compared(result, twins) for name, result in zip(corpus, results, strict=True)}
             with FormulaView(book) as view:
                 helpers = {sheet: [reference.replace('$', '') for reference in engine_candidate.formula_parts(view, sheet)]
