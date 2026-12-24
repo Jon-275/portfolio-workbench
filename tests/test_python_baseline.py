@@ -62,7 +62,8 @@ def differences(expected: Any, actual: Any, where: str = '') -> list[str]:
     if isinstance(expected, list) and isinstance(actual, list) and len(expected) == len(actual):
         return [found for position, pair in enumerate(zip(expected, actual))
                 for found in differences(*pair, f'{where}[{position}]')]
-    if expected == actual:
+    # Python calls 1 and True equal; a logical and a number are two values.
+    if expected == actual and isinstance(expected, bool) == isinstance(actual, bool):
         return []
 
     def shown(value: Any) -> str:
@@ -219,6 +220,7 @@ class RecordTests(TestCase):
             'years[0].audit.Projection.BH: 0x1.8000000000000p+0 (1.5) -> 0x1.8000000000001p+0 (1.5000000000000002)'])
         self.assertEqual(len(differences(old, {'years': [], 'status': 'Funded'})), 1)
         self.assertEqual(len(differences({'a': 1}, {'b': 1})), 2)
+        self.assertEqual(differences({'a': [1, 0]}, {'a': [True, 0]}), ['a[0]: 1 -> True'])
 
 
 class MovementTests(TestCase):
