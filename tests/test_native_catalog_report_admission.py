@@ -30,6 +30,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
             sheets[input_order.SHEET] = input_order.fixture_entries(entries)
             for address, cell in entries.items():
                 inputs[address] = SimpleNamespace(value=cell.value, formula=input_order.relay(address)[1:])
+            inputs[input_order.MARKER] = SimpleNamespace(value=input_order.NATIVE_VERSION, formula=None)
         scenario = SimpleNamespace(state_policy=TEXAS_POLICY, selected=1, inputs={PROFILE_ROW: 'Single'})
         batch = SimpleNamespace(count=pairs, seed=seed)
         with TemporaryDirectory() as directory, ExitStack() as mocks:

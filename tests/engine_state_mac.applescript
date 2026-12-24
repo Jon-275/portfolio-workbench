@@ -111,10 +111,10 @@ on run argv
                 end considering
                 if calculation is not calculation automatic then error "Expected Automatic calculation."
                 set probeAction to item 5 of argv
-                set probeCell to range "E22" of worksheet "Plan Inputs" of book
+                set probeCell to range "E28" of worksheet "Plan Inputs" of book
                 set statusSheet to worksheet "Engine_State" of book
                 if (value2 of range "B4" of worksheet "Plan Inputs" of book) is not 1 then error "Expected scenario one."
-                if (value of range "K35" of statusSheet) is not "Plan Inputs!E22" then error "Logical entry moved."
+                if (value of range "K36" of statusSheet) is not "Plan Inputs!E28" then error "Logical entry moved."
                 if probeAction is "boolean" then
                     if (has formula of probeCell) or (value2 of probeCell) is not 15000 then error "Unexpected inactive balance."
                     if (value of range "B2" of statusSheet) is not "current" then error "Expected current opening plan."
@@ -132,7 +132,7 @@ on run argv
                     if not (has formula of probeCell) then error "Missing error formula."
                     if (formula of probeCell) is not "=NA()" or (string value of probeCell) is not "#N/A" then error "Expected an error."
                     set observedKind to "error"
-                    set observedMarker to (string value of range "L35" of statusSheet) & "|"
+                    set observedMarker to (string value of range "L36" of statusSheet) & "|"
                 else
                     if (has formula of probeCell) then error "Expected a literal entry."
                     set heldValue to value2 of probeCell
@@ -145,7 +145,7 @@ on run argv
                         if (class of heldValue) is not boolean or heldValue is not true then error "Expected a literal logical TRUE."
                         set observedKind to "logical"
                     end if
-                    set observedMarker to value2 of range "L35" of statusSheet
+                    set observedMarker to value2 of range "L36" of statusSheet
                 end if
                 set planStatus to value of range "B2" of statusSheet
                 set reportCount to value2 of range "Q2" of worksheet "Report_Data" of book
@@ -163,9 +163,9 @@ on run argv
                 set probeAction to item 5 of argv
                 set directionText to item 6 of argv
                 if directionText is not in {"-1", "1"} then error "Unexpected input direction."
-                set probeCell to range "D23" of worksheet "Plan Inputs" of book
+                set probeCell to range "D29" of worksheet "Plan Inputs" of book
                 set statusSheet to worksheet "Engine_State" of book
-                if (value of range "K39" of statusSheet) is not "Plan Inputs!D23" then error "Precision entry moved."
+                if (value of range "K40" of statusSheet) is not "Plan Inputs!D29" then error "Precision entry moved."
                 set observedKind to "literal"
                 if probeAction is "formula" then
                     if (has formula of probeCell) or (value2 of probeCell) is not 20000 then error "Unexpected original balance."
@@ -185,7 +185,7 @@ on run argv
                 if (has formula of probeCell) is not (observedKind is "formula") then error "Unexpected input type."
                 set ticks to ((value2 of probeCell) - 20000.0) * 274877906944.0
                 if ticks is not (directionText as integer) then error "Input digits changed."
-                set observedError to string value of range "L39" of statusSheet
+                set observedError to string value of range "L40" of statusSheet
                 set planStatus to value of range "B2" of statusSheet
                 set reportCount to value of range "Q2" of worksheet "Report_Data" of book
                 if reportCount is not 0 then error "Stale figures still available."

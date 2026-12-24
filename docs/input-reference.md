@@ -12,17 +12,28 @@ Choose the scenario before entering figures. Check the active values as you work
 
 | Section | What to enter or review |
 | --- | --- |
-| Household and plan dates | Set the opening year, current age, retirement age and **Plan through age**. Enter a spouse's age for **Joint**. In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
-| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. |
-| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. |
-| Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. |
+| Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
+| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
+| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. The HSA coverage and employer wage rows are [not used yet](#rows-not-used-yet). |
+| Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. The two HSA-qualified shares are [not used yet](#rows-not-used-yet). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
 | Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
 | Other income and housing details | Enter other taxable income, tax-exempt interest and the portion paid in cash. For mortgage principal and interest already included in spending, enter the payment, final calendar year and months paid in that year. |
 | Account access, withdrawals and taxes | Enter ownership, Roth access, brokerage cost basis, planned Roth conversions, withdrawal order, and relevant loss carryforwards. |
-| Detailed healthcare | Enter coverage, Medicare dates, premiums, out-of-pocket costs, applicable Marketplace details and past-return information used for Medicare. |
-| Survivor and long-term care | Review survivor assumptions for `Joint` and enter any care costs. Use the notes beside each field for how to leave these assumptions out. |
+| Detailed healthcare | Enter coverage, Medicare dates, premiums, out-of-pocket costs and applicable Marketplace details. |
+| Survivor and long-term care | Review survivor assumptions for `Joint` and enter any care costs and the share an HSA can cover. Use the notes beside each field for how to leave these assumptions out. |
 | One-time expenses | Enter an expense, calendar year and cost in the final section. A cost applies to every scenario that includes that year. |
+
+### Rows not used yet
+
+These 11 rows are in place for the next rules. No calculation reads them, so an entry changes no result. Leave them as they are for now.
+
+| Section | Rows |
+| --- | --- |
+| Household and plan dates | Birth month for each person. |
+| Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
+| Savings and contributions | Health plan coverage for HSA savings. Opening-year Social Security wages from this employer for each person. |
+| Spending and healthcare | HSA-qualified share of healthcare cost, before Medicare and at age 65 or older. |
 
 ### Account access, withdrawals and taxes
 

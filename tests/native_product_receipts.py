@@ -54,7 +54,7 @@ def precision(record: Mapping[str, Any]) -> None:
         if (row.get('formula') != f'formula|{sign}|invalid|#N/A|0' or row.get('literal') != literal
                 or row.get('after') != literal or row.get('restored') != 'current'
                 or not outcome.startswith('failed|') or '15 significant digits' not in outcome
-                or not re.search(r'\bPlan Inputs!D23\b', outcome) or 'could not be restored' in outcome
+                or not re.search(r'\bPlan Inputs!D29\b', outcome) or 'could not be restored' in outcome
                 or 'Could not refresh' in outcome):
             raise ValueError(f'Invalid live 17-digit evidence for direction {sign}: {row}.')
 

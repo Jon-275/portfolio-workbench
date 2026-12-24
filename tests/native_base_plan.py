@@ -137,8 +137,8 @@ def precision_status(trial: Trial, original: float) -> list[str]:
 
 def transfers(trial: Trial, original: float) -> list[dict[str, str]]:
     """Re-enter both immediate binary neighbours by Value2, retaining the user's clipboard."""
-    if original != 20000 or ENTRIES['D26'] != 'D23':
-        raise ValueError('Expected the original pre-tax opening balance at Plan Inputs!D23.')
+    if original != 20000 or ENTRIES['D26'] != 'D29':
+        raise ValueError('Expected the original pre-tax opening balance at Plan Inputs!D29.')
     records = []
     for direction in ('-1', '1'):
         value = original + int(direction) * 1. / 274877906944.
@@ -147,13 +147,13 @@ def transfers(trial: Trial, original: float) -> list[dict[str, str]]:
         record = {}
         for phase in ('formula', 'literal', 'after'):
             if phase == 'after':
-                record['outcome'] = trial.run(0, 0, 'failed', 'Plan Inputs!D23')
+                record['outcome'] = trial.run(0, 0, 'failed', 'Plan Inputs!D29')
             line = trial.call('precision-transfer', trial.pid, phase, direction)
             kind = 'formula' if phase == 'formula' else 'literal'
             if line != f'{kind}|{direction}|invalid|#N/A|0':
                 raise ValueError(f'Wrong live {phase} precision witness: {line}.')
             record[phase] = line
-        record['restored'] = trial.call('precision', 'D23', 'restore', '20000')
+        record['restored'] = trial.call('precision', ENTRIES['D26'], 'restore', '20000')
         if record['restored'] != 'current':
             raise ValueError('The original literal did not recover its prior results.')
         records.append(record)
@@ -182,7 +182,7 @@ def validate_logical(record: object) -> None:
     if (not isinstance(outcome, str) or not outcome.startswith('done|') or 'could not be restored' in outcome
             or 'Could not refresh' in outcome):
         raise ValueError(f'Logical entry did not commit cleanly: {outcome!r}.')
-    if record['refusal'] != 'failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E22':
+    if record['refusal'] != 'failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E28':
         raise ValueError(f"Wrong error for the inactive entry: {record['refusal']!r}.")
 
 
@@ -193,7 +193,7 @@ def logical_transfer(trial: Trial) -> dict[str, str]:
         if phase == 'committed':
             record['commit'] = trial.run(0, 0, 'done')
         elif phase == 'after':
-            record['refusal'] = trial.run(0, 0, 'failed', 'Plan Inputs!E22')
+            record['refusal'] = trial.run(0, 0, 'failed', 'Plan Inputs!E28')
         line = trial.call('logical-transfer', trial.pid, phase)
         if line != expected:
             raise ValueError(f'Wrong live {phase} logical witness: {line!r}, expected {expected!r}.')

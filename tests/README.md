@@ -669,7 +669,8 @@ holds those lists to the tests that exist and the built workbook to its 27 sheet
 Cutover unit K9-6 brings every formula within 800 characters. Seventeen were longer; the last pass of the
 build (`tools/formula_split.py`) moves whole arguments of each to helper cells in one hidden, locked column
 of the same sheet, and changes nothing else: putting each helper's text back gives the formula of before,
-character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build,
+character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build
+(the four that name cells of `Plan Inputs` to those of its present layout),
 the cut rules, the helpers' privacy (each is read by one cell, and by no name, print area, conditional
 format or validation), the saved values and the market identity, and that the Python reader takes the
 build and refuses an edited helper. The reader puts a helper back only where the build could have cut it:
@@ -681,11 +682,11 @@ module recalculates 37 states in one Calc session with the old text in a twin ce
 
 A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
 reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
-showed before. In Calc, 213 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
+showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
 the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
-text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 35 on `Inputs` and 28 on
-`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
-is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
+text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
+`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 34
+is there since unit K9-7: `Inputs!L194`, a helper of the tax check, reads the active state `Inputs!B136`,
 which is an error in those states where it was a blank; the tax check shows what it showed. The test
 holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
@@ -724,7 +725,7 @@ The rule has limits, and the test holds what it can of each:
   requires `ISNUMBER(B130)`.
 - It does not see what the engine's code does with a cell. A defined name is a reader of a blank whether or
   not a formula uses it, because the engine reads most inputs through names. The engine also loads blocks
-  by sheet and address. Two of them hold kept cells: `Plan Inputs!A1:F128` holds the seven blanks and
+  by sheet and address. Two of them hold kept cells: `Plan Inputs!A1:F139` holds the seven blanks and
   `Income_Targeting!B5:B36` holds the zero at `B6`. The test reads the engine's sources and holds that the
   addresses the engine uses from those blocks include none of them.
 - It does not follow `OFFSET`, `INDIRECT`, a reference across several sheets or a reference to another

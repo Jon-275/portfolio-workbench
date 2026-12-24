@@ -34,24 +34,24 @@ AREAS = (*BASE, '?Risk_Data!Z1', '?Engine_State!AL6', '?Path_Ledger!H3',
 ACTIONS = ('CalculatePlan', 'CalculateMarket', 'ViewPath')
 
 
-def edits(end: int, premium: int = 3000) -> dict[str, dict[str, object]]:
-    """A funded active plan with enough taxable assets for the missed charge to change the path."""
+def edits(end: int, premium: int = 3000, version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, object]]:
+    """A funded active plan with enough taxable assets for the missed charge to change the path, on a layout version."""
     entries = input_order.fixture_entries({
         'D8': 64, 'D53': end, 'D101': 1, 'D104': 65, 'D108': premium, 'D25': 1000000, 'D51': 1000000,
-        'D138': 'Single', 'D122': 0, 'D140': 2025, 'D139': 'Single', 'D123': 500000, 'D141': 2026})
+        'D138': 'Single', 'D122': 0, 'D140': 2025, 'D139': 'Single', 'D123': 500000, 'D141': 2026}, version)
     return {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': 137, 'B32': 0},
             'Path_Ledger': {'B3': 2204}}
 
 
 def commands() -> list[str]:
     """Read the same selected stress on either side of an edit, then clear the stress-only date."""
-    result = ['call CalculatePlan', 'capture withheld ' + ' '.join(BASE), f'plan 4 88 n {fixture.encode(3000.)}']
+    result = ['call CalculatePlan', 'capture withheld ' + ' '.join(BASE), f'plan 4 {input_order.ROWS[108]} n {fixture.encode(3000.)}']
     for age in (65, 66):
         if age == 66:
-            result.append(f'plan 4 15 n {fixture.encode(66.)}')
+            result.append(f'plan 4 {input_order.ROWS[53]} n {fixture.encode(66.)}')
         result.extend(['call CalculatePlan', f'inputs base{age}.txt', 'call CalculateMarket', f'inputs market{age}.txt',
                        'call ViewPath', f'capture age{age} ' + ' '.join(AREAS)])
-    result.extend([f'plan 4 15 n {fixture.encode(65.)}', 'plan 4 107 b', 'call CalculatePlan', 'call CalculateMarket',
+    result.extend([f'plan 4 {input_order.ROWS[53]} n {fixture.encode(65.)}', f'plan 4 {input_order.ROWS[141]} b', 'call CalculatePlan', 'call CalculateMarket',
                    'capture missing ' + ' '.join(AREAS)])
     return result
 

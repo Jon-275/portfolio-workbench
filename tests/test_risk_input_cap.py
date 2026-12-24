@@ -147,7 +147,7 @@ def example() -> PlanInputs:
 
 def entry(row: int, column: str = 'D') -> tuple[str, str]:
     """Return the tracked workbook's sheet and cell of a selected-scenario entry."""
-    return input_order.literal_location(f'{column}{row}', ordered=True)
+    return input_order.literal_location(f'{column}{row}', ordered=True, version=input_order.V1_VERSION)
 
 
 def refused(case: TestCase, field: str, call: Any) -> None:
@@ -423,8 +423,7 @@ class ReaderPopulationTests(TestCase):
             for case in cases:
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
-                    write_values(baseline.WORKBOOK, copy,
-                                 input_order.route_entries({'Inputs': dict(case['inputs'])}, ordered=True))
+                    write_values(baseline.WORKBOOK, copy, {'Inputs': dict(case['inputs'])})
                     load_plan_inputs(copy)
                     try:
                         load_scenario(copy)

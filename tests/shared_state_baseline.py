@@ -50,8 +50,8 @@ class Case:
         """Return the case file stem, for example ``ca-single``."""
         return f'{self.state.lower()}-{self.profile.lower()}'
 
-    def overrides(self) -> dict[str, dict[str, object]]:
-        """Return the release matrix inputs for this case, routed to the ordered editor."""
+    def overrides(self, version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, object]]:
+        """Return the release matrix inputs for this case, routed to the ordered editor of a layout version."""
         cases = json.loads(SPEC.read_text())['cases']
         recorded = cases[self.name].get('overrides')
         logical = dict(recorded) if recorded else {}
@@ -62,7 +62,7 @@ class Case:
         # Slot 3 is the recorded case; the release opens on slot 1, so select it explicitly.
         inputs.update({'B4': 3, 'F136': self.state, 'F137': self.profile})
         logical['Inputs'] = inputs
-        return input_order.route_entries(logical, ordered=True)
+        return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=version)
 
 
 CASES = tuple(Case(state, profile) for state in ('CA', 'FL', 'TX', 'KS', 'OR', 'MO') for profile in ('Single', 'Joint'))

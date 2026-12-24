@@ -32,8 +32,9 @@ class ReaderRefusalCensusTests(unittest.TestCase):
         print('Reader guard sites', census.tally(mapped))
 
     def test_python_reader_reaches_each_mapped_site(self):
+        import cp4_gate
         from reader_refusal_census_cases import PROBES, prove_python
-        found = prove_python(census.ROOT / 'workbook' / 'retirement-model.xlsm')
+        found = prove_python(cp4_gate.authored())
         self.assertEqual(set(found), {case.name for case in PROBES})
         for site, item in census.census().items():
             if 'case' in item:
@@ -89,7 +90,7 @@ class ReaderProofControls(unittest.TestCase):
         import reader_refusal_census_live as live
 
         cases = {case.name: case for case in live.PROBES}
-        self.assertEqual(cases['cap'].edits, {'D22': 1000000000001})
+        self.assertEqual(cases['cap'].edits, {'D28': 1000000000001})
         self.assertTrue(cases['cap'].python.startswith('InputAboveCap: Inputs!D25 '))
         for name, refusal, proof, wrong, bad_proof in (
                 ('logical', 'Enter a number at Risk_Settings!B5', '61|current|OK',

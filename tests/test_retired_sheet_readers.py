@@ -26,6 +26,7 @@ import conversion_layout
 import check_workbook_commit
 import engine_candidate
 import engine_candidate_workbook
+import input_order
 import ledger_fields
 import package_macro
 import report_census
@@ -523,21 +524,22 @@ class CandidateWorkbookTest(unittest.TestCase):
                 self.assertIsNone(style.find('{*}protection[@locked="0"]'), address)
             inputs = xml.fromstring(archive.read(self.candidate.parts['Plan Inputs']))
             for col in 'DEF':
-                for row in (44, 102):
-                    address = f'{col}{row}'
+                last, retirement, birth = (input_order.ENTRIES[f'{col}{row}'] for row in (53, 10, 8))
+                for row in (41, 62):
+                    address = input_order.ENTRIES[f'{col}{row}']
                     checks = inputs.findall(f'.//{{*}}dataValidation[@sqref="{address}"]')
                     self.assertEqual(len(checks), 1, address)
                     rule = checks[0]
                     self.assertEqual(rule.get('allowBlank'), '0')
                     self.assertEqual(rule.get('showErrorMessage'), '1')
-                    if row == 44:
+                    if row == 41:
                         self.assertEqual((rule.get('type'), rule.get('operator')), ('decimal', 'greaterThan'))
                         self.assertEqual(rule.findtext('{*}formula1'), '0')
                     else:
                         self.assertEqual(rule.get('type'), 'custom')
                         self.assertEqual(rule.findtext('{*}formula1'),
                                          f'AND(ISNUMBER({address}),{address}>=0,OR({address}>0,'
-                                         f'{col}15<MAX({col}14,{col}12+1)))')
+                                         f'{last}<MAX({retirement},$B$8-{birth}+1)))')
         return expected
 
     def test_candidate_equals_release_except_where_listed(self) -> None:

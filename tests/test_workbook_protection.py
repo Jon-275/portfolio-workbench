@@ -25,7 +25,8 @@ def addresses(ref):
 class ProtectionTests(unittest.TestCase):
     def test_retired_rows_are_specific_to_calculation_sheets(self) -> None:
         """The visible editor may reuse a row that is retired on a calculation sheet."""
-        for formula in ("'Plan Inputs'!$B$23", "'Archive Trial_Inputs'!B17", 'Inputs!B170'):
+        for formula in ("'Plan Inputs'!$B$23", "'Archive Trial_Inputs'!B17", 'Inputs!B170',
+                        '" Plan Inputs!B134"'):
             with self.subTest(formula=formula):
                 self.assertIsNone(_RETIRED_REFERENCE.search(formula))
         for formula in ('SUM(Inputs!B17)', "'Inputs'!$B$23", "'Trial_Inputs'!$B$134", 'Trial_Inputs!B66'):

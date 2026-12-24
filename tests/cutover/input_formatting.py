@@ -17,7 +17,7 @@ def _targets(areas: str) -> set[str]:
 
 def check_editor(rules: list[dict], editable: set[str]) -> dict[int, dict]:
     """Check Excel relative anchoring and precedence against actual editable fields."""
-    required = {f'{col}{row}' for col in 'DEF' for row in (12, 14, 15)}
+    required = {f'{col}{row}' for col in 'DEF' for row in (12, 16, 17)}
     if len(rules) != 2:
         raise ValueError('Expected the required warning and active plan highlight.')
     warning, active = sorted(rules, key=lambda r: r['priority'])
@@ -75,6 +75,6 @@ def inventory(view: FormulaView, *, baseline: bool = False) -> dict:
            for rule in rules['Inputs']):
         raise ValueError('Unexpected conditional formatting on a hidden input relay.')
     scenarios = check_editor(rules['Plan Inputs'], editable)
-    if any(len(item['active']) != 98 for item in scenarios.values()):
-        raise ValueError('Expected 98 editable fields per scenario.')
+    if any(len(item['active']) != 109 for item in scenarios.values()):
+        raise ValueError('Expected 109 editable fields per scenario.')
     return dict(report, scenarios=scenarios)

@@ -54,7 +54,7 @@ class Case:
         for sheet, cells in (
             # The release opens on scenario 1; select the slot these cases edit.
             *input_order.route_entries({'Inputs': {'B4': 3, 'F136': self.state, 'F137': self.profile}},
-                                       ordered=True).items(),
+                                       ordered=True, held=input_order.EXAMPLE_ENTRIES).items(),
             ('Plan Inputs', input_order.fixture_entries({f'{SLOT}{row}': value for row, value in ages.items()})),
         ):
             merged.setdefault(sheet, {}).update(cells)

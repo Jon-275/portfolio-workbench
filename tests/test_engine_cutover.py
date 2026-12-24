@@ -176,7 +176,7 @@ class Cutover(TestCase):
 
         with FormulaView(fresh_risk_workbook()) as view:
             found = inventory(view)
-        self.assertEqual(len(found['editable']), 294)
+        self.assertEqual(len(found['editable']), 327)
         self.assertEqual([len(row['warnings']) for row in found['scenarios'].values()], [3, 3, 3])
 
     def test_result_rows_have_a_fixed_height(self) -> None:

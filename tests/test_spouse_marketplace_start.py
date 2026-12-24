@@ -29,11 +29,11 @@ Values = dict[str, dict[str, object]]
 class SpouseStartLayoutTests(TestCase):
     def test_entry_ends_detailed_healthcare(self) -> None:
         """Add the entry last in Detailed healthcare and relay it to Inputs."""
-        self.assertEqual(input_order.ROWS[ROW], input_order.ROWS[124] + 1)
+        self.assertEqual(input_order.ROWS[ROW], input_order.ROWS[62] + 1)
         self.assertEqual(input_order.HEADINGS['Survivor and long-term care'], input_order.ROWS[ROW] + 1)
-        self.assertEqual((input_order.ENTRIES['D118'], input_order.ENTRIES['D138']), ('D98', 'D103'))
-        self.assertEqual((input_order.ENTRIES['D54'], input_order.ENTRIES['A75']), ('D112', 'A121'))
-        self.assertEqual(input_order.relay(f'D{ROW}'), f"=IF(ISBLANK('{input_order.SHEET}'!$D$110),\"\",'{input_order.SHEET}'!$D$110)")
+        self.assertEqual((input_order.ENTRIES['D118'], input_order.ENTRIES['D138']), ('D116', 'D47'))
+        self.assertEqual((input_order.ENTRIES['D54'], input_order.ENTRIES['A75']), ('D122', 'A132'))
+        self.assertEqual(input_order.relay(f'D{ROW}'), f"=IF(ISBLANK('{input_order.SHEET}'!$D$120),\"\",'{input_order.SHEET}'!$D$120)")
 
     def test_entry_rule_unlocked_cells_and_joint_only_check(self) -> None:
         """Allow a blank or whole age, unlock it on Inputs, and check it for Joint plans only."""
@@ -64,7 +64,7 @@ def _overrides(case: str, start: float | None) -> dict[str, dict[str, object]]:
     logical = {sheet: dict(cells) for sheet, cells in json.loads(SPEC.read_text())['cases'][case]['overrides'].items()
                if sheet != 'State Details'}
     logical['Inputs'].update({'F116': 1, 'F117': 1 if case.endswith('joint') else 0, f'F{ROW}': start})
-    return input_order.route_entries(logical, ordered=True)
+    return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES)
 
 
 def _calculate(source: Path, directory: Path, name: str, overrides: dict[str, dict[str, object]]) -> Values:

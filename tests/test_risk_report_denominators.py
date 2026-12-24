@@ -4,6 +4,7 @@ from __future__ import annotations
 from math import inf
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from lxml import etree
@@ -119,9 +120,11 @@ class Divisors(TestCase):
                 self.assertEqual(vm.run('ReportRatio', list(args), module='EngineLedger').hex(), expected.hex())
 
     def test_candidate_formula_and_per_scenario_validation(self) -> None:
-        """Apply exactly the isolated transform to real release worksheet XML in memory."""
+        """Apply exactly the isolated transform to real worksheet XML in memory: release formulas, current entries."""
+        import engine_candidate_workbook
         import engine_denominators as rules
         from engine_candidate import gate
+        from input_order import ROWS
 
         with FormulaView(python_baseline.WORKBOOK) as book:
             for sheet, address in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
@@ -142,18 +145,22 @@ class Divisors(TestCase):
                     self.assertEqual(rules.formula(sheet, address, gate(original)), changed)
                 with self.assertRaises(ValueError):
                     rules.formula(sheet, address, '1')
+        # The entry checks follow the visible rows of a new build, so they are applied to its draft.
+        birth, retirement, last, rate, reference = (ROWS[row] for row in (8, 10, 53, 41, 62))
+        with TemporaryDirectory() as folder, FormulaView(engine_candidate_workbook.author(Path(folder))) as book:
             root = etree.fromstring(book.archive.read(book.parts['Plan Inputs']))
             before = {node.get('sqref'): etree.tostring(node) for node in root.iter(X + 'dataValidation')}
             rules.apply(root, 'Plan Inputs')
             checks = {node.get('sqref'): node for node in root.iter(X + 'dataValidation')}
             changed = {a for a in before if etree.tostring(checks[a]) != before[a]}
-            self.assertEqual(changed, {f'{c}{r}' for c in 'DEF' for r in (44, 102)})
+            self.assertEqual(changed, {f'{c}{r}' for c in 'DEF' for r in (rate, reference)})
             for column in 'DEF':
-                self.assertEqual(checks[column + '44'].get('operator'), 'greaterThan')
-                custom = checks[column + '102']
+                self.assertEqual(checks[f'{column}{rate}'].get('operator'), 'greaterThan')
+                custom = checks[f'{column}{reference}']
                 self.assertEqual(custom.get('type'), 'custom')
                 self.assertIsNone(custom.get('operator'))
                 self.assertEqual(custom.findtext(X + 'formula1'),
-                                 'AND(ISNUMBER(D102),D102>=0,OR(D102>0,D15<MAX(D14,D12+1)))'.replace('D1', column + '1'))
+                                 f'AND(ISNUMBER({column}{reference}),{column}{reference}>=0,OR({column}{reference}>0,'
+                                 f'{column}{last}<MAX({column}{retirement},$B$8-{column}{birth}+1)))')
             with self.assertRaises(ValueError):
                 rules.apply(root, 'Plan Inputs')

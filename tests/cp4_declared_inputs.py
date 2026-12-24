@@ -1,4 +1,4 @@
-"""What the input tasks of L05 (cp4-l1a1, cp4-l1a2, cp4-l1b) declare to the CP4 gate. Empty at L-0.
+"""What the input tasks of L05 (cp4-l1a1, cp4-l1a2, cp4-l1b) declare to the CP4 gate.
 
 ``test_cp4_gate`` accepts exactly what is listed here and in ``cp4_declared_fields``: a difference from the
 CP3 record that no entry declares fails it, and so does an entry that is not what happened. The classes and
@@ -12,19 +12,194 @@ from __future__ import annotations
 from cp4_gate import Cells, Look, Module, Name, ReaderField, Shift, StagedInput
 
 # Blocks of cells of Plan Inputs, Inputs or Engine_State that move by whole rows.
-SHIFTS: tuple[Shift, ...] = ()
+SHIFTS: tuple[Shift, ...] = (
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (13, 13), 1),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (14, 20), 2),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (21, 29), 6),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (30, 34), 10),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (35, 100), 18),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (101, 101), -65),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (102, 102), 17),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (103, 108), -56),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (109, 109), 20),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (110, 118), 10),
+    Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (119, 128), 11),
+)
 # Formula cells of those three sheets that are new, gone or changed once the shifts are applied.
-FORMULAS: tuple[Cells, ...] = ()
+FORMULAS: tuple[Cells, ...] = (
+    Cells('cp4-l1a1', 'Plan Inputs', ('B12',), 'changed', 1,
+          '08a67b6c35cb26f0a4962d9ac4f0c6109220ad0f0848c152b00f452819d3c163',
+          '3f38bc9fbeb36c249d2f2baca956cb8f67e20af5575f7c07b8fb776322c444ec'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B13',), 'added', 1, None,
+          'a9262f639d4864c8692d5ba5d88acd42f857d1ba5fd65946c7ff3bedbba186f2'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B14',), 'changed', 1,
+          '268f894366f62fe859482b25da8c7cf8da013b3be8500a6326abc5b62b3ec3b4',
+          '7141b04c93241886c273d23d98f302f60e6db2625839aa0cf51c9069d53343c0'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B15',), 'added', 1, None,
+          'efc39899a29a3ea5c7828b581678ac97bef58e08bdad93f7dbbc11c9bd0a9042'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B23:B26',), 'added', 4, None,
+          '5962fbf0363217bad614bef8b0c1a3cefbd203a9fbf63a6ab64ee33fddb7fbde'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B37:B39',), 'added', 3, None,
+          '96ab61299435daf2f16fa4101bbe10b951757e103a3960e9a710036ccb1b1fb9'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('B45:B46',), 'added', 2, None,
+          '1cc213a2a609b3b1ca71bc23902b6023df209545fbe6b158275bc8ed75ff2d5c'),
+    Cells('cp4-l1a1', 'Inputs', ('B71',), 'changed', 1,
+          'e2537703f0c403bbb1bcbbdc759fcb245cc1fcf4346238c603af91f9eb3d4854',
+          'a2413b12467b75be5d09cd91de883c39bf1823855e9fe53b38ffe7ead67f785c'),
+    Cells('cp4-l1a1', 'Inputs', ('B143:B153',), 'added', 11, None,
+          '57f53a3ed9d26246ce1e6b5faef539fd2792a69c45797792b780145400551d3b'),
+    Cells('cp4-l1a1', 'Inputs', ('D8:D9',), 'changed', 2,
+          '3a465271c090f504f9380722b0795ab0f97071e0661d36bca04bc7c8cc86b44b',
+          '98c113661fe0b42fb8892fcb771424edc04429e4b9a617c52165f0efd0759966'),
+    Cells('cp4-l1a1', 'Inputs', ('D143:D153',), 'added', 11, None,
+          '96d60209d20136ec990c9adc8a48a27e991bdc929237479004be6775ad956eea'),
+    Cells('cp4-l1a1', 'Inputs', ('E8:E9',), 'changed', 2,
+          '5540a232a3e362d680673901c1de0b2ef5ba5cc5af33b4744516353c0ae01990',
+          'b6231fff593836b8e0be3dcc2c4334abcbf894728281568fc712facc1bf6ca56'),
+    Cells('cp4-l1a1', 'Inputs', ('E143:E153',), 'added', 11, None,
+          '12a539df66fd7e403579833af0435ea382f82ec84d02be7877c8fa444b06d4fa'),
+    Cells('cp4-l1a1', 'Inputs', ('F8:F9',), 'changed', 2,
+          '96c5c498c1b44a48bc7195c534dfc171bac7a40216e4b5fbfe31a82c3e019ed4',
+          '5b416448f992f9c6f706aa6cd016a74742e45d509258f3e3d26973fe3f9e4519'),
+    Cells('cp4-l1a1', 'Inputs', ('F143:F153',), 'added', 11, None,
+          '6ea7b6d4897454bb6aa2a9ba0e33e79447b17d9f643d75568d0bc6501eef2270'),
+    Cells('cp4-l1a1', 'Engine_State', ('L8:L286',), 'changed', 279,
+          'b0bdfd0d8b52e582ce379672db520449ff84d8008e6277534a1c659cc7209dbe',
+          '0901d0167fd25fb252a3590a9677060dbd12af433e49ce9718e24dbd898ccaf0'),
+    Cells('cp4-l1a1', 'Engine_State', ('M4:M5',), 'changed', 2,
+          'd6aa6a35c98981fe31f734d0c1b70603bc40c919fc8fcd53e9ffe438b46af7d7',
+          '11c1ab8c2d89ef485d8051bc0e50212a6d4e80d4a3a0bcdd9add3054ede3795b'),
+)
 # Literal cells of any sheet that are new, gone or changed once the shifts are applied.
-LITERALS: tuple[Cells, ...] = ()
+LITERALS: tuple[Cells, ...] = (
+    Cells('cp4-l1a1', 'Plan Inputs', ('A12',), 'changed', 1,
+          '91cd8a0142c7b9abc517ac721e71a75b0b2b69eb5210326df296e62812fbe72b',
+          '5eb5bd7db7a3ebf4932daa37ec0439389e44d1a9203aeeb128ccab78257e3558'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A13',), 'added', 1, None,
+          '9bf774bea18d784a8cc12c6838a6e56321b00c6bc318ce21e1053b0871fb7b39'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A14',), 'changed', 1,
+          '31fa2a1068d8778375afbb42193e7a677c8ac820e7110384fdc1c5df1135fa36',
+          '796820b22e3122ab9ec2bab2bdfe0e0b3638757bd67ff0f95ff7b282fd1a7ad7'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A15',), 'added', 1, None,
+          '7f2e889253b7d3cdeed79bda5993daf3d0a8db626ebf97ca6d956f0399318198'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A23:A26',), 'added', 4, None,
+          'db092fdba7bc44b5f448a1c824e45567e206523d7c877debc89315782ebadb0c'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A37:A39',), 'added', 3, None,
+          'ec7bcaf0788c745f5ec3982ccecfcaf086f00982f5c11182e7aeceee9f88bff0'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('A45:A46',), 'added', 2, None,
+          '0b22279f0168c481ba12ff0276219c346f3a0fe1d51fbbcef81dedaf44979cd7'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C12',), 'changed', 1,
+          'af06f0c68f9b04a53ee846f6405d6133ebf909a0e71c85d6a2174364207727b4',
+          'e876d8263fae3b0c144bb15bcfc57099cbc32ceb41981aa4790d3ce49fb77132'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C13',), 'added', 1, None,
+          '3c498c453d6722737f74aa9a7642374213f9144286e5662800a5395b6a93334f'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C14',), 'changed', 1,
+          'bd0877c461f9894e501930eb4645d5365b10ab0551ae0401f9d591ab3ddb91b6',
+          'e4cecc043b24c8ba79e69cb89ab0d790d93595bf43ec83811d6a9771ff952801'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C15',), 'added', 1, None,
+          '8b7921156a3628db88f5a4e3346f0ad001c7374379b01ca2845180112bdacab2'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C23:C26',), 'added', 4, None,
+          '501187f2844e2482e216dbd3ee072f481d4418bea14e8e4a70c822ed6bde7a8d'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C37:C39',), 'added', 3, None,
+          'da68df8da51c46eb906b3a763226f715742fcf6f2e23a5e11738aa398762b9f7'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('C45:C46',), 'added', 2, None,
+          'f32506d47954d96bb189634281d540a0a1674c07958baf3798d1c4dbd75e2818'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('D12',), 'changed', 1,
+          '97667606d56641f8ff72d2214b8d54a56095139583d1f3e0ace0fbf8df325224',
+          'bb8e03beb61ed4ab9402f01b287bc51d2b179a680677bc04a97c76a103e2c28b'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('D14',), 'changed', 1,
+          'ff928eb7ddf8fa92ed18b1b4284f6bc0a28ad87700aef01b495fdb57ac6bdcbf',
+          '9af58a19f56cd2b211bbf8c9089ad51c47428398fdef5cf6fcdce97ca3eec308'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('D23:D24',), 'added', 2, None,
+          'fa5d44f8bcbee511fb429e64e47295f5dcb13915c70a1fd5cf76f043e0e7d478'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('D45:D46',), 'added', 2, None,
+          'b5becf10f1dbbd5ca2889819c4bf379c89b51040089bb33e3f5302cad69c9cde'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('E12',), 'changed', 1,
+          '24758598a32825789066ab6352e8d2c8629a76ff33de735a43762d6765894d84',
+          '6628c263c5f9380f0c8ac0d57722bb41dbfd18fd27adf29b4ffdc3c8828c9112'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('E14',), 'changed', 1,
+          '714b9dbf5bea8a7b4fd6af234ea1665ccbf8fac2ed61438cdb829ba9c180747e',
+          '64c435b0c48d8a48e5203b839adc47fec44e313e334b41b676b6fa8fcc001c3b'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('E23:E24',), 'added', 2, None,
+          '901103800057943e958382bc2aa2e0091303031858542af8b3680cc0d2a387fc'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('E45:E46',), 'added', 2, None,
+          '39e764b7e5911316c91e1d0c98a90b145c11079557a5accbe1aa70e61236b9dd'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('F12',), 'changed', 1,
+          'a6e508e4244c8aa5b80bc7e5870c0367c2087ac9077602b9a7ea0f2054f29a7c',
+          '494c9b7eaed0239e1509175853361e629f0d0d518ef06683b575e9ea1ad330d9'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('F14',), 'changed', 1,
+          'bba44824e44b994be806992913b8880ebc5b03ccadf11bb1d321c5f7ae2ed33c',
+          '7f1df0c1121f7930593731406ba82a06b78f5cc43e87e3817b354e0cb1c19ab2'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('F23:F24',), 'added', 2, None,
+          '0e33e223d3339a17e423d18be09a8a2cbea16977c1bc3ab5a52e04c25a67e116'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('F45:F46',), 'added', 2, None,
+          '44c80c1988b1f5b949a4351ca230ee96aa6d2fab41a7a7d488927aa67a84ee87'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G12',), 'changed', 1,
+          '8de08298852cbc09d5502f57f9f69dd6d31c9af99a991d63347761d5b3a065eb',
+          '85efb4e42dbad8d5fefbdda6c5a142ee129b6b68b33c55ec6c9fea7020248691'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G13',), 'added', 1, None,
+          'd65c2d15e10dd02c447993c49c164b8dcf050e83b1caeb04cc4ff3a8df60ed4c'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G14',), 'changed', 1,
+          'a3c4179dce3261b133e3e70eb03de453bebf9a720f8791d40316e04ad3fc30e0',
+          '3d0be14a924ad8e5328ecef7456eb5f3e6334f6dc514df16e1ccf1c854b6ae46'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G15',), 'added', 1, None,
+          '1ea7484fbbbc606bf61ec15eed79cad908bfa89a600cadc4dcfdae94630c630c'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G23:G26',), 'added', 4, None,
+          '846f9f0493da0f147a3004ed243a15e3c2a150913f8be47051c2793e0d0c18fe'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G37:G39',), 'added', 3, None,
+          'be2f41ac70c336502031d6c25dcbcd83b680fb54bb87d1a9e3b756dd1332153e'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G45:G46',), 'added', 2, None,
+          'c718dba2e9e2fd0223af45e90fd245e483e27320982a7267d44cb37ae9896530'),
+    Cells('cp4-l1a1', 'Plan Inputs', ('G47:G52',), 'changed', 6,
+          '9c53bd5d77e587310e365ebe7f056a71f1cd1975a73953b3fcbeea973d07148a',
+          'df53c7038261c7f8e4fd8322feccce760ae9a0d8d1b8102477202e8ac2974cd5'),
+    Cells('cp4-l1a1', 'Inputs', ('A143:A153',), 'added', 11, None,
+          'afcf4408ff9733000c32e9da4ede4153fdb81a7a1397bbf4275bb341d9d46214'),
+    Cells('cp4-l1a1', 'Inputs', ('C143:C153',), 'added', 11, None,
+          '5776c56ceea58bbec8b8ceaf33ab0f46663dba7083d0e1170fd091895eff5d50'),
+    Cells('cp4-l1a1', 'Inputs', ('G8:G9',), 'changed', 2,
+          '3f44153ed6b67b977c524b4cc4c08523b388a7fb78ff5d7193f00522c751b0bb',
+          'f9d9404728455b39d50fafa9038e1516629b0d05280a8e70d5380ffe92bd2677'),
+    Cells('cp4-l1a1', 'Inputs', ('G143:G153',), 'added', 11, None,
+          '33dc0c7822165dd5873fe0850ca5a554b7997ebd7dae38cb837db7e6bf582674'),
+    Cells('cp4-l1a1', 'Inputs', ('J1',), 'changed', 1,
+          'ae322e4b4e9d53205cce160c1ccd219088fe14a92131920814d3470f828fff9f',
+          '38a8024d742bad8c6dbe1860d47961f4dd09063c3a642e6f17a08b7ecdb406b0'),
+    # The context names each entry cell in the order the plan's rows first read it. The ages of row 8 now read the opening
+    # year, so Plan Inputs!B8 goes from place 286 to place 8 and the 278 cells between move down one, here and in L8:L286.
+    # The cells named are the same 287.
+    Cells('cp4-l1a1', 'Engine_State', ('K8:K286',), 'changed', 279,
+          'ec6bb7c761cbe9ccdd611e463aa082e573500e26ad15d85c947748dbd2f24b2b',
+          '1d1e272d0e02a56e4e31323e17eae90b621a69bbf5e7de52a89bfbfc7acdea88'),
+)
 # How a sheet other than those three looks: the elements of its part that differ.
-LOOKS: tuple[Look, ...] = ()
+LOOKS: tuple[Look, ...] = (
+    Look('cp4-l1a1', 'Asset_Allocation', ('hyperlinks',),
+         '5f6261b78d1aafeb4c500ad4efa483f85e56ddbc739162eb09b967ae2916c033',
+         'da75cf45a813f99052b3436c121f2923888642707b63b8928304f61b64200b78'),
+)
 # Defined names that are new, gone or changed.
 NAMES: tuple[Name, ...] = ()
 # VBA engine modules that differ, each with the parts that do.
-MODULES: tuple[Module, ...] = ()
+MODULES: tuple[Module, ...] = (
+    Module('cp4-l1a1', 'EngineSheetRead', ('CheckEntryPrecision', 'CheckReportDivisors', 'EngineSheetRead_PrepareBase', 'ExpenseLink', 'ExpenseSource'),
+           '4e1750d9defbf5254d5011adfba00337169e106e5b8fffcda6c9c41be4e5d84a',
+           '3d8308f030b94cc3881ed2874ccab12548d1315da4902a647f8c3681246b9486'),
+)
 # The staged inputs, every one the layout map holds: placed from cp4-l1a1, staged from cp4-l1b.
-STAGED_INPUTS: tuple[StagedInput, ...] = ()
+STAGED_INPUTS: tuple[StagedInput, ...] = (
+    StagedInput('cp4-l1a1', 'hsa_coverage', 143, (None, 1, 2), 'placed'),
+    StagedInput('cp4-l1a1', 'hsa_share_before_medicare', 144, (0, 0.35, 1), 'placed'),
+    StagedInput('cp4-l1a1', 'hsa_share_with_medicare', 145, (0, 0.35, 1), 'placed'),
+    StagedInput('cp4-l1a1', 'spouse_benefit_amount', 146, (0, 24000, 1e12), 'placed', joint_only=True),
+    StagedInput('cp4-l1a1', 'spouse_claim_age', 147, (62, 67, 70), 'placed', joint_only=True),
+    StagedInput('cp4-l1a1', 'primary_benefit_basis', 148, (None, 1, 2), 'placed'),
+    StagedInput('cp4-l1a1', 'spouse_benefit_basis', 149, (None, 1, 2), 'placed', joint_only=True),
+    StagedInput('cp4-l1a1', 'primary_birth_month', 150, (None, 1, 12), 'placed'),
+    StagedInput('cp4-l1a1', 'spouse_birth_month', 151, (None, 1, 12), 'placed', joint_only=True),
+    StagedInput('cp4-l1a1', 'primary_prior_sponsor_wages', 152, (None, 0, 50000, 1e12), 'placed'),
+    StagedInput('cp4-l1a1', 'spouse_prior_sponsor_wages', 153, (None, 0, 50000, 1e12), 'placed', joint_only=True),
+)
 # Parts the reader's PlanInputs gains beside the CP3 ones, each with the staged inputs it is read from.
 READER_FIELDS: tuple[ReaderField, ...] = ()
 # The digest schema of a new build: v6 at CP3, v7 once cp4-l1b lands, v8 once cp4-l2b does.

@@ -37,7 +37,7 @@ Not held here, and said so: a helper is calculated in every state, and its owner
 only in the states that needed it. A helper can therefore hold an error where its owner shows none. The
 owner reads the helper only where it read the argument, so it shows the same. No helper holds an error in
 the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints and holds how many do
-in each of its states, by sheet: 213 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
+in each of its states, by sheet: 210 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
 for Excel here; the Excel walkthrough is the authority.
 """
 
@@ -90,13 +90,16 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = engine_context.MAX_FORMULA
 # The 17 formulas over the limit in the build of unit K9-5: the length and the SHA-256 of each text.
+# The four that name cells or rows of Plan Inputs (Inputs!B71 and B142, Engine_State!AL5 and AL6) follow the layout
+# of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
+# opening year and the two birth years where it named the two ages.
 FROZEN = {
-    ('Inputs', 'B71'): (5226, 'bf1275b132886ccef3dffcb441e597ccc87d347a38f52f5c46e896c1bae140d0'),
+    ('Inputs', 'B71'): (5694, '80f56a5b5a6f6742d14e2dc5dff0f4050ea6aab3d4960a931ab4171df3473378'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
-    ('Inputs', 'B142'): (3587, 'ad3ff603aa96bf0f2cb258d44d26e1eea85d2f69678005500a12169d5b1c56c0'),
+    ('Inputs', 'B142'): (3560, 'b2d68fbcf972336061d197afecd8adfc703d0601a564613423bd6b0214073ec1'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
@@ -106,8 +109,8 @@ FROZEN = {
     ('Risk Results', 'B3'): (808, '0f11e13766e4218a2e183392e850ed88e1f4b0cffd080eda859969acb104bbbb'),
     ('Engine_State', 'B4'): (2724, 'e7531fe72c36cdf3e598489eb8c34a9a2a63ff7dc7ed254a1af0fc05cb248c96'),
     ('Engine_State', 'AL4'): (1811, '112e57081de4dec9da064868354e7b3366d84c34bd4e6fc7f7dda491bddc68b5'),
-    ('Engine_State', 'AL5'): (4305, 'fe406f8aabb5fe8a1de6f4909e4fa5fddf6378594473cb5b40ddde812ff623a7'),
-    ('Engine_State', 'AL6'): (4356, '281d06c007aac4a4b1a3917a4f9f03c73af7167da523cd8a9b69f2fb06740201'),
+    ('Engine_State', 'AL5'): (4278, '7884f3a07a70c31f113c510fbdab461db76145169ff336b29c06d4cf12c812fd'),
+    ('Engine_State', 'AL6'): (4329, 'b9fcbb3287b1d7e840c1ea9cb09264e780cdabc590729e3dd0c4d6f605c95a92'),
 }
 # The long formulas of the build that does not tell an unrun market run from an incomplete one: two more,
 # and the market sentence of Risk Results is within the limit there.
@@ -118,11 +121,12 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
-# (B13:G13, one a line) in the K9-5 build.
+# (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
+# cp4-l1a1, and the opening year they are read with comes before them.
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = '1d8072b9042f986d3bf7b149f4393452f2fe7752922b9c9139975ee2b667d8ab'
-# The first row a later unit may use on Inputs, and the last: no helper lies there.
-KEPT_ROWS = (143, 160)
+CONTEXT = '4883d6585a427eea1a5491c6cceb81d4fd41f8997f8e7928a217fc66b4ebf170'
+# The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153.
+KEPT_ROWS = (154, 160)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
@@ -986,8 +990,10 @@ class Corpus(unittest.TestCase):
         # a scenario selector that is not 1, 2 or 3 in those of every check that reads the selected scenario,
         # on Engine_State as on Inputs.
         # Since unit K9-7 the active state, Inputs!B136, is an error in the selector states, and so is the one
-        # helper of the tax check that reads it before anything else (Inputs!L193): 35 on Inputs, where 34.
-        selector = {'Inputs': 35, 'Engine_State': 28}
+        # helper of the tax check that reads it before anything else (Inputs!L194): 35 on Inputs, where 34.
+        # With cp4-l1a1 Inputs!B142 names lower rows of Plan Inputs, is 27 characters shorter and needs one helper
+        # fewer, one that held an error in those states: 34 on Inputs again.
+        selector = {'Inputs': 34, 'Engine_State': 28}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})

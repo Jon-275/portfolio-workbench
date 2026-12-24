@@ -99,7 +99,8 @@ HEADERS = {'Risk_Trials': (288, 'd19c280e6dadb9032fbfba6aed0b865b88f71470ed16c93
            'Funding_Path_Data': (4792, '5251084a81406c9d83cc12d2517900ae3b5f80ef9304d154b9c801c2d661f740')}
 RANKS = (2000, 'f63fc0f3dea6fd6c5fd5ff8ea5c1ffda0a12666511e899cb4b9e143266017aea')
 STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c')
-BLOCK = (2307, '770935aa097958cbaa812447759126335195f6e97fb02192b152cba2c2437395')
+# The block names visible cells of Plan Inputs, so its digest follows the layout of cp4-l1a1 (it was 770935aa...).
+BLOCK = (2307, '2751fb510cff5e00dc5a2c77051e29c6e299a0988f474476271726e822b4cb8e')
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.

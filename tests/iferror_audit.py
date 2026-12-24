@@ -30,7 +30,7 @@ What the rule does not establish:
   A month name or another text that a spreadsheet reads as a date is not recognised as a number.
 - What the engine's code does with a cell. A defined name is a reader of a blank whether or not a formula
   uses it, because the engine reads most of its inputs through names. It also loads some blocks by sheet and
-  address, and two of them hold cells this rule keeps: ``Plan Inputs!A1:F128`` holds the seven blanks, and
+  address, and two of them hold cells this rule keeps: ``Plan Inputs!A1:F139`` holds the seven blanks, and
   ``Income_Targeting!B5:B36`` holds the zero at ``B6``. The phase test reads the engine's sources and holds
   that it uses neither those blanks nor that zero from a loaded block.
 - A reference this reader cannot follow. ``OFFSET`` and ``INDIRECT`` are refused by ``workbook_formulas``; a
