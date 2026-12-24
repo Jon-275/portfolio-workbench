@@ -61,6 +61,7 @@ import candidate_layout
 import check_workbook_commit
 import engine_candidate
 import engine_candidate_workbook
+import formula_split
 import fresh_risk_fixture
 import iferror_audit as audit
 import investment_results
@@ -461,6 +462,39 @@ class Rule(unittest.TestCase):
             self.classified()
 
 
+    def test_a_call_in_a_helper_cell_is_judged_in_its_whole_formula(self) -> None:
+        """A call the build moved to a helper cell is counted once, at its formula's cell, where it stood before the split."""
+        first = formula_split.HELPER_CELLS['Inputs']
+        self.assertEqual(first, 'L161')
+        # A guard that is the whole of a helper is in a check where its formula reads it: the helper has no readers of its own.
+        self.sheet['B3'] = '=IFERROR(IF(B1>0,$L$161,"b"),"Check")'
+        self.sheet['L161'] = '=IF($L$162,"x","y")'
+        self.sheet['L162'] = '=IFERROR(B2>0,FALSE())'
+        found = self.classified()
+        self.assertEqual([(call.where, call.fallback, call.verdict, call.stands) for call in found.calls],
+                         [('Inputs!B3', '"Check"', 'text', 'whole'), ('Inputs!B3', 'FALSE()', 'guard', 'check')])
+        # A blank in a helper is read through its formula: the reader of the formula's cell is the reader of the blank.
+        self.sheet['B3'] = '=IF(AND(B1>0,$L$161),"a","b")'
+        self.sheet['L161'] = '=OR(B1=2,IFERROR(B2,"")="x")'
+        del self.sheet['L162']
+        self.assertEqual([(call.where, call.verdict) for call in self.classified().calls], [('Inputs!B3', 'blank')])
+        self.report['D4'] = '=Inputs!B3'
+        self.assertEqual([(call.where, call.reason) for call in self.classified().calls],
+                         [('Inputs!B3', 'a blank that Annual Detail!D4 reads')])
+        # A helper that anything but its formula reads, that two formulas read, or that stands where the
+        # build puts none, stops the audit: its call would be missed, counted twice or judged out of place.
+        for cell, formula, reason in (('D4', '=Inputs!L161', r'Inputs!L161 is a helper cell of a long formula, and Annual Detail!D4 reads'),
+                                      ('D4', '=SUM(Inputs!K1:M200)', r'Inputs!L161 is a helper cell'),
+                                      ('B4', '=IF($L$161,1,2)', r'Inputs!L161 is a helper cell put back into 2 formulas'),
+                                      ('B4', '=IF(B1>0,$L$161+1,2)', r'Inputs!B4: The helper \$L\$161 is not a whole argument')):
+            self.start()
+            self.sheet['B3'] = '=IF(AND(B1>0,$L$161),"a","b")'
+            self.sheet['L161'] = '=IFERROR(B2>0,FALSE())'
+            (self.report if cell == 'D4' else self.sheet)[cell] = formula
+            with self.subTest(formula=formula), self.assertRaisesRegex(ValueError, reason):
+                self.classified()
+
+
 class Sources(unittest.TestCase):
     """E6 in the sources."""
 
@@ -495,8 +529,8 @@ class Built(unittest.TestCase):
         cls.found = audit.classify(cls.view)
 
     def formula(self, place: str) -> str:
-        """The formula text of a cell of the build."""
-        text = self.view.cell(*split(place)).formula
+        """The formula text of a cell of the build, as its generator wrote it: the helper cells of a long one put back."""
+        text = engine_candidate.whole_formula(self.view, *split(place))
         self.assertIsNotNone(text, place)
         return text or ''
 
