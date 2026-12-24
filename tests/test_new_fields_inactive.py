@@ -8,11 +8,13 @@ Invariants:
 
 - F1. Registry schema 4: a field keeps its 8 keys, and ``staged`` maps a field name to a task id. A staged
   field is registered and has no v1.7.0 column. Here every one of them also comes after the last CP3 column
-  of its sheet, and its task is in ``.devloop/tasks.json``.
+  of its sheet, and its task is in ``.devloop/tasks.json`` and is the one ``WRITTEN_BY_TASK`` lists. No key of
+  the registry is repeated.
 - F2. The 414 fields of CP3 keep their name, sheet and column.
 - F3. Both engines write a staged field blank in every row of every plan. In Python the view holds ``None``
   and refuses a value; in VBA a generated procedure sets the cell kinds back to blank after ``RowKinds``
-  has made each release sheet's columns numbers.
+  has made each release sheet's columns numbers. ``EngineLedger`` sets a kind by a column's name only, or by a
+  loop from 1 to a named column, so no other line can reach a staged place unseen.
 - F4. The generated constants of both languages, and the writer's sheet areas, equal a fresh write.
 - F5. The authored build shows each staged column: its header in row 4, "Not used yet" in row 3, and blank
   cells in rows 5 to 130. The ledger's grey rule keeps its CP3 area, and no formula of the workbook (cell,
@@ -56,6 +58,49 @@ CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access'
 STAGED_WIDTHS = {'Projection': 28, 'Healthcare': 2, 'Year_Policy': 34}
 # Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
+# The task that will write each staged field, held apart from the registry. A task takes its own fields out.
+WRITTEN_BY_TASK = {
+    'cp5-c1': 'healthcare.hsa_qualified_budget_portion healthcare.hsa_qualified_ltc_portion',
+    'cp5-h1-2': (
+        'projection.benefit_index_primary projection.benefit_index_spouse projection.benefit_gross_primary '
+        'projection.benefit_gross_spouse projection.benefit_gross_total'
+    ),
+    'cp5-h1-4': (
+        'projection.benefit_withheld_primary projection.benefit_withheld_spouse projection.benefit_received_primary '
+        'projection.benefit_received_spouse projection.benefit_withheld_total projection.benefit_timing_status_primary '
+        'projection.benefit_timing_status_spouse year_policy.earnings_test_exempt_below_fra '
+        'year_policy.earnings_test_exempt_fra_year year_policy.earnings_test_base_year'
+    ),
+    'cp5-h4-1': (
+        'projection.deferral_excess_primary projection.deferral_excess_spouse projection.contribution_status_primary '
+        'projection.contribution_status_spouse year_policy.deferral_limit year_policy.contribution_limits_base_year'
+    ),
+    'cp5-h4-2': 'year_policy.catch_up_limit year_policy.catch_up_60_63_limit',
+    'cp5-h4-3': 'projection.employer_unmade_primary projection.employer_unmade_spouse year_policy.annual_additions_limit',
+    'cp5-h4-4': 'year_policy.roth_catch_up_wage_threshold',
+    'cp5-h4-5': (
+        'projection.hsa_contribution_excess projection.hsa_contribution_status year_policy.hsa_self_only_limit '
+        'year_policy.hsa_family_limit year_policy.hsa_catch_up_limit'
+    ),
+    'cp5-h5a': (
+        'projection.surcharge_tier_primary projection.surcharge_tier_spouse year_policy.surcharge_floor_single_1 '
+        'year_policy.surcharge_floor_single_2 year_policy.surcharge_floor_single_3 year_policy.surcharge_floor_single_4 '
+        'year_policy.surcharge_floor_single_5 year_policy.surcharge_floor_joint_1 year_policy.surcharge_floor_joint_2 '
+        'year_policy.surcharge_floor_joint_3 year_policy.surcharge_floor_joint_4 year_policy.surcharge_floor_joint_5 '
+        'year_policy.surcharge_amount_1 year_policy.surcharge_amount_2 year_policy.surcharge_amount_3 '
+        'year_policy.surcharge_amount_4 year_policy.surcharge_amount_5 year_policy.surcharge_base_year'
+    ),
+    'cp5-h5b': 'projection.surcharge_magi_used projection.surcharge_lookback_status',
+    'cp5-h7-a': (
+        'projection.rmd_start_age_statutory projection.rmd_start_age_used projection.rmd_start_age_basis '
+        'year_policy.rmd_divisor'
+    ),
+    'cp5-m1': (
+        'projection.senior_deduction year_policy.senior_deduction_per_person year_policy.senior_phaseout_start_single '
+        'year_policy.senior_phaseout_start_joint year_policy.senior_phaseout_rate '
+        'year_policy.senior_deduction_qualified_count'
+    ),
+}
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
@@ -67,6 +112,13 @@ def staged_fields() -> list[Field]:
     """Return the staged fields in the registry's order."""
     named = ledger_fields.staged()
     return [field for field in ledger_fields.load() if field.name in named]
+
+
+def wrong_tasks(staged: Mapping[str, str]) -> list[str]:
+    """Name each field whose task in a staged map is not the one listed here, in the map's order."""
+    listed = {name: task for task, names in WRITTEN_BY_TASK.items() for name in names.split()}
+    return [f'{name}: {staged.get(name)}, listed {listed.get(name)}' for name in dict.fromkeys((*staged, *listed))
+            if staged.get(name) != listed.get(name)]
 
 
 def cp3_digest(fields: list[Field]) -> str:
@@ -97,6 +149,29 @@ def blank_positions(source: str) -> list[int]:
         if match is None:
             raise ValueError(f'The procedure of the staged kinds holds another statement: {line!r}')
         found.append((held[match[1]] if match[1] else 0) + held[match[2]])
+    return found
+
+
+def written_kinds(source: str, held: Mapping[str, int]) -> list[int]:
+    """Give every place of a ledger row whose cell kind the text of EngineLedger sets, loops included.
+
+    A place is written as a named column, with its sheet's offset if it has one, or as the counter of a loop from 1 to
+    a named column. Any other form is refused, a number above all: no reader could tell which field it is.
+    """
+    found, last = [], ''
+    for line in source.splitlines():
+        code = line.split("'", 1)[0]
+        if re.match(r'\s*(For j|Next j|j) ?(=|$)', code, re.IGNORECASE):  # The counter is known inside its loop only.
+            loop = re.fullmatch(r'\s*For j = 1 To (\w+)\s*', code)
+            last = loop[1] if loop else ''
+        if not re.search(r'\bkinds\s*\(', code, re.IGNORECASE) or re.match(r'(Private|Public) Sub |    ReDim kinds\(', code):
+            continue
+        match = re.fullmatch(r'\s*kinds\(r, (?:([A-Z]+_AT) \+ )?(j|[A-Z][A-Z0-9_]*)\) = ENGINE_CELL_(?:BLANK|NUMBER|TEXT)\s*', code)
+        column = '' if match is None else last if match[2] == 'j' else match[2]
+        if match is None or column not in held or (match[1] or column) not in held:
+            raise ValueError(f'EngineLedger sets a kind by something else than a named column: {line.strip()!r}')
+        offset = held[match[1]] if match[1] else 0
+        found += range(offset + 1, offset + held[column] + 1) if match[2] == 'j' else [offset + held[column]]
     return found
 
 
@@ -164,9 +239,10 @@ class Registry(TestCase):
         tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
         self.assertLessEqual(set(staged.values()), tasks)
         self.assertEqual({task.split('-')[0] for task in staged.values()}, {'cp5'})
+        self.assertEqual(wrong_tasks(staged), [])
 
     def test_each_broken_rule_of_the_map_is_named(self) -> None:
-        """A map that is no map, an unknown field, a v1.7.0 field and a value that is no task id are each refused."""
+        """A map that is no map, an unknown field, a v1.7.0 field, a value that is no task id and a repeated key are each refused."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         first = next(iter(staged))
         cases: tuple[tuple[Any, str], ...] = (
@@ -182,6 +258,15 @@ class Registry(TestCase):
                 path.write_text(json.dumps(record | {'staged': changed}), encoding='ascii')
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
                     ledger_fields.load(path)
+            # JSON keeps the last of two equal keys, so the first would be lost without a word.
+            text, last = ledger_fields.REGISTRY.read_text(encoding='ascii'), '"projection.senior_deduction": "cp5-m1"'
+            for key, old, new in (('projection.senior_deduction', last, f'{last}, {last.replace("m1", "h5b")}'),
+                                  ('staged', '"code_bases": {', '"staged": {}, "code_bases": {')):
+                self.assertEqual(text.count(old), 1)
+                path.write_text(text.replace(old, new), encoding='ascii')
+                for read in (ledger_fields.load, ledger_fields.comparison_fields):
+                    with self.subTest(key=key, read=read.__name__), self.assertRaisesRegex(ValueError, f'repeats the key {key!r}'):
+                        read(path)
 
     def test_cp3_fields_do_not_move(self) -> None:
         """F2: the 414 fields of CP3 keep their name, sheet and column."""
@@ -241,6 +326,18 @@ class Vba(TestCase):
         numbers = '    For j = 1 To POLICY_AT\n        kinds(r, j) = ENGINE_CELL_NUMBER\n    Next j\n'
         self.assertIn(numbers + '    EngineLedgerFields_BlankStaged r, kinds\n', rows)
         self.assertEqual(rows.count('ENGINE_CELL_NUMBER'), 1)
+        # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
+        held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
+        every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
+        self.assertEqual(len(every), 64)
+        self.assertEqual(ledger_rows.count(numbers), 1)
+        written = written_kinds(ledger_rows.replace(numbers, ''), held)
+        self.assertGreater(len(written), 145 + 47)
+        self.assertFalse(set(written) & set(every))
+        for path in sorted(ENGINE.glob('*.bas')):
+            if path.name not in ('EngineLedger.bas', 'EngineLedgerFields.bas'):
+                with self.subTest(module=path.name):  # EngineCompare's kinds are its three settings, one index each.
+                    self.assertNotRegex(path.read_text(encoding='ascii'), r'(?i)\bkinds\s*\([^()\n]*,[^()\n]*\)\s*=')
 
     def test_no_module_names_a_staged_field(self) -> None:
         """The two engine sheets start blank, so a staged column of theirs is blank while no module names it."""
@@ -336,12 +433,26 @@ class Controls(TestCase):
         self.assertEqual(blank_positions(source.replace(line, '')), staged_positions()[1:])
         with self.assertRaisesRegex(ValueError, 'another statement'):
             blank_positions(source.replace(line, line.replace('BLANK', 'NUMBER')))
+        held, rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
+        text = '    kinds(r, PROJECTION_PHASE) = ENGINE_CELL_TEXT\n'
+        self.assertEqual(rows.count(text), 1)
+        for planted in ('kinds(r, 90) = 1', 'kinds(r, POLICY_AT + 146) = 1', 'kinds(r, 90) = ENGINE_CELL_NUMBER',
+                        'If r > 0 Then Kinds(r, 90) = ENGINE_CELL_NUMBER', 'kinds(r, k) = ENGINE_CELL_NUMBER',
+                        'j = 146\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER'):
+            with self.subTest(planted=planted), self.assertRaisesRegex(ValueError, 'something else than a named column'):
+                written_kinds(rows.replace(text, f'{text}    {planted}\n'), held)
+        for planted, place in (('kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER', 252 + 174),
+                               ('For j = 1 To YEAR_POLICY_DEFERRAL_LIMIT\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER', 252 + 146)):
+            with self.subTest(planted=planted):
+                self.assertIn(place, written_kinds(rows.replace(text, f'{text}    {planted}\n'), held))
 
     def test_a_moved_field_and_a_stale_block_are_seen(self) -> None:
         """A CP3 field moved one column changes the digest, and a registry that differs makes each output stale."""
         fields = list(ledger_fields.load())
         moved = [replace(field, column='J', index=10) if field.name == 'projection.gross_wages' else field for field in fields]
         self.assertNotEqual(cp3_digest(moved), CP3_FIELDS)
+        self.assertEqual(wrong_tasks(ledger_fields.staged() | {'year_policy.rmd_divisor': 'cp5-m1'}),
+                         ['year_policy.rmd_divisor: cp5-m1, listed cp5-h7-a'])
         self.assertNotEqual(ledger_fields.emit_vba(moved), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         shorter = {sheet: columns[:-1] if sheet == 'Year_Policy' else columns for sheet, columns in ledger.COLUMNS.items()}
         with patch.object(ledger, 'COLUMNS', shorter):
