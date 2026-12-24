@@ -27,7 +27,7 @@ from engine_context import (
 )
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY
-from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS, SURVIVOR_BENEFIT_ROW
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
@@ -130,12 +130,15 @@ class ContextGeneratorTest(unittest.TestCase):
         rows: set[int] = set()
         for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
             rows.update(range(int(first), int(last or first) + 1))
-        self.assertEqual(rows, set(MONEY_ROWS) | {SURVIVOR_BENEFIT_ROW})
+        self.assertEqual(rows, {*MONEY_ROWS, SURVIVOR_BENEFIT_ROW, *STAGED_MONEY_ROWS})
+        # The status of a staged row refuses more than the cap, so no cap cell reads one.
+        self.assertFalse([row for row in STAGED_MONEY_ROWS if f'Inputs!$B${row}' in formulas])
 
     def test_plan_mask_is_what_the_python_reader_reads(self) -> None:
         """Scope item 6: the Plan row mask is generated from what ``_entered`` reads, not typed."""
         history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
         expected = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+        expected |= set(range(143, 154))
         self.assertEqual(set(plan_rows()), expected)
         self.assertEqual(list(plan_rows()), sorted(expected))
 

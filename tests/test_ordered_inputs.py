@@ -9,7 +9,8 @@ Invariants:
 - I4. No input is on a row number that both engines use for an investment return measure.
 - I5. A workbook or record with no cell for a staged input stands for that input's carry value, and so does the
   dormant spouse of a Single plan.
-- I6. A staged input is placed and unwired: no value of it reaches ``PlanInputs`` or its digest.
+- I6. Both engines read each staged row, by lists made from one source, and none of the lists that feed a rule names
+  it. ``test_new_inputs_inactive`` holds that no value moves a figure.
 - I7. On v2 a person enters a birth year, and ``Inputs`` rows 8 and 9 stay the ages: the opening year less that
   year. A blank stays blank. On v1 the entry is the age. Every reader and writer of ``Inputs`` deals in ages.
 - I8. A birth year that gives an age outside 0 to 125 is refused by the name of its visible cell, and a bad opening
@@ -47,6 +48,7 @@ import input_order
 from model_acceptance import check_release_package
 import python_baseline as baseline
 import saved_ledger
+from risk_engine import fact_fields
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS, ScenarioError
 from reader_refusal_census_cases import moved_entries
@@ -249,7 +251,7 @@ class Version(TestCase):
             record = baseline.read(household.name)
             with self.subTest(household.name):
                 inputs = saved_ledger.plan_inputs(record)
-                self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record))
+                self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record) | saved_ledger.carried_rows())
                 self.assertEqual(inputs.digest, record['input_digest'])
 
 
@@ -392,7 +394,7 @@ class Scenarios(TestCase):
         column = {1: 'D', 2: 'E', 3: 'F'}
         cells = {f'{letter}{row}': value for number, letter in column.items()
                  for row, value in ((7, 'Same title'), (25, 1000. * number), (124, number / 10), (44, 100. * number))}
-        cells |= {f'{letter}{row}': number for number, letter in column.items() for row in (143, 150)}
+        cells |= {f'{letter}{row}': number for number, letter in column.items() for row in (150, 152)}
         with TemporaryDirectory() as folder:
             found: list[PlanInputs] = []
             for step, selected in enumerate((1, 2, 3, 1)):
@@ -400,8 +402,8 @@ class Scenarios(TestCase):
                 inputs = load_plan_inputs(book)
                 found.append(inputs)
                 with self.subTest(selected=selected):
-                    self.assertEqual([inputs.values[row] for row in (25, 124, 44)],
-                                     [1000. * selected, selected / 10, 100. * selected])
+                    self.assertEqual([inputs.values[row] for row in (25, 124, 44, 150, 152)],
+                                     [1000. * selected, selected / 10, 100. * selected, selected, selected])
                 with FormulaView(book) as view:
                     for source, value in cells.items():
                         self.assertEqual(view.cell(input_order.SHEET, input_order.ENTRIES[source]).value, value, source)
@@ -488,9 +490,9 @@ class Checks(TestCase):
 
 
 class Build(TestCase):
-    """I6, and the pairing of each visible label with the input its row feeds."""
+    """The staged rows, and the pairing of each visible label with the input its row feeds."""
 
-    def test_rows_are_placed_and_unwired(self) -> None:
+    def test_rows_are_placed(self) -> None:
         """Each staged row has its label, unit, note, links and active cell, and rows 155 to 160 are empty."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
@@ -551,19 +553,6 @@ class Build(TestCase):
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
-    def test_no_value_reaches_the_reader(self) -> None:
-        """No reader list names a staged row, and a value in every staged cell leaves the inputs and digest equal."""
-        self.assertEqual(set(STAGED_ROWS) & (set(SCENARIO_INPUT_ROWS) | set(engine_context.plan_rows())), set())
-        build = cp4_gate.authored()
-        plain = load_plan_inputs(build)
-        filled = {input_order.ENTRIES[source]: 1 for source in input_order.CARRY}
-        for scenario in (1, 2, 3):
-            with self.subTest(scenario=scenario):
-                chosen = {input_order.SHEET: {'B4': scenario}}
-                changed = {input_order.SHEET: {'B4': scenario, **filled}}
-                self.assertEqual(load_plan_inputs(build, overrides=changed), load_plan_inputs(build, overrides=chosen))
-        self.assertEqual(plain.digest, load_plan_inputs(build, overrides={input_order.SHEET: filled}).digest)
-
     def test_messages_name_current_rows(self) -> None:
         """Every visible row a message names is where the layout map puts that entry."""
         rate, reference = input_order.ROWS[41], input_order.ROWS[62]
@@ -579,6 +568,22 @@ class Build(TestCase):
         held = cp4_gate.found_build()['literals'][engine_context.STATE_SHEET]
         self.assertEqual(places, {row: held[f'K{row}'].strip('"') for row in places})
         self.assertEqual((len(places), set(re.findall(r'"L(\d+)" of statusSheet', driver))), (2, set(places)))
+
+
+class Reader(TestCase):
+    """I6: the lists both engines read the staged rows by."""
+
+    def test_staged_rows_are_wired(self) -> None:
+        """The Plan block ends at the last staged row in the registry, the workbook and VBA, and one list names the blanks."""
+        self.assertEqual(set(STAGED_ROWS) & set(SCENARIO_INPUT_ROWS), set())
+        self.assertLessEqual(set(STAGED_ROWS), set(engine_context.plan_rows()))
+        self.assertEqual({engine_context.PLAN_ROW_TOTAL, fact_fields.PLAN_ROW_TOTAL, STAGED_ROWS[-1]}, {153})
+        self.assertEqual(engine_context.block_areas()['Plan'], 'Inputs!$B$1:$B$153')
+        blank = [row for row in STAGED_ROWS if None in VALUES[row][0]]
+        self.assertEqual(input_order.OPTIONAL_BLANKS, (122, 123, 138, 139, 140, 141, *blank))
+        mapping = engine_context.reader_mapping()
+        self.assertIn(mapping, READER.read_text(encoding='ascii'))
+        self.assertIn(f"        Case {', '.join(map(str, input_order.OPTIONAL_BLANKS))}\n            PlanBlank = True\n", mapping)
 
 
 class Validation(TestCase):

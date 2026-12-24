@@ -43,7 +43,7 @@ class RecordTests(TestCase):
             inputs, old = saved_ledger.plan_inputs(record), saved_ledger.scenario(record)
             with self.subTest(household.name):
                 entered = saved_ledger.entered_rows(record)
-                self.assertEqual(dict(inputs.values), entered)
+                self.assertEqual(dict(inputs.values), entered | saved_ledger.carried_rows())
                 self.assertEqual({row for row, value in inputs.values.items() if isinstance(value, str)},
                                  {row for row, value in entered.items() if isinstance(value, str)})
                 self.assertEqual(dict(inputs.law), saved_ledger.law_literals(record))

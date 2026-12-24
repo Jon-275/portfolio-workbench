@@ -23,6 +23,7 @@ from types import MappingProxyType
 from typing import Any
 
 import python_baseline as baseline
+import input_order
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
@@ -197,6 +198,11 @@ def entered_rows(record: Record) -> dict[int, Cell]:
     stored = record['scenario']
     calculated = set(stored['calculated_input_rows'])
     return {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+
+
+def carried_rows() -> dict[int, Cell]:
+    """Return the ``Inputs`` rows no rule uses yet as the loader gives them for a workbook without them."""
+    return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED}
 
 
 def law_literals(record: Record) -> dict[str, Cell]:
