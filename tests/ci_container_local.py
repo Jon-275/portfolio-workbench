@@ -57,7 +57,7 @@ TOOLCHAIN = {
     '/usr/lib/libreoffice/program/soffice.bin': 'b21eaa509cba8becc51d0cd883fbfc4d923381364744c9fa367fd26393b9fc1f',
     '/venv/bin/python': '77832184a9edb53ff4ad1610b22239791a593307586fce3594daaf748f74ad66',
 }
-CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13f926181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
+CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13fb26181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
 ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
            kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
            glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')

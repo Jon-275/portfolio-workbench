@@ -18,7 +18,7 @@ import ci_results_local as results
 
 IMAGE = 'sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9'
 KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
-CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13f926181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
+CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13fb26181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
 ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
            kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
            glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')
@@ -310,7 +310,9 @@ class LocalContainer(unittest.TestCase):
         self.assertEqual(local.KEY, KEY)
         self.assertEqual(local.isa(diagnostics), (True, True))
         for bad in ('', x86, diagnostics.replace('0xefb3ffff', '0xefb3fffe'),
-                    diagnostics.replace('0x7e13f926181', '0x7e13f926182'), diagnostics.replace('aarch64', 'x86_64'),
+                    diagnostics.replace('0x7e13fb26181', '0x7e13fb26182'), diagnostics.replace('aarch64', 'x86_64'),
+                    # The value the guest reported before macOS 27.3.1: one capability fewer (bit 21).
+                    diagnostics.replace('0x7e13fb26181', '0x7e13f926181'),
                     '\n'.join(reversed(CPU)), *('\n'.join(CPU + [line]) for line in CPU),
                     *('\n'.join(row for row in CPU if row != line) for line in CPU)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
