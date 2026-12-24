@@ -125,8 +125,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
 # cp4-l1a1, and the opening year they are read with comes before them.
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
 CONTEXT = '4883d6585a427eea1a5491c6cceb81d4fd41f8997f8e7928a217fc66b4ebf170'
-# The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153.
-KEPT_ROWS = (154, 160)
+# The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
+# and cp4-l1a2 took 154.
+KEPT_ROWS = (155, 160)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 

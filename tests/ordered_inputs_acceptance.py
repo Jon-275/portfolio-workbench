@@ -12,6 +12,7 @@ import input_order
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from six_state_release_matrix import STATES
 from state_policy import STATE_TABLE_COLUMNS, STATE_TABLE_HEADER_ROW
+from test_ordered_inputs import JOINT_ONLY, VALUES, said_of
 from workbook_protection_acceptance import check as check_protection
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
@@ -99,6 +100,28 @@ def verify_invalid(path: Path, text: str) -> None:
     print(f'PASS pasted invalid input: {text}', flush=True)
 
 
+def staged_cases() -> list[dict[int, tuple[object, bool]]]:
+    """Every value of ``VALUES`` in as few plans as hold them: in each, a value of each row and whether it is accepted.
+
+    The first plans hold accepted values only.
+    """
+    listed = {row: [*((value, True) for value in accepted), *((value, False) for value in refused)]
+              for row, (accepted, refused) in VALUES.items()}
+    return [{row: values[place % len(values)] for row, values in listed.items()} for place in range(max(map(len, listed.values())))]
+
+
+def verify_staged(path: Path, case: dict[int, tuple[object, bool]], *, joint: bool) -> None:
+    """Each row that no rule uses yet is checked by itself, and the first refused one blocks the plan and is named."""
+    expected = {row: 'OK' if accepted or not joint and row in JOINT_ONLY else said_of(row) for row, (_, accepted) in case.items()}
+    first = next((text for text in expected.values() if text != 'OK'), 'OK')
+    with Workbook(path) as book:
+        model_inputs, shown = book['Inputs'], book[input_order.SHEET]['A3'].value
+        assert {row: model_inputs[f'I{row}'].value for row in case} == expected
+        assert (model_inputs['B71'].value, model_inputs['B154'].value) == ('OK', first)
+        assert (model_inputs['B70'].value > 0, shown) == (first == 'OK', 'Ready to review' if first == 'OK' else first)
+    print(f'PASS inputs no rule uses yet, {"Joint" if joint else "Single"}: {first}', flush=True)
+
+
 def main() -> None:
     """Exercise the physical editor, both household scenarios and pasted inputs on the built workbook.
 
@@ -135,10 +158,19 @@ def main() -> None:
         older = pool.submit(run, 'opening-year-moves', {}, {'B8': 2028})
         phase = pool.submit(run, 'unused-retirement', {'D53': 37, 'D37': None, 'D9': ''})
         zero = pool.submit(run, 'explicit-zero', {'D9': 0})
+        cases = staged_cases()
+        staged = [(pool.submit(run, f'staged-{place}', {'B4': 2, **{f'E{row}': value for row, (value, _) in case.items()}}), case)
+                  for place, case in enumerate(cases)]
+        # A Single plan does not look at the spouse's rows, whatever they hold.
+        alone = {row: cases[-1][row] if row in JOINT_ONLY else cases[0][row] for row in VALUES}
+        single = pool.submit(run, 'staged-single', {'B4': 1, **{f'D{row}': value for row, (value, _) in alone.items()}})
         for scenario, future in ready.items():
             verify_ready(future.result(), scenario)
         for future, text in invalid:
             verify_invalid(future.result(), text)
+        for future, case in staged:
+            verify_staged(future.result(), case, joint=True)
+        verify_staged(single.result(), alone, joint=False)
         verify_unused_phase(phase.result())
         # The ages need the opening year, so its message comes before the one of the state.
         verify_invalid(early.result(), 'Enter the opening year on Plan Inputs row 8')

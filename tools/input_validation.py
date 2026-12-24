@@ -3,7 +3,7 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import SPOUSE_MARKETPLACE_START_ROW
+from input_order import SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED, StagedInput
 from irmaa_history import HISTORY
 import state_catalog
 import state_tax_table
@@ -108,6 +108,48 @@ RULES = {
 }
 
 
+def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
+    """The entry rule of an input row that no rule of the plan uses yet, for the cells a person fills."""
+    message = f'{staged.ask}, or leave it blank.' if staged.optional else f'{staged.ask}.'
+    return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
+
+
+def staged_check(staged: StagedInput) -> str:
+    """Say what is wrong with such a row in the selected scenario, or OK. A spouse row is checked in a Joint plan only.
+
+    It repeats the entry rule, which a paste can bypass. Each test looks at a cell's type before its value, so an
+    error in the row or in the household profile gives a text and never an error.
+    """
+    cell, profile = f'B{staged.row}', f'B{WORKBOOK_HOUSEHOLD_PROFILE_ROW}'
+    whole = f',{cell}=INT({cell})' if staged.whole else ''
+    blank = f'IF(ISTEXT({cell}),{cell}="",FALSE)' if staged.optional else 'FALSE'
+    message = f'"{staged.ask} on {SHEET} row {ROWS[staged.row]}{", or leave it blank" if staged.optional else ""}"'
+    if staged.joint_only:
+        message = f'IF(ISTEXT({profile}),IF(EXACT({profile},"Joint"),{message},"OK"),"OK")'
+    return f'=IF(IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank}),"OK",{message})'
+
+
+def staged_status() -> str:
+    """The first of those checks that is not OK, in the order of the rows."""
+    status = '"OK"'
+    for staged in reversed(STAGED):
+        status = f'IF(I{staged.row}<>"OK",I{staged.row},{status})'
+    return f'={status}'
+
+
+def append_rule(section: ET._Element, rule: tuple[str, str, str | None, object, object, str, bool]) -> None:
+    """Write one entry rule to a sheet's list of them."""
+    cells, kind, operator, first, last, message, optional = rule
+    item = ET.SubElement(section, X + 'dataValidation', sqref=cells, type=kind,
+                         allowBlank='1' if optional else '0', showErrorMessage='1', errorStyle='stop',
+                         errorTitle='Check this input', error=message)
+    if operator:
+        item.set('operator', operator)
+    ET.SubElement(item, X + 'formula1').text = str(first)
+    if last is not None:
+        ET.SubElement(item, X + 'formula2').text = str(last)
+
+
 def apply(name: str, root: ET._Element, *, with_state_policy: bool = False,
           with_single_filing_profile: bool = False, with_irmaa_history: bool = False,
           with_multi_state_policy: bool = False, with_state_filing: bool = False,
@@ -164,15 +206,8 @@ def apply(name: str, root: ET._Element, *, with_state_policy: bool = False,
             root.append(validations)
         else:
             following.addprevious(validations)
-    for cells, kind, operator, first, last, message, optional in rules:
-        item = ET.SubElement(validations, X + 'dataValidation', sqref=cells, type=kind,
-                             allowBlank='1' if optional else '0', showErrorMessage='1', errorStyle='stop',
-                             errorTitle='Check this input', error=message)
-        if operator:
-            item.set('operator', operator)
-        ET.SubElement(item, X + 'formula1').text = str(first)
-        if last is not None:
-            ET.SubElement(item, X + 'formula2').text = str(last)
+    for rule in rules:
+        append_rule(validations, rule)
     validations.set('count', str(len(validations)))
 
 
