@@ -269,7 +269,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
+            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1040 + 699 + 42 + 1559})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -303,9 +303,10 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2.
+        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2. The
+        # context segments of their 33 entry cells and their 11 error checks are in the first and the third number.
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559 + 67)
+        self.assertEqual(len(set(graph) - helpers), 6537 + 1 + 699 + 42 + 1559 + 67)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -450,7 +451,7 @@ class CandidateContextTest(unittest.TestCase):
         source = entry_precision.READER.read_text(encoding='ascii')
         self.assertIn(entry_precision.render(found.entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        self.assertEqual(len(found.entries), 836)
+        self.assertEqual(len(found.entries), 869)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]

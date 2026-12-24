@@ -122,9 +122,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
 # (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
-# cp4-l1a1, and the opening year they are read with comes before them.
+# cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
+# inputs no rule uses yet, one segment each, and moved no other.
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = '4883d6585a427eea1a5491c6cceb81d4fd41f8997f8e7928a217fc66b4ebf170'
+CONTEXT = '4e75f49f238b3645e969828cdc65d531a62d475833a9fde96673bd972dd5e657'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
 # and cp4-l1a2 took 154.
 KEPT_ROWS = (155, 160)

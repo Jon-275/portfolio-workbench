@@ -263,13 +263,14 @@ TRACKED_FILES = (
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
     'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
-    'tests/test_reader_refusal_parity.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
+    'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 17 others run the other files: 23 commands without a row. Unit K9-5
-# retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 21, 'tracked_commands': 17, 'commands': 23}
+# Six commands run the fixture's modules, 16 others run the other files: 22 commands without a row. Unit K9-5
+# retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
+# cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 20, 'tracked_commands': 16, 'commands': 22}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}

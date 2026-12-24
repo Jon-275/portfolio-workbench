@@ -611,7 +611,7 @@ command taken out of the workflow. Some of that coverage is retired with a recor
 replacement tests run in Calc only in the `full` route (`engine_funding`, `engine_base_calc`), where the
 retired steps ran on integration pull requests too. Thirteen cases of the retired payroll and Texas checks
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
-beside their rows and carry no source citation, because neither retired check had one. The 23 commands
+beside their rows and carry no source citation, because neither retired check had one. The 22 commands
 that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
 the seven test modules that still name `fresh_formula_workbook()`.
 `OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
