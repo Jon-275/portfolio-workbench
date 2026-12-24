@@ -210,9 +210,10 @@ jobs:
         # and market-paths parts of engine_base_calc require Calc for all host methods,
         # including the Mac driver exercised in Calc. Actual Excel evidence stays separate.
         # K-6 readers that require the built candidate run only in engine_base_calc.
-        # The last command runs every cutover check module (tests/cutover/check_*.py). One of
-        # them is a live Calc check, skipped by name here; release_workbook runs it with Calc
-        # through test_engine_cutover.
+        # The last command runs every cutover check module (tests/cutover/check_*.py). Skipped
+        # by name here: one live Calc check, which release_workbook runs with Calc through
+        # test_engine_cutover; three modules that read this workflow with PyYAML, which the
+        # locked requirements do not hold; and one that needs the Git history of v1.7.0.
         run: |
           python tools/vba_lint.py
           python tools/engine_fields.py --check
