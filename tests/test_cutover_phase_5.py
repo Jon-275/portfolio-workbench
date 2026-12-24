@@ -204,11 +204,13 @@ class Sources(unittest.TestCase):
         self.assertEqual(sorted(added & set(moved.values())), [])
         self.assertEqual(len(added), counts['added'])
         # A moved test is one ID gone and one ID new, so it leaves the count as it was.
-        # Units K9-6 and K9-7 then added tests of their own, which their records count the same way.
-        after, last = dispositions.LONG_FORMULA_COUNTS, dispositions.IFERROR_COUNTS
+        # Units K9-6 and K9-7 then added tests of their own, and the closeout retired and added some, which
+        # their records count the same way.
+        after, last, closeout = dispositions.LONG_FORMULA_COUNTS, dispositions.IFERROR_COUNTS, dispositions.CLOSEOUT_COUNTS
         self.assertEqual(after['before'], counts['before'] - len(retired) + len(added))
         self.assertEqual(last['before'], after['before'] - after['tests'] + after['added'])
-        self.assertEqual(len(current), last['before'] - last['tests'] + last['added'])
+        self.assertEqual(closeout['before'], last['before'] - last['tests'] + last['added'])
+        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
 
 
 class Built(unittest.TestCase):

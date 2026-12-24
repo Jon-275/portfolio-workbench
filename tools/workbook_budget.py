@@ -1,10 +1,16 @@
 """Measure a workbook's size and formulas, and compare them with a budget.
 
 Run ``python3 tools/workbook_budget.py workbook/retirement-model.xlsm`` to print the
-per-sheet figures. ``tests/workbook_budget.json`` holds two sets of ceilings: ``tracked``
-for the released workbook in the repository and ``build`` for a workbook built from the
-current source. A workbook that exceeds one fails ``tests/test_workbook_budget.py``. So does one more than 2%
-under one: lower the ceiling in the same change, so the gain cannot be lost later.
+per-sheet figures. ``tests/workbook_budget.json`` holds three sets of ceilings: ``tracked``
+for the released workbook in the repository, ``build`` for a workbook built from the
+current source and ``engine_candidate`` for the candidate the engine checks build. A workbook
+that exceeds one fails its test (``tests/test_workbook_budget.py``, or
+``tests/test_retired_sheet_readers.py`` for the candidate). So does one more than 2% under
+one: lower the ceiling in the same change, so the gain cannot be lost later.
+
+The plan's own ceilings for the engine workbook (150,000 formula cells, 800 characters in a
+formula, 27 sheets and 3,000,000 bytes of file) are numbers in ``tests/test_workbook_budget.py``.
+A fresh build is held to them, and no ceiling for a build in the JSON file may be above them.
 
 A formula cell is any cell with a formula element, including each cell that repeats a
 shared formula. A formula's length is the text Excel stores for it, counted once on the

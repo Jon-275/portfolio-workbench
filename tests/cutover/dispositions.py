@@ -188,11 +188,13 @@ def transition(original: set[str], current: set[str]) -> dict:
     """Compare discovered IDs. Changed implementations still need their own numerical evidence.
 
     A test that is gone is one that moved (``MOVES``) or one that retired with the trial model
-    (``TRIAL_MODEL_TESTS``) or with the formula model (``FORMULA_MODEL_TESTS``); any other is refused.
+    (``TRIAL_MODEL_TESTS``), with the formula model (``FORMULA_MODEL_TESTS``) or at the closeout
+    (``CLOSEOUT_TESTS``); any other is refused.
     A test that moved and whose new home retired in a later unit is retired, with both reasons.
     """
     rows = {}
-    retired = {test: row for row in (*TRIAL_MODEL_TESTS, *FORMULA_MODEL_TESTS) for test in row.tests}
+    retired = {test: row for row in (*TRIAL_MODEL_TESTS, *FORMULA_MODEL_TESTS, *CLOSEOUT_TESTS)
+               for test in row.tests}
     for key in sorted(original):
         if key in current:
             rows[key] = {'status': 'kept'}
@@ -676,7 +678,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'",
+         # The closeout: every cutover check module in one command. Until then no workflow step ran 45 of them.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1621,6 +1625,63 @@ IFERROR_COUNTS = {'before': 3123, 'tests': 0, 'added': 24}
 IFERROR_ADDED: tuple[str, ...] = (
     'test_risk_state_filing_layout.StateFilingLayoutTests.test_each_layout_takes_its_own_state_selection_only',
     'test_risk_shared_state_editable_layout.SharedEditorLayoutTests.test_each_layout_takes_its_own_state_selection_only')
+# The closeout of the cutover (task cp3-k9) retired the tests of one cutover check that had gone stale, and put
+# every cutover check module into the workflow (ADDED). Until then no workflow step, hook or task ran 45 of the
+# 49 check modules, so the stale check was not seen. Nothing holds the retired tests, and they are counted as
+# not held: each checked the route to the cutover, which is done, and no behaviour of the workbook. A second
+# stale check, the trace of a report's conditional format in check_retirement_paths, is not retired: its one
+# failing test was retargeted to the chain the tracer follows now.
+CLOSEOUT_TESTS = (
+    RetiredTests(
+        'Checked a census of the Python sources made before the cutover (tests/cutover/dependency_inventory.py, '
+        'with dependency_routes.py and holder_challenges.py): which file imported or reached the modules that '
+        'units K9-4 and K9-5 were to delete, the commands of the build script, and which test held a reconcile '
+        'route. Those modules and routes are deleted, so the census describes a tree that is gone: six of the '
+        '17 tests failed on this tree (the build script\'s commands changed and it no longer names '
+        'engine_candidate.py, and two pinned counts no longer matched: 30 declared holders for 39, and 5 '
+        'reconcile sites under tests/ for 16) and nothing ran them. The census was a disposable preview by its '
+        'own text, never a freeze. Not held: there is no source left for it to read. What replaced it is the '
+        'record in this file, held by test_cutover_phase_3 to test_cutover_phase_7, and the holder census of '
+        'test_risk_reconcile_shown_run.HolderCensusTests.',
+        (),
+        (*_tests('check_dependencies.Challenge', 'routes', 'script_and_late_access', 'dynamic_module_registry',
+                 'evidence_roundtrip', 'graph_mutants', 'wrapper_scope', 'wrapper_must_execute_and_use_the_walk',
+                 'single_profile_needs_an_independent_first_sale_check', 'delegated_reconciliation',
+                 'declared_holders', 'divergence_controls', 'distinct_sites'),
+         *_tests('check_dependencies.RouteReview', 'diagnostic_sibling', 'current_dynamic_and_command_routes',
+                 'unlisted_and_aliased_holders', 'effective_reach_and_openings', 'missing_or_retargeted_routes'))),
+)
+# The retired tests: how many, the check modules gone with them, the SHA-256 of their sorted IDs, and those not
+# held. "before" is every test ID under tests/ before the closeout, and "added" the tests it added: before - tests
+# + added is the number of tests now, so no other test is gone.
+CLOSEOUT_COUNTS = {'tests': 17, 'modules': 1,
+                   'digest': '5ab12568eeb83f2e0bd7eb76e8450e0bf5602d570f3813053a3182bdd6308091', 'not_held': 17,
+                   'before': 3147, 'added': 11}
+# The tests the closeout added.
+CLOSEOUT_ADDED: tuple[str, ...] = (
+    'test_workbook_budget.TrackedWorkbookTests.test_the_plan_ceilings_hold_on_a_fresh_build',
+    'test_workbook_budget.TrackedWorkbookTests.test_no_budget_block_exceeds_a_plan_ceiling',
+    'test_engine_cutover.Cutover.test_result_rows_have_a_fixed_height',
+    'test_engine_cutover.Cutover.test_the_result_sheet_states_the_rows_it_holds',
+    'test_engine_cutover.Cutover.test_the_run_limit_follows_the_measured_time',
+    'test_engine_cutover.Cutover.test_every_cutover_check_is_run',
+    'test_engine_cutover.Cutover.test_the_closeout_count_closes',
+    'test_native_shared_state_verify.SharedStateVerifyTests.test_a_blank_the_engine_leaves_is_read_and_any_other_is_refused',
+    'test_native_shared_state_verify.SharedStateVerifyTests.test_a_filled_cell_at_an_engine_blank_is_still_read',
+    'test_risk_scenario.ScenarioWorkbookTests.'
+    'test_the_published_layout_refuses_a_blank_in_a_field_an_engine_run_leaves_blank',
+    'test_retired_sheet_readers.CandidateRulesTest.test_a_build_that_cannot_run_calc_is_a_missing_candidate',
+)
+# Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
+CLOSEOUT_HELPERS: dict[str, str] = {
+    'cutover/dependency_inventory':
+        'Read the tracked tools and tests without importing them and recorded which reached the modules the '
+        'cutover was to delete; a manual command captured the census to a file outside the repository.',
+    'cutover/dependency_routes':
+        'Reviewed the indirect routes of that census (dynamic imports, shell commands, the task partition).',
+    'cutover/holder_challenges':
+        'Checked, on source text, which tests held a reconcile route and how each wrapped its call.',
+}
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 FORMULA_MODEL_HELPERS: dict[str, str] = {
     'single_profile_acceptance':

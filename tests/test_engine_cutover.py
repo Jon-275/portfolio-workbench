@@ -1,10 +1,43 @@
-"""Check the first-open workbook on the platform that built it."""
+"""Check the first-open workbook on the platform that built it, and close the cutover's own record."""
 from copy import deepcopy
+from hashlib import sha256
+from inspect import signature
+from pathlib import Path
 from unittest import TestCase
+from zipfile import ZipFile
 
+from lxml import etree
+from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter
+
+from cutover import dispositions
+from cutover.check_example_calculation import LiveReport  # noqa: F401  the live Calc bridge check runs here
 from cutover.check_example_uno import MacRoute, Uno  # noqa: F401  the build route's offline controls run here
 from cutover.shipped_ledger import inspect_example
-from fresh_risk_fixture import fresh_risk_workbook
+import fresh_risk_fixture
+from fresh_risk_fixture import fresh_risk_run, fresh_risk_workbook
+import release_example_run
+from risk_engine.market_layout import funding_paths, trial
+from test_cutover_phase_3 import WORKFLOW, commands, known_tests
+from xlsx_values import sheet_parts
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+# The one workflow command that runs every cutover check module, and the one module that holds no test: a
+# helper of test_reconciled_runs_from_the_mac_evidence below.
+CHECKS = "structure_and_reports: PYTHONPATH=tools:tests python -m unittest discover -s tests/cutover -p 'check_*.py'"
+HELPERS = ('check_site_runs',)
+
+
+def row_heights(workbook: Path, sheet: str) -> tuple[set[int], list[int]]:
+    """Return the rows a sheet's XML holds, and those among them without a fixed height."""
+    held, loose = set(), []
+    with ZipFile(workbook) as archive, archive.open(sheet_parts(archive)[sheet]) as part:
+        for _, row in etree.iterparse(part, events=('start',), tag=MAIN + 'row'):
+            number = int(row.get('r'))
+            held.add(number)
+            if row.get('ht') is None or row.get('customHeight') != '1':
+                loose.append(number)
+    return held, loose
 
 
 class Cutover(TestCase):
@@ -145,3 +178,86 @@ class Cutover(TestCase):
             found = inventory(view)
         self.assertEqual(len(found['editable']), 294)
         self.assertEqual([len(row['warnings']) for row in found['scenarios'].values()], [3, 3, 3])
+
+    def test_result_rows_have_a_fixed_height(self) -> None:
+        """Every row of stored market results has a set height, in the build and in a completed run.
+
+        Calc chooses the height of a row with none set when it opens a file, by laying out the row's text. A
+        completed run stores its assumption record, 15,285 characters, twice in each row of Risk_Trials, in
+        wrapped columns, so 2,033 rows with no set height took 971 seconds to open on a Mac.
+        """
+        for state, path in (('build', fresh_risk_workbook()), ('completed run', fresh_risk_run())):
+            held, loose = row_heights(path, trial.SHEET)
+            absent = sorted(set(range(trial.FIRST, trial.LAST + 1)) - held)
+            with self.subTest(state=state, sheet=trial.SHEET):
+                self.assertEqual((len(absent), absent[:3], len(loose), loose[:3]), (0, [], 0, []))
+            held, loose = row_heights(path, funding_paths.DATA_SHEET)
+            absent = sorted(set(range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)) - held)
+            with self.subTest(state=state, sheet=funding_paths.DATA_SHEET):
+                self.assertEqual((len(absent), absent[:3], len(loose), loose[:3]), (0, [], 0, []))
+
+    def test_the_result_sheet_states_the_rows_it_holds(self) -> None:
+        """The range Risk_Trials states for itself reaches its last result row, in the build and in a completed run.
+
+        A sheet's XML states its own range, and a reader that streams the sheet takes its size from it. The build
+        gives every result row a set height, so the sheet holds rows to the last one, and its stated range must
+        end there too, at the last column a cell of the sheet has.
+        """
+        for state, path in (('build', fresh_risk_workbook()), ('completed run', fresh_risk_run())):
+            with ZipFile(path) as archive, archive.open(sheet_parts(archive)[trial.SHEET]) as part:
+                root = etree.parse(part).getroot()
+            last = max(column_index_from_string(coordinate_from_string(cell.get('r'))[0])
+                       for cell in root.iter(MAIN + 'c'))
+            with self.subTest(state=state):
+                self.assertEqual(max(int(row.get('r')) for row in root.iter(MAIN + 'row')), trial.LAST)
+                self.assertEqual(root.find(MAIN + 'dimension').get('ref'), f'A1:{get_column_letter(last)}{trial.LAST}')
+
+    def test_the_run_limit_follows_the_measured_time(self) -> None:
+        """The fixture's limit for a Calc call of the run is the guide's rule, and the script's own is no shorter."""
+        measured, limit = fresh_risk_fixture.MEASURED_RUN_SECONDS, fresh_risk_fixture.RUN_TIMEOUT
+        # The guide's rule for a Calc limit: the measured seconds times 2.55, rounded up to ten, never under 60.
+        self.assertEqual(limit, max(60, -(-(measured * 255) // 1000) * 10))
+        default = signature(release_example_run.run_release_example).parameters['timeout'].default
+        self.assertEqual((default, default >= limit), (600, True))
+        for seconds in fresh_risk_fixture.RUN_SECONDS:
+            print(f'\ncompleted run made here in {seconds:.0f} s (slowest Calc call measured at {measured} s, '
+                  f'limit {limit} s a call)')
+
+    def test_every_cutover_check_is_run(self) -> None:
+        """One workflow command runs every cutover check module, and each module but the named helper holds a test."""
+        self.assertEqual(commands(WORKFLOW.read_text(encoding='utf-8')).count(CHECKS), 1)
+        self.assertIn(CHECKS, dispositions.ADDED)
+        modules = sorted(path.stem for path in (ROOT / 'tests' / 'cutover').glob('check_*.py'))
+        tested = {test.split('.')[0] for test in known_tests()}
+        self.assertEqual(tuple(module for module in modules if module not in tested), HELPERS)
+        self.assertGreater(len(modules), 40)
+
+    def test_the_closeout_count_closes(self) -> None:
+        """The tests of before the closeout, less those it retired by name, plus those it added, are the tests of now."""
+        current = known_tests()
+        rows, counts = dispositions.CLOSEOUT_TESTS, dispositions.CLOSEOUT_COUNTS
+        retired = {test: row for row in rows for test in row.tests}
+        self.assertEqual(sum(len(row.tests) for row in rows), len(retired))
+        self.assertEqual(sorted(set(retired) & current), [])
+        for row in rows:
+            self.assertTrue(row.tests and row.reason.strip())
+            self.assertEqual(sorted(set(row.held_by) - current), [], row.reason)
+            self.assertEqual('Not held' in row.reason, not row.held_by, row.reason)
+        mapping = dispositions.transition(set(retired), current)['mapping']
+        self.assertEqual({row['status'] for row in mapping.values()}, {'retired'})
+        gone = {test.split('.')[0] for test in retired} - {test.split('.')[0] for test in current}
+        folder = ROOT / 'tests' / 'cutover'
+        self.assertEqual([name for name in sorted(gone) if (folder / f'{name}.py').exists()], [])
+        for name, did in dispositions.CLOSEOUT_HELPERS.items():
+            self.assertTrue(did.strip() and not (ROOT / 'tests' / f'{name}.py').exists(), name)
+        added = set(dispositions.CLOSEOUT_ADDED)
+        self.assertEqual((len(added), sorted(added - current)), (len(dispositions.CLOSEOUT_ADDED), []))
+        not_held = sum(len(row.tests) for row in rows if not row.held_by)
+        self.assertEqual({'tests': len(retired), 'modules': len(gone), 'not_held': not_held, 'added': len(added),
+                          'digest': sha256('\n'.join(sorted(retired)).encode('utf-8')).hexdigest()},
+                         {name: counts[name] for name in ('tests', 'modules', 'not_held', 'added', 'digest')})
+        # The record is chained to the unit before it, and no command is left open.
+        last = dispositions.IFERROR_COUNTS
+        self.assertEqual(counts['before'], last['before'] - last['tests'] + last['added'])
+        self.assertEqual(len(current), counts['before'] - counts['tests'] + counts['added'])
+        self.assertEqual((dispositions.OPEN, dispositions.release_jobs()['open']), ({}, 0))

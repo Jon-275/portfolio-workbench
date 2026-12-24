@@ -5,13 +5,14 @@ Two checks, neither starts LibreOffice.
 The source check walks every Python file under ``tools``, in any folder, and names each read
 of a saved annual cell: an opening row, a saved sheet of a year, a scenario's saved rows, a
 cell taken by its column letter, or a loader function used or imported. A saved workbook's
-calculated rows may be read in six functions: the loader's four (``_read``, ``_model_rows``,
-``_validate_year``, ``_validate_irmaa_year``), which check a recalculated file, and
-``reconcile`` with its comparison ``held_to_workbook``, which compare results with the saved
-rows. Six more entries are listed because they read computed amounts under the workbook's
-column letters or the years of the engine's own runs, which the check cannot tell from saved
-cells: each is named with its count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read
-fails even inside a listed function.
+calculated rows may be read in seven functions: the loader's five (``_read``, ``_model_rows``,
+``_validate_year``, ``_validate_irmaa_year``, and ``_engine_blank``, which decides whether a
+blank is the engine's own), which check a recalculated file, and ``reconcile`` with its
+comparison ``held_to_workbook``, which compare results with the saved rows. Six more entries
+are listed because they read computed amounts under the workbook's column letters or the years
+of the engine's own runs, which the check cannot tell from saved cells: each is named with its
+count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read fails even inside a listed
+function.
 
 The source check is a lint on names. It sees the written forms a reviewer used to get round
 it (``getattr``, ``vars``, ``__dict__``, a column letter on ``cash`` or ``roth``, ``years``
@@ -79,8 +80,14 @@ ALLOWED: dict[tuple[str, str], int] = {
     # The loader: checks a recalculated file's saved rows against its inputs and keeps them for ``reconcile``.
     ('risk_engine/scenario', '_validate_year'): 5,
     ('risk_engine/scenario', '_validate_irmaa_year'): 5,
-    ('risk_engine/scenario', '_model_rows'): 4,
+    # The fifth read hands the prior year's saved row to ``_engine_blank``.
+    ('risk_engine/scenario', '_model_rows'): 5,
     ('risk_engine/scenario', '_read'): 3,
+    # Decides whether a blank in a completed engine run is one the engine leaves by its own rule: its one counted
+    # read is the year's net portfolio cash flow, and it also reads the prior year's total portfolio through
+    # ``prior``, a name this lint does not follow. The two give the year's capital, which is only compared with
+    # zero: neither is ever an input to a calculation.
+    ('risk_engine/scenario', '_engine_blank'): 1,
     # Not saved cells: the engine's own audited results of a year, kept under the workbook's column letters.
     ('risk_engine/report', '_first_shortfall'): 16,
     # Not saved cells: a funding row is laid out from the engine's audited results of a path, by column letter.
@@ -238,7 +245,7 @@ class SourceTests(TestCase):
         self.assertGreater(len([path for path in files if path.parent != TOOLS]), 20, 'and every folder under it')
         saved = {place: count for place, count in ALLOWED.items() if place[0] in ('risk_engine/annual', 'risk_engine/scenario')}
         own = sum(COMPUTED.values())
-        self.assertEqual((sum(saved.values()) - own, len(saved)), (24, 6))
+        self.assertEqual((sum(saved.values()) - own, len(saved)), (26, 7))
         print(f'\nsaved-cell reads: {sum(saved.values()) - own} in {len(saved)} functions that load or compare a saved workbook; '
               f'{sum(ALLOWED.values()) - sum(saved.values()) + own} reads of computed amounts by column letter or of the '
               f"engine's own runs in {len(ALLOWED) - len(saved)} more functions and in reconcile "

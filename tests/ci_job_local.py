@@ -56,12 +56,12 @@ JOB_PINS = {
     FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
     'release_workbook': 'edb7c091e4cfebc8841c851d567f3b19cde2cb8c6ce3548a7b9654fbc0d32b8b',
     'published_workbook_calc': '7f47aada7f14787cd89df3f478209b83e291ef4834bdc0642b7b868f864f0271',
-    'structure_and_reports': '768677746b8c919cc7ab481bd2e50f227fc4e75b6521e343db52f3e5b3b627b2',
+    'structure_and_reports': 'd2e6537d485893934ded29bdab4335b375e90cffe516295123dfc53d0060edf6',
     ENGINE: '636b255adf4b582307ad28a901bd51a8f8d3cd48f7b31a7e4355bed477f0ca71',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '70abed7845ca74001ba46eeb4e93fac9989a14e88f8987fec31866a850c1ba26'
+PAIR_PIN = '58f0cb86d2b3ab088703d5ad395798dd8859c71c7146c2d1c476ec9f0b054f41'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
@@ -174,7 +174,8 @@ def prerequisites(job: str, steps: list[Step], index: int) -> set[int]:
             keep.add(position)
         elif 'GITHUB_ENV' in command and (job != 'release_workbook' or 'RELEASE_RUN' not in command
                                          or '$RELEASE_RUN' in run):
-            # The release job's second run takes 18 minutes: keep it only for the step that reads it.
+            # The release job's second run is read by one step: keep it only for that step. It takes about half
+            # a minute on a Mac, and took 18 minutes before the result rows of Risk_Trials kept a set height.
             keep.add(position)
     return keep
 

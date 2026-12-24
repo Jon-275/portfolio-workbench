@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,16 +59,17 @@ def fresh_formula_workbook() -> Path:
 
 
 # Seconds one Calc call of the release run may take: the slowest call's measured time times 2.55, rounded up
-# to ten (the guide's rule for a Calc limit). The slowest call recalculates and saves the completed run, and
-# MEASURED_RUN_SECONDS is that call alone on an idle Mac, 22 December 2026, after cutover unit K9-4 removed
-# the trial model. The whole run took 1,099 s, and 1,071 s with the trial model, so its formulas were not the
-# cost. Nearly all of the time is spent opening the file: Calc on a Mac lays out the text of each cell to
-# choose row heights (ScDocShell::UpdateAllRowHeights), and the run stores its 15,285-character assumption
-# record 4,066 times in 2,033 rows of Risk_Trials that have no set height. The hosted Linux runner makes
-# the same two calls inside the script's own 600 s. The limit returns to 600 when the call takes 235 s or
-# less here.
-MEASURED_RUN_SECONDS = 996
-RUN_TIMEOUT = 2540
+# to ten and never under 60 (the guide's rule for a Calc limit). The slowest call recalculates and saves the
+# completed run, and MEASURED_RUN_SECONDS is that call alone on a Mac, 23 December 2026: 4.8 s and 4.6 s in
+# two runs, and the whole run 21.8 s and 21.0 s. The same call took 971 s that day on the build of before,
+# and the whole run 988 s: Calc on a Mac lays out the text of each cell to choose the height of a row that
+# has none set (ScDocShell::UpdateAllRowHeights), and the run stores its 15,285-character assumption record
+# 4,066 times in 2,033 rows of Risk_Trials. Those rows keep a set height since the closeout of the cutover
+# (tools/native_layout.py), so the limit is under the script's own 600 s again.
+MEASURED_RUN_SECONDS = 5
+RUN_TIMEOUT = 60
+# How long the run took when this process made one, for a test to print.
+RUN_SECONDS: list[float] = []
 
 
 @cache
@@ -83,7 +85,9 @@ def fresh_risk_run() -> Path:
     directory = TemporaryDirectory(prefix='fresh-risk-run-')
     atexit.register(directory.cleanup)
     run = Path(directory.name) / 'release-run.xlsx'
-    run_release_example(fresh_risk_workbook(), run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=RUN_TIMEOUT)
+    build, started = fresh_risk_workbook(), time.monotonic()
+    run_release_example(build, run, os.environ.get('SOFFICE_BIN', 'soffice'), timeout=RUN_TIMEOUT)
+    RUN_SECONDS.append(time.monotonic() - started)
     return run
 
 

@@ -39,7 +39,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        'ca6170066ab78a98116833680b7ce6e72b1ea271acc0c8f40c558bd5c630b8b1', (8, 2, 15, 13, 13, 10, 15, 22),
+        'ca6170066ab78a98116833680b7ce6e72b1ea271acc0c8f40c558bd5c630b8b1', (8, 2, 21, 13, 13, 10, 15, 22),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -55,15 +55,15 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook content privacy'): (
         'ebd65d92545fae0148198bb9440d52974582c29dca727070dcee6c43698ad22f', (15, 11, 1, 11, 10), {}),
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
-        'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 20, 12, 10, 12), {}),
+        'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (11, 150, 14, 10, 21, 12, 9, 46, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (11, 152, 14, 10, 21, 12, 9, 46, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        'd7a0d90a30942261e269721aa74a7c74ab1a11b167b522ff5dbbcf984d47172f',
+        'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
-         37, 14, 18, 10, 1, 13, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14), {}),
+         37, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14, 145), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
@@ -83,6 +83,8 @@ SKIPS = {
     'test_engine_funding_years.py': (tuple(range(14, 22)), NO_CALC),
     'test_engine_funding_mac.py': ((8,), NO_CALC),
     'test_nightly_parity_workflow.py': ((21,), 'planted Calc change runs in the host lane'),
+    'check_*.py': ((13, 14, 18, *range(44, 53), *range(115, 119)),
+                   'one live Calc check, and three modules that read the workflow with PyYAML, which the job lacks'),
 }
 
 
@@ -220,7 +222,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation e6ccbe0697b0215c3eb3c58a0bc81b6e4c41de5e probe '
+        re.escape('K8a isolation 78e4e87ee2cc9a43d3126d1984ef6f23b2f7ae6f probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
