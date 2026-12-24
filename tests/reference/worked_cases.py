@@ -1,7 +1,7 @@
 """The worked cases of the v1.8.0 policy rules, priced from the law fixtures. Standard library only.
 
 `cases(law)` prices each case; worked_cases.json holds the figure worked by hand, typed there and
-never computed. A figure with decimals is compared at the decimals it shows (a half up); a whole number,
+checked by a second, separate calculation. A figure with decimals is compared at the decimals it shows (a half up); a whole number,
 a fraction or a word must be equal. A name starts with the unit that brings the rule: h7a, h7b, c1, h5a,
 h5b, h41 to h45, h11 to h15, m1. 'law' marks a control total of a published table. People and
 amounts are fictional.
@@ -68,6 +68,9 @@ def rmd_cases(law: Law) -> Iterator[Case]:
         yield f'h7a.start.born_{birth}', f'{found.age} {found.basis}, first due {birth + found.age}'
     yield 'h7a.start.entered_equals_law', rmd.start(law, 1954, F(73)).basis
     yield 'h7a.start.entered_75', rmd.start(law, 1954, F(75)).basis
+    yield 'h7a.start.born_1960_entered_73', rmd.start(law, 1960, F(73)).basis
+    yield 'h7a.start.entered_75_as_float', rmd.start(law, 1954, 75.0).age
+    yield 'h7a.entered.72.5_as_float', refused(lambda: rmd.start(law, 1954, 72.5))
     for text in ('71', '72.5', '121'):
         yield f'h7a.entered.{text}', refused(lambda value=text: rmd.start(law, 1954, F(value)))
     yield 'h7a.entered.120', refused(lambda: rmd.start(law, 1954, F(120)))
@@ -86,6 +89,7 @@ def rmd_cases(law: Law) -> Iterator[Case]:
     yield 'h7b.larger_of_two', rmd.forced(F(1_000_000), F(30_000), due)
     yield 'h7b.balance_is_the_most', rmd.forced(F(20_000), F(30_000), due)
     yield 'h7b.request_above_forced', rmd.draw(F(1_000_000), due, F(50_000))
+    yield 'h7b.request_above_balance', rmd.draw(F(20_000), F(0), F(50_000))
     yield 'h7b.conversion_room', rmd.conversion_room(F(1_000_000), drawn)
 
 
@@ -102,6 +106,8 @@ def hsa_cases(law: Law) -> Iterator[Case]:
     yield 'c1.small_account', priced(F(0), F(50_000), 10_000)
     half = hsa.budget_portion(law, [60], (F(20_000), F(1, 2)), (F(0), F(0)))
     yield 'c1.budget_and_care', half + F(30_000) / 2
+    yield 'c1.budget_at_medical_index_1.1', hsa.budget_portion(law, [60], (F(20_000), F(1, 2)), (F(0), F(0)), index=F('1.1'))
+    yield 'c1.at_most_all_healthcare', hsa.qualified(law, F(10_000), F(8_000), F(5_000), F(0), 60)
     pair = (F(16_000), F(1, 4)), (F(24_000), F(3, 4))
     couple = hsa.budget_portion(law, [64, 66], *pair)
     yield 'c1.couple_64_66', hsa.qualified(law, F(25_000), couple, F(5_000) * F(2, 5), F(0), 64)
@@ -115,8 +121,8 @@ def hsa_cases(law: Law) -> Iterator[Case]:
 
 def medicare_cases(law: Law) -> Iterator[Case]:
     """h5-a and h5-b: tiers, forecast floors, covered people and the return tested."""
-    for income in ('112000', '112000.01', '140500', '141000', '499999.99', '500000'):
-        yield f'h5a.single_2027.{income}', medicare.surcharge(law, 'single', F(income), 1)
+    for text in ('112000', '112000.01', '140500', '141000', '499999.99', '500000'):
+        yield f'h5a.single_2027.{text}', medicare.surcharge(law, 'single', F(text), 1)
     for table in (2026, 2027):
         amounts = medicare.yearly_amounts(law, table=table)[1:]
         yield f'h5a.yearly_{table}', words(amounts)
@@ -127,18 +133,24 @@ def medicare_cases(law: Law) -> Iterator[Case]:
     later = F('1.025')
     yield 'h5a.floors_2028.single', words(medicare.floors(law, 'single', later))
     yield 'h5a.floors_2028.mfj', words(medicare.floors(law, 'mfj', later))
-    for income in ('115000', '115000.01', '512999.99', '513000'):
-        yield f'h5a.single_2028.{income}', medicare.surcharge(law, 'single', F(income), 1, later)
+    for text in ('115000', '115000.01', '512999.99', '513000'):
+        yield f'h5a.single_2028.{text}', medicare.surcharge(law, 'single', F(text), 1, later)
     yield 'h5a.floors_at_half_the_prices', words(medicare.floors(law, 'single', F(1, 2)))
     # 112,000 x f = 112,500 exactly: a tie, which goes up.
     yield 'h5a.tie_goes_up', medicare.floors(law, 'single', F(112_500, 112_000))[0]
-    for income in (220_000, 230_000):
-        yield f'h5b.joint_two_covered.{income}', medicare.surcharge(law, 'mfj', F(income), 2)
+    # 112,499.996 is 112,500.00 to the cent first, and then a tie.
+    yield 'h5a.cents_before_thousands', medicare.floors(law, 'single', F('112499.996') / 112_000)[0]
+    for joint in (220_000, 230_000):
+        yield f'h5b.joint_two_covered.{joint}', medicare.surcharge(law, 'mfj', F(joint), 2)
     # Spouse dies at the end of 2027; income 140,500 every year from 2025.
     returns: dict[int, tuple[F | None, str]] = {year: (F(140_500), 'mfj' if year < 2028 else 'single') for year in range(2025, 2031)}
     for year in (2027, 2028, 2029, 2030):
         income, status = medicare.tested(law, returns, year)
         yield f'h5b.survivor.{year}', medicare.surcharge(law, status, income, medicare.covered(law, [66], True))
+    # Single, 66 in 2027: each premium year tests the income of two years before, never its own.
+    earned: dict[int, tuple[F | None, str]] = {2025: (F(140_500), 'single'), 2026: (F(90_000), 'single'), 2027: (F(300_000), 'single')}
+    for year in (2027, 2028, 2029):
+        yield f'h5b.changing_income.{year}', medicare.surcharge(law, 'single', medicare.tested(law, earned, year)[0], 1)
     yield 'h5b.missing', refused(lambda: medicare.tested(law, {2025: (None, 'single')}, 2027))
     yield 'h5b.confirmed_zero', medicare.surcharge(law, 'single', medicare.tested(law, {2025: (F(0), 'single')}, 2027)[0], 1)
     yield 'h5b.covered', ' '.join(str(medicare.covered(law, ages, retired)) for ages, retired in (
@@ -155,8 +167,12 @@ def contribution_cases(law: Law) -> Iterator[Case]:
     for text in ('1.02', '1.0196', '1.025', '1.1'):
         yield f'h41.limits_at_{text}', words(limits.limits(law, F(text)))
     yield 'h41.limits_do_not_fall', words(limits.limits(law, F('0.9'), limits.limits(law, F('1.02')))[:1])
+    yield 'h41.no_limit_falls', words(limits.limits(law, F('0.9'), limits.limits(law, F('1.1'))))
     yield 'h41.limits_2026', words(limits.limits(law, table=2026))
     yield 'h41.age_36', saved(36, 98_325, 30_750)
+    # The excess of 5,250 stays in pay and is taxed: 72,825 of pay after saving 25,500. Saving all 30,750 would give 5,861.
+    yield 'h41.age_36.federal', cash.federal_tax(
+        law, 'single', F(98_325) - limits.deferral(law, now, 36, F(98_325), F(30_750), low)[0], 0, 2027)
     yield 'h41.at_the_limit', saved(36, 98_325, 25_500)
     yield 'h41.one_over', saved(36, 98_325, 25_501)
     yield 'h41.wages_below_request', saved(36, 20_000, 25_000)
@@ -170,8 +186,8 @@ def contribution_cases(law: Law) -> Iterator[Case]:
     for name, wages, own, request in (('ordinary', 200_000, 25_500, 60_000), ('wages_40000', 40_000, 25_500, 60_000),
                                       ('no_wages', 0, 0, 5_000), ('catch_up_outside', 200_000, 34_000, 60_000)):
         yield f'h43.match.{name}', words(limits.match(now, F(wages), F(own), F(request)))
-    wages = limits.owner_split(F(200_000), F(7, 10), True)
-    yield 'h43.missouri', words((limits.missouri_wages(wages[0], F(25_500), low), limits.missouri_wages(wages[1], F(15_000), F(4_500))))
+    first, second = limits.owner_split(F(200_000), F(7, 10), True)
+    yield 'h43.missouri', words((limits.missouri_wages(first, F(25_500), low), limits.missouri_wages(second, F(15_000), F(4_500))))
     for prior in ('120000', '155000', '155000.01'):
         yield f'h44.prior_{prior}', saved(55, 200_000, 40_000, F(prior))
     yield 'h44.prior_150001_in_2026', saved(55, 200_000, 40_000, F(150_001), 2026)
@@ -186,10 +202,10 @@ def contribution_cases(law: Law) -> Iterator[Case]:
     yield 'h44.first_survivor_year', saved(55, 200_000, 40_000, before)
 
     def account(request: int, owner: int | None, joint: bool = False, family: bool | None = None, pay: int = 90_000,
-                until: int | None = None, inherited: bool = False) -> str:
+                until: int | None = None, inherited: bool = False, working: bool = True) -> str:
         """Return 'saved / excess' of the health savings account."""
         made = limits.hsa(law, now, request=F(request), pay_left=F(pay), owner_age=owner, family=family, joint=joint,
-                          medicare_age=until, inherited=inherited)
+                          medicare_age=until, inherited=inherited, working=working)
         return words(made, ' / ')
     yield 'h45.single_36', account(10_250, 36, family=False)
     yield 'h45.family_36', account(10_250, 36, family=True)
@@ -204,18 +220,22 @@ def contribution_cases(law: Law) -> Iterator[Case]:
     raised = limits.limits(law, F('1.1'))
     yield 'h45.family_55_at_1.1', limits.hsa(law, raised, request=F(20_000), pay_left=F(90_000), owner_age=55, family=True, joint=True)[0]
     yield 'h45.inherited', account(20_000, 50, inherited=True)
+    yield 'h45.not_working', account(4_000, 50, pay=3_000, working=False)
 
 
 def benefit_cases(law: Law) -> Iterator[Case]:
     """h1-1 to h1-3, h1-5: claim ages, streams, factors and the split of taxable benefits."""
     for text in ('61', '62', '62.5', '70', '71'):
         yield f'h11.claim_{text}', refused(lambda value=text: ss.claim_age(law, F(value)))
+    yield 'h11.claim_67_as_float', ss.claim_age(law, 67.0)
+    yield 'h11.claim_62.5_as_float', refused(lambda: ss.claim_age(law, 62.5))
     rising = [F(102, 100) ** step for step in range(12)]
     yield 'h12.first_years', ' '.join(str(2026 + next(step for step in range(12) if ss.price_index(rising, claimed, opening, step)))
                                       for claimed, opening in ((67, 62), (70, 60)))
     yield 'h12.own_index', ss.price_index(rising, 67, 62, 6) / rising[6]
     yield 'h12.already_claimed', ss.price_index(rising, 66, 68, 1)
     yield 'h12.before_the_claim', ss.price_index(rising, 70, 60, 9)
+    yield 'h12.peak_before_the_claim', ss.price_index([F(1), F('1.2'), F(1), F('1.05')], 64, 62, 3)
     yield 'h12.prices_fall', ss.price_index([F(1), F('1.1'), F('0.9')], 66, 66, 2)
     yield 'h12.survivor', ss.survivor_amount(F(3, 5), F(30_000), F(10_000))
     for claimed in range(62, 71):
@@ -253,11 +273,16 @@ def earnings_cases(law: Law) -> Iterator[Case]:
     yield 'h14.claimed_at_67', held(40_000, 300_000, 67, 67)
     yield 'h14.year_of_67_born_in_july', held(30_000, 141_840, 67, month=7)
     yield 'h14.blank_month', refused(lambda: held(30_000, 141_840, 67, month=None))
+    # A blank month is fine while nothing can be withheld.
+    yield 'h14.blank_month_no_wages', held(30_000, 0, 67, month=None)
+    yield 'h14.blank_month_no_benefit', held(0, 141_840, 67, month=None)
+    yield 'h14.blank_month_claim_at_67', held(30_000, 141_840, 67, 67, month=None)
     yield 'h14.month_13', refused(lambda: held(30_000, 141_840, 67, month=13))
     yield 'h14.december_capped', held(3_000, 300_000, 67, month=12)
     yield 'h14.exempt_2027', words(ss.exempt(law))
     yield 'h14.exempt_2028', words(ss.exempt(law, F('1.025')))
     yield 'h14.exempt_does_not_fall', words(ss.exempt(law, F('0.9')))
+    yield 'h14.exempt_keeps_the_year_before', words(ss.exempt(law, F(1), (F(26_160), F(69_600))))
     yield 'h14.exempt_tie_goes_up', ss.exempt(law, F(2_145, 2_130))[0]
     for wages in (141_840, 95_000):
         yield f'h14.year_of_67_by_month.{wages}', words(by_month(law, wages, 30_000))
@@ -298,6 +323,8 @@ def senior_cases(law: Law) -> Iterator[Case]:
     yield 'm1.with_required_withdrawal.tax', cash.federal_tax(law, 'single', due, 1, 2027)
     yield 'm1.conversion_20000', both('single', 90_000, 1)
     yield 'm1.conversion_20000.cost', cash.federal_tax(law, 'single', F(90_000), 1, 2027) - cash.federal_tax(law, 'single', F(70_000), 1, 2027)
+    # The gain counts in the income that reduces the deduction, and takes the deductions that ordinary income leaves.
+    yield 'm1.gain_80000', cash.federal_tax(law, 'single', F(10_000), 1, 2027, F(80_000))
     yield 'm1.loss_carry', cash.loss_carry(law, 'single', F(20_000), F(5_000), 1, 2027)
     yield 'm1.survivor_2028', both('single', 85_000, cash.aged_people(law, [74]), 2028)
     yield 'm1.oregon.federal', cash.h3_taxes_in(law, F(0), 'dor', 2027)[0]

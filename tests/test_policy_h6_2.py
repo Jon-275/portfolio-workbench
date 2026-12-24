@@ -11,16 +11,18 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 import mutation_cp5
-from policy_reference import LAW, NAMES, law, rmd, social_security, worked_cases
+from policy_reference import LAW, NAMES, law, social_security, worked_cases
 from reference.test_isolation import static_violations, tool_stems
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'tests' / 'reference'
 FIRST_ROW = 39  # the first evidence row read for these references
 NEW = {name: fixture for name, fixture in LAW.fixtures.items() if fixture.evidence_row >= FIRST_ROW}
-# Mutants the plan lists for each task, plus one VBA mutant for h7-a and one for h4-4 (reading a blank has no Python twin).
-MUTANTS = {'cp5-h7-a': 7 + 1, 'cp5-h7-b': 5, 'cp5-c1': 6, 'cp5-h5a': 8, 'cp5-h5b': 5, 'cp5-h4-1': 4, 'cp5-h4-2': 3, 'cp5-h4-3': 4,
-           'cp5-h4-4': 5 + 1, 'cp5-h4-5': 5, 'cp5-h1-1': 2, 'cp5-h1-2': 3, 'cp5-h1-3': 5, 'cp5-h1-4': 8, 'cp5-h1-5': 3, 'cp5-m1': 11}
+# Mutants the plan lists for each task, plus one VBA mutant for h7-a and one for h4-4 (reading a blank has no Python twin),
+# plus the eight the review of this unit added.
+MUTANTS = {'cp5-h7-a': 7 + 1, 'cp5-h7-b': 5, 'cp5-c1': 6, 'cp5-h5a': 8 + 1, 'cp5-h5b': 5, 'cp5-h4-1': 4 + 1, 'cp5-h4-2': 3, 'cp5-h4-3': 4,
+           'cp5-h4-4': 5 + 1 + 1, 'cp5-h4-5': 5 + 1, 'cp5-h1-1': 2, 'cp5-h1-2': 3 + 1, 'cp5-h1-3': 5 + 1, 'cp5-h1-4': 8 + 2, 'cp5-h1-5': 3,
+           'cp5-m1': 11}
 
 
 def misses(changed: Any) -> list[str]:
@@ -86,8 +88,6 @@ class Reference(unittest.TestCase):
                     social_security.factor(LAW, birth, claims[0])
                 if age + 1 <= 67:
                     self.assertGreaterEqual(birth, 1960)
-                # Every start age before 1960 is the law's 72 or 73, and 75 after.
-                self.assertEqual(rmd.law_start_age(LAW, birth), 72 if birth <= 1950 else 73 if birth <= 1959 else 75)
 
 
 class Mutants(unittest.TestCase):
