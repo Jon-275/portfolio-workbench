@@ -14,10 +14,10 @@ from law import Law
 ZERO = Fraction(0)
 
 
-def claim_age(law: Law, entered: Fraction) -> int:
-    """Return a claim age, refusing anything but a whole number from 62 to 70."""
+def claim_age(law: Law, entered: Fraction | float) -> int:
+    """Return a claim age, refusing anything but a whole number from 62 to 70. A float such as 67.0 is a whole number."""
     first, last = law.values('ss.claim_ages')
-    if entered.denominator != 1 or not first <= entered <= last:
+    if not first <= entered <= last or entered != int(entered):
         raise ValueError(f'a claim age is a whole number from {first} to {last}, got {entered}')
     return int(entered)
 
@@ -75,7 +75,8 @@ def exempt(law: Law, f: Fraction = Fraction(1), previous: tuple[Fraction, Fracti
     """Return the yearly exempt amounts (years before the year of 67, the year of 67).
 
     The monthly amounts are indexed by f, the price index over that of 2027, rounded to the
-    nearest 10 with a tie up, and never fall. The law uses the wage index, so this is a forecast.
+    nearest 10, a tie up (42 U.S.C. 403(f)(8)(B)), and never fall below previous, the yearly amounts
+    of the year before. The law uses the wage index, so this is a forecast.
     """
     step = Fraction(law.value('ss.earnings_test.exempt_rounding'))
     base = tuple(map(Fraction, law.values('ss.earnings_test.monthly_exempt')))
@@ -89,13 +90,14 @@ def withheld(law: Law, exempt_amounts: tuple[Fraction, Fraction], *, gross: Frac
     """Return the benefit withheld in a year for one person's own wages.
 
     Wages are before 401(k) saving and direct HSA deposits; a payroll cafeteria-plan deposit is not wages.
-    The birth month is 1 to 12; a blank (None) is refused, never estimated. A claim at 67 or later
-    has no month before full retirement age.
+    Nothing is withheld without a benefit or without wages, or on a claim at 67 or later, which has no
+    month before full retirement age. Only past that is the birth month needed: it is 1 to 12, and a
+    blank (None) is refused, never estimated.
     """
+    if age < claimed or age > 67 or claimed >= 67 or gross == 0 or wages <= 0:
+        return ZERO
     if birth_month is None or not 1 <= birth_month <= 12:
         raise ValueError(f'enter the birth month, 1 to 12, got {birth_month}')
-    if age < claimed or age > 67 or claimed >= 67:
-        return ZERO
     if birth_year < 1960:
         raise ValueError(f'born in {birth_year}: age {age} is before 2027')
     before, during = map(Fraction, law.values('ss.earnings_test.dollars_per_dollar'))

@@ -5,6 +5,7 @@ f is the price index of the year over that of 2027. Every function but `limits` 
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from fractions import Fraction
 from typing import NamedTuple
 
@@ -24,8 +25,8 @@ class Limits(NamedTuple):
     hsa_family: Fraction
 
 
-STEPS = Limits(*('contrib.steps.deferral contrib.steps.catch_up contrib.steps.catch_up contrib.steps.additions '
-                 'contrib.steps.roth_wage_threshold contrib.steps.hsa contrib.steps.hsa').split())
+# The fixture that holds the rounding step of each limit, in the order of Limits.
+STEPS = tuple(f'contrib.steps.{part}' for part in ('deferral', 'catch_up', 'catch_up', 'additions', 'roth_wage_threshold', 'hsa', 'hsa'))
 
 
 def limits(law: Law, f: Fraction = ONE, previous: Limits | None = None, table: int = 2027) -> Limits:
@@ -37,7 +38,7 @@ def limits(law: Law, f: Fraction = ONE, previous: Limits | None = None, table: i
         """Index one limit."""
         base, step = Fraction(law.value(f'contrib.{table}.{name}')), Fraction(law.value(step_id))
         return max(before or base, base + step * ((base * f - base) // step))
-    earlier = previous or (None,) * len(Limits._fields)
+    earlier: Sequence[Fraction | None] = previous or (None,) * len(Limits._fields)
     return Limits(*(one(name, step, before) for name, step, before in zip(Limits._fields, STEPS, earlier, strict=True)))
 
 

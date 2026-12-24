@@ -20,8 +20,9 @@ def floors(law: Law, status: str, f: Fraction = ONE, table: int = 2027) -> tuple
     """Return the five floors. At f = 1 they are the published ones of the table year.
 
     Floors 1 to 4 are the larger of value x f and the statutory floor, to the cent and then to the
-    nearest 1,000, a tie up. Floor 5 never falls. A joint floor is a multiple of the rounded single
-    floor: 2 for floors 1 to 4, 1.5 for floor 5.
+    nearest 1,000. 42 U.S.C. 1395r(i)(5)(B) does not say which way a tie goes; it goes up here.
+    Floor 5 never falls. A joint floor is a multiple of the rounded single floor: 2 for floors 1 to 4,
+    1.5 for floor 5.
     """
     step = int(law.value('medicare.surcharge.floor_rounding'))
     published = [Fraction(value) for value in law.values(f'medicare.surcharge.{table}.floors.single')]
@@ -48,9 +49,9 @@ def yearly_amounts(law: Law, f: Fraction = ONE, table: int = 2027) -> tuple[Frac
     return (Fraction(0), *(12 * (Fraction(b) + Fraction(d)) * f for b, d in parts))
 
 
-def surcharge(law: Law, status: str, income: Fraction, covered: int, f: Fraction = ONE, table: int = 2027) -> Fraction:
+def surcharge(law: Law, status: str, income: Fraction, covered: int, f: Fraction = ONE) -> Fraction:
     """Return the household surcharge of a year: the tier's yearly amount for each covered person."""
-    return covered * yearly_amounts(law, f, table)[tier(floors(law, status, f, table), income)]
+    return covered * yearly_amounts(law, f)[tier(floors(law, status, f), income)]
 
 
 def covered(law: Law, ages: Sequence[int], retired: bool) -> int:
@@ -61,7 +62,9 @@ def covered(law: Law, ages: Sequence[int], retired: bool) -> int:
 def tested(law: Law, returns: Mapping[int, tuple[Fraction | None, str]], year: int) -> tuple[Fraction, str]:
     """Return the income and filing status tested in a premium year: the settled return two years before.
 
-    returns maps a tax year to its (income, status). An income of None is missing and refused. A real 0 is accepted.
+    Call it only when someone is covered in the premium year: with nobody covered the surcharge is 0 and
+    no past income is needed. returns maps a tax year to its (income, status). An income of None is missing
+    and refused. A real 0 is accepted.
     """
     back = year - int(law.value('medicare.surcharge.lookback_years'))
     income, status = returns.get(back, (None, ''))

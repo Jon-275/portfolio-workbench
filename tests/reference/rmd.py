@@ -35,14 +35,15 @@ def law_start_age(law: Law, birth_year: int) -> int:
     return int(law.value(f'rmd.start_age.{cohort}'))
 
 
-def start(law: Law, birth_year: int, entered: Fraction | None = None) -> Start:
+def start(law: Law, birth_year: int, entered: Fraction | float | None = None) -> Start:
     """Return the start age: the entered whole number from 72 to 120, or the law's age when the entry is blank.
+    A float such as 75.0 is a whole number.
 
     The basis is Hypothetical when the entry differs from the law. Otherwise it is Provisional
     for a cohort whose fixture is provisional (1959), and Law for the rest.
     """
     law_age = law_start_age(law, birth_year)
-    if entered is not None and (entered.denominator != 1 or not law.value('rmd.start_age.born_to_1950') <= entered <= LATEST_ENTERED_AGE):
+    if entered is not None and (not law.value('rmd.start_age.born_to_1950') <= entered <= LATEST_ENTERED_AGE or entered != int(entered)):
         raise ValueError(f'a start age is a whole number from 72 to 120, got {entered}')
     age = law_age if entered is None else int(entered)
     unsettled = birth_year == 1959 and law.fixtures['rmd.start_age.born_1959'].status == 'provisional'
