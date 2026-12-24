@@ -19,6 +19,10 @@ from xlsx_read import Workbook, col_letter, q, scan_errors, sheet_parts
 
 # Match the workbook's funding decision independently of comparison tolerance.
 SHORTFALL_THRESHOLD = 0.01
+# The first helper cell of Summary's long formulas, as formula_split.HELPER_CELLS names it. It is written out
+# here because this script runs before the job installs anything, and that module needs openpyxl; the script's
+# test holds the two to each other.
+SUMMARY_HELPERS = 'O1'
 
 REQUIRED_CASH_HEADERS = {
     "cash income", "required spending", "hsa paid", "opening tax payable", "current tax", "tax paid",
@@ -161,18 +165,31 @@ def check_release_sheet_view(view: ET.Element, sheet: str) -> None:
 
 
 def check_summary_notes(root: ET.Element, *, engine: bool) -> None:
-    """Reserve the old metrics area for the engine's off-page instructions only."""
+    """Reserve the old metrics area for the engine's off-page instructions and the helpers of its long formulas.
+
+    The build moves parts of Summary's long formulas to helper cells in one hidden column of the area
+    (``SUMMARY_HELPERS``). They are formulas in one unbroken run from the column's first cell, and the audit
+    of a build holds each to its one reader. Any other cell in the area is refused.
+    """
     area = {f'{col}{row}' for col in 'MNO' for row in range(1, 51)}
     expected = {f'M{row}' for row in (3, 4, 7, 9, 12, 13, 14, 15, 17, 18, 21, 22)} if engine else set()
+    first = SUMMARY_HELPERS
+    column = first.rstrip('0123456789')
+    helpers = []
     for cell in root.iter(q('c')):
         address = cell.get('r')
         if address not in area:
+            continue
+        if engine and address.rstrip('0123456789') == column and cell.find(q('f')) is not None:
+            helpers.append(int(address[len(column):]))
             continue
         assert address in expected, f'Unexpected Summary cell {address}'
         expected.remove(address)
         assert cell.get('t') == 'inlineStr' and [child.tag for child in cell] == [q('is')], address
         assert (cell.findtext(f"{q('is')}/{q('t')}") or '').strip(), address
     assert not expected, f'Missing Summary instructions at {sorted(expected)}'
+    run = list(range(int(first[len(column):]), int(first[len(column):]) + len(helpers)))
+    assert sorted(helpers) == run, f'Summary helper cells are not one run from {first}: rows {sorted(helpers)}'
 
 
 def check_plan_print_layout(workbook: Path) -> None:
