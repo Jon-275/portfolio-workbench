@@ -10,6 +10,10 @@ Invariants:
 - I5. A workbook or record with no cell for a staged input stands for that input's carry value, and so does the
   dormant spouse of a Single plan.
 - I6. A staged input is placed and unwired: no value of it reaches ``PlanInputs`` or its digest.
+- I7. On v2 a person enters a birth year, and ``Inputs`` rows 8 and 9 stay the ages: the opening year less that
+  year. A blank stays blank. On v1 the entry is the age. Every reader and writer of ``Inputs`` deals in ages.
+- I8. A birth year that gives an age outside 0 to 125 is refused by the name of its visible cell, and a bad opening
+  year is named before it.
 
 The CP4 gate (``test_cp4_gate``) holds that nothing else in the workbook moved. It does not hold that a visible
 label is on the row whose entry feeds the input of that name, which ``Build`` does.
@@ -45,7 +49,11 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
+BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
+
+AGE_RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([DEF])\$(\d+)\),\"\",IF\(COUNT\('Plan Inputs'!\$\1\$\2,\$B\$130\)=2,"
+                       r"\$B\$130-'Plan Inputs'!\$\1\$\2,'Plan Inputs'!\$\1\$\2\)\)")
 
 
 def text_of(cells: Mapping[str, str], address: str) -> str | None:
@@ -79,6 +87,8 @@ class Maps(TestCase):
         self.assertEqual({source for source in entries if int(source[1:]) in STAGED_ROWS},
                          {f'{column}{row}' for row in STAGED_ROWS for column in 'DEF'})
         self.assertEqual(tuple(staged.row for staged in input_order.STAGED), STAGED_ROWS)
+        household = [source for source, visible in sorted(input_order.ROWS.items(), key=lambda pair: pair[1]) if visible < 18]
+        self.assertEqual(household, [130, 136, 137, 7, 8, 150, 9, 151, 10, 53])
 
     def test_v1_is_the_tracked_workbook(self) -> None:
         """The frozen map is the 322 links the tracked workbook holds, and its marker is v1."""
@@ -152,6 +162,91 @@ class Version(TestCase):
                 inputs = saved_ledger.plan_inputs(record)
                 self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record))
                 self.assertEqual(inputs.digest, record['input_digest'])
+
+
+class BirthYears(TestCase):
+    """I7 and I8: a birth year is entered on v2, and everything that reads ``Inputs`` still reads an age."""
+
+    def test_the_links_give_ages(self) -> None:
+        """Each v2 link of rows 8 and 9 takes the birth year from the opening year, and a v1 link hands on the age."""
+        relays = cp4_gate.found_build()['sheets']['Inputs']
+        for source in sorted(BIRTH_YEARS):
+            with self.subTest(source):
+                found = AGE_RELAY.fullmatch(relays[source])
+                self.assertIsNotNone(found)
+                self.assertEqual(found and found[1] + found[2], input_order.ENTRIES[source])
+                self.assertRegex(input_order.relay(source, V1), RELAY)
+        self.assertEqual(input_order.BIRTH_YEARS, {V1: frozenset(), V2: BIRTH_YEARS})
+
+    def test_the_example_keeps_its_ages(self) -> None:
+        """The entered years give 35 and 33 in each scenario, and the oldest and youngest accepted ages are read."""
+        build = cp4_gate.authored()
+        with FormulaView(build) as view:
+            self.assertEqual([view.cell(input_order.SHEET, f'{column}{row}').value for row in (12, 14) for column in 'DEF'],
+                             [1991] * 3 + [1993] * 3)
+        for scenario in (1, 2, 3):
+            values = load_plan_inputs(build, overrides={input_order.SHEET: {'B4': scenario}}).values
+            self.assertEqual((values[8], values[9]), (35, 0 if scenario == 1 else 33), 'scenario 1 is a Single plan')
+        for year, age in ((2026, 0), (1901, 125)):
+            values = load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, 'E14': year}}).values
+            self.assertEqual(values[9], age)
+
+    def test_ages_follow_the_opening_year(self) -> None:
+        """A later opening year makes both people older by as much, and the inputs are no longer those of the saved result."""
+        build = cp4_gate.authored()
+        was, now = (load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, 'B8': year}}) for year in (2026, 2028))
+        self.assertEqual((now.values[130], now.values[8], now.values[9]), (2028, 37, 35))
+        self.assertNotEqual(was.digest, now.digest)
+
+    def test_a_bad_birth_year_is_named_by_its_cell(self) -> None:
+        """The reader names the visible cell of a bad year, the opening year before it, and no spouse of a Single plan."""
+        build = cp4_gate.authored()
+        reason = 'enter a whole birth year that gives an age from 0 to 125 in the opening year'
+        for cell in ('E12', 'E14'):
+            for value, said in ((2027, reason), (1900, reason), (1991.5, reason), (35, reason), ('1991', 'a finite number'),
+                                (None, 'a finite number')):
+                with self.subTest(cell=cell, value=value), self.assertRaisesRegex(ScenarioError, f'^Plan Inputs!{re.escape(cell)}: .*{said}'):
+                    load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, cell: value}})
+        for opening in (None, 2025, '2026'):
+            with self.subTest(opening=opening), self.assertRaisesRegex(ScenarioError, '^Inputs!B130: '):
+                load_plan_inputs(build, overrides={input_order.SHEET: {'B8': opening}})
+        single = load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, 'E10': 'Single', 'E14': 2027}})
+        self.assertEqual(single.values[9], 0)
+        with self.assertRaisesRegex(ScenarioError, '^Inputs!D8: '):
+            load_plan_inputs(baseline.WORKBOOK, overrides={input_order.SHEET: {'D12': 126}})
+
+    def test_an_age_is_written_as_the_birth_year(self) -> None:
+        """One edit of the ages gives the same ages on both layouts, and an edit of the opening year alone keeps them."""
+        for edit, ages in (({'E8': 60, 'E9': 58}, (60, 58)), ({'B130': 2030, 'E8': 60}, (60, 33)), ({'B130': 2030}, (35, 33))):
+            for source in (baseline.WORKBOOK, cp4_gate.authored()):
+                with self.subTest(edit=edit, source=source.name), TemporaryDirectory() as folder:
+                    values = load_plan_inputs(with_values(source, Path(folder) / f'book{source.suffix}', {'Inputs': {'B4': 2, **edit}})).values
+                    self.assertEqual((values[8], values[9]), ages)
+        self.assertEqual(input_order.fixture_entries({'D8': 60, 'B130': 2030}),
+                         {'D12': 1970, 'B8': 2030, **{f'{c}12': 1995 for c in 'EF'}, **{f'{c}14': 1997 for c in 'DEF'}})
+        self.assertEqual(input_order.fixture_entries({'D8': '', 'E9': None, 'F9': '=33'}), {'D12': '', 'E14': None, 'F14': '=33'})
+        self.assertEqual(input_order.fixture_entries({'D8': 60}, V1), {'D12': 60})
+
+    def test_the_sheet_asks_for_a_birth_year(self) -> None:
+        """The entry rule, the messages of the plan status and the active cell all speak of the birth year."""
+        build = cp4_gate.found_build()
+        with ZipFile(cp4_gate.authored()) as archive:
+            root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
+        rules = {cell: rule for rule in root.iter(X + 'dataValidation') for cell in (rule.get('sqref') or '').split()}
+        for source in sorted(BIRTH_YEARS):
+            rule = rules[input_order.ENTRIES[source]]
+            self.assertEqual((rule.get('type'), rule.get('operator'), rule.findtext(X + 'formula1'), rule.findtext(X + 'formula2')),
+                             ('whole', 'between', '$B$8-125', '$B$8'))
+            self.assertIn('birth year', rule.get('error') or '')
+        status = cp4_gate.whole_formulas(build['sheets'], 'Inputs')['B71']
+        first = [status.index(text) for text in ('Enter the opening year', 'Enter your birth year on Plan Inputs row 12',
+                                                 'Check your birth year on Plan Inputs row 12', 'Enter your spouse’s birth year on Plan Inputs row 14',
+                                                 'Check your spouse’s birth year on Plan Inputs row 14')]
+        self.assertEqual(first, sorted(first))
+        self.assertNotIn('Enter your current age', status)
+        for visible in (12, 14):
+            entry = f'INDEX(D{visible}:F{visible},1,$B$4)'
+            self.assertEqual(build['sheets'][input_order.SHEET][f'B{visible}'], f'IF(ISBLANK({entry}),"",{entry})')
 
 
 class Carry(TestCase):
@@ -234,7 +329,7 @@ class Build(TestCase):
         staged = {entry.row: entry.label for entry in input_order.STAGED}
         paired = 0
         for source, formula in build['sheets']['Inputs'].items():
-            found = RELAY.fullmatch(formula)
+            found = (AGE_RELAY if source in BIRTH_YEARS else RELAY).fullmatch(formula)
             row = int(source[1:])
             if found is None or source == 'B4' or row in range(75, 83):
                 continue
@@ -242,10 +337,14 @@ class Build(TestCase):
             with self.subTest(source=source, label=label):
                 if row in staged:
                     self.assertEqual(label, staged[row])
+                elif row in (8, 9):
+                    self.assertEqual(label, {8: 'Your birth year', 9: 'Spouse birth year (Joint only)'}[row])
                 else:
                     self.assertEqual(label, text_of(older, f'A{input_order.V1_ENTRIES[source][1:]}'))
                     self.assertIn(label, (text_of(logical, f'A{row}'), input_order.LABELS.get(row)))
-                if source[0] != 'B':
+                if row in (8, 9):
+                    self.assertNotIn('Inputs!', visible[f'B{found[2]}'])
+                elif source[0] != 'B':
                     self.assertRegex(visible[f'B{found[2]}'], rf'\bInputs!B{row}\b')
             paired += 1
         self.assertEqual(paired, 355 - 1 - 24)
@@ -257,7 +356,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {23, 24, 47, 49, 50, 52, 120})
+        self.assertEqual(tall, {25, 26, 47, 49, 50, 52, 120})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
