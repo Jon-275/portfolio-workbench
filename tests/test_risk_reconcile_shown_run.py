@@ -701,11 +701,10 @@ class ReceiptTests(TestCase):
                       'unmeasured_years and unmeasured_values stay, always None, None, 0 and 0')
 
     def test_every_other_reader_of_the_removed_keys_is_named(self) -> None:
-        """No file under tools or tests names ``known_walk`` but this module and four named files that hold no reader."""
+        """No file under tools or tests names ``known_walk`` but this module and three named files that hold no reader."""
         allowed = {
             f'tests/{THIS}': 'names the keys to hold their removal',
             'tests/cutover_record.py': 'the historical list of labels the cutover inventory searched for',
-            'tests/cutover/dependency_inventory.py': 'the cutover preview\'s search terms',
             'tests/test_native_shared_state_verify.py': 'asserts the count is absent from the result',
             'tests/test_risk_shared_state_matrix_inputs.py': 'asserts three files no longer name it',
         }
