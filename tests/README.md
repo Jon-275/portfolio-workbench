@@ -770,7 +770,8 @@ of the build script and reader routes of before the cutover, which read files th
 stale test is kept: the trace of a report's conditional format in `check_retirement_paths` asserts the
 chain the tracer follows now, which no longer runs on to a sheet that unit K9-3m moved. `CLOSEOUT_COUNTS`
 closes the count: 3,348 tests before the cutover, less 159 and plus 19 at K9-4, less 113 and plus 13 at
-K9-5, plus 15 at K9-6, plus 24 at K9-7, less 17 and plus 11 at the closeout, 3,141 now.
+K9-5, plus 15 at K9-6, plus 24 at K9-7, less 17 and plus 11 at the closeout, 3,141 then. Each
+task after it has one `TaskCount` record in `LATER_COUNTS`, and `tests_now` adds them up.
 `test_engine_cutover` holds that count, the command, and the row heights, stated range and run limit below.
 
 No comparison of the whole population of checks with the tree of before the cutover is run. The roadmap
@@ -1508,8 +1509,8 @@ and the 2032 projection row.
 
 ## Check the CP4 no-movement gate
 
-Milestone L05 stages 17 inputs, 60 ledger fields and 6 law source blocks that no rule uses yet, so
-none of them may change a result. `test_cp4_gate` holds every task of the milestone to that. It
+Milestone L05 stages inputs, ledger fields and law source blocks that no rule uses yet, so none of
+them may change a result. `test_cp4_gate` holds every task of the milestone to that. It
 starts no spreadsheet program and needs no built workbook: it authors the engine draft from the
 source, which holds every formula, literal, name and entered value of the build.
 
@@ -1517,7 +1518,7 @@ source, which holds every formula, literal, name and entered value of the build.
 PYTHONPATH=tools:tests python3 -m unittest test_cp4_gate
 ```
 
-It takes about a minute and a half, and about three minutes once all 17 inputs are listed. It
+It takes about a minute and a half, and about three minutes with 17 staged inputs listed. It
 compares this tree with two records of CP3, the tree that closed the cutover:
 
 - `tests/golden/python_ls/`, for the Python engine: the 55 base plans by hex, and the market run by
@@ -1564,6 +1565,7 @@ happened. The lists hold:
 - `MODULES`: a VBA engine module that differs, the procedures that differ in it, and the file's
   SHA-256 before and after. `(declarations)` is the text above the first procedure, `(end)` the text
   below the last, and `(order)` says that the procedures it keeps stand in another order.
+  The engine checks of `test_cutover_phase_4` to `test_cutover_phase_7` read this list too.
   `Module('cp4-l1a1', 'EngineSheetRead', ('ExpenseSource', 'PlanEntry'), '<sha256>', '<sha256>')`
 - `STAGED_INPUTS`: each staged input with its key, its `Inputs` row, one value of each class it
   accepts (blank as `None`, zero, the default, the largest) and its state. Every new entry cell of
@@ -1607,6 +1609,8 @@ What a later task does:
    and move the state of an input or block to `staged` in the task that wires it.
 5. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
    labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
+6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
+   and retires, and change no other record.
 
 What the gate does not hold:
 
