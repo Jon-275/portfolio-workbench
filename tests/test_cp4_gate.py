@@ -62,7 +62,7 @@ import python_baseline as baseline
 from test_cutover_phase_3 import known_tests
 from test_python_baseline import differences
 
-MANIFEST_SHA256 = '0000000000000000000000000000000000000000000000000000000000000000'  # set when the record is written
+MANIFEST_SHA256 = 'a7b40860fde8b40901befa4d5a9dfa4d1b0578665b289aa8d7a99bb096dc116d'
 BY_HEX = baseline.machine() == ls_record.manifest()['machine']
 SEEN: Counter[str] = Counter()
 # A small module for the controls: two procedures under their comments, and a constant above them.
