@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     import nightly_parity
 
 # The live output total includes the conversion block. B7 inputs are a separate count.
-PINS = {'plans': 13, 'years': 620, 'read': 30797, 'cells': 678132, 'comparison_cells': 15730, 'compared': 693862}
+PINS = {'plans': 13, 'years': 620, 'read': 30797, 'cells': 782964, 'comparison_cells': 15730, 'compared': 798694}
 
 
 def _loaded(found: nightly_parity.Measured, name: str, file: Path, blocks: dict[str, Any]) -> int:

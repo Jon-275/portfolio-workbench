@@ -16,6 +16,35 @@ def headers() -> dict[str, tuple[tuple[str, str], ...]]:
     return {sheet: tuple((f.column, f.header) for f in fields if f.sheet == sheet) for sheet in SHEETS}
 
 
+@cache
+def staged() -> dict[str, tuple[str, ...]]:
+    """The columns of each sheet whose field no rule writes yet."""
+    import ledger_fields
+
+    named = ledger_fields.staged()
+    return {sheet: tuple(f.column for f in ledger_fields.load() if f.sheet == sheet and f.name in named) for sheet in SHEETS}
+
+
+@cache
+def added() -> dict[str, tuple[tuple[str, str, str], ...]]:
+    """The columns the release draft does not have, because v1.7.0 did not: column, caption and a like column.
+
+    The like column is the first of the sheet's own v1.7.0 columns with the same unit, whose cell format the
+    added column takes.
+    """
+    import ledger_fields
+
+    found: dict[str, tuple[tuple[str, str, str], ...]] = {}
+    for sheet in RELEASE_SHEETS:
+        own = [f for f in ledger_fields.load() if f.sheet == sheet]
+        like = {f.unit: f.column for f in reversed(own) if f.v170_column}
+        missing = [f.name for f in own if f.unit not in like]
+        if missing:
+            raise ValueError(f'No v1.7.0 column of the sheet has the unit of {missing}.')
+        found[sheet] = tuple((f.column, f.header, like[f.unit]) for f in own if not f.v170_column)
+    return found
+
+
 RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
 ENGINE_SHEETS = ('Year_Policy', 'Funding_Detail')
 SHEETS = RELEASE_SHEETS + ENGINE_SHEETS

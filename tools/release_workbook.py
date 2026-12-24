@@ -123,7 +123,7 @@ def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256:
         raise ValueError('Mac qualification receipt differs from the reviewed digest.')
     record = json.loads(receipt)
     opening = record['first_open']
-    if (record['positions'] != 52_164 or record['differences'] != 0 or not record['excel_build']
+    if (record['positions'] != 60_228 or record['differences'] != 0 or not record['excel_build']
             or opening['base'] != 'current' or opening['market'] != 'none' or opening['equal'] is not True
             or not opening['stored'] or opening['stored'] != opening['live']):
         raise ValueError('Incomplete Mac qualification receipt.')

@@ -26,8 +26,10 @@ import market_thousand as runs
 # The only accepted producer checkout. Never infer these from HEAD, a receipt or an environment setting.
 COMMIT = '9ea09f8705f933f14727cde54ccea8fe9ef22cc6'
 TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
-LOADER = 'b1c270afc3a889a4dd7f9895bc04bb176d8d9d1618b983f5aafa31a1acbadd9d'
-OBSERVER = '33e408a4514f7d3e7b0eedbf7ba87b6a8eb2dd764a454927241f395cddd0d4fb'
+# The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding).
+# The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
+LOADER = '6292a790cff838bff64c673d3e102b45dbf78e190ff38aae912a653d029ed4b9'
+OBSERVER = '63318f5785adceaa19da19ee6df0daf5c99bfb19d5dafd228fdb10383cbf6ad4'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

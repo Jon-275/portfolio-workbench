@@ -152,7 +152,7 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
                 or row.session_sha256 in sessions):
             raise ValueError(f"Missing, repeated or unverified Mac run for {name}")
         sessions.add(row.session_sha256)
-        sizes = dict(base=52_164)
+        sizes = dict(base=60_228)
         if name == "shipped-base":
             sizes.update(comparison_blanks=1_210)
         else:

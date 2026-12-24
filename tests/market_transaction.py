@@ -190,7 +190,7 @@ def reference(inputs: PlanInputs, seed: int, context: str, stamp: float) -> Cell
 def base_cells(inputs: PlanInputs, first: Cells) -> Cells:
     """Pin all seven base ledgers, summary, display count, and both rows of context."""
     view, _ = base_population.price(inputs)
-    if len(view.cells) != 52164 or view.rows != 1:
+    if len(view.cells) != 60228 or view.rows != 1:
         raise ValueError('Incomplete base coverage.')
     cells = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     cells.update({('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 2.,

@@ -97,6 +97,34 @@ PROJECTION_TAXABLE_BASIS_REMOVED = Field('projection.taxable_basis_removed', 'Pr
 PROJECTION_BASIS_ADDED_TO_RETAINED_INVESTMENTS = Field('projection.basis_added_to_retained_investments', 'Projection', 'CF', 'CF', 84, 'Basis added to retained investments', 'usd_nominal', 'number', 'settle')
 PROJECTION_SOCIAL_SECURITY_PRICE_INDEX = Field('projection.social_security_price_index', 'Projection', 'CG', 'CG', 85, 'Social Security price index', 'index', 'number', 'facts')
 PROJECTION_HOUSEHOLD_PROFILE = Field('projection.household_profile', 'Projection', 'CH', 'CH', 86, 'Household profile', 'text', 'text', 'facts')
+PROJECTION_DEFERRAL_EXCESS_PRIMARY = Field('projection.deferral_excess_primary', 'Projection', 'CI', '', 87, 'Deferral excess, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_DEFERRAL_EXCESS_SPOUSE = Field('projection.deferral_excess_spouse', 'Projection', 'CJ', '', 88, 'Deferral excess, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_HSA_CONTRIBUTION_EXCESS = Field('projection.hsa_contribution_excess', 'Projection', 'CK', '', 89, 'HSA contribution excess', 'usd_nominal', 'number', 'facts')
+PROJECTION_EMPLOYER_UNMADE_PRIMARY = Field('projection.employer_unmade_primary', 'Projection', 'CL', '', 90, 'Employer unmade, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_EMPLOYER_UNMADE_SPOUSE = Field('projection.employer_unmade_spouse', 'Projection', 'CM', '', 91, 'Employer unmade, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_CONTRIBUTION_STATUS_PRIMARY = Field('projection.contribution_status_primary', 'Projection', 'CN', '', 92, 'Contribution status, primary', 'text', 'text', 'facts')
+PROJECTION_CONTRIBUTION_STATUS_SPOUSE = Field('projection.contribution_status_spouse', 'Projection', 'CO', '', 93, 'Contribution status, spouse', 'text', 'text', 'facts')
+PROJECTION_HSA_CONTRIBUTION_STATUS = Field('projection.hsa_contribution_status', 'Projection', 'CP', '', 94, 'HSA contribution status', 'text', 'text', 'facts')
+PROJECTION_BENEFIT_INDEX_PRIMARY = Field('projection.benefit_index_primary', 'Projection', 'CQ', '', 95, 'Benefit index, primary', 'index', 'number', 'facts')
+PROJECTION_BENEFIT_INDEX_SPOUSE = Field('projection.benefit_index_spouse', 'Projection', 'CR', '', 96, 'Benefit index, spouse', 'index', 'number', 'facts')
+PROJECTION_BENEFIT_GROSS_PRIMARY = Field('projection.benefit_gross_primary', 'Projection', 'CS', '', 97, 'Benefit gross, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_GROSS_SPOUSE = Field('projection.benefit_gross_spouse', 'Projection', 'CT', '', 98, 'Benefit gross, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_WITHHELD_PRIMARY = Field('projection.benefit_withheld_primary', 'Projection', 'CU', '', 99, 'Benefit withheld, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_WITHHELD_SPOUSE = Field('projection.benefit_withheld_spouse', 'Projection', 'CV', '', 100, 'Benefit withheld, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_RECEIVED_PRIMARY = Field('projection.benefit_received_primary', 'Projection', 'CW', '', 101, 'Benefit received, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_RECEIVED_SPOUSE = Field('projection.benefit_received_spouse', 'Projection', 'CX', '', 102, 'Benefit received, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_GROSS_TOTAL = Field('projection.benefit_gross_total', 'Projection', 'CY', '', 103, 'Benefit gross, total', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_WITHHELD_TOTAL = Field('projection.benefit_withheld_total', 'Projection', 'CZ', '', 104, 'Benefit withheld, total', 'usd_nominal', 'number', 'facts')
+PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY = Field('projection.benefit_timing_status_primary', 'Projection', 'DA', '', 105, 'Benefit timing status, primary', 'text', 'text', 'facts')
+PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE = Field('projection.benefit_timing_status_spouse', 'Projection', 'DB', '', 106, 'Benefit timing status, spouse', 'text', 'text', 'facts')
+PROJECTION_RMD_START_AGE_STATUTORY = Field('projection.rmd_start_age_statutory', 'Projection', 'DC', '', 107, 'RMD start age, statutory', 'age', 'integer', 'facts')
+PROJECTION_RMD_START_AGE_USED = Field('projection.rmd_start_age_used', 'Projection', 'DD', '', 108, 'RMD start age, used', 'age', 'integer', 'facts')
+PROJECTION_RMD_START_AGE_BASIS = Field('projection.rmd_start_age_basis', 'Projection', 'DE', '', 109, 'RMD start age basis', 'text', 'text', 'facts')
+PROJECTION_SURCHARGE_MAGI_USED = Field('projection.surcharge_magi_used', 'Projection', 'DF', '', 110, 'Surcharge MAGI used', 'usd_nominal', 'number', 'facts')
+PROJECTION_SURCHARGE_LOOKBACK_STATUS = Field('projection.surcharge_lookback_status', 'Projection', 'DG', '', 111, 'Surcharge lookback status', 'text', 'text', 'facts')
+PROJECTION_SURCHARGE_TIER_PRIMARY = Field('projection.surcharge_tier_primary', 'Projection', 'DH', '', 112, 'Surcharge tier, primary', 'count', 'integer', 'facts')
+PROJECTION_SURCHARGE_TIER_SPOUSE = Field('projection.surcharge_tier_spouse', 'Projection', 'DI', '', 113, 'Surcharge tier, spouse', 'count', 'integer', 'facts')
+PROJECTION_SENIOR_DEDUCTION = Field('projection.senior_deduction', 'Projection', 'DJ', '', 114, 'Senior deduction', 'usd_nominal', 'number', 'funding')
 CASH_FLOW_YEAR = Field('cash_flow.year', 'Cash_Flow', 'A', 'A', 1, 'Year', 'year', 'integer', 'facts')
 CASH_FLOW_AGE = Field('cash_flow.age', 'Cash_Flow', 'B', 'B', 2, 'Age', 'age', 'integer', 'facts')
 CASH_FLOW_CASH_INCOME = Field('cash_flow.cash_income', 'Cash_Flow', 'C', 'C', 3, 'Cash income', 'usd_nominal', 'number', 'funding')
@@ -178,6 +206,8 @@ HEALTHCARE_MARKETPLACE_HOUSEHOLD_MAGI = Field('healthcare.marketplace_household_
 HEALTHCARE_MARKETPLACE_MAGI_TO_FPL = Field('healthcare.marketplace_magi_to_fpl', 'Healthcare', 'AD', 'AD', 30, 'Marketplace MAGI / FPL', 'rate', 'number', 'funding')
 HEALTHCARE_HSA_REIMBURSEMENT = Field('healthcare.hsa_reimbursement', 'Healthcare', 'AE', 'AE', 31, 'HSA reimbursement', 'usd_nominal', 'number', 'facts')
 HEALTHCARE_HEALTHCARE_PAID_FROM_CASH = Field('healthcare.healthcare_paid_from_cash', 'Healthcare', 'AF', 'AF', 32, 'Healthcare paid from cash', 'usd_nominal', 'number', 'funding')
+HEALTHCARE_HSA_QUALIFIED_BUDGET_PORTION = Field('healthcare.hsa_qualified_budget_portion', 'Healthcare', 'AG', '', 33, 'HSA-qualified budget portion', 'usd_nominal', 'number', 'facts')
+HEALTHCARE_HSA_QUALIFIED_LTC_PORTION = Field('healthcare.hsa_qualified_ltc_portion', 'Healthcare', 'AH', '', 34, 'HSA-qualified LTC portion', 'usd_nominal', 'number', 'facts')
 ROTH_ACCESS_YEAR = Field('roth_access.year', 'Roth_Access', 'A', 'A', 1, 'Year', 'year', 'integer', 'facts')
 ROTH_ACCESS_PRIMARY_AGE = Field('roth_access.primary_age', 'Roth_Access', 'B', 'B', 2, 'Primary age', 'age', 'integer', 'facts')
 ROTH_ACCESS_SPOUSE_AGE = Field('roth_access.spouse_age', 'Roth_Access', 'C', 'C', 3, 'Spouse age', 'age', 'integer', 'facts')
@@ -378,6 +408,40 @@ YEAR_POLICY_CA_DEDUCTION_BASE_YEAR = Field('year_policy.ca_deduction_base_year',
 YEAR_POLICY_CA_FLOORS_BASE_YEAR = Field('year_policy.ca_floors_base_year', 'Year_Policy', 'EM', '', 143, 'CA floors base year', 'year', 'integer', 'policy')
 YEAR_POLICY_CA_CREDIT_BASE_YEAR = Field('year_policy.ca_credit_base_year', 'Year_Policy', 'EN', '', 144, 'CA credit base year', 'year', 'integer', 'policy')
 YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR = Field('year_policy.ca_credit_threshold_base_year', 'Year_Policy', 'EO', '', 145, 'CA credit threshold base year', 'year', 'integer', 'policy')
+YEAR_POLICY_DEFERRAL_LIMIT = Field('year_policy.deferral_limit', 'Year_Policy', 'EP', '', 146, 'Deferral limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_CATCH_UP_LIMIT = Field('year_policy.catch_up_limit', 'Year_Policy', 'EQ', '', 147, 'Catch-up limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_CATCH_UP_60_63_LIMIT = Field('year_policy.catch_up_60_63_limit', 'Year_Policy', 'ER', '', 148, 'Catch-up 60-63 limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT = Field('year_policy.annual_additions_limit', 'Year_Policy', 'ES', '', 149, 'Annual additions limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD = Field('year_policy.roth_catch_up_wage_threshold', 'Year_Policy', 'ET', '', 150, 'Roth catch-up wage threshold', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_HSA_SELF_ONLY_LIMIT = Field('year_policy.hsa_self_only_limit', 'Year_Policy', 'EU', '', 151, 'HSA self-only limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_HSA_FAMILY_LIMIT = Field('year_policy.hsa_family_limit', 'Year_Policy', 'EV', '', 152, 'HSA family limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_HSA_CATCH_UP_LIMIT = Field('year_policy.hsa_catch_up_limit', 'Year_Policy', 'EW', '', 153, 'HSA catch-up limit', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR = Field('year_policy.contribution_limits_base_year', 'Year_Policy', 'EX', '', 154, 'Contribution limits base year', 'year', 'integer', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 = Field('year_policy.surcharge_floor_single_1', 'Year_Policy', 'EY', '', 155, 'Surcharge floor single 1', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_2 = Field('year_policy.surcharge_floor_single_2', 'Year_Policy', 'EZ', '', 156, 'Surcharge floor single 2', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_3 = Field('year_policy.surcharge_floor_single_3', 'Year_Policy', 'FA', '', 157, 'Surcharge floor single 3', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_4 = Field('year_policy.surcharge_floor_single_4', 'Year_Policy', 'FB', '', 158, 'Surcharge floor single 4', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_5 = Field('year_policy.surcharge_floor_single_5', 'Year_Policy', 'FC', '', 159, 'Surcharge floor single 5', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_JOINT_1 = Field('year_policy.surcharge_floor_joint_1', 'Year_Policy', 'FD', '', 160, 'Surcharge floor joint 1', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_JOINT_2 = Field('year_policy.surcharge_floor_joint_2', 'Year_Policy', 'FE', '', 161, 'Surcharge floor joint 2', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_JOINT_3 = Field('year_policy.surcharge_floor_joint_3', 'Year_Policy', 'FF', '', 162, 'Surcharge floor joint 3', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_JOINT_4 = Field('year_policy.surcharge_floor_joint_4', 'Year_Policy', 'FG', '', 163, 'Surcharge floor joint 4', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_FLOOR_JOINT_5 = Field('year_policy.surcharge_floor_joint_5', 'Year_Policy', 'FH', '', 164, 'Surcharge floor joint 5', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_AMOUNT_1 = Field('year_policy.surcharge_amount_1', 'Year_Policy', 'FI', '', 165, 'Surcharge amount 1 (dollars per person per year)', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_AMOUNT_2 = Field('year_policy.surcharge_amount_2', 'Year_Policy', 'FJ', '', 166, 'Surcharge amount 2 (dollars per person per year)', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_AMOUNT_3 = Field('year_policy.surcharge_amount_3', 'Year_Policy', 'FK', '', 167, 'Surcharge amount 3 (dollars per person per year)', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_AMOUNT_4 = Field('year_policy.surcharge_amount_4', 'Year_Policy', 'FL', '', 168, 'Surcharge amount 4 (dollars per person per year)', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_AMOUNT_5 = Field('year_policy.surcharge_amount_5', 'Year_Policy', 'FM', '', 169, 'Surcharge amount 5 (dollars per person per year)', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SURCHARGE_BASE_YEAR = Field('year_policy.surcharge_base_year', 'Year_Policy', 'FN', '', 170, 'Surcharge base year', 'year', 'integer', 'policy')
+YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA = Field('year_policy.earnings_test_exempt_below_fra', 'Year_Policy', 'FO', '', 171, 'Earnings test exempt below FRA', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_EARNINGS_TEST_EXEMPT_FRA_YEAR = Field('year_policy.earnings_test_exempt_fra_year', 'Year_Policy', 'FP', '', 172, 'Earnings test exempt FRA year', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_EARNINGS_TEST_BASE_YEAR = Field('year_policy.earnings_test_base_year', 'Year_Policy', 'FQ', '', 173, 'Earnings test base year', 'year', 'integer', 'policy')
+YEAR_POLICY_RMD_DIVISOR = Field('year_policy.rmd_divisor', 'Year_Policy', 'FR', '', 174, 'RMD divisor', 'index', 'number', 'policy')
+YEAR_POLICY_SENIOR_DEDUCTION_PER_PERSON = Field('year_policy.senior_deduction_per_person', 'Year_Policy', 'FS', '', 175, 'Senior deduction per person', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SENIOR_PHASEOUT_START_SINGLE = Field('year_policy.senior_phaseout_start_single', 'Year_Policy', 'FT', '', 176, 'Senior phaseout start single', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SENIOR_PHASEOUT_START_JOINT = Field('year_policy.senior_phaseout_start_joint', 'Year_Policy', 'FU', '', 177, 'Senior phaseout start joint', 'usd_nominal', 'number', 'policy')
+YEAR_POLICY_SENIOR_PHASEOUT_RATE = Field('year_policy.senior_phaseout_rate', 'Year_Policy', 'FV', '', 178, 'Senior phaseout rate', 'rate', 'number', 'policy')
+YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT = Field('year_policy.senior_deduction_qualified_count', 'Year_Policy', 'FW', '', 179, 'Senior deduction qualified count', 'count', 'integer', 'policy')
 FUNDING_DETAIL_YEAR = Field('funding_detail.year', 'Funding_Detail', 'A', '', 1, 'Year', 'year', 'integer', 'facts')
 FUNDING_DETAIL_AGE = Field('funding_detail.age', 'Funding_Detail', 'B', '', 2, 'Age', 'age', 'integer', 'facts')
 FUNDING_DETAIL_STATUS = Field('funding_detail.status', 'Funding_Detail', 'C', '', 3, 'Status', 'text', 'text', 'funding')
@@ -514,6 +578,34 @@ COLUMNS: dict[str, tuple[Field, ...]] = {
         PROJECTION_BASIS_ADDED_TO_RETAINED_INVESTMENTS,
         PROJECTION_SOCIAL_SECURITY_PRICE_INDEX,
         PROJECTION_HOUSEHOLD_PROFILE,
+        PROJECTION_DEFERRAL_EXCESS_PRIMARY,
+        PROJECTION_DEFERRAL_EXCESS_SPOUSE,
+        PROJECTION_HSA_CONTRIBUTION_EXCESS,
+        PROJECTION_EMPLOYER_UNMADE_PRIMARY,
+        PROJECTION_EMPLOYER_UNMADE_SPOUSE,
+        PROJECTION_CONTRIBUTION_STATUS_PRIMARY,
+        PROJECTION_CONTRIBUTION_STATUS_SPOUSE,
+        PROJECTION_HSA_CONTRIBUTION_STATUS,
+        PROJECTION_BENEFIT_INDEX_PRIMARY,
+        PROJECTION_BENEFIT_INDEX_SPOUSE,
+        PROJECTION_BENEFIT_GROSS_PRIMARY,
+        PROJECTION_BENEFIT_GROSS_SPOUSE,
+        PROJECTION_BENEFIT_WITHHELD_PRIMARY,
+        PROJECTION_BENEFIT_WITHHELD_SPOUSE,
+        PROJECTION_BENEFIT_RECEIVED_PRIMARY,
+        PROJECTION_BENEFIT_RECEIVED_SPOUSE,
+        PROJECTION_BENEFIT_GROSS_TOTAL,
+        PROJECTION_BENEFIT_WITHHELD_TOTAL,
+        PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY,
+        PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE,
+        PROJECTION_RMD_START_AGE_STATUTORY,
+        PROJECTION_RMD_START_AGE_USED,
+        PROJECTION_RMD_START_AGE_BASIS,
+        PROJECTION_SURCHARGE_MAGI_USED,
+        PROJECTION_SURCHARGE_LOOKBACK_STATUS,
+        PROJECTION_SURCHARGE_TIER_PRIMARY,
+        PROJECTION_SURCHARGE_TIER_SPOUSE,
+        PROJECTION_SENIOR_DEDUCTION,
     ),
     'Cash_Flow': (
         CASH_FLOW_YEAR,
@@ -599,6 +691,8 @@ COLUMNS: dict[str, tuple[Field, ...]] = {
         HEALTHCARE_MARKETPLACE_MAGI_TO_FPL,
         HEALTHCARE_HSA_REIMBURSEMENT,
         HEALTHCARE_HEALTHCARE_PAID_FROM_CASH,
+        HEALTHCARE_HSA_QUALIFIED_BUDGET_PORTION,
+        HEALTHCARE_HSA_QUALIFIED_LTC_PORTION,
     ),
     'Roth_Access': (
         ROTH_ACCESS_YEAR,
@@ -805,6 +899,40 @@ COLUMNS: dict[str, tuple[Field, ...]] = {
         YEAR_POLICY_CA_FLOORS_BASE_YEAR,
         YEAR_POLICY_CA_CREDIT_BASE_YEAR,
         YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR,
+        YEAR_POLICY_DEFERRAL_LIMIT,
+        YEAR_POLICY_CATCH_UP_LIMIT,
+        YEAR_POLICY_CATCH_UP_60_63_LIMIT,
+        YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT,
+        YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD,
+        YEAR_POLICY_HSA_SELF_ONLY_LIMIT,
+        YEAR_POLICY_HSA_FAMILY_LIMIT,
+        YEAR_POLICY_HSA_CATCH_UP_LIMIT,
+        YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR,
+        YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1,
+        YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_2,
+        YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_3,
+        YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_4,
+        YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_5,
+        YEAR_POLICY_SURCHARGE_FLOOR_JOINT_1,
+        YEAR_POLICY_SURCHARGE_FLOOR_JOINT_2,
+        YEAR_POLICY_SURCHARGE_FLOOR_JOINT_3,
+        YEAR_POLICY_SURCHARGE_FLOOR_JOINT_4,
+        YEAR_POLICY_SURCHARGE_FLOOR_JOINT_5,
+        YEAR_POLICY_SURCHARGE_AMOUNT_1,
+        YEAR_POLICY_SURCHARGE_AMOUNT_2,
+        YEAR_POLICY_SURCHARGE_AMOUNT_3,
+        YEAR_POLICY_SURCHARGE_AMOUNT_4,
+        YEAR_POLICY_SURCHARGE_AMOUNT_5,
+        YEAR_POLICY_SURCHARGE_BASE_YEAR,
+        YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA,
+        YEAR_POLICY_EARNINGS_TEST_EXEMPT_FRA_YEAR,
+        YEAR_POLICY_EARNINGS_TEST_BASE_YEAR,
+        YEAR_POLICY_RMD_DIVISOR,
+        YEAR_POLICY_SENIOR_DEDUCTION_PER_PERSON,
+        YEAR_POLICY_SENIOR_PHASEOUT_START_SINGLE,
+        YEAR_POLICY_SENIOR_PHASEOUT_START_JOINT,
+        YEAR_POLICY_SENIOR_PHASEOUT_RATE,
+        YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT,
     ),
     'Funding_Detail': (
         FUNDING_DETAIL_YEAR,
@@ -874,4 +1002,71 @@ CODE_BASES: dict[str, int] = {
     'funding_detail.review_rule': 1,
     'funding_detail.review_detail': 1,
     'year_policy.state_kind': 0,
+}
+# The staged fields, blank in every row, each with the task that will write it.
+STAGED: dict[str, str] = {
+    'projection.deferral_excess_primary': 'cp5-h4-1',
+    'projection.deferral_excess_spouse': 'cp5-h4-1',
+    'projection.hsa_contribution_excess': 'cp5-h4-5',
+    'projection.employer_unmade_primary': 'cp5-h4-3',
+    'projection.employer_unmade_spouse': 'cp5-h4-3',
+    'projection.contribution_status_primary': 'cp5-h4-1',
+    'projection.contribution_status_spouse': 'cp5-h4-1',
+    'projection.hsa_contribution_status': 'cp5-h4-5',
+    'projection.benefit_index_primary': 'cp5-h1-2',
+    'projection.benefit_index_spouse': 'cp5-h1-2',
+    'projection.benefit_gross_primary': 'cp5-h1-2',
+    'projection.benefit_gross_spouse': 'cp5-h1-2',
+    'projection.benefit_withheld_primary': 'cp5-h1-4',
+    'projection.benefit_withheld_spouse': 'cp5-h1-4',
+    'projection.benefit_received_primary': 'cp5-h1-4',
+    'projection.benefit_received_spouse': 'cp5-h1-4',
+    'projection.benefit_gross_total': 'cp5-h1-2',
+    'projection.benefit_withheld_total': 'cp5-h1-4',
+    'projection.benefit_timing_status_primary': 'cp5-h1-4',
+    'projection.benefit_timing_status_spouse': 'cp5-h1-4',
+    'projection.rmd_start_age_statutory': 'cp5-h7-a',
+    'projection.rmd_start_age_used': 'cp5-h7-a',
+    'projection.rmd_start_age_basis': 'cp5-h7-a',
+    'projection.surcharge_magi_used': 'cp5-h5b',
+    'projection.surcharge_lookback_status': 'cp5-h5b',
+    'projection.surcharge_tier_primary': 'cp5-h5a',
+    'projection.surcharge_tier_spouse': 'cp5-h5a',
+    'projection.senior_deduction': 'cp5-m1',
+    'healthcare.hsa_qualified_budget_portion': 'cp5-c1',
+    'healthcare.hsa_qualified_ltc_portion': 'cp5-c1',
+    'year_policy.deferral_limit': 'cp5-h4-1',
+    'year_policy.catch_up_limit': 'cp5-h4-2',
+    'year_policy.catch_up_60_63_limit': 'cp5-h4-2',
+    'year_policy.annual_additions_limit': 'cp5-h4-3',
+    'year_policy.roth_catch_up_wage_threshold': 'cp5-h4-4',
+    'year_policy.hsa_self_only_limit': 'cp5-h4-5',
+    'year_policy.hsa_family_limit': 'cp5-h4-5',
+    'year_policy.hsa_catch_up_limit': 'cp5-h4-5',
+    'year_policy.contribution_limits_base_year': 'cp5-h4-1',
+    'year_policy.surcharge_floor_single_1': 'cp5-h5a',
+    'year_policy.surcharge_floor_single_2': 'cp5-h5a',
+    'year_policy.surcharge_floor_single_3': 'cp5-h5a',
+    'year_policy.surcharge_floor_single_4': 'cp5-h5a',
+    'year_policy.surcharge_floor_single_5': 'cp5-h5a',
+    'year_policy.surcharge_floor_joint_1': 'cp5-h5a',
+    'year_policy.surcharge_floor_joint_2': 'cp5-h5a',
+    'year_policy.surcharge_floor_joint_3': 'cp5-h5a',
+    'year_policy.surcharge_floor_joint_4': 'cp5-h5a',
+    'year_policy.surcharge_floor_joint_5': 'cp5-h5a',
+    'year_policy.surcharge_amount_1': 'cp5-h5a',
+    'year_policy.surcharge_amount_2': 'cp5-h5a',
+    'year_policy.surcharge_amount_3': 'cp5-h5a',
+    'year_policy.surcharge_amount_4': 'cp5-h5a',
+    'year_policy.surcharge_amount_5': 'cp5-h5a',
+    'year_policy.surcharge_base_year': 'cp5-h5a',
+    'year_policy.earnings_test_exempt_below_fra': 'cp5-h1-4',
+    'year_policy.earnings_test_exempt_fra_year': 'cp5-h1-4',
+    'year_policy.earnings_test_base_year': 'cp5-h1-4',
+    'year_policy.rmd_divisor': 'cp5-h7-a',
+    'year_policy.senior_deduction_per_person': 'cp5-m1',
+    'year_policy.senior_phaseout_start_single': 'cp5-m1',
+    'year_policy.senior_phaseout_start_joint': 'cp5-m1',
+    'year_policy.senior_phaseout_rate': 'cp5-m1',
+    'year_policy.senior_deduction_qualified_count': 'cp5-m1',
 }

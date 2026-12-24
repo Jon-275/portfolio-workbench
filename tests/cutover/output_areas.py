@@ -12,12 +12,12 @@ from workbook_protection import require_locked_default_format
 
 # Reviewed package bindings, independent of the current VBA writer and layout generators.
 OUTPUTS = {
-    'Engine_Out_Projection': 'Projection!$A$5:$CH$130',
+    'Engine_Out_Projection': 'Projection!$A$5:$DJ$130',
     'Engine_Out_Cash_Flow': 'Cash_Flow!$A$5:$AW$130',
-    'Engine_Out_Healthcare': 'Healthcare!$A$5:$AF$130',
+    'Engine_Out_Healthcare': 'Healthcare!$A$5:$AH$130',
     'Engine_Out_Roth_Access': 'Roth_Access!$A$5:$AP$130',
     'Engine_Out_Checks': 'Checks!$A$5:$M$130',
-    'Engine_Out_Year_Policy': 'Year_Policy!$A$5:$EO$130',
+    'Engine_Out_Year_Policy': 'Year_Policy!$A$5:$FW$130',
     'Engine_Out_Funding_Detail': 'Funding_Detail!$A$5:$AU$130',
     'Engine_Out_Conversion_Detail': "'Conversion Detail'!$A$5:$V$59",
     'Engine_Out_Path_Ledger': 'Path_Ledger!$A$7:$H$131',
@@ -156,7 +156,7 @@ def inventory(view: FormulaView) -> dict:
     output_sheets = sorted({ranges[name].sheet for name in OUTPUTS})
     outputs = sum(ranges[name].size for name in OUTPUTS)
     contexts = sum(ranges[name].size for name in CONTEXTS)
-    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 650196, 4, 18):
+    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 658260, 4, 18):
         raise ValueError('Unexpected C0 output or context dimensions.')
     return dict(outputs=layout(OUTPUTS), contexts=layout(CONTEXTS), output_positions=outputs,
                 context_positions=contexts, output_sheets=output_sheets, protected_sheets=sorted(sheets))

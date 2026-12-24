@@ -798,38 +798,38 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
             labels = Split("Single|MFJ", "|")
         Case 86
             labels = Split("Single|Joint|Survivor", "|")
-        Case 98
+        Case 126
             labels = Split("Funded|Unfunded|Opening balances", "|")
-        Case 125
+        Case 153
             labels = Split("OK|Review", "|")
-        Case 139
+        Case 167
             labels = Split("None|Marketplace|Other|COBRA|Medicare|Legacy budget|Working budget|Not covered|Opening balances", "|")
-        Case 140
+        Case 168
             labels = Split("None|Marketplace|Other|COBRA|Medicare|Legacy budget|Working budget|Not covered|Opening balances", "|")
-        Case 155
+        Case 183
             labels = Split("OK|Legacy budget|Missing ACA quote|Missing IRMAA MAGI|Missing Medicare cost|Confirm HSA ownership|Opening balances", "|")
-        Case 161
+        Case 189
             labels = Split("Single|MFJ", "|")
-        Case 218
+        Case 248
             labels = Split("Funded|Unfunded|Opening balances", "|")
-        Case 219
+        Case 249
             labels = Split("OK|Review", "|")
-        Case 298
+        Case 328
             labels = Split(YEAR_POLICY_STATE_KIND_CODES, "|")
             firstCode = YEAR_POLICY_STATE_KIND_CODE_BASE
-        Case 370
+        Case 434
             labels = Split(FUNDING_DETAIL_STATUS_CODES, "|")
             firstCode = FUNDING_DETAIL_STATUS_CODE_BASE
-        Case 374
+        Case 438
             labels = Split(FUNDING_DETAIL_LEGAL_KIND_CODES, "|")
             firstCode = FUNDING_DETAIL_LEGAL_KIND_CODE_BASE
-        Case 381
+        Case 445
             labels = Split(FUNDING_DETAIL_SHORTFALL_REASON_CODES, "|")
             firstCode = FUNDING_DETAIL_SHORTFALL_REASON_CODE_BASE
-        Case 412
+        Case 476
             labels = Split(FUNDING_DETAIL_REVIEW_RULE_CODES, "|")
             firstCode = FUNDING_DETAIL_REVIEW_RULE_CODE_BASE
-        Case 414
+        Case 478
             labels = Split(FUNDING_DETAIL_REVIEW_DETAIL_CODES, "|")
             firstCode = FUNDING_DETAIL_REVIEW_DETAIL_CODE_BASE
         Case Else
@@ -846,38 +846,38 @@ Private Sub ReportArea(ByVal k As Long, ByRef sheetLabel As String, ByRef expect
     Select Case k
         Case 1
             sheetLabel = "Projection"
-            expected = "$A$5:$CH$130"
+            expected = "$A$5:$DJ$130"
             offset = 0
-            width = 86
+            width = 114
         Case 2
             sheetLabel = "Cash_Flow"
             expected = "$A$5:$AW$130"
-            offset = 86
+            offset = 114
             width = 49
         Case 3
             sheetLabel = "Healthcare"
-            expected = "$A$5:$AF$130"
-            offset = 135
-            width = 32
+            expected = "$A$5:$AH$130"
+            offset = 163
+            width = 34
         Case 4
             sheetLabel = "Roth_Access"
             expected = "$A$5:$AP$130"
-            offset = 167
+            offset = 197
             width = 42
         Case 5
             sheetLabel = "Checks"
             expected = "$A$5:$M$130"
-            offset = 209
+            offset = 239
             width = 13
         Case 6
             sheetLabel = "Year_Policy"
-            expected = "$A$5:$EO$130"
-            offset = 222
-            width = 145
+            expected = "$A$5:$FW$130"
+            offset = 252
+            width = 179
         Case 7
             sheetLabel = "Funding_Detail"
             expected = "$A$5:$AU$130"
-            offset = 367
+            offset = 431
             width = 47
         Case Else
             Refuse "Unknown base report."

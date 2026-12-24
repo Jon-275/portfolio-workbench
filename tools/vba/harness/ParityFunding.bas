@@ -66,7 +66,7 @@ Private Const WALK_FIELDS_DIGEST As String = "5a6db2a5e074f35b511429b012f24fc748
 ' The digest of tests/parity_fields.YEAR_FIELDS; a test holds the two equal.
 Private Const YEAR_FIELDS_DIGEST As String = "5811af3aaf64fa6152d04651badfb80c2426a9e32125bc95f3a9bbe13b631284"
 ' The digest of tests/parity_fields.OPENING_FIELDS; a test holds the two equal.
-Private Const POLICY_DIGEST As String = "21a0dea6baf2de2feaa4a4fefe11b4bd3f30da7e0b58a9c265b1d071666f98f6"
+Private Const POLICY_DIGEST As String = "432bb26c8279d2afc516ec8d4d9c81bf13b78a1bf16807310b02f2a370c6800e"
 Private Const DETAIL_DIGEST As String = "ed549f5f0e5fafdb22420a01d41df1c4a22982757ac053cd5625fa6b187a2980"
 Private Const SUPPLIED_DIGEST As String = "b8a95fed96c78d9fe241cbbcb8e7e16e04f7d7cd333b69975f7e3b73e32d1a4c"
 Private Const CLOSE_DIGEST As String = "e4c4449a785e0d04b3661c832a035bfb14b3fde70936c71eec2dfd4d7337c6a6"
@@ -248,7 +248,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If households <> 1 Or years < 0 Then Refuse "Missing audit horizon."
     End If
     If found = "ledger" Or found = "blocks" Then
-        If carried <> "9eb45ba4e93396569e332b9abc5cf6f98208937563c3496b1378bc59b043f1ca" Then Refuse "Wrong ledger fields."
+        If carried <> "004969c7d30548bb3e3927cdca181c2c6c2d2ecda5b3adae81173b85054ca643" Then Refuse "Wrong ledger fields."
         If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
     End If
     If found = "supplied" Then

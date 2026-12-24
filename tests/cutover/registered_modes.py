@@ -16,7 +16,8 @@ import parity_fields as fields
 # Reviewed CP3 nightly inventory. The digest covers counts and limits, but not callback identities.
 # Moved with cutover unit K9-4: the report suite pinned fewer formulas once the trial model was gone. Moved
 # again with unit K9-5: that suite, report-equivalence, retired with the formula model it recalculated.
-REGISTRY = '9cb2a16f0e07e86bee70fda8feab873a690991dd891de925e4998e4e1936fc22'
+# Moved with task cp4-l2a: the base-plan suite reads 64 more ledger columns of each plan.
+REGISTRY = '1ef12e5ab5269a36a28142169e1f563a490cac73d0d99516912138ac03ba12bf'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
