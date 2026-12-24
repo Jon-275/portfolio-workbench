@@ -74,7 +74,6 @@ import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
-from risk_engine.market_layout import funding_paths, trial
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
 from state_policy import WORKBOOK_JURISDICTION_ROW
@@ -218,11 +217,11 @@ def plant(root: etree._Element, address: str, text: str) -> None:
     etree.SubElement(etree.SubElement(row, X + 'c', r=address), X + 'f').text = text
 
 
-def twinned(source: Path, destination: Path, *, fixed_heights: Sequence[str] = ()) -> dict[tuple[str, str], str]:
+def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     """Copy a split workbook with the text of before in a twin cell beside each of the 17, and say where.
 
     A twin sits in its owner's row, two columns right of the sheet's helpers, or three when the row has a
-    second owner. ``fixed_heights`` names sheets whose rows get a fixed height in the copy.
+    second owner.
     """
     twins: dict[tuple[str, str], str] = {}
     edits: dict[str, bytes] = {}
@@ -238,13 +237,6 @@ def twinned(source: Path, destination: Path, *, fixed_heights: Sequence[str] = (
                 taken[sheet, row] += 1
                 engine_candidate._set_formula(root, cells, twin, engine_candidate.whole_formula(view, sheet, address))
                 twins[sheet, address] = twin
-            edits[view.parts[sheet]] = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
-        for sheet in fixed_heights:
-            root = etree.fromstring(view.archive.read(view.parts[sheet]), etree.XMLParser(huge_tree=True))
-            for row in root.iter(X + 'row'):
-                if row.get('ht') is None:
-                    row.set('ht', '15')
-                    row.set('customHeight', '1')
             edits[view.parts[sheet]] = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
     rewrite(source, destination, edits)
     return twins
@@ -523,15 +515,17 @@ class Sources(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in work.glob('engine-refused*')), [])
 
     def test_no_other_test_is_gone(self) -> None:
-        """This unit retired no test: the tests of before and its own are the tests of now."""
+        """This unit retired no test: the tests of before and its own, with those of the later units, are the tests of now."""
         current = known_tests()
         counts = dispositions.LONG_FORMULA_COUNTS
         own = {test for test in current if test.startswith('test_cutover_phase_6.')}
         self.assertEqual((counts['tests'], len(own)), (0, counts['added']))
-        # Unit K9-7 then added tests of its own, which its record counts the same way.
-        after = dispositions.IFERROR_COUNTS
+        # Unit K9-7 then added tests of its own, and the closeout retired and added some, which their records
+        # count the same way.
+        after, closeout = dispositions.IFERROR_COUNTS, dispositions.CLOSEOUT_COUNTS
         self.assertEqual(after['before'], counts['before'] + counts['added'])
-        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
+        self.assertEqual(closeout['before'], after['before'] - after['tests'] + after['added'])
+        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
 
     def test_engine_is_untouched(self) -> None:
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
@@ -1039,8 +1033,9 @@ class CompletedRun(unittest.TestCase):
         self.assertEqual(saved, {**SHOWN, **sentences})
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
-            # Rows of a fixed height: laying out the 1,000 rows of results is what made this recalculation long.
-            twins = twinned(completed, work / 'twinned.xlsx', fixed_heights=(trial.SHEET, funding_paths.DATA_SHEET))
+            # The result rows keep a set height in the workbook itself since the closeout (test_engine_cutover
+            # holds it); before that this test set one in its copy, since laying those rows out took Calc minutes.
+            twins = twinned(completed, work / 'twinned.xlsx')
             prepare_xlsx(work / 'twinned.xlsx', work / 'completed.xlsx', {})
             # The same run after its seed is changed, which shows that the copies are calculated and not read.
             prepare_xlsx(work / 'twinned.xlsx', work / 'changed.xlsx', {'Risk_Settings': {'B30': seed + 1}})

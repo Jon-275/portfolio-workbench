@@ -509,13 +509,16 @@ class Sources(unittest.TestCase):
         self.assertEqual((len(lines), digest(lines)), MODULES)
 
     def test_no_other_test_is_gone(self) -> None:
-        """This unit retired no test: the tests of before, its own and the two it added beside them are the tests of now."""
+        """This unit retired no test: the tests of before, its own and the two it added beside them were the tests then."""
         current = known_tests()
         counts = dispositions.IFERROR_COUNTS
         own = {test for test in current if test.startswith('test_cutover_phase_7.')}
         self.assertEqual(sorted(set(dispositions.IFERROR_ADDED) - current), [])
         self.assertEqual((counts['tests'], len(own | set(dispositions.IFERROR_ADDED))), (0, counts['added']))
-        self.assertEqual(len(current), counts['before'] + counts['added'])
+        # The closeout then retired and added tests of its own, which its record counts the same way.
+        closeout = dispositions.CLOSEOUT_COUNTS
+        self.assertEqual(closeout['before'], counts['before'] + counts['added'])
+        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
 
 
 class Built(unittest.TestCase):
