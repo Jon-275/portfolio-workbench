@@ -7,11 +7,17 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import shared_state_verify
+from risk_engine import ledger, scenario
 from risk_engine.market_batch import MarketTapeReceipt
 from six_state_release_matrix import OUTCOMES
 from xlsx_read import Workbook
 from xlsx_values import write_values
-from fresh_risk_fixture import fresh_risk_run
+from fresh_risk_fixture import fresh_formula_workbook, fresh_risk_run
+
+# The two fields an engine run has no value for in a plan year, and the two the return's rule reads.
+RETURN, WIDTH = ledger.PROJECTION_IMPLIED_PORTFOLIO_RETURN, ledger.CASH_FLOW_DRAW_SEARCH_WIDTH
+CLOSE, FLOW = ledger.PROJECTION_TOTAL_PORTFOLIO, ledger.PROJECTION_NET_PORTFOLIO_CASH_FLOW
+FIRST_YEAR = ledger.FIRST_ROW + 1
 
 
 class SharedStateVerifyTests(TestCase):
@@ -98,3 +104,68 @@ class SharedStateVerifyTests(TestCase):
         with patch('six_state_release_matrix.SHARED_BASE_YEARS', 43):
             with self.assertRaisesRegex(ValueError, 'all 43 years'):
                 self.verify(self.excel)
+
+    def test_a_blank_the_engine_leaves_is_read_and_any_other_is_refused(self) -> None:
+        """An engine run is read with the two fields it has no value for left blank; any other blank is a missing result."""
+        last = FIRST_YEAR + int(self.years) - 1
+        with Workbook(self.excel) as book:
+            blank = [(field.name, row) for field in (RETURN, WIDTH) for row in range(ledger.FIRST_ROW, last + 1)
+                     if book[field.sheet][f'{field.column}{row}'].value in (None, '')]
+        self.assertEqual(blank, [(RETURN.name, FIRST_YEAR), *((WIDTH.name, row) for row in range(FIRST_YEAR, last + 1))])
+        calls: list[tuple[tuple, dict]] = []
+        rows = scenario._model_rows
+
+        def recorded(*args: object, **options: object) -> tuple[scenario.YearSnapshot, ...]:
+            """Keep what the loader passes to the saved-row reader, and read the rows."""
+            calls.append((args, options))
+            return rows(*args, **options)
+
+        with patch.object(scenario, '_model_rows', recorded):
+            read = scenario.load_state_runtime_scenario(self.excel)
+            (args, options), = calls
+            # The same rows read as any layout but the engine's: the first of those blanks is a missing result.
+            self.assertIs(options['engine'], True)
+            with self.assertRaisesRegex(scenario.ScenarioError, f'{RETURN.sheet}!{RETURN.column}{FIRST_YEAR}: missing saved'):
+                rows(*args, **{**options, 'engine': False})
+            # The published v1.7.0 workbook fills both fields, and it is read as it was: not as an engine layout.
+            published = scenario.load_scenario(fresh_formula_workbook())
+            self.assertIs(calls[-1][1]['engine'], False)
+        self.assertEqual(len(read.years), self.years)
+        self.assertEqual({year.projection[RETURN.column] for year in read.years[:1]}
+                         | {year.cash[WIDTH.column] for year in read.years}, {None})
+        self.assertEqual([value for year in published.years for value in (year.projection[RETURN.column], year.cash[WIDTH.column])
+                          if type(value) not in (int, float)], [])
+        # Every other blank is refused by cell: the opening row of both fields, the return of a later year with
+        # capital, and the fields beside them.
+        for field, row in ((RETURN, ledger.FIRST_ROW), (WIDTH, ledger.FIRST_ROW), (RETURN, FIRST_YEAR + 1), (RETURN, last),
+                           (FLOW, FIRST_YEAR), (ledger.CASH_FLOW_CASH_BEFORE_PAYMENTS, FIRST_YEAR),
+                           (ledger.HEALTHCARE_MARKETPLACE_HOUSEHOLD_MAGI, FIRST_YEAR),
+                           (ledger.ROTH_ACCESS_ROTH_NET_TRANSFER, last)):
+            cell = f'{field.sheet}!{field.column}{row}'
+            with self.subTest(cell=field.name, row=row):
+                saved = self.directory / f'{field.name}-{row}.xlsm'
+                write_values(self.excel, saved, {field.sheet: {f'{field.column}{row}': None}})
+                with self.assertRaisesRegex(scenario.ScenarioError, f'^{cell}: missing saved calculation'):
+                    scenario.load_state_runtime_scenario(saved)
+        # The rule of the return in a later year is the engine's own: blank only where the capital is zero.
+        for close, flow, expected in ((0.0, 0.0, True), (250.5, -250.5, True), (250.5, -250.25, False), (0.0, 1.0, False)):
+            with self.subTest(close=close, flow=flow):
+                self.assertIs(scenario._engine_blank(RETURN.sheet, RETURN.column, last, {FLOW.column: flow},
+                                                     {CLOSE.column: close}), expected)
+        self.assertIs(scenario._engine_blank(FLOW.sheet, FLOW.column, FIRST_YEAR, {FLOW.column: 0.0}, {CLOSE.column: 0.0}), False)
+
+    def test_a_filled_cell_at_an_engine_blank_is_still_read(self) -> None:
+        """A value in either field of an engine run is read as it stands, and text there is refused."""
+        cells = {RETURN: 0.0625, WIDTH: 12.5}
+        saved = self.directory / 'filled.xlsm'
+        write_values(self.excel, saved, {field.sheet: {f'{field.column}{FIRST_YEAR}': value}
+                                         for field, value in cells.items()})
+        first = scenario.load_state_runtime_scenario(saved).years[0]
+        self.assertEqual((first.projection[RETURN.column], first.cash[WIDTH.column]), (0.0625, 12.5))
+        for field in cells:
+            with self.subTest(text=field.name):
+                worded = self.directory / f'{field.name}-text.xlsm'
+                write_values(self.excel, worded, {field.sheet: {f'{field.column}{FIRST_YEAR}': 'none'}})
+                with self.assertRaisesRegex(scenario.ScenarioError, f'^{field.sheet}!{field.column}{FIRST_YEAR}: '):
+                    scenario.load_state_runtime_scenario(worded)
+
