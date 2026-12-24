@@ -266,7 +266,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 420, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
+            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -300,9 +300,9 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        # The last 55 are the formulas of the 11 input rows that cp4-l1a1 placed.
+        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2.
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559 + 55)
+        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559 + 67)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -313,7 +313,7 @@ class CandidateContextTest(unittest.TestCase):
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
-            'Engine_State': 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+            'Engine_State': 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 58, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):

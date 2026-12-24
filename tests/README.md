@@ -1495,7 +1495,9 @@ route runs in headless LibreOffice with `--calc --classes edge,sample`.
 
 Run the check on the [built workbook](#build-the-workbook) to test the Plan
 Inputs layout and the entry rules in Calc: two ready cases, four refused
-entries, an unused phase and an explicit zero. It reads the sheets' own cells
+entries, an unused phase and an explicit zero. It also enters each value that
+an input no rule uses yet accepts or refuses (`VALUES` in
+`test_ordered_inputs`), and reads the message of its row. It reads the sheets' own cells
 and no base projection, because the workbook holds no formula model; the
 engines' tests hold the projection.
 
