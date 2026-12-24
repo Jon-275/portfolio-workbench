@@ -122,7 +122,11 @@ class ScheduleCapacity(unittest.TestCase):
             root = Path(out).resolve()
             profile = root / 'profile'
             setup = parity.create_profile(profile)
-            self.assertEqual(setup.status, 'done', setup)
+            # Without LibreOffice the test is skipped by name, and fails when Calc is required.
+            verdict, reason = parity.settle(setup, required=parity.calc_required())
+            if verdict == 'skip':
+                self.skipTest(reason)
+            self.assertEqual(verdict, 'run', reason)
             parity.install_profile(profile, sources)
             outcome = parity.run_macro(profile, 'Standard.CapacityCheck.CapacityRun',
                                        {parity.FOLDER_VARIABLE: str(root)}, done=root / 'done.txt', limit=180)

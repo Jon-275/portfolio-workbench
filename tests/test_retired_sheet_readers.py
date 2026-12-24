@@ -18,6 +18,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import conversion_context
@@ -140,6 +141,19 @@ class CandidateRulesTest(unittest.TestCase):
         ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/retirement-model.xlsm'],
                                  cwd=ROOT, check=False)
         self.assertEqual(ignored.returncode, 0)
+
+    def test_a_build_that_cannot_run_calc_is_a_missing_candidate(self) -> None:
+        """A build that LibreOffice could not recalculate is a missing candidate by name, and leaves no staging folder."""
+        from workbook_recalc import RecalculationError
+
+        with TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'engine-candidate'
+            failed = RecalculationError('Could not run LibreOffice for recalculation.')
+            with (patch.object(engine_candidate_workbook, 'CACHE', cache),
+                  patch.object(engine_candidate_workbook, 'build_into', side_effect=failed),
+                  self.assertRaisesRegex(engine_candidate_workbook.CandidateMissing, 'Could not run LibreOffice')):
+                engine_candidate_workbook.build_candidate('0' * 64)
+            self.assertEqual(list(cache.iterdir()), [])
 
     def test_audit_refuses_a_candidate_inside_the_repository(self) -> None:
         """2.4: the candidate audit refuses a path in the repository outside scratch/."""
