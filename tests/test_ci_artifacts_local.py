@@ -15,7 +15,7 @@ import engine_candidate_workbook as candidate
 def example_book(path: Path) -> None:
     """Create only the package members inspected at the transfer boundary."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    macro = path.name != 'release-example.xlsx'
+    macro = path.suffix == '.xlsm'
     kind = ('ms-excel.sheet.macroEnabled' if macro else 'openxmlformats-officedocument.spreadsheetml.sheet')
     types = ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
              f'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.{kind}.main+xml"/></Types>')
@@ -116,15 +116,26 @@ class WorkbookArtifacts(unittest.TestCase):
                 path.write_bytes(bad)
                 artifacts.required(self.fresh.name, self.fresh, self.repo)
 
-    def test_release_run_preserves_the_published_vba_even_with_an_xlsx_suffix(self) -> None:
+    def test_release_run_is_a_plain_workbook_with_no_vba_project(self) -> None:
+        """The completed run is written as a new .xlsx by the example route: it carries no macro package."""
         run = self.fresh / 'plain/release-run.xlsx'
-        other = self.root / 'different.xlsm'
-        example_book(other)
-        with ZipFile(other) as source, ZipFile(run, 'w') as replacement:
-            for name in source.namelist():
-                replacement.writestr(name, b'changed' if name == 'xl/vbaProject.bin' else source.read(name))
+        plain = run.read_bytes()
+        macro = self.root / 'different.xlsm'
+        example_book(macro)
+        # The plain build under the run's name: a macro package where a plain workbook belongs.
+        run.write_bytes(macro.read_bytes())
         with self.assertRaises(ValueError):
             artifacts.required(self.fresh.name, self.fresh, self.repo)
-        run.write_bytes((self.version / 'release-example.xlsx').read_bytes())
+        # A plain content type with a VBA project left in the package.
+        with ZipFile(run, 'w') as replacement, ZipFile(self.version / 'release-example.xlsx') as source:
+            for name in source.namelist():
+                replacement.writestr(name, source.read(name))
+            replacement.writestr('xl/vbaProject.bin', b'fixture')
+        with self.assertRaises(ValueError):
+            artifacts.required(self.fresh.name, self.fresh, self.repo)
+        # And the build itself may not arrive as a plain workbook.
+        run.write_bytes(plain)
+        artifacts.required(self.fresh.name, self.fresh, self.repo)
+        (self.fresh / 'plain/retirement-model.xlsm').write_bytes(plain)
         with self.assertRaises(ValueError):
             artifacts.required(self.fresh.name, self.fresh, self.repo)

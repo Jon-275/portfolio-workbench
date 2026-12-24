@@ -23,7 +23,13 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
 
     tables: dict[str, dict[str, Cell]] = {}
     with review.FormulaView(python_baseline.WORKBOOK) as book:
-        found = report_census.census(book)
+        # The census lists the calculation sheets of today's build. The publication also holds the ten sheets the
+        # cutover removed: the census would take them for reports and read all their formulas (over 6 GB).
+        shown = {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS, *report_census.RESULT_SHEETS,
+                 report_census.STATE_SHEET}
+        hidden = tuple(sheet for sheet in book.sheetnames if sheet not in shown)
+        with patch.object(report_census, 'CALCULATION_SHEETS', hidden):
+            found = report_census.census(book)
         zeros = candidate.print_area_cells(book)
         report = candidate.CandidateReport()
         for name in found.cells:
@@ -49,8 +55,12 @@ class ReviewControls(unittest.TestCase):
         # Only the current-base, positive-rate FI target joins the original report census.
         import engine_denominators
         import python_baseline
+        import report_census
 
         tables = report_formulas()
+        # The census follows a calculation sheet by its reads alone: gating one would load 1.6 million formulas.
+        self.assertEqual(set(tables) - {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS,
+                                        *report_census.RESULT_SHEETS}, set())
         metrics = tables['Planning Metrics']
         original = metrics['B8'].formula
         assert original is not None

@@ -959,7 +959,10 @@ class Corpus(unittest.TestCase):
                 entered.append(work / f'state-{number:02d}{book.suffix}')
                 prepare_xlsx(work / ('twinned' + book.suffix), entered[-1], changes)
             self.assertEqual(STATES_TIMEOUT, max(60, -(-(MEASURED_STATES_SECONDS * 255) // 1000) * 10))
+            started = time.monotonic()
             results = recalculate_all(entered, work, parity.SOFFICE or 'soffice', STATES_TIMEOUT)
+            print(f'{len(entered)} states recalculated in {time.monotonic() - started:.0f} s '
+                  f'(limit {STATES_TIMEOUT} s, measured on a Mac at {MEASURED_STATES_SECONDS} s)')
             shown = {name: compared(result, twins) for name, result in zip(corpus, results, strict=True)}
             with FormulaView(book) as view:
                 helpers = {sheet: [reference.replace('$', '') for reference in engine_candidate.formula_parts(view, sheet)]

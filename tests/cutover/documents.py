@@ -8,9 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
-import yaml
-
-from ci_job_local import Scope, UniqueLoader, allowed
+from ci_job_local import Scope, allowed, parse
 from cutover.collect_ids import WORKFLOW
 from test_docs_and_glossary import NUMBER_WORDS
 
@@ -113,7 +111,7 @@ def claims(name: str, body: str, checks: list[str], core: list[str]) -> dict:
 
 def job_inventory(workflow: str, documents: dict[str, str]) -> dict:
     """Compare the workflow, its aggregate and its three maintained lists."""
-    jobs = yaml.load(workflow, Loader=UniqueLoader)['jobs']
+    jobs = parse(workflow)['jobs']
     checks = sorted(set(jobs) - {'scope', 'workbook'})
     summary = jobs['workbook']
     scope = Scope('1' * 40, '2' * 40, 'integration')
