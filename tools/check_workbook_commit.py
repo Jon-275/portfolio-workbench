@@ -161,7 +161,15 @@ def _audit_california_candidate(workbook: Workbook) -> None:
 
 def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: bool = False,
                                  state_catalog_candidate: bool = False) -> None:
-    """Require the fictional state and household selection for the specified runner."""
+    """Require the fictional state and household selection for the specified runner.
+
+    This audit reads the tax check ``Inputs!B129`` by its own text. An engine build splits that formula
+    into helper cells (``formula_split``), so the text it looks for is not in the cell there. No engine
+    build reaches this audit: ``audit_candidate_file`` refuses engine parts first, and
+    ``audit_sample_workbook`` stops at the release package checks, which an engine build does not pass
+    (``test_cutover_phase_6`` holds both). An audit of an engine build must read the check whole
+    (``engine_candidate.whole_formula``).
+    """
     import state_catalog
     import state_filing
     from state_policy import (

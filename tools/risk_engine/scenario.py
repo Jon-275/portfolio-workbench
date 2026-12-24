@@ -10,10 +10,11 @@ from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping, NoReturn, TYPE_CHECKING
+from typing import Any, Mapping, NoReturn, TYPE_CHECKING
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
+import formula_split
 import investment_results
 import input_order
 from ordered_input_reader import OrderedInputWorkbook
@@ -171,6 +172,46 @@ def _invalid(location: str, reason: str) -> NoReturn:
     raise ScenarioError(f'{location}: {reason}.')
 
 
+def _whole_formula(raw: Workbook, name: str, address: str) -> object:
+    """A cell's entry, and for a formula its text with the helper cells of a long formula put back.
+
+    The build moves whole arguments of a formula over 800 characters to helper cells on the same sheet
+    (``formula_split``). The text its generator wrote is the formula with each helper's text put back, and
+    that is what a check of the authored text compares. A helper that was edited or overwritten changes it.
+
+    A helper is put back only where the build could have cut it: a cell of the sheet's helper column, read
+    once, as a whole argument that the build's rules let move. Anywhere else the text put back could be the
+    authored one while the cells work out something else, so the cell's own text is returned as it is: it
+    reads a helper, is not the authored text, and is refused by the check that compares it. A text that
+    cannot be read is handled the same way.
+    """
+    sheet = raw[name]
+    cell = sheet[address]
+    if cell.data_type != 'f' or not isinstance(cell.value, str) or not cell.value.startswith('='):
+        return cell.value
+
+    def formula_at(place: str) -> str | None:
+        """The formula text of a helper cell, or nothing when it holds no formula."""
+        helper = sheet[place]
+        formula = helper.data_type == 'f' and isinstance(helper.value, str) and helper.value.startswith('=')
+        return helper.value[1:] if formula else None
+
+    # The cells as the workbook holds them: on the ordered layout an entry of Inputs is a formula that
+    # relays the visible sheet, not the literal the reader takes in its place.
+    held = raw.workbook if isinstance(raw, OrderedInputWorkbook) else raw
+
+    def is_formula(reference: str) -> bool:
+        """Whether a reference names one cell of the workbook that holds a formula."""
+        owner, _, place = reference.rpartition('!')
+        owner = owner[1:-1].replace("''", "'") if owner.startswith("'") else owner or name
+        return owner in held.sheetnames and held[owner][place.replace('$', '')].data_type == 'f'
+
+    try:
+        return '=' + formula_split.whole(cell.value[1:], name, formula_at, is_formula=is_formula)
+    except formula_split.SplitError:
+        return cell.value
+
+
 def _number(value: Cell, location: str) -> float:
     if type(value) not in (int, float) or not math.isfinite(value):
         _invalid(location, 'expected a finite number')
@@ -277,7 +318,7 @@ def workbook_has_explicit_state_policy(raw: Workbook) -> bool:
     if 'Inputs' in sheets:
         inputs = raw['Inputs']
         row = WORKBOOK_JURISDICTION_ROW
-        tax_check = inputs['B129'].value
+        tax_check = _whole_formula(raw, 'Inputs', 'B129')
         references_jurisdiction = (isinstance(tax_check, str)
                                    and re.search(rf'\b[B-F]{row}\b', tax_check.upper().replace('$', '')) is not None)
         if (references_jurisdiction or inputs[f'G{row}'].value == WORKBOOK_JURISDICTION_NOTE
@@ -513,7 +554,7 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
         ):
             if isinstance(raw, OrderedInputWorkbook):
                 formulas = {input_order.editor_instructions(input_order.entry_checks(formula)) for formula in formulas}
-            if market[address].value not in formulas:
+            if _whole_formula(raw, home, address) not in formulas:
                 _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
           or any(reference not in gate.value for reference in gate_inputs)):

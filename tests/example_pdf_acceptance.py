@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from typing import Any
 from pathlib import Path
 import re
+import sys
 from unicodedata import normalize
 
 from openpyxl import load_workbook
@@ -29,6 +30,9 @@ import pdfplumber
 from pypdf import PdfReader
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, TextStringObject
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import formula_split
+from workbook_formulas import split_reference
 from xlsx_read import Workbook
 
 
@@ -154,12 +158,26 @@ def check(workbook, pdf, volatile=False):
 
 
 def market_cells(release):
-    """Name the Summary and chart cells whose formulas read the market run on Risk_Data."""
+    """Name the Summary and chart cells whose formulas read the market run on Risk_Data.
+
+    A formula is read whole. One that was over 800 characters reads the run through its helper cells
+    (``formula_split``), and its own text no longer names Risk_Data.
+    """
     with Workbook(release) as book:
-        cells = {('Summary', cell.coordinate) for row in book['Summary'].rows.values() for cell in row.values()
-                 if cell.formula and 'Risk_Data!' in cell.formula}
-        cells |= {('Report_Data', cell.coordinate) for row in book['Report_Data'].rows.values()
-                  for cell in row.values() if cell.formula and 'Risk_Data!' in cell.formula}
+        cells = set()
+        for name in ('Summary', 'Report_Data'):
+            sheet = book[name]
+
+            def is_formula(reference: str, name: str = name) -> bool:
+                """Whether a reference names one cell of the workbook that holds a formula."""
+                owner, address = split_reference(reference, name)
+                return owner in book.parts and bool(book[owner][address.replace('$', '')].formula)
+
+            for row in sheet.rows.values():
+                for cell in row.values():
+                    if cell.formula and 'Risk_Data!' in formula_split.whole(
+                            cell.formula, name, lambda place: sheet[place].formula, is_formula=is_formula):
+                        cells.add((name, cell.coordinate))
     return cells
 
 

@@ -23,7 +23,10 @@ rows and the market identity block on a staging sheet. The candidate differs fro
   the draft's staging sheet ``Market_Paths`` to ``Engine_State`` at the same addresses, the staging sheet is
   dropped, and every reader reads the block on ``Engine_State`` (``engine_market_layout``);
 - the market input message on ``Risk_Settings`` is always shown; only its run status is withheld;
-- the four product actions sit beside Summary navigation, outside its print area.
+- the four product actions sit beside Summary navigation, outside its print area;
+- last, every formula over ``engine_context.MAX_FORMULA`` characters gives up whole arguments to helper cells
+  in a hidden column of its own sheet (``formula_split``, ``HELPER_CELLS``). Putting the helpers back gives
+  the text of before, so no generator changes and ``whole_formula`` reads a cell as its generator wrote it.
 
 Under ``current`` every gate is the identity, so each report cell computes what the release
 computes from the same ledger values. ``CandidateReport`` lists every change by kind, so the
@@ -34,7 +37,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
@@ -53,10 +56,12 @@ import engine_market_status
 import engine_market_layout
 import engine_view_layout
 import candidate_layout
+import formula_split
 import conversion_context
 import conversion_layout
 import native_package
 import report_census
+import workbook_budget
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
 import workbook_protection
 
@@ -141,6 +146,7 @@ class CandidateReport:
     chunks: int = 0
     entries: int = 0
     locked: tuple[tuple[str, str, str], ...] = ()
+    parts: dict[str, list[str]] = field(default_factory=dict)
 
     def lines(self) -> list[str]:
         """A short account of every kind of change, each with its count."""
@@ -159,6 +165,8 @@ class CandidateReport:
             f'buttons added: {", ".join(self.buttons_added)}',
             f'context: {self.entries} entry cells, {self.segments} segments, {self.chunks} chunks; '
             f'locked literals {len(self.locked)}: {", ".join(f"{s}!{a}" for s, a, _ in self.locked)}',
+            f'long formulas split: {len(self.parts)} into {sum(map(len, self.parts.values()))} helper cells '
+            f'({", ".join(f"{cell} {len(found)}" for cell, found in self.parts.items()) or "none"})',
         ]
 
 
@@ -636,6 +644,13 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         destination.unlink()
         raise ValueError('Expected every inherited reader of the market identity and the market message.')
     _grey(destination, report)
+    try:
+        _split_long(destination, report)
+    except Exception:
+        # A long formula could not be split: no workbook with a formula over the limit is left behind.
+        destination.unlink()
+        destination.with_name(destination.name + '.split').unlink(missing_ok=True)
+        raise
     return report
 
 
@@ -901,6 +916,87 @@ def _grey(path: Path, report: CandidateReport) -> None:
     with ZipFile(temporary, 'x', ZIP_DEFLATED, compresslevel=6) as output:
         for info in infos:
             output.writestr(info, contents[info.filename])
+    temporary.replace(path)
+
+
+def formula_parts(view: FormulaView, sheet: str) -> dict[str, str]:
+    """The helper cells of a sheet's long formulas: each one's text by the reference that reads it."""
+    if sheet not in formula_split.HELPER_CELLS:
+        return {}
+    column, first = address_of(formula_split.HELPER_CELLS[sheet])
+    found = {}
+    for address, cell in view.sheet(sheet).items():
+        if cell.formula is not None and address_of(address)[0] == column and address_of(address)[1] >= first:
+            found[f'${column_letter(column)}${address_of(address)[1]}'] = cell.formula
+    return found
+
+
+def holds_formula(view: FormulaView, sheet: str) -> Callable[[str], bool]:
+    """A test for a sheet's formulas: whether a reference names one cell that holds a formula."""
+    def held(reference: str) -> bool:
+        """Whether the cell a reference names holds a formula."""
+        owner, address = split_reference(reference, sheet)
+        return owner in view.parts and view.cell(owner, address).is_formula
+
+    return held
+
+
+def whole_formula(view: FormulaView, sheet: str, address: str) -> str | None:
+    """A cell's formula as its generator wrote it: the helper cells of a long formula put back.
+
+    A helper that stands where the build puts none is refused (``formula_split.SplitError``).
+    """
+    text = view.cell(sheet, address).formula
+    if text is None:
+        return None
+    return formula_split.whole(text, sheet, lambda cell: view.cell(sheet, cell).formula, is_formula=holds_formula(view, sheet))
+
+
+def _split_long(path: Path, report: CandidateReport) -> None:
+    """Bring every formula within the limit by moving whole arguments to the sheet's hidden column."""
+    changed: dict[str, bytes] = {}
+    with FormulaView(path) as view:
+        for sheet in view.sheetnames:
+            held = view.sheet(sheet)
+            long = sorted((address for address, cell in held.items()
+                           if cell.formula is not None and len(cell.formula) > engine_context.MAX_FORMULA),
+                          key=lambda address: address_of(address)[::-1])
+            if not long:
+                continue
+            root = etree.fromstring(view.archive.read(view.parts[sheet]), _PARSER)
+            index, row = address_of(formula_split.HELPER_CELLS.get(sheet, 'A1'))
+            if (sheet not in formula_split.HELPER_CELLS or any(address_of(address)[0] >= index for address in held)
+                    or any(int(node.get('max')) >= index for node in root.iter(x('col')))):
+                raise ValueError(f'{sheet} has a formula over {engine_context.MAX_FORMULA} characters and no free column for its parts.')
+            column = column_letter(index)
+            cells = {node.get('r'): node for node in root.iter(x('c'))}
+            for address in long:
+                formula = cells[address].find(x('f'))
+                if formula.attrib:
+                    raise ValueError(f'{sheet}!{address} shares its formula or fills a range; it cannot be split.')
+                formula.text, parts = formula_split.split(held[address].formula, engine_context.MAX_FORMULA, column, row,
+                                                          target=workbook_budget.LONG_FORMULA,
+                                                          is_formula=holds_formula(view, sheet))
+                for reference, text in parts.items():
+                    _set_formula(root, cells, reference.replace('$', ''), text)
+                report.parts[f'{sheet}!{address}'] = [reference.replace('$', '') for reference in parts]
+                row += len(parts)
+            columns = root.find(x('cols'))
+            if columns is None:
+                columns = etree.Element(x('cols'))
+                _insert(root, columns)
+            etree.SubElement(columns, x('col'), min=str(index), max=str(index), width='12', customWidth='1', hidden='1')
+            dimension = root.find(x('dimension'))
+            if dimension is not None:
+                first_column, first_row, _, last_row = range_boundaries(dimension.get('ref'))
+                dimension.set('ref', f'{column_letter(first_column)}{first_row}:{column}{max(last_row, row - 1)}')
+            changed[view.parts[sheet]] = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
+    if not changed:
+        return
+    temporary = path.with_name(path.name + '.split')
+    with ZipFile(path) as source, ZipFile(temporary, 'x', ZIP_DEFLATED, compresslevel=6) as output:
+        for info in source.infolist():
+            output.writestr(info, changed.get(info.filename) or source.read(info.filename))
     temporary.replace(path)
 
 

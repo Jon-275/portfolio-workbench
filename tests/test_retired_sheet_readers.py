@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from hashlib import sha256
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 import re
 import subprocess
@@ -42,7 +43,8 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
+          'comparison summary': 22, 'helper cell of a long formula': 73, 're-pointed': 1,
+          'verified candidate repair': 97, 'withheld': 4420}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -243,6 +245,10 @@ class CandidateWorkbookTest(unittest.TestCase):
                 if not more:
                     break
                 targets.update(more)
+            # A helper cell of a long formula (unit K9-6) is part of its owner, which is among the targets.
+            helpers = {(s, r.replace('$', '')) for s in reports for r in engine_candidate.formula_parts(view, s)}
+            self.assertEqual(sorted(targets & helpers), [('Summary', 'O2')] if view is self.candidate else [])
+            targets -= helpers
             self.assertEqual(Counter(s for s, a in targets), SHORT['counts'])
             keys = sorted(f'{s}!{a}' for s, a in targets)
             self.assertEqual(sha256('\n'.join(keys).encode()).hexdigest(), SHORT['digest'])
@@ -384,7 +390,18 @@ class CandidateWorkbookTest(unittest.TestCase):
         """B14: no formula names a removed search sheet or holds #REF!; the family left equals the ratchet."""
         found = report_census.census(self.candidate)
         print('retired readers: ' + ', '.join(f'{family} {count}' for family, count in found.retired.items()))
-        self.assertEqual(found.retired, {family: item['count'] for family, item in RATCHET['formulas'].items()})
+        # A long formula counts once with its helper cells (unit K9-6): the candidate's Risk_Data!Z5 was one
+        # reader of Risk_Trials, and is now six helper cells that read it and a formula that reads the first.
+        whole = Counter({family: 0 for family in report_census.RETIRED})
+        for sheet in self.candidate.sheetnames:
+            helpers = {reference.replace('$', '') for reference in engine_candidate.formula_parts(self.candidate, sheet)}
+            for address, cell in self.candidate.sheet(sheet).items():
+                if cell.formula is not None and address not in helpers:
+                    named = report_census.sheets_in(engine_candidate.whole_formula(self.candidate, sheet, address))
+                    whole.update(family for family, (sheets, _) in report_census.RETIRED.items()
+                                 if named & set(sheets) and sheet not in sheets)
+        self.assertEqual(whole, {family: item['count'] for family, item in RATCHET['formulas'].items()})
+        self.assertEqual({family: count - whole[family] for family, count in found.retired.items()}, {'Risk_Trials': 5})
         self.assertEqual(found.unresolved, ())
         self.assertEqual(report_census.text_mentions(self.candidate, list(GONE_SHEETS)), [])
         with ZipFile(self.candidate.path) as archive:
@@ -478,7 +495,8 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(self.release.cell(*engine_candidate.MESSAGE).formula, MARKET_MESSAGE_BEFORE)
         expected[engine_candidate.MESSAGE] = MARKET_MESSAGE
         for key, rule in expected.items():
-            self.assertEqual(self.candidate.cell(*key).formula, rule, key)
+            # Read whole: Inputs!B71 has arguments in helper cells (unit K9-6).
+            self.assertEqual(engine_candidate.whole_formula(self.candidate, *key), rule, key)
         with ZipFile(self.candidate.path) as archive:
             risk = xml.fromstring(archive.read(self.candidate.parts['Risk_Data']))
             self.assertIn(risk.find('{*}sheetProtection').get('sheet'), ('1', 'true'))
@@ -530,8 +548,19 @@ class CandidateWorkbookTest(unittest.TestCase):
                 census = set(self.census.cells.get(sheet, ()))
                 reference = self.release.sheet(sheet)
                 changed = self.candidate.sheet(sheet)
+                # The candidate's formulas over 800 characters have arguments in helper cells (unit K9-6):
+                # a helper is a listed new cell, and every formula is compared with its helpers put back.
+                helpers = {r.replace('$', '') for r in engine_candidate.formula_parts(self.candidate, sheet)}
                 for address in sorted(set(reference) | set(changed), key=lambda a: address_of(a)[::-1]):
                     before, after = reference.get(address), changed.get(address)
+                    if address in helpers:
+                        if before is None:
+                            listed['helper cell of a long formula'] = listed.get('helper cell of a long formula', 0) + 1
+                        else:
+                            other.append(f'{sheet}!{address}')
+                        continue
+                    if helpers and after is not None and after.formula is not None:
+                        after = replace(after, formula=engine_candidate.whole_formula(self.candidate, sheet, address))
                     kind = _listed(sheet, address, before, after, columns, census, repairs,
                                    {a for k, a in (key.split('!', 1) for key in self.census.shape) if k == sheet},
                                    set(self.census.chart_sources.get(sheet, ())))
