@@ -1,4 +1,8 @@
-"""Offline controls for the optional first-build observer. Run this file explicitly with -I -B."""
+"""Offline controls for the optional first-build observer. Run this file explicitly with -I -B.
+
+The job runner reads the workflow with PyYAML, which the jobs' locked requirements do not hold. Where it is
+absent the tests are skipped by name.
+"""
 from __future__ import annotations
 
 from contextlib import redirect_stdout
@@ -12,7 +16,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fresh_diagnostic as obs  # noqa: E402
-import ci_job_local as jobs  # noqa: E402
+try:
+    import ci_job_local as jobs  # noqa: E402
+except ModuleNotFoundError as missing:
+    if missing.name != 'yaml':
+        raise
+    NO_YAML = 'PyYAML is not installed (the locked test requirements hold none): run this check on a development host'
+else:
+    NO_YAML = ''
 
 SHA, TREE = '1' * 40, '2' * 40
 STEP = 'Build the workbook from this commit'
@@ -20,6 +31,8 @@ STEP = 'Build the workbook from this commit'
 
 class Diagnostic(unittest.TestCase):
     def setUp(self) -> None:
+        if NO_YAML:
+            self.skipTest(NO_YAML)
         # The observer prints the record it writes. The tests read the written file, and the progress line of
         # the run holds marks only.
         self.enterContext(redirect_stdout(StringIO()))

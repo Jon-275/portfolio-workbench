@@ -1,4 +1,8 @@
-"""Focused offline checks for the provisional C0 mode map. Run directly with Python -I -B."""
+"""Focused offline checks for the provisional C0 mode map. Run directly with Python -I -B.
+
+The map reads the workflow with PyYAML, which the jobs' locked requirements do not hold. Where it is absent
+the tests are skipped by name.
+"""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -10,11 +14,23 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
-from cutover import registered_modes as modes  # noqa: E402
+try:
+    from cutover import registered_modes as modes  # noqa: E402
+except ModuleNotFoundError as missing:
+    if missing.name != 'yaml':
+        raise
+    NO_YAML = 'PyYAML is not installed (the locked test requirements hold none): run this check on a development host'
+else:
+    NO_YAML = ''
 
 
 class Registration(TestCase):
     """Refuse missing definitions instead of treating a generic field list as evidence."""
+
+    def setUp(self) -> None:
+        """Skip by name where the workflow cannot be read."""
+        if NO_YAML:
+            self.skipTest(NO_YAML)
 
     def test_current_checkout(self) -> None:
         """Map the two actual owners and the complete positive field set."""
