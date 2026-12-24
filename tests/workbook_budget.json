@@ -12,20 +12,20 @@
   },
   "build": {
     "sheet_xml_bytes": 10389000,
-    "formula_cells": 28289,
+    "formula_cells": 28290,
     "longest_formula": 799,
     "long_formulas": 1053,
-    "formula_characters": 6172050,
+    "formula_characters": 6173112,
     "array_formulas": 0,
     "volatile_formulas": 1,
     "sheets": 27
   },
   "engine_candidate": {
-    "sheet_xml_bytes": 9511908,
-    "formula_cells": 28240,
+    "sheet_xml_bytes": 9526810,
+    "formula_cells": 28295,
     "longest_formula": 799,
     "long_formulas": 1053,
-    "formula_characters": 6168791,
+    "formula_characters": 6172505,
     "array_formulas": 0,
     "volatile_formulas": 1,
     "sheets": 27
