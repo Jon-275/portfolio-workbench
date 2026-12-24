@@ -112,24 +112,28 @@ class SharedStateVerifyTests(TestCase):
             blank = [(field.name, row) for field in (RETURN, WIDTH) for row in range(ledger.FIRST_ROW, last + 1)
                      if book[field.sheet][f'{field.column}{row}'].value in (None, '')]
         self.assertEqual(blank, [(RETURN.name, FIRST_YEAR), *((WIDTH.name, row) for row in range(FIRST_YEAR, last + 1))])
-        calls: list[tuple[tuple, dict]] = []
+        layouts: list[bool] = []
+        refused: list[str] = []
         rows = scenario._model_rows
 
         def recorded(*args: object, **options: object) -> tuple[scenario.YearSnapshot, ...]:
-            """Keep what the loader passes to the saved-row reader, and read the rows."""
-            calls.append((args, options))
+            """Note the layout the loader passes to the saved-row reader, and read an engine's rows as another layout too."""
+            layouts.append(options['engine'])
+            if options['engine']:
+                try:
+                    rows(*args, **{**options, 'engine': False})
+                except scenario.ScenarioError as error:
+                    refused.append(str(error))
             return rows(*args, **options)
 
         with patch.object(scenario, '_model_rows', recorded):
             read = scenario.load_state_runtime_scenario(self.excel)
-            (args, options), = calls
-            # The same rows read as any layout but the engine's: the first of those blanks is a missing result.
-            self.assertIs(options['engine'], True)
-            with self.assertRaisesRegex(scenario.ScenarioError, f'{RETURN.sheet}!{RETURN.column}{FIRST_YEAR}: missing saved'):
-                rows(*args, **{**options, 'engine': False})
             # The published v1.7.0 workbook fills both fields, and it is read as it was: not as an engine layout.
             published = scenario.load_scenario(fresh_formula_workbook())
-            self.assertIs(calls[-1][1]['engine'], False)
+        self.assertEqual(layouts, [True, False])
+        # The same rows read as any layout but the engine's: the first of those blanks is a missing result.
+        self.assertEqual(refused, [f'{RETURN.sheet}!{RETURN.column}{FIRST_YEAR}: missing saved calculation; '
+                                   'recalculate the workbook.'])
         self.assertEqual(len(read.years), self.years)
         self.assertEqual({year.projection[RETURN.column] for year in read.years[:1]}
                          | {year.cash[WIDTH.column] for year in read.years}, {None})
