@@ -1222,7 +1222,9 @@ REMOVED_SHEET_NAMES: dict[str, dict[str, int]] = {
     'tools/native_results.py': {'Market_Paths': 2},
     'tools/native_risk.py': {'Market_Paths': 3},
     'tools/report_census.py': {'Market_Paths': 1},
-    'tools/risk_engine/scenario.py': {'Market_Paths': 21, 'Trial_Inputs': 2},
+    # two more of the second since unit K9-7: the reader takes the state selection inside IFERROR only from a
+    # workbook with that sheet, the published v1.7.0 layout
+    'tools/risk_engine/scenario.py': {'Market_Paths': 21, 'Trial_Inputs': 4},
 }
 # The three that name another removed sheet, and why each may.
 FORMULA_READERS: dict[str, str] = {
