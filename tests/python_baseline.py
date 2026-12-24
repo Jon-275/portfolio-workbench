@@ -267,7 +267,8 @@ def entered(household: Household) -> Record:
     inputs = (CONSTRUCTED[household.key] if household.kind == 'constructed' else
               next(case for case in audit_cases.load()['cases'] if case['id'] == household.key)['inputs'])
     return {'workbook': 'workbook/retirement-model.xlsm',
-            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True, version=input_order.V1_VERSION) if inputs else {}}
+            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True, held=input_order.EXAMPLE_ENTRIES,
+                                                  version=input_order.V1_VERSION) if inputs else {}}
 
 
 def path(name: str) -> Path:

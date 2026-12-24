@@ -138,7 +138,9 @@ def check_release_package(workbook: Path) -> None:
             with Workbook(workbook) as model:
                 marker = model["Inputs"]["J1"].value
             assert hidden == ["Inputs"], f"Unexpected hidden release tabs: {hidden}"
-            input_order.known_version(marker)
+            version = input_order.known_version(marker)
+            new = engine_layout(sheet.attrib['name'] for sheet in sheets)
+            assert not new or version == input_order.NATIVE_VERSION, f'A new release needs the current layout: {version}'
         elif not sheets or hidden:
             raise AssertionError(f"Unexpected hidden release tabs: {hidden}")
         for view in book.findall(f"{q('bookViews')}/{q('workbookView')}"):

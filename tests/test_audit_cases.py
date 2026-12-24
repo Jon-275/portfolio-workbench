@@ -228,7 +228,7 @@ class Record(TestCase):
         for entry in RECORD['cases']:
             with self.subTest(entry['id']):
                 self.assertEqual(entry['inputs'], {f'D{row}': value for row, value in KIT[entry['id']].items()})
-                routed = input_order.route_entries({'Inputs': entry['inputs']}, ordered=True)
+                routed = input_order.route_entries({'Inputs': entry['inputs']}, ordered=True, held=input_order.EXAMPLE_ENTRIES)
                 self.assertEqual(set(routed) - {input_order.SHEET}, set())
                 self.assertEqual(len(routed.get(input_order.SHEET, {})), len(entry['inputs']))
                 self.assertEqual(entry['recalculate'], entry['id'] != 'age/base')

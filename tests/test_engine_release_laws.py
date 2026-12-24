@@ -55,7 +55,7 @@ LAW_YEAR = 2026
 def plan(book: Path, inputs: dict[str, Any], settings: dict[str, Any]) -> PlanInputs:
     """Read the engine build with a script's entries laid over its own, as the script selected them."""
     entered = {**COMMON['Inputs'], **xlsx_acceptance.joint_fixture_selection(book), **inputs}
-    routed = input_order.route_entries({'Inputs': entered, 'Risk_Settings': settings}, ordered=True)
+    routed = input_order.route_entries({'Inputs': entered, 'Risk_Settings': settings}, ordered=True, held=input_order.EXAMPLE_ENTRIES)
     return load_plan_inputs(book, overrides=routed)
 
 

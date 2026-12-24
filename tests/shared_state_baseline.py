@@ -62,7 +62,7 @@ class Case:
         # Slot 3 is the recorded case; the release opens on slot 1, so select it explicitly.
         inputs.update({'B4': 3, 'F136': self.state, 'F137': self.profile})
         logical['Inputs'] = inputs
-        return input_order.route_entries(logical, ordered=True, version=version)
+        return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=version)
 
 
 CASES = tuple(Case(state, profile) for state in ('CA', 'FL', 'TX', 'KS', 'OR', 'MO') for profile in ('Single', 'Joint'))

@@ -82,7 +82,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: b
             '"Save the first Summary. To compare retirement ages, change only D10 in Example plan."))', 'report_caption')
         put('Inputs', 'J13', 'Tax and shared settings', 'report_link')
         for address, note in {
-            'G9': 'Joint only. Enter your spouse’s age at the start of the opening year.',
+            'G9': 'Joint only. Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
             'G11': 'Use 1 for Single. For Joint, enter how many people earn wages.',
             'G32': 'Enter total annual pre-tax 401(k) contributions for the plan.',
             'G35': 'Enter the annual Roth IRA savings goal for the plan.',

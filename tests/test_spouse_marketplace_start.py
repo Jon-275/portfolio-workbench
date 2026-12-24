@@ -64,7 +64,7 @@ def _overrides(case: str, start: float | None) -> dict[str, dict[str, object]]:
     logical = {sheet: dict(cells) for sheet, cells in json.loads(SPEC.read_text())['cases'][case]['overrides'].items()
                if sheet != 'State Details'}
     logical['Inputs'].update({'F116': 1, 'F117': 1 if case.endswith('joint') else 0, f'F{ROW}': start})
-    return input_order.route_entries(logical, ordered=True)
+    return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES)
 
 
 def _calculate(source: Path, directory: Path, name: str, overrides: dict[str, dict[str, object]]) -> Values:

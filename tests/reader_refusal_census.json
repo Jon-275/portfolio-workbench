@@ -854,7 +854,7 @@
    "mapping": "unreachable",
    "reason": "This guard belongs to _read(raw, cached), the saved Scenario import. Product read_plan_inputs uses the formula view without a cached-results workbook."
   },
-  "scenario:check_birth_years:_integer:Inputs!B130": {
+  "scenario:check_birth_years:_integer:{}": {
    "count": 1,
    "mapping": "invalid",
    "case": "year",
