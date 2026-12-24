@@ -1506,6 +1506,59 @@ opening year, state and filing dropdowns and ages. Add the worked expense,
 switch scenarios, save a disposable copy, and inspect the result in Summary
 and the 2032 projection row.
 
+## Check the CP4 no-movement gate
+
+Milestone L05 stages 17 inputs, 60 ledger fields and 6 law source blocks that no rule uses yet, so
+none of them may change a result. `test_cp4_gate` holds every task of the milestone to that. It
+starts no spreadsheet program and needs no built workbook: it authors the engine draft from the
+source, which holds every formula, name and entered value of the build.
+
+```sh
+PYTHONPATH=tools:tests python3 -m unittest test_cp4_gate
+```
+
+It compares this tree with two records of CP3, the tree that closed the cutover:
+
+- `tests/golden/python_ls/`, for the Python engine: the 55 base plans by hex, and the market run by
+  hex on the machine that recorded it and to the cent elsewhere.
+- `tests/golden/cp4_gate/`, written once by `tests/cp4_gate.py --write` from the CP3 tree: every
+  formula of the 27 sheets, the defined names, the literal cells of `Inputs` rows 1 to 142, each VBA
+  engine module and each of its procedures, and the build's example in its three scenarios as the
+  Python reader and engine give it (the inputs read, the base view by field name, the market run).
+
+The gate has a frozen part and a declared part. The frozen part is `tests/test_cp4_gate.py`,
+`tests/cp4_gate.py` and the record; a task that needs one of them changed has a finding to raise,
+not an edit to make. The declared part is `tests/cp4_declared_inputs.py` and
+`tests/cp4_declared_fields.py`, where a task lists what it changes. The gate accepts exactly what is
+listed: a difference that no entry declares fails it, and so does an entry that is not what
+happened. The lists hold:
+
+- `SHIFTS`: a block of cells of `Plan Inputs`, `Inputs` or `Engine_State` that moves by whole rows.
+  The formulas of these three sheets are compared after the shifts are applied to the CP3 record:
+  to where each cell is, to each reference to it, and to a row a message names.
+- `FORMULAS`: formula cells of those sheets that are new, gone or changed once the shifts are
+  applied, with their count and the digest of their texts before and after. A long formula is
+  compared whole, with its helper cells put back, so a cut that falls elsewhere is no change.
+- `LITERALS`: the same for a literal cell of `Inputs` rows 1 to 142, and `NAMES` for a defined name.
+- `MODULES`: a VBA engine module that differs, the procedures that differ in it, and the file's
+  SHA-256 before and after. Every other procedure of the module must be CP3's.
+- `STAGED_INPUTS`, `STAGED_FIELDS` and `STAGED_BLOCKS`: each staged input with its `Inputs` row
+  and one value of each class it accepts, each staged ledger field by name, and each staged source
+  block with one of its number cells. For each value the gate reads the example again and requires
+  the CP3 inputs, base view and fingerprint rule; a staged field must be blank in every row of the
+  example and of the 55 recorded plans.
+- `READER_FIELDS` and `FINGERPRINT`: the parts the reader gains beside the CP3 ones, and the
+  digest schema of a new build. The reader's digest of the CP3 parts must stay the recorded one.
+
+`PYTHONPATH=tools:tests python3 tests/cp4_gate.py --declare cp4-l1a1` prints the entries for what
+the tree differs by, under the task named. Declare the shifts first, run it again for the cells,
+and read each entry before pasting it: the gate proves that the list matches the tree, and only a
+reader can say that each listed change is one the task means to make.
+
+The gate does not run the VBA engine, which runs only in Calc and Excel: it holds its text, and
+each task's Calc checks hold its figures. It does not hold the labels, validations and formats of
+`Plan Inputs` or of the staged rows, which are new work with tests of their own.
+
 ## Check a change
 
 Use a clean scratch directory for a fresh engine workbook.

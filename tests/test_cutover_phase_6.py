@@ -533,7 +533,8 @@ class Sources(unittest.TestCase):
         after, closeout = dispositions.IFERROR_COUNTS, dispositions.CLOSEOUT_COUNTS
         self.assertEqual(after['before'], counts['before'] + counts['added'])
         self.assertEqual(closeout['before'], after['before'] - after['tests'] + after['added'])
-        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
 
     def test_engine_is_untouched(self) -> None:
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""

@@ -259,5 +259,6 @@ class Cutover(TestCase):
         # The record is chained to the unit before it, and no command is left open.
         last = dispositions.IFERROR_COUNTS
         self.assertEqual(counts['before'], last['before'] - last['tests'] + last['added'])
-        self.assertEqual(len(current), counts['before'] - counts['tests'] + counts['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
         self.assertEqual((dispositions.OPEN, dispositions.release_jobs()['open']), ({}, 0))

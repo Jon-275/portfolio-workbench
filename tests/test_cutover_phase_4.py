@@ -271,7 +271,8 @@ class Sources(unittest.TestCase):
         self.assertEqual(later_still['before'], after['before'] - after['tests'] + after['added'])
         self.assertEqual(last['before'], later_still['before'] - later_still['tests'] + later_still['added'])
         self.assertEqual(closeout['before'], last['before'] - last['tests'] + last['added'])
-        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
 
 
 class Built(unittest.TestCase):

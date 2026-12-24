@@ -518,7 +518,8 @@ class Sources(unittest.TestCase):
         # The closeout then retired and added tests of its own, which its record counts the same way.
         closeout = dispositions.CLOSEOUT_COUNTS
         self.assertEqual(closeout['before'], counts['before'] + counts['added'])
-        self.assertEqual(len(current), closeout['before'] - closeout['tests'] + closeout['added'])
+        # The records after the closeout carry the count to now (dispositions.tests_now).
+        self.assertEqual(len(current), dispositions.tests_now())
 
 
 class Built(unittest.TestCase):

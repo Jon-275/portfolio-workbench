@@ -949,6 +949,7 @@ HOLDERS = {
     **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
     'tests/brokerage_reference_check.py': (NONE,),
+    'tests/cp4_gate.py': (NONE,),  # Holds the Python engine's base view to its own CP3 record, no workbook cell.
     'tests/cutover_record.py': (NONE,),  # Its own ``reconcile`` compares test IDs, not workbook rows.
     'tests/engine_fixture.py': (NONE,),
     'tests/engine_funding_years.py': (NONE,),
