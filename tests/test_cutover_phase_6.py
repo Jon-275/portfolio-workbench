@@ -91,9 +91,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = engine_context.MAX_FORMULA
 # The 17 formulas over the limit in the build of unit K9-5: the length and the SHA-256 of each text.
 # The four that name cells or rows of Plan Inputs (Inputs!B71 and B142, Engine_State!AL5 and AL6) follow the layout
-# of cp4-l1a1; with each such row number blanked they are the texts of K9-5.
+# of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
+# opening year and the two birth years where it named the two ages.
 FROZEN = {
-    ('Inputs', 'B71'): (5226, '422405193c6f826d60d37b2ca1bf15cf831c834952c5bbaab934c6fce40c3807'),
+    ('Inputs', 'B71'): (5694, '80f56a5b5a6f6742d14e2dc5dff0f4050ea6aab3d4960a931ab4171df3473378'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
@@ -120,9 +121,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
-# (B13:G13, one a line) in the K9-5 build.
+# (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
+# cp4-l1a1, and the opening year they are read with comes before them.
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = '1d8072b9042f986d3bf7b149f4393452f2fe7752922b9c9139975ee2b667d8ab'
+CONTEXT = '4883d6585a427eea1a5491c6cceb81d4fd41f8997f8e7928a217fc66b4ebf170'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153.
 KEPT_ROWS = (154, 160)
 PASTED = 'pasted text'
@@ -642,7 +644,7 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (69, 11, 9))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (70, 11, 9))
         self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
@@ -988,8 +990,10 @@ class Corpus(unittest.TestCase):
         # a scenario selector that is not 1, 2 or 3 in those of every check that reads the selected scenario,
         # on Engine_State as on Inputs.
         # Since unit K9-7 the active state, Inputs!B136, is an error in the selector states, and so is the one
-        # helper of the tax check that reads it before anything else (Inputs!L193): 35 on Inputs, where 34.
-        selector = {'Inputs': 35, 'Engine_State': 28}
+        # helper of the tax check that reads it before anything else (Inputs!L194): 35 on Inputs, where 34.
+        # With cp4-l1a1 Inputs!B142 names lower rows of Plan Inputs, is 27 characters shorter and needs one helper
+        # fewer, one that held an error in those states: 34 on Inputs again.
+        selector = {'Inputs': 34, 'Engine_State': 28}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})

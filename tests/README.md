@@ -661,7 +661,8 @@ holds those lists to the tests that exist and the built workbook to its 27 sheet
 Cutover unit K9-6 brings every formula within 800 characters. Seventeen were longer; the last pass of the
 build (`tools/formula_split.py`) moves whole arguments of each to helper cells in one hidden, locked column
 of the same sheet, and changes nothing else: putting each helper's text back gives the formula of before,
-character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build,
+character for character. `test_cutover_phase_6` holds the 17 texts to the SHA-256 values of the K9-5 build
+(the four that name cells of `Plan Inputs` to those of its present layout),
 the cut rules, the helpers' privacy (each is read by one cell, and by no name, print area, conditional
 format or validation), the saved values and the market identity, and that the Python reader takes the
 build and refuses an edited helper. The reader puts a helper back only where the build could have cut it:
@@ -679,7 +680,7 @@ text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 
 `Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
 is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
 which is an error in those states where it was a blank; the tax check shows what it showed. The test
-holds these counts and requires none in the shipped example. Of the 160 helpers, 69 are arguments that
+holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
 cannot be brought within 800 characters without one. Read a split formula with
 `engine_candidate.whole_formula`, which puts the helpers back.
