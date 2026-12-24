@@ -1310,8 +1310,8 @@ can run on the Mac or in an ARM container. A quick check of one module or suite
 cannot qualify the release. Reserve x86-64 checks for hosted release runs.
 
 For qualification, use the reviewed image built from `ubuntu:24.04` for
-`linux/arm64`, with Ubuntu's archive LibreOffice, Git and a Python environment
-installed from the locked requirements. Pin the exact local image ID. Check the
+`linux/arm64`, with Ubuntu's archive LibreOffice, the matching `python3-uno` bridge the
+build drives Calc through, Git and a Python environment installed from the locked requirements. Pin the exact local image ID. Check the
 guest architecture, Python, glibc, Calc and package versions before running. Keep
 the host record and image ID with the receipts. Use a local ARM64 daemon with
 `--platform=linux/arm64`, `--pull=never` and `--network=none`. Supply a read-only

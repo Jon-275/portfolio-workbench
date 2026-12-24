@@ -3,21 +3,16 @@
 The inventory reads the workflow with PyYAML, which the jobs' locked requirements do not hold. Where it is
 absent the tests are skipped by name.
 """
+from importlib.util import find_spec
 from pathlib import Path
 from unittest import TestCase
 
 from cutover.collect_ids import WORKFLOW
-
-try:
-    from cutover.documents import DESIGN, GUIDES, classify, job_inventory
-except ModuleNotFoundError as missing:
-    if missing.name != 'yaml':
-        raise
-    NO_YAML = 'PyYAML is not installed (the locked test requirements hold none): run this check on a development host'
-else:
-    NO_YAML = ''
+from cutover.documents import DESIGN, GUIDES, classify, job_inventory
 
 ROOT = Path(__file__).resolve().parents[2]
+NO_YAML = '' if find_spec('yaml') else (
+    'PyYAML is not installed (the locked test requirements hold none): run this check on a development host')
 
 
 class Documents(TestCase):

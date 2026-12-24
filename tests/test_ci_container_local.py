@@ -16,12 +16,13 @@ import ci_container_local as local
 import ci_results_local as results
 
 
-IMAGE = 'sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9'
+IMAGE = 'sha256:7ca22c68f5860a5a396dea07be6f05f1100f9e6a588305c4ae60b69ff1becdd9'
 KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
-CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13f926181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
+CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13fb26181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
 ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',
            kernel='6.18.60-0-virt', python='3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0]',
-           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', git='git version 2.43.0')
+           glibc_package='2.39-0ubuntu8.12', calc_package='4:24.2.7-0ubuntu0.24.04.7', uno_package='4:24.2.7-0ubuntu0.24.04.7',
+           git='git version 2.43.0')
 ELF = bytes.fromhex('7f454c460201010300000000000000000200b700')
 NODE = {
     'version': 'v24.23.0', 'platform': 'linux', 'arch': 'arm64', 'path': '/usr/local/bin/node',
@@ -310,7 +311,9 @@ class LocalContainer(unittest.TestCase):
         self.assertEqual(local.KEY, KEY)
         self.assertEqual(local.isa(diagnostics), (True, True))
         for bad in ('', x86, diagnostics.replace('0xefb3ffff', '0xefb3fffe'),
-                    diagnostics.replace('0x7e13f926181', '0x7e13f926182'), diagnostics.replace('aarch64', 'x86_64'),
+                    diagnostics.replace('0x7e13fb26181', '0x7e13fb26182'), diagnostics.replace('aarch64', 'x86_64'),
+                    # The value the guest reported before macOS 27.3.1: one capability fewer (bit 21).
+                    diagnostics.replace('0x7e13fb26181', '0x7e13f926181'),
                     '\n'.join(reversed(CPU)), *('\n'.join(CPU + [line]) for line in CPU),
                     *('\n'.join(row for row in CPU if row != line) for line in CPU)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -321,6 +324,7 @@ class LocalContainer(unittest.TestCase):
         with self.assertRaises(ValueError):
             local.check_key(KEY | {'fp': 1})
         values = {'git': ARM['git'], 'libc6': ARM['glibc_package'], 'libreoffice-calc': ARM['calc_package'],
+                  'python3-uno': ARM['uno_package'],
                   'dpkg': 'arm64', 'loader': diagnostics}
 
         def read(cmd: tuple[str, ...], **_: object) -> str:
@@ -346,7 +350,9 @@ class LocalContainer(unittest.TestCase):
                 '/lib/ld-linux-aarch64.so.1', '/lib/aarch64-linux-gnu/libc.so.6', '/lib/aarch64-linux-gnu/libm.so.6',
                 '/usr/lib/libreoffice/program/soffice.bin', '/venv/bin/python'})
             for field, bad in [('dpkg', 'amd64'), ('loader', x86), ('libc6', '2.39'), ('git', 'unknown'),
-                               ('libreoffice-calc', 'unreviewed')]:
+                               ('libreoffice-calc', 'unreviewed'),
+                               # The earlier image: Calc without the Python bridge the build drives it through.
+                               ('python3-uno', ''), ('python3-uno', '4:24.2.7-0ubuntu0.24.04.6')]:
                 with self.subTest(field=field), patch.dict(values, {field: bad}), self.assertRaises(ValueError):
                     local.arm_host()
             with patch('platform.machine', return_value='x86_64'), self.assertRaises(ValueError):

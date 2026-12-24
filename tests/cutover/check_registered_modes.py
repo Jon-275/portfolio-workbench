@@ -6,6 +6,7 @@ the tests are skipped by name.
 from __future__ import annotations
 
 from dataclasses import replace
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import sys
@@ -14,14 +15,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
-try:
-    from cutover import registered_modes as modes  # noqa: E402
-except ModuleNotFoundError as missing:
-    if missing.name != 'yaml':
-        raise
-    NO_YAML = 'PyYAML is not installed (the locked test requirements hold none): run this check on a development host'
-else:
-    NO_YAML = ''
+from cutover import registered_modes as modes  # noqa: E402
+
+NO_YAML = '' if find_spec('yaml') else (
+    'PyYAML is not installed (the locked test requirements hold none): run this check on a development host')
 
 
 class Registration(TestCase):

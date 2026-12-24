@@ -47,8 +47,8 @@ BRANCHES = {'M2': CELL_BRANCHES, 'M3': CELL_BRANCHES,
                     'R-a10-not-exact')}
 NAMED_AT_MOST = 50
 # The run's receipt, kept in the repository's ignored private/ folder (in the main checkout), and its SHA-256.
-RECEIPT = 'private/v18-evidence/excel-digits-mac-20261219-061845/receipt.json'
-RECEIPT_SHA256 = '5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11'
+RECEIPT = 'private/v18-evidence/excel-digits-mac-20261223-215608/receipt.json'
+RECEIPT_SHA256 = 'd2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6'
 # None while the kept receipt verifies at this commit; otherwise the change after which it does not, and the
 # problem `--verify` prints for it.
 STALE: Mapping[str, str] | None = None
@@ -57,8 +57,14 @@ STALE: Mapping[str, str] | None = None
 FIRST_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json'
 FIRST_RECEIPT_SHA256 = '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff'
 FIRST_VERIFIED_AT = ('db54ab19', '0ced6e2b', 'f58d306c', 'f6beb9eb', '6ad0b0d1')
+# The second run's receipt, kept beside this one, its SHA-256, the commit at which it verified and the commit that
+# changed the driver the host ran, after which it does not.
+SECOND_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261219-061845/receipt.json'
+SECOND_RECEIPT_SHA256 = '5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11'
+SECOND_VERIFIED_AT = 'e983caa0'
+SECOND_STALE_SINCE = 'e8a8d02f'
 # What the first run did to the designed M6 gate, why the gate is narrower now (lead ruling, 2026-12-17 23:30),
-# and how the second run, whose figures the record gives, fared under the narrowed gate.
+# and how the second run and the third, whose figures the record gives, fared under the narrowed gate.
 GATE_HISTORY = (
     'The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not '
     'return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The '
@@ -69,9 +75,17 @@ GATE_HISTORY = (
     'under the narrowed gate, at '
     + ', '.join(f'`{commit}`' for commit in FIRST_VERIFIED_AT[:-1]) + f' and `{FIRST_VERIFIED_AT[-1]}`, '
     'and stopped verifying after the K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The '
-    'figures above are those of the second run, at `e983caa0` (2026-12-19), made under the narrowed gate: it passed '
-    'it and ended with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count '
-    'came out as in the first run; only the phase times, the commit and the digests of the files differ.')
+    f'second run, at `{SECOND_VERIFIED_AT}` (2026-12-19), was made under the narrowed gate: it passed it and ended '
+    'with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count came out as in '
+    'the first run; only the phase times, the commit and the digests of the files differ. That run\'s receipt '
+    f'(`{SECOND_RECEIPT.split("/")[-2]}`, SHA-256 `{SECOND_RECEIPT_SHA256}`, kept beside this run\'s) verified at '
+    f'`{SECOND_VERIFIED_AT}` and stopped verifying when `{SECOND_STALE_SINCE}` changed the driver the host ran, '
+    '`tests/excel_digits_mac.py`, to import the Excel session from `excel_session` in place of '
+    '`mac_funding_proof_driver`. The figures above are those of the third run, at `8b4db115` (2026-12-23), in the same '
+    'Excel build as the second run (16.118.26121439) and on macOS 27.3.1, where the second ran on macOS 26.7.3: it '
+    'passed the narrowed gate and ended with exit 0, and `ReadLines` again did not return the eight lines of the same '
+    'two files. Every count came out as in the first two runs; against the second run only the phase times, the '
+    'commit, the macOS build and the digests of the files differ.')
 # The design (r3/design-digits.md) has two outcomes for a cell channel; the lead ruling of 2026-12-17 23:30 amends it.
 AMENDMENT = (
     'Design amendment. The design gives a cell channel two outcomes: R-cells-exact, or R-cells-move when any class or '
