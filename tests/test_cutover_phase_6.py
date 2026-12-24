@@ -37,7 +37,7 @@ Not held here, and said so: a helper is calculated in every state, and its owner
 only in the states that needed it. A helper can therefore hold an error where its owner shows none. The
 owner reads the helper only where it read the argument, so it shows the same. No helper holds an error in
 the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints and holds how many do
-in each of its states, by sheet: 210 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
+in each of its states, by sheet: 213 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
 for Excel here; the Excel walkthrough is the authority.
 """
 
@@ -528,7 +528,10 @@ class Sources(unittest.TestCase):
         counts = dispositions.LONG_FORMULA_COUNTS
         own = {test for test in current if test.startswith('test_cutover_phase_6.')}
         self.assertEqual((counts['tests'], len(own)), (0, counts['added']))
-        self.assertEqual(len(current), counts['before'] + counts['added'])
+        # Unit K9-7 then added tests of its own, which its record counts the same way.
+        after = dispositions.IFERROR_COUNTS
+        self.assertEqual(after['before'], counts['before'] + counts['added'])
+        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
 
     def test_engine_is_untouched(self) -> None:
         """No engine module changed with this unit: their digest is the one phase 4 holds since unit K9-5."""
@@ -974,7 +977,9 @@ class Corpus(unittest.TestCase):
         # Where they are: an entry that is text leaves errors in the helpers of the checks that read it, and
         # a scenario selector that is not 1, 2 or 3 in those of every check that reads the selected scenario,
         # on Engine_State as on Inputs.
-        selector = {'Inputs': 34, 'Engine_State': 28}
+        # Since unit K9-7 the active state, Inputs!B136, is an error in the selector states, and so is the one
+        # helper of the tax check that reads it before anything else (Inputs!L193): 35 on Inputs, where 34.
+        selector = {'Inputs': 35, 'Engine_State': 28}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})

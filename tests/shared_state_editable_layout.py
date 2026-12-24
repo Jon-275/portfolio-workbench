@@ -106,7 +106,9 @@ def _route_findings(book: Workbook) -> Iterator[str]:
     inputs = {logical: blank_safe(f"'Plan Inputs'!{absolute_coordinate(input_order.ENTRIES[logical])}")
               for logical in ('B4', *(f'{column}{row}' for column in 'DEF' for row in (136, 137)))}
     active_state = blank_safe('INDEX($D$136:$F$136,1,$B$4)')
-    inputs.update(B136=f'IFERROR({active_state},"")', B137='INDEX($D$137:$F$137,1,$B$4)')
+    # The published workbook wrapped the active state in IFERROR; a build holds it bare (cutover unit K9-7).
+    published = 'Trial_Inputs' in book.parts
+    inputs.update(B136=f'IFERROR({active_state},"")' if published else active_state, B137='INDEX($D$137:$F$137,1,$B$4)')
     trial = {address: blank_safe(f'Inputs!{address}') for address in ('B4', 'B136', 'B137')}
     for sheet, expected in (('Inputs', inputs), ('Trial_Inputs', trial)):
         if sheet not in book.parts:

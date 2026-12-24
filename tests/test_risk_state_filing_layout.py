@@ -11,8 +11,8 @@ import irmaa_history
 from native_risk import BATCH_HISTORY_HORIZON, filing_inspection_formula
 from risk_engine.scenario import ScenarioError, validate_state_filing_layout, validate_state_runtime_layout
 from state_policy import (
-    CALIFORNIA_POLICY, FLORIDA_POLICY, WORKBOOK_FLORIDA_POLICY_VERSION_LABEL, WORKBOOK_JURISDICTION_LABEL,
-    WORKBOOK_STATE_POLICY_SELECTOR_FORMULA, WORKBOOK_STATE_POLICY_TABLE_LABELS,
+    CALIFORNIA_POLICY, FLORIDA_POLICY, PUBLISHED_STATE_POLICY_SELECTOR_FORMULA, WORKBOOK_FLORIDA_POLICY_VERSION_LABEL,
+    WORKBOOK_JURISDICTION_LABEL, WORKBOOK_STATE_POLICY_SELECTOR_FORMULA, WORKBOOK_STATE_POLICY_TABLE_LABELS,
 )
 
 
@@ -75,6 +75,7 @@ class StateFilingLayoutTests(unittest.TestCase):
         self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
         # The published v1.7.0 layout has the trial model, so the shorter gate is not its gate.
         raw.create_sheet('Trial_Inputs')
+        raw['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
         with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
             validate_state_filing_layout(raw)
         raw['Market_Paths']['AL4'] = full
@@ -87,8 +88,27 @@ class StateFilingLayoutTests(unittest.TestCase):
         engine['Engine_State']['AL4'] = short
         self.assertIs(validate_state_filing_layout(engine), FLORIDA_POLICY)
         engine.create_sheet('Trial_Inputs')
+        engine['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
         with self.assertRaisesRegex(ScenarioError, 'Engine_State!AL4'):
             validate_state_filing_layout(engine)
+
+    def test_each_layout_takes_its_own_state_selection_only(self) -> None:
+        """A build holds the active state bare and the published v1.7.0 layout holds it in IFERROR: neither takes the other's text."""
+        bare, published = ('=' + text for text in (WORKBOOK_STATE_POLICY_SELECTOR_FORMULA, PUBLISHED_STATE_POLICY_SELECTOR_FORMULA))
+        self.assertEqual(published, f'=IFERROR({bare[1:]},"")')
+        # A workbook without the trial model is a build, or the draft a build starts from.
+        build = workbook('FL', 'Single')
+        self.assertEqual(build['Inputs']['B136'].value, bare)
+        self.assertIs(validate_state_filing_layout(build), FLORIDA_POLICY)
+        build['Inputs']['B136'] = published
+        with self.assertRaisesRegex(ScenarioError, 'Inputs!B136: expected the authored selection formula'):
+            validate_state_filing_layout(build)
+        # A workbook with the trial model is the published v1.7.0 layout.
+        build.create_sheet('Trial_Inputs')
+        self.assertIs(validate_state_filing_layout(build), FLORIDA_POLICY)
+        build['Inputs']['B136'] = bare
+        with self.assertRaisesRegex(ScenarioError, 'Inputs!B136: expected the authored selection formula'):
+            validate_state_filing_layout(build)
 
     def test_rejects_removed_policy_and_substituted_selectors(self) -> None:
         """Reject stale contracts before trusting an Excel calculation."""

@@ -11,6 +11,7 @@ import sys
 from workbook_plan import plan_digest, write_plan
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.cell import column_index_from_string, get_column_letter as L
+import candidate_layout
 import dashboard
 import filing_profile
 import state_filing
@@ -264,6 +265,11 @@ def reporting() -> None:
     shortfalls = 'Projection!$BR$5:$BR$130'
     eligible=f'AND({h}>={first},MAX(Inputs!$B$8+1,Inputs!$B$10)<60)'
     target=f'INDEX(Cash_Flow!$H$5:$H$130,{first})+INDEX(Roth_Access!$T$5:$T$130,{first})'
+    # Tax over wages in the final working year: 0 with no wages, and an error in either figure shows as one.
+    final = 'MAX(1,Inputs!$B$10-Inputs!$B$8)'
+    tax, wages = (f'INDEX({candidate_layout.column_range(field)},{final})'
+                  for field in ('projection.current_year_tax', 'projection.gross_wages'))
+    tax_share = investment_results.quotient(tax, wages, '0')
     for a,x in {'B5':'=COUNTIF(Inputs!$H$8:$H$69,"VARIES")+COUNTIF(Inputs!$H$86:$H$98,"VARIES")',
         'A12':'First-year savings rate','C12':'Actual savings, including employer contributions, divided by gross household cash receipts plus employer contributions.',
         'B12':'=IF(AND(Inputs!$B$70>=2,Projection!E6="Working",SUM(Cash_Flow!C6,Projection!J6:L6)>0),(SUM(Projection!J6:M6)+MAX(0,Projection!BB6-Projection!V6))/SUM(Cash_Flow!C6,Projection!J6:L6),"")',
@@ -279,7 +285,9 @@ def reporting() -> None:
         'A33':'Opening Roth account type','B33':'=IF(Inputs!$B$70=0,"",IF(Inputs!$B$28=2,"Workplace Roth","Roth IRA"))',
         'C33':'New Roth IRA savings and conversions are tracked separately by owner.',
         'A34':'First-year Roth savings below target','B34':'=IF(Inputs!$B$70>=2,Cash_Flow!S6,"")',
-        'C34':'An unfunded savings target is separate from a spending or tax shortfall.'}.items(): put(s,a,x)
+        'C34':'An unfunded savings target is separate from a spending or tax shortfall.',
+        'B39':f'=IF(OR({h}=0,Inputs!$B$10>Inputs!$B$53),"",IF((Inputs!$B$10<=Inputs!$B$8),"n/a - no working years",{tax_share}))',
+        }.items(): put(s,a,x)
 
 
 def reconciliation() -> None:

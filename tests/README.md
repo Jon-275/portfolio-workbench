@@ -219,6 +219,16 @@ without `Summary!O6:O7` and `Risk Results!P1`, and `Risk_Data!BP1:BP6` and
 formulas, 1,053 over 500 characters, 6,168,585 formula characters and a longest
 formula of 799 characters, all exact, with the same 27 sheets.
 
+Cutover unit K9-7 rewrites ten formulas that hid an error (see the cutover
+phases below). Nine write their divisor twice, `IF(D=0,F,N/D)` where they were
+`IFERROR(N/D,F)`, and are 14 to 63 characters longer, and `Inputs!B136` is 12
+shorter: 206 formula characters more in all, and no formula cell more or
+fewer. The build goes from 6,169,192 to 6,169,398 formula characters, which is
+its ceiling, exact, and from 10,305,902 to 10,306,108 bytes of worksheet XML on
+a Mac, 4,892 under the ceiling of 10,311,000, which stays. The candidate goes
+from 6,168,585 to 6,168,791 formula characters and from 9,445,382 to 9,445,588
+bytes of worksheet XML, both exact. No other figure moves.
+
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
 characters, total formula characters, array and data-table formulas, formulas that call a
 function Excel recalculates on every change, and the sheet count. A build is not held to file
@@ -733,14 +743,76 @@ module recalculates 37 states in one Calc session with the old text in a twin ce
 
 A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
 reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
-showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
+showed before. In Calc, 213 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
 the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
-text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
-`Engine_State`, because the readiness checks read the selected scenario as the input checks do. The test
+text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 63 do, 35 on `Inputs` and 28 on
+`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 35
+is there since unit K9-7: `Inputs!L193`, a helper of the tax check, reads the active state `Inputs!B136`,
+which is an error in those states where it was a blank; the tax check shows what it showed. The test
 holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
 their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
 cannot be brought within 800 characters without one. Read a split formula with
 `engine_candidate.whole_formula`, which puts the helpers back.
+
+Cutover unit K9-7 holds every `IFERROR` and `IFNA` of the build to one rule, so that none shows an error as a
+result. `tests/iferror_audit.py` reads the saved workbook without calculating it and gives each call a class
+by the form of its fallback, by where the call stands in its formula and by what reads its cell, not by a
+list of addresses. A call stays in one of four ways:
+
+- as a `guard`: `FALSE()` or `TRUE()` where a logical value is tested, which is an argument of `AND`, `OR` or
+  `NOT`, the condition of an `IF`, or the whole of a conditional format or a validation. A call that is the
+  whole value of its cell is a guard while every formula that reads the cell tests it, compares it with
+  `TRUE` or `FALSE`, or counts it with `COUNTIF(range,TRUE)`;
+- as a `text` that is not `OK`, `current`, empty, a logical word or a number, in a cell that no formula adds
+  up or computes with;
+- as a `blank` in a cell that no formula, defined name, conditional format, validation or chart reads;
+- as one of three named zeros that mean "not ready": `Engine_State!B4`, which the base status needs above
+  0; `Path_Ledger!K4`, which only the path selector's validation reads; and `Income_Targeting!B6`, every
+  reference to which lies in an `IF` that tests it for 0, in the test or in the branch for a chosen year.
+
+A number, a cell, an expression, a logical value used as a number, or a blank that something reads, is
+refused with the reason. The build has 95 such calls in cells (62 guards, 23 texts, 7 blanks, 3 zeros) and
+one each in a conditional format and a validation. Ten calls failed the rule and are rewritten:
+`Asset_Allocation!C71:C75`, `B90`, `B103`, `C103` and `Planning Metrics!B39` test their divisor for zero where
+they caught every error, and `Inputs!B136` lost its call.
+
+The rule has limits, and the test holds what it can of each:
+
+- It does not decide which way a guard fails. The test holds, by sheet, how many guards fall to `FALSE()`
+  (60) and to `TRUE()` (4), and whether each stands in a check or is the whole value of its cell, so one
+  that changes side shows. One guard read in review fails closed only through another cell: in
+  `Inputs!B129`, `IF(IFERROR($B$130+1<Tax_Tables!$H$284,FALSE()),"State tax rules for … start in …",…)` skips
+  its message when the opening year is an error, and the plan is still refused because `Inputs!B133`
+  requires `ISNUMBER(B130)`.
+- It does not see what the engine's code does with a cell. A defined name is a reader of a blank whether or
+  not a formula uses it, because the engine reads most inputs through names. The engine also loads blocks
+  by sheet and address. Two of them hold kept cells: `Plan Inputs!A1:F128` holds the seven blanks and
+  `Income_Targeting!B5:B36` holds the zero at `B6`. The test reads the engine's sources and holds that the
+  addresses the engine uses from those blocks include none of them.
+- It does not follow `OFFSET`, `INDIRECT`, a reference across several sheets or a reference to another
+  workbook: each stops the audit with the cell that holds it.
+- A print area or print title is a reader only of what its formula computes with. The print area of
+  `Annual Detail` reads `Report_Data!$Q$2` to find its last row; the range it prints is not read.
+
+A call is judged in the formula its generator wrote. The build moves whole arguments of a long formula to
+helper cells (unit K9-6), and 25 of the calls sit in 14 helper cells. The audit puts each helper's text back
+where its formula reads it, by the splitter's own rules, and leaves the helper cell out: such a call is
+counted once, at the cell its formula belongs to, and stands where it stood before the split. A helper that
+anything but its formula reads, that two formulas read, or that stands where the build puts none stops the
+audit.
+
+`test_cutover_phase_7` holds the rule on small workbooks, the counts by sheet and class, the guards' sides
+and places, each rewrite to its text of before, the references to the three zeros, the engine modules to
+their digest, and with `RISK_FRESH_WORKBOOK` the saved values. Without it the module authors the build's
+formulas in Python and starts no spreadsheet program. The `release_workbook` job runs it with the fresh
+build, after phase 6. A new call must pass the rule. One that passes still changes the count of its sheet
+and class: the test then lists the calls of that sheet and class, and the count table in the test is changed
+with it.
+
+A build holds the active state, `Inputs!B136`, bare, and the published v1.7.0 workbook holds it in `IFERROR`.
+The Python reader and the layout check take each text on its own layout only (the published layout is the
+one with a `Trial_Inputs` sheet), and the audit of a build (`audit_engine_candidate`) refuses the published
+text.
 
 The readiness script (`tests/phase_readiness_acceptance.py`) no longer runs on the v1.7.0 workbook.
 `tests/test_cutover_phase_3m.py` recalculates its six cases on the current build in Calc with the script's

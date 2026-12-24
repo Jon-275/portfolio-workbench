@@ -22,9 +22,14 @@ WORKBOOK_STATE_POLICY_TABLE_LABELS = (
 WORKBOOK_JURISDICTION_ROW = 136
 WORKBOOK_JURISDICTION_LABEL = 'State tax jurisdiction'
 WORKBOOK_STATE_POLICY_SELECTION = f'INDEX($D${WORKBOOK_JURISDICTION_ROW}:$F${WORKBOOK_JURISDICTION_ROW},1,$B$4)'
+# The active state: blank while the chosen scenario's entry is blank. A scenario selector that is not 1, 2 or
+# 3 shows as the error it is, as in every other active cell of Inputs, and Inputs!B71 names it.
 WORKBOOK_STATE_POLICY_SELECTOR_FORMULA = (
-    f'IFERROR(IF(ISBLANK({WORKBOOK_STATE_POLICY_SELECTION}),"",{WORKBOOK_STATE_POLICY_SELECTION}),"")'
+    f'IF(ISBLANK({WORKBOOK_STATE_POLICY_SELECTION}),"",{WORKBOOK_STATE_POLICY_SELECTION})'
 )
+# TRANSITIONAL: the published v1.7.0 workbook wrapped the selection in IFERROR, which showed that error as a
+# blank state. A reader of the published workbook takes this text too, until the release replaces it.
+PUBLISHED_STATE_POLICY_SELECTOR_FORMULA = f'IFERROR({WORKBOOK_STATE_POLICY_SELECTOR_FORMULA},"")'
 WORKBOOK_JURISDICTION_ERROR = 'Check state tax jurisdiction'
 WORKBOOK_JURISDICTION_NOTE = 'Use CA for a full-year California household.'
 LEGACY_CA_POLICY_HEADERS = (

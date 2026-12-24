@@ -675,7 +675,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_3m.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_4.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_5.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_6.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cutover_phase_7.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1221,7 +1222,9 @@ REMOVED_SHEET_NAMES: dict[str, dict[str, int]] = {
     'tools/native_results.py': {'Market_Paths': 2},
     'tools/native_risk.py': {'Market_Paths': 3},
     'tools/report_census.py': {'Market_Paths': 1},
-    'tools/risk_engine/scenario.py': {'Market_Paths': 21, 'Trial_Inputs': 2},
+    # two more of the second since unit K9-7: the reader takes the state selection inside IFERROR only from a
+    # workbook with that sheet, the published v1.7.0 layout
+    'tools/risk_engine/scenario.py': {'Market_Paths': 21, 'Trial_Inputs': 4},
 }
 # The three that name another removed sheet, and why each may.
 FORMULA_READERS: dict[str, str] = {
@@ -1610,6 +1613,14 @@ FORMULA_MODEL_ADDED: tuple[str, ...] = tuple(SPOUSE_START + name for name in SPO
 # Unit K9-6 split the long formulas. It retired no test and moved none: "before" is every test ID under tests/
 # before it, and "added" its own tests in test_cutover_phase_6, so before + added is the number of tests now.
 LONG_FORMULA_COUNTS = {'before': 3108, 'tests': 0, 'added': 15}
+# Unit K9-7 held every IFERROR to one rule. It retired no test and moved none: "before" is every test ID under
+# tests/ before it, and "added" its own tests, so before + added is the number of tests now.
+IFERROR_COUNTS = {'before': 3123, 'tests': 0, 'added': 24}
+# The tests this unit added outside test_cutover_phase_7, whose own tests are all new: each layout takes its own
+# text of the active state, Inputs!B136, in the Python reader and in the layout check.
+IFERROR_ADDED: tuple[str, ...] = (
+    'test_risk_state_filing_layout.StateFilingLayoutTests.test_each_layout_takes_its_own_state_selection_only',
+    'test_risk_shared_state_editable_layout.SharedEditorLayoutTests.test_each_layout_takes_its_own_state_selection_only')
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
 FORMULA_MODEL_HELPERS: dict[str, str] = {
     'single_profile_acceptance':
