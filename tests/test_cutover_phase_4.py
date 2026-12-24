@@ -121,7 +121,9 @@ def texts(view: FormulaView, sheet: str, part: str, *, skip: tuple[str, ...] = (
         cell = cells.get(address)
         if address in skip or cell is None or (cell.formula is None and cell.value in (None, '')):
             continue
-        lines.append(f'{address}\t={cell.formula}' if cell.is_formula else f'{address}\t{cell.value!r}')
+        # A formula is read whole: unit K9-6 moved arguments of the long ones to helper cells (formula_split).
+        lines.append(f'{address}\t={engine_candidate.whole_formula(view, sheet, address)}' if cell.is_formula
+                     else f'{address}\t{cell.value!r}')
     return len(lines), digest(lines)
 
 
@@ -262,9 +264,11 @@ class Sources(unittest.TestCase):
         self.assertEqual(len(added), counts['added'])
         # A moved test is one ID gone and one ID new, so it leaves the count as it was.
         # Unit K9-5 then retired and added tests of its own, which its record counts the same way.
-        after = dispositions.FORMULA_MODEL_COUNTS
+        # Unit K9-6 added tests after that and retired none.
+        after, last = dispositions.FORMULA_MODEL_COUNTS, dispositions.LONG_FORMULA_COUNTS
         self.assertEqual(after['before'], counts['before'] - len(retired) + len(added))
-        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
+        self.assertEqual(last['before'], after['before'] - after['tests'] + after['added'])
+        self.assertEqual(len(current), last['before'] - last['tests'] + last['added'])
 
 
 class Built(unittest.TestCase):
@@ -324,10 +328,15 @@ class Built(unittest.TestCase):
                     if self.view.cell(HOME, address).is_formula]
         self.assertEqual(len(formulas), 1559)
         controls = order.market_controls(self.view)
-        self.assertEqual(Counter(sheet for sheet, _ in controls),
+        # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
+        helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
+                   for reference in engine_candidate.formula_parts(self.view, sheet)}
+        self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
                          {HOME: 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+        self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
+                         {HOME: 35, 'Inputs': 58, 'Asset_Allocation': 4})
         direct = {item.sheet for address in formulas
-                  for item in references(self.view.cell(HOME, address).formula, HOME, self.view)}
+                  for item in references(engine_candidate.whole_formula(self.view, HOME, address), HOME, self.view)}
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),

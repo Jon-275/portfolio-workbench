@@ -8,6 +8,7 @@ from lxml import etree
 
 import check_workbook_commit as audit
 import engine_candidate
+import formula_split
 from vba_modules import ENGINE, sources
 
 EXPECTED = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
@@ -15,10 +16,26 @@ EXPECTED = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalcu
 ROWS = {'Calculate plan': (5, 6), 'Run market risk': (8, 8), 'Cancel': (10, 11), 'View path': (19, 20)}
 
 
-def inspect(test: TestCase, sheet: etree._Element, drawing: etree._Element, settings: etree._Element) -> None:
-    """Four full-width controls in their own gutter to the right of the chart, inputs and navigation."""
-    test.assertEqual(sheet.find('{*}dimension').get('ref').split(':')[-1][:1], 'M')
+def inspect(test: TestCase, sheet: etree._Element, drawing: etree._Element, settings: etree._Element, *,
+            split: bool = False) -> None:
+    """Four full-width controls in their own gutter to the right of the chart, inputs and navigation.
+
+    M is the last column a reader sees. ``split`` says the sheet went through the build's last pass, which
+    puts the helper cells of the sheet's long formulas in one hidden column right of it (``formula_split``,
+    cutover unit K9-6).
+    """
+    last = sheet.find('{*}dimension').get('ref').split(':')[-1][:1]
+    beyond = [c for c in sheet.iterfind('.//{*}c') if c.get('r')[:1] > 'M']
     cols = {int(c.get('min')): c for c in sheet.find('{*}cols')}
+    if split:
+        helpers = formula_split.HELPER_CELLS['Summary'][:1]
+        test.assertEqual(last, helpers)
+        test.assertTrue(beyond)
+        test.assertEqual([c.get('r') for c in beyond if c.get('r')[:1] != helpers or c.find('{*}f') is None], [])
+        test.assertEqual([(c.get('min'), c.get('max'), c.get('hidden')) for c in cols.values() if int(c.get('max')) > 13],
+                         [('15', '15', '1')])
+    else:
+        test.assertEqual((last, beyond), ('M', []))
     test.assertGreaterEqual(float(cols[13].get('width')), 34)
     test.assertNotIn(cols[13].get('hidden'), ('1', 'true'))
     rows = {int(r.get('r')): r for r in sheet.find('{*}sheetData')}
@@ -77,7 +94,7 @@ def check_candidate(test: TestCase, path: Path) -> None:
     with ZipFile(path) as archive:
         parts = audit.sheet_parts(archive)
         inspect(test, *(etree.fromstring(archive.read(part)) for part in
-                        (parts['Summary'], 'xl/drawings/drawing1.xml', parts['Risk_Settings'])))
+                        (parts['Summary'], 'xl/drawings/drawing1.xml', parts['Risk_Settings'])), split=True)
         workbook = etree.fromstring(archive.read('xl/workbook.xml'))
         print_ranges = [n.text for n in workbook.iterfind('.//{*}definedName[@name="_xlnm.Print_Area"]')
                         if 'Summary!' in (n.text or '')]

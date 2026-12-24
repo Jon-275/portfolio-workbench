@@ -64,9 +64,9 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # Unit K9-5 retired seven (the state rules module, two scripts that built formula variants, the three commands
 # that built the draft for the ordered inputs check, one of them the last open row, and the comparison of report
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
-# retargeted the ordered inputs check and added its own test.
-AFTER = 206
-ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 7, 'open': 0}
+# retargeted the ordered inputs check and added its own test: 206. Unit K9-6 added its own test.
+AFTER = 207
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 8, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
@@ -285,7 +285,7 @@ class ReleaseJobs(TestCase):
         for job, module in (('structure_and_reports', 'test_cutover_phase_3'), ('release_workbook', 'test_cutover_phase_2'),
                             ('release_workbook', 'test_engine_release_laws'), ('release_workbook', 'test_engine_cutover'),
                             ('release_workbook', 'test_cutover_phase_3m'), ('release_workbook', 'test_cutover_phase_4'),
-                            ('release_workbook', 'test_cutover_phase_5')):
+                            ('release_workbook', 'test_cutover_phase_5'), ('release_workbook', 'test_cutover_phase_6')):
             self.assertIn(f"{job}: python -m unittest discover -s tests -p '{module}.py'", self.commands)
         step = jobs(self.text)['release_workbook'].partition('test_cutover_phase_2.py')[0].rpartition('- name:')[2]
         self.assertIn("ENGINE_PARITY_REQUIRE_CALC: '1'", step)

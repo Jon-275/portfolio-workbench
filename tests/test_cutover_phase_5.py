@@ -204,7 +204,10 @@ class Sources(unittest.TestCase):
         self.assertEqual(sorted(added & set(moved.values())), [])
         self.assertEqual(len(added), counts['added'])
         # A moved test is one ID gone and one ID new, so it leaves the count as it was.
-        self.assertEqual(len(current), counts['before'] - len(retired) + len(added))
+        # Unit K9-6 then added tests of its own, which its record counts the same way.
+        after = dispositions.LONG_FORMULA_COUNTS
+        self.assertEqual(after['before'], counts['before'] - len(retired) + len(added))
+        self.assertEqual(len(current), after['before'] - after['tests'] + after['added'])
 
 
 class Built(unittest.TestCase):
@@ -262,8 +265,10 @@ class Built(unittest.TestCase):
         self.assertEqual(workbook_budget.findings(measured, budget, exempt=('file_bytes',)), [])
         self.assertEqual((measured.totals['sheets'], budget['sheets']), (len(SHEETS), len(SHEETS)))
         self.assertEqual(measured.totals['formula_cells'], budget['formula_cells'])
-        self.assertEqual(measured.totals['formula_cells'], BEFORE_FORMULAS - MODEL_FORMULAS)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1068, 5226))
+        # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
+        helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
+        self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS)
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1053, 799))
 
 
 class CompletedRun(unittest.TestCase):
