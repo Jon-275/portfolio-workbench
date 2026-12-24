@@ -68,27 +68,34 @@ class Fixtures(unittest.TestCase):
 
 
     def test_the_block_comparison_can_fail(self) -> None:
-        """A faithful grid passes; a wrong, missing, swapped or unread figure is named."""
+        """A faithful grid passes; a wrong, missing, swapped, moved or unread figure is named."""
         for name, block in law_block_check.expected(LAW, social_security.factor).items():
-            grid: list[list[object]] = [['A label'], *([None, *run] for run in block.lists), [float(min(block.labels)), *block.singles]]
+            top: list[list[object]] = [['A title', 'A source'], ['', *law_block_check.LAYOUT[name].heads]]
+            faithful: list[list[object]] = [[label, *row] for label, row in block.items()]
             with self.subTest(block=name):
-                self.assertEqual(law_block_check.differences(name, block, grid), [])
-                last = grid[-1] if block.singles else grid[1]
-                right = last[-1]
-                assert isinstance(right, Fraction)
-                last[-1] = right + 1
-                self.assertGreaterEqual(len(law_block_check.differences(name, block, grid)), 2)
-                last[-1] = None
-                self.assertGreaterEqual(len(law_block_check.differences(name, block, grid)), 1)
-        block = law_block_check.expected(LAW, social_security.factor)['medicare_surcharge']
-        swapped = [[*run] for run in (*block.lists, block.singles)]
-        swapped[0][0], swapped[1][0] = swapped[1][0], swapped[0][0]
-        self.assertEqual(len(law_block_check.differences('swapped', block, swapped)), 2)
+                self.assertEqual(law_block_check.differences(name, block, [*top, *faithful]), [])
+                self.assertEqual(len(law_block_check.differences(name, block, [top[0], *faithful])), 1)
+                self.assertEqual(len(law_block_check.differences(name, block, [*top, *faithful, [None, 7]])), 1)
+                self.assertEqual(len(law_block_check.differences(name, block, [*top, *faithful, faithful[0]])), 1)
+            for place, (label, *row) in enumerate(faithful):
+                others = [*top, *faithful[:place], *faithful[place + 1:]]
+                moved = [[label, *row[1:], row[0]]] if len(set(row)) > 1 else []
+                for line in ([label, *row[:-1], 7], [label, None, *row[1:]] if row[0] else [label, 7, *row[1:]], [label, None, *row], *moved):
+                    with self.subTest(block=name, line=line):
+                        self.assertNotEqual(law_block_check.differences(name, block, [*others, line]), [])
+                with self.subTest(block=name, missing=label):
+                    self.assertEqual(len(law_block_check.differences(name, block, others)), 1)
+                for other, *theirs in faithful[place + 1:]:
+                    if row != theirs:
+                        swapped = [[label, *theirs] if line[0] == label else [other, *row] if line[0] == other else line for line in faithful]
+                        with self.subTest(block=name, swapped=(label, other)):
+                            self.assertGreaterEqual(len(law_block_check.differences(name, block, [*top, *swapped])), 2)
 
     def test_tax_table_source_blocks_equal_the_fixtures(self) -> None:
         """Each source block of cp4-l2b holds the figures of law.json. Red until cp4-l2b lands.
 
-        It reads law_sources.BLOCKS, a mapping from the block id to a block whose ``rows`` are its cells, A to H.
+        It reads law_sources.BLOCKS, a mapping from the block id to a block whose ``rows`` are its cells, A to H,
+        laid out as law_block_check.LAYOUT says.
         If cp4-l2b gives the cells under another name, change that one line here.
         """
         if importlib.util.find_spec('law_sources') is None:
