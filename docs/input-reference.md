@@ -26,9 +26,9 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 11 rows are in place for the next rules. No calculation reads them, so an entry changes no result. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+These 11 rows are in place for the next rules. No calculation reads them, so a value the row accepts changes no result. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
 
-An entry must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and the plan has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
+An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
 
 | Section | Rows |
 | --- | --- |
