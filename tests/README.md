@@ -541,7 +541,7 @@ Three checks keep the engine on entered inputs and named fields.
   holds it.
 - `tests/test_risk_no_calculated_reads.py` is the guard on saved-workbook reads. Its source
   check walks every Python file under `tools` and allows a saved yearly cell to be read in
-  six functions (the loader's four, `reconcile` and its comparison `held_to_workbook`); five more
+  seven functions (the loader's five, `reconcile` and its comparison `held_to_workbook`); five more
   entries are listed because they read computed amounts by column letter or the years of the
   engine's own runs. It is a lint on names and says what it cannot see. Its
   run check is the real guard: it poisons every calculated cell of a loaded plan and
@@ -759,18 +759,19 @@ about 20 seconds more unless `RISK_FRESH_RUN` names one.
 
 The closeout of the cutover (task `cp3-k9`) runs every cutover check and closes the count. The modules
 `tests/cutover/check_*.py` hold the helpers the cutover wrote; no workflow step ran 45 of the 49, and four
-had gone red unseen. `structure_and_reports` now runs them all in one command, after phase 3: 144 tests.
+had gone red unseen. `structure_and_reports` now runs them all in one command, after phase 3: 145 tests.
 Some are skipped by name in that job. The one live Calc check runs with Calc in `release_workbook`, through
 `test_engine_cutover`. The 15 tests of `check_documents`, `check_fresh_diagnostic` and
 `check_registered_modes` read the workflow with PyYAML, which the locked test requirements do not hold, so
 no workflow job runs them: run the command on a development host, where all but the Calc check run. One
 test needs the Git history of v1.7.0, which a pull request's checkout does not have; a local job run has
-it. `CLOSEOUT_TESTS` names the 18 tests the closeout retired, none of them held by
-another test: the 17 of a census of the build script and reader routes of before the cutover, which read
-files that are gone, and one trace through a sheet chain that unit K9-3m moved. `CLOSEOUT_COUNTS` closes
-the count: 3,348 tests before the cutover, less 159 and plus 19 at K9-4, less 113 and plus 13 at K9-5, plus
-15 at K9-6, plus 24 at K9-7, less 18 and plus 10 at the closeout, 3,139 now. `test_engine_cutover` holds
-that count, the command, and the row heights and run limit below.
+it. `CLOSEOUT_TESTS` names the 17 tests the closeout retired, none of them held by another test: a census
+of the build script and reader routes of before the cutover, which read files that are gone. One more
+stale test is kept: the trace of a report's conditional format in `check_retirement_paths` asserts the
+chain the tracer follows now, which no longer runs on to a sheet that unit K9-3m moved. `CLOSEOUT_COUNTS`
+closes the count: 3,348 tests before the cutover, less 159 and plus 19 at K9-4, less 113 and plus 13 at
+K9-5, plus 15 at K9-6, plus 24 at K9-7, less 17 and plus 11 at the closeout, 3,141 now.
+`test_engine_cutover` holds that count, the command, and the row heights, stated range and run limit below.
 
 No comparison of the whole population of checks with the tree of before the cutover is run. The roadmap
 asked for one against a recorded baseline, C0 (`tests/cutover_record.py --compare-map`), and no accepted
@@ -781,7 +782,8 @@ cutover through a script mode or the nightly registry, that a row accounts for i
 The result rows of `Risk_Trials` (8 to 2040) keep a set height of 16 points, the sheet's default, written
 on each row. Without it LibreOffice measured the wrapped assumption record in two columns for each of
 2,033 rows whenever it loaded a completed run, which took about 16 minutes on a Mac (971 s, against 5 s
-now); the unrun sheet looks the same. `MEASURED_RUN_SECONDS` in `tests/fresh_risk_fixture.py` is the
+now); the unrun sheet looks the same. The sheet states its range to row 2040 in the build, as a completed
+run saved by LibreOffice does. `MEASURED_RUN_SECONDS` in `tests/fresh_risk_fixture.py` is the
 longest Calc call of the completed run on a Mac, and `RUN_TIMEOUT` follows the rule above (measured time
 times 2.55, never under 60). Phase 6 recalculates 37 states in one session and has its own measured limit.
 
