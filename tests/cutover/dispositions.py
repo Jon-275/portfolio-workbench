@@ -1713,7 +1713,23 @@ CP4_L1A2 = TaskCount('cp4-l1a2', added=7, modules=('test_new_inputs_inactive',),
     'test_ordered_inputs.Status.test_status_column', 'test_ordered_inputs.Notes.test_notes'))
 
 # Both engines read the inputs.
-CP4_L1B = TaskCount('cp4-l1b')
+CP4_L1B = TaskCount('cp4-l1b', added=13, gone=3, tests=(
+    'test_ordered_inputs.Reader.test_staged_rows_are_wired',
+    *_tests('test_new_inputs_inactive.Wired', 'every_value_keeps_every_figure', 'every_value_moves_the_fingerprint',
+            'identity_versions', 'blank_is_not_zero', 'refusals_agree', 'single_plans_use_dormant_values',
+            'no_rule_reads_a_staged_input', 'replaced_caches_load_the_same'),
+    *_tests('test_new_inputs_inactive.Controls', 'a_value_that_reaches_a_rule_is_seen', 'a_blank_read_as_zero_is_seen',
+            'a_key_left_out_is_seen', 'a_rule_that_names_a_row_is_seen')), retired=(
+    RetiredTests(
+        'They held that no reader takes a staged input. Both engines read each one now, and what stays true is that no '
+        'value of it moves a figure.',
+        ('test_ordered_inputs.Reader.test_staged_rows_are_wired',
+         'test_new_inputs_inactive.Wired.test_every_value_keeps_every_figure',
+         'test_new_inputs_inactive.Wired.test_no_rule_reads_a_staged_input',
+         'test_cp4_gate.Staged.test_every_staged_value_keeps_every_figure'),
+        ('test_ordered_inputs.Build.test_no_value_reaches_the_reader',
+         'test_new_inputs_inactive.Placed.test_no_reader_sees_a_staged_value',
+         'test_new_inputs_inactive.Controls.test_a_wired_row_is_seen')),))
 
 # The ledger fields.
 CP4_L2A = TaskCount('cp4-l2a')
