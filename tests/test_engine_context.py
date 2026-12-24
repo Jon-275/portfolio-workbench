@@ -95,9 +95,9 @@ class ContextGeneratorTest(unittest.TestCase):
         """Both the failed input and its consuming block have to survive Calc's numeric error coercion."""
         direct = ('Tax_Tables', 'B6')
         self.assertEqual(ec.input_error(direct, (direct,)), 'IF(ISERROR(Tax_Tables!$B$6),"Tax_Tables!B6","")')
-        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D22'), ('Plan Inputs', 'F22')))
-        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D22', 'Plan Inputs!F22',
-                      "ISERROR('Plan Inputs'!$D$22)", "ISERROR('Plan Inputs'!$F$22)"):
+        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D28'), ('Plan Inputs', 'F28')))
+        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D28', 'Plan Inputs!F28',
+                      "ISERROR('Plan Inputs'!$D$28)", "ISERROR('Plan Inputs'!$F$28)"):
             self.assertIn(token, formula)
         self.assertIn('Engine_InputErrors', ec.INPUTS_READY)
         self.assertIn('LEN(Engine_LiveContext)>32767', ec.status_formula(6))

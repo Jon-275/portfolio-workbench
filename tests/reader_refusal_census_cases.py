@@ -18,8 +18,9 @@ PLAN = input_order.SHEET
 MIX = 'Asset_Allocation'
 RISK = 'Risk_Settings'
 INVALID = 'Check the active plan inputs.'
-RATE = 'Enter a positive safe withdrawal rate on Plan Inputs row 44.'
-REFERENCE = 'Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement.'
+RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {input_order.ROWS[41]}.'
+REFERENCE = ('Enter a positive legacy Marketplace income reference on '
+             f'Plan Inputs row {input_order.ROWS[62]} for retirement.')
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
 CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
@@ -37,6 +38,10 @@ class Probe:
     @property
     def route(self) -> str:
         return 'market' if self.sheet == RISK else 'base'
+
+    def entered(self, version: str) -> dict[str, Any]:
+        """The edits at the addresses of a workbook of this layout version."""
+        return input_order.moved_entries(self.edits, input_order.NATIVE_VERSION, version) if self.sheet == PLAN else self.edits
 
     @property
     def mapping(self) -> str:
@@ -126,7 +131,8 @@ PROBES = (
 
 def python_probe(book: Any, probe: Probe) -> tuple[str, set[tuple[str, int, int]]]:
     """Run the actual formula-view reader. Preserve formula type on deliberately inserted expressions."""
-    view = plan_inputs._Book(book, {probe.sheet: probe.edits})
+    version = input_order.known_version(book['Inputs'][input_order.MARKER].value)
+    view = plan_inputs._Book(book, {probe.sheet: probe.entered(version)})
     for cell in view[probe.sheet].entries.values():
         if isinstance(cell.value, str) and cell.value.startswith('='):
             cell.data_type = 'f'
@@ -147,7 +153,8 @@ def check_protected(path: Path, book: Any) -> None:
     controls = {
         'Inputs': ('A129', 'A13', 'A136', 'B136', 'B128', 'B133', 'A137', 'A142', 'B142', input_order.MARKER,
                    *(f'B{r}' for r in reader.irmaa_history.HISTORY_ENTRY_ROWS),
-                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS), *input_order.ENTRIES),
+                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS),
+                   *input_order.LAYOUTS[input_order.known_version(book['Inputs'][input_order.MARKER].value)]),
         'Tax_Tables': ('A230', reader.WORKBOOK_FILING_SCHEMA_LABEL_CELL, reader.WORKBOOK_FILING_SCHEMA_CELL,
                        *(r for r, _ in reader._multi_state_markers(True))),
         'Projection': ('CG4', 'CF4', 'CH4'),

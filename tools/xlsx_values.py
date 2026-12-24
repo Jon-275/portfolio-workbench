@@ -18,6 +18,7 @@ from typing import Any
 
 import input_order
 from cell_numbers import CellNumbers
+from workbook_formulas import FormulaView
 
 from math import isfinite
 from pathlib import Path
@@ -123,7 +124,10 @@ def write_values(source: str | Path, destination: str | Path, values: Mapping[st
         raise ValueError('Use a new destination for the workbook copy.')
     with ZipFile(source) as original:
         parts=sheet_parts(original)
-        values=input_order.route_entries(values, ordered=input_order.SHEET in parts)
+        if 'Inputs' in values and input_order.SHEET in parts:
+            with FormulaView(source) as view:
+                version=input_order.known_version(view.cell('Inputs', input_order.MARKER).value)
+            values=input_order.route_entries(values, ordered=True, version=version)
         if values.keys()-parts.keys():raise ValueError('A requested worksheet is missing.')
         updates={}
         shared_part='xl/sharedStrings.xml'

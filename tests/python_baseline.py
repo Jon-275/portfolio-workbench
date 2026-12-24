@@ -255,16 +255,19 @@ def households() -> tuple[Household, ...]:
 
 
 def entered(household: Household) -> Record:
-    """Say how a household's workbook is made from files in this repository, before recalculation."""
+    """Say how a household's workbook is made from files in this repository, before recalculation.
+
+    The recorded addresses are those of the v1.7.0 layout, on which every household was recorded and is read.
+    """
     if household.kind == 'state':
         return {'workbook': f'release source build ({baseline.OPTION})',
-                'overrides': next(case for case in baseline.CASES if case.name == household.key).overrides()}
+                'overrides': next(case for case in baseline.CASES if case.name == household.key).overrides(input_order.V1_VERSION)}
     if household.kind == 'example':
         return {'workbook': household.key, 'overrides': {}}
     inputs = (CONSTRUCTED[household.key] if household.kind == 'constructed' else
               next(case for case in audit_cases.load()['cases'] if case['id'] == household.key)['inputs'])
     return {'workbook': 'workbook/retirement-model.xlsm',
-            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True) if inputs else {}}
+            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True, version=input_order.V1_VERSION) if inputs else {}}
 
 
 def path(name: str) -> Path:

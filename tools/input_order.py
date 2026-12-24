@@ -1,11 +1,15 @@
 """Versioned entry locations for the ordered Plan Inputs editor."""
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 import re
+from typing import Any, TypedDict
 
 SHEET = 'Plan Inputs'
 MARKER = 'J1'
-NATIVE_VERSION = 'ordered-inputs-native-v1'
+# The layout of the published v1.7.0 workbook, and the layout of every new build.
+V1_VERSION = 'ordered-inputs-native-v1'
+NATIVE_VERSION = 'ordered-inputs-native-v2'
 START_HERE = {
     'B8': 'Open Plan Inputs and confirm Example plan. Use Summary to read the base result.',
     'B11': 'Save the first Summary. On Plan Inputs, change only Retirement age in Example plan.',
@@ -17,19 +21,82 @@ NUMERIC_PHASE_INPUTS = (8, 9, 10, 12, 36, 37, 53)
 # The spouse's Marketplace credit start age uses the one free calculation row
 # before the one-time expenses, so market trials clone it with rows 4-133.
 SPOUSE_MARKETPLACE_START_ROW = 72
+
+
+@dataclass(frozen=True)
+class StagedInput:
+    """An input row that is placed and that no rule reads yet.
+
+    ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
+    it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells.
+    """
+
+    key: str
+    row: int
+    label: str
+    unit: str
+    note: str
+    carry: int | str
+    style: str = 'input'
+    joint_only: bool = False
+
+
+# Older design notes call the first five rows B17 to B21. Inputs rows 17 to 24 are the names of the investment
+# return measures in both engines (as are 63 to 66, 134 and 135), so no input is on one of them.
+RETURN_MEASURE_ROWS = frozenset((*range(17, 25), *range(63, 67), 134, 135))
+STAGED = (
+    StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
+                '1 = self-only. 2 = family. Blank = not confirmed.', ''),
+    StagedInput('hsa_share_before_medicare', 144, 'HSA-qualified share of healthcare cost, pre-Medicare', '%',
+                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, 'percent'),
+    StagedInput('hsa_share_with_medicare', 145, 'HSA-qualified share of healthcare cost, age 65+', '%',
+                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, 'percent'),
+    StagedInput('spouse_benefit_amount', 146, 'Spouse Social Security benefit in opening-year dollars', "today's $",
+                'Joint only. Enter the yearly benefit before the next January increase.', 0, 'money', joint_only=True),
+    StagedInput('spouse_claim_age', 147, 'Spouse Social Security claim age', 'years',
+                'Joint only. Enter a whole age from 62 to 70. If benefits have started, enter the age they began.', 67,
+                joint_only=True),
+    StagedInput('primary_benefit_basis', 148, 'Primary Social Security benefit basis', '1 or 2',
+                'Needed when there is a benefit amount. 1 = quoted at the claim age. '
+                '2 = quoted at full retirement age. Blank = not confirmed.', ''),
+    StagedInput('spouse_benefit_basis', 149, 'Spouse Social Security benefit basis', '1 or 2',
+                'Joint only. Needed when there is a benefit amount. 1 = quoted at the claim age. '
+                '2 = quoted at full retirement age. Blank = not confirmed.', '', joint_only=True),
+    StagedInput('primary_birth_month', 150, 'Primary birth month', 'month',
+                'Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', ''),
+    StagedInput('spouse_birth_month', 151, 'Spouse birth month', 'month',
+                'Joint only. Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', '',
+                joint_only=True),
+    StagedInput('primary_prior_sponsor_wages', 152,
+                'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
+                'Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '', 'money'),
+    StagedInput('spouse_prior_sponsor_wages', 153,
+                'Spouse opening-year Social Security wages from this employer (W-2 box 3)', '$',
+                'Joint only. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '',
+                'money', joint_only=True),
+)
+# Inputs row 154 is kept for the check of these rows, and rows 155 to 160 are spare.
+CARRY = {f'{column}{staged.row}': staged.carry for staged in STAGED for column in 'DEF'}
+
+
+def staged_values(entered: Mapping[int, object], *, joint: bool) -> dict[int, object]:
+    """What each staged row stands for in one scenario, from the rows its workbook or saved record holds."""
+    return {staged.row: entered.get(staged.row, staged.carry) if joint or not staged.joint_only else staged.carry
+            for staged in STAGED}
+
+
 SECTIONS = (
     ('Household and plan dates', (130, 136, 137, 7, 8, 9, 10, 53)),
-    ('Pay and retirement income', (11, 12, 44, 45)),
-    ('Savings and contributions', (25, 26, 27, 31, 32, 33, 34, 35)),
-    ('Spending and healthcare', (36, 37, 42, 43)),
+    ('Pay and retirement income', (11, 12, 44, 45, 146, 147, 148, 149, 150, 151)),
+    ('Savings and contributions', (25, 26, 27, 31, 32, 33, 34, 35, 121, 143, 152, 153)),
+    ('Spending and healthcare', (36, 37, 42, 43, 144, 145, 138, 140, 122, 139, 141, 123)),
     ('Review your plan', ()),
     ('Investment and cost assumptions', (15, 16, 13, 14, 131, 132, 41)),
     ('Other income and housing details', (52, 86, 87, 88, 46, 89, 38, 39, 40, 126)),
     ('Account access, withdrawals and taxes',
      (28, 29, 30, 51, 97, 90, 91, 92, 93, 94, 95, 96, 98, 48, 47, 49, 50, 67, 68, 69, 61, 127, 128)),
-    ('Detailed healthcare', (*range(101, 122), 62, 138, 140, 122, 139, 141, 123, 124,
-                             SPOUSE_MARKETPLACE_START_ROW)),
-    ('Survivor and long-term care', tuple(range(54, 61))),
+    ('Detailed healthcare', (*range(101, 121), 62, SPOUSE_MARKETPLACE_START_ROW)),
+    ('Survivor and long-term care', (*range(54, 61), 124)),
     ('One-time expenses', ()),
 )
 
@@ -39,6 +106,7 @@ LABELS = {
     10: 'Retirement age', 53: 'Plan through age', 11: 'Number of wage earners',
     32: 'Annual pre-tax 401(k) contributions',
 }
+MEDICARE_YEARS = 'Needed only when someone has Medicare in the first two plan years.'
 NOTES = {
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
     44: 'Enter the total yearly benefit for the Social Security claim age below.',
@@ -50,6 +118,9 @@ NOTES = {
     88: 'Use the same start and end age for a one-year payment.',
     95: 'Enter the confirmed withdrawal age. Use 126 when access is unconfirmed.',
     96: 'Joint only. Enter the confirmed withdrawal age, or 126 when access is unconfirmed.',
+    **dict.fromkeys((138, 139), f'{MEDICARE_YEARS} Enter MFJ or Single, as on that return.'),
+    **dict.fromkeys((140, 141), f'{MEDICARE_YEARS} Enter the year on that return.'),
+    **dict.fromkeys((122, 123), f'{MEDICARE_YEARS} Enter adjusted gross income plus tax-exempt interest.'),
 }
 VISIBLE_AREAS = re.compile(r'Inputs rows? (\d+)(?:[–-](\d+))?')
 EDITOR_INSTRUCTIONS = re.compile(r'\b(on|in|return to) Inputs\b')
@@ -75,13 +146,64 @@ EXPENSE_EXAMPLE = (
     'Example: Roof replacement in 2032 for $12,000. Enter a cost in opening-year dollars. '
     'The planner adjusts it for inflation and uses it in every scenario that includes that year.'
 )
-ENTRIES = {
-    'B4': 'B4',
-    **{f'{column}{source}': f'{column}{target}'
-       for source, target in ROWS.items() for column in ('B' if source in SHARED else 'DEF')},
-    **{f'{column}{row}': f'{column}{EXPENSE_FIRST + row - 75}'
-       for row in range(75, 83) for column in 'ABC'},
+
+
+def _entry_map(rows: Mapping[int, int], expense_first: int) -> dict[str, str]:
+    """Map each logical entry cell of Inputs to its visible cell on Plan Inputs."""
+    return {
+        'B4': 'B4',
+        **{f'{column}{source}': f'{column}{target}'
+           for source, target in rows.items() for column in ('B' if source in SHARED else 'DEF')},
+        **{f'{column}{row}': f'{column}{expense_first + row - 75}'
+           for row in range(75, 83) for column in 'ABC'},
+    }
+
+
+ENTRIES = _entry_map(ROWS, EXPENSE_FIRST)
+# Where the v1.7.0 workbook keeps its entries: the first visible row of each section, and the Inputs rows in order.
+# This is a record of a published file. A change to SECTIONS never changes it.
+_V1_ROWS = {
+    source: first + offset for first, sources in (
+        (8, (130, 136, 137, 7, 8, 9, 10, 53)),
+        (17, (11, 12, 44, 45)),
+        (22, (25, 26, 27, 31, 32, 33, 34, 35)),
+        (31, (36, 37, 42, 43)),
+        (38, (15, 16, 13, 14, 131, 132, 41)),
+        (46, (52, 86, 87, 88, 46, 89, 38, 39, 40, 126)),
+        (57, (28, 29, 30, 51, 97, 90, 91, 92, 93, 94, 95, 96, 98, 48, 47, 49, 50, 67, 68, 69, 61, 127, 128)),
+        (81, (*range(101, 122), 62, 138, 140, 122, 139, 141, 123, 124, 72)),
+        (112, tuple(range(54, 61))),
+    ) for offset, source in enumerate(sources)
 }
+V1_ENTRIES = _entry_map(_V1_ROWS, 121)
+LAYOUTS: Mapping[str, Mapping[str, str]] = {V1_VERSION: V1_ENTRIES, NATIVE_VERSION: ENTRIES}
+
+
+class Layout(TypedDict):
+    """Whether a workbook has the ordered editor, and which layout version places its entries."""
+
+    ordered: bool
+    version: str
+
+
+def layout_of(workbook: Any) -> Layout:
+    """Read a workbook's layout from its sheets and its marker. An editor with an unknown marker is refused."""
+    if SHEET not in workbook.parts:
+        return {'ordered': False, 'version': NATIVE_VERSION}
+    return {'ordered': True, 'version': known_version(workbook['Inputs'][MARKER].value)}
+
+
+def known_version(marker: object) -> str:
+    """Take a marker as the layout version it names, or refuse it."""
+    if not isinstance(marker, str) or marker not in LAYOUTS:
+        raise ValueError(f'{SHEET} has an unknown layout version {marker!r}.')
+    return marker
+
+
+def moved_entries(cells: Mapping[str, object], was: str, now: str) -> dict[str, object]:
+    """Move edits of visible cells from one layout version to where another keeps the same entries."""
+    logical = {visible: source for source, visible in LAYOUTS[was].items()}
+    return fixture_entries({logical[address]: value for address, value in cells.items()}, now)
 
 
 def absolute_coordinate(address: str) -> str:
@@ -92,9 +214,9 @@ def absolute_coordinate(address: str) -> str:
     return f'${found[1]}${found[2]}'
 
 
-def relay(address: str) -> str:
+def relay(address: str, version: str = NATIVE_VERSION) -> str:
     """Forward a literal to the calculation grid while retaining an empty entry."""
-    source = f"'{SHEET}'!{absolute_coordinate(ENTRIES[address])}"
+    source = f"'{SHEET}'!{absolute_coordinate(LAYOUTS[version][address])}"
     return f'=IF(ISBLANK({source}),"",{source})'
 
 
@@ -102,11 +224,11 @@ _LITERAL_CHECK = re.compile(r'(?<=ISFORMULA\()(?:Inputs!)?(\$?[A-Z]+\$?\d+)\)')
 _BLANK_SCENARIO = re.compile(r'ISBLANK\(INDEX\((D\d+):F\d+,1,B4\)\)')
 
 
-def entry_checks(formula: str) -> str:
+def entry_checks(formula: str, version: str = NATIVE_VERSION) -> str:
     """Check the editable source for literal-only and optional scenario inputs."""
     def physical(match: re.Match[str]) -> str:
         """Keep schema and formula checks on calculation cells in place."""
-        target = ENTRIES.get(match[1].replace('$', ''))
+        target = LAYOUTS[version].get(match[1].replace('$', ''))
         return f"'{SHEET}'!{absolute_coordinate(target)})" if target else match[0]
 
     checks = _LITERAL_CHECK.sub(physical, formula)
@@ -196,25 +318,25 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
     put('Inputs', MARKER, NATIVE_VERSION, 'note')
 
 
-def literal_location(address: str, *, ordered: bool) -> tuple[str, str]:
+def literal_location(address: str, *, ordered: bool, version: str = NATIVE_VERSION) -> tuple[str, str]:
     """Find an editable field, retaining legacy and non-entry locations."""
-    if ordered and address in ENTRIES:
-        return SHEET, ENTRIES[address]
+    if ordered and address in LAYOUTS[version]:
+        return SHEET, LAYOUTS[version][address]
     return 'Inputs', address
 
 
-def fixture_entries(values: Mapping[str, object]) -> dict[str, object]:
+def fixture_entries(values: Mapping[str, object], version: str = NATIVE_VERSION) -> dict[str, object]:
     """Translate canonical edit locations for disposable QA fixtures."""
-    return {ENTRIES[address]: value for address, value in values.items()}
+    return {LAYOUTS[version][address]: value for address, value in values.items()}
 
 
-def route_entries(overrides: dict, *, ordered: bool) -> dict:
+def route_entries(overrides: dict, *, ordered: bool, version: str = NATIVE_VERSION) -> dict:
     """Translate logical fixture edits for a workbook with the ordered editor."""
     if not ordered or 'Inputs' not in overrides:
         return overrides
     result = {sheet: dict(cells) for sheet, cells in overrides.items() if sheet != 'Inputs'}
     for address, value in overrides['Inputs'].items():
-        sheet, cell = literal_location(address, ordered=ordered)
+        sheet, cell = literal_location(address, ordered=ordered, version=version)
         target = result.setdefault(sheet, {})
         if cell in target:
             raise ValueError(f'Duplicate edit for {sheet}!{cell}.')

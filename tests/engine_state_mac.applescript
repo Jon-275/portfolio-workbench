@@ -111,10 +111,10 @@ on run argv
                 end considering
                 if calculation is not calculation automatic then error "Expected Automatic calculation."
                 set probeAction to item 5 of argv
-                set probeCell to range "E22" of worksheet "Plan Inputs" of book
+                set probeCell to range "E28" of worksheet "Plan Inputs" of book
                 set statusSheet to worksheet "Engine_State" of book
                 if (value2 of range "B4" of worksheet "Plan Inputs" of book) is not 1 then error "Expected scenario one."
-                if (value of range "K35" of statusSheet) is not "Plan Inputs!E22" then error "Logical entry moved."
+                if (value of range "K35" of statusSheet) is not "Plan Inputs!E28" then error "Logical entry moved."
                 if probeAction is "boolean" then
                     if (has formula of probeCell) or (value2 of probeCell) is not 15000 then error "Unexpected inactive balance."
                     if (value of range "B2" of statusSheet) is not "current" then error "Expected current opening plan."
@@ -163,9 +163,9 @@ on run argv
                 set probeAction to item 5 of argv
                 set directionText to item 6 of argv
                 if directionText is not in {"-1", "1"} then error "Unexpected input direction."
-                set probeCell to range "D23" of worksheet "Plan Inputs" of book
+                set probeCell to range "D29" of worksheet "Plan Inputs" of book
                 set statusSheet to worksheet "Engine_State" of book
-                if (value of range "K39" of statusSheet) is not "Plan Inputs!D23" then error "Precision entry moved."
+                if (value of range "K39" of statusSheet) is not "Plan Inputs!D29" then error "Precision entry moved."
                 set observedKind to "literal"
                 if probeAction is "formula" then
                     if (has formula of probeCell) or (value2 of probeCell) is not 20000 then error "Unexpected original balance."

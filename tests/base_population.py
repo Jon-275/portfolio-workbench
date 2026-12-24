@@ -19,6 +19,7 @@ import engine_fixture_workbook as saved
 import engine_parity as parity
 import engine_quote_fixture
 import engine_state_calc as calc
+import input_order
 import python_baseline as baseline
 import saved_ledger
 import shared_state_baseline
@@ -31,10 +32,10 @@ from xlsx_values import write_values
 Key = tuple[str, int, str]
 
 
-def cases() -> dict[str, dict[str, dict[str, object]]]:
-    """The unchanged opening example and each of the recorded third-slot plans."""
+def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict[str, object]]]:
+    """The unchanged opening example and each of the recorded third-slot plans, entered on a layout version."""
     matrix = shared_state_baseline.CASES
-    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides() for case in matrix}}
+    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides(version) for case in matrix}}
     if len(matrix) != 12 or len(result) != 13:
         raise ValueError('The base population has changed.')
     return result

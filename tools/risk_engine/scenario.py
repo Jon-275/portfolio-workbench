@@ -553,7 +553,7 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
             ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!')}),
         ):
             if isinstance(raw, OrderedInputWorkbook):
-                formulas = {input_order.editor_instructions(input_order.entry_checks(formula)) for formula in formulas}
+                formulas = {input_order.editor_instructions(input_order.entry_checks(formula, raw.version)) for formula in formulas}
             if _whole_formula(raw, home, address) not in formulas:
                 _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
@@ -587,10 +587,7 @@ def _ordered_workbook(raw: Workbook) -> OrderedInputWorkbook:
 def _native_inputs(raw: Workbook) -> Workbook | OrderedInputWorkbook:
     """Read verified literal entries for an ordered native workbook."""
     if input_order.SHEET in raw.sheetnames:
-        ordered = _ordered_workbook(raw)
-        if ordered.version != input_order.NATIVE_VERSION:
-            _invalid(input_order.SHEET, 'build the ordered native layout to run market risk')
-        return ordered
+        return _ordered_workbook(raw)
     return raw
 
 
@@ -1389,9 +1386,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
         raw = _ordered_workbook(raw)
     # A money entry above the cap is refused before any route, layout or saved value is checked.
     refuse_entries_above_cap(raw['Inputs'])
-    if ordered:
-        if raw.version == input_order.NATIVE_VERSION and not _has_state_runtime_schema(raw):
-            _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
+    if ordered and not _has_state_runtime_schema(raw):
+        _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
     # Stable model headers guard fixed-coordinate reads against moved or replaced sheets.
     for sheet, cell, expected in (
         ('Roth_Access', 'AP4', 'Roth net transfer'),

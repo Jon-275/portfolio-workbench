@@ -14,6 +14,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from dashboard_acceptance import planning_metrics
+import input_order
 from xlsx_read import Workbook, col_letter, q, scan_errors, sheet_parts
 
 
@@ -137,7 +138,7 @@ def check_release_package(workbook: Path) -> None:
             with Workbook(workbook) as model:
                 marker = model["Inputs"]["J1"].value
             assert hidden == ["Inputs"], f"Unexpected hidden release tabs: {hidden}"
-            assert marker == "ordered-inputs-native-v1"
+            input_order.known_version(marker)
         elif not sheets or hidden:
             raise AssertionError(f"Unexpected hidden release tabs: {hidden}")
         for view in book.findall(f"{q('bookViews')}/{q('workbookView')}"):

@@ -73,7 +73,7 @@ class ConversionControls(unittest.TestCase):
         import python_baseline
         from risk_engine.plan_inputs import load_plan_inputs
 
-        entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
+        entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125}, input_order.V1_VERSION)
         inputs = load_plan_inputs(python_baseline.WORKBOOK, overrides={input_order.SHEET: entries})
         model = cv.AnnualModel.from_facts(inputs, cv.plan_facts(inputs))
         over = cv.price(model, steps['above'].live)

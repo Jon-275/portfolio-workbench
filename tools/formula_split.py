@@ -51,7 +51,7 @@ comparisons, joins, literals and ``IF``, ``AND``, ``OR``, ``NOT``, ``IFERROR``, 
 ``LEFT`` and the ``IS`` functions. ``split`` chooses twice, with and without them, and keeps the choice
 without them only when it exists and needs no more helpers. It seldom does. Of the workbook's 17 long
 formulas, nine cannot be brought within the limit without a guarded cut and two more only with more helpers
-(26 for 18, and 50 for 3), and 70 of the 161 helpers are guarded cuts. So the rule keeps an error out of a
+(26 for 18, and 50 for 3), and 69 of the 160 helpers are guarded cuts. So the rule keeps an error out of a
 helper where that costs nothing, as for the amount above, and does not keep helpers free of errors: the
 input and readiness checks have helpers that hold an error while an entry is invalid.
 

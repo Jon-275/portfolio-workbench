@@ -138,6 +138,15 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
         cash_ready = f'IF({solo},AND({_cash_input_checks(primary_only=True)}),{cash_ready})'
     put('Inputs','B99',f'=IFERROR(IF({cash_ready},"OK","Check cash and Roth inputs"),"Check cash and Roth inputs")','note')
     put('Inputs','A83',"Use today's dollars. Shared by all scenarios.", 'note')
+    if with_ordered_inputs:
+        for staged in input_order.STAGED:
+            entry, active = f'{staged.style}_input'.removeprefix('input_'), f'{staged.style}_active'
+            put('Inputs', f'A{staged.row}', staged.label, 'label')
+            put('Inputs', f'B{staged.row}', f'=INDEX($D{staged.row}:$F{staged.row},1,$B$4)', active)
+            put('Inputs', f'C{staged.row}', staged.unit, 'label')
+            for col in 'DEF':
+                put('Inputs', f'{col}{staged.row}', staged.carry, entry)
+            put('Inputs', f'G{staged.row}', staged.note, 'note')
     put('Inputs','A84','One-time expense check','label')
     put('Inputs','B84',input_validation.expense_check(),'note')
     put('Inputs','A130','Opening year for plan and balances','label')

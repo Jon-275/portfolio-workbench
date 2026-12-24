@@ -192,7 +192,8 @@ def script(name: str, commands: Sequence[str]) -> list[str]:
     """Add read-only dumps of the already loaded store, leaving the transaction sequence intact."""
     lines = list(commands)
     if name == 'context':
-        if lines.count('plan 4 52 n 1 0 0 0') != 1 or lines[lines.index('witness') + 1] != 'inputs loaded.txt':
+        from input_order import ROWS
+        if lines.count(f'plan 4 {ROWS[38]} n 1 0 0 0') != 1 or lines[lines.index('witness') + 1] != 'inputs loaded.txt':
             raise ValueError('The signed-zero input experiment changed.')
         return lines
     if name in ('market', 'view') or name.startswith('group-'):

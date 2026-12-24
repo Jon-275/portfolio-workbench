@@ -73,8 +73,8 @@ class EditedReferenceTests(unittest.TestCase):
                 inputs = {'D53': 125, 'D136': state}
                 if profile:
                     inputs['D137'] = 'Single'
-                self.assertEqual(write.call_args.args[2]['Plan Inputs' if ordered else 'Inputs'],
-                                 input_order.fixture_entries(inputs) if ordered else inputs)
+                # The writer places these on Plan Inputs by the draft's own layout version.
+                self.assertEqual(write.call_args.args[2]['Inputs'], inputs)
                 self.assertEqual(fixture['overrides']['Inputs'], {'D53': 125})
 
     def test_fixture_cannot_differ_from_its_pinned_scope(self) -> None:

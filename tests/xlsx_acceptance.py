@@ -121,7 +121,8 @@ def prepare_xlsx(source: Path, destination: Path, overrides: dict, compact=False
             if 'Income_Targeting' not in overrides:
                 overrides={**overrides,'Income_Targeting':{'B5':126}}
                 keep_rows[parts['Targeting_Calc']]=1
-        routed = input_order.route_entries(overrides, ordered=input_order.SHEET in parts)
+        with Workbook(source) as layout:
+            routed = input_order.route_entries(overrides, **input_order.layout_of(layout))
         sheet_overrides = {parts[name]: changes for name, changes in routed.items()}
         worksheet_parts = set(parts.values())
         for item in original.infolist():

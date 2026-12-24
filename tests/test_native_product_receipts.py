@@ -16,7 +16,7 @@ import native_product_receipts as receipts
 def probes() -> list[dict[str, str]]:
     """Independent expected witnesses for the original balance and its two neighbours."""
     return [dict(formula=f'formula|{step}|invalid|#N/A|0', literal=f'literal|{step}|invalid|#N/A|0',
-                 outcome='failed|Calculation stopped. Enter at most 15 significant digits at Plan Inputs!D23',
+                 outcome='failed|Calculation stopped. Enter at most 15 significant digits at Plan Inputs!D29',
                  after=f'literal|{step}|invalid|#N/A|0', restored='current') for step in (-1, 1)]
 
 
@@ -26,7 +26,7 @@ def logical_probes() -> dict[str, str]:
     invalid = 'error|#N/A|invalid|0'
     return dict(boolean='logical|vl1|stale|0', commit='done|', committed=current, text='text|vt4:TRUE|stale|0',
                 restored=current, error=invalid, after=invalid, retry=current,
-                refusal='failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E22')
+                refusal='failed|Calculation stopped. Calculation error at Inputs!B25 fed by Plan Inputs!E28')
 
 
 class NativeProducts(unittest.TestCase):
@@ -38,12 +38,12 @@ class NativeProducts(unittest.TestCase):
         trial.run.side_effect = [expected['commit'], expected['refusal']]
         self.assertEqual(base.logical_transfer(trial), expected)
         self.assertEqual(trial.call.call_args_list, [call('logical-transfer', '321', k) for k in phases])
-        self.assertEqual(trial.run.call_args_list, [call(0, 0, 'done'), call(0, 0, 'failed', 'Plan Inputs!E22')])
+        self.assertEqual(trial.run.call_args_list, [call(0, 0, 'done'), call(0, 0, 'failed', 'Plan Inputs!E28')])
         self.assertIn('logical-value-replaced-by-its-text-turns-stale', receipts.CHECKS)
         script = base.native.SCRIPT.read_text('ascii').split('if actionName is "logical-transfer" then')[1]
         block = script.split('if actionName is "precision-transfer" then')[0]
         for required in ['has formula', 'value2', 'class of', 'pgrep', 'input-check.xlsm', 'expectedPath',
-                         'calculation automatic', 'E22', 'K35', 'L35', 'Q2', 'B2', 'boolean', "'TRUE", '=NA()']:
+                         'calculation automatic', 'E28', 'K35', 'L35', 'Q2', 'B2', 'boolean', "'TRUE", '=NA()']:
             self.assertIn(required, block)
         for forbidden in ['clipboard', 'calculate\n', 'display alerts', 'run VB macro', 'set automation security',
                           'save ', 'close ', 'activate', 'quit']:
@@ -81,7 +81,7 @@ class NativeProducts(unittest.TestCase):
         trial.call.side_effect = [item[k] for item in observations for k in ('formula', 'literal', 'after', 'restored')]
         trial.run.return_value = observations[0]['outcome']
         self.assertEqual(base.transfers(trial, 20000), observations)
-        self.assertEqual(trial.run.call_args_list, [call(0, 0, 'failed', 'Plan Inputs!D23')] * 2)
+        self.assertEqual(trial.run.call_args_list, [call(0, 0, 'failed', 'Plan Inputs!D29')] * 2)
         for offset, ticks in [(0, '-1'), (4, '1')]:
             self.assertEqual(trial.call.call_args_list[offset:offset + 3],
                              [call('precision-transfer', '321', stage, ticks)
@@ -104,7 +104,7 @@ class NativeProducts(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     receipts.precision(bad)
         for field, old, new in [('literal', 'literal', 'formula'), ('after', '-1', '1'),
-                                ('formula', 'invalid', 'stale'), ('outcome', 'D23', 'D230'),
+                                ('formula', 'invalid', 'stale'), ('outcome', 'D29', 'D290'),
                                 ('outcome', 'failed', 'done'), ('after', '#N/A', 'error'),
                                 ('restored', 'current', 'stale')]:
             bad = deepcopy(record)

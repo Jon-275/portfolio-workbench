@@ -181,11 +181,11 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     )
 
     inputs, tables, results = (workbook[name] for name in ('Inputs', 'Tax_Tables', 'Risk_Data'))
-    ordered = input_order.SHEET in workbook.parts
+    layout = input_order.layout_of(workbook)
 
     def entry(address: str):
         """Read a raw assumption at its approved location."""
-        sheet, address = input_order.literal_location(address, ordered=ordered)
+        sheet, address = input_order.literal_location(address, **layout)
         return workbook[sheet][address]
 
     row = WORKBOOK_JURISDICTION_ROW

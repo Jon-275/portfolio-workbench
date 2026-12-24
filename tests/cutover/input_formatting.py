@@ -75,6 +75,6 @@ def inventory(view: FormulaView, *, baseline: bool = False) -> dict:
            for rule in rules['Inputs']):
         raise ValueError('Unexpected conditional formatting on a hidden input relay.')
     scenarios = check_editor(rules['Plan Inputs'], editable)
-    if any(len(item['active']) != 98 for item in scenarios.values()):
-        raise ValueError('Expected 98 editable fields per scenario.')
+    if any(len(item['active']) != 109 for item in scenarios.values()):
+        raise ValueError('Expected 109 editable fields per scenario.')
     return dict(report, scenarios=scenarios)

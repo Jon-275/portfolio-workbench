@@ -200,7 +200,9 @@ def candidate_setting() -> export.DrawSetting:
     verify_engine_candidate(path)
     edits = pilot.baseline.read(CASE)['entered']['overrides']
     tracked = load_plan_inputs(pilot.baseline.WORKBOOK, overrides=edits)
-    actual = load_plan_inputs(path, overrides=input_order.route_entries(edits, ordered=True))
+    actual = load_plan_inputs(path, overrides={
+        **edits, input_order.SHEET: input_order.moved_entries(edits[input_order.SHEET], input_order.V1_VERSION,
+                                                              input_order.NATIVE_VERSION)})
     if not pilot.same_input(actual, tracked):
         raise ValueError('Candidate inputs differ from the tracked Kansas household.')
     plan = export.run_inputs(actual, pairs=5, seed=2026, vary=True)

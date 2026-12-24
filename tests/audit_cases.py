@@ -444,7 +444,7 @@ def calculate(case: Case, clean: Path, work: Path) -> Path:
     (folder / 'clean').mkdir(parents=True)
     (folder / 'saved').mkdir()
     edited = folder / 'edited.xlsx'
-    write_values(clean, edited, input_order.route_entries({'Inputs': dict(case['inputs'])}, ordered=True))
+    write_values(clean, edited, {'Inputs': dict(case['inputs'])})
     clear_formula_results(edited, folder / 'clean' / 'model.xlsx')
     return recalculate(folder / 'clean' / 'model.xlsx', folder / 'saved', folder / 'profile', SOFFICE, 600)
 

@@ -73,12 +73,12 @@ class InputHighlights(TestCase):
                                    'AND($B$4=COLUMN()-3,ISBLANK(D12))', '8'))
         self.assertEqual((active[0], active[2], active[3]), (2, '$B$4=COLUMN()-3', '7'))
         targets = active[1].split()
-        self.assertEqual(len(targets), 294)
+        self.assertEqual(len(targets), 327)
         self.assertEqual(set(targets), {dest for src, dest in input_order.ENTRIES.items()
                                        if src[0] in 'DEF'})
         formula = Translator('=' + warning[2], origin='D12')
         for slot, selected in enumerate('DEF', 1):
-            self.assertEqual(sum(a.startswith(selected) for a in targets), 98)
+            self.assertEqual(sum(a.startswith(selected) for a in targets), 109)
             for area in warning[1].split():
                 left, row, right, _ = range_boundaries(area)
                 for column in range(left, right + 1):

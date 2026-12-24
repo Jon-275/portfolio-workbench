@@ -3,11 +3,15 @@ from __future__ import annotations
 
 from lxml import etree
 
+import input_order
 from workbook_formulas import X
 
 SHEETS = ('Inputs', 'Plan Inputs', 'Planning Metrics')
-_RATE = 'Enter a positive safe withdrawal rate on Plan Inputs row 44.'
-_REFERENCE = 'Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement.'
+# The visible rows of the two entries a report divides by, and of the ages that say whether a retired year is shown.
+_RATE_ROW, _REFERENCE_ROW = input_order.ROWS[41], input_order.ROWS[62]
+_AGE, _RETIREMENT, _LAST = (input_order.ROWS[row] for row in (8, 10, 53))
+_RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {_RATE_ROW}.'
+_REFERENCE = f'Enter a positive legacy Marketplace income reference on Plan Inputs row {_REFERENCE_ROW} for retirement.'
 _TARGET = '(MAX(0,Inputs!$B$37-Inputs!$B$38)+Inputs!$B$42)/Inputs!$B$41'
 
 
@@ -32,7 +36,7 @@ def formula(sheet: str, address: str, original: str) -> str:
 def _validation(root: etree._Element) -> None:
     """Keep validation local to each scenario, including edits while another one is selected."""
     for column in 'DEF':
-        for row in (44, 102):
+        for row in (_RATE_ROW, _REFERENCE_ROW):
             address = f'{column}{row}'
             found = [node for node in root.iter(X + 'dataValidation') if node.get('sqref') == address]
             if len(found) != 1:
@@ -42,7 +46,7 @@ def _validation(root: etree._Element) -> None:
                     or item.get('allowBlank') != '0' or item.get('showErrorMessage') != '1'
                     or item.findtext(X + 'formula1') != '0'):
                 raise ValueError(f'Unexpected Plan Inputs validation at {address}.')
-            if row == 44:
+            if row == _RATE_ROW:
                 item.set('operator', 'greaterThan')
                 item.set('error', _RATE)
             else:
@@ -51,7 +55,7 @@ def _validation(root: etree._Element) -> None:
                 item.set('error', 'Use zero or a positive amount. A projected retirement year requires a positive amount.')
                 item.find(X + 'formula1').text = (
                     f'AND(ISNUMBER({address}),{address}>=0,OR({address}>0,'
-                    f'{column}15<MAX({column}14,{column}12+1)))')
+                    f'{column}{_LAST}<MAX({column}{_RETIREMENT},{column}{_AGE}+1)))')
 
 
 def apply(root: etree._Element, sheet: str) -> None:

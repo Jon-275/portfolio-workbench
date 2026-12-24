@@ -9,7 +9,7 @@ Private Sub ContextWitness()
     f = FreeFile
     Open mFolder & "/witness.txt" For Output As #f
     Print #f, CStr(CallEngine("EngineSheetRead", "WitnessCalls", none))
-    Print #f, ParityCodec_Encode(ProbeCell("Plan Inputs", "D52").getValue())
+    Print #f, ParityCodec_Encode(ProbeCell("Plan Inputs", "D70").getValue())
     Print #f, ProbeCell("Engine_State", "L75").getString()
     Print #f, ProbeCell("Engine_State", "L35").getString()
     Print #f, ProbeCell("Engine_State", "L126").getString()
@@ -39,13 +39,13 @@ Private Sub ContextEdit(ByVal tag As String)
     Dim observed As String
     plan = mDocument.Sheets.getByName("Plan Inputs")
     titleCell = plan.getCellRangeByName("D11")
-    entry = plan.getCellRangeByName("E22")
-    limit = plan.getCellRangeByName("C128")
+    entry = plan.getCellRangeByName("E28")
+    limit = plan.getCellRangeByName("C139")
     target = ProbeCell("Projection", "A130")
     resolved = ProbeCell("Inputs", "B55")
     law = ProbeCell("Tax_Tables", "B6")
     helper = mDocument.Sheets.getByName("Engine_State")
-    holder = plan.getCellRangeByName("D22")
+    holder = plan.getCellRangeByName("D28")
     formula = "=""x""+1"
     Select Case tag
         Case "imported"
@@ -92,7 +92,7 @@ Private Sub ContextEdit(ByVal tag As String)
             plan.getCellRangeByName("D10").setString("Joint")
             holder.setFormula(formula)
             mDocument.calculateAll()
-            ProbeValue "Plan Inputs", "D22"
+            ProbeValue "Plan Inputs", "D28"
             ProbeValue "Inputs", "B25"
         Case "law"
             holder.setValue(15000)

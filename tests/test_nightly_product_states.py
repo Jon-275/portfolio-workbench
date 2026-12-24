@@ -15,6 +15,7 @@ import conversion_transaction as compare
 import engine_fixture
 import engine_parity
 import engine_state_calc as calc
+from input_order import ROWS
 import market_transaction as market
 import nightly_parity as nightly
 import nightly_product_states as states
@@ -280,7 +281,7 @@ class ProductShards(unittest.TestCase):
             states.script('comparison', ['call CalculateMarket'])
         context = contract.product_context.commands()
         self.assertEqual(states.script('context', context), context)
-        context.remove('plan 4 52 n 1 0 0 0')
+        context.remove(f'plan 4 {ROWS[38]} n 1 0 0 0')
         with self.assertRaises(ValueError):
             states.script('context', context)
 
