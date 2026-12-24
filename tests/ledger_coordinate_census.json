@@ -172,6 +172,10 @@
   "tests/cutover/dispositions.py": {
    "count": 2,
    "reason": "Two retired-step rows name the trial sheet cells the old scripts read and the engine tests do not hold, so the lost checks are named, not hidden."
+  },
+  "tests/cp4_declared_fields.py": {
+   "count": 6,
+   "reason": "Three output areas grow with the staged columns. The CP4 gate accepts the text of a changed name only as written, before and after, so the declaration holds both."
   }
  }
 }

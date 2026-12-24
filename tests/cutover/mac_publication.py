@@ -62,7 +62,7 @@ def compare_ledger(view, captured: list) -> dict:
                     require_cell(sheet, Cell(f'{column}{index}', value, 'value2'), expected)
                 except ValueError as exc:
                     differences.append(str(exc))
-    if count != 52_164:
+    if count != 60_228:
         raise ValueError(f'Incomplete live export of {count} cells')
     return dict(positions=count, shape=metadata, differences=len(differences), first=differences[:6])
 

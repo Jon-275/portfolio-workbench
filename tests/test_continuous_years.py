@@ -9,7 +9,7 @@ import unittest
 import engine_parity as parity
 import engine_year_opening as opening
 from engine_fixture import changed_plan, read_ledger
-from parity_fields import ANNUAL_FIELDS, OPENING_FIELDS, STATE_PLACES
+from parity_fields import ANNUAL_FIELDS, OPENING_FIELDS, STATE_PLACES, fields_digest
 
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
 FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
@@ -148,7 +148,7 @@ class ContinuousContract(unittest.TestCase):
         inputs = opening.opening_households()
         texas = opening.run_household('tx-single', inputs['tx-single'], detail=True)
         california = opening.run_household('ca-joint', inputs['ca-joint'], detail=True)
-        self.assertEqual(len(opening.POLICY_FIELDS), 145)
+        self.assertEqual(len(opening.POLICY_FIELDS), 179)
         self.assertEqual(opening.POLICY_FIELDS[75], 'year_policy.state_kind')
         for plan, state in ((texas, 0), (california, 1)):
             row = plan.opened[0]
@@ -162,6 +162,8 @@ class ContinuousContract(unittest.TestCase):
         sources = parity.loader_sources()
         self.assertIn('EngineLedger_PolicyRow', sources['EngineKernel'])
         self.assertIn('EngineKernel_Policy(', sources['ParityFunding'])
+        for name, listed in (('POLICY', opening.POLICY_FIELDS), ('DETAIL', opening.DETAIL_FIELDS)):
+            self.assertIn(f'Private Const {name}_DIGEST As String = "{fields_digest(listed)}"', sources['ParityFunding'])
 
     def test_selected_draw_and_pass_evidence(self) -> None:
         """Mandatory posting can erase the request. A retry must not erase the first pass's counters."""

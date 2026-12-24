@@ -421,7 +421,7 @@ class Registry(TestCase):
         self.assertEqual(suites['quote'].pins['compared'], 4139908)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
-        self.assertEqual(suites['base-plan'].pins['compared'], 693862)
+        self.assertEqual(suites['base-plan'].pins['compared'], 798694)
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))

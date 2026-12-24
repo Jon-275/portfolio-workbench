@@ -687,7 +687,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L05: the visible order of Plan Inputs, its two layout versions and the input rows no rule reads.
          "release_workbook: python -m unittest discover -s tests -p 'test_ordered_inputs.py'",
          # Milestone L05: no reader sees a value of those rows, and the workbook says beside each that it is not used yet.
-         "release_workbook: python -m unittest discover -s tests -p 'test_new_inputs_inactive.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_new_inputs_inactive.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_new_fields_inactive.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1716,7 +1717,9 @@ CP4_L1A2 = TaskCount('cp4-l1a2', added=7, modules=('test_new_inputs_inactive',),
 CP4_L1B = TaskCount('cp4-l1b')
 
 # The ledger fields.
-CP4_L2A = TaskCount('cp4-l2a')
+CP4_L2A = TaskCount(
+    'cp4-l2a', added=15, modules=('test_new_fields_inactive',),
+    tests=('test_risk_ledger_fields.RegistryTests.test_current_columns_and_headers_are_row_4_of_the_authored_workbook',))
 
 # The law source blocks.
 CP4_L2B = TaskCount('cp4-l2b')

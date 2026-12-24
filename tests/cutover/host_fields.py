@@ -19,8 +19,8 @@ def _positions() -> tuple[Key, ...]:
     headers = layout.headers()
     keys = tuple((sheet, row, col) for sheet in layout.SHEETS
                  for row in range(layout.FIRST_ROW, layout.LAST_ROW + 1) for col, _ in headers[sheet])
-    if len(headers) != 7 or len(keys) != 52_164 or len(set(keys)) != len(keys):
-        raise ValueError('Expected the seven K9 ledgers with 414 columns and 126 rows.')
+    if len(headers) != 7 or len(keys) != 60_228 or len(set(keys)) != len(keys):
+        raise ValueError('Expected the seven K9 ledgers with 478 columns and 126 rows.')
     return keys
 
 

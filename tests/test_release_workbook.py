@@ -90,7 +90,7 @@ class ReleaseArtifacts(TestCase):
             data = workbook(stamp)
             digest = sha256(data).hexdigest()
             source = dict(stamp=stamp, sha256=digest, modules={'module': '3' * 64})
-            receipt = json.dumps(dict(source=source, positions=52_164, differences=0,
+            receipt = json.dumps(dict(source=source, positions=60_228, differences=0,
                                       excel_build='16.118', first_open=dict(base='current', market='none',
                                       equal=True, live=['inputs'], stored=['inputs']))).encode()
             pin = sha256(receipt).hexdigest()

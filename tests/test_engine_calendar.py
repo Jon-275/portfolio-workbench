@@ -74,7 +74,7 @@ def expected_rows(book: Path) -> market.Cells:
     inputs = load_plan_inputs(book)
     view, _ = base_population.price(inputs)
     detail = detail_cells(inputs)
-    if view.rows != 60 or len(view.cells) != 52164 or len(detail) != 1210 or inputs.values[14] != .025:
+    if view.rows != 60 or len(view.cells) != 60228 or len(detail) != 1210 or inputs.values[14] != .025:
         raise ValueError('Expected the ordinary Texas plan and both complete report grids.')
     rows = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     rows.update({key: v for key, v in detail.items() if v is not None})
