@@ -95,9 +95,9 @@ class ContextGeneratorTest(unittest.TestCase):
         """Both the failed input and its consuming block have to survive Calc's numeric error coercion."""
         direct = ('Tax_Tables', 'B6')
         self.assertEqual(ec.input_error(direct, (direct,)), 'IF(ISERROR(Tax_Tables!$B$6),"Tax_Tables!B6","")')
-        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D22'), ('Plan Inputs', 'F22')))
-        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D22', 'Plan Inputs!F22',
-                      "ISERROR('Plan Inputs'!$D$22)", "ISERROR('Plan Inputs'!$F$22)"):
+        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D28'), ('Plan Inputs', 'F28')))
+        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D28', 'Plan Inputs!F28',
+                      "ISERROR('Plan Inputs'!$D$28)", "ISERROR('Plan Inputs'!$F$28)"):
             self.assertIn(token, formula)
         self.assertIn('Engine_InputErrors', ec.INPUTS_READY)
         self.assertIn('LEN(Engine_LiveContext)>32767', ec.status_formula(6))
@@ -300,8 +300,9 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
+        # The last 55 are the formulas of the 11 input rows that cp4-l1a1 placed.
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559)
+        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559 + 55)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {

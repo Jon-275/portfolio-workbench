@@ -166,7 +166,7 @@ def entries(book: Path, phase: int, case: Case, rule: str | None = None) -> Entr
         inputs.setdefault(address, value)
     if 'state_jurisdiction' in case:
         xlsx_acceptance.select_fixture_state(book, merged, case['state_jurisdiction'])
-    return input_order.route_entries(merged, ordered=True)
+    return input_order.route_entries(merged, ordered=True, held=input_order.EXAMPLE_ENTRIES)
 
 
 def price(book: Path, phase: int, case: Case, rule: str | None = None) -> ledger_view.View:

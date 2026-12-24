@@ -11,24 +11,26 @@ import engine_parity as parity
 import calc_binary
 import engine_fixture as fixture
 import engine_state_calc as calc
+from input_order import ENTRIES, ROWS
 import market_transaction as market
 from reader_refusal_census_cases import RATE, REFERENCE
 from risk_engine import ledger
 
 # The inactive columns stay at zero throughout. The active profile retires at 60.
 STEPS = (
-    ('initial', {'E44': 0., 'F102': 0.}, 95, .04, 84600., 'OK'),
-    ('rate', {'D44': 0.}, 95, 0., 84600., RATE),
-    ('working', {'D44': .04, 'D15': 59., 'D102': 0.}, 59, .04, 0., 'OK'),
-    ('retirement', {'D15': 60.}, 60, .04, 0., REFERENCE),
-    ('recovered', {'D102': 84600.}, 60, .04, 84600., 'OK'),
+    ('initial', {'E41': 0., 'F62': 0.}, 95, .04, 84600., 'OK'),
+    ('rate', {'D41': 0.}, 95, 0., 84600., RATE),
+    ('working', {'D41': .04, 'D53': 59., 'D62': 0.}, 59, .04, 0., 'OK'),
+    ('retirement', {'D53': 60.}, 60, .04, 0., REFERENCE),
+    ('recovered', {'D62': 84600.}, 60, .04, 84600., 'OK'),
 )
 INDEX = ledger.PROJECTION_INFLATION_INDEX.column + '30'
 TARGET = ledger.PROJECTION_FI_TARGET.column + '5'
 MAGI = ledger.PROJECTION_ACA_MAGI.column + '30'
 WORKING = ledger.PROJECTION_MAGI_TO_FPL.column + '29'
 RETIRED = ledger.PROJECTION_MAGI_TO_FPL.column + '30'
-AREAS = ('?Summary!B8', 'Plan Inputs!D15', 'Plan Inputs!D44:E44', 'Plan Inputs!D102', 'Plan Inputs!F102',
+PLACES = (ENTRIES['D53'], f"{ENTRIES['D41']}:{ENTRIES['E41']}", ENTRIES['D62'], ENTRIES['F62'])
+AREAS = ('?Summary!B8', *(f'Plan Inputs!{area}' for area in PLACES),
          '?Inputs!B70:B71', '?Engine_State!B2', 'Engine_State!B14:G14',
          '?Planning Metrics!B8', '?Planning Metrics!B17', '?Planning Metrics!B23',
          f'Projection!{INDEX}', f'Projection!{TARGET}:{RETIRED}')
@@ -60,9 +62,9 @@ class DenominatorTransitions(TestCase):
                         protection, cells = market.parse(data, AREAS)
                         flags = flags or protection
                         self.assertEqual(protection, flags)
-                        for address, expected in (('E44', 0.), ('F102', 0.), ('D15', end),
-                                                  ('D44', rate), ('D102', reference)):
-                            self.assertEqual(cells['Plan Inputs', address], expected)
+                        for address, expected in (('E41', 0.), ('F62', 0.), ('D53', end),
+                                                  ('D41', rate), ('D62', reference)):
+                            self.assertEqual(cells['Plan Inputs', ENTRIES[address]], expected)
                         self.assertEqual(cells['Inputs', 'B71'], prompt)
                         self.assertEqual(cells['Inputs', 'B70'], end - 34 if valid else 0)
                         self.assertEqual(cells['Engine_State', 'B2'], 'current' if valid else 'invalid')
@@ -101,7 +103,7 @@ def commands() -> list[str]:
     for tag, edits, _, _, _, prompt in STEPS:
         for address, value in edits.items():
             column = 4 + 'DEF'.index(address[0])
-            script.append(f'plan {column} {address[1:]} n {fixture.encode(value)}')
+            script.append(f'plan {column} {ROWS[int(address[1:])]} n {fixture.encode(value)}')
         if prompt != 'OK':
             script.append(f'capture {tag}-edit {ranges}')
         script.extend(('call CalculatePlan', f'capture {tag} {ranges}'))

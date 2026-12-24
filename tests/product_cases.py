@@ -12,6 +12,7 @@ import engine_fixture as fixture
 import engine_parity as parity
 import engine_state_calc as calc
 from engine_state_cases import ABANDON, BUSY, CANCEL, COMPUTE, READ, RESTORE, WRITE
+from input_order import ROWS
 import market_transaction as capture
 
 AREAS = ('Engine_State!B6:B10', 'Engine_State!B14:G14', '?Engine_State!B2',
@@ -34,7 +35,7 @@ class Action:
 
 def end_age(age: int) -> str:
     """Change the Example's requested horizon on the visible entry sheet."""
-    return f'plan 4 15 n {fixture.encode(age)}'
+    return f'plan 4 {ROWS[53]} n {fixture.encode(age)}'
 
 
 CASES = (
@@ -57,8 +58,8 @@ CASES = (
     Action('retry', 'current', 0, same='base'),
     Action('invalid', 'invalid', 0, 0, 'failed', 'Check the active plan inputs.', before=(end_age(30),), same='base'),
     Action('cap', 'invalid', 0, 0, 'failed', 'InputAboveCap: Inputs!B12 is above the cap.',
-           before=(end_age(95), f'plan 4 18 n {fixture.encode(1000000000001)}'), same='base'),
-    Action('normal', 'current', before=(f'plan 4 18 n {fixture.encode(95000)}',), same='base'),
+           before=(end_age(95), f'plan 4 {ROWS[12]} n {fixture.encode(1000000000001)}'), same='base'),
+    Action('normal', 'current', before=(f'plan 4 {ROWS[12]} n {fixture.encode(95000)}',), same='base'),
 )
 
 

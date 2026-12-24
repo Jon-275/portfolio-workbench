@@ -143,11 +143,12 @@ def verify_batch_history(draft: Path, root: Path, office: str) -> None:
     """A one-year plan needs no opening return until its market paths extend past age 63."""
     blocked = entered(draft, root, 'longevity-blocked')
     with Workbook(blocked) as book:
-        ordered = input_order.SHEET in book.parts
+        layout = input_order.layout_of(book)
         values = {}
         for row in (8, 10, 53, 101, 104, 137, 141):
-            sheet, key = input_order.literal_location(f'D{row}', ordered=ordered)
+            sheet, key = input_order.literal_location(f'D{row}', **layout)
             values[row] = book[sheet][key].value
+        values[8] = input_order.age_or_birth_year(values[8], 2026)  # Plan Inputs holds the birth year.
     if values[53] != 63 or values[141] is not None:
         raise AssertionError('Expected a short plan with no opening return year.')
     if (any(irmaa_history.covered_beneficiaries(values, 2, end_age=63))

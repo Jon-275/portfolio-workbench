@@ -101,7 +101,7 @@ def case_inputs(seed: int, name: str, case: dict) -> dict[str, dict]:
     if (not isinstance(stated, dict) or not set(stated) <= allowed
             or not all(isinstance(cells, dict) for cells in stated.values())):
         raise ValueError(f'{name}: use literal editor and market fixture overrides.')
-    values = input_order.route_entries(stated, ordered=True)
+    values = input_order.route_entries(stated, ordered=True, held=input_order.EXAMPLE_ENTRIES)
     if 'Inputs' in values:
         raise ValueError(f'{name}: use an editable Plan Inputs address.')
     if set(values.get('Plan Inputs', {})) - set(input_order.ENTRIES.values()):

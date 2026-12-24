@@ -14,6 +14,7 @@ from openpyxl.utils.cell import coordinate_to_tuple
 import calc_binary
 import engine_parity as parity
 import engine_state_calc as calc
+import input_order
 from reader_refusal_census_cases import INVALID, MARKET, PLAN, PROBES, RISK, VALID, Probe
 from workbook_formulas import FormulaView
 from xlsx_values import X, sheet_parts
@@ -113,11 +114,13 @@ def commands(book: Path, cases: Sequence[Probe] = PROBES) -> list[str]:
     """First compute a genuine current base. Restore and prove acceptance after every single refusal."""
     lines = ['run 0 0']
     with FormulaView(book) as view:
+        version = input_order.known_version(view.cell('Inputs', input_order.MARKER).value)
         for case in cases:
+            edits = case.entered(version)
             if case is not PROBES[0]:
-                lines.extend(edit(case.sheet, addr, value) for addr, value in case.edits.items())
+                lines.extend(edit(case.sheet, addr, value) for addr, value in edits.items())
             lines.extend((action(case), f'proof {case.name}'))
-            for addr in case.edits:
+            for addr in edits:
                 original = view.cell(case.sheet, addr)
                 if original.is_formula:
                     raise ValueError(f'{case.name}: cannot replace an expression.')

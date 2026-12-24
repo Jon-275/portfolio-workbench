@@ -17,6 +17,7 @@ import engine_context
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_state_calc as calc
+from input_order import ENTRIES, ROWS, fixture_entries
 import market_transaction as market
 import product_cases
 from workbook_formulas import FormulaView
@@ -52,7 +53,7 @@ CASES = (
     Step('result', 'current', 'current', ('Engine_Out_Projection overlaps a formula',)),
     Step('space', 'invalid', 'invalid', ('Check the active plan inputs',)),
     Step('joint', 'invalid', 'invalid', ('Plan Inputs!D10',)),
-    Step('entry', 'invalid', 'invalid', ('Plan Inputs!D22', 'Inputs!B25')),
+    Step('entry', 'invalid', 'invalid', (f'Plan Inputs!{ENTRIES["D25"]}', 'Inputs!B25')),
     Step('law', 'invalid', 'invalid', ('Tax_Tables!B6',)),
     Step('derived', 'invalid', 'invalid', ('Inputs!B55', 'formula')),
     Step('long', 'invalid', 'invalid', ('context chunk',)),
@@ -109,9 +110,10 @@ def install(profile: Path) -> None:
 def commands() -> list[str]:
     """Interleave direct status readings, macro actions and exact protected ledger snapshots."""
     # Move off +0 first so an equal-value edit cannot mask the signed input.
-    result = ['probe imported', f'plan 4 52 n {fixture.encode(1.)}']
+    signed = f'plan 4 {ROWS[38]} n'
+    result = ['probe imported', f'{signed} {fixture.encode(1.)}']
     for case in CASES:
-        result.append('plan 4 52 n 1 0 0 0' if case.tag == 'base' else f'probe {case.tag}')
+        result.append(f'{signed} 1 0 0 0' if case.tag == 'base' else f'probe {case.tag}')
         result.extend((f'status {case.tag}-before', CALL, f'status {case.tag}-after'))
         if case.tag == 'base':
             result.extend(('witness', 'inputs loaded.txt'))
@@ -125,7 +127,8 @@ def check_messages(lines: Sequence[str]) -> None:
     """Require exact source addresses, failed outcomes and status for every negative control."""
     pending = iter(lines)
     failures: list[str] = []
-    alternatives = {'Inputs!C82': 'Plan Inputs!C128', 'Inputs!B12': 'Plan Inputs!D18', 'context chunk': 'Plan Inputs!E22'}
+    alternatives = {'Inputs!C82': f'Plan Inputs!{ENTRIES["C82"]}', 'Inputs!B12': f'Plan Inputs!{ENTRIES["D12"]}',
+                    'context chunk': f'Plan Inputs!{ENTRIES["E25"]}'}
     for case in CASES:
         before, line, after = (next(pending, '') for _ in range(3))
         head, delimiter, message = line.partition('|')
@@ -162,8 +165,10 @@ def check_witness(lines: Sequence[str]) -> None:
 def prepare(book: Path, root: Path) -> Path:
     """Give the unselected profile one genuine Boolean literal via its OOXML type."""
     staged, plan = root / 'staged.xlsm', root / 'plan.xlsm'
-    entries = {'D12': 124, 'D13': 122, 'D14': 124, 'D15': 125, 'D10': 'Joint', 'D19': 40000.03, 'D113': .57,
-               'D18': 1e12, 'E22': 1, **{f'{c}{r}': v for r in range(121, 129) for c, v in [('B', 2027), ('C', 1e12)]}}
+    flag_cell = ENTRIES['E25']
+    entries = fixture_entries({
+        'D8': 124, 'D9': 122, 'D10': 124, 'D53': 125, 'D137': 'Joint', 'D44': 40000.03, 'D55': .57, 'D12': 1e12, 'E25': 1,
+        **{f'{c}{r}': v for r in range(75, 83) for c, v in [('B', 2027), ('C', 1e12)]}})
     write_values(book, staged, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': 137, 'B32': 0}})
     with ZipFile(staged) as original, ZipFile(plan, 'x', ZIP_DEFLATED) as target:
         sheet = sheet_parts(original)['Plan Inputs']
@@ -171,16 +176,16 @@ def prepare(book: Path, root: Path) -> Path:
             data = original.read(name)
             if name == sheet:
                 content = etree.fromstring(data, etree.XMLParser(resolve_entities=False))
-                flag, = content.findall(f'.//{X}c[@r="E22"]')
+                flag, = content.findall(f'.//{X}c[@r="{flag_cell}"]')
                 if flag.findtext(X + 'v') != '1' or flag.find(X + 'f') is not None:
                     raise ValueError('Expected a literal flag in the unused scenario.')
                 flag.set('t', 'b')
                 data = etree.tostring(content, encoding='UTF-8', xml_declaration=True, standalone=True)
             target.writestr(name, data)
     with FormulaView(plan) as view:
-        if view.cell('Plan Inputs', 'E22').value is not True:
+        if view.cell('Plan Inputs', flag_cell).value is not True:
             raise ValueError('Missing Boolean witness.')
-        for address, label in [('K35', 'E22'), ('K75', 'D52'), ('K126', 'D10')]:
+        for address, label in [('K36', flag_cell), ('K76', ENTRIES['D38']), ('K127', ENTRIES['D137'])]:
             if view.cell(STATE, address).value != f'Plan Inputs!{label}':
                 raise ValueError(f'Moved context segment {address}.')
     return plan

@@ -125,7 +125,7 @@ on run argv
                 set editCell to item 6 of argv
                 set newValue to item 7 of argv
                 set changeKey to editSheet & "!" & editCell & "=" & newValue
-                if changeKey is not in {"Plan Inputs!D12=124", "Plan Inputs!D14=124", "Plan Inputs!D15=125", "Risk_Settings!B29=1", "Risk_Settings!B30=137", "Risk_Settings!B30=138", "Income_Targeting!B21=1234", "Income_Targeting!B21=1235", "Path_Ledger!B3=2", "Path_Ledger!B3=1001", "Path_Ledger!B3=1"} then error "Unexpected edit."
+                if changeKey is not in {"Plan Inputs!D12=1902", "Plan Inputs!D16=124", "Plan Inputs!D17=125", "Risk_Settings!B29=1", "Risk_Settings!B30=137", "Risk_Settings!B30=138", "Income_Targeting!B21=1234", "Income_Targeting!B21=1235", "Path_Ledger!B3=2", "Path_Ledger!B3=1001", "Path_Ledger!B3=1"} then error "Unexpected edit."
                 set preserve to (editSheet is not "Plan Inputs" and editCell is not "B29")
             else if actionName is "call" then
                 set macroName to item 5 of argv

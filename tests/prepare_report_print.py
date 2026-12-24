@@ -48,14 +48,14 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
     with Workbook(source) as book:
         audit_fixture(book, state_filing_candidate=True)
         inputs = book['Inputs']
-        ordered = input_order.SHEET in book.parts
+        layout = input_order.layout_of(book)
         for address, expected in {'B4': 1, 'B136': 'TX', 'B137': 'Single'}.items():
             if inputs[address].value != expected:
                 raise ValueError(f'Inputs!{address} must match the fictional Texas Single example.')
         literals = {'B4': 1, 'D136': 'TX', 'D137': 'Single',
                     **{f'{column}{row}': None for column in 'DEF' for row in range(138, 142)}}
         for address, expected in literals.items():
-            sheet, field = input_order.literal_location(address, ordered=ordered)
+            sheet, field = input_order.literal_location(address, **layout)
             cell = book[sheet][field]
             if cell.formula is not None or cell.value not in ((None, '') if expected is None else (expected,)):
                 raise ValueError(f'{sheet}!{field} must match the fictional Texas Single example.')

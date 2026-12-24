@@ -9,10 +9,10 @@ Private Sub ContextWitness()
     f = FreeFile
     Open mFolder & "/witness.txt" For Output As #f
     Print #f, CStr(CallEngine("EngineSheetRead", "WitnessCalls", none))
-    Print #f, ParityCodec_Encode(ProbeCell("Plan Inputs", "D52").getValue())
-    Print #f, ProbeCell("Engine_State", "L75").getString()
-    Print #f, ProbeCell("Engine_State", "L35").getString()
-    Print #f, ProbeCell("Engine_State", "L126").getString()
+    Print #f, ParityCodec_Encode(ProbeCell("Plan Inputs", "D70").getValue())
+    Print #f, ProbeCell("Engine_State", "L76").getString()
+    Print #f, ProbeCell("Engine_State", "L36").getString()
+    Print #f, ProbeCell("Engine_State", "L127").getString()
     Print #f, ParityCodec_Encode(ProbeCell("Inputs", "B55").getValue())
     Close #f
 End Sub
@@ -39,25 +39,25 @@ Private Sub ContextEdit(ByVal tag As String)
     Dim observed As String
     plan = mDocument.Sheets.getByName("Plan Inputs")
     titleCell = plan.getCellRangeByName("D11")
-    entry = plan.getCellRangeByName("E22")
-    limit = plan.getCellRangeByName("C128")
+    entry = plan.getCellRangeByName("E28")
+    limit = plan.getCellRangeByName("C139")
     target = ProbeCell("Projection", "A130")
     resolved = ProbeCell("Inputs", "B55")
     law = ProbeCell("Tax_Tables", "B6")
     helper = mDocument.Sheets.getByName("Engine_State")
-    holder = plan.getCellRangeByName("D22")
+    holder = plan.getCellRangeByName("D28")
     formula = "=""x""+1"
     Select Case tag
         Case "imported"
             ' Calc imports an OOXML Boolean as a formula. Check its type before entering the
             ' literal numeric value seen by Value2. Native Excel tests own logical admission.
             If entry.getType() <> 3 Or entry.getValue() <> 1 Then Err.Raise 20820, "Context", "Expected Calc logical import"
-            If helper.getCellRangeByName("L35").getString() <> "fn1.00000000000000E+00|" Then Err.Raise 20820, "Context", "Logical kind changed"
+            If helper.getCellRangeByName("L36").getString() <> "fn1.00000000000000E+00|" Then Err.Raise 20820, "Context", "Logical kind changed"
             entry.setValue(1)
         Case "text"
             entry.setString("TRUE")
             mDocument.calculateAll()
-            If helper.getCellRangeByName("L35").getString() <> "vt4:TRUE|" Then Err.Raise 20820, "Context", "Missing text kind"
+            If helper.getCellRangeByName("L36").getString() <> "vt4:TRUE|" Then Err.Raise 20820, "Context", "Missing text kind"
         Case "result"
             If target.getType() <> 0 Then Err.Raise 20820, "Context", "Expected unused result"
             target.setFormula("=1")
@@ -87,12 +87,12 @@ Private Sub ContextEdit(ByVal tag As String)
             If titleCell.getString() <> mTitle Then Err.Raise 20820, "Context", "D11 title was not restored"
             plan.getCellRangeByName("D10").setFormula("=""Joint""")
             mDocument.calculateAll()
-            If helper.getCellRangeByName("L126").getString() <> "ft5:Joint|" Then Err.Raise 20820, "Context", "Missing formula marker"
+            If helper.getCellRangeByName("L127").getString() <> "ft5:Joint|" Then Err.Raise 20820, "Context", "Missing formula marker"
         Case "entry"
             plan.getCellRangeByName("D10").setString("Joint")
             holder.setFormula(formula)
             mDocument.calculateAll()
-            ProbeValue "Plan Inputs", "D22"
+            ProbeValue "Plan Inputs", "D28"
             ProbeValue "Inputs", "B25"
         Case "law"
             holder.setValue(15000)
@@ -116,9 +116,9 @@ Private Sub ContextEdit(ByVal tag As String)
             limit.setValue(1000000000000.01)
         Case "money"
             limit.setValue(1000000000000#)
-            plan.getCellRangeByName("D18").setValue(1000000000000.01)
+            plan.getCellRangeByName("D20").setValue(1000000000000.01)
         Case "recovered"
-            plan.getCellRangeByName("D18").setValue(1000000000000#)
+            plan.getCellRangeByName("D20").setValue(1000000000000#)
         Case Else
             Err.Raise 20820, "Context", "Unexpected witness"
     End Select

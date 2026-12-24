@@ -1,31 +1,50 @@
-"""Read the active literals at their visible positions in the ordered preview."""
+"""Read the active literals at the visible positions of the workbook's own layout version."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 from openpyxl.cell.read_only import EmptyCell, ReadOnlyCell
-from openpyxl.utils.cell import get_column_letter
+from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 import input_order
 
-Cell = ReadOnlyCell | EmptyCell
+
+@dataclass(frozen=True)
+class Age:
+    """The age a birth year gives in the opening year, read as an entered number."""
+
+    value: int | float
+    data_type: str = 'n'
+
+
+Cell = ReadOnlyCell | EmptyCell | Age
 
 
 class OrderedInputs:
     """Expose verified editor entries at their logical model addresses."""
 
-    def __init__(self, model: ReadOnlyWorksheet, editor: ReadOnlyWorksheet) -> None:
-        """Read the editor once and confirm the model uses every entry."""
+    def __init__(self, model: ReadOnlyWorksheet, editor: ReadOnlyWorksheet, version: str) -> None:
+        """Read the editor once and confirm the model uses every entry of this layout version."""
         self.model = model
         self.entries: dict[str, Cell] = {}
-        first = input_order.EXPENSE_FIRST
-        visible = self._cells(editor, rows=first + 7, columns=6)
-        canonical = self._cells(model, rows=max(input_order.ROWS), columns=6)
-        for source, target in input_order.ENTRIES.items():
-            if canonical[source].value != input_order.relay(source):
+        entries = input_order.LAYOUTS[version]
+        visible = self._cells(editor, rows=max(coordinate_from_string(target)[1] for target in entries.values()), columns=6)
+        canonical = self._cells(model, rows=max(coordinate_from_string(source)[1] for source in entries), columns=6)
+        for source, target in entries.items():
+            link = canonical.get(source)
+            if link is None or link.value != input_order.relay(source, version):
                 raise ValueError(f'The calculation link to {target} has changed.')
             self.entries[source] = visible[target]
+        # The visible address and cell of each birth year. The entry at its logical address is the age.
+        self.birth_years = {source: (entries[source], self.entries[source]) for source in input_order.BIRTH_YEARS[version]}
+        opening = self.entries['B130']
+        for source, (_, cell) in self.birth_years.items():
+            if cell.data_type == opening.data_type == 'n':
+                age = input_order.age_or_birth_year(cell.value, opening.value)
+                if isinstance(age, (int, float)):
+                    self.entries[source] = Age(age)
 
     @staticmethod
     def _cells(sheet: ReadOnlyWorksheet, *, rows: int, columns: int) -> dict[str, Cell]:
@@ -56,17 +75,15 @@ class OrderedInputs:
 class OrderedInputWorkbook:
     """Provide the logical Inputs sheet to the independent scenario reader."""
 
-    def __init__(self, workbook: Workbook, *, versions: tuple[str, ...] = (input_order.NATIVE_VERSION,),
-                 expected_layout: str | None = None) -> None:
-        """Require the explicit layout marker before admitting an ordered workbook."""
+    def __init__(self, workbook: Workbook) -> None:
+        """Require the marker of a known layout before admitting an ordered workbook."""
         self.workbook = workbook
         self.sheetnames = workbook.sheetnames
         model = workbook['Inputs']
         self.version = model[input_order.MARKER].value
-        layouts = versions if expected_layout is None else (expected_layout,)
-        if self.version not in layouts:
+        if self.version not in input_order.LAYOUTS:
             raise ValueError('Missing the ordered input layout version.')
-        self.inputs = OrderedInputs(model, workbook[input_order.SHEET])
+        self.inputs = OrderedInputs(model, workbook[input_order.SHEET], self.version)
 
     def __getitem__(self, sheet: str) -> ReadOnlyWorksheet | OrderedInputs:
         """Resolve canonical Inputs and delegate other workbook sheets."""

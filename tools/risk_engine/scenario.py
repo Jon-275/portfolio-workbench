@@ -17,7 +17,7 @@ from zipfile import BadZipFile
 import formula_split
 import investment_results
 import input_order
-from ordered_input_reader import OrderedInputWorkbook
+from ordered_input_reader import OrderedInputs, OrderedInputWorkbook
 import irmaa_history
 from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
 import state_catalog
@@ -553,7 +553,7 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
             ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!')}),
         ):
             if isinstance(raw, OrderedInputWorkbook):
-                formulas = {input_order.editor_instructions(input_order.entry_checks(formula)) for formula in formulas}
+                formulas = {input_order.editor_instructions(input_order.entry_checks(formula, raw.version)) for formula in formulas}
             if _whole_formula(raw, home, address) not in formulas:
                 _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
@@ -587,10 +587,7 @@ def _ordered_workbook(raw: Workbook) -> OrderedInputWorkbook:
 def _native_inputs(raw: Workbook) -> Workbook | OrderedInputWorkbook:
     """Read verified literal entries for an ordered native workbook."""
     if input_order.SHEET in raw.sheetnames:
-        ordered = _ordered_workbook(raw)
-        if ordered.version != input_order.NATIVE_VERSION:
-            _invalid(input_order.SHEET, 'build the ordered native layout to run market risk')
-        return ordered
+        return _ordered_workbook(raw)
     return raw
 
 
@@ -795,6 +792,23 @@ def _read_irmaa_history(raw_inputs: ReadOnlyWorksheet, cached_inputs: ReadOnlyWo
         _invalid(f'Inputs!B{check}', 'Medicare return history has not passed validation')
 
 
+def check_birth_years(sheet: Any, column: str, profile: object) -> None:
+    """Refuse a birth year of the selected scenario by the name of its visible cell. An entered age is checked where it is read.
+
+    The opening year is checked first, because an age is wrong with it.
+    """
+    if not isinstance(sheet, OrderedInputs) or not sheet.birth_years:
+        return
+    first = f"{input_order.SHEET}!{input_order.ENTRIES['B130']}"
+    opening = _integer(_cell(sheet['B130'], first), first, _OPENING_YEAR, 9874)
+    for row in (8,) if profile == 'Single' else (8, 9):
+        address, cell = sheet.birth_years[f'{column}{row}']
+        place = f'{input_order.SHEET}!{address}'
+        year = _cell(cell, place)
+        if type(year) not in (int, float) or year % 1 or not opening - input_order.OLDEST_AGE <= year <= opening:
+            _invalid(place, f'enter a whole birth year that gives an age from 0 to {input_order.OLDEST_AGE} in the opening year')
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -814,6 +828,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     modern = raw['Inputs']['B133'].data_type == 'f'
     if dated_history and not modern:
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
+    check_birth_years(raw['Inputs'], selected_col, profile)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -1389,9 +1404,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
         raw = _ordered_workbook(raw)
     # A money entry above the cap is refused before any route, layout or saved value is checked.
     refuse_entries_above_cap(raw['Inputs'])
-    if ordered:
-        if raw.version == input_order.NATIVE_VERSION and not _has_state_runtime_schema(raw):
-            _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
+    if ordered and not _has_state_runtime_schema(raw):
+        _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
     # Stable model headers guard fixed-coordinate reads against moved or replaced sheets.
     for sheet, cell, expected in (
         ('Roth_Access', 'AP4', 'Roth net transfer'),

@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import engine_parity as parity
+from input_order import ROWS
 import product_review as review
 import review_seam
 from risk_engine import annual
@@ -49,7 +50,7 @@ class ReviewControls(unittest.TestCase):
     def test_stale_before_review(self) -> None:
         commands = review.commands({'Summary!B1': 'banner', 'Report_Data!Q2': 'zero'})
         self.assertLess(commands.index('gates stale banner Summary B1'), commands.index('arm'))
-        self.assertEqual(len([c for c in commands if c.startswith('plan 4 15 ')]), 2)
+        self.assertEqual(len([c for c in commands if c.startswith(f'plan 4 {ROWS[53]} ')]), 2)
         self.assertIn('gates stale zero Report_Data Q2', commands)
 
         # Only the current-base, positive-rate FI target joins the original report census.
