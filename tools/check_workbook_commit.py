@@ -324,8 +324,6 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     if any(cell.formula is not None or cell.data_type != 'n' or type(cell.value) is not int for cell in calendar):
         raise ValueError(f'The {state_name} candidate needs literal whole ages and an opening year.')
     opening_age, ending_age, opening_year = (cell.value for cell in calendar)
-    if layout['ordered'] and 'D8' in input_order.BIRTH_YEARS[layout['version']]:
-        opening_age = opening_year - opening_age
     _audit_saved_batch(workbook, record, opening_age, ending_age, opening_year)
 
 

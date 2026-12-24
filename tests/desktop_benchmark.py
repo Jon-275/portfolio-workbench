@@ -27,6 +27,7 @@ from filing_profile import PROFILE_ROW
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import (CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, WORKBOOK_JURISDICTION_ROW,
                           WORKBOOK_STATE_POLICY_NATIVE_SCHEMA)
+from xlsx_acceptance import route_edits
 from xlsx_values import write_values
 
 
@@ -100,7 +101,7 @@ def check_workbook(path: Path, fixture: dict[str, Any], *, pairs: int) -> None:
     }
     with Workbook(path) as book:
         layout = input_order.layout_of(book)
-        for sheet, fields in input_order.route_entries(required, **layout).items():
+        for sheet, fields in route_edits(book, required).items():
             for address, expected in fields.items():
                 if book[sheet][address].value != expected:
                     raise ValueError(f'{path.name} does not match the fixture at {sheet}!{address}.')
@@ -169,7 +170,7 @@ def prepare(source: Path, revision: str, expected: str, directory: Path, case: s
         reference_authoring_options(schema)
         state = state_jurisdiction(book) if schema in STATE_SCHEMAS else None
         profile = household_profile(book) if schema in PROFILE_SCHEMAS else None
-        routed = input_order.route_entries(edits, **input_order.layout_of(book))
+        routed = route_edits(book, edits)
         changes = {sheet: {address: value for address, value in cells.items()
                            if book[sheet][address].value != value} for sheet, cells in routed.items()}
     changes = {sheet: cells for sheet, cells in changes.items() if cells}

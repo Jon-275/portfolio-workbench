@@ -37,7 +37,7 @@ Not held here, and said so: a helper is calculated in every state, and its owner
 only in the states that needed it. A helper can therefore hold an error where its owner shows none. The
 owner reads the helper only where it read the argument, so it shows the same. No helper holds an error in
 the shipped example (the build refuses one, and ``Built`` holds it); ``Corpus`` prints and holds how many do
-in each of its states, by sheet: 213 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
+in each of its states, by sheet: 210 in six states, on ``Inputs`` and on ``Engine_State``. Calc stands in
 for Excel here; the Excel walkthrough is the authority.
 """
 

@@ -83,10 +83,9 @@ STAGED = (
                 'Joint only. Needed when there is a benefit amount. 1 = quoted at the claim age. '
                 '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE, joint_only=True),
     StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
-                'Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', '', *_MONTH),
+                'Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH),
     StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
-                'Joint only. Enter 1 to 12. If born on the 1st, enter the previous month. Blank = not given.', '',
-                *_MONTH, joint_only=True),
+                'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH, joint_only=True),
     StagedInput('primary_prior_sponsor_wages', 152,
                 'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
                 'Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '', *_AMOUNT,
@@ -257,15 +256,6 @@ def entered(values: Mapping[str, object], version: str, held: Mapping[str, objec
     return found
 
 
-def moved_entries(cells: Mapping[str, object], was: str, now: str) -> dict[str, object]:
-    """Move edits of visible cells from one layout version to where another keeps the same entries."""
-    logical = {visible: source for source, visible in LAYOUTS[was].items()}
-    values = {logical[address]: value for address, value in cells.items()}
-    opening = values.get('B130', EXAMPLE_ENTRIES['B130'])
-    return fixture_entries({source: age_or_birth_year(value, opening) if source in BIRTH_YEARS[was] else value
-                            for source, value in values.items()}, now)
-
-
 def absolute_coordinate(address: str) -> str:
     """Anchor the column and row of an address from the field map."""
     found = re.fullmatch(r'([A-Z]+)([0-9]+)', address)
@@ -402,9 +392,16 @@ def fixture_entries(values: Mapping[str, object], version: str = NATIVE_VERSION)
     return {LAYOUTS[version][address]: value for address, value in entered(values, version).items()}
 
 
-def route_entries(overrides: dict, *, ordered: bool, version: str = NATIVE_VERSION,
-                  held: Mapping[str, object] = EXAMPLE_ENTRIES) -> dict:
-    """Translate logical fixture edits for a workbook with the ordered editor, which has the ``held`` entries."""
+def held_entries(version: str, visible: Callable[[str], object]) -> dict[str, object]:
+    """The opening year and birth years a workbook holds, by Inputs address. ``visible`` gives the value of a Plan Inputs cell."""
+    return {address: visible(LAYOUTS[version][address]) for address in ('B130', *sorted(BIRTH_YEARS[version]))}
+
+
+def route_entries(overrides: dict, *, ordered: bool, held: Mapping[str, object], version: str = NATIVE_VERSION) -> dict:
+    """Translate logical fixture edits for a workbook with the ordered editor, which has the ``held`` entries.
+
+    They are ``held_entries`` of the workbook the edits are for, or ``EXAMPLE_ENTRIES`` where that is the example.
+    """
     if not ordered or 'Inputs' not in overrides:
         return overrides
     result = {sheet: dict(cells) for sheet, cells in overrides.items() if sheet != 'Inputs'}

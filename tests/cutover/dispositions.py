@@ -1705,7 +1705,7 @@ class TaskCount(NamedTuple):
 CP4_L0 = TaskCount('cp4-l0', added=16, modules=('test_cp4_gate',))
 
 # The input rows and the layout.
-CP4_L1A1 = TaskCount('cp4-l1a1', added=21, modules=('test_ordered_inputs',))
+CP4_L1A1 = TaskCount('cp4-l1a1', added=25, modules=('test_ordered_inputs',))
 
 # The status, checks and notes of the input rows.
 CP4_L1A2 = TaskCount('cp4-l1a2', added=8, modules=('test_new_inputs_inactive',), tests=(

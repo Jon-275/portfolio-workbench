@@ -799,7 +799,8 @@ def check_birth_years(sheet: Any, column: str, profile: object) -> None:
     """
     if not isinstance(sheet, OrderedInputs) or not sheet.birth_years:
         return
-    opening = _integer(_cell(sheet['B130'], 'Inputs!B130'), 'Inputs!B130', _OPENING_YEAR, 9874)
+    first = f"{input_order.SHEET}!{input_order.ENTRIES['B130']}"
+    opening = _integer(_cell(sheet['B130'], first), first, _OPENING_YEAR, 9874)
     for row in (8,) if profile == 'Single' else (8, 9):
         address, cell = sheet.birth_years[f'{column}{row}']
         place = f'{input_order.SHEET}!{address}'
