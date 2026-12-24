@@ -573,12 +573,13 @@ class Built(unittest.TestCase):
         self.assertLessEqual(measured.totals['longest_formula'], LIMIT)
         self.assertEqual(workbook_budget.findings(measured, budget, exempt=('file_bytes',)), [])
         self.assertLessEqual(budget['longest_formula'], LIMIT)
-        # The formulas between 501 and 800 characters that no helper column holds are the 1,051 of before.
+        # The formulas between 501 and 800 characters that no helper column holds are the 1,051 of before, and the last
+        # two chunks of the context (Engine_State F13 and G13), which the entry cells of cp4-l1b lengthened to 534.
         columns = {sheet: address_of(first)[0] for sheet, first in formula_split.HELPER_CELLS.items()}
         middle = [(sheet, address) for sheet in self.view.sheetnames for address, cell in self.view.sheet(sheet).items()
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
-        self.assertEqual(len(middle), 1051)
+        self.assertEqual(len(middle), 1053)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']
