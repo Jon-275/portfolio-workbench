@@ -146,9 +146,23 @@ def _comparison(record: Mapping[str, Any]) -> tuple[ComparisonField, ...]:
     return tuple(fields)
 
 
+def _record(path: Path) -> dict[str, Any]:
+    """Read a registry file, and refuse a repeated key, of which JSON would keep the last without a word."""
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        """Return the object of these pairs if each key is there once."""
+        held: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in held:
+                raise ValueError(f'{path.name} repeats the key {key!r}.')
+            held[key] = value
+        return held
+
+    return json.loads(path.read_text(encoding='ascii'), object_pairs_hook=unique)
+
+
 def comparison_fields(path: Path = REGISTRY) -> tuple[ComparisonField, ...]:
     """The 22 grid columns followed by the eight setup and eighteen summary cells."""
-    return _comparison(json.loads(path.read_text(encoding='ascii')))
+    return _comparison(_record(path))
 
 
 def column_index(column: str) -> int:
@@ -171,7 +185,7 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
 
     Raises ``ValueError`` naming every problem ``problems`` finds.
     """
-    record = json.loads(path.read_text(encoding='ascii'))
+    record = _record(path)
     found = []
     expected = {'schema': SCHEMA, 'header_row': HEADER_ROW, 'first_row': FIRST_ROW, 'last_row': LAST_ROW}
     for key, value in expected.items():
@@ -250,21 +264,21 @@ def base_problems(codes: Mapping[str, object], bases: object) -> list[str]:
 def code_bases(path: Path = REGISTRY) -> dict[str, int]:
     """Return each code table's base, the code of its first text, from a registry file that ``load`` accepts."""
     load(path)
-    record = json.loads(path.read_text(encoding='ascii'))
+    record = _record(path)
     return {name: int(record['code_bases'][name]) for name in record['codes']}
 
 
 def codes(path: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
     """Return the code tables of a registry file that ``load`` accepts: each coded field's texts in code order."""
     load(path)
-    record = json.loads(path.read_text(encoding='ascii'))
+    record = _record(path)
     return {name: tuple(table) for name, table in record['codes'].items()}
 
 
 def staged(path: Path = REGISTRY) -> dict[str, str]:
     """Return the staged fields of a registry file that ``load`` accepts, each with the task that will write it."""
     fields = load(path)
-    named = json.loads(path.read_text(encoding='ascii'))['staged']
+    named = _record(path)['staged']
     return {field.name: named[field.name] for field in fields if field.name in named}
 
 
