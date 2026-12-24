@@ -1656,12 +1656,13 @@ CLOSEOUT_TESTS = (
 # + added is the number of tests now, so no other test is gone.
 CLOSEOUT_COUNTS = {'tests': 17, 'modules': 1,
                    'digest': '5ab12568eeb83f2e0bd7eb76e8450e0bf5602d570f3813053a3182bdd6308091', 'not_held': 17,
-                   'before': 3147, 'added': 10}
+                   'before': 3147, 'added': 11}
 # The tests the closeout added.
 CLOSEOUT_ADDED: tuple[str, ...] = (
     'test_workbook_budget.TrackedWorkbookTests.test_the_plan_ceilings_hold_on_a_fresh_build',
     'test_workbook_budget.TrackedWorkbookTests.test_no_budget_block_exceeds_a_plan_ceiling',
     'test_engine_cutover.Cutover.test_result_rows_have_a_fixed_height',
+    'test_engine_cutover.Cutover.test_the_result_sheet_states_the_rows_it_holds',
     'test_engine_cutover.Cutover.test_the_run_limit_follows_the_measured_time',
     'test_engine_cutover.Cutover.test_every_cutover_check_is_run',
     'test_engine_cutover.Cutover.test_the_closeout_count_closes',

@@ -8,10 +8,11 @@ cell taken by its column letter, or a loader function used or imported. A saved 
 calculated rows may be read in seven functions: the loader's five (``_read``, ``_model_rows``,
 ``_validate_year``, ``_validate_irmaa_year``, and ``_engine_blank``, which decides whether a
 blank is the engine's own), which check a recalculated file, and ``reconcile`` with its
-comparison ``held_to_workbook``, which compare results with the saved rows. Six more entries are listed because they read computed amounts under the workbook's
-column letters or the years of the engine's own runs, which the check cannot tell from saved
-cells: each is named with its count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read
-fails even inside a listed function.
+comparison ``held_to_workbook``, which compare results with the saved rows. Six more entries
+are listed because they read computed amounts under the workbook's column letters or the years
+of the engine's own runs, which the check cannot tell from saved cells: each is named with its
+count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read fails even inside a listed
+function.
 
 The source check is a lint on names. It sees the written forms a reviewer used to get round
 it (``getattr``, ``vars``, ``__dict__``, a column letter on ``cash`` or ``roth``, ``years``

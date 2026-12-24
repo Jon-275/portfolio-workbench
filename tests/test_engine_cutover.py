@@ -7,6 +7,7 @@ from unittest import TestCase
 from zipfile import ZipFile
 
 from lxml import etree
+from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter
 
 from cutover import dispositions
 from cutover.check_example_calculation import LiveReport  # noqa: F401  the live Calc bridge check runs here
@@ -194,6 +195,22 @@ class Cutover(TestCase):
             absent = sorted(set(range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)) - held)
             with self.subTest(state=state, sheet=funding_paths.DATA_SHEET):
                 self.assertEqual((len(absent), absent[:3], len(loose), loose[:3]), (0, [], 0, []))
+
+    def test_the_result_sheet_states_the_rows_it_holds(self) -> None:
+        """The range Risk_Trials states for itself reaches its last result row, in the build and in a completed run.
+
+        A sheet's XML states its own range, and a reader that streams the sheet takes its size from it. The build
+        gives every result row a set height, so the sheet holds rows to the last one, and its stated range must
+        end there too, at the last column a cell of the sheet has.
+        """
+        for state, path in (('build', fresh_risk_workbook()), ('completed run', fresh_risk_run())):
+            with ZipFile(path) as archive, archive.open(sheet_parts(archive)[trial.SHEET]) as part:
+                root = etree.parse(part).getroot()
+            last = max(column_index_from_string(coordinate_from_string(cell.get('r'))[0])
+                       for cell in root.iter(MAIN + 'c'))
+            with self.subTest(state=state):
+                self.assertEqual(max(int(row.get('r')) for row in root.iter(MAIN + 'row')), trial.LAST)
+                self.assertEqual(root.find(MAIN + 'dimension').get('ref'), f'A1:{get_column_letter(last)}{trial.LAST}')
 
     def test_the_run_limit_follows_the_measured_time(self) -> None:
         """The fixture's limit for a Calc call of the run is the guide's rule, and the script's own is no shorter."""
