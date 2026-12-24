@@ -534,6 +534,14 @@ Three checks keep the engine on entered inputs and named fields.
   `PYTHONPATH=tools python3 tools/ledger_fields.py` writes `tools/risk_engine/ledger.py`
   from it, `--check` fails when that file is stale, `--names` and `--vba` print the names,
   and `--census` prints the coordinate census and fails when it is broken. It writes nothing.
+  After a change, also run `PYTHONPATH=tools:tests python3 tests/report_tables.py`, which writes
+  the sheet areas of `EngineWriter.bas`.
+- Its `staged` map names the fields no rule writes yet, each with the task that will write it. Both
+  engines leave a staged field blank in every row, and the build shows "Not used yet" above its
+  header. `tests/test_new_fields_inactive.py` holds this. The task that writes a field takes it out
+  of the map in the same change and writes the files again; the column, its header and its format
+  stay as they are. A field on a release sheet that v1.7.0 did not have is authored by
+  `tools/engine_candidate.py`, not by the sheet's own author.
 - `tests/ledger_coordinate_census.json` is the census of hand-written sheet-and-column
   coordinates under `tools` and `tests`. It is a ratchet: a file's count may fall; a rise or
   a new file fails unless the file is listed under `raised` with a count and a reason. Lower
@@ -856,7 +864,7 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 662 sites in the 39 modules today (577 in the thirty-one engine
+  lists each place a reviewer must read: 664 sites in the 39 modules today (579 in the thirty-one engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
