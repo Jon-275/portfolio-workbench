@@ -2,16 +2,48 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from importlib.metadata import packages_distributions
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
+import re
 import shutil
+import subprocess
+import sys
+import unittest
 from unittest.mock import patch
 import json
 
 import ci_job_local as local
-from ci_container_local import NODE_PIN
+from ci_container_local import NODE_PIN, PACKAGES
 from test_ci_artifacts_local import examples
+
+# Load each named file in a fresh interpreter where only the packages a job installs can be imported.
+LOAD = '''
+import sys
+from pathlib import Path
+import unittest
+
+blocked, *files = sys.argv[1:]
+sys.modules.update(dict.fromkeys(blocked.split(',')))
+sys.path[:0] = ['tools', 'tests']
+failed = []
+for file in files:
+    loader = unittest.TestLoader()
+    loader.discover(str(Path(file).parent), Path(file).name)
+    if loader.errors:
+        failed.append(f'{file}: {loader.errors[0].strip().splitlines()[-1]}')
+    elif Path(file).stem not in sys.modules:
+        failed.append(f'{file}: not loaded')
+sys.exit('\\n'.join(failed) or 0)
+'''
+
+
+def unavailable() -> list[str]:
+    """The modules of this host's environment that no job installs, such as the workflow reader's own PyYAML."""
+    def name(owner: str) -> str:
+        """Spell a distribution as the locked list does."""
+        return re.sub('[-_.]+', '-', owner).lower()
+    return sorted(top for top, owners in packages_distributions().items() if not set(map(name, owners)) & set(PACKAGES))
 
 
 class JobTests(unittest.TestCase):
@@ -98,6 +130,21 @@ class JobTests(unittest.TestCase):
         self.assertNotIn((local.ENGINE, 'cutover'), local.ci_container_local.TWO_ROUTES)
         with self.assertRaises(ValueError):
             local.plan(self.workflow, self.scope, [local.ENGINE], 'cutover-future')
+
+        # Every file a command of any job names must load with the job's own packages alone.
+        root = Path(__file__).resolve().parents[1]
+        text = '\n'.join(step.get('run', '') for job in self.workflow['jobs'].values() for step in job['steps'])
+        found = re.findall(r"-s (\S+)\s+(?:\\\s+)?-p '([^']+)'", text)
+        files = {str(path.relative_to(root)) for folder, pattern in found for path in (root / folder).glob(pattern)}
+        files.update(re.findall(r'\b(?:tests|tools)/\w+\.py', text))
+        named = {f'tests/{name}.py' for name in re.findall(r'\btest_\w+', text)}
+        files.update(name for name in named if (root / name).is_file())
+        self.assertIn('tests/test_cutover_phase_3m.py', files)
+        self.assertIn('tests/cutover/check_registered_modes.py', files)
+        self.assertIn('yaml', unavailable())
+        command = [sys.executable, '-B', '-W', 'ignore', '-c', LOAD, ','.join(unavailable()), *sorted(files)]
+        result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_exact_market_parts_require_calc_and_the_measured_dispatch(self) -> None:
         """Hyphenated market names select exact arms. Only reader and grid dispatch by number."""
