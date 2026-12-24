@@ -49,8 +49,12 @@ class ReviewControls(unittest.TestCase):
         # Only the current-base, positive-rate FI target joins the original report census.
         import engine_denominators
         import python_baseline
+        import report_census
 
         tables = report_formulas()
+        # The census follows a calculation sheet by its reads alone: gating one would load 1.6 million formulas.
+        self.assertEqual(set(tables) - {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS,
+                                        *report_census.RESULT_SHEETS}, set())
         metrics = tables['Planning Metrics']
         original = metrics['B8'].formula
         assert original is not None
