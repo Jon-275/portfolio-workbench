@@ -1176,6 +1176,9 @@ def _engine_blank(sheet: str, column: str, row: int, projection: Cells, prior: C
     any plan year. It writes no implied portfolio return in the first plan year, nor in a year whose capital, the
     prior close plus the year's net portfolio cash flow, is zero. ``projection`` is the year's own row and
     ``prior`` the row before it, which the opening row does not have: both fields are filled there.
+
+    A limit: the reader sees saved values only. A formula at one of these cells that holds no saved value reads
+    as the same blank, so on an engine layout it is taken as the engine's blank and not refused.
     """
     if prior is None:
         return False

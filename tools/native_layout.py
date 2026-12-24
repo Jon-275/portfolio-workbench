@@ -84,8 +84,11 @@ def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str
     _rows(root,7,22,{1:32,2:36,4:32,6:85,7:30})
     # Every result row keeps the sheet's default height, set on the row. A completed run stores its assumption
     # record, some 15,000 characters, in two wrapped columns of each of these rows, and Calc lays out the text
-    # of a row with no set height to choose one when it opens the file: about 17 minutes for the 2,033 rows.
+    # of a row with no set height to choose one when it opens the file: 971 seconds on a Mac for the 2,033 rows.
     _rows(root,LAST,16,{},first=8)
+    # The packager stated the sheet's range before these rows were added: it ends at the last result row now.
+    size=root.find(X+'dimension')
+    size.set('ref',f"{size.get('ref').rstrip('0123456789')}{LAST}")
     _merges(root,['A1:L1','A2:L2','A4:L4'])
     _stripe(root,f'A8:{L(SIGNATURE_COLUMN)}{LAST}',
             'IF($A8>0,$A8,"")',active_fill+2)
