@@ -12,7 +12,7 @@ from risk_engine.market_batch import MarketTapeReceipt
 from six_state_release_matrix import OUTCOMES
 from xlsx_read import Workbook
 from xlsx_values import write_values
-from fresh_risk_fixture import fresh_formula_workbook, fresh_risk_run
+from fresh_risk_fixture import fresh_risk_run
 
 # The two fields an engine run has no value for in a plan year, and the two the return's rule reads.
 RETURN, WIDTH = ledger.PROJECTION_IMPLIED_PORTFOLIO_RETURN, ledger.CASH_FLOW_DRAW_SEARCH_WIDTH
@@ -128,17 +128,14 @@ class SharedStateVerifyTests(TestCase):
 
         with patch.object(scenario, '_model_rows', recorded):
             read = scenario.load_state_runtime_scenario(self.excel)
-            # The published v1.7.0 workbook fills both fields, and it is read as it was: not as an engine layout.
-            published = scenario.load_scenario(fresh_formula_workbook())
-        self.assertEqual(layouts, [True, False])
-        # The same rows read as any layout but the engine's: the first of those blanks is a missing result.
+        self.assertEqual(layouts, [True])
+        # The same rows read as any layout but the engine's: the first of those blanks is a missing result. The
+        # published v1.7.0 layout is held to that on its own workbook (test_risk_scenario).
         self.assertEqual(refused, [f'{RETURN.sheet}!{RETURN.column}{FIRST_YEAR}: missing saved calculation; '
                                    'recalculate the workbook.'])
         self.assertEqual(len(read.years), self.years)
         self.assertEqual({year.projection[RETURN.column] for year in read.years[:1]}
                          | {year.cash[WIDTH.column] for year in read.years}, {None})
-        self.assertEqual([value for year in published.years for value in (year.projection[RETURN.column], year.cash[WIDTH.column])
-                          if type(value) not in (int, float)], [])
         # Every other blank is refused by cell: the opening row of both fields, the return of a later year with
         # capital, and the fields beside them.
         for field, row in ((RETURN, ledger.FIRST_ROW), (WIDTH, ledger.FIRST_ROW), (RETURN, FIRST_YEAR + 1), (RETURN, last),

@@ -13,6 +13,7 @@ from lxml import etree
 
 import state_catalog
 from fresh_risk_fixture import fresh_formula_workbook
+from risk_engine import ledger
 from risk_engine.scenario import ScenarioError, load_scenario, load_state_runtime_scenario
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import CALIFORNIA_POLICY, MULTI_STATE_NATIVE_SCHEMA
@@ -37,6 +38,20 @@ def _replace_saved_number(source: Path, destination: Path, sheet: str, coordinat
                 tree = ElementTree.fromstring(payload)
                 cell = next(cell for cell in tree.iter(q('c')) if cell.get('r') == coordinate)
                 cell.find(q('v')).text = str(value)
+                payload = ElementTree.tostring(tree, encoding='UTF-8', xml_declaration=True)
+            modified.writestr(entry, payload)
+
+
+def _remove_saved_value(source: Path, destination: Path, sheet: str, coordinate: str) -> None:
+    """Copy a workbook with the saved result of one cell removed, as a calculation that did not finish leaves it."""
+    with ZipFile(source) as original, ZipFile(destination, 'x') as modified:
+        part = sheet_parts(original)[sheet]
+        for entry in original.infolist():
+            payload = original.read(entry)
+            if entry.filename == part:
+                tree = ElementTree.fromstring(payload)
+                cell = next(cell for cell in tree.iter(q('c')) if cell.get('r') == coordinate)
+                cell.remove(cell.find(q('v')))
                 payload = ElementTree.tostring(tree, encoding='UTF-8', xml_declaration=True)
             modified.writestr(entry, payload)
 
@@ -191,6 +206,19 @@ class ScenarioWorkbookTests(unittest.TestCase):
             _replace_saved_number(_WORKBOOK, changed, 'Projection', 'I6', float(s.years[0].projection['I']) + 1)
             with self.assertRaisesRegex(ScenarioError, 'Projection!I6: saved calculation differs'):
                 load_scenario(changed)
+
+    def test_the_published_layout_refuses_a_blank_in_a_field_an_engine_run_leaves_blank(self) -> None:
+        """The published v1.7.0 workbook fills the implied return and the draw search width, and a blank there is missing."""
+        fields = {ledger.PROJECTION_IMPLIED_PORTFOLIO_RETURN: 'projection', ledger.CASH_FLOW_DRAW_SEARCH_WIDTH: 'cash'}
+        self.assertEqual([(field.name, year.row) for field, cells in fields.items() for year in self.scenario.years
+                          if type(getattr(year, cells)[field.column]) not in (int, float)], [])
+        first = self.scenario.years[0].row
+        for field in fields:
+            with self.subTest(field=field.name), TemporaryDirectory() as folder:
+                blank = Path(folder) / 'blank.xlsx'
+                _remove_saved_value(_WORKBOOK, blank, field.sheet, f'{field.column}{first}')
+                with self.assertRaisesRegex(ScenarioError, f'^{field.sheet}!{field.column}{first}: missing saved calculation'):
+                    load_scenario(blank)
 
     def test_editing_return_basis_updates_report_inputs_without_a_recalculation(self):
         s = self.scenario

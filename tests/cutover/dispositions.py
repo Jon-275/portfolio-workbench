@@ -1663,7 +1663,7 @@ CLOSEOUT_TESTS = (
 # + added is the number of tests now, so no other test is gone.
 CLOSEOUT_COUNTS = {'tests': 18, 'modules': 1,
                    'digest': '90ff2df42da7f307daf0b35b598c948aecb1c15e8f623d693d86fccd7ed66a56', 'not_held': 18,
-                   'before': 3147, 'added': 9}
+                   'before': 3147, 'added': 10}
 # The tests the closeout added.
 CLOSEOUT_ADDED: tuple[str, ...] = (
     'test_workbook_budget.TrackedWorkbookTests.test_the_plan_ceilings_hold_on_a_fresh_build',
@@ -1674,6 +1674,8 @@ CLOSEOUT_ADDED: tuple[str, ...] = (
     'test_engine_cutover.Cutover.test_the_closeout_count_closes',
     'test_native_shared_state_verify.SharedStateVerifyTests.test_a_blank_the_engine_leaves_is_read_and_any_other_is_refused',
     'test_native_shared_state_verify.SharedStateVerifyTests.test_a_filled_cell_at_an_engine_blank_is_still_read',
+    'test_risk_scenario.ScenarioWorkbookTests.'
+    'test_the_published_layout_refuses_a_blank_in_a_field_an_engine_run_leaves_blank',
     'test_retired_sheet_readers.CandidateRulesTest.test_a_build_that_cannot_run_calc_is_a_missing_candidate',
 )
 # Test helpers deleted with those tests, each with what it did. No file under tools/ or tests/ imports one.
