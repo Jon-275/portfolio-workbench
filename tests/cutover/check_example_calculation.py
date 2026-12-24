@@ -1,17 +1,31 @@
-"""Small live I7 calculation. Run explicitly on a host with the Calc Python bridge."""
+"""Small live I7 calculation, on a host with the Calc Python bridge.
+
+It runs with every cutover check and, through ``test_engine_cutover``, under the acceptance of the cutover.
+Without LibreOffice it is skipped by name, and fails when Calc is required (``ENGINE_PARITY_REQUIRE_CALC=1``).
+"""
+import os
 from pathlib import Path
+from shutil import which
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from openpyxl import Workbook, load_workbook
 
+import engine_parity as parity
 from example_values import recalculate
 
 
 class LiveReport(TestCase):
     """Read the calculated report after publishing the stored context."""
 
-    def test_reports_survive_recalculation(self):
+    def test_reports_survive_recalculation(self) -> None:
+        """A value, a logical, an empty text and a status keep their exact type and value through a recalculation."""
+        if which(os.environ.get('SOFFICE_BIN') or 'soffice') is None:
+            missing = parity.Outcome('missing', 0.0, 'soffice was not found (set SOFFICE_BIN).')
+            verdict, reason = parity.settle(missing, required=parity.calc_required())
+            if verdict == 'skip':
+                self.skipTest(reason)
+            self.fail(reason)
         with TemporaryDirectory() as work:
             initial, saved = (Path(work) / name for name in ('initial.xlsx', 'saved.xlsx'))
             book = Workbook()

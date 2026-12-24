@@ -4,9 +4,11 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+# tests/native_capture_acceptance.py left this list with cutover unit K9-4: its one mode left reads the saved
+# pairs of a run and prices nothing, so it no longer imports the batch.
 READERS = ('market_record', 'market_batch_probes', 'market_rerun_probes', 'market_transaction',
            'native_transactions', 'view_transaction', 'baseline_diff', 'native_excel_acceptance',
-           'native_capture_acceptance', 'test_market_path_run', 'test_risk_no_calculated_reads',
+           'test_market_path_run', 'test_risk_no_calculated_reads',
            'test_native_capture_from_inputs', 'test_native_shared_state_verify', 'test_written_rows',
            'test_risk_market', 'test_risk_typed_guards')
 
