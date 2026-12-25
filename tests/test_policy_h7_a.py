@@ -367,8 +367,12 @@ class InCalc(written_rows.LedgerInCalc):
                                      {key: value.hex() for key, value in blank.items()})
 
     def test_the_notice_formulas_give_the_words(self) -> None:
-        """The cells of Inputs give the words and the count of each plan of the table, and nothing for a wrong entry."""
+        """The cells of Inputs give the words and the count of each plan of the table, and nothing for a wrong entry.
+
+        The check of the entry, as the build has it, accepts each of those plans, blank or with an age, and refuses a wrong one.
+        """
         assert parity.SOFFICE is not None
+        refused = chain.now('formulas')['Inputs']['B71'][''].split(',"Enter a whole age from 72 to 120', 1)[0].rsplit('IF(NOT(IFERROR(', 1)[1]
         book = Workbook()
         tables = book.active
         assert tables is not None
@@ -387,6 +391,7 @@ class InCalc(written_rows.LedgerInCalc):
             opening_age = sheet['B8'].value
             sheet['B53'] = last - OPENING_YEAR + opening_age if isinstance(opening_age, int) else 90
             sheet['B67'], sheet['B97'], sheet['B130'] = '=""' if entered is None else entered, owner, OPENING_YEAR
+            sheet['B4'], sheet['D67'], sheet['A1'] = 1, '=B67', f'=NOT(IFERROR({refused}'
             for address, content in plan_notices.cells().items():
                 sheet[address] = content
         source = self.folder.parent / 'notices.xlsx'
@@ -398,6 +403,7 @@ class InCalc(written_rows.LedgerInCalc):
             with self.subTest(plan=plan_case[:4]):
                 sheet = found[f'Case {place}']
                 self.assertEqual((sheet['B155'].value or '', sheet['C155'].value), plan_case[4:])
+                self.assertEqual(sheet['A1'].value, plan_case[2] in (71, 72.5, 121, 'x', '=1/0'))
 
 
 class Movement(chain.ChainTests):

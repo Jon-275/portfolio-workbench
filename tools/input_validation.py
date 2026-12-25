@@ -240,11 +240,13 @@ def core_input_checks(*, single_profile: str | None = None):
                 if last is not None:
                     conditions.append(f'{ref}<={last}')
                 expression = 'AND(' + ','.join(conditions) + ')'
-            if row in (*_PHASE_ROWS, START_AGE_ROW):
-                # The selected phase requires pay and spending only in years that use them, and a blank start age
-                # asks for the law's.
+            if row in _PHASE_ROWS:
+                # The selected phase requires pay and spending only in years that use them.
                 # Check the input itself: a reference to an empty scenario cell may display as zero.
                 expression = f'OR(ISBLANK(INDEX(D{row}:F{row},1,B4)),{expression})'
+            if row == START_AGE_ROW:
+                # A blank start age asks for the law's. IF leaves the age test out then: it is an error on an empty text.
+                expression = f'IF(ISBLANK(INDEX(D{row}:F{row},1,B4)),TRUE(),{expression})'
             if single_profile is not None and row in (9, 11, 54, 55, 56, 57):
                 # These inputs belong to the partnered scenario and its survivor branch.
                 expression = f'IF({single_profile},TRUE(),{expression})'
