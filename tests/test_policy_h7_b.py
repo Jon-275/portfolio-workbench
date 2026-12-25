@@ -275,13 +275,20 @@ class InCalc(written_rows.LedgerInCalc):
 
 
 class Movement(chain.ChainTests):
-    """This unit moves no figure: it adds checks to the workbook's engine and a sentence to Annual Detail."""
+    """This unit moves no figure: it adds checks to the workbook's engine and a sentence to Annual Detail.
+
+    Its file also holds what the review of both units changed: the refusal of birth years that overlap or leave a gap
+    (``EngineFacts``, ``EngineSheetRead``) and two texts of the start-age notice (``Inputs`` B155 and C155).
+    """
 
     TASK = 'cp5-h7-b'
     EDITS = {
-        'formulas': {'Annual Detail': ('B4',)},
+        'formulas': {'Annual Detail': ('B4',), 'Inputs': ('B155', 'C155')},
         'looks': {'Annual Detail': ('sheetData',)},
-        'modules': {'EngineSettle': ('(order)', 'CheckBalance', 'CheckForced')},
+        'modules': {
+            'EngineFacts': ('(order)', 'LastBirthYear', 'WithdrawalStart'),
+            'EngineSettle': ('(order)', 'CheckBalance', 'CheckForced'),
+            'EngineSheetRead': ('(declarations)', 'CheckStartFigures')},
     }
     UNUSED = start_age.Movement.UNUSED
 
