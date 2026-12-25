@@ -63,7 +63,8 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
         return {'B3'}
     if name == 'Tax_Tables':
         return {cell.get('r') for row in root.find(X + 'sheetData') for cell in row
-                if (int(row.get('r')) <= TAX_TABLE_LAST_ROW or cell.get('r') in law_sources.FIGURES) and cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
+                if (int(row.get('r')) <= TAX_TABLE_LAST_ROW or cell.get('r') in law_sources.FIGURES)
+                and cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
                 and cell.find(X + 'f') is None}
     return set()
 

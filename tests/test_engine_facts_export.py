@@ -866,7 +866,7 @@ class Export(TestCase):
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (142, 48)})
+        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (144, 49)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -908,6 +908,7 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
         ('facts.py', 333, 1),),
     'facts: all parity fixture indexes fall within the normal range': (
         ('facts.py', 340, 2),),
+    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 286, 1),),
     'facts: saved_rows is never called': (('facts.py', 536, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
