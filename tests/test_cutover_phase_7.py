@@ -130,7 +130,7 @@ YEAR_READERS = (f'{YEAR}!F5', *(f'{YEAR}!B{row}' for row in (*range(7, 21), 31, 
 # The blocks the engine loads by sheet and address that hold a kept blank or a kept zero, and how many
 # addresses of each the engine uses. Every other access to a sheet by a name computed at run time is one of
 # the two lines below, which read no value.
-LOADS = {('EngineSheetRead', 'Plan Inputs', 'A1:F139'): 314, ('EngineCompare', 'Income_Targeting', 'B5:B36'): 3}
+LOADS = {('EngineSheetRead', 'Plan Inputs', 'A1:F139'): 347, ('EngineCompare', 'Income_Targeting', 'B5:B36'): 3}
 COMPARED = ('B5', 'B21', 'B36')
 BY_VARIABLE = ('EngineSheetRead_Owns = (area.Worksheet.index = ThisWorkbook.Worksheets(sheetLabel).index)',
                'With ThisWorkbook.Worksheets(sheetLabel)')

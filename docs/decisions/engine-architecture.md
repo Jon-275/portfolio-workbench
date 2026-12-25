@@ -1379,7 +1379,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - No header cites a `table:` id yet, because no rule reads a source block. The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 39 linted modules hold 908 procedures: 408 have a `Rule:` line, 408 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 39 linted modules hold 909 procedures: 408 have a `Rule:` line, 408 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
@@ -2225,6 +2225,23 @@ Keep the original candidate budget. Encode Boolean entries as zero or one and
 balance the final two context chunks without changing segment order, splitting a
 segment or exceeding either Excel limit. Existing stored chunks with a different
 split will be stale until recalculated.
+
+### Inputs that no rule uses yet
+
+Both engines read `Inputs` rows 143 to 153, and no rule uses them (`input_order.STAGED`).
+The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 stays unread.
+
+- A blank stays blank: `None` in Python and a blank cell in the block. It is never 0 or the
+  value an older workbook stands for. `input_order.OPTIONAL_BLANKS` is the one list of rows
+  that may be blank, and the VBA list is generated from it.
+- Both engines refuse what `Inputs!B154` refuses, with its text. VBA reads that cell when the
+  plan is not ready. Python checks the same ranges and names the cell on `Plan Inputs`.
+- A Single plan holds fixed values in the spouse rows, whatever their cells hold.
+- A workbook with these rows has the digest schema `risk-scenario-v7`, which adds them by key.
+  The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
+  segments, one for each entry cell, and stays in six chunks.
+
+`test_new_inputs_inactive` and `test_cp4_gate` hold that no value of these rows moves a figure.
 
 ### Product base transaction
 

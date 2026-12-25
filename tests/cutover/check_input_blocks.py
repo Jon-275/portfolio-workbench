@@ -59,7 +59,7 @@ class BlockReader(TestCase):
             block_inventory(iter([('shipped', self.path)]), route='market', host_key=HOST)
         data = self.path.read_bytes()
         for bad in [data[:-5], data + data, data.replace(b'b\n', b'b \n', 1),
-                    data.replace(b'block Plan 141 1', b'block Plan 1 141')]:
+                    data.replace(b'block Plan 153 1', b'block Plan 1 153')]:
             self.path.write_bytes(bad)
             with self.assertRaises(ValueError):
                 block_inventory([('shipped', self.path)], route='market', host_key=HOST)

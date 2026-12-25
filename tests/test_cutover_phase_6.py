@@ -122,9 +122,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
 # (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
-# cp4-l1a1, and the opening year they are read with comes before them.
+# cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
+# inputs no rule uses yet, one segment each, and moved no other.
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = '4883d6585a427eea1a5491c6cceb81d4fd41f8997f8e7928a217fc66b4ebf170'
+CONTEXT = '4e75f49f238b3645e969828cdc65d531a62d475833a9fde96673bd972dd5e657'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
 # and cp4-l1a2 took 154.
 KEPT_ROWS = (155, 160)
@@ -572,12 +573,13 @@ class Built(unittest.TestCase):
         self.assertLessEqual(measured.totals['longest_formula'], LIMIT)
         self.assertEqual(workbook_budget.findings(measured, budget, exempt=('file_bytes',)), [])
         self.assertLessEqual(budget['longest_formula'], LIMIT)
-        # The formulas between 501 and 800 characters that no helper column holds are the 1,051 of before.
+        # The formulas between 501 and 800 characters that no helper column holds are the 1,051 of before, and the last
+        # two chunks of the context (Engine_State F13 and G13), which the entry cells of cp4-l1b lengthened to 534.
         columns = {sheet: address_of(first)[0] for sheet, first in formula_split.HELPER_CELLS.items()}
         middle = [(sheet, address) for sheet in self.view.sheetnames for address, cell in self.view.sheet(sheet).items()
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
-        self.assertEqual(len(middle), 1051)
+        self.assertEqual(len(middle), 1053)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']

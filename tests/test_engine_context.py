@@ -27,7 +27,7 @@ from engine_context import (
 )
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY
-from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS, SURVIVOR_BENEFIT_ROW
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
@@ -130,12 +130,15 @@ class ContextGeneratorTest(unittest.TestCase):
         rows: set[int] = set()
         for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
             rows.update(range(int(first), int(last or first) + 1))
-        self.assertEqual(rows, set(MONEY_ROWS) | {SURVIVOR_BENEFIT_ROW})
+        self.assertEqual(rows, {*MONEY_ROWS, SURVIVOR_BENEFIT_ROW, *STAGED_MONEY_ROWS})
+        # The status of a staged row refuses more than the cap, so no cap cell reads one.
+        self.assertFalse([row for row in STAGED_MONEY_ROWS if f'Inputs!$B${row}' in formulas])
 
     def test_plan_mask_is_what_the_python_reader_reads(self) -> None:
         """Scope item 6: the Plan row mask is generated from what ``_entered`` reads, not typed."""
         history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
         expected = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+        expected |= set(range(143, 154))
         self.assertEqual(set(plan_rows()), expected)
         self.assertEqual(list(plan_rows()), sorted(expected))
 
@@ -266,7 +269,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
+            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1040 + 699 + 42 + 1559})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -300,9 +303,10 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
-        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2.
+        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2. The
+        # context segments of their 33 entry cells and their 11 error checks are in the first and the third number.
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559 + 67)
+        self.assertEqual(len(set(graph) - helpers), 6537 + 1 + 699 + 42 + 1559 + 67)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -447,7 +451,7 @@ class CandidateContextTest(unittest.TestCase):
         source = entry_precision.READER.read_text(encoding='ascii')
         self.assertIn(entry_precision.render(found.entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        self.assertEqual(len(found.entries), 836)
+        self.assertEqual(len(found.entries), 869)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]

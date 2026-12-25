@@ -393,6 +393,8 @@ def export_fixture(workbook: Path, out: Path, *, trials: Sequence[int]) -> Manif
 Block = list[list[CellValue]]
 LAW_COLUMNS = 'ABCDEFGH'
 HISTORY_ENTRY_ROWS = (138, 139, 140, 141)   # irmaa_history.HISTORY_ENTRY_ROWS; a test holds the two equal
+# The rows no rule uses yet that may be blank (input_order.STAGED), and one of those rows that never is.
+STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -454,11 +456,11 @@ def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
     """Return the five entered blocks independently of market configuration or a sample path."""
     values, mix = inputs.values, inputs.allocation
     outside = sorted(row for row in values if type(row) is not int or not 1 <= row <= fact_fields.PLAN_ROW_TOTAL)
-    blank = sorted(row for row, value in values.items() if value is None and row not in HISTORY_ENTRY_ROWS)
+    blank = sorted(row for row, value in values.items() if value is None and row not in (*HISTORY_ENTRY_ROWS, *STAGED_BLANK_ROWS))
     history = [row in values for row in HISTORY_ENTRY_ROWS]
     if outside or blank or len(set(history)) != 1:
         raise ValueError(f'The Plan block cannot hold these inputs: rows outside 1 to {fact_fields.PLAN_ROW_TOTAL} '
-                         f'{outside}, None outside the history entry rows {blank}, history entry rows present {history}.')
+                         f'{outside}, None outside the rows that may be blank {blank}, history entry rows present {history}.')
     plan: Block = [[_cell(values.get(row), f'Inputs row {row}')] for row in range(1, fact_fields.PLAN_ROW_TOTAL + 1)]
     places = {f'{column}{row}' for row in range(1, fact_fields.LAW_ROW_TOTAL + 1) for column in LAW_COLUMNS}
     unplaced = sorted(set(inputs.law) - places) + sorted(place for place, value in inputs.law.items() if value in (None, ''))
@@ -490,7 +492,7 @@ def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
 def plan_blocks(inputs: PlanInputs, inflation: Sequence[float]) -> dict[str, Block]:
     """The eight input blocks of a plan, in load order, for its entered inputs and one price path.
 
-    ``Plan`` is the ``Inputs`` rows 1 to 141, one cell a row; ``Law`` is the tax table's
+    ``Plan`` is the ``Inputs`` rows 1 to 153, one cell a row; ``Law`` is the tax table's
     numeric literals, rows 1 to 265 by columns A to H, with a formula cell and a label
     blank (the labels travel in ``identity_blocks``). ``Mix``, ``Rules`` and
     ``Market`` follow the layouts of the registry. ``View`` names the path ``Samples`` holds,
@@ -555,7 +557,8 @@ def load_blocks(blocks: Mapping[str, Block],
     A ninth block, ``Payroll``, is allowed and not read here: ``payroll_quotes`` reads it.
 
     Every number is a double. A blank ``Plan`` cell is an absent row, except that the four
-    history entry rows hold ``None`` when the rule ``dated_history`` is set. Without
+    history entry rows hold ``None`` when the rule ``dated_history`` is set, and the staged
+    rows that may be blank do when the block has the staged rows. Without
     ``identity`` the digest is empty and the state policy is one with no state income tax:
     no fact and no federal policy value depends on either.
     """
@@ -571,8 +574,10 @@ def load_blocks(blocks: Mapping[str, Block],
         raise TransportError('Every rule is a logical value.')
     real_wage_growth, benefit_floor, retained_basis, dated = (rule is True for rule in rules)
     values: dict[int, CellValue] = {}
-    for row, cell in enumerate(_column(blocks['Plan'], 'Plan', fact_fields.PLAN_ROW_TOTAL), start=1):
-        if cell is not None or (dated and row in HISTORY_ENTRY_ROWS):
+    plan = _column(blocks['Plan'], 'Plan', fact_fields.PLAN_ROW_TOTAL)
+    staged = plan[STAGED_NUMBER_ROW - 1] is not None
+    for row, cell in enumerate(plan, start=1):
+        if cell is not None or (dated and row in HISTORY_ENTRY_ROWS) or (staged and row in STAGED_BLANK_ROWS):
             values[row] = cell
     if not dated and any(row in values for row in HISTORY_ENTRY_ROWS):
         raise TransportError('A plan without the dated return history holds a history entry row.')

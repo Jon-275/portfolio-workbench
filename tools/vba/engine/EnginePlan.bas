@@ -33,9 +33,9 @@ Private Const BINARY_COMPARE As Long = 0
 Private Const LONG_LIMIT As Long = 2147483647
 
 Private mLoaded As Boolean
-Private mPlanKind(1 To 141) As Long
-Private mPlanNumber(1 To 141) As Double
-Private mPlanText(1 To 141) As String
+Private mPlanKind(1 To 153) As Long
+Private mPlanNumber(1 To 153) As Double
+Private mPlanText(1 To 153) As String
 Private mLawHeld(1 To 265, 1 To 8) As Boolean
 Private mLaw(1 To 265, 1 To 8) As Double
 Private mAssetTotal As Long
@@ -72,13 +72,13 @@ Private Function BlockAt(ByVal k As Long, ByVal blockName As String) As Long
     BlockAt = k
 End Function
 
-' Copy the Plan block: Inputs rows 1 to 141, one cell a row, each kept as its own type.
+' Copy the Plan block: Inputs rows 1 to 153, one cell a row, each kept as its own type.
 ' Python: engine_fixture.load_blocks, the Plan block into PlanInputs.values.
 Private Sub LoadPlan()
     Dim b As Long
     Dim r As Long
     b = BlockAt(BLOCK_PLAN, "Plan")
-    If EngineInputs_RowTotal(b) <> PLAN_ROW_TOTAL Then Refuse "The Plan block must be 141 rows."
+    If EngineInputs_RowTotal(b) <> PLAN_ROW_TOTAL Then Refuse "The Plan block must be 153 rows."
     If EngineInputs_ColumnTotal(b) <> 1 Then Refuse "The Plan block must be one column."
     For r = 1 To PLAN_ROW_TOTAL
         mPlanKind(r) = EngineInputs_Kind(b, r, 1)
@@ -233,12 +233,12 @@ Private Sub LoadPayroll()
     Next r
 End Sub
 
-' Whether an Inputs row holds a money amount the cap applies to: money_cap.MONEY_ROWS and the
-' survivor row 55, which PlanInputs.values checks with them (money_cap.FIELDS).
+' Whether an Inputs row holds a money amount the cap applies to: money_cap.MONEY_ROWS, and the
+' survivor row 55 and money_cap.STAGED_MONEY_ROWS, which PlanInputs.values checks with them (money_cap.FIELDS).
 Private Function IsMoneyRow(ByVal r As Long) As Boolean
     Select Case r
         Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 55, 59, 62, 106 To 115, 118, 119, 120, _
-             122, 123, 127, 128
+             122, 123, 127, 128, 146, 152, 153
             IsMoneyRow = True
         Case Else
             IsMoneyRow = False
@@ -357,7 +357,7 @@ Private Sub NeedLoaded()
     If Not mLoaded Then Refuse "The plan's input blocks are not loaded."
 End Sub
 
-' A row of the Plan block, checked: rows 1 to 141.
+' A row of the Plan block, checked: rows 1 to 153.
 ' Python: the row of facts._number, checked.
 Private Function PlanRow(ByVal r As Double) As Long
     NeedLoaded

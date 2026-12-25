@@ -377,7 +377,7 @@ class FactsBlocks(TestCase):
         inputs = sample_inputs()
         blocks = fixture.plan_blocks(inputs, (0.03, 0.02, 0.025, 0.01))
         self.assertEqual({name: (len(rows), len(rows[0])) for name, rows in blocks.items()},
-                         {'Plan': (141, 1), 'Law': (265, 8), 'Mix': (15, 2), 'OneOffs': (2, 2), 'Rules': (4, 1),
+                         {'Plan': (153, 1), 'Law': (265, 8), 'Mix': (15, 2), 'OneOffs': (2, 2), 'Rules': (4, 1),
                           'Market': (16, 1), 'View': (1, 1), 'Samples': (4, 1)})
         self.assertEqual(tuple(blocks), fixture.fact_fields.BLOCKS)
         self.assertEqual(blocks['Plan'][6:8], [['Fictional plan'], [60.0]])
@@ -447,7 +447,7 @@ class FactsBlocks(TestCase):
         # What the blocks could not give back is refused when it is written, never guessed when it is read.
         for label, values in (('a None outside the history rows', {**inputs.values, 46: None}),
                               ('only some history rows', {**without, **entered}),
-                              ('a row past the block', {**inputs.values, 142: 1}),
+                              ('a row past the block', {**inputs.values, 154: 1}),
                               ('a row before the block', {**inputs.values, 0: 1})):
             with self.subTest(label), self.assertRaisesRegex(ValueError, 'The Plan block cannot hold these inputs'):
                 fixture.plan_blocks(sample_inputs(values=MappingProxyType(values)), (0.03,))

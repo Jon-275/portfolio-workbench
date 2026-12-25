@@ -360,7 +360,9 @@ class RunTests(TestCase):
         inputs = saved_ledger.plan_inputs(record)
         direct = NativeAnnualModel.from_facts(inputs, plan_facts(inputs))
         loaded = NativeAnnualModel(saved_ledger.scenario(record))
-        self.assertEqual(scenario_inputs(saved_ledger.scenario(record)).values, dict(inputs.values))
+        # The record's scenario comes from the v1.7.0 loader, which had no row for the inputs no rule uses yet.
+        self.assertEqual({**scenario_inputs(saved_ledger.scenario(record)).values, **saved_ledger.carried_rows()},
+                         dict(inputs.values))
         self.assertEqual(loaded.periods, direct.periods)
         self.assertEqual(loaded.run(loaded.baseline_returns, audit=True), direct.run(direct.baseline_returns, audit=True))
 

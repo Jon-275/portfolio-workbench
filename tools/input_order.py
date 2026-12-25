@@ -55,6 +55,11 @@ class StagedInput:
         """Whether the row may be blank."""
         return self.carry == ''
 
+    @property
+    def refusal(self) -> str:
+        """What the plan status and both engines say of a value the row does not accept."""
+        return f'{self.ask} on {SHEET} row {ROWS[self.row]}{", or leave it blank" if self.optional else ""}'
+
 
 # Older design notes call the first five rows B17 to B21. Inputs rows 17 to 24 are the names of the investment
 # return measures in both engines (as are 63 to 66, 134 and 135), so no input is on one of them.
@@ -99,6 +104,8 @@ STAGED = (
 STAGED_STATUS_ROW = 154
 # What the status column of Plan Inputs says beside each of them. The task that first uses a row takes it off.
 NOT_USED_YET = 'Not used yet'
+# The Inputs rows both readers keep blank when the entry is blank: the dated Medicare returns and those staged rows.
+OPTIONAL_BLANKS = (122, 123, 138, 139, 140, 141, *(staged.row for staged in STAGED if staged.optional))
 CARRY = {f'{column}{staged.row}': staged.carry for staged in STAGED for column in 'DEF'}
 
 
