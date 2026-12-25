@@ -17,6 +17,7 @@ from openpyxl import load_workbook
 
 from author_model import author
 import kansas_state_quote
+import law_sources
 import published_tax
 import state_quote_slots
 import state_tax_table as table
@@ -355,12 +356,17 @@ class StateTaxTablePlanTests(TestCase):
         self.assertEqual((cells['AS4'], cells['AT4']), ('State taxable income', 'State income tax'))
 
     def test_rows_280_on_hold_only_the_table(self) -> None:
-        """The template ends before row 280, and a six-state build writes nothing else there."""
+        """The template ends before row 280, and a six-state build writes only the table there, then the source blocks from row 410."""
         self.assertLess(load_workbook(TEMPLATE)[table.SHEET].max_row, table.FIRST_ROW)
         plan = built_plan()
         tables = plan['cells'][table.SHEET]
         later = {address: value for address, value in tables.items() if int(address.lstrip('ABCDEFGHIJ')) >= 280}
-        self.assertEqual(later, {address: value for address, (value, _) in written_cells().items()})
+        blocks = {f'{column}{number}': value for block in law_sources.BLOCKS.values()
+                  for number, cells in enumerate(block.rows, block.first)
+                  for column, value in zip(law_sources.COLUMNS, cells, strict=True) if value is not None}
+        states = {address: value for address, (value, _) in written_cells().items()}
+        self.assertEqual(states.keys() & blocks.keys(), set())
+        self.assertEqual(later, states | blocks)
         self.assertEqual(tables['A2'], table.CAPTION)
 
 

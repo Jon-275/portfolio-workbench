@@ -24,6 +24,28 @@ LITERALS: tuple[Cells, ...] = (
           after='4b0c9dd2e437e45691cdea8cf03cc3ee8de40e2533bed4b91d32e70cb8638794'),
     Cells(task='cp4-l2a', sheet='Year_Policy', cells=('EP3:FW4',), kind='added', count=68, before=None,
           after='34fa9b3ed2e2070b79bd8b2aad5be4f2860b34b37427bcb4609ef0147c9c7850'),
+    # The source blocks of Tax_Tables, an entry each: titles, labels, figures, notes and sources.
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A410:A436', 'B411:B424', 'C412:C420', 'D412:D424'), kind='added',
+          count=63, before=None,
+          after='1853ea5a8c5165411d53f96b6beea4ccdf7963a5f8c8d2a00f7191f2c10bbd55'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A438:A471', 'B439:B465', 'C440:C460', 'D440:D465'), kind='added',
+          count=108, before=None,
+          after='1864245e6baf199e3264e27e3ccc6d585198000cc9552a37aee86d21a41cb32c'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A473:A493', 'B474:B488', 'C475:C488'), kind='added', count=50,
+          before=None,
+          after='9350c2b2c188b5418b1176dc00a6e439a32cd34a8b78798a4764913a7de3f303'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A495:A502', 'B496:B499', 'C497:C499'), kind='added', count=15,
+          before=None,
+          after='e445981d063cd708e84cd93879499cde4668ff44f5eb012dc86676e05693a15b'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A504:A516', 'B505:B512', 'C506:C512'), kind='added', count=28,
+          before=None,
+          after='8bd4b3631813d13c2e6a4b41e40c84bbf6c111d73b47de70e1627d11ba4b5186'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A518:A530', 'B519:B520', 'B522:B525', 'C520:C523', 'D520:D524',
+          'E520:E525'), kind='added', count=34, before=None,
+          after='0e80cfba1678674ad4efab9dc34c6db04fd5eb74bdb8929ae28b7ed6974d0f51'),
+    Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A532:A538', 'B533:B535', 'C534:C535'), kind='added', count=12,
+          before=None,
+          after='064a1de1619976d91173848345d05eda80d788d6063c0e8a48e53cc326f6eaa0'),
 )
 # How a sheet other than those three looks: the elements of its part that differ.
 # The staged columns again: their blank cells and markers, their widths and the used range.
@@ -37,6 +59,10 @@ LOOKS: tuple[Look, ...] = (
     Look(task='cp4-l2a', sheet='Year_Policy', parts=('cols', 'sheetData'),
          before='164101ee07071b39c33765124b4b17c50b8c02afbb5f17a5a6c89b2efc29960a',
          after='f6008b2f386548f5f0da72580c14f888abebca115353adffda54dbdc46095b03'),
+    # The source blocks: their rows, merged notes and the used range.
+    Look(task='cp4-l2b', sheet='Tax_Tables', parts=('dimension', 'mergeCells', 'sheetData'),
+         before='195c5fcebf57d957127d776f0c04c6410f15ecfca617071dc5c0110880b33fa2',
+         after='b7696af3981269f4c1229236c0f77fc4a5c01da82dd4ccd56590c1c28445b89f'),
 )
 # Defined names that are new, gone or changed.
 # The three output areas end at the last staged column.
@@ -87,6 +113,14 @@ STAGED_FIELDS: tuple[str, ...] = (
     'year_policy.senior_deduction_qualified_count',
 )
 # The staged law source blocks, each with its cells and one of its number cells.
-STAGED_BLOCKS: tuple[StagedBlock, ...] = ()
+STAGED_BLOCKS: tuple[StagedBlock, ...] = (
+    StagedBlock('cp4-l2b', 'contribution_limits', 'A410:H436', 'B413', (24500, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'medicare_surcharge', 'A438:H471', 'B441', (109000, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'social_security_claim_factors', 'A473:H493', 'B476', (2520, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'earnings_test_exempt', 'A495:H502', 'B498', (2130, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'rmd_start_age', 'A518:H530', 'D521', (72, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'uniform_lifetime', 'A532:H538', 'B535', (27.4, 1), 'placed'),
+)
 # Parts the reader's PlanInputs gains beside the CP3 ones, each with the staged blocks it is read from.
 READER_FIELDS: tuple[ReaderField, ...] = ()

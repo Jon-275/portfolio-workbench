@@ -1588,7 +1588,7 @@ happened. The lists hold:
 - `STAGED_BLOCKS`: each staged source block with its whole range, titles and notes included, one of
   its number cells, values for that cell and its state. The ranges are below row 407 of
   `Tax_Tables` and do not overlap.
-  `StagedBlock('cp4-l2b', 'senior_deduction', 'A480:H488', 'B482', (6000, 1), 'staged')`
+  `StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'placed')`
 - `READER_FIELDS`: a part the reader's `PlanInputs` gains, with the keys of the staged inputs or
   blocks it is read from, each of them in the state `staged`.
   `ReaderField('cp4-l1b', 'staged', ('hsa_coverage', 'spouse_benefit_amount'))`
@@ -1618,7 +1618,12 @@ What a later task does:
    that last wrote it. Entries that are still true are not printed again.
 4. Write `STAGED_INPUTS`, `STAGED_FIELDS`, `STAGED_BLOCKS`, `READER_FIELDS` and `FINGERPRINT` by hand,
    and move the state of an input or block to `staged` in the task that wires it.
-5. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
+5. Change a source block in `tools/law_sources.py` only. Take each figure from the source its row names, opened
+   that day, and never from another file of the repository: `tests/law_block_check.py` compares the blocks with
+   a second reading, which is worth nothing if one was copied from the other. A figure that cannot be confirmed
+   stays blank with the note "Unavailable". `test_new_fields_inactive` holds the blocks, their sources and the
+   counts in the [CP4 gate record](../docs/decisions/engine-architecture.md#the-cp4-gate-record).
+6. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
    labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
 6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
    and retires, and change no other record.

@@ -1377,7 +1377,7 @@ Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
 What the lint checks today: `tools/vba_lint.py` finds a procedure whose line directly before it is not a comment-only line with text. A bare `'` line, code with a comment after it and a blank line each count as no header. It does not read the fields yet. Until plan unit D-2a gives rule 21 a field check, the fields are checked by review, and four gaps stay open:
 
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
-- No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks, so no header can cite one yet.
+- No header cites a `table:` id yet, because no rule reads a source block. The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
 - Older code predates the form: the 39 linted modules hold 908 procedures: 408 have a `Rule:` line, 408 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
@@ -2001,6 +2001,51 @@ Notes on reading the table:
 - In LibreOffice a word took 50 to 90 microseconds, so the 750,000 words of a full batch take about 40 to 70 s.
 - The limits that are not negotiable carry over from the plan: zero bisection steps in direct cases, zero unexplained figure differences, zero unregistered rule changes, and no unsupported case reported as funded or unfunded.
 
+## The CP4 gate record
+
+CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compares each task with the tree that closed CP3 and accepts only what the task declares ([how the gate works](../../tests/README.md#check-the-cp4-no-movement-gate)). The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
+
+| What | Count | Where it is listed |
+| --- | --- | --- |
+| Entries declared to the gate | 187 | `tests/cp4_declared_inputs.py`, `tests/cp4_declared_fields.py` |
+| Staged inputs | 11 | `STAGED_INPUTS` |
+| Staged ledger fields | 64 | `STAGED_FIELDS` and the `staged` map of `contracts/ledger_fields.json` |
+| Law source blocks | 7 | `STAGED_BLOCKS` and `tools/law_sources.py` |
+| Figures in the blocks | 98 | `tools/law_sources.py` |
+| Figures that could not be confirmed | 0 | |
+| VBA modules that differ from CP3 | 4 | `MODULES` |
+| Formula cells | 28,302 | the authored workbook |
+| Formula cells allowed in `build` | 28,302 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,520,000 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,657,101 | `tests/workbook_budget.json` |
+
+Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 145,280 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, and 32,871 for the source blocks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes. The input rows and their checks also added 67 formula cells to each.
+
+What the gate holds equal to CP3:
+
+- the 55 recorded base plans, every ledger and funding number by hex;
+- the market run of the recorded plan, by hex on the machine that recorded it and to the cent on another;
+- every formula, literal and defined name of the build, and how the sheets look, but for the declared entries;
+- the example in its three scenarios and on detailed healthcare: the inputs read, the base view and the market endings, again with each staged value entered alone.
+
+What it does not show:
+
+- It does not run the VBA engine. It holds the text of each VBA module to CP3 or to a declared change. The two engines are compared in LibreOffice by the parity modules, on the final tree of each task.
+- It does not show that a law figure is right. Each figure of a source block was read at the source the block names. A second person reads the same sources separately, and `tests/law_block_check.py` (task cp5-h6-2) compares the two before a rule reads a block.
+- It starts no spreadsheet program. How the new rows and tables look, print and protect in Excel is not tested by it.
+
+The source blocks stand on `Tax_Tables` from row 410, under the state tax table. The law cells the rules read today, rows 1 to 265, are unchanged. One of them is known to be wrong: `Tax_Tables!C93` holds 446.40 for the fourth 2026 Part B surcharge, and the published figure is 446.30. Its correction moves a result, so it belongs to task cp5-h5a.
+
+One figure is provisional. The regulation leaves the start age of people born in 1959 open, and the proposed rule of July 19, 2024 gives them age 73. The block marks it so.
+
+Carried to the Mac walkthrough of CP6, in Excel:
+
+- `Plan Inputs`: the new rows, the status column, the index links, the messages, the highlight of a needed blank and the protection.
+- Calculate with the staged inputs blank, valid and invalid: the same figures, the banner for old results and the same refusal text.
+- The writer on all 478 columns: its time, the empty staged columns, and unchanged reports and charts.
+- The source blocks: how they look and print. An edit of one must make the results out of date once the engines read them.
+- The size of the file, its formula count and the run times, against CP3.
+
 ## Not yet proven
 
 Each item is a gap a spike or the review named. None may be assumed closed.
@@ -2115,7 +2160,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the registered 414 columns in order and the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 414 that the engines write and 64 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 

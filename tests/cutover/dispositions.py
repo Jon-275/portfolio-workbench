@@ -1722,7 +1722,11 @@ CP4_L2A = TaskCount(
     tests=('test_risk_ledger_fields.RegistryTests.test_current_columns_and_headers_are_row_4_of_the_authored_workbook',))
 
 # The law source blocks.
-CP4_L2B = TaskCount('cp4-l2b')
+CP4_L2B = TaskCount('cp4-l2b', added=8, tests=tuple(f'test_new_fields_inactive.{name}' for name in (
+    'Tables.test_blocks_are_registered', 'Tables.test_the_law_block_and_state_table_do_not_move',
+    'Tables.test_values_are_the_sources', 'Tables.test_no_rule_reads_a_block', 'Tables.test_table_ids_resolve',
+    'Record.test_the_cp4_record_states_the_counts', 'Controls.test_a_broken_block_is_seen',
+    'Controls.test_a_reader_of_a_block_is_seen')))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
