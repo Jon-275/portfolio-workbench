@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from math import inf, isfinite
+from math import floor, inf, isfinite
 from sys import float_info
 from types import MappingProxyType
 from typing import NamedTuple
@@ -51,7 +51,7 @@ PLAN_ROWS = 70
 BALANCE_ROWS = (25, 26, 27, 31)
 # Each federal and California bracket table: first row and length. Column D holds the rate steps.
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
-SURCHARGE_ROWS = range(89, 95)
+SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads.
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
@@ -61,6 +61,12 @@ UNSETTLED_COHORT, START_AGE_STATUS = 523, 'B525'
 # The Uniform Lifetime divisors by age from 72 to 120. The last one stands for every later age.
 DIVISOR_72 = 'B535'
 DIVISOR_CELLS = (*(f'B{row}' for row in range(99, 132)), *(f'H{row}' for row in range(99, 114)))
+
+# The Medicare surcharge of 2027, in column C of its block on Tax_Tables: the Single floors, and the monthly Part B amounts
+# with the Part D ones five rows below them. The law's minimum of floors 1 to 4 and the rounding are in column B.
+SURCHARGE_FLOORS, SURCHARGE_PART_B = range(441, 446), range(451, 456)
+SURCHARGE_MINIMA, SURCHARGE_STEP = range(461, 465), 'B465'
+SURCHARGE_BASE_YEAR = 2027
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,6 +304,56 @@ def rmd_divisors(inputs: PlanInputs) -> tuple[float, ...]:
         if not divisor > 0:
             raise ValueError(f'Tax_Tables!{cell} needs a number above 0.')
     return divisors
+
+
+class SurchargeLaw(NamedTuple):
+    """The Medicare surcharge figures of 2027: the Single floors, the law's minimum of floors 1 to 4, the rounding and the yearly amounts."""
+
+    floors: tuple[float, ...]
+    minima: tuple[float, ...]
+    step: float
+    yearly: tuple[float, ...]
+
+
+class SurchargeTable(NamedTuple):
+    """One year's Medicare surcharge: the five floors of each kind of return, and a person's yearly amount in tiers 0 to 5."""
+
+    single: tuple[float, ...]
+    joint: tuple[float, ...]
+    amounts: tuple[float, ...]
+
+    def tier(self, income: float, single: bool) -> int:
+        """Return the tier of an income: the number of floors 1 to 4 it is above, and one more when it reaches floor 5."""
+        *lower, top = self.single if single else self.joint
+        return [income > limit for limit in lower].count(True) + (income >= top)
+
+
+def surcharge_law(inputs: PlanInputs) -> SurchargeLaw:
+    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months."""
+    step = _source(inputs, SURCHARGE_STEP)
+    if not step > 0:
+        raise ValueError(f'Tax_Tables!{SURCHARGE_STEP} needs a number above 0.')
+    return SurchargeLaw(tuple(_source(inputs, f'C{row}') for row in SURCHARGE_FLOORS),
+                        tuple(_source(inputs, f'B{row}') for row in SURCHARGE_MINIMA), step,
+                        tuple((_source(inputs, f'C{row}') + _source(inputs, f'C{row + 5}')) * 12 for row in SURCHARGE_PART_B))
+
+
+def surcharge_table(law: SurchargeLaw, factor: float) -> SurchargeTable:
+    """Return the surcharge of a year with ``factor`` times the prices of 2027: the published one at 1, a forecast otherwise.
+
+    Floors 1 to 4 follow prices, but not below the law's minimum, and floor 5 never falls. A floor is rounded to the cent
+    and then to the nearest thousand, a half up both times. A joint floor is a multiple of the rounded Single one: twice
+    floors 1 to 4 and one and a half times floor 5. The amounts follow prices and are not rounded.
+    """
+    def rounded(value: float) -> float:
+        """Round a floor to the cent and then to the step of the law."""
+        return floor((floor(value * 100 + 0.5) + 50 * law.step) / (100 * law.step)) * law.step
+
+    *published, top = law.floors
+    lower = tuple(rounded(max(value * factor, minimum)) for value, minimum in zip(published, law.minima, strict=True))
+    highest = rounded(top * max(1.0, factor))
+    return SurchargeTable((*lower, highest), (*(value * 2 for value in lower), highest * 1.5),
+                          (0.0, *(amount * factor for amount in law.yearly)))
 
 
 def compound(base: float, n: int) -> float:

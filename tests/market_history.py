@@ -68,12 +68,16 @@ def outcomes(lines: Sequence[str]) -> None:
         raise ValueError('A missing stress-only date must block the market calculation.')
 
 
+# Tier 4 of 2027, (460.60 + 88.30) a month, one year of prices later (cp5-h5a).
+TIER_4_IN_2028 = (460.6 + 88.3) * 12 * (1.025 ** 2 / 1.025)
+
+
 def reference(plan: PlanInputs) -> market.Cells:
     """Reprice code 2204 independently and pin the observed Medicare surcharge in year two."""
     spec = next(s for s in path_specs(plan, assumptions(plan), pairs=1) if s.code == 2204)
     model = priced_model(plan, spec)
     path = model.run(spec.returns, audit=True)
-    if path.years[1].audit[SURCHARGE.sheet][SURCHARGE.column] != 6678.192749999999 or not model.periods[1].irmaa_single:
+    if path.years[1].audit[SURCHARGE.sheet][SURCHARGE.column] != TIER_4_IN_2028 or not model.periods[1].irmaa_single:
         raise ValueError('Reference lost the Single opening-year return.')
     result: market.Cells = {}
     prior = path.opening_balance

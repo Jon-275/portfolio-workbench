@@ -25,7 +25,8 @@ Use the table for the year under review. Label unpublished values as estimates a
 
 - Update federal, state and payroll source values. Check the formulas if the change affects how or when tax applies. [Published tax data](../tools/published_tax.py) · [State rules](../tools/state_policy.py) · [Tax formulas](../tools/tax_policy.py)
 - Update IRA limits in the contribution calculations. Update Marketplace figures and coverage years in the healthcare calculations. [Roth contributions](../tools/roth_contributions.py) · [Healthcare](../tools/healthcare.py)
-- Check the Medicare surcharge and required withdrawal tables in `workbook/build-template.xlsx`. If the template changes, run the content and privacy checks before approving its checksum. [Workbook privacy checks](../tests/README.md#share-an-updated-workbook)
+- Update the 2027 column of the Medicare surcharge block, and the year it stands for, when a new table is published. [Source blocks](../tools/law_sources.py)
+- Check the required withdrawal tables in `workbook/build-template.xlsx`. If the template changes, run the content and privacy checks before approving its checksum. [Workbook privacy checks](../tests/README.md#share-an-updated-workbook)
 - Match the effective years in the independent risk calculation. If a value moves on **Tax_Tables**, update the workbook reader and its tests. [Independent tax calculation](../tools/risk_engine/tax.py) · [Workbook reader](../tools/risk_engine/scenario.py)
 
 ## Verify and record the release

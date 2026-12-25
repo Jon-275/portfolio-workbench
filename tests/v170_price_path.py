@@ -24,6 +24,7 @@ from copy import copy
 from dataclasses import dataclass, replace
 from math import isfinite
 
+import v170_surcharge
 from risk_engine import market
 from risk_engine.annual import AnnualModel
 from risk_engine.native_annual import NativeAnnualModel
@@ -50,7 +51,7 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
     ``model`` holds the plan at its entered inflation rate, to ``end_age`` or later. Each
     indexed amount of a year is rescaled by the path's price index over the plan's own, with
     the host's power function, as v1.7.0 did; the release run prices every path this way,
-    the entered rate included. Stage S1c deleted it from the engine; it is kept here so the
+    the entered rate included. The Medicare surcharge follows the rule of v1.7.0 too. Stage S1c deleted it from the engine; it is kept here so the
     stages before it can be run.
 
     Pay growth remains the entered nominal rate, inclusive of inflation.
@@ -136,6 +137,7 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
             roth_phaseout=phaseout,dating_rate=i[14])
         periods.append(repriced)
     result.periods=tuple(periods)
+    v170_surcharge.put_back(result)
     result.ages=tuple(p.age for p in periods)
     result.baseline_returns=tuple(p.baseline for p in periods)
     if isinstance(result,NativeAnnualModel):result.hold_medical_reserve(medical_floor,reserve)

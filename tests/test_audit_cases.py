@@ -153,7 +153,7 @@ class Record(TestCase):
             with self.subTest(name):
                 item = waited[name]
                 self.assertEqual((item['correct'], item['correct_basis'], item['status']),
-                                 (value, 'decided_rule' if value is None else 'decided', 'fixed' if name[0] == 'control/nonqualified' else 'open'))
+                                 (value, 'decided_rule' if value is None else 'decided', 'fixed' if name[0] in ('control/nonqualified', 'control/medicare') else 'open'))
                 self.assertEqual(item['decided'], DECIDED_ON)
                 self.assertIn('Owner decision', item['decision'])
                 self.assertNotIn('open owner decision', item['decision'])

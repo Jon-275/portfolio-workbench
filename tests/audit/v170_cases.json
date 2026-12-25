@@ -235,7 +235,7 @@
    {"cell": "Projection!AC6", "v170": 0, "status": "open", "findings": [], "correct": null, "correct_basis": "none", "source": null, "decision": null},
    {"cell": "Projection!AF6", "v170": 0, "status": "open", "findings": [], "correct": null, "correct_basis": "none", "source": null, "decision": null},
    {"cell": "Projection!AV6", "v170": 4880, "status": "open", "findings": ["M1"], "correct": null, "correct_basis": "none", "source": null, "decision": null},
-   {"cell": "Projection!AZ6", "v170": 2956.92, "status": "open", "findings": ["H5"], "correct": 1189.2, "correct_basis": "decided", "source": "audit §1 H5 and plan D.2 (CMS 2027 Part B and Part D tables): a Single filer whose lookback income is 140,500 is above 112,000 and not above 141,000, so tier 1; (83.70 + 15.40) x 12 = 1,189.20 for one person. The CMS 2027 amounts come from the audit and the plan and have no fixture in tests/reference", "decision": "Owner decision (audit H5): the Medicare surcharge target assumes enrollment in both Part B and Part D.", "decided": "2026-12-15"}
+   {"cell": "Projection!AZ6", "v170": 2956.92, "status": "fixed", "findings": ["H5"], "correct": 1189.2, "correct_basis": "decided", "source": "audit §1 H5 and plan D.2 (CMS 2027 Part B and Part D tables): a Single filer whose lookback income is 140,500 is above 112,000 and not above 141,000, so tier 1; (83.70 + 15.40) x 12 = 1,189.20 for one person. The CMS 2027 amounts come from the audit and the plan and have no fixture in tests/reference", "decision": "Owner decision (audit H5): the Medicare surcharge target assumes enrollment in both Part B and Part D.", "decided": "2026-12-15"}
   ]}
  ]
 }

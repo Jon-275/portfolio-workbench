@@ -47,6 +47,7 @@ import python_baseline as baseline
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
+import v170_surcharge
 from risk_engine import market_batch
 from risk_engine.market_batch import RunSettings, build_captures
 from risk_engine.facts import assumptions, plan_facts, scenario_inputs
@@ -319,7 +320,7 @@ class RunTests(TestCase):
                               if isinstance(value, float))
                 self.assertEqual(changed, len(record['scenario']['calculated_input_rows'])
                                  + len(record['scenario']['tax_formula_cells']))
-                ledger, funding = baseline.computed(NativeAnnualModel(spoiled))
+                ledger, funding = baseline.computed(v170_surcharge.older(NativeAnnualModel(spoiled)))
                 expected = precision_moves.at_stage('households', name, precision_moves.STAGES[-1])
                 found = gate.differences(expected['ledger'], ledger, 'ledger') + gate.differences(expected['funding'], funding, 'funding')
                 self.assertEqual(found, [], name)

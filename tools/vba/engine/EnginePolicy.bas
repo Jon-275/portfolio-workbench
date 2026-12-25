@@ -17,6 +17,9 @@ Private mPrepared As Boolean
 ' selects that policy (EnginePolicy_SelectKansas): its confirmed years take a factor of 1.
 ' The facts mode selects no state policy, as the blocks carry none.
 '
+' EnginePolicy_Build also gives each year its Medicare surcharge table, as facts.surcharge_table does: the figures of
+' 2027 in the law blocks, forecast for the years around it. A place in it is that of its field in the policy row.
+'
 ' Values are kept for one path: the facts of the path EngineFacts_Build last computed.
 
 Private Const COLUMN_A As Long = 1
@@ -26,12 +29,27 @@ Private Const COLUMN_D As Long = 4
 Private Const COLUMN_E As Long = 5
 Private Const BASE_YEAR As Long = 2026
 Private Const FIRST_PUBLISHED_YEAR As Long = 2027
+' The Medicare surcharge block of Tax_Tables: the first row of the Single floors, of each part's add-ons and of the
+' law's minimum floors, and the row of the rounding. The five floors of one kind of return follow each other.
+Private Const SURCHARGE_FLOOR_ROW As Long = 441
+Private Const SURCHARGE_PART_B_ROW As Long = 451
+Private Const SURCHARGE_PART_D_ROW As Long = 456
+Private Const SURCHARGE_MINIMUM_ROW As Long = 461
+Private Const SURCHARGE_STEP_ROW As Long = 465
+Private Const SURCHARGE_TIERS As Long = 5
+Private Const SURCHARGE_BASE_YEAR As Long = 2027
+Public Const SURCHARGE_TOTAL As Long = 16
 
 Private mLawCell(1 To 44) As Double
 Private mKansas As Long
 Private mYearTotal As Long
 Private mSourceYear() As Long
 Private mPolicy() As Double
+Private mFloor(1 To SURCHARGE_TIERS) As Double
+Private mMinimum(1 To SURCHARGE_TIERS) As Double
+Private mYearly(1 To SURCHARGE_TIERS) As Double
+Private mStep As Double
+Private mSurcharge() As Double
 
 ' Stop with the engine's error number and a plain reason.
 ' Python: the ValueError TaxTables.for_year raises.
@@ -220,6 +238,51 @@ Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
     mKansas = kansas
 End Sub
 
+' Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D add-on in each of 12 months.
+' Rule: the Medicare surcharge has one table, that of 2027, and a missing figure is refused.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:surcharge_law
+Private Sub ReadSurcharge()
+    Dim j As Long
+    mStep = EnginePlan_Source(SURCHARGE_STEP_ROW, COLUMN_B)
+    If Not mStep > 0 Then Refuse "Tax_Tables!B465 needs a number above 0."
+    For j = 1 To SURCHARGE_TIERS
+        mFloor(j) = EnginePlan_Source(SURCHARGE_FLOOR_ROW + j - 1, COLUMN_C)
+        If j < SURCHARGE_TIERS Then mMinimum(j) = EnginePlan_Source(SURCHARGE_MINIMUM_ROW + j - 1, COLUMN_B)
+        mYearly(j) = (EnginePlan_Source(SURCHARGE_PART_B_ROW + j - 1, COLUMN_C) + _
+                      EnginePlan_Source(SURCHARGE_PART_D_ROW + j - 1, COLUMN_C)) * 12
+    Next j
+End Sub
+
+' Rule: a floor is rounded to the cent and then to the nearest thousand, a half up both times.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:surcharge_table
+Private Function RoundedFloor(ByVal value As Double) As Double
+    RoundedFloor = Int((Int(value * 100 + 0.5) + 50 * mStep) / (100 * mStep)) * mStep
+End Function
+
+' The surcharge table of plan year k: five Single floors, five Joint floors, five yearly amounts and the base year.
+' Rule: floors 1 to 4 follow prices but not below the law's minimum, floor 5 never falls, and the amounts are not rounded.
+' A Joint floor is twice the rounded Single one, and one and a half times it for floor 5.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:surcharge_table
+Private Sub SurchargeTable(ByVal k As Long)
+    Dim factor As Double
+    Dim j As Long
+    factor = EngineFacts_Year(k, FACT_TAX_INDEX) / (1 + EngineFacts_Year(k, FACT_DATING_RATE))
+    For j = 1 To SURCHARGE_TIERS
+        If j < SURCHARGE_TIERS Then
+            mSurcharge(k, j) = RoundedFloor(PyMax(mFloor(j) * factor, mMinimum(j)))
+            mSurcharge(k, SURCHARGE_TIERS + j) = mSurcharge(k, j) * 2
+        Else
+            mSurcharge(k, j) = RoundedFloor(mFloor(j) * PyMax(1, factor))
+            mSurcharge(k, SURCHARGE_TIERS + j) = mSurcharge(k, j) * 1.5
+        End If
+        mSurcharge(k, 2 * SURCHARGE_TIERS + j) = mYearly(j) * factor
+    Next j
+    mSurcharge(k, SURCHARGE_TOTAL) = SURCHARGE_BASE_YEAR
+End Sub
+
 ' Price every plan year of the facts EngineFacts_Build last computed.
 ' Python: engine_fixture.federal_policy for every year of facts.plan_facts.
 Public Sub EnginePolicy_Build()
@@ -232,8 +295,11 @@ Public Sub EnginePolicy_Build()
     End If
     ReDim mSourceYear(1 To mYearTotal)
     ReDim mPolicy(1 To mYearTotal, 1 To POLICY_TOTAL)
+    ReDim mSurcharge(1 To mYearTotal, 1 To SURCHARGE_TOTAL)
+    ReadSurcharge
     For k = 1 To mYearTotal
         YearPolicy k
+        SurchargeTable k
     Next k
     mPrepared = EngineFacts_Ready()
 End Sub
@@ -243,6 +309,39 @@ End Sub
 Public Function EnginePolicy_Value(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Value = mPolicy(k, place)
+End Function
+
+' One figure of the surcharge table of plan year k: Single floors 1 to 5, Joint 6 to 10, amounts 11 to 15, the base year 16.
+' Rule: the year's surcharge table is read as it was priced, independent of later plan edits.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:SurchargeTable
+Public Function EnginePolicy_Surcharge(ByVal k As Long, ByVal place As Long) As Double
+    If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
+    EnginePolicy_Surcharge = mSurcharge(k, place)
+End Function
+
+' The tier of an income in plan year k: the number of floors 1 to 4 it is above, and one more when it reaches floor 5.
+' Rule: an income at floors 1 to 4 stays in the lower tier, and one at floor 5 is in the top tier.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:SurchargeTable.tier
+Public Function EnginePolicy_SurchargeTier(ByVal k As Long, ByVal income As Double, ByVal singleFiler As Boolean) As Long
+    Dim first As Long
+    Dim j As Long
+    Dim tier As Long
+    If Not singleFiler Then first = SURCHARGE_TIERS
+    For j = 1 To SURCHARGE_TIERS - 1
+        If income > EnginePolicy_Surcharge(k, first + j) Then tier = tier + 1
+    Next j
+    If income >= EnginePolicy_Surcharge(k, first + SURCHARGE_TIERS) Then tier = tier + 1
+    EnginePolicy_SurchargeTier = tier
+End Function
+
+' A person's yearly surcharge in a tier of plan year k; tier 0 has none.
+' Rule: each covered person pays the amount of the household's tier.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:SurchargeTable
+Public Function EnginePolicy_SurchargeAmount(ByVal k As Long, ByVal tier As Long) As Double
+    If tier > 0 Then EnginePolicy_SurchargeAmount = EnginePolicy_Surcharge(k, 2 * SURCHARGE_TIERS + tier)
 End Function
 
 ' Rule: report the federal source year chosen at pricing, independent of later plan edits.

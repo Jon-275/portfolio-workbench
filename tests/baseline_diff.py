@@ -22,6 +22,7 @@ from pathlib import Path
 import ledger_fields
 import python_baseline_model
 import shared_state_baseline as baseline
+import v170_surcharge
 from risk_engine.market_batch import planned_openings
 from risk_engine.annual import SHORTFALL
 from risk_engine.facts import assumptions, plan_facts
@@ -361,11 +362,13 @@ def texas_problems(record: Mapping[str, object], files: Mapping[str, Mapping[str
     return _problems({TEXAS: json.loads(TEXAS_FILE.read_text())}, {TEXAS: record}, files, True)
 
 
+@v170_surcharge.undone()
 def texas_record() -> dict[str, object]:
     """Price the shipped Example plan and its paired market paths in Python, the way the release run does.
 
     The outcomes digest covers each trial's first failure age and real ending balance to the cent,
-    so a last-digit difference between machines' math libraries does not read as a move.
+    so a last-digit difference between machines' math libraries does not read as a move. A trial with a high income
+    pays a Medicare surcharge, so the rule of v1.7.0 is put back; the policy movement chain holds the figures of this release.
     """
     workbook = ROOT / 'workbook' / 'retirement-model.xlsm'
     inputs = python_baseline_model.entered()

@@ -20,6 +20,7 @@ from typing import Any
 
 import python_baseline as baseline
 import saved_ledger
+import v170_surcharge
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -56,8 +57,13 @@ def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInp
 
 
 def model(record: Mapping[str, Any], *, as_recorded: bool = False, typed: bool = False) -> NativeAnnualModel:
-    """Return the base-plan model of a stored household, from its entered inputs. See ``inputs`` for the two choices."""
+    """Return the base-plan model of a stored household, from its entered inputs. See ``inputs`` for the two choices.
+
+    ``as_recorded`` also puts the Medicare surcharge rule of v1.7.0 back (``v170_surcharge``, task cp5-h5a).
+    """
     entered = inputs(record, as_recorded=as_recorded, typed=typed)
     built = NativeAnnualModel.from_facts(entered, plan_facts(entered))
     assert isinstance(built, NativeAnnualModel)
+    if as_recorded:
+        v170_surcharge.put_back(built)
     return built

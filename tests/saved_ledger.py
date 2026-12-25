@@ -25,6 +25,7 @@ from typing import Any
 import python_baseline as baseline
 import input_order
 import law_sources
+import v170_surcharge
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
@@ -121,9 +122,6 @@ class SavedModel(NativeAnnualModel):
         self.opening_age = int(inputs[8])
         self.sepp_start = max(1, self.retirement_age - self.opening_age)
         self.sepp_owner_age = int(inputs[8 + self.owner]) + self.sepp_start
-        self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
-        self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
-        self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
         # v1.7.0 held the divisor of age 72 in its code.
         self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
                              *(tax[f'H{row}'] for row in range(99, 114)))
@@ -211,6 +209,7 @@ class SavedModel(NativeAnnualModel):
             (limit + (catchup if age >= 50 else 0),
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
+            v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
         )
 
 

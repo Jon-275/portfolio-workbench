@@ -26,6 +26,7 @@ NOT_USED = 'Not used yet'
 USED = 'Used by the plan'
 UNAVAILABLE = 'Unavailable'
 READ = '24 December 2026'
+OLDER_TIER_4 = 'C93'  # Part B of tier 4 in the older 2026 table. The template has 446.40; CMS publishes 446.30.
 
 Figure = int | float | None
 Cell = str | Figure
@@ -168,9 +169,10 @@ _BLOCKS = (
             Source('42 USC 1395r(i)', 'reduction in premium subsidy based on income, paragraphs (3)(C) and (5)', f'{CODE}42/1395r'),
         ), '2026 and 2027 premiums', 'cp5-h5a', (
             'The add-ons are dollars a person a month. Tiers 1 to 4 start above their floor; tier 5 starts at its floor. '
-            'Until a later version uses this table, the plan uses the 2026 table further up this sheet. Its tier 4 Part B amount, '
-            '446.40, is 0.10 too high.',
-            'Floors 1 to 4 are rounded to the nearest multiple of the floor rounding. Floor 5 is not indexed before 2028.')),
+            'The plan uses the 2027 column. No plan year uses the 2026 column, here or in the table further up this sheet.',
+            'After 2027 the plan estimates: floors and add-ons grow with your inflation rate. Floors 1 to 4 are rounded to the nearest '
+            'multiple of the floor rounding and stay at or above the statutory minimum. Floor 5 never falls. For a couple the plan '
+            'takes twice Single floors 1 to 4 and 1.5 times floor 5, so the Joint rows are for reference.'), USED),
     Block(
         'social_security_claim_factors', 'Social Security claim factors and full retirement ages', 473, ('Value',), (
             *(Row(f'Claim at {age}, factor x 3,600', (factor,), _EARLY if age < 67 else _LATE if age > 67 else _FULL, 'whole')
@@ -235,8 +237,9 @@ LAST_ROW = max(block.last for block in _BLOCKS)
 AREA = f'${COLUMNS[0]}${FIRST_ROW}:${COLUMNS[-1]}${LAST_ROW}'
 
 
-def configure(put: Callable[[str, str, str | int | float, str], None]) -> None:
-    """Write every block on Tax_Tables."""
+def configure(put: Callable[[str, str, str | int | float, str | None], None]) -> None:
+    """Write every block on Tax_Tables, and the published 2026 Part B amount of tier 4 where the template has 446.40."""
+    put(SHEET, OLDER_TIER_4, BLOCKS['medicare_surcharge'].figures['B454'], None)
     for block in BLOCKS.values():
         for number, cells in enumerate(block.rows, block.first):
             for column, value in zip(COLUMNS, cells, strict=True):

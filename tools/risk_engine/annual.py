@@ -1,13 +1,12 @@
 """Roll forward the workbook's cash and accounts under one market path."""
 
-from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from copy import copy
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from itertools import accumulate
-from math import floor, isfinite
+from math import isfinite
 from types import MappingProxyType
 from typing import Any
 
@@ -18,7 +17,8 @@ from state_policy import FLORIDA_POLICY
 from .annual_payroll import AnnualPay
 from .cash_precision import decimal_sum, owned_cash_tape
 from .facts import (
-    OpeningFacts, PlanFacts, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs,
+    OpeningFacts, PlanFacts, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs, surcharge_law,
+    surcharge_table,
 )
 from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
 from .funding_direct import Counters, WalkNeedsReview
@@ -121,6 +121,7 @@ class Period:
     sepp_window: bool
     primary_wages: float
     dating_rate: float
+    surcharge: SurchargeTable
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,10 +318,8 @@ class AnnualModel:
         self.opening_age = _whole(values[8])
         self.sepp_start = max(1, self.retirement_age - self.opening_age)
         self.sepp_owner_age = _whole(values[8 + self.owner]) + self.sepp_start
-        self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
-        self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
-        self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
         self.plan_inputs = inputs
+        self._surcharge_law = surcharge_law(inputs)
         self._opening = facts.opening
         self._bind(tuple(self._period_of(year) for year in facts.years),
                    {year.year: (year.primary_wages, year.spouse_wages) for year in facts.years}, confirmed_payroll)
@@ -331,7 +330,7 @@ class AnnualModel:
         return self._opening
 
     def _period_of(self, year: YearFacts) -> 'Period':
-        """Bind one year's tax quote and payroll taxes to its facts."""
+        """Bind one year's tax quote, payroll taxes and Medicare surcharge table to its facts."""
         year_tax = self.tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
                                         year.age, year.spouse_age)
         payroll, sdi = year_tax.payroll_taxes(year.primary_wages, year.spouse_wages)
@@ -347,7 +346,8 @@ class AnnualModel:
             year.cash_income, year.core_spending, year.flexible_base, year.one_off, year.medical,
             year.qualified_medical, year.medicare_count, year.surcharge_qualifies, year.legacy_irmaa_count,
             year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
-            year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate)
+            year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
+            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)))
 
     def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""
@@ -432,28 +432,19 @@ class AnnualModel:
                      payable=opening.tax_payable or 0, brokerage_ownership=ownership,
                      first_workplace_roth_year=workplace_years)
 
-    def _legacy_tier(self, state: State, period: Period) -> int:
-        """Return the Medicare surcharge tier of a simple-budget year from income two years back."""
-        limits = self.irmaa_single if period.irmaa_single else self.irmaa_joint
-        return max(0, bisect_right(limits, state.irmaa_magi[0] / period.tax_index) - 1)
+    def _surcharge_tier(self, state: State, period: Period) -> int:
+        """Return the Medicare surcharge tier of the income two years back, or 0 in a year when nobody is covered.
 
-    def _surcharge(self, state, period):
-        magi, index = state.irmaa_magi[0], period.tax_index
-        if not self.detailed_health:
-            return self.surcharges[self._legacy_tier(state, period)] * index * period.legacy_irmaa_count
-        if not period.medicare_count or magi < 0:
+        ``irmaa_single`` says which floors apply. With yearly budgets it is still the year's own filing status, and the
+        first two years still see an income of 0, until cp5-h5b.
+        """
+        if not period.medicare_count + period.legacy_irmaa_count:
             return 0
-        joint = 1 if period.irmaa_single else 2
-        top_joint = 1 if period.irmaa_single else 1.5
-        top_index = (1 if period.sheet.year <= 2027
-                     else max(1, index / (1 + period.dating_rate)))
+        return period.surcharge.tier(state.irmaa_magi[0], period.irmaa_single)
 
-        def threshold(value, factor):
-            return floor(value * factor / 1000 + 0.5) * 1000
-
-        tier = sum(magi > threshold(value, index) * joint for value in self.irmaa_single[1:-1])
-        tier += magi >= threshold(self.irmaa_single[-1], top_index) * top_joint
-        return self.surcharges[tier] * index * period.medicare_count
+    def _surcharge(self, state: State, period: Period) -> float:
+        """Return the year's Medicare surcharge: the amount of its tier for each covered person, in either healthcare mode."""
+        return period.surcharge.amounts[self._surcharge_tier(state, period)] * (period.medicare_count + period.legacy_irmaa_count)
 
     def _roth_access(self, state, period, year):
         ages = period.age, period.spouse_age
@@ -544,7 +535,7 @@ class AnnualModel:
                 raise ValueError('Use a retired Single or Joint plan with unchanged brokerage ownership.')
             if any(i[row] for row in (63, 64, 65, 66)):
                 raise ValueError('The owned brokerage check requires zero investment yields.')
-        surcharge = self._surcharge(state, p)
+        surcharge, tier = self._surcharge(state, p), self._surcharge_tier(state, p)
         healthcare = p.medical + (surcharge if self.detailed_health or not p.working else 0)
         qualified = min(healthcare, p.qualified_medical + (surcharge if p.surcharge_qualifies else 0))
         hsa_paid = min(state.hsa, qualified)
@@ -748,9 +739,10 @@ class AnnualModel:
             # that nothing that reads every audited key (reconcile, the price-route digests, the precision
             # records) sees it: the settled pass's record (None under a substitute
             # solver), the posted status, the year's tax detail, the seasoned conversion basis the Roth
-            # access was measured from, and the year's returns. Nothing here is computed for it alone.
+            # access was measured from, the year's returns and its Medicare surcharge tier.
             ledger = {'funding': funding.record, 'status': 'Unfunded' if funding.unfunded else 'Funded',
-                      'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates)}
+                      'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates),
+                      'surcharge_tier': tier}
         return YearResult(year, p.age, balance / p.cpi, balance, float(shortfall) / p.cpi,
                           float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner,
                           funding.unfunded, funding.walk, None if checks is None else MappingProxyType(ledger))

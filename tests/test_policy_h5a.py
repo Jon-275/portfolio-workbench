@@ -7,7 +7,7 @@ Floors 1 to 4 never go below the minimum of the law and floor 5 never falls; flo
 
 ``Rule`` holds that in the Python engine against ``reference/medicare.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables``, ``Written`` the ledger fields the unit
-fills and ``InCalc`` the VBA engine.
+fills, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
 """
 from __future__ import annotations
 
@@ -22,15 +22,20 @@ from typing import Any
 
 from openpyxl import load_workbook
 
+import audit_cases
 import cp4_gate as gate
+import engine_fixture as fixture
+import engine_parity as parity
+import engine_year_opening as opening
 import law_sources
 import policy_moves as chain
 import python_baseline as baseline
 import python_baseline_model
 import test_policy_c1 as c1
 import test_written_rows as written_rows
+from parity_fields import LEDGER_FIELDS, fields_digest
 from policy_reference import LAW, medicare
-from risk_engine import facts, ledger
+from risk_engine import facts, ledger, ledger_view
 from risk_engine.annual import AnnualModel
 from risk_engine.plan_inputs import PlanInputs
 
@@ -70,6 +75,12 @@ def opened_later(inputs: PlanInputs) -> PlanInputs:
 def plan(inputs: PlanInputs) -> chain.Priced:
     """Price a household."""
     return chain.price(c1.model(inputs))
+
+
+def priced(inputs: PlanInputs) -> tuple[AnnualModel, tuple[Any, ...]]:
+    """Run a household, and return its model and its audited years."""
+    model = c1.model(inputs)
+    return model, model.run(model.baseline_returns, audit=True).years
 
 
 def dollars(found: chain.Priced, year: int, field: str = SURCHARGE) -> float:
@@ -290,6 +301,18 @@ class Table(unittest.TestCase):
             with self.subTest(step=step), self.assertRaisesRegex(ValueError, 'Tax_Tables!B465'):
                 c1.model(replace(held, sources=MappingProxyType({**held.sources, 'B465': step})))
 
+    def test_the_reference_figures_change_nothing(self) -> None:
+        """The 2026 column, the published Joint floors and the older table may be blank or wrong: no year's ledger moves."""
+        held = couple(300_000, 760_000)
+        for figure in (None, 1.0):
+            unread = {**{f'B{row}': figure for row in range(441, 461)}, **{f'C{row}': figure for row in range(446, 451)}}
+            changed = replace(held, sources=MappingProxyType({**held.sources, **unread}))
+            self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
+        older = {f'{column}{row}': 1.0 for column in 'BCDE' for row in range(89, 95)}
+        changed = replace(held, law=MappingProxyType({**held.law, **{cell: value for cell, value in older.items() if cell in held.law}}))
+        self.assertNotEqual(changed.law, held.law)
+        self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
+
 
 class Written(unittest.TestCase):
     """The 18 ledger fields the unit fills, in the Python view."""
@@ -347,6 +370,133 @@ class InCalc(written_rows.LedgerInCalc):
             with self.subTest(name=name):
                 found = self.compare(name, replace(held, values=MappingProxyType({**held.values, **entries})), (None,))
                 self.assertEqual({field for number, field in numbers.items() if number not in {key[3] for key in found}}, set())
+
+    def test_a_missing_figure_is_refused(self) -> None:
+        """VBA stops, too, on a blank figure of the 2027 table and on a rounding of 0. No ledger is written."""
+        held = insured(0)
+        base = opening.run_household('h5a-refused', held)
+        for cell, figure, reason in (('C441', None, ''), ('B465', None, ''), ('B465', 0.0, 'Tax_Tables!B465 needs a number above 0.')):
+            with self.subTest(cell=cell, figure=figure):
+                changed = replace(held, sources=MappingProxyType({**held.sources, cell: figure}))
+                opening.write_supplied(self.folder, replace(base, inputs=changed), (None,))
+                fixture.write_manifest(self.folder, fixture.Manifest(
+                    'ledger', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': len(base.opened)}))
+                for name in ('actual_ledger.txt', 'answered.txt'):
+                    (self.folder / name).unlink(missing_ok=True)
+                result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run', {parity.FOLDER_VARIABLE: str(self.folder)},
+                                          done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=600)
+                print(f'{cell} {figure}: {result.status}, {result.detail}')
+                self.assertEqual(result.status, 'failed', result)
+                self.assertIn(reason, result.detail)
+                self.assertFalse((self.folder / 'actual_ledger.txt').exists())
+
+
+# The first year each plan's surcharge moves and what it is there, worked by hand from the income two years back: the
+# Part B and Part D amounts of the tier in 2027, times 1.025 for each later year where the plan has inflation.
+TIER_1, TIER_2, TIER_4 = 1_189.20, 2_989.20, 6_586.80
+FIRST: Mapping[str, Mapping[str, tuple[int, int, float]]] = {
+    'households': {
+        'audit-age-65': (2056, 1, TIER_1 * 1.025 ** 29), 'audit-age-67': (2058, 2, TIER_2 * 1.025 ** 31),
+        'audit-age-early': (2068, 1, TIER_1 * 1.025 ** 41), 'audit-age-excess': (2073, 1, TIER_1 * 1.025 ** 46),
+        'audit-edge-pay': (2075, 1, TIER_1 * 1.025 ** 48), 'audit-claim-employed62': (2032, 1, TIER_1),
+        'audit-cohort-cohort73': (2033, 1, TIER_1), 'audit-cohort-default75': (2033, 1, TIER_1),
+        'audit-control-medicare': (2027, 1, TIER_1), 'x-ks-joint-survivor-health': (2027, 2, TIER_2),
+        'x-ca-single-high-conv': (2029, 4, TIER_4 * 1.025 ** 2), 'x-mo-joint-survivor-sales': (2037, 2, TIER_2 * 1.025 ** 10),
+        'x-tx-single-late-open': (2064, 1, TIER_1 * 1.025 ** 37)},
+    # Incomes of 109,255 to 110,443 are above the first floor of 2026, 109,000, and not above that of 2027, 112,000.
+    'added': {
+        'x-tx-single-cohort1953': (2032, 0, 0), 'x-tx-single-cohort1954-typed75': (2032, 0, 0), 'x-tx-single-cohort1958': (2033, 0, 0),
+        'x-tx-single-cohort1959': (2034, 1, TIER_1), 'x-tx-single-cohort1960': (2037, 1, TIER_1)},
+}
+# On the drawn prices and returns of its price paths each of these, too, has an income that pays a surcharge.
+ONLY_ON_A_PATH = ('audit-age-base', 'audit-age-rmd', 'audit-other-health', 'ca-single', 'fl-single', 'mo-single', 'texas-example',
+                  'tx-single', 'x-ca-single-loss-carry', 'x-fl-joint-hsa-limit-aca', 'x-or-single-o2-conv', 'x-tx-single-zero-basis-exempt')
+AUDIT_CELL = 'Projection!AZ6'
+DETAILED_EXAMPLE = '2 on detailed healthcare'
+READINGS = ('1', '2', '3', DETAILED_EXAMPLE)
+
+
+class Movement(chain.ChainTests):
+    """What the unit moves, held to the figures typed above and to the reference."""
+
+    TASK = 'cp5-h5a'
+    MOVED = {
+        **{population: {name: year for name, (year, *_) in own.items()} for population, own in FIRST.items()},
+        'older_plans': {'older-joint-survivor': 2033, 'older-single-profile': 2027},
+        'price_paths': {name: None for name in (*FIRST['households'], *ONLY_ON_A_PATH)},
+        # The market runs move. On detailed healthcare 2027 is where a stored 0 becomes 0.0; its money first moves in 2086.
+        'readings': {'1': None, '2': None, '3': None, DETAILED_EXAMPLE: 2027},
+        'checks': {name: None for name in ('age/65', 'age/67', 'age/early', 'age/excess', 'control/medicare')},
+    }
+    CAUSES = tuple(chain.Cause(population, name, 'The 2027 table, and the forecast from it', year,
+                               {SURCHARGE: amount, SHOWN: amount, TIERS[0]: tier, TIERS[1]: 0})
+                   for population, own in FIRST.items() for name, (year, tier, amount) in own.items())
+    FILLED = FILLED
+    INPUTS = {name: ('inputs.law.A181.text', 'inputs.law.A87.text', 'inputs.law.C93') for name in READINGS}
+    EDITS = {
+        'literals': {'Projection': ('DH3', 'DI3'), 'Tax_Tables': ('A181', 'A467', 'A468', 'A87', 'B439', 'C93'),
+                     'Year_Policy': tuple(ledger.BY_NAME[field].column + '3' for field in (*SINGLE, *JOINT, *AMOUNTS, BASE_YEAR))},
+        'looks': {'Projection': ('conditionalFormatting', 'sheetData'), 'Tax_Tables': ('hyperlinks', 'sheetData'),
+                  'Year_Policy': ('sheetData',)},
+        'modules': {
+            'EngineKernel': ('EngineKernel_Extra', 'EngineKernel_Policy', 'ProjectRows'),
+            'EngineLedger': ('(order)', 'DecisionRows', 'EngineLedger_PolicyRow', 'HealthRow', 'Lookback', 'SurchargeTiers'),
+            'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
+            'EnginePolicy': ('(declarations)', '(order)', 'EnginePolicy_Build', 'EnginePolicy_Surcharge', 'EnginePolicy_SurchargeAmount',
+                             'EnginePolicy_SurchargeTier', 'ReadSurcharge', 'RoundedFloor', 'SurchargeTable'),
+            'EngineYear': ('(declarations)', '(order)', 'BisectRight', 'EngineYear_OpenRates', 'EngineYear_Opened', 'SurchargeThreshold',
+                           'SurchargeTier', 'YearSurcharge')},
+    }
+    UNUSED = tuple(name for name in c1.Movement.UNUSED if name != 'medicare_surcharge')
+
+    def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
+        """The surcharge, the tiers and the table of a year by the reference, on the income recorded two years before it."""
+        return reference(plan.inputs.values, plan, year)
+
+    def test_chain_is_the_engine_now(self) -> None:
+        """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""
+        self.hold_the_engine()
+
+    def test_only_the_named_plans_move(self) -> None:
+        """(c) Exactly these plans and new fields move. No fact of a year does."""
+        self.hold_the_named_plans()
+
+    def test_the_first_moved_year(self) -> None:
+        """(d) Each plan moves in the year typed here, to the figures typed here."""
+        self.hold_each_cause()
+
+    def test_every_moved_year_is_the_reference(self) -> None:
+        """(e) In every year of every moved plan the surcharge, tiers and table are the reference's, and the year's cash adds up."""
+        self.hold_the_reference()
+
+    def test_unused_inputs_change_no_figure(self) -> None:
+        """(f) An input or law block no rule uses yet gives the same figures blank and with a value."""
+        self.hold_the_unused_inputs()
+
+    def test_only_the_named_edits(self) -> None:
+        """(g) The cells and VBA procedures that change are those typed here."""
+        self.hold_the_named_edits()
+
+    def test_the_example_keeps_its_base_plan(self) -> None:
+        """The example's base plan keeps every figure in its three scenarios. On detailed healthcare one year pays a surcharge, 2086."""
+        for name in READINGS:
+            with self.subTest(reading=name):
+                money = {(field, year) for field, steps in self._moved()['readings'][name]['fields'].items()
+                         for year, (was, value) in steps.items()
+                         if field.startswith('view.') and field.removeprefix('view.') not in FILLED and as_number(was) != as_number(value)}
+                self.assertEqual(min((int(year) for _, year in money), default=None), 2086 if name == DETAILED_EXAMPLE else None)
+
+    def test_the_audit_check(self) -> None:
+        """The check of the audit's Medicare case has its right value, and the July 2026 record stays as it was."""
+        case = next(case for case in audit_cases.load(audit_cases.RECORD)['cases'] if case['id'] == 'control/medicare')
+        self.assertEqual({check['cell']: (check['v170'], check['correct']) for check in case['checks'] if check['status'] == 'fixed'},
+                         {AUDIT_CELL: (2_956.92, 1_189.20)})
+        self.assertEqual(as_number(chain.now('checks')[case['id']][AUDIT_CELL]['']), 1_189.20)
+
+
+def as_number(value: Any) -> Any:
+    """Read a stored value: a hex float as its number, and anything else as it is."""
+    return float.fromhex(value) if baseline.is_hex(value) else value
 
 
 if __name__ == '__main__':
