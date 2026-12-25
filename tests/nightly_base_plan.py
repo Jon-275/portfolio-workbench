@@ -97,7 +97,7 @@ def _measure(found: nightly_parity.Measured, folder: Path, plan: Path, name: str
     import base_population as base
     from ledger_fields import comparison_fields
 
-    recorded = base.python_baseline_model.inputs(base.baseline.read(name))
+    recorded = base.recorded_inputs(name)
     inputs = base.load_plan_inputs(plan)
     blocks = base.fixture.base_blocks(recorded)
     base.fixture.write_blocks(folder / 'want.txt', blocks)

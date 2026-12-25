@@ -13,6 +13,10 @@ class Population(unittest.TestCase):
         """No substituted or duplicated case may stand in for a missing state/profile."""
         self.assertEqual(set(population.cases()), {'texas-example'} | {
             state + '-' + profile for state in ('ca', 'tx', 'fl', 'ks', 'mo', 'or') for profile in ('single', 'joint')})
+        # Each case is compared with the start age of required withdrawals it enters, or with a blank.
+        entered = {name: population.recorded_inputs(name).values[67] for name in population.cases()}
+        self.assertEqual(entered, dict.fromkeys(population.cases())
+                         | {'ks-single': 73, 'ks-joint': 73, 'or-single': 75, 'or-joint': 75})
 
     def test_checks_detect_missing_cases_and_bad_cells(self) -> None:
         """A complete run covers every ledger and loaded field, including the opening."""

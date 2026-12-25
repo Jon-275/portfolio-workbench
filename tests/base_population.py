@@ -26,7 +26,7 @@ import saved_ledger
 import shared_state_baseline
 from risk_engine import annual, ledger, ledger_view
 from risk_engine.facts import plan_facts
-from risk_engine.plan_inputs import load_plan_inputs
+from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from package_macro import verify_engine_candidate
 from xlsx_values import write_values
 
@@ -40,6 +40,16 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     if len(matrix) != 12 or len(result) != 13:
         raise ValueError('The base population has changed.')
     return result
+
+
+def recorded_inputs(name: str) -> PlanInputs:
+    """Return the inputs a case has once ``cases`` is entered, from its record and not from the workbook.
+
+    The recorded 75 is a start age of required withdrawals only where the case enters it, as Oregon's does; elsewhere it
+    is what v1.7.0 filled in, and the row is blank.
+    """
+    typed = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}'] in cases()[name].get(input_order.SHEET, {})
+    return python_baseline_model.inputs(baseline.read(name), as_recorded=typed)
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:
@@ -266,7 +276,7 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
     """Read independent plan data, actual input blocks and all live values, then both saves."""
     inputs = load_plan_inputs(plan)
     view, path = price(inputs)
-    recorded = python_baseline_model.inputs(baseline.read(name))
+    recorded = recorded_inputs(name)
     if recorded.state_policy.jurisdiction != inputs.state_policy.jurisdiction:
         raise ValueError(f'{name}: wrong jurisdiction.')
     reference, _ = price(recorded)
