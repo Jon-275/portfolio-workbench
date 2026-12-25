@@ -163,7 +163,7 @@ def verify(lines: Sequence[str], cases: Sequence[Probe] = PROBES) -> None:
                 ok &= (rows, status, gate) == ('61', 'current', 'OK')
             elif case.name in ('asymmetric', 'diagonal'):
                 ok &= (rows, status, gate) == ('61', 'stale', 'Review risk assumptions')
-            elif accepted or case.name in ('age-formula', 'staged-formula', 'source'):
+            elif accepted or case.name in ('age-formula', 'staged-formula') or case.sheet == 'Tax_Tables':
                 ok &= (rows, status, gate) == ('61', 'stale', 'OK')
             else:
                 raise ValueError(f'{tag}: no expected workbook state for this refusal.')

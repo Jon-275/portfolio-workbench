@@ -100,7 +100,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 656_842
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 50, 42, 11
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 53, 45, 15
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -1078,7 +1078,8 @@ class Refusals(TestCase):
             'Inputs row 44 needs a number.': 1, 'Inputs row 53 needs a number.': 1, 'Tax_Tables!B6 needs a number.': 1,
             'Inputs row 67 needs a whole age from 72 to 120.': 4, 'Tax_Tables!D522 needs a number.': 1,
             'Tax_Tables!D522 needs a whole age from 72 to 120.': 1,
-            'Tax_Tables!B521:D524 needs a start age for every birth year.': 1,
+            'Tax_Tables!B524 needs the year after Tax_Tables!C523.': 1, 'Tax_Tables!B522 needs the year after Tax_Tables!C521.': 1,
+            **{f'Tax_Tables!{cell} needs a whole year that is not before the first birth year of its row.': 1 for cell in ('C522', 'C523')},
             'Tax_Tables!B525 needs 0 for law or 1 for provisional.': 1,
             'Tax_Tables!B535 needs a number above 0.': 1, 'Tax_Tables!B99 needs a number above 0.': 1,
             **{f'InputAboveCap: PlanInputs.values[{row}] is {shown}. A money input must be a number from '
@@ -1087,7 +1088,7 @@ class Refusals(TestCase):
                                   (55, '1,000,000,192,512.0'))},
             'none': 8})
         self.assertEqual((len(cases), len(cases) - reasons['none']), (REFUSALS, REFUSED))
-        # The VBA engine names no row, no cell and no value (port rule 16), so eleven reasons are worded differently.
+        # The VBA engine names no row, no cell and no value (port rule 16), so fifteen answers are worded differently.
         worded = {label: expected[label] for label in python if python[label] != expected[label]}
         cap = f'Error {fixture.ENGINE_ERROR}: InputAboveCap: an Inputs money row is above the cap or not a number.'
         self.assertEqual(worded, {
@@ -1097,6 +1098,8 @@ class Refusals(TestCase):
             'money-row-above-cap': cap, 'money-row-below-minus-cap': cap, 'money-row-nan': cap,
             'survivor-row-above-cap': cap, 'law_blank_age': f'Error {fixture.ENGINE_ERROR}: A law cell that must be a number is not one.',
             'law_low_age': f'Error {fixture.ENGINE_ERROR}: A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.',
+            **{label: f'Error {fixture.ENGINE_ERROR}: {fixture.BIRTH_YEARS}'
+               for label in ('law_gap', 'law_overlap', 'law_order', 'law_part_year')},
             **{label: f'Error {fixture.ENGINE_ERROR}: A life-expectancy divisor on Tax_Tables must be a number above 0.'
                for label in ('law_zero_72', 'law_zero_73')}})
         self.assertEqual(len(worded), WORDED_DIFFERENTLY)

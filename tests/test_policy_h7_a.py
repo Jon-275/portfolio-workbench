@@ -214,16 +214,36 @@ class Rule(unittest.TestCase):
     def test_a_law_figure_that_cannot_be_used_is_refused(self) -> None:
         """A figure of the two law blocks that is missing or makes no sense stops the plan and names its cell."""
         held = household(1954)
-        for cell, value in (('D522', None), ('D522', 73.5), ('D522', 71), ('D522', 121), ('C522', None), ('B522', 1955),
+        for cell, value in (('D522', None), ('D522', 73.5), ('D522', 71), ('D522', 121), ('C522', None),
                             ('B525', None), ('B525', 2), ('B535', None), ('B535', 0)):
             with self.subTest(cell=cell, value=value):
                 birth = 1959 if cell == 'B525' else 1954
                 held = household(birth, None if cell != 'B535' else 72)
                 changed = replace(held, sources=MappingProxyType({**held.sources, cell: value}))
-                with self.assertRaisesRegex(ValueError, f'Tax_Tables!{cell}' if cell != 'B522' else r'Tax_Tables!B521:D524'):
+                with self.assertRaisesRegex(ValueError, f'Tax_Tables!{cell}'):
                     facts.plan_facts(changed)
         with self.assertRaisesRegex(ValueError, 'Tax_Tables!'):
             facts.plan_facts(replace(held, sources=MappingProxyType({})))
+
+    def test_birth_years_that_overlap_or_leave_a_gap_are_refused(self) -> None:
+        """Each range of birth years starts the year after the one above it ends. Any other table stops every plan, by the cell."""
+        after = 'Tax_Tables!{} needs the year after Tax_Tables!{}.'
+        whole = 'Tax_Tables!{} needs a whole year that is not before the first birth year of its row.'
+        for cell, value, said in (
+                ('C521', 1960, after.format('B522', 'C521')), ('C521', 1949, after.format('B522', 'C521')),
+                ('B522', 1950, after.format('B522', 'C521')), ('B522', 1955, after.format('B522', 'C521')),
+                ('C522', 1950, whole.format('C522')), ('C522', 1959, after.format('B523', 'C522')),
+                ('C523', 1958, whole.format('C523')), ('C523', 1959.5, whole.format('C523')),
+                ('B524', 1959, after.format('B524', 'C523')), ('B524', 1961, after.format('B524', 'C523')),
+                ('C521', 1950.5, whole.format('C521')), ('B523', None, 'Tax_Tables!B523 needs a number.')):
+            for birth in (1949, 1954, 1959, 1970):
+                held = household(birth)
+                with self.subTest(cell=cell, value=value, birth=birth), self.assertRaisesRegex(ValueError, f'^{re.escape(said)}$'):
+                    facts.plan_facts(replace(held, sources=MappingProxyType({**held.sources, cell: value})))
+        # A change of the law that moves a border moves both of its cells.
+        held = household(1954)
+        moved = replace(held, sources=MappingProxyType({**held.sources, 'C521': 1955, 'B522': 1956}))
+        self.assertEqual(facts.rmd_start(moved).age, 72)
 
     def test_no_literal_divisor(self) -> None:
         """Every divisor comes from a cell of Tax_Tables: age 72 from the block, 73 to 120 from the table above it."""

@@ -1435,6 +1435,9 @@ REFUSAL_HOUSEHOLD = 'x-mo-joint-o2-conv-aca'
 # The number the VBA engine raises for every refusal (ENGINE_ERROR of EngineTypes); a test holds the two equal.
 ENGINE_ERROR = 20810
 PLAN_BLOCK, SAMPLES_BLOCK = fact_fields.BLOCK_PLAN, fact_fields.BLOCK_SAMPLES     # the two blocks a case may change
+# The VBA kernel's one reason for birth years of the start ages that are not whole or not in one unbroken order.
+BIRTH_YEARS = ('The birth years on Tax_Tables!B521:C524 must be whole, and each range must start the year after the one '
+               'above it ends.')
 # The reasons the two engines word differently: Python names the row or cell; the VBA kernel may turn no
 # number into text (port rule 16), so it has one reason for any row and one for any law cell.
 WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
@@ -1442,6 +1445,8 @@ WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
     (r'Tax_Tables![A-H]\d+ needs a number\.', 'A law cell that must be a number is not one.'),
     (r'Tax_Tables!D\d+ needs a whole age from 72 to 120\.',
      'A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.'),
+    (r'Tax_Tables!B\d+ needs the year after Tax_Tables!C\d+\.', BIRTH_YEARS),
+    (r'Tax_Tables!C\d+ needs a whole year that is not before the first birth year of its row\.', BIRTH_YEARS),
     (r'Tax_Tables![A-H]\d+ needs a number above 0\.', 'A life-expectancy divisor on Tax_Tables must be a number above 0.'),
     (r'InputAboveCap: PlanInputs\.values\[\d+\] is \S+\. A money input must be a number from '
      r'-1,000,000,000,000 to 1,000,000,000,000 dollars\.',
@@ -1520,13 +1525,15 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     # The start age of required withdrawals (row 67), and the law figures behind it, each wrong in its own file.
     *_on(PLAN_BLOCK, START_AGE_ROW, (('start-age-71', 71.0), ('start-age-72.5', 72.5), ('start-age-121', 121.0),
                                      ('start-age-nan', math.nan), ('start-age-72', 72.0), ('start-age-120', 120.0)), samples=False),
-    *(RefusalCase(name.removesuffix('.txt'), False, name) for name in ('law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt',
-                                                                       'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),
+    *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
+        'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
+        'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),
 )
 # The law figures of those files: the block, the cell of Tax_Tables and the wrong figure.
 LAW_FILES: Mapping[str, tuple[str, str, float | None]] = MappingProxyType({
     'law_blank_age.txt': ('Sources', 'D522', None), 'law_low_age.txt': ('Sources', 'D522', 71.0),
-    'law_gap.txt': ('Sources', 'B524', 2999.0), 'law_status.txt': ('Sources', 'B525', 2.0),
+    'law_gap.txt': ('Sources', 'B524', 2999.0), 'law_overlap.txt': ('Sources', 'C521', 1960.0),
+    'law_order.txt': ('Sources', 'C522', 1950.0), 'law_part_year.txt': ('Sources', 'C523', 1959.5), 'law_status.txt': ('Sources', 'B525', 2.0),
     'law_zero_72.txt': ('Sources', 'B535', 0.0), 'law_zero_73.txt': ('Law', 'B99', 0.0)})
 BLANK_ROW, TEXT_ROW, BLANK_LAW = 44, 53, (6, 'B')
 REFUSAL_INPUT_FILES = ('inputs.txt', 'short.txt', 'long.txt', 'blank_row.txt', 'text_row.txt', 'blank_law.txt',
