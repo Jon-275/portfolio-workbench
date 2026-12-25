@@ -1,0 +1,9 @@
+{
+  "unit": "cp5-c1",
+  "base": "v1.7.0",
+  "reviewer": "council review of the L06 pull request",
+  "reason": "With household budgets the health savings account pays only qualified care. Audit case control/nonqualified has an account of 50,000, care of 50,000 and a qualified share of 0%, so the account pays nothing and the first shortfall is at 36 in 2027. Every other figure the unit moves is in golden/policy_moves/cp5-c1.json.gz.",
+  "moves": [],
+  "counts": {},
+  "audit_checks": ["control/nonqualified:Healthcare!Q6", "control/nonqualified:Projection!P6", "control/nonqualified:Projection!Z6", "control/nonqualified:Summary!B8"]
+}

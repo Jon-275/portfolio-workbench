@@ -1,8 +1,9 @@
 """Reproduce the v1.8 pre-policy gaps without treating them as acceptable results.
 
 The legacy comparison stops at a yielding sale. Its omitted rows remain in scope.
-Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the three red expectations directly.
-The fourth, H7 (the start age of required withdrawals), is corrected since cp5-h7-a and always checked.
+Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the two red expectations directly.
+Two are corrected and always checked: H7 (the start age of required withdrawals) since cp5-h7-a, and C1 (an HSA pays
+only qualified care) since cp5-c1.
 Current Python is the subject of the tests. The expected side uses only the
 fictional scenario, the frozen audit record and independently stated arithmetic.
 """
@@ -118,7 +119,7 @@ class PolicyWitnesses(unittest.TestCase):
                   row["Projection"][ledger.PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE.column],
                   row["Projection"][ledger.PROJECTION_ESSENTIAL_FUNDING_SHORTFALL.column],
                   projection(key)[1].first_failure_age)
-        self.assert_open("C1", actual, (50000, 50000, 0, 65), (qualified, paid, bill - paid, 36))
+        self.assertEqual(actual, (qualified, paid, bill - paid, 36))
 
     def test_h1_unsupported_claim_must_not_produce_a_plan(self) -> None:
         """A projection with zero benefits would still fail. Require refusal before projecting."""

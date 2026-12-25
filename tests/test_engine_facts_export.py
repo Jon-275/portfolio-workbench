@@ -860,14 +860,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 347, 'plan_inputs.py': 147}, {'facts.py': 340, 'plan_inputs.py': 127}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 351, 'plan_inputs.py': 147}, {'facts.py': 344, 'plan_inputs.py': 127}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (396, 17), 'plan_inputs.py': (152, 55)})
+        self.assertEqual(by_file, {'facts.py': (398, 17), 'plan_inputs.py': (152, 55)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -883,7 +883,7 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'no older plan has either': (('facts.py', 200), ('facts.py', 203)),
     'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 433),),
     'saved_rows, the v1.7.0 saved-cell view, and the start-age cells it adds are no fact and the fixture never calls '
-    'them': (('facts.py', 489), ('facts.py', 632), ('facts.py', 633), ('facts.py', 634)),
+    'them': (('facts.py', 489), ('facts.py', 638), ('facts.py', 639), ('facts.py', 640)),
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 128),),
     'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 150), ('plan_inputs.py', 151)),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 168),),
@@ -913,10 +913,10 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'engines)': (
         ('facts.py', 288, 1), ('facts.py', 291, 1)),
     'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 287, 1),),
-    'facts: saved_rows is never called': (('facts.py', 634, 2),),
+    'facts: saved_rows is never called': (('facts.py', 640, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 447, 1), ('facts.py', 464, 1), ('facts.py', 682, 1)),
+        ('facts.py', 447, 1), ('facts.py', 464, 1), ('facts.py', 688, 1)),
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 110, 1),),
     'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 127, 1), ('plan_inputs.py', 149, 1), ('plan_inputs.py', 150, 2), ('plan_inputs.py', 167, 3),

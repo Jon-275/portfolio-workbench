@@ -82,7 +82,7 @@ READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
          'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
                                r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
-SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 3, 'open': 187},
+SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 7, 'open': 183},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
            'findings': 0, 'map_complete': True}
 

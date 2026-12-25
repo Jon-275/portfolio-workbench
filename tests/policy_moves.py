@@ -74,7 +74,7 @@ SCHEMA = 1
 CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
-UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b')
+UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1')
 BUILD = ('formulas', 'literals', 'looks', 'names', 'modules')
 POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', *BUILD)
 # What the base stores whole, and what it stores as moves from the CP3 record.
@@ -222,7 +222,7 @@ def priced(population: str, name: str) -> Priced:
         model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
     else:
         model = python_baseline_model.model(added_record(name) if population == 'added' else baseline.read(name),
-                                            as_recorded=name == TYPED)
+                                            typed=name == TYPED)
     return price(model)
 
 
@@ -266,7 +266,7 @@ class Recorded:
 def recorded(task: str, population: str, name: str) -> Recorded:
     """Read a base plan as the unit left it: the base with the moves of each unit up to and with this one."""
     inputs = household_inputs(name) if population == 'households' else python_baseline_model.inputs(
-        added_record(name), as_recorded=name == TYPED)
+        added_record(name), typed=name == TYPED)
     return Recorded(inputs, chain((*before(task), task))[population][name])
 
 

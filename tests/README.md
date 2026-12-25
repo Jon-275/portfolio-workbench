@@ -1543,10 +1543,10 @@ every figure and every part of the build that a unit does not name. It took the 
 no-movement gate at task `cp5-h7-a`. It starts no spreadsheet program and needs no built workbook.
 
 ```sh
-PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b
+PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1
 ```
 
-It takes about three minutes. `tests/policy_moves.py` says what it holds:
+It takes about four minutes. `tests/policy_moves.py` says what it holds:
 
 - the 55 recorded base plans and seven more households near the ages at which withdrawals start;
 - the facts of each plan, the 312 price paths and the example's market run;

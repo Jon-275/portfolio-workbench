@@ -23,6 +23,7 @@ import irmaa_history
 from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
 import state_catalog
 import state_filing
+from healthcare import READY as HEALTHCARE_READY
 from filing_profile import (
     HOUSEHOLD_COLUMN, HOUSEHOLD_LABEL, MARKET_DISABLED_REASON, PROFILE_ACTIVE_FORMULA, PROFILE_LABEL,
     PROFILE_ROW, SINGLE_DORMANT_INPUTS,
@@ -1263,7 +1264,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         _matches(cells['C'], spouse, f'{sheet}!C{row}')
     if checks['J'] != 'OK':
         _invalid(f'Checks!J{row}', 'annual workbook reconciliation has not passed')
-    if health['T'] not in ('Opening balances', 'Legacy budget', 'OK'):
+    if health['T'] not in ('Opening balances', *HEALTHCARE_READY):
         _invalid(f'Healthcare!T{row}', 'healthcare assumptions need review')
 
 

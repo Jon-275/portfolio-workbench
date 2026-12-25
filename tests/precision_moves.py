@@ -1194,9 +1194,9 @@ def household_paths(name: str, given: PlanInputs | None = None,
                     ) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
     """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now.
 
-    The inputs are the household's as recorded unless others are ``given``.
+    The inputs are the household's as recorded (``python_baseline_model.inputs``) unless others are ``given``.
     """
-    inputs = given or saved_ledger.plan_inputs(baseline.read(name))
+    inputs = given or python_baseline_model.inputs(baseline.read(name), as_recorded=True)
     ages = plan_ages(inputs)
     mix = inputs.allocation
     generator = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement))

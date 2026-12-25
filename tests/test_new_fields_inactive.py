@@ -80,22 +80,22 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 25, 'Healthcare': 2, 'Year_Policy': 33}
+STAGED_WIDTHS = {'Projection': 25, 'Year_Policy': 33}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
 WRITTEN = {
     'cp5-h7-a': (
         'projection.rmd_start_age_statutory projection.rmd_start_age_used projection.rmd_start_age_basis '
         'year_policy.rmd_divisor'
     ),
+    'cp5-c1': 'healthcare.hsa_qualified_budget_portion healthcare.hsa_qualified_ltc_portion',
 }
 WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
 # The last column the grey rule for old results covers: the last one that is written.
-GREYED_TO = {'Projection': 'DE', 'Healthcare': 'AF', 'Year_Policy': 'FR'}
+GREYED_TO = {'Projection': 'DE', 'Healthcare': 'AH', 'Year_Policy': 'FR'}
 # Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
 WRITTEN_BY_TASK = {
-    'cp5-c1': 'healthcare.hsa_qualified_budget_portion healthcare.hsa_qualified_ltc_portion',
     'cp5-h1-2': (
         'projection.benefit_index_primary projection.benefit_index_spouse projection.benefit_gross_primary '
         'projection.benefit_gross_spouse projection.benefit_gross_total'
@@ -267,16 +267,16 @@ class Registry(TestCase):
     """The registry's staged map and the fields that were there before it."""
 
     def test_schema_and_staged_map(self) -> None:
-        """F1: 60 staged fields after the last CP3 column of three sheets, each with a task that will write it."""
+        """F1: 58 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
-        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (60, STAGED_WIDTHS))
+        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (58, STAGED_WIDTHS))
         written = [field for field in ledger_fields.load() if field.name in WRITTEN_NAMES]
-        self.assertEqual([field.name for field in written], ' '.join(WRITTEN.values()).split())
-        for sheet, width in STAGED_WIDTHS.items():
-            first = CP3_WIDTHS[sheet] + 1
+        self.assertEqual(sorted(field.name for field in written), sorted(WRITTEN_NAMES))
+        for sheet in dict.fromkeys(field.sheet for field in (*fields, *written)):
+            width, first = STAGED_WIDTHS.get(sheet, 0), CP3_WIDTHS[sheet] + 1
             later = sorted(field.index for field in (*fields, *written) if field.sheet == sheet)
             self.assertEqual(later, list(range(first, first + len(later))))
             self.assertEqual(len(later), width + sum(field.sheet == sheet for field in written))
@@ -337,9 +337,9 @@ class View(TestCase):
     """The Python view of the staged fields."""
 
     def test_staged_fields_are_blank_everywhere(self) -> None:
-        """F3 in Python: 60 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
+        """F3 in Python: 58 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
         places = [(field.sheet, field.column) for field in staged_fields()]
-        self.assertEqual(len(places), 60)
+        self.assertEqual(len(places), 58)
         plans = [*gate.plan_views(), *((f'example {name}', gate.example(name).view) for name in gate.READINGS)]
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
@@ -366,10 +366,10 @@ class Vba(TestCase):
     """The VBA engine's side, read from its text; the Calc parity checks run it."""
 
     def test_staged_kinds_are_blank(self) -> None:
-        """F3 in VBA: the generated list is the 27 staged places of the release sheets, applied after the number loop."""
+        """F3 in VBA: the generated list is the 25 staged places of the release sheets, applied after the number loop."""
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
         self.assertEqual(blank_positions(source), staged_positions())
-        self.assertEqual(staged_positions(), [*range(87, 107), *range(110, 115), 196, 197])
+        self.assertEqual(staged_positions(), [*range(87, 107), *range(110, 115)])
         rows = (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii').split('Private Sub RowKinds(', 1)[1].split('End Sub', 1)[0]
         numbers = '    For j = 1 To POLICY_AT\n        kinds(r, j) = ENGINE_CELL_NUMBER\n    Next j\n'
         self.assertIn(numbers + '    EngineLedgerFields_BlankStaged r, kinds\n', rows)
@@ -377,7 +377,7 @@ class Vba(TestCase):
         # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
         held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
         every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
-        self.assertEqual(len(every), 60)
+        self.assertEqual(len(every), 58)
         self.assertEqual(ledger_rows.count(numbers), 1)
         written = written_kinds(ledger_rows.replace(numbers, ''), held)
         self.assertGreater(len(written), 145 + 47)
@@ -417,7 +417,7 @@ class Build(TestCase):
                 with self.subTest(field=field.name):
                     self.assertEqual(view.cell(field.sheet, f'{field.column}4').value, field.header)
                     self.assertEqual(view.cell(field.sheet, f'{field.column}3').value, MARKER)
-            for sheet in STAGED_WIDTHS:
+            for sheet in GREYED_TO:
                 with self.subTest(sheet=sheet):
                     self.check_columns(view, sheet)
             for sheet, area in AREAS.items():

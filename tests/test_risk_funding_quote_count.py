@@ -115,9 +115,9 @@ class QuoteCountTests(TestCase):
             return counted(*arguments, **options)
 
         def run_all() -> int:
-            """Build and run every household's plan and return the funding solves so far, by either search."""
+            """Build and run every household's plan as v1.7.0 priced it and return the funding solves so far, by either search."""
             for household in baseline.households():
-                model = python_baseline_model.model(baseline.read(household.name))
+                model = python_baseline_model.model(baseline.read(household.name), as_recorded=True)
                 model.run(model.baseline_returns)
             return solves[0] + walked[0]
 

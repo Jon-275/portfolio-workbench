@@ -35,6 +35,7 @@ from math import copysign, floor, isfinite, ulp
 from typing import Any
 
 from cell_numbers import is_negative_zero, refuse_subnormal
+from healthcare import TRANSFERRED_HSA
 from . import ledger, policy_view
 from .annual import SHORTFALL
 from .facts import compound, saved_rows
@@ -76,7 +77,7 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
                    'DC', 'DD', 'DE'),
-    'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X'),
+    'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
                    'edge_cent', 'exhaustion_point', 'passes', 'conversion_pass')
@@ -363,7 +364,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care['AB'] = _qualified_premiums(plan, care, proj)
     care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
     care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
-    care['T'] = _health_status(plan, care, joint, float(proj_before['BG']), position)
+    care['T'] = _health_status(plan, care, proj['CH'] == 'Survivor', float(proj_before['BG']), position)
 
     flow: dict[str, Value] = {'A': proj['B'], 'B': proj['C']}
     flow.update(audit['Cash_Flow'])
@@ -444,29 +445,31 @@ def _irmaa(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) ->
 
 
 def _qualified_premiums(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
-    """Return ``healthcare.qualified_insurance_premiums``: the premiums an HSA may pay, by the v1.7.0 formula."""
+    """Return ``healthcare.qualified_insurance_premiums``: the premiums an HSA may pay with costs by person."""
     b = plan.b
-    owner_first = b(121) == 1
     joint = proj['CH'] == 'Joint'
-    if not (b(101) == 1 and proj['E'] != 'Working' and (owner_first or joint)):
+    if b(101) != 1 or proj['E'] == 'Working':
         return 0.0
     total = (float(care['F']) if care['D'] == 'COBRA' else 0.0) + (float(care['G']) if care['E'] == 'COBRA' else 0.0)
-    owner_age = float(proj['C']) if owner_first else float(proj['D'])
+    owner_age = float(proj['D']) if b(121) == 2 and joint else float(proj['C'])  # a survivor owns the account
     if owner_age >= 65:
         parts = float(care['W']) * b(108) + (float(care['X']) * b(109) if joint else 0.0)
         total += parts * _index(plan.medical_rate(), float(proj['A'])) + float(care['L'])
     return total
 
 
-def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hsa: float, position: int) -> str:
-    """Return ``healthcare.healthcare_status``, the status text, by the v1.7.0 formula.
+def _health_status(plan: _Plan, care: Mapping[str, Value], survivor: bool, prior_hsa: float, position: int) -> str:
+    """Return ``healthcare.healthcare_status``, the status text.
 
+    A missing cost comes first. Then, while the account holds money, the notice that a survivor has the HSA of the spouse
+    who died, in both healthcare modes.
     The missing-MAGI test reads an entered MAGI (-1 when not known), so it applies only in the
     first two plan years; v1.7.0 writes it as ``FALSE()`` from the third year on.
     """
     b = plan.b
+    transferred = survivor and b(121) == 2 and prior_hsa > 0
     if b(101) == 0:
-        return 'Legacy budget'
+        return TRANSFERRED_HSA if transferred else 'Legacy budget'
     f, g, n = float(care['F']), float(care['G']), float(care['N'])
     if ((care['D'] == 'Marketplace' and f <= 0) or (care['E'] == 'Marketplace' and g <= 0)
             or (float(care['U']) + float(care['V']) > 0 and n <= 0)):
@@ -475,9 +478,7 @@ def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hs
         return 'Missing IRMAA MAGI'
     if (float(care['W']) == 1 and f <= 0) or (float(care['X']) == 1 and g <= 0):
         return 'Missing Medicare cost'
-    if not (b(121) == 1 or joint) and prior_hsa > 0:
-        return 'Confirm HSA ownership'
-    return 'OK'
+    return TRANSFERRED_HSA if transferred else 'OK'
 
 
 def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:

@@ -809,7 +809,7 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
         Case 168
             labels = Split("None|Marketplace|Other|COBRA|Medicare|Legacy budget|Working budget|Not covered|Opening balances", "|")
         Case 183
-            labels = Split("OK|Legacy budget|Missing ACA quote|Missing IRMAA MAGI|Missing Medicare cost|Confirm HSA ownership|Opening balances", "|")
+            labels = Split("OK|Legacy budget|Missing ACA quote|Missing IRMAA MAGI|Missing Medicare cost|HSA treated as the surviving spouse's|Opening balances", "|")
         Case 189
             labels = Split("Single|MFJ", "|")
         Case 248

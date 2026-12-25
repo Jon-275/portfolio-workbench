@@ -13,6 +13,10 @@ import irmaa_history
 
 SHEET = 'Healthcare'
 INPUT_STATUS = 'Inputs!$B$125'
+# What the status of a year says from the year after a spouse who owned the HSA dies, while the account holds money.
+TRANSFERRED_HSA = "HSA treated as the surviving spouse's"
+# The statuses of a year whose healthcare is priced. Any other names a figure a person must still enter.
+READY = ('OK', 'Legacy budget', TRANSFERRED_HSA)
 
 CONTROL_ROWS = (
     ('Detailed healthcare model?', 0, 'Use 0 for a household budget or 1 for costs by person.', 'integer'),
@@ -35,7 +39,7 @@ CONTROL_ROWS = (
     ('Marketplace benchmark: both eligible', 0, 'Enter the yearly benchmark quote for both eligible people.', 'dollar'),
     ('Marketplace benchmark: primary only', 0, 'Enter the yearly benchmark quote for you alone.', 'dollar'),
     ('Marketplace benchmark: spouse only', 0, 'Enter the yearly benchmark quote for your spouse alone.', 'dollar'),
-    ('HSA account owner', 1, 'Use 1 if you own the HSA or 2 if your spouse owns it.', 'integer'),
+    ('HSA account owner', 1, '1 = you own it, 2 = your spouse does. Used in both healthcare modes.', 'integer'),
     ('Medicare surcharge income, prior year', -1, 'Enter income for the year before row 130. Use -1 if unknown.', 'dollar'),
     ('Medicare surcharge income, opening year', -1, 'Enter income for the year in row 130. Use -1 if unknown.', 'dollar'),
     ('HSA-qualified share of long-term care', 0, 'Enter the share of care costs your HSA can cover. Use 0% if unsure.', 'percent'),

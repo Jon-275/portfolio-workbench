@@ -54,6 +54,20 @@ Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does n
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
 
+### What an HSA pays
+
+In a retired year the health savings account (HSA) pays only the care that you mark as eligible, up to its balance. The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing.
+
+With yearly household budgets, the eligible amount has three parts:
+
+- **The budget.** Each person's healthcare budget times the HSA-qualified share for that person's age, before 65 or from 65. `Joint` uses the average of both people, and a survivor's part uses the survivor share.
+- **Long-term care.** The year's care cost times the HSA-qualified share of long-term care.
+- **Medicare income surcharges**, in full, from the year the HSA owner turns 65.
+
+**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
+
+If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The model assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
+
 ## Investment mix and account values
 
 Each account uses the investment profile selected for working years or retirement. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)

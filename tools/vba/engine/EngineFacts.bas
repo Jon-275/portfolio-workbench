@@ -113,8 +113,12 @@ Private Const H_BENCHMARK As Long = 31
 Private Const H_GUIDELINE As Long = 32
 Private Const H_PRIMARY_MEDICARE As Long = 33
 Private Const H_SPOUSE_MEDICARE As Long = 34
-Private Const H_BUDGET As Long = 35
-Private Const CELL_TOTAL As Long = 35
+Private Const H_QUALIFIED_BUDGET As Long = 35
+Private Const H_QUALIFIED_CARE As Long = 36
+' The cells to here are kept for the report. The simple budget after them is not one of its columns.
+Private Const SAVED_TOTAL As Long = 36
+Private Const H_BUDGET As Long = 37
+Private Const CELL_TOTAL As Long = 37
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -135,7 +139,7 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 35) As Double
+Private mCell(1 To 37) As Double
 Private mStartAge As Double
 Private mStartLaw As Double
 Private mStartBasis As Double
@@ -562,26 +566,31 @@ Private Sub Assumptions()
     mAssume(ASSUME_YEARS) = mYearTotal
 End Sub
 
-' Port of facts._budget: the simple healthcare budget of a retired year before any surcharge.
-Private Function Budget(ByVal k As Long) As Double
+' Port of facts._budget: the simple healthcare budget of a retired year before any surcharge, or the part an HSA may pay.
+Private Function Budget(ByVal k As Long, ByVal qualified As Boolean) As Double
     Dim mix As Double
     If mHousehold(k) = CODE_HOUSEHOLD_SINGLE Then
-        mix = PersonBudget(mAge(k))
+        mix = PersonBudget(mAge(k), qualified)
     ElseIf mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
-        mix = PersonBudget(mAge(k)) * Entered(57)
+        mix = PersonBudget(mAge(k), qualified) * Entered(57)
     Else
-        mix = (PersonBudget(mAge(k)) + PersonBudget(mSpouseAge(k))) / 2
+        mix = (PersonBudget(mAge(k), qualified) + PersonBudget(mSpouseAge(k), qualified)) / 2
     End If
     Budget = mix * mMedicalIndex(k)
 End Function
 
-' Port of person() inside facts._budget: the budget before age 65 or from it.
-Private Function PersonBudget(ByVal years As Double) As Double
+' Port of person() inside facts._budget: the budget before age 65 or from it, times the qualified share of the same age.
+Private Function PersonBudget(ByVal years As Double, ByVal qualified As Boolean) As Double
+    Dim budgetRow As Long
+    Dim shareRow As Long
+    budgetRow = 43
+    shareRow = 145
     If years < 65 Then
-        PersonBudget = Entered(42)
-    Else
-        PersonBudget = Entered(43)
+        budgetRow = 42
+        shareRow = 144
     End If
+    PersonBudget = Entered(budgetRow)
+    If qualified Then PersonBudget = PersonBudget * Entered(shareRow)
 End Function
 
 ' Port of facts._care: the long-term care cost of a year inside the care window.
@@ -747,10 +756,16 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     mCell(H_GUIDELINE) = guideline
     mCell(H_PRIMARY_MEDICARE) = primary
     mCell(H_SPOUSE_MEDICARE) = spouse
+    mCell(H_QUALIFIED_BUDGET) = 0
+    mCell(H_QUALIFIED_CARE) = 0
+    If Not working Then
+        If Not detailed Then mCell(H_QUALIFIED_BUDGET) = Budget(k, True)
+        mCell(H_QUALIFIED_CARE) = careCost * Entered(124)
+    End If
     mBudgetHeld = Not detailed
     mCell(H_BUDGET) = 0
     If Not detailed Then
-        budgetAmount = Budget(k)
+        budgetAmount = Budget(k, False)
         If working Then
             mCell(H_BUDGET) = 0 + careCost
         Else
@@ -1004,12 +1019,12 @@ Private Sub YearFacts(ByVal k As Long)
     Dim hasSpouse As Boolean
     Dim primaryOnly As Boolean
     Dim singleFiler As Boolean
-    Dim ownerAlive As Boolean
     Dim surcharge As Boolean
     Dim irmaaSingle As Boolean
     Dim retired As Long
     Dim owner As Double
     Dim ownerAge As Double
+    Dim hsaOwnerAge As Double
     Dim age As Double
     Dim spouseAge As Double
     Dim fixedFactor As Double
@@ -1063,6 +1078,12 @@ Private Sub YearFacts(ByVal k As Long)
     End If
     cashIncome = mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + mCell(P_SOCIAL_SECURITY) + _
         mCell(P_OTHER) * Entered(86) + mCell(P_EXEMPT) * Entered(89)
+    ' When a spouse who owned the health savings account dies, it is the survivor's from the next year (26 USC 223(f)(8)(A)).
+    hsaOwnerAge = age
+    If Entered(121) = 2 And hasSpouse Then hsaOwnerAge = spouseAge
+    surcharge = False
+    If Not working Then surcharge = (hsaOwnerAge >= 65)
+    qualified = 0
     If Entered(101) = 1 Then
         medicareCount = mCell(H_PRIMARY_MEDICARE) + mCell(H_SPOUSE_MEDICARE)
         If EnginePlan_Rule(RULE_DATED_HISTORY) Then
@@ -1077,19 +1098,8 @@ Private Sub YearFacts(ByVal k As Long)
         medical = medical + mCell(H_PARTNER_DENTAL)
         medical = medical + mCell(H_OUT_OF_POCKET)
         medical = medical + mCell(H_CARE)
-        ownerAlive = (Entered(121) = 1)
-        If Not ownerAlive Then ownerAlive = hasSpouse
-        surcharge = False
-        If Not working And ownerAlive Then
-            If Entered(121) = 1 Then
-                surcharge = (age >= 65)
-            Else
-                surcharge = (spouseAge >= 65)
-            End If
-        End If
-        qualified = 0
-        If Not working And ownerAlive Then
-            qualified = mCell(H_DENTAL) + mCell(H_PARTNER_DENTAL) + mCell(H_CARE) * Entered(124)
+        If Not working Then
+            qualified = mCell(H_DENTAL) + mCell(H_PARTNER_DENTAL) + mCell(H_QUALIFIED_CARE)
             If mCell(H_FIRST) = CODE_COVERAGE_COBRA Then
                 qualified = qualified + mCell(H_OWN)
             Else
@@ -1120,13 +1130,8 @@ Private Sub YearFacts(ByVal k As Long)
             If Not mBudgetHeld Then Refuse "The simple healthcare budget was not computed."
             medical = mCell(H_BUDGET)
         End If
-        If working Then
-            qualified = 0
-            surcharge = False
-        Else
-            qualified = medical
-            surcharge = True
-        End If
+        ' The order of the terms is that of the budget and care cost, so with every share at 100% the two are the same number.
+        qualified = mCell(H_QUALIFIED_BUDGET) + mCell(H_QUALIFIED_CARE)
     End If
     divisorValue = 0
     If ownerAge >= mStartAge Then divisorValue = mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))
@@ -1255,10 +1260,10 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
     WithdrawalDivisors
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
-    ReDim mSavedCells(0 To mYearTotal, 1 To H_SPOUSE_MEDICARE)
+    ReDim mSavedCells(0 To mYearTotal, 1 To SAVED_TOTAL)
     For k = 1 To mYearTotal
         YearCells k
-        For j = 1 To H_SPOUSE_MEDICARE
+        For j = 1 To SAVED_TOTAL
             mSavedCells(k, j) = mCell(j)
         Next j
         YearFacts k
@@ -1552,7 +1557,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_year_cells
 Public Function EngineFacts_Saved(ByVal k As Long, ByVal j As Long) As Double
-    If Not mPrepared Or k < 1 Or k > mYearTotal Or j < 1 Or j > H_SPOUSE_MEDICARE Then
+    If Not mPrepared Or k < 1 Or k > mYearTotal Or j < 1 Or j > SAVED_TOTAL Then
         Err.Raise ENGINE_ERROR, "EngineFacts", "No saved fact cell."
     End If
     EngineFacts_Saved = mSavedCells(k, j)

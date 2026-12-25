@@ -63,6 +63,7 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
+USED_ROWS = (144, 145)  # The HSA shares of the healthcare budget have a rule since cp5-c1.
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -668,7 +669,7 @@ class Status(TestCase):
         self.assertEqual((texts['H6'], texts['J7']), ('Status', 'Find a section'))
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
-                          **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS}})
+                          **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS if row not in USED_ROWS}})
         self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
@@ -680,6 +681,8 @@ class Status(TestCase):
         self.assertGreaterEqual(2 * widths[8], 180, 'two lines, which every entry row has room for, hold 200 characters')
         styles = {cell.get('r'): formats[int(cell.get('s', '0'))] for cell in root.iter(X + 'c')}
         for row in STAGED_ROWS:
+            if row in USED_ROWS:
+                continue
             self.assertEqual(styles[f'H{input_order.ROWS[row]}'].find(X + 'alignment').get('wrapText'), '1')
         # Only the three entry cells of each row may be typed in on the protected sheet, and the headings stay in view.
         unlocked = {cell for cell, style in styles.items() for lock in style.iter(X + 'protection') if lock.get('locked') == '0'}

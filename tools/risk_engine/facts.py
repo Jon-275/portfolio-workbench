@@ -509,11 +509,13 @@ def _opening_cells(inputs: PlanInputs, first: _Row) -> Cells:
     return cells | {('Roth_Access', column): 0 for column in ('AE', 'AF', 'AG', 'AH')}
 
 
-def _budget(inputs: PlanInputs, household: str, age: int, spouse_age: int, medical_index: float) -> float:
-    """Return the simple healthcare budget of a retired year before any Medicare surcharge."""
+def _budget(inputs: PlanInputs, household: str, age: int, spouse_age: int, medical_index: float, *,
+            qualified: bool = False) -> float:
+    """Return the simple healthcare budget of a retired year before any Medicare surcharge, or the part an HSA may pay."""
     def person(years: int) -> float:
-        """Pick the budget before or from age 65."""
-        return _number(inputs, 42) if years < 65 else _number(inputs, 43)
+        """Pick the budget before or from age 65, times the qualified share of the same age when asked for."""
+        budget, share = (42, 144) if years < 65 else (43, 145)
+        return _number(inputs, budget) * _number(inputs, share) if qualified else _number(inputs, budget)
 
     if household == 'Single':
         mix = person(age)
@@ -579,6 +581,10 @@ def _health(inputs: PlanInputs, row: _Row, care: float) -> Cells:
         ('Healthcare', 'J'): (entered(114) + (entered(115) if joint else 0)) * index if priced else 0,
         ('Healthcare', 'K'): care, ('Healthcare', 'M'): actual, ('Healthcare', 'N'): benchmark,
         ('Healthcare', 'O'): guideline, ('Healthcare', 'W'): primary, ('Healthcare', 'X'): spouse,
+        # What an HSA may pay of the simple budget and of long-term care. A working year pays for care from its spending.
+        ('Healthcare', 'AG'): 0 if detailed or row.working else _budget(inputs, row.household, row.age, row.spouse_age, index,
+                                                                        qualified=True),
+        ('Healthcare', 'AH'): 0 if row.working else care * entered(124),
     }
     if not detailed:
         budget = _budget(inputs, row.household, row.age, row.spouse_age, index)
@@ -688,7 +694,10 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
     wages, deferral, hsa_contribution, match = (p(c) for c in ('I', 'J', 'K', 'L'))
     ss, other, exempt = (p(c) for c in ('N', 'O', 'AG'))
     cash_income = wages - deferral - hsa_contribution + ss + other * entered(86) + exempt * entered(89)
-    qualified: float
+    # When a spouse who owned the health savings account dies, it is the survivor's from the next year (26 USC 223(f)(8)(A)).
+    hsa_owner_age = spouse_age if entered(121) == 2 and has_spouse else age
+    surcharge_qualifies = not working and hsa_owner_age >= 65
+    qualified: float = 0
     if entered(101) == 1:
         medicare_count = int(h('W') + h('X'))
         # A workbook without the dated return history saved the status its own formula gave.
@@ -696,11 +705,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
                          else older_return_status(i, step, covered=medicare_count > 0))
         irmaa_single = return_status == 'Single'
         medical = _total(h(c) for c in 'FGHIJK')
-        owner_alive = entered(121) == 1 or has_spouse
-        surcharge_qualifies = not working and owner_alive and (age if entered(121) == 1 else spouse_age) >= 65
-        qualified = 0
-        if not working and owner_alive:
-            qualified = h('H') + h('I') + h('K') * entered(124)
+        if not working:
+            qualified = h('H') + h('I') + h('AH')
             qualified += h('F') if cells['Healthcare', 'D'] == 'COBRA' else 0
             qualified += h('G') if cells['Healthcare', 'E'] == 'COBRA' else 0
             if surcharge_qualifies:
@@ -713,7 +719,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         if 130 in i:
             legacy_irmaa_count = int(not working) * (int(age >= 65) + int(has_spouse and spouse_age >= 65))
         medical = p('AY') if working else h('P')
-        qualified, surcharge_qualifies = (medical, True) if not working else (0, False)
+        # The order of the terms is that of the budget and care cost, so with every share at 100% the two are the same number.
+        qualified = h('AG') + h('AH')
     divisor = divisors[min(owner_age, OLDEST_START) - YOUNGEST_START] if owner_age >= start_age else 0
     sepp_owner_age = int(entered(8 + owner)) + max(1, int(entered(10)) - int(entered(8)))
     sepp = entered(68) == 1 and not working and sepp_owner_age < 60 and owner_age < max(60, sepp_owner_age + 5)

@@ -33,6 +33,14 @@
   "tests/test_six_state_release_matrix.py": 1
  },
  "raised": {
+  "tests/golden/expected_moves/cp5-c1.json": {
+   "count": 3,
+   "reason": "New in v1.8.0 (task cp5-c1). The record names the four audit checks of case control/nonqualified that are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cell is no ledger coordinate."
+  },
+  "tests/test_policy_c1.py": {
+   "count": 6,
+   "reason": "New in v1.8.0 (task cp5-c1). The test holds the same audit checks, before and after, by the cells that key them in the audit record."
+  },
   "tests/golden/expected_moves/cp5-h7-a.json": {
    "count": 3,
    "reason": "New in v1.8.0 (task cp5-h7-a). The record names the three audit checks of case cohort/default75 that are now fixed by their v1.7.0 cells, as the audit cases do."

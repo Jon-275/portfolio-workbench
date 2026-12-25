@@ -442,7 +442,7 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
             equal(f'{label} net healthcare',h('S'),h('P')-credit,tolerance)
             equal(f'{label} HSA draw',p('P'),min(expect_number(projection,f'BG{row-1}'),h('Q')),tolerance)
             status = health[f'T{row}'].value
-            healthcare_review |= status not in ('OK','Legacy budget')
+            healthcare_review |= status not in ('OK','Legacy budget',"HSA treated as the surviving spouse's")
             income += credit
         equal(f"{label} cash income", cf("cash income"), income, tolerance)
         equal(f"{label} required spending", cf("required spending"), spending, tolerance)

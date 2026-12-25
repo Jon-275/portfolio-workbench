@@ -559,7 +559,7 @@ class Movement(chain.ChainTests):
     def test_the_audit_checks(self) -> None:
         """A corrected audit check has its right value now, any other what the chain holds, and the July 2026 record stays."""
         fixed = {(case['id'], check['cell']): check for case in audit_cases.load(audit_cases.RECORD)['cases']
-                 for check in case['checks'] if check['status'] == 'fixed'}
+                 for check in case['checks'] if check['status'] == 'fixed' and 'H7' in check['findings']}
         self.assertEqual(sorted(fixed), [('cohort/default75', f'{RMD.sheet}!{RMD.column}{row}') for row in (6, 7, 8)])
         found, held = chain.now('checks'), chain.chain()['checks']
         for (case, cell), check in fixed.items():

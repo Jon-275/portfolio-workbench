@@ -458,6 +458,11 @@ withdrawal; c) draw and conversion fit in the opening balance; d) income holds t
 draw once; f) it uses the conversion room once; g) only what is left after tax and spending is saved.
 `EngineSettle` checks every settled year and stops on a broken part under its letter.
 `tests/engine_identities.py` holds the Python engine to the same parts.
+With yearly healthcare budgets, since task cp5-c1, the HSA pays at most the qualified cost: the year's budget and
+long-term care, each times the share entered for it, and the Medicare surcharge once the account's owner is 65.
+Each person's budget takes the share of that person's age, and both budgets are then averaged as the budget is.
+In a working year, and for the healthcare reserve, the qualified cost is 0. When a spouse who owned the account dies,
+the survivor owns it from the next year, in both healthcare modes, and `Healthcare` says so while it holds money.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
@@ -2174,7 +2179,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the 478 registered columns in order: 418 that the engines write and 60 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 420 that the engines write and 58 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
@@ -2242,7 +2247,8 @@ split will be stale until recalculated.
 
 ### Inputs that no rule uses yet
 
-Both engines read `Inputs` rows 143 to 153, and no rule uses them (`input_order.STAGED`).
+Both engines read `Inputs` rows 143 to 153 (`input_order.STAGED`). No rule uses them, except the two
+HSA shares in rows 144 and 145 since task cp5-c1, which are marked `used` there.
 The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 stays unread.
 
 - A blank stays blank: `None` in Python and a blank cell in the block. It is never 0 or the
@@ -2258,7 +2264,7 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
 
-`test_new_inputs_inactive` and `test_policy_h7_a` hold that no value of these rows moves a figure.
+`test_new_inputs_inactive` and `test_policy_c1` hold that no value of the rows without a rule moves a figure.
 
 ### Law figures of the source blocks
 

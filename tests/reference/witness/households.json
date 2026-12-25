@@ -129,7 +129,7 @@
     "role": "witness",
     "years": 60,
     "before_sale": 60,
-    "active_first_gap": 65
+    "active_first_gap": 36
   },
   "control/medicare": {
     "role": "witness",

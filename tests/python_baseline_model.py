@@ -30,21 +30,23 @@ START_AGE_ROW = 67
 OLD_START_AGE = 75
 
 
-def _as_entered(found: PlanInputs, as_recorded: bool) -> PlanInputs:
-    """Return a v1.7.0 plan's inputs with a filled-in start age of 75 read as blank, unless ``as_recorded``."""
-    if as_recorded or found.values[START_AGE_ROW] != OLD_START_AGE:
+def _as_entered(found: PlanInputs, typed: bool) -> PlanInputs:
+    """Return a v1.7.0 plan's inputs with a filled-in start age of 75 read as blank, unless a person ``typed`` it."""
+    if typed or found.values[START_AGE_ROW] != OLD_START_AGE:
         return found
     return replace(found, values=MappingProxyType({**found.values, START_AGE_ROW: None}))
 
 
-def inputs(record: Mapping[str, Any], *, as_recorded: bool = False) -> PlanInputs:
+def inputs(record: Mapping[str, Any], *, as_recorded: bool = False, typed: bool = False) -> PlanInputs:
     """Return the inputs a stored household has in this release.
 
     v1.7.0 filled in 75 as the start age of required withdrawals. A stored 75 is that default, not a person's choice,
-    so it is read as blank and the law sets the age (task cp5-h7-a). ``as_recorded`` keeps it, for a household that
-    typed it and for a comparison with a v1.7.0 figure.
+    so it is read as blank and the law sets the age (task cp5-h7-a). ``typed`` keeps it, for a household that entered
+    it. ``as_recorded`` is for a comparison with a v1.7.0 figure: it keeps the age, and with household budgets the HSA
+    pays every healthcare cost, as it did there (``saved_ledger.as_v170``, task cp5-c1).
     """
-    return _as_entered(saved_ledger.plan_inputs(record), as_recorded)
+    found = _as_entered(saved_ledger.plan_inputs(record), as_recorded or typed)
+    return replace(found, values=saved_ledger.as_v170(found.values)) if as_recorded else found
 
 
 def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInputs:
@@ -53,9 +55,9 @@ def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInp
     return _as_entered(found, False)
 
 
-def model(record: Mapping[str, Any], *, as_recorded: bool = False) -> NativeAnnualModel:
-    """Return the base-plan model of a stored household, from its entered inputs. See ``inputs`` for ``as_recorded``."""
-    entered = inputs(record, as_recorded=as_recorded)
+def model(record: Mapping[str, Any], *, as_recorded: bool = False, typed: bool = False) -> NativeAnnualModel:
+    """Return the base-plan model of a stored household, from its entered inputs. See ``inputs`` for the two choices."""
+    entered = inputs(record, as_recorded=as_recorded, typed=typed)
     built = NativeAnnualModel.from_facts(entered, plan_facts(entered))
     assert isinstance(built, NativeAnnualModel)
     return built

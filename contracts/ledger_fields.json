@@ -562,8 +562,6 @@
   "projection.surcharge_tier_primary": "cp5-h5a",
   "projection.surcharge_tier_spouse": "cp5-h5a",
   "projection.senior_deduction": "cp5-m1",
-  "healthcare.hsa_qualified_budget_portion": "cp5-c1",
-  "healthcare.hsa_qualified_ltc_portion": "cp5-c1",
   "year_policy.deferral_limit": "cp5-h4-1",
   "year_policy.catch_up_limit": "cp5-h4-2",
   "year_policy.catch_up_60_63_limit": "cp5-h4-2",
