@@ -253,8 +253,10 @@ class Version(TestCase):
             record = baseline.read(household.name)
             with self.subTest(household.name):
                 inputs = saved_ledger.plan_inputs(record)
-                self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record) | saved_ledger.carried_rows())
-                self.assertEqual(inputs.digest, record['input_digest'])
+                self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record) | saved_ledger.carried_rows()
+                                 | saved_ledger.confirmed_rows(record))
+                # A household refused for want of a past return is read with a confirmed 0, which its digest covers.
+                self.assertEqual(inputs.digest == record['input_digest'], not saved_ledger.refusal(record))
 
 
 class BirthYears(TestCase):
@@ -552,7 +554,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {25, 26, 47, 49, 50, 52, 120})
+        self.assertEqual(tall, {25, 26, *range(47, 53), 120})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
@@ -565,7 +567,11 @@ class Build(TestCase):
         self.assertEqual({(what, int(row)) for what, row in named},
                          {('safe withdrawal rate', rate), ('Marketplace income reference', reference),
                           ('whole age from 72 to 120', start)})
-        self.assertEqual(len(named), len(re.findall(r'Plan Inputs row \d+', source)) + 2)
+        # The reader's eight messages about a past return are generated from the same map (cp5-h5b).
+        history = re.findall(r'"(\d+): [^"]+ return[^"]* on Plan Inputs row (\d+)[.]"', source)
+        self.assertEqual(sorted({int(row) for row, _ in history}), list(range(47, 53)))
+        self.assertEqual([row for row, line in history if row != line], [])
+        self.assertEqual(len(named) + 8, len(re.findall(r'Plan Inputs row \d+', source)) + 2)
         # The driver of the Excel checks finds two entries by their place in Engine_State. No check in Calc runs it.
         driver = Path(__file__).with_name('engine_state_mac.applescript').read_text(encoding='utf-8')
         places = dict(re.findall(r'"K(\d+)" of statusSheet\) is not "(Plan Inputs![A-Z]+\d+)"', driver))

@@ -21,6 +21,7 @@ from subprocess import run
 from sys import executable
 
 import input_order
+from irmaa_history import HISTORY
 from workbook_recalc import recalculate
 from xlsx_acceptance import prepare_xlsx
 
@@ -38,6 +39,17 @@ Value = float | str
 Sheets = dict[str, dict[str, Value]]
 
 
+def zero_returns(column: str, *, joint: bool, opening: int) -> dict[str, object]:
+    """Return a confirmed income of 0 on both past returns, by the ``Inputs`` address of a scenario's column.
+
+    v1.7.0 asked a plan with yearly budgets for no past return and tested an income of 0. Since task cp5-h5b such a plan enters
+    the returns when someone has Medicare in its first two years, and with this 0 it keeps the figures recorded for it.
+    """
+    status = 'MFJ' if joint else 'Single'
+    return {f'{column}{row}': value for entry in HISTORY
+            for row, value in ((entry.magi, 0), (entry.status, status), (entry.year, opening + entry.year_offset))}
+
+
 @dataclass(frozen=True)
 class Case:
     """One released state and filing profile in scenario slot 3."""
@@ -50,8 +62,12 @@ class Case:
         """Return the case file stem, for example ``ca-single``."""
         return f'{self.state.lower()}-{self.profile.lower()}'
 
-    def overrides(self, version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, object]]:
-        """Return the release matrix inputs for this case, routed to the ordered editor of a layout version."""
+    def overrides(self, version: str = input_order.NATIVE_VERSION, *, confirmed: bool = False) -> dict[str, dict[str, object]]:
+        """Return the release matrix inputs for this case, routed to the ordered editor of a layout version.
+
+        ``confirmed`` is for a workbook of this release: the Kansas households, retired and past 65, then enter their two past
+        returns (``zero_returns``).
+        """
         cases = json.loads(SPEC.read_text())['cases']
         recorded = cases[self.name].get('overrides')
         logical = dict(recorded) if recorded else {}
@@ -61,6 +77,8 @@ class Case:
         inputs = dict(logical.get('Inputs', {}))
         # Slot 3 is the recorded case; the release opens on slot 1, so select it explicitly.
         inputs.update({'B4': 3, 'F136': self.state, 'F137': self.profile})
+        if confirmed and self.state == 'KS':
+            inputs.update(zero_returns('F', joint=self.profile == 'Joint', opening=2026))
         logical['Inputs'] = inputs
         return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=version)
 
@@ -89,7 +107,7 @@ def recalculate_case(source: Path, case: Case, directory: Path) -> Path:
     work = directory / case.name
     work.mkdir()
     fixture = work / 'input.xlsx'
-    prepare_xlsx(source, fixture, case.overrides(), compact=True)
+    prepare_xlsx(source, fixture, case.overrides(confirmed=True), compact=True)
     saved = work / 'saved'
     saved.mkdir()
     return recalculate(fixture, saved, work / 'profile', SOFFICE, 600)

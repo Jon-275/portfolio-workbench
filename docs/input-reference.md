@@ -42,9 +42,9 @@ Choose the opening Roth account type and identify who owns the balances. Enter t
 
 ### Detailed healthcare and Medicare returns
 
-Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It does not ask for past returns, so it assumes no surcharge in the first two years. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
+Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It counts everyone who is retired and 65 or over as having Medicare. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
 
-For the detailed Medicare surcharge, enter the filing status, tax year and income for each past return requested. Use the status on each return. The household filing profile applies to the opening year of the plan.
+The surcharge of a year follows the tax return of two years earlier. If someone has Medicare in the first or second plan year, enter the filing status, tax year and income of the past return that year uses, in either healthcare mode. The rows are at the end of **Spending and healthcare**. The first plan year uses the return for the year before the opening year, and the second uses the opening year's return. Use the status on each return. The household filing profile applies to the opening year of the plan. A plan with a past return missing has no result, and the message at the top of the sheet names the row to fill in. Enter **0** only if the income was 0.
 
 ### One-time expense example
 

@@ -53,6 +53,7 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     kinds(r, PROJECTION_FILING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_HOUSEHOLD_PROFILE) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_RMD_START_AGE_BASIS) = ENGINE_CELL_TEXT
+    kinds(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_FUNDING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_RECONCILIATION) = ENGINE_CELL_TEXT
     kinds(r, CARE_AT + HEALTHCARE_PRIMARY_COVERAGE) = ENGINE_CELL_TEXT
@@ -160,6 +161,7 @@ Private Sub OpeningRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, CARE_AT + HEALTHCARE_PRIMARY_COVERAGE) = 9
     grid(r, CARE_AT + HEALTHCARE_SPOUSE_COVERAGE) = 9
     grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 7
+    grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 4
     grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r, PROJECTION_FILING_STATUS)
 End Sub
 
@@ -555,6 +557,18 @@ Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, B
     grid(r, CARE_AT + HEALTHCARE_IRMAA_PER_BENEFICIARY) = EnginePolicy_SurchargeAmount(k, EngineKernel_Extra(k, 25))
 End Sub
 
+' Rule: plan years 1 and 2 test a return a person entered (status 1) and later years the plan's own year two before (2). In a
+' year when nobody has Medicare nothing is tested: the income is 0 and the status says so (3).
+' Source: table:medicare_surcharge
+' Python: risk_engine.ledger_view:_surcharge_return
+Private Sub SurchargeReturn(ByVal r As Long, ByVal k As Long, ByRef grid() As Double)
+    grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 3
+    If EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Sub
+    grid(r, PROJECTION_SURCHARGE_MAGI_USED) = EngineKernel_Extra(k, 26)
+    grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 2
+    If k <= 2 Then grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 1
+End Sub
+
 ' Rule: a covered person has the year's surcharge tier, and one who is not has 0. With costs by person their Medicare is on
 ' Healthcare. With yearly budgets everyone alive of 65 or more is covered in a year in which somebody pays.
 ' Source: table:medicare_surcharge
@@ -620,6 +634,7 @@ Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, 
     End If
     Lookback r, k, grid, kinds
     SurchargeTiers r, k, joint, grid
+    SurchargeReturn r, k, grid
     QualifiedPremiums r, joint, grid
     If grid(r, CARE_AT + HEALTHCARE_APPLICABLE_POVERTY_GUIDELINE) > 0 Then grid(r, CARE_AT + _
             HEALTHCARE_MARKETPLACE_MAGI_TO_FPL) = grid(r, CARE_AT + HEALTHCARE_MARKETPLACE_HOUSEHOLD_MAGI) / grid(r, _

@@ -38,7 +38,7 @@ Key = tuple[str, int, str]
 def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict[str, object]]]:
     """The unchanged opening example and each of the recorded third-slot plans, entered on a layout version."""
     matrix = shared_state_baseline.CASES
-    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides(version) for case in matrix}}
+    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides(version, confirmed=True) for case in matrix}}
     if len(matrix) != 12 or len(result) != 13:
         raise ValueError('The base population has changed.')
     return result

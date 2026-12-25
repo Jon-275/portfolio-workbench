@@ -144,7 +144,8 @@ LABELS = {
     32: 'Annual pre-tax 401(k) contributions',
 }
 UNITS = {8: 'year', 9: 'year'}
-MEDICARE_YEARS = 'Needed only when someone has Medicare in the first two plan years.'
+MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan years. '
+                  'With yearly budgets that is anyone retired and 65 or over.')
 NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
@@ -160,7 +161,8 @@ NOTES = {
     96: 'Joint only. Enter the confirmed withdrawal age, or 126 when access is unconfirmed.',
     **dict.fromkeys((138, 139), f'{MEDICARE_YEARS} Enter MFJ or Single, as on that return.'),
     **dict.fromkeys((140, 141), f'{MEDICARE_YEARS} Enter the year on that return.'),
-    **dict.fromkeys((122, 123), f'{MEDICARE_YEARS} Enter adjusted gross income plus tax-exempt interest.'),
+    **dict.fromkeys((122, 123), f'{MEDICARE_YEARS} Enter adjusted gross income plus tax-exempt interest, '
+                                  'and 0 only if it was 0.'),
 }
 VISIBLE_AREAS = re.compile(r'Inputs rows? (\d+)(?:[–-](\d+))?')
 EDITOR_INSTRUCTIONS = re.compile(r'\b(on|in|return to) Inputs\b')
@@ -314,6 +316,11 @@ def visible_issue(match: re.Match[str]) -> str:
     return f'{SHEET} row {ROWS[first]}'
 
 
+def visible_rows(text: str) -> str:
+    """Name in a text the rows of the editable sheet in place of the rows of ``Inputs``."""
+    return VISIBLE_AREAS.sub(visible_issue, text)
+
+
 def editor_instructions(text: str) -> str:
     """Point user-facing instructions at the editable sheet."""
     return EDITOR_INSTRUCTIONS.sub(lambda match: f'{match[1]} {SHEET}', text)
@@ -394,7 +401,7 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
         checks = values[address]
         if not isinstance(checks, str) or not checks.startswith('='):
             raise ValueError(f'Missing input check {address}')
-        visible_checks = VISIBLE_AREAS.sub(visible_issue, entry_checks(checks))
+        visible_checks = visible_rows(entry_checks(checks))
         visible_checks = editor_instructions(visible_checks)
         visible_checks = visible_checks.replace('on One-time expenses', 'in One-time expenses')
         put('Inputs', address, visible_checks, None)

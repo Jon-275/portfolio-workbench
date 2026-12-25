@@ -613,29 +613,51 @@ class Export(TestCase):
         self.assertEqual((len(dated), [name for name in Fixture.households if name not in dated]),
                          (HOUSEHOLDS - OLDER, ['older-joint-survivor', 'older-joint-both-living', 'older-single-profile']))
         told: dict[str, Counter[str]] = {}
+        one_return: list[str] = []
+        asked: list[str] = []
+        idle: Counter[bool] = Counter()
         for name, inputs in Fixture.households.items():
             values, computed = dict(inputs.values), facts.plan_facts(inputs)
             blank = {row for row, value in values.items() if value is None}
             if name in dated:
                 # A blank history row that is absent instead: the facts read only whether the first one exists.
                 kept = {row: value for row, value in values.items() if row not in blank - {rows[0]}}
-                gone = {row: value for row, value in values.items() if row not in blank}
+                # A plan that needs one of the two returns has the rows of both, so they are absent together or not at all.
+                gone = {row: value for row, value in values.items()
+                        if row not in blank and not (row in rows and blank & set(rows))}
             else:
                 kept = {**values, **dict.fromkeys(rows[1:])}
                 gone = {**values, **dict.fromkeys(rows)}
             self.assertEqual(year_fields_differing(computed, facts.plan_facts(with_values(inputs, kept))), {}, name)
-            differing = year_fields_differing(computed, facts.plan_facts(with_values(inputs, gone)))
+            try:
+                other = facts.plan_facts(with_values(inputs, gone))
+                differing = year_fields_differing(computed, other)
+                for ours, theirs in zip(computed.years, other.years, strict=True):
+                    if ours.irmaa_single != theirs.irmaa_single:
+                        idle[ours.medicare_count + ours.legacy_irmaa_count == 0] += 1
+            except ValueError as error:
+                # An older plan with Medicare in its first year, given a blank status, is asked for the return (cp5-h5b).
+                self.assertIn('Enter the income and the filing status of the return before the opening year', str(error))
+                asked.append(name)
+                differing = Counter()
             if differing:
                 told[name] = differing
-            # The blocks carry it: the same Plan cells either way, and the rule says which it was.
-            if blank or name not in dated:
+            # The blocks carry it: the same Plan cells either way, and the rule says which it was. A plan with one of the
+            # returns entered loses what it says there, so its cells differ.
+            if any(values.get(row) is not None for row in rows) and blank & set(rows):
+                one_return.append(name)
+            elif blank or name not in dated:
                 path = fixture.price_path(name, inputs)
                 self.assertEqual(fixture.plan_blocks(with_values(inputs, gone), path)['Plan'],
                                  fixture.plan_blocks(inputs, path)['Plan'], name)
             self.assertEqual(fixture.plan_blocks(inputs, (0.0,))['Rules'][3], [name in dated], name)
-        # One fact reads the presence of the rows, in the years of two plans whose history rows are or would be blank.
-        self.assertEqual(told, {'x-tx-single-aca': Counter({'irmaa_single': 6}),
-                                'older-single-profile': Counter({'irmaa_single': 2})})
+        self.assertEqual((one_return, asked), (['x-or-single-o2-conv', 'x-or-single-loss-late-open'],
+                                               ['older-joint-survivor', 'older-joint-both-living', 'older-single-profile']))
+        # One fact reads the presence of the rows, for Single plans whose history rows are blank, and only in years when nobody
+        # has Medicare: then no surcharge is tested and the fact is not used.
+        self.assertEqual({field for fields in told.values() for field in fields}, {'irmaa_single'})
+        self.assertEqual({Fixture.households[name].values[137] for name in told}, {'Single'})
+        self.assertEqual((len(told), idle), (31, Counter({True: 728})))
         # Any other row that is blank where a number belongs stops the engine, so the blocks refuse to write it.
         inputs = Fixture.households['texas-example']
         with self.assertRaisesRegex(ValueError, 'Inputs row 131 needs a number'):
@@ -860,14 +882,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 366, 'plan_inputs.py': 147}, {'facts.py': 356, 'plan_inputs.py': 127}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 370, 'plan_inputs.py': 133}, {'facts.py': 358, 'plan_inputs.py': 117}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (416, 22), 'plan_inputs.py': (152, 55)})
+        self.assertEqual(by_file, {'facts.py': (414, 23), 'plan_inputs.py': (140, 51)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -886,21 +908,22 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'them': (('facts.py', 545), ('facts.py', 694), ('facts.py', 695), ('facts.py', 696)),
     'the surcharge tier follows an income, which only a run of the plan has, and the refusal of a rounding of 0 or less '
     '(test_policy_h5a runs both)': (('facts.py', 327), ('facts.py', 328), ('facts.py', 335)),
-    'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 128),),
-    'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 150), ('plan_inputs.py', 151)),
-    'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 168),),
-    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 177),),
-    'the reader refuses a blank scenario name': (('plan_inputs.py', 191),),
+    'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 127),),
+    'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 149),),
+    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 158),),
+    'the reader refuses a blank scenario name': (('plan_inputs.py', 172),),
     'an unused blank entry reads as zero: no recorded scenario leaves an entry blank': (
-        ('plan_inputs.py', 193), ('plan_inputs.py', 195)),
-    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 200),),
-    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 208),),
+        ('plan_inputs.py', 174), ('plan_inputs.py', 176)),
+    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 181),),
+    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 189),),
     'test_risk_report_denominators separately exercises the report divisor refusals': (
-        ('plan_inputs.py', 214), ('plan_inputs.py', 216)),
+        ('plan_inputs.py', 195), ('plan_inputs.py', 197)),
     'the reader refuses a workbook of another layout': (
-        ('plan_inputs.py', 255), ('plan_inputs.py', 264), ('plan_inputs.py', 267), ('plan_inputs.py', 271)),
+        ('plan_inputs.py', 236), ('plan_inputs.py', 245), ('plan_inputs.py', 248), ('plan_inputs.py', 252)),
     'the reader turns a failed read into one refusal': (
-        ('plan_inputs.py', 305), ('plan_inputs.py', 306), ('plan_inputs.py', 307), ('plan_inputs.py', 308)),
+        ('plan_inputs.py', 288), ('plan_inputs.py', 289)),
+    'the facts refuse a plan whose Medicare surcharge tests a past return without an income or a status; the reader refuses it '
+    'first (test_policy_h5b runs it in both engines)': (('facts.py', 817), ('facts.py', 818)),
 }
 # The branch arms no household runs, by rule: (file, line, arms not run). A rule of facts.py
 # names a condition a VBA port must still get right without a fixture year to show it.
@@ -916,24 +939,25 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
         ('facts.py', 294, 1), ('facts.py', 297, 1)),
     'facts: the surcharge tier and the refusal of its rounding, as above': (
         ('facts.py', 327, 2), ('facts.py', 328, 2), ('facts.py', 334, 1)),
-    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 287, 1),),
+    'facts: no household lacks a past return its surcharge tests, as above': (('facts.py', 815, 1),),
+    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 268, 1),),
     'facts: saved_rows is never called': (('facts.py', 696, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 503, 1), ('facts.py', 520, 1), ('facts.py', 744, 1)),
-    'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 110, 1),),
-    'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
-        ('plan_inputs.py', 127, 1), ('plan_inputs.py', 149, 1), ('plan_inputs.py', 150, 2), ('plan_inputs.py', 167, 3),
-        ('plan_inputs.py', 176, 1), ('plan_inputs.py', 190, 2), ('plan_inputs.py', 199, 2), ('plan_inputs.py', 207, 3),
-        ('plan_inputs.py', 254, 2), ('plan_inputs.py', 256, 2), ('plan_inputs.py', 263, 1), ('plan_inputs.py', 266, 1),
-        ('plan_inputs.py', 269, 2), ('plan_inputs.py', 270, 2), ('plan_inputs.py', 305, 2), ('plan_inputs.py', 307, 2)),
+        ('facts.py', 503, 1), ('facts.py', 520, 1), ('facts.py', 749, 1)),
+    'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 109, 1),),
+    'plan_inputs: a refusal of a sheet, a workbook layout, a share or a rate, or a failed read': (
+        ('plan_inputs.py', 126, 1), ('plan_inputs.py', 148, 3),
+        ('plan_inputs.py', 157, 1), ('plan_inputs.py', 171, 2), ('plan_inputs.py', 180, 2), ('plan_inputs.py', 188, 3),
+        ('plan_inputs.py', 235, 2), ('plan_inputs.py', 237, 2), ('plan_inputs.py', 244, 1), ('plan_inputs.py', 247, 1),
+        ('plan_inputs.py', 250, 2), ('plan_inputs.py', 251, 2), ('plan_inputs.py', 286, 1), ('plan_inputs.py', 288, 2)),
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
-        ('plan_inputs.py', 213, 1), ('plan_inputs.py', 215, 2)),
+        ('plan_inputs.py', 194, 1), ('plan_inputs.py', 196, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 175, 1), ('plan_inputs.py', 192, 3), ('plan_inputs.py', 193, 10), ('plan_inputs.py', 196, 3),
-        ('plan_inputs.py', 198, 2), ('plan_inputs.py', 202, 1)),
+        ('plan_inputs.py', 156, 1), ('plan_inputs.py', 173, 3), ('plan_inputs.py', 174, 10), ('plan_inputs.py', 177, 3),
+        ('plan_inputs.py', 179, 2), ('plan_inputs.py', 183, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
-        ('plan_inputs.py', 223, 1),),
+        ('plan_inputs.py', 204, 1),),
 }
 
 
@@ -1551,7 +1575,7 @@ class Mutants(TestCase):
 
 # The seeded mutants: all, named equivalent, named gaps, named to stop a household, the rest (caught by field),
 # and named to write values under other keys.
-MUTANT_COUNTS = (119, 12, 9, 4, 93, 1)
+MUTANT_COUNTS = (118, 12, 9, 4, 92, 1)
 
 
 class FactsInLibreOffice(TestCase):

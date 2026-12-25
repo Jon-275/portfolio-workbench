@@ -12,7 +12,7 @@ class NaturalReview(TestCase):
             folder = Path(tmp)
             expected = probe.prepare(folder)
             self.assertEqual([sum(k[0] == i for k in expected) for i in range(1, 6)],
-                             [1091, 1091, 666, 1091, 1091])
+                             [1097, 1097, 670, 1097, 1097])
             decision = {probe.rows.NAMES[j - 1]: value for (path, _, row, j), value in expected.items()
                         if path == 3 and row == probe.ledger_view.FIRST_ROW + 1
                         and probe.rows.FIELDS[j - 1].sheet == 'Funding_Detail'}

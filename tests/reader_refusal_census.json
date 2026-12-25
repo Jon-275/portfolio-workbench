@@ -15,17 +15,6 @@
    "mapping": "unreachable",
    "reason": "_Book checks override sheet names supplied by Python callers. The editor can supply cell values but cannot add an override sheet key."
   },
-  "plan_inputs:_history:_number:Inputs!B130": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "_entered already validated B130 as an integer from 2026 to 9874 and passes that same value to _history."
-  },
-  "plan_inputs:_history:_invalid:{}": {
-   "count": 1,
-   "mapping": "invalid",
-   "case": "history",
-   "reason": "Plan Inputs!D12,D99,D102,D47,D49,D48,D50,D52,D51 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
-  },
   "plan_inputs:_entered:_integer:Inputs!B4": {
    "count": 1,
    "mapping": "unreachable",
@@ -468,15 +457,21 @@
    "mapping": "unreachable",
    "reason": "The history schema requires the locked A142 label, B142 check and B138:B141 selectors. The history probes edit only the dated entries."
   },
-  "scenario:_read_irmaa_history:_invalid:{}": {
+  "scenario:past_returns:_number:Inputs!B130": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
+   "reason": "_entered already validated B130 as an integer from 2026 to 9874 and passes that same value to past_returns."
+  },
+  "scenario:past_returns:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "history",
+   "reason": "Plan Inputs!D12,D99,D102,D47,D49,D48,D50,D52,D51 triggers Inputs!B142, Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_read_irmaa_history:_invalid:Medicare return history has not passed validation": {
    "count": 1,
    "mapping": "unreachable",
-   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
+   "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in past_returns."
   },
   "scenario:check_birth_years:_integer:{}": {
    "count": 1,

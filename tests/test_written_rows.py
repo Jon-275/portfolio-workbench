@@ -32,9 +32,11 @@ HEALTH = {label: number for number, label in enumerate((
     'OK', 'Legacy budget', 'Missing ACA quote', 'Missing IRMAA MAGI',
     'Missing Medicare cost', "HSA treated as the surviving spouse's", 'Opening balances'), 1)}
 BASIS = {'Law': 1, 'Provisional': 2, 'Hypothetical': 3}
+TESTED = {'Entered return': 1, 'Plan year': 2, 'Not covered': 3, 'Opening balances': 4}
 LABELS = {
     ('Projection', 'E'): CODES['phase'], ('Projection', 'F'): CODES['filing_status'],
-    ('Projection', 'CH'): CODES['household'], ('Projection', 'DE'): BASIS, ('Healthcare', 'Z'): CODES['filing_status'],
+    ('Projection', 'CH'): CODES['household'], ('Projection', 'DE'): BASIS, ('Projection', 'DG'): TESTED,
+    ('Healthcare', 'Z'): CODES['filing_status'],
     ('Healthcare', 'D'): COVER, ('Healthcare', 'E'): COVER, ('Healthcare', 'T'): HEALTH,
     ('Cash_Flow', 'L'): STATUS, ('Cash_Flow', 'AM'): CHECK, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
 }
@@ -239,14 +241,14 @@ class ReportContract(unittest.TestCase):
         self.assertIn('If exponentBits = 0 Then', writer)
         self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
         self.assertIn('If words.highPart < 0 Then', writer)
-        self.assertEqual(len(LABELS) + len(ledger.CODES), 18)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 19)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 229 opening values: the 23 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """Only 231 opening values: the 21 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 229)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 231)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)
@@ -314,6 +316,27 @@ class LedgerInCalc(unittest.TestCase):
             self.fail(f'{report.summary()} {differences[:10]}')
         print(f'{name}: {report.compared} written values matched.', flush=True)
         return actual
+
+    def exercise_reader(self, entry: str, reader: str, probe: str) -> None:
+        """Run the selected production array procedures in a disposable host profile."""
+        name = 'ks-single'
+        raw_plan = opening.opening_households()[name]
+        plan = fixture.changed_plan(raw_plan, name, {53: raw_plan.values[8] + 1})
+        base = opening.run_household(name, plan)
+        opening.write_supplied(self.folder, base, (None,))
+        sources = parity.loader_sources()
+        marker = '    LoadProjection folderName, householdName, baseOnly'
+        self.assertEqual(sources['ParityFunding'].count(marker), 1)
+        instrumented = sources['ParityFunding'].replace(marker, f'    {entry}\n' + marker) + '\n' + reader + probe
+        parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
+        try:
+            result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                      {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
+                                      started=self.folder / 'started.txt', limit=180)
+            self.assertEqual(result.status, 'done', result)
+            self.assertEqual(int((self.folder / 'answered.txt').read_text()), 1)
+        finally:
+            parity.install_profile(self.profile, sources)
 
 
 class WrittenInCalc(LedgerInCalc):
@@ -673,6 +696,7 @@ Private Sub ExercisePlan()
         rawIn(105, 1) = 65#
         rawIn(122, 1) = 1300#
         rawIn(123, 1) = 1400#
+        rawIn(130, 1) = 2026#
         rawIn(132, 1) = ""
         rawIn(133, 1) = "ignored"
         rawIn(136, 1) = "KS"
@@ -716,8 +740,9 @@ Private Sub ExercisePlan()
             If EngineInputs_Number(1, 55, 1) <> 100# Then Refuse "Applied a second survivor share."
         End If
         If k = 4 Then
+            ' With yearly budgets the spouse of 66 has Medicare in the first year, so both returns are kept.
             If EngineInputs_Number(1, 106, 1) <> 0# Then Refuse "Dormant medical value."
-            If EngineInputs_Number(1, 123, 1) <> -1# Then Refuse "Unexpected dormant history."
+            If EngineInputs_Number(1, 123, 1) <> 1400# Then Refuse "Lost second return of yearly budgets."
         ElseIf k = 3 Then
             If EngineInputs_Number(1, 132, 1) <> 0# Then Refuse "Replaced explicit zero."
             If EngineInputs_Number(1, 123, 1) <> -1# Then Refuse "Unexpected second return."
@@ -725,7 +750,7 @@ Private Sub ExercisePlan()
             If EngineInputs_Number(1, 132, 1) <> 0.03 Then Refuse "Missing medical default."
             If EngineInputs_Number(1, 123, 1) <> 1400# Then Refuse "Lost second return."
         End If
-        If k = 1 Then
+        If k = 1 Or k = 4 Then
             If EngineInputs_Number(1, 122, 1) <> 1300# Then Refuse "Lost first return."
             If EngineInputs_Text(1, 138, 1) <> "MFJ" Then Refuse "Lost filing status."
         Else
@@ -753,27 +778,6 @@ Private Sub ExercisePlan()
 End Sub
 """
         self.exercise_reader('ExercisePlan', reader, probe)
-
-    def exercise_reader(self, entry: str, reader: str, probe: str) -> None:
-        """Run the selected production array procedures in a disposable host profile."""
-        name = 'ks-single'
-        raw_plan = opening.opening_households()[name]
-        plan = fixture.changed_plan(raw_plan, name, {53: raw_plan.values[8] + 1})
-        base = opening.run_household(name, plan)
-        opening.write_supplied(self.folder, base, (None,))
-        sources = parity.loader_sources()
-        marker = '    LoadProjection folderName, householdName, baseOnly'
-        self.assertEqual(sources['ParityFunding'].count(marker), 1)
-        instrumented = sources['ParityFunding'].replace(marker, f'    {entry}\n' + marker) + '\n' + reader + probe
-        parity.install_profile(self.profile, {**sources, 'ParityFunding': instrumented})
-        try:
-            result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run',
-                                      {parity.FOLDER_VARIABLE: str(self.folder)}, done=self.folder / 'done.txt',
-                                      started=self.folder / 'started.txt', limit=180)
-            self.assertEqual(result.status, 'done', result)
-            self.assertEqual(int((self.folder / 'answered.txt').read_text()), 1)
-        finally:
-            parity.install_profile(self.profile, sources)
 
     def test_real_base_blocks(self) -> None:
         """Exercise the six-block entry without a sample rate, even for an empty horizon."""

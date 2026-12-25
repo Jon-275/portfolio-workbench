@@ -111,8 +111,10 @@ REFUSED: dict[str, tuple[str, str | None]] = {
 REASONS = {
     'D53': 'integer outside the supported range.', 'B83:C83': 'move one-time expenses to rows 75–82.',
     'D10': 'expected a finite number.', 'D37': 'expected a finite number.',
-    'D122': 'Enter Medicare income for the return before the opening year.',
+    'D122': 'Enter Medicare income for the return before the opening year on Plan Inputs row 49.',
 }
+# A past return is refused at the cell a person sees (cp5-h5b).
+PLACES = {'D122': 'Plan Inputs!D49'}
 # The phase 2 cases the release workflow recalculated on the formula workbook (workbook-checks.yml).
 WORKFLOW_CASES = (
     'full_horizon_to125_dashboard', 'late_shortfall_reaches_dashboard', 'report_explains_missing_retirement_age',
@@ -286,7 +288,7 @@ class FixturesOnPython(unittest.TestCase):
         every = cases(2)
         for name, (cell, rule) in REFUSED.items():
             with self.subTest(case=name), self.assertRaisesRegex(
-                    ScenarioError, '^' + re.escape(f'Inputs!{cell}: {REASONS[cell]}') + '$'):
+                    ScenarioError, '^' + re.escape(f'{PLACES.get(cell, f"Inputs!{cell}")}: {REASONS[cell]}') + '$'):
                 load_plan_inputs(self.book, overrides=entries(self.book, 2, every[name], rule))
 
     def test_comparison_expectations_on_the_python_reference(self) -> None:

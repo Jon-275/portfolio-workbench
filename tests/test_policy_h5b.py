@@ -547,7 +547,8 @@ class Movement(chain.ChainTests):
         chain.Cause('households', SURVIVOR, 'The return of 2035 was a joint one', 2037, {SURCHARGE: 0, SHOWN: 0, TIERS[0]: 0, TESTED: 193_260.09}),
         chain.Cause('households', SURVIVOR, 'The return of 2037 is a Single one', 2039, {SURCHARGE: 2_989.20 * 1.025 ** 12, TIERS[0]: 2}))
     FACTS = frozenset(('irmaa_single',))
-    FILLED = FILLED
+    # The two new fields, and the tier of the one plan that moves.
+    FILLED = FILLED | {TIERS[0]}
     EDITS = {
         'formulas': {'Engine_State': ('AL5', 'AL6'), 'Inputs': ('B142',)},
         'literals': {'Inputs': ('G142',), 'Plan Inputs': tuple(f'G{line}' for line in LINES.values()), 'Projection': ('DF3', 'DG3')},

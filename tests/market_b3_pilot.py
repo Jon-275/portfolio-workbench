@@ -38,6 +38,7 @@ from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
 import python_baseline as baseline
 import python_baseline_model
+import saved_ledger
 from risk_engine.plan_inputs import PlanInputs
 from test_market_rows import KEY, STAMP, SHAPES
 
@@ -128,7 +129,7 @@ def plan_for(name: str) -> PlanInputs:
     if name not in CASES:
         raise ValueError(f'Unknown pilot plan {name!r}.')
     require_checkout()
-    source = python_baseline_model.entered(baseline.read(name)['entered']['overrides'])
+    source = python_baseline_model.entered(saved_ledger.entries(baseline.read(name)))
     return replace(source, risk=replace(source.risk, pairs=1000))
 
 

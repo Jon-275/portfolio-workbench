@@ -140,7 +140,7 @@ def verify(candidate: Path, folder: Path) -> None:
     if flags != {protected}:
         raise ValueError('Sheet protection changed.')
     short_controls.update({('Risk_Data', 'Z1'): 'invalid', ('Path_Ledger', 'H3'): 'stale',
-                     ('Engine_State', 'AL6'): 'Enter the matching tax year for the opening-year return'})
+                     ('Engine_State', 'AL6'): 'Enter the matching tax year for the opening-year return on Plan Inputs row 51'})
     market.identical('missing date', short_controls | paths[0], cells)
 
 

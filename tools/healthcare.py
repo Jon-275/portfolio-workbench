@@ -184,7 +184,7 @@ def _return_history_inputs(m: ModuleType) -> None:
     m.put(sheet, f'A{where}', irmaa_history.HISTORY_LABEL, 'label')
     m.put(sheet, f'B{where}', irmaa_history.workbook_status_formula(end_age='$B$53'), 'note')
     m.put(sheet, f'G{where}',
-          'Only detailed Medicare coverage in the first two forecast years needs these returns.', 'note')
+          'A plan needs these returns when someone has Medicare in its first two years, in either healthcare mode.', 'note')
 
 
 def _healthcare_rows(m: ModuleType) -> None:

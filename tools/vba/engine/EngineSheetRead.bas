@@ -378,6 +378,30 @@ Private Function StartAgePlace(ByVal scenario As Double) As String
     StartAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "92"
 End Function
 
+' What is wrong with a past return, by scenario, return and the number ReturnGap gives.
+Private Function ReturnRefusal(ByVal scenario As Double, ByVal position As Long, ByVal gap As Long) As String
+    Dim reason As String
+    Select Case 4 * position + gap
+        Case 5
+            reason = "47: Enter MFJ (married filing jointly) or Single for the return before the opening year on Plan Inputs row 47."
+        Case 6
+            reason = "47: Two covered people need joint return information for the return before the opening year on Plan Inputs row 47."
+        Case 7
+            reason = "49: Enter Medicare income for the return before the opening year on Plan Inputs row 49."
+        Case 8
+            reason = "48: Enter the matching tax year for the return before the opening year on Plan Inputs row 48."
+        Case 9
+            reason = "50: Enter MFJ (married filing jointly) or Single for the opening-year return on Plan Inputs row 50."
+        Case 10
+            reason = "50: Two covered people need joint return information for the opening-year return on Plan Inputs row 50."
+        Case 11
+            reason = "52: Enter Medicare income for the opening-year return on Plan Inputs row 52."
+        Case 12
+            reason = "51: Enter the matching tax year for the opening-year return on Plan Inputs row 51."
+    End Select
+    ReturnRefusal = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & reason
+End Function
+
 ' Locate the editable source independently of the resolved input block.
 Private Function ExpenseSource() As Range
     Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
@@ -406,19 +430,49 @@ Private Sub LoadSources(ByRef held As Variant)
     LoadFigures b, held, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
 End Sub
 
-' Rule: coverage selects each lookback return for the requested horizon.
+' Rule: the number of people with Medicare in plan year 1 or 2, whose surcharge tests a past return. With yearly healthcare
+' budgets that is everyone alive of 65 or more in a retired year.
 ' Source: record:the-year-opening-in-vba
 ' Python: irmaa_history:covered_beneficiaries
-Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long, ByVal endAge As Double) As Boolean
+Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long, ByVal endAge As Double) As Long
     Dim age As Double
+    Dim firstStart As Double
+    Dim secondStart As Double
     age = held(8, 1) + position
-    If held(101, 1) <> 1# Or age < held(10, 1) Or age > endAge Then Exit Function
-    If held(104, 1) < 126# And age >= held(104, 1) Then
-        ReturnUsed = True
-        Exit Function
+    If age < held(10, 1) Or age > endAge Then Exit Function
+    firstStart = 65
+    secondStart = 65
+    If held(101, 1) = 1# Then
+        firstStart = held(104, 1)
+        secondStart = held(105, 1)
     End If
+    If firstStart < 126# And age >= firstStart Then ReturnUsed = 1
     If held(137, 1) = "Single" Or age > held(54, 1) Then Exit Function
-    ReturnUsed = (held(105, 1) < 126# And held(9, 1) + position >= held(105, 1))
+    If secondStart < 126# And held(9, 1) + position >= secondStart Then ReturnUsed = ReturnUsed + 1
+End Function
+
+' Rule: a past return in use has a filing status, a joint one for two people, an income of 0 or more and its own year. The
+' result is the first that is missing or wrong: 1 status, 2 joint, 3 income, 4 year, and 0 for none.
+' Source: table:medicare_surcharge
+' Python: irmaa_history:record_error
+Private Function ReturnGap(ByRef held As Variant, ByVal position As Long, ByVal people As Long) As Long
+    Dim filed As String
+    If people = 0 Then Exit Function
+    ReturnGap = 1
+    If VarType(held(137 + position, 1)) <> vbString Then Exit Function
+    filed = held(137 + position, 1)
+    If StrComp(filed, "MFJ", vbBinaryCompare) <> 0 Then
+        If StrComp(filed, "Single", vbBinaryCompare) <> 0 Then Exit Function
+        ReturnGap = 2
+        If people = 2 Then Exit Function
+    End If
+    ReturnGap = 3
+    If VarType(held(121 + position, 1)) <> vbDouble Then Exit Function
+    If held(121 + position, 1) < 0 Then Exit Function
+    ReturnGap = 4
+    If VarType(held(139 + position, 1)) <> vbDouble Then Exit Function
+    If held(139 + position, 1) <> held(130, 1) + (position - 2) Then Exit Function
+    ReturnGap = 0
 End Function
 
 ' Rule: the opening always needs the FI target. The selected retirement years alone use the reference ratio.
@@ -453,6 +507,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     Dim place As String
     Const HISTORY_END_AGE As Long = 105
     Dim historyAge As Double
+    Dim gap As Long
     If VarType(held(137, 1)) = vbString Then
         If held(137, 1) = "Single" Then ApplySingleDefaults held
     End If
@@ -494,20 +549,16 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     If historyAge < HISTORY_END_AGE Then
         historyAge = HISTORY_END_AGE
         For k = 1 To 2
-            If ReturnUsed(held, k, historyAge) Then
-                If VarType(held(121 + k, 1)) <> vbDouble Or VarType(held(137 + k, 1)) <> vbString Or _
-                        VarType(held(139 + k, 1)) <> vbDouble Then
-                    historyAge = held(53, 1)
-                    Exit For
-                End If
+            If ReturnGap(held, k, ReturnUsed(held, k, historyAge)) > 0 Then
+                historyAge = held(53, 1)
+                Exit For
             End If
         Next k
     End If
     For k = 1 To 2
-        If ReturnUsed(held, k, historyAge) Then
-            If VarType(held(121 + k, 1)) <> vbDouble Then Refuse "Check Inputs!B" & CStr(121 + k)
-            If VarType(held(137 + k, 1)) <> vbString Then Refuse "Check Inputs!B" & CStr(137 + k)
-            If VarType(held(139 + k, 1)) <> vbDouble Then Refuse "Check Inputs!B" & CStr(139 + k)
+        If ReturnUsed(held, k, historyAge) > 0 Then
+            gap = ReturnGap(held, k, ReturnUsed(held, k, historyAge))
+            If gap > 0 Then Refuse ReturnRefusal(held(4, 1), k, gap)
         Else
             held(121 + k, 1) = CDbl(-1)
             held(137 + k, 1) = Empty
@@ -1058,6 +1109,10 @@ Public Function EngineSheetRead_PrepareBase() As Long
                      "Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank."
                     Refuse ready
             End Select
+        End If
+        ' The check of the past returns names the row and what to enter. B71 shows it after every check before it.
+        If VarType(ready) = vbString Then
+            If ready <> "OK" And ready = ThisWorkbook.Worksheets("Inputs").Range("B142").Value2 Then Refuse ready & "."
         End If
         ' The status of the inputs that no rule uses yet names the row and what to enter.
         ready = ThisWorkbook.Worksheets("Inputs").Range("B154").Value2

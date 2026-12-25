@@ -26,6 +26,10 @@ The record (``tests/audit/v170_cases.json``)
 - ``decided`` and ``computed_by`` are absent, not null, on every basis that does not use them.
 - A correct value differs from ``v170`` by more than a cent. A fixed check has a correct value.
 - A run validates the record before it reads or copies any workbook.
+- ``refused``, on a case only when this release refuses its plan as recorded for want of a past return: ``unit``, the task
+  that began to refuse it, ``says``, the reader's words, and ``confirmed``, the returns entered with an income of 0. The
+  case then runs as its twin, with ``confirmed`` beside ``inputs``, so each of its checks is still replayed. v1.7.0 has
+  the same cells and asks for none of them with yearly budgets, so the twin shows what the case showed there.
 
 The workbook a run reads
 
@@ -91,6 +95,7 @@ from threading import Lock
 from typing import Any
 
 import input_order
+from irmaa_history import HISTORY
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine.annual import reconcile
 from risk_engine.native_annual import NativeAnnualModel
@@ -116,6 +121,7 @@ NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct valu
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
 BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
 PLAN_UNITS = ('H1-1', 'H1-4', 'H3-2', 'M1')    # the plan units computed_by may name; the record names each one
+REFUSED_IN = ('cp5-h5b',)                      # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
 OPEN_TOLERANCE = 1e-6    # an open check still shows the v1.7.0 value
 FIXED_TOLERANCE = 0.005  # a fixed check shows the corrected value to the cent
@@ -203,6 +209,33 @@ def listed_fixes(directory: Path = EXPECTED_MOVES) -> set[str]:
     return names
 
 
+def entered(case: Case) -> dict[str, Any]:
+    """Return the ``Inputs`` cells a case enters: its own, and the confirmed returns of a case this release refuses without them."""
+    return {**case['inputs'], **case.get('refused', {}).get('confirmed', {})}
+
+
+def _refusal_problems(name: str, case: Case) -> list[str]:
+    """Name every rule the refusal of a case breaks; a case without one has none."""
+    if 'refused' not in case:
+        return []
+    refused = case['refused']
+    if not isinstance(refused, Mapping) or set(refused) != {'unit', 'says', 'confirmed'}:
+        return [f'{name}: refused needs unit, says and confirmed, and nothing else']
+    found: list[str] = []
+    if refused['unit'] not in REFUSED_IN:
+        found.append(f'{name}: refused names an unknown unit {refused["unit"]!r}')
+    if not isinstance(refused['says'], str) or not refused['says']:
+        found.append(f'{name}: refused must say what the reader says')
+    confirmed = refused['confirmed']
+    allowed = {frozenset(f'D{row}' for entry in chosen for row in (entry.magi, entry.status, entry.year))
+               for chosen in (HISTORY, HISTORY[:1], HISTORY[1:])}
+    if not isinstance(confirmed, Mapping) or frozenset(confirmed) not in allowed or set(confirmed) & set(case.get('inputs', {})):
+        found.append(f'{name}: confirmed must hold whole past returns that the inputs do not')
+    elif any(confirmed.get(f'D{entry.magi}', 0) != 0 for entry in HISTORY):
+        found.append(f'{name}: a confirmed return has an income of 0')
+    return found
+
+
 def _check_problems(where: str, check: Check) -> list[str]:
     """Name every rule one recorded check breaks."""
     found: list[str] = []
@@ -264,6 +297,7 @@ def problems(record: Mapping[str, Any], listed: Iterable[str]) -> list[str]:
         for address in inputs:
             if not re.fullmatch(r'D\d+', address) or address not in input_order.ENTRIES:
                 found.append(f'{name}: input {address} is not an editable scenario cell')
+        found.extend(_refusal_problems(name, case))
         if case.get('recalculate') is not bool(inputs):
             found.append(f'{name}: recalculate must be true exactly when the case has inputs')
         engine = case.get('engine', {})
@@ -443,7 +477,7 @@ def calculate(case: Case, clean: Path, work: Path) -> Path:
     (folder / 'clean').mkdir(parents=True)
     (folder / 'saved').mkdir()
     edited = folder / 'edited.xlsx'
-    write_values(clean, edited, {'Inputs': dict(case['inputs'])})
+    write_values(clean, edited, {'Inputs': entered(case)})
     clear_formula_results(edited, folder / 'clean' / 'model.xlsx')
     return recalculate(folder / 'clean' / 'model.xlsx', folder / 'saved', folder / 'profile', SOFFICE, 600)
 

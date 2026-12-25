@@ -59,6 +59,8 @@ Private Const PROFILE_ROW As Long = 137
 Private Const HISTORY_FIRST_STATUS_ROW As Long = 138
 Private Const HISTORY_SECOND_STATUS_ROW As Long = 139
 Private Const NEVER_ENROLLED As Long = 126
+' With yearly healthcare budgets Medicare starts at this age (irmaa_history.MEDICARE_AGE).
+Private Const MEDICARE_AGE As Long = 65
 ' The start age of required withdrawals: its Inputs row and range, and its rows on Tax_Tables (facts.START_AGE_COHORTS).
 Private Const START_AGE_ROW As Long = 67
 Private Const YOUNGEST_START As Long = 72
@@ -542,13 +544,8 @@ Private Sub OpeningPosition()
     mOpening(OPENING_CONVERSIONS_SPOUSE) = 0
     mOpening(OPENING_SEASONED_PRIMARY) = 0
     mOpening(OPENING_SEASONED_SPOUSE) = 0
-    If Entered(101) = 1 Then
-        mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = Entered(122)
-        mOpening(OPENING_IRMAA_LOOKBACK_OPENING_YEAR) = Entered(123)
-    Else
-        mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = 0
-        mOpening(OPENING_IRMAA_LOOKBACK_OPENING_YEAR) = 0
-    End If
+    mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = Entered(122)
+    mOpening(OPENING_IRMAA_LOOKBACK_OPENING_YEAR) = Entered(123)
     mOpening(OPENING_TAX_PAYABLE) = 0
 End Sub
 
@@ -904,6 +901,25 @@ Private Function OlderSingle(ByVal stepAt As Long, ByVal covered As Boolean) As 
     End If
 End Function
 
+' Rule: with someone on Medicare in plan year 1 or 2, the return that year tests needs an income of 0 or more and a filing
+' status, a joint one for two people. Nothing missing is estimated or read as 0.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:_check_returns
+Private Sub CheckReturn(ByVal stepAt As Long, ByVal covered As Double)
+    Dim complete As Boolean
+    If stepAt > 2 Or covered = 0 Then Exit Sub
+    If EnginePlan_Has(121 + stepAt) Then complete = (Entered(121 + stepAt) >= 0)
+    If complete And EnginePlan_Rule(RULE_DATED_HISTORY) Then
+        complete = EnginePlan_IsText(HISTORY_FIRST_STATUS_ROW + stepAt - 1, "MFJ")
+        If covered = 1 And Not complete Then complete = EnginePlan_IsText(HISTORY_FIRST_STATUS_ROW + stepAt - 1, "Single")
+    End If
+    If complete Then Exit Sub
+    If stepAt = 1 Then Refuse "Someone has Medicare in plan year 1. Enter the income and the filing status of " & _
+        "the return before the opening year (Inputs rows 122 and 138)."
+    Refuse "Someone has Medicare in plan year 2. Enter the income and the filing status of " & _
+        "the opening-year return (Inputs rows 123 and 139)."
+End Sub
+
 ' Rule: the age of the account's owner decides the withdrawal, so another owner code is refused.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:_owner
@@ -1086,11 +1102,6 @@ Private Sub YearFacts(ByVal k As Long)
     qualified = 0
     If Entered(101) = 1 Then
         medicareCount = mCell(H_PRIMARY_MEDICARE) + mCell(H_SPOUSE_MEDICARE)
-        If EnginePlan_Rule(RULE_DATED_HISTORY) Then
-            irmaaSingle = ProjectedSingle(k)
-        Else
-            irmaaSingle = OlderSingle(k, medicareCount > 0)
-        End If
         medical = 0
         medical = medical + mCell(H_OWN)
         medical = medical + mCell(H_PARTNER)
@@ -1118,12 +1129,8 @@ Private Sub YearFacts(ByVal k As Long)
         legacy = 0
     Else
         medicareCount = 0
-        irmaaSingle = singleFiler
-        legacy = 0
-        If age >= 65 Then legacy = 1 + OneIf(hasSpouse And spouseAge >= 65)
-        If EnginePlan_Has(130) Then
-            legacy = OneIf(Not working) * (OneIf(age >= 65) + OneIf(hasSpouse And spouseAge >= 65))
-        End If
+        ' With yearly budgets everyone alive has Medicare from 65 on in a retired year.
+        legacy = OneIf(Not working) * (OneIf(age >= MEDICARE_AGE) + OneIf(hasSpouse And spouseAge >= MEDICARE_AGE))
         If working Then
             medical = mCell(P_CARE)
         Else
@@ -1133,6 +1140,12 @@ Private Sub YearFacts(ByVal k As Long)
         ' The order of the terms is that of the budget and care cost, so with every share at 100% the two are the same number.
         qualified = mCell(H_QUALIFIED_BUDGET) + mCell(H_QUALIFIED_CARE)
     End If
+    If EnginePlan_Rule(RULE_DATED_HISTORY) Then
+        irmaaSingle = ProjectedSingle(k)
+    Else
+        irmaaSingle = OlderSingle(k, medicareCount + legacy > 0)
+    End If
+    CheckReturn k, medicareCount + legacy
     divisorValue = 0
     If ownerAge >= mStartAge Then divisorValue = mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))
     seppOwnerAge = EnginePlan_Whole(Entered(7 + owner)) + _

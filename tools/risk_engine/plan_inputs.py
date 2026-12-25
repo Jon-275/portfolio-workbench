@@ -18,7 +18,6 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 import input_order
-import irmaa_history
 import state_catalog
 import state_filing
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
@@ -134,24 +133,6 @@ class _Book:
         return self.sheets.get(name) or self.book[name]
 
 
-def _history(sheet: Any, values: dict[int, Cell], column: str, end_age: int) -> None:
-    """Read the two dated Medicare returns a plan to ``end_age`` uses; refuse an incomplete one."""
-    for entry in irmaa_history.HISTORY:
-        rows = (entry.magi, entry.status, entry.year)
-        values.update({entry.magi: -1, entry.status: None, entry.year: None})
-        coverage = irmaa_history.covered_beneficiaries(values, entry.year_offset + 2, end_age=end_age)
-        if not any(coverage):
-            continue
-        places = tuple(f'Inputs!{column}{row}' for row in rows)
-        magi, status, filed = (reader._cell(sheet[f'{column}{row}'], place) for row, place in zip(rows, places, strict=True))
-        year = int(reader._number(values[130], 'Inputs!B130')) + entry.year_offset
-        reason = irmaa_history.record_error(magi, status, filed, year, sum(coverage))
-        if reason:
-            index = ('magi', 'status', 'year').index('status' if reason == 'joint' else reason)
-            reader._invalid(places[index], irmaa_history.error_message(entry, reason))
-        values.update(zip(rows, (magi, status, filed), strict=True))
-
-
 def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     """Read the selected scenario's entered values by ``Inputs`` row. A blank in ``input_order.OPTIONAL_BLANKS`` stays ``None``."""
     sheet = book['Inputs']
@@ -207,7 +188,7 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     if not 0 <= fee < 1 or reader._number(values[132], 'Inputs!B132') <= -1:
         reader._invalid('Inputs!B131:B132', 'fee or healthcare inflation is outside the supported range')
     # Keep both dated returns needed by the longest stress. Only the calendar uses the selected end age.
-    _history(sheet, values, column, max(last_age, state_filing.MAX_STRESS_END_AGE))
+    values.update(reader.past_returns(sheet, column, values, end_age=max(last_age, state_filing.MAX_STRESS_END_AGE)))
     reader._validate_assumptions(values | {70: last_age - opening_age + 1})
     # The FI target includes the opening. Only the selected base report uses the legacy ratio.
     if values[41] == 0:

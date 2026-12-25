@@ -52,7 +52,7 @@ import re
 from lxml import etree
 
 import workbook_protection
-from irmaa_history import HISTORY
+from irmaa_history import HISTORY, error_message, error_row
 from risk_engine.money_cap import EXPENSE_ROWS, EXPENSE_TOTAL_CAP, MONEY_CAP, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
 from risk_engine.scenario import (
     ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS,
@@ -632,6 +632,19 @@ def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayou
     return StateLayout(cells, names, found, len(chunks), len(sources))
 
 
+def return_refusals() -> list[str]:
+    """Generate what the reader says of a past return that is missing or wrong: the visible cell and the words of the workbook's check."""
+    lines = ["' What is wrong with a past return, by scenario, return and the number ReturnGap gives.",
+             'Private Function ReturnRefusal(ByVal scenario As Double, ByVal position As Long, ByVal gap As Long) As String',
+             '    Dim reason As String', '    Select Case 4 * position + gap']
+    for position, entry in enumerate(HISTORY, 1):
+        for gap, kind in enumerate(('status', 'joint', 'magi', 'year'), 1):
+            line = input_order.ROWS[error_row(entry, kind)]
+            text = error_message(entry, kind, f' on {input_order.SHEET} row {line}')
+            lines += [f'        Case {4 * position + gap}', f'            reason = "{line}: {text}."']
+    return [*lines, '    End Select', f'    ReturnRefusal = "{input_order.SHEET}!" & Mid$("DEF", CLng(scenario), 1) & reason', 'End Function']
+
+
 def reader_mapping() -> str:
     """Generate the product reader's Plan row membership and named block order."""
     rows = plan_rows()
@@ -671,7 +684,8 @@ def reader_mapping() -> str:
                   "' The cell where a person enters the start age of required withdrawals for the selected scenario.",
                   'Private Function StartAgePlace(ByVal scenario As Double) As String',
                   f'    StartAgePlace = "{input_order.SHEET}!" & Mid$("{"".join(columns)}", CLng(scenario), 1) & "{places[0]}"',
-                  'End Function', '',
+                  'End Function', ''))
+    lines.extend((*return_refusals(), '',
                   "' Locate the editable source independently of the resolved input block.",
                   'Private Function ExpenseSource() As Range',
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('

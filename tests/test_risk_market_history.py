@@ -57,11 +57,13 @@ class LongevityHistory(TestCase):
 
     def test_required_and_unused_dates(self) -> None:
         """Require only covered returns. The 126 marker never creates a Medicare beneficiary."""
-        with self.assertRaisesRegex(ScenarioError, 'Inputs!D141'):
+        with self.assertRaisesRegex(ScenarioError, '^Plan Inputs!D107: '):
             household(65, D141=None)
-        for plan in (household(65, D104=126), household(65, D10=67), household(65, D101=0),
+        for plan in (household(65, D104=126), household(65, D10=67),
                      household(105, D8=104, D104=106)):
             self.assertEqual(tuple(plan.values[r] for r in (123, 139, 141)), (-1, None, None))
+        # With yearly budgets the same retired person of 65 needs the same return.
+        self.assertEqual(tuple(household(65, D101=0).values[r] for r in (123, 139, 141)), (500000, 'Single', 2026))
 
     def test_cached_route_keeps_the_validated_history(self) -> None:
         """The native saved-scenario reader must pass its validated inputs to pricing and the digest."""
@@ -76,7 +78,7 @@ class LongevityHistory(TestCase):
         source = Path(__file__).resolve().parents[1] / 'tools' / 'vba' / 'engine'
         reader = (source / 'EngineSheetRead.bas').read_text('ascii')
         self.assertIn(f'Const HISTORY_END_AGE As Long = {MAX_STRESS_END_AGE}', reader.split('Private Sub ReadPlanEntries', 1)[1])
-        self.assertIn('If ReturnUsed(held, k, historyAge) Then', reader)
+        self.assertIn('If ReturnUsed(held, k, historyAge) > 0 Then', reader)
         self.assertIn(f'Const LONGER_LIFE As Long = {MAX_STRESS_END_AGE}', (source / 'EnginePaths.bas').read_text('ascii'))
 
     def test_displayed_base_rows_require_medicare_cost(self) -> None:

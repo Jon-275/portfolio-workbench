@@ -372,7 +372,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         End If
     Next k
     ReDim mPolicies(0 To years, 1 To YEAR_POLICY_RMD_DIVISOR)
-    ReDim mExtras(0 To years, 1 To 25)
+    ReDim mExtras(0 To years, 1 To 26)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
@@ -409,6 +409,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
         mExtras(k, 19) = EngineYear_Opened(YO_SEASONED_2)
         mExtras(k, 25) = EngineYear_Opened(YO_SURCHARGE_TIER)
+        mExtras(k, 26) = EngineYear_Opened(YO_SURCHARGE_INCOME)
         For j = 1 To 4
             mExtras(k, 19 + j) = EngineYear_Rate(k, j)
         Next j
@@ -566,7 +567,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Function EngineKernel_Extra(ByVal k As Long, ByVal j As Long) As Double
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 25 Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 26 Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid annual detail."
     End If
     EngineKernel_Extra = mExtras(k, j)

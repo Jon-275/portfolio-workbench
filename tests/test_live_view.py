@@ -120,7 +120,7 @@ class ViewControls(unittest.TestCase):
 
     def test_replay_and_failure_oracle_with_fictional_inputs(self) -> None:
         household = fixture.changed_plan(opening.opening_households()['tx-joint'], 'tx-joint',
-                                         {8: 124, 9: 123, 10: 124, 53: 125, 54: 125})
+                                         {8: 124, 9: 123, 10: 124, 53: 125, 54: 125, 122: 0, 138: 'MFJ', 140: 2025})
         inputs = export.run_inputs(household, pairs=1, seed=137, vary=False)
         context = {137: 'native-risk-v6|Original|', 138: 'native-risk-v6|Changed|'}
         stamps = {137: 46123.5, 138: 46123.625}

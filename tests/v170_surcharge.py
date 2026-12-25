@@ -1,8 +1,10 @@
 """The Medicare surcharge rule of v1.7.0, put back into a model of this release: a test-side oracle.
 
-Task cp5-h5a replaced the rule. v1.7.0 took the floors and amounts of 2026 and indexed them from 2026, with a tier 4
+Tasks cp5-h5a and cp5-h5b replaced the rule. v1.7.0 took the floors and amounts of 2026 and indexed them from 2026, with a tier 4
 amount 0.10 a month too high. With costs by person it rounded a floor to the nearest thousand once and kept no minimum.
-With yearly budgets it indexed the income down instead, and an income at a floor was in the higher tier.
+With yearly budgets it indexed the income down instead, and an income at a floor was in the higher tier. There it also tested the income against the
+floors of the year's own filing status, not that of the return, and took an income of 0 in the first two years. A plan says
+that income of 0 itself (``saved_ledger.confirmed_zero``).
 
 ``put_back`` gives each year of a model the table of that rule, so a figure recorded from v1.7.0 can still be compared
 with the engine. Everything else in the model stays this release's. Nothing under ``tools/`` imports this module.
@@ -55,10 +57,12 @@ def table(tax: Mapping[str, Any], year: int, index: float, rate: float, detailed
 
 
 def put_back(model: AnnualModel) -> None:
-    """Give every year of a model the surcharge table of v1.7.0."""
+    """Give every year of a model the surcharge table of v1.7.0 and, with yearly budgets, the floors of its own filing status."""
     model.periods = tuple(
         replace(period, surcharge=table(model.scenario.tax, period.sheet.year, period.tax_index, period.dating_rate,
-                                        model.detailed_health)) for period in model.periods)
+                                        model.detailed_health),
+                irmaa_single=period.irmaa_single if model.detailed_health else period.filing_status == 'Single')
+        for period in model.periods)
 
 
 def older(model: Model) -> Model:
