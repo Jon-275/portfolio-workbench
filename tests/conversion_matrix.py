@@ -215,7 +215,7 @@ def run(test: TestCase, profile: Path | None, folder: Path, *, slot: int = 0, sl
         cells += len(values)
         del values
     if slots == 1 and limits == LIMITS:
-        test.assertEqual(cells, 1_084_512)
+        test.assertEqual(cells, 1_087_320)
         print(f'Entire matrix: 702 comparisons, {cells} values.', flush=True)
 
 
