@@ -27,7 +27,10 @@ A **source block** is a table of law figures at the foot of ``Tax_Tables``, list
 - T2. The law cells of rows 1 to 265 and the state tax table keep every value and formula.
 - T3. The figures agree with what the sources say of one another. A figure that could not be confirmed is blank and
   named. ``tests/law_block_check.py`` compares each figure with the reading of a second person.
-- T4. No formula, Python rule or VBA module reads a block.
+- T4. Both engines read the blocks: a figure is a number or blank, and a text, a logical value, an error or a
+  formula is refused. No formula, Python rule or VBA rule uses one.
+- T5. Each figure has a place in the digest, of schema v8, and a segment of its own in the live context. A changed
+  figure changes both and no result.
 - T6. Each block says "Not used yet".
 
 ``test_cp4_gate`` holds the other side: no figure, formula, literal or name moves but the declared ones.
@@ -53,6 +56,7 @@ from lxml import etree
 
 import contribution_policy
 import cp4_gate as gate
+import engine_context
 import law_sources
 import ledger_fields
 from ledger_fields import Field
@@ -61,6 +65,9 @@ import python_baseline
 import python_baseline_model
 import report_tables
 from risk_engine import ledger, ledger_view
+from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
+from risk_engine.scenario import ScenarioError
+from test_new_inputs_inactive import figures, payload_of
 from workbook_formulas import Area, FormulaView, address_of, column_letter, references
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +127,8 @@ MARKER = 'Not used yet'
 # The blocks in their order, with the count of figures of each, held apart from the registry.
 FIGURES = {'contribution_limits': 20, 'medicare_surcharge': 45, 'social_security_claim_factors': 13, 'earnings_test_exempt': 2,
            'senior_deduction': 6, 'rmd_start_age': 11, 'uniform_lifetime': 1}
+# Every figure cell of the blocks, in their order.
+FIGURE_CELLS = {place: value for block in law_sources.BLOCKS.values() for place, value in block.figures.items()}
 LAST_CP3_ROW = 407  # The last row of the state tax table.
 # Every cell of Tax_Tables to row 407 as cp4-l2a left it: address, value and formula, a line each, in their order.
 LAW_AND_STATE_CELLS = '5ed9d7c93b87fb520db616a2165ff30c6215509f305dfa6448b843b1e09749a4'
@@ -466,6 +475,11 @@ def block_readers(view: FormulaView) -> tuple[list[str], int]:
     return found, count
 
 
+def with_sources(entered: Mapping[str, Any]) -> PlanInputs:
+    """Read the example of this tree's build with some figures of the source blocks replaced."""
+    return load_plan_inputs(gate.authored(), overrides={law_sources.SHEET: entered})
+
+
 def unresolved_tables(source: str) -> list[str]:
     """Name each ``table:`` id in the headers of a VBA module that is not a registered block."""
     cited = [name for line in re.findall(r"^' Source: (.*)$", source, re.MULTILINE) for name in re.findall(r'\btable:([\w-]+)', line)]
@@ -550,17 +564,52 @@ class Tables(TestCase):
         self.assertEqual(differs, {'C93': (446.4, 446.3)})
 
     def test_no_rule_reads_a_block(self) -> None:
-        """T4: no formula reads a block, and no module of either engine names one or the registry."""
+        """T4: no formula reads a block, and in both engines only the readers name the registry or what they read."""
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
         self.assertEqual(found, [])
         self.assertGreater(count, 28_000)
         paths = [*sorted((ROOT / 'tools' / 'risk_engine').glob('*.py')), *sorted(ENGINE.glob('*.bas'))]
         self.assertGreater(len(paths), 60)
-        named = [f'{path.name}: {word}' for path in paths for word in (*law_sources.BLOCKS, 'law_sources')
+        named = [f'{path.name}: {word}' for path in paths for word in (*law_sources.BLOCKS, 'law_sources', 'sources', 'CheckSources')
                  if re.search(rf'\b{word}\b', path.read_text(encoding='utf-8'))]
         # The ledger column of the senior deduction (cp4-l2a) has the name of the block; it is no reader of it.
-        self.assertEqual(named, ['ledger.py: senior_deduction'])
+        self.assertEqual(named, ['ledger.py: senior_deduction', 'money_cap.py: sources', 'plan_inputs.py: sources',
+                                 'scenario.py: law_sources', 'scenario.py: sources', 'EngineSheetRead.bas: CheckSources'])
+
+    def test_both_engines_read_and_ignore(self) -> None:
+        """T4: both readers take every figure of the registry, keep a blank blank, and refuse anything else."""
+        self.assertEqual(with_sources({}).sources, FIGURE_CELLS)
+        for block in law_sources.BLOCKS.values():
+            place = next(iter(block.figures))
+            for entered, held in ((None, None), ('', None), (0, 0), (0.5, 0.5)):
+                with self.subTest(place=place, entered=entered):
+                    self.assertEqual(with_sources({place: entered}).sources, {**FIGURE_CELLS, place: held})
+            for entered in ('6000', True):
+                with self.subTest(place=place, entered=entered), self.assertRaisesRegex(ScenarioError, rf'^Tax_Tables!{place}: '):
+                    with_sources({place: entered})
+        reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
+        check = reader.split('Private Sub CheckSources(', 1)[1].split('End Sub', 1)[0]
+        self.assertEqual(re.findall(r'\b[B-H]\d{3}\b', check), list(FIGURE_CELLS))
+        self.assertIn(f'    ReadBaseArea "Sources", "Tax_Tables", "{law_sources.AREA}", jurisdiction\n', reader)
+
+    def test_a_source_value_moves_the_fingerprint_only(self) -> None:
+        """T5: each figure has its place in the digest and its segment; changed figures change no result."""
+        payload = payload_of(lambda: with_sources({}))
+        self.assertEqual((payload['schema'], payload['sources']),
+                         ('risk-scenario-v8', {place: float(value) for place, value in FIGURE_CELLS.items()}))
+        plain = with_sources({})
+        for block in law_sources.BLOCKS.values():
+            place = next(iter(block.figures))
+            with self.subTest(place=place):
+                self.assertEqual(len({plain.digest, *(with_sources({place: value}).digest for value in (None, 0, 1))}), 4)
+        changed = with_sources(dict.fromkeys(FIGURE_CELLS, 1))
+        self.assertEqual(figures(changed), figures(plain))
+        state = gate.found_build()['literals'][engine_context.STATE_SHEET]
+        context = [text.strip('"') for cell, text in state.items() if cell.startswith(engine_context.SEGMENT_SOURCE_COLUMN)]
+        self.assertEqual([context.count(f'Tax_Tables!{place}') for place in FIGURE_CELLS], [1] * sum(FIGURES.values()))
+        self.assertLessEqual(len(FIGURE_CELLS), 106)
+        self.assertEqual(state[engine_context.CELLS['Engine_ChunkCount']], '6')
 
     def test_table_ids_resolve(self) -> None:
         """Each ``table:`` id in a VBA header is a registered block, and the engine record names every block."""
