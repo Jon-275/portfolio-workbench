@@ -809,6 +809,43 @@ def check_birth_years(sheet: Any, column: str, profile: object) -> None:
             _invalid(place, f'enter a whole birth year that gives an age from 0 to {input_order.OLDEST_AGE} in the opening year')
 
 
+def _has_staged(sheet: Any) -> bool:
+    """Whether a workbook's layout has the input rows that no rule uses yet."""
+    return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
+
+
+def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
+    """Read those rows of the selected scenario by ``Inputs`` row. Refuse what ``Inputs!B154`` refuses, in its words.
+
+    A blank stays ``None``: it is neither 0 nor the value an earlier workbook stands for. A layout without the rows gives
+    that value, and so does a spouse row of a Single plan, whatever its cell holds.
+    """
+    joint = profile == 'Joint'
+    entered: dict[int, object] = {}
+    for staged in input_order.STAGED if _has_staged(sheet) else ():
+        if staged.joint_only and not joint:
+            continue
+        place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
+        cell = sheet[f'{column}{staged.row}']
+        if cell.data_type in ('e', 'f'):
+            _invalid(place, 'formula error or expected a literal value')
+        value = cell.value
+        if value in (None, ''):
+            accepted = staged.optional
+        else:
+            accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
+                        and not (staged.whole and value % 1))
+        if not accepted:
+            _invalid(place, staged.refusal)
+        entered[staged.row] = value
+    return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
+
+
+def staged_part(book: Any, values: Mapping[int, Cell]) -> dict[str, Cell] | None:
+    """What the digest holds of those rows, by key. A workbook without them has no such part, and its digest stays."""
+    return {staged.key: values[staged.row] for staged in input_order.STAGED} if _has_staged(book['Inputs']) else None
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -914,6 +951,13 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
         for row in HSA_RETURN_ROWS:
             location = f'Inputs!B{row}'
             inputs[row] = _number(_cell(cached['Inputs'][f'B{row}'], location), location)
+    inputs.update(staged_entries(raw['Inputs'], selected_col, profile))
+    for staged in input_order.STAGED if _has_staged(raw['Inputs']) else ():
+        if profile == 'Joint' or not staged.joint_only:
+            location = f'Inputs!B{staged.row}'
+            saved = _cell(cached['Inputs'][f'B{staged.row}'], location)
+            # The selector shows a blank as an empty text.
+            _matches(None if saved == '' else saved, inputs[staged.row], location)
     _validate_assumptions(inputs)
     return selected, inputs, _one_offs(raw)
 
@@ -926,7 +970,8 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
     for row in (9, 10, 45, 50, 67, 87, 88):
-        integer(row, 0, 125)
+        if inputs[row] is not None or row not in input_order.OPTIONAL_BLANKS:
+            integer(row, 0, 125)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a
     # two-person plan with detailed healthcare; elsewhere the field is unused.
     if inputs.get(101) == 1 and inputs.get(PROFILE_ROW) != 'Single':
@@ -1290,11 +1335,12 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             real_wage_growth, benefit_floor, retained_basis, explicit_policy: StatePolicy | None = None,
             state_pilot: bool = False, state_runtime: bool = False, with_state_filing: bool = False,
             california: StatePolicy = CALIFORNIA_POLICY,
-            with_state_catalog: bool = False) -> str:
+            with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     payload = {
         'schema': 'risk-scenario-v1',
-        'inputs': {row: float(inputs[row]) for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
+        'inputs': {row: None if inputs[row] is None and row in input_order.OPTIONAL_BLANKS else float(inputs[row])
+                   for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
         'one_offs': one_offs,
         'tax': {coordinate: float(value) for coordinate, value in tax.items()},
         'allocation': [allocation.means, allocation.volatilities, allocation.ordinary_yields,
@@ -1329,6 +1375,9 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
         payload['schema'] = 'risk-scenario-v6' if state_runtime else 'risk-scenario-state-catalog-preview-v1'
         payload['state_policy']['schema'] = state_catalog.WORKBOOK_SCHEMA
         payload['state_policy']['registry'] = state_catalog.CATALOG
+    if staged is not None:
+        payload['schema'] = 'risk-scenario-v7'
+        payload['staged'] = {key: None if value is None else float(value) for key, value in staged.items()}
     if PROFILE_ROW in inputs:
         key = 'household_profile' if with_state_filing else 'household_profile_diagnostic'
         payload[key] = inputs[PROFILE_ROW]
@@ -1496,7 +1545,7 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                             explicit_policy=explicit_policy, state_pilot=state_pilot, state_runtime=state_runtime,
                             with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                             california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
-                                        else CALIFORNIA_POLICY)),
+                                        else CALIFORNIA_POLICY), staged=staged_part(raw, inputs)),
                     workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                     state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
                     real_wage_growth=real_wage_growth, benefit_floor=benefit_floor)

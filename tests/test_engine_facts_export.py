@@ -93,7 +93,7 @@ import vba_modules
 HOUSEHOLDS, RECORDED, OLDER, CONSTRUCTED, PAYROLL = 71, 52, 3, 12, 4
 YEARS = 3070
 CONFIRMED_YEARS = 33       # 24, 5, 1 and 3 working years of the four payroll households
-CELLS = 173_493
+CELLS = 174_345
 FACT_VALUES = 324_358      # 2 paths x (3,070 years x 51 + 71 households x 79)
 POLICY_VALUES = 331_560    # 2 paths x 3,070 years x 54
 PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
@@ -606,7 +606,8 @@ class Export(TestCase):
         rows = fixture.HISTORY_ENTRY_ROWS
         blank_rows = Counter(row for inputs in Fixture.households.values()
                              for row, value in inputs.values.items() if value is None)
-        self.assertEqual(set(blank_rows), set(rows))
+        # The facts read none of the rows no rule uses yet, so a blank one and an absent one are the same to them.
+        self.assertEqual(set(blank_rows), {*rows, *fixture.STAGED_BLANK_ROWS})
         dated = [name for name, inputs in Fixture.households.items() if rows[0] in inputs.values]
         self.assertEqual((len(dated), [name for name in Fixture.households if name not in dated]),
                          (HOUSEHOLDS - OLDER, ['older-joint-survivor', 'older-joint-both-living', 'older-single-profile']))
@@ -638,7 +639,7 @@ class Export(TestCase):
         inputs = Fixture.households['texas-example']
         with self.assertRaisesRegex(ValueError, 'Inputs row 131 needs a number'):
             facts.plan_facts(with_values(inputs, {**inputs.values, 131: None}))
-        with self.assertRaisesRegex(ValueError, 'None outside the history entry rows \\[131\\]'):
+        with self.assertRaisesRegex(ValueError, 'None outside the rows that may be blank \\[131\\]'):
             fixture.plan_blocks(with_values(inputs, {**inputs.values, 131: None}), (0.0,))
 
     def test_each_policy_value_is_read_from_the_year_quote(self) -> None:
@@ -858,14 +859,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 143}, {'facts.py': 305, 'plan_inputs.py': 123}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 145}, {'facts.py': 305, 'plan_inputs.py': 125}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (142, 48)})
+        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (150, 54)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -896,7 +897,7 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'the reader refuses a workbook of another layout': (
         ('plan_inputs.py', 251), ('plan_inputs.py', 260), ('plan_inputs.py', 263), ('plan_inputs.py', 267)),
     'the reader turns a failed read into one refusal': (
-        ('plan_inputs.py', 299), ('plan_inputs.py', 300), ('plan_inputs.py', 301), ('plan_inputs.py', 302)),
+        ('plan_inputs.py', 300), ('plan_inputs.py', 301), ('plan_inputs.py', 302), ('plan_inputs.py', 303)),
 }
 # The branch arms no household runs, by rule: (file, line, arms not run). A rule of facts.py
 # names a condition a VBA port must still get right without a fixture year to show it.
@@ -916,11 +917,12 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
         ('plan_inputs.py', 124, 1), ('plan_inputs.py', 146, 1), ('plan_inputs.py', 147, 2), ('plan_inputs.py', 164, 3),
         ('plan_inputs.py', 172, 1), ('plan_inputs.py', 186, 2), ('plan_inputs.py', 195, 2), ('plan_inputs.py', 203, 3),
         ('plan_inputs.py', 250, 2), ('plan_inputs.py', 252, 2), ('plan_inputs.py', 259, 1), ('plan_inputs.py', 262, 1),
-        ('plan_inputs.py', 265, 2), ('plan_inputs.py', 266, 2), ('plan_inputs.py', 299, 2), ('plan_inputs.py', 301, 2)),
+        ('plan_inputs.py', 265, 2), ('plan_inputs.py', 266, 2), ('plan_inputs.py', 300, 2), ('plan_inputs.py', 302, 2)),
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
         ('plan_inputs.py', 209, 1), ('plan_inputs.py', 211, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 171, 1), ('plan_inputs.py', 188, 9), ('plan_inputs.py', 189, 2), ('plan_inputs.py', 194, 2)),
+        ('plan_inputs.py', 171, 1), ('plan_inputs.py', 188, 3), ('plan_inputs.py', 189, 10), ('plan_inputs.py', 192, 3),
+        ('plan_inputs.py', 194, 2), ('plan_inputs.py', 198, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
         ('plan_inputs.py', 219, 1),),
 }

@@ -263,13 +263,14 @@ TRACKED_FILES = (
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
     'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
-    'tests/test_reader_refusal_parity.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
+    'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 17 others run the other files: 23 commands without a row. Unit K9-5
-# retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 21, 'tracked_commands': 17, 'commands': 23}
+# Six commands run the fixture's modules, 16 others run the other files: 22 commands without a row. Unit K9-5
+# retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
+# cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 20, 'tracked_commands': 16, 'commands': 22}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -1714,7 +1715,24 @@ CP4_L1A2 = TaskCount('cp4-l1a2', added=7, modules=('test_new_inputs_inactive',),
     'test_ordered_inputs.Status.test_status_column', 'test_ordered_inputs.Notes.test_notes'))
 
 # Both engines read the inputs.
-CP4_L1B = TaskCount('cp4-l1b')
+CP4_L1B = TaskCount('cp4-l1b', added=15, gone=3, tests=(
+    'test_ordered_inputs.Reader.test_staged_rows_are_wired',
+    *_tests('test_new_inputs_inactive.Wired', 'every_value_keeps_every_figure', 'every_value_moves_the_fingerprint',
+            'identity_versions', 'blank_is_not_zero', 'refusals_agree', 'single_plans_use_dormant_values',
+            'no_rule_reads_a_staged_input', 'replaced_caches_load_the_same',
+            'a_row_added_to_the_blanks_is_blank_in_both_engines', 'a_saved_value_that_differs_is_refused'),
+    *_tests('test_new_inputs_inactive.Controls', 'a_value_that_reaches_a_rule_is_seen', 'a_blank_read_as_zero_is_seen',
+            'a_key_left_out_is_seen', 'a_rule_that_names_a_row_is_seen')), retired=(
+    RetiredTests(
+        'They held that no reader takes a staged input. Both engines read each one now, and what stays true is that no '
+        'value of it moves a figure.',
+        ('test_ordered_inputs.Reader.test_staged_rows_are_wired',
+         'test_new_inputs_inactive.Wired.test_every_value_keeps_every_figure',
+         'test_new_inputs_inactive.Wired.test_no_rule_reads_a_staged_input',
+         'test_cp4_gate.Staged.test_every_staged_value_keeps_every_figure'),
+        ('test_ordered_inputs.Build.test_no_value_reaches_the_reader',
+         'test_new_inputs_inactive.Placed.test_no_reader_sees_a_staged_value',
+         'test_new_inputs_inactive.Controls.test_a_wired_row_is_seen')),))
 
 # The ledger fields.
 CP4_L2A = TaskCount(

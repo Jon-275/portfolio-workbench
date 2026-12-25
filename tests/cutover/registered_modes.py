@@ -17,7 +17,8 @@ import parity_fields as fields
 # Moved with cutover unit K9-4: the report suite pinned fewer formulas once the trial model was gone. Moved
 # again with unit K9-5: that suite, report-equivalence, retired with the formula model it recalculated.
 # Moved with task cp4-l2a: the base-plan suite reads 64 more ledger columns of each plan.
-REGISTRY = '1ef12e5ab5269a36a28142169e1f563a490cac73d0d99516912138ac03ba12bf'
+# And with cp4-l1b: three suites read 12 more input rows of each plan, and the reader has two more probes.
+REGISTRY = '976a48945dd35a1cc35339acf9eb00346dae0f7a966616fcde04130f4791c250'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')

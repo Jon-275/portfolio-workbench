@@ -89,7 +89,10 @@ class Divisors(TestCase):
         import engine_denominators as rules
         self.assertIn(f'Case "{rules._RATE}", _', reader)
         self.assertIn(f'"{rules._REFERENCE}"', reader)
-        self.assertNotIn('Then Refuse ready', reader)
+        # Only the status of the inputs no rule uses yet is given as it is.
+        self.assertEqual(reader.count('Then Refuse ready'), 1)
+        self.assertIn('Range("B154").Value2\n        If VarType(ready) = vbString Then\n'
+                      '            If ready <> "OK" Then Refuse ready\n', reader)
 
     def test_ledger_numerical_guards_in_both_engines(self) -> None:
         """Exercise actual VBA arithmetic in process with no Excel or Calc application."""

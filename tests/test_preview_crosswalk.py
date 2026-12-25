@@ -159,7 +159,7 @@ class Crosswalk(unittest.TestCase):
         self.assertEqual(sorted(n for n in rows.values() if n > 1), [4, 4, 4])
         groups = self.data['partitions']
         readers = [p for i in range(4) for p in groups[f'reader-{i}']]
-        self.assertEqual((len(readers), len(set(readers))), (52, 52))
+        self.assertEqual((len(readers), len(set(readers))), (54, 54))
         self.assertEqual(sorted(p for i in range(4) for p in groups[f'grid-{i}']), list(range(1, 14)))
 
     def test_same_count_changes_cannot_pass(self) -> None:

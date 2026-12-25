@@ -150,8 +150,9 @@ class ReaderProofControls(unittest.TestCase):
         import reader_refusal_census_live as live
         from tempfile import TemporaryDirectory
         from shutil import copyfile
+        import cp4_gate
 
-        book = census.ROOT / 'workbook/retirement-model.xlsm'
+        book = cp4_gate.authored()
         with TemporaryDirectory() as scratch:
             groups = [Path(scratch) / name for name in ('market', 'base')]
             for group, cases in zip(groups, (live.PROBES[:10], live.PROBES[10:]), strict=True):

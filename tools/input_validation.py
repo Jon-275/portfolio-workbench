@@ -123,7 +123,7 @@ def staged_check(staged: StagedInput) -> str:
     cell, profile = f'B{staged.row}', f'B{WORKBOOK_HOUSEHOLD_PROFILE_ROW}'
     whole = f',{cell}=INT({cell})' if staged.whole else ''
     blank = f'IF(ISTEXT({cell}),{cell}="",FALSE)' if staged.optional else 'FALSE'
-    message = f'"{staged.ask} on {SHEET} row {ROWS[staged.row]}{", or leave it blank" if staged.optional else ""}"'
+    message = f'"{staged.refusal}"'
     if staged.joint_only:
         message = f'IF(ISTEXT({profile}),IF(EXACT({profile},"Joint"),{message},"OK"),"OK")'
     return f'=IF(IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank}),"OK",{message})'
