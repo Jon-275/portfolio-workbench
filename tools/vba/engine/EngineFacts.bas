@@ -72,11 +72,13 @@ Private Const START_STATUS_ROW As Long = 525
 Private Const DIVISOR_72_ROW As Long = 535
 ' The yearly limits on saving, in their block on Tax_Tables: how many are in use, the row of each amount of 2027 and the
 ' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid.
-Private Const LIMIT_TOTAL As Long = 1
+Private Const LIMIT_TOTAL As Long = 3
 Public Const LIMITS_BASE_YEAR As Long = 2027
 Private Const DEFERRAL_LIMIT_ROW As Long = 413
 Private Const DEFERRAL_STEP_ROW As Long = 421
 Private Const CATCH_UP_AGE As Long = 50
+Private Const LARGER_CATCH_UP_AGE As Long = 60
+Private Const LARGER_CATCH_UP_END As Long = 64
 Private Const LIMIT_REFUSAL As String = "A contribution limit and its step on Tax_Tables must be numbers above 0."
 ' The codes of how a person's saving stands to the limit, in the order the report writes them.
 Private Const SAVING_NONE As Long = 1
@@ -828,20 +830,25 @@ InvalidLimit:
     Refuse "The contribution limits cannot be represented."
 End Sub
 
-' Rule: a person under 50 saves the least of pay, request and limit. What pay allows of a request above the limit is the excess.
-' It stays in pay. Someone who may catch up has a larger limit, which no rule checks yet.
+' Rule: from 50 on a person may save more than the limit on deferrals, and the most in the years of 60 to 63.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_catch_up
+Private Function OwnerCatchUp(ByVal k As Long, ByVal age As Double) As Double
+    If age < CATCH_UP_AGE Then Exit Function
+    If age >= LARGER_CATCH_UP_AGE And age < LARGER_CATCH_UP_END Then
+        OwnerCatchUp = mLimit(k, 3)
+    Else
+        OwnerCatchUp = mLimit(k, 2)
+    End If
+End Function
+
+' Rule: a person saves the least of pay, request and limit with catch-up. What pay allows of a request above that is the excess.
+' It stays in pay.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_owner_saving
-Private Sub OwnerSaving(ByVal owner As Long, ByVal age As Double, ByVal wages As Double, ByVal asked As Double, _
-                        ByVal limit As Double)
-    Dim possible As Double
-    possible = MinOf(MaxOf(0, wages), asked)
-    If age >= CATCH_UP_AGE Then
-        mSaved(owner) = possible
-    Else
-        mSaved(owner) = MaxOf(0, MinOf(MinOf(wages, asked), limit))
-    End If
-    mExcess(owner) = possible - mSaved(owner)
+Private Sub OwnerSaving(ByVal owner As Long, ByVal k As Long, ByVal age As Double, ByVal wages As Double, ByVal asked As Double)
+    mSaved(owner) = MaxOf(0, MinOf(MinOf(wages, asked), mLimit(k, 1) + OwnerCatchUp(k, age)))
+    mExcess(owner) = MinOf(MaxOf(0, wages), asked) - mSaved(owner)
 End Sub
 
 ' Rule: each person has a limit of their own. Two earners split the request as they split pay; one earner, and a survivor, has all.
@@ -859,8 +866,8 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     If joint Then
         If Entered(11) <> 1 Then first = asked * Entered(126)
     End If
-    OwnerSaving 1, mAge(k), primary, first, mLimit(k, 1)
-    OwnerSaving 2, mSpouseAge(k), partner, asked - first, mLimit(k, 1)
+    OwnerSaving 1, k, mAge(k), primary, first
+    OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
 End Sub
 
 ' Rule: a person's saving is above the limit, within it, or there is none.
@@ -1145,6 +1152,7 @@ Private Sub YearFacts(ByVal k As Long)
     Dim surcharge As Boolean
     Dim irmaaSingle As Boolean
     Dim retired As Long
+    Dim j As Long
     Dim owner As Double
     Dim ownerAge As Double
     Dim hsaOwnerAge As Double
@@ -1349,7 +1357,9 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_DATING_RATE) = mDatingRate(k)
     mFact(k, FACT_DEFERRAL_BY_OWNER_PRIMARY) = mSaved(1)
     mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
-    mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL) = mLimit(k, 1)
+    For j = 1 To LIMIT_TOTAL
+        mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j - 1) = mLimit(k, j)
+    Next j
 End Sub
 
 ' Port of facts.plan_facts: every year's facts at full precision. With onSamples False every

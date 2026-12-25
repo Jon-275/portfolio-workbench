@@ -112,12 +112,12 @@ Public Const PAYROLL_COLUMN_TOTAL As Long = 35
 
 ' Where each group starts in the facts field list
 Public Const FACTS_BASE_YEAR As Long = 0
-Public Const FACTS_BASE_POLICY As Long = 54
-Public Const FACTS_BASE_OPENING As Long = 108
-Public Const FACTS_BASE_ASSUMPTIONS As Long = 130
-Public Const FACTS_BASE_LAW As Long = 143
-Public Const FACTS_BASE_PAYROLL As Long = 187
-Public Const FACTS_FIELD_TOTAL As Long = 201
+Public Const FACTS_BASE_POLICY As Long = 56
+Public Const FACTS_BASE_OPENING As Long = 110
+Public Const FACTS_BASE_ASSUMPTIONS As Long = 132
+Public Const FACTS_BASE_LAW As Long = 145
+Public Const FACTS_BASE_PAYROLL As Long = 189
+Public Const FACTS_FIELD_TOTAL As Long = 203
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -174,7 +174,9 @@ Public Const FACT_DATING_RATE As Long = 51
 Public Const FACT_DEFERRAL_BY_OWNER_PRIMARY As Long = 52
 Public Const FACT_DEFERRAL_BY_OWNER_SPOUSE As Long = 53
 Public Const FACT_CONTRIBUTION_LIMITS_DEFERRAL As Long = 54
-Public Const FACT_TOTAL As Long = 54
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP As Long = 55
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 As Long = 56
+Public Const FACT_TOTAL As Long = 56
 
 ' Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 Public Const POLICY_FEDERAL_DEDUCTION As Long = 1

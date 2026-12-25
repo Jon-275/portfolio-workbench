@@ -74,7 +74,7 @@ Enter opening account balances and annual savings. Include each owner's first Ro
 
 Choose one type for the opening Roth balance: **1 = Roth IRA**, **2 = workplace Roth**. Use a separate estimate for a mix of both types or inherited accounts. Rows 90–98 set ownership and access details.
 
-Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person under 50 saves at most the yearly limit, $25,500 in 2027, and what you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits both the pay and the contributions. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
+Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person saves at most the yearly limit, $25,500 in 2027 and more from age 50. What you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits both the pay and the contributions. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
 
 Enter the annual Roth IRA savings target for the people in the plan. It rises with inflation, but available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 

@@ -70,10 +70,10 @@ SURCHARGE_BASE_YEAR = 2027
 
 # The yearly limits on workplace and health saving, in their block on Tax_Tables: for each figure of ``SavingLimits`` the cell
 # of its 2027 amount and that of the step its increases are rounded down to.
-LIMIT_CELLS = (('C413', 'B421'),)
+LIMIT_CELLS = (('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'))
 LIMITS_BASE_YEAR = 2027
-# From this age on a person may save more than the limit on deferrals, by an amount no rule checks yet.
-CATCH_UP_AGE = 50
+# From the first age on a person may save a catch-up above the limit on deferrals. From the second to before the third it is larger.
+CATCH_UP_AGE, LARGER_CATCH_UP_AGE, LARGER_CATCH_UP_END = 50, 60, 64
 NOT_SAVING, WITHIN_LIMITS, ABOVE_LIMIT = 'Not saving', 'Within limits', 'Above the limit'
 
 
@@ -114,9 +114,14 @@ class OpeningFacts:
 
 
 class SavingLimits(NamedTuple):
-    """What the law lets one person save in a year. After 2027 it is an estimate that follows prices."""
+    """What the law lets one person save in a year, with the catch-up from 50 on and the one of ages 60 to 63.
+
+    After 2027 it is an estimate that follows prices.
+    """
 
     deferral: float
+    catch_up: float
+    catch_up_60_63: float
 
 
 class OwnerSaving(NamedTuple):
@@ -705,12 +710,17 @@ def _health(inputs: PlanInputs, row: _Row, care: float) -> Cells:
     return cells
 
 
+def _catch_up(age: int, limits: SavingLimits) -> float:
+    """Return what a person may save above the limit on deferrals in the year they reach this age."""
+    if age < CATCH_UP_AGE:
+        return 0.0
+    return limits.catch_up_60_63 if LARGER_CATCH_UP_AGE <= age < LARGER_CATCH_UP_END else limits.catch_up
+
+
 def _owner_saving(age: int, wages: float, asked: float, limits: SavingLimits) -> OwnerSaving:
     """Return what a person of this age saves of what they ask for. Pay below the request is no excess."""
-    possible = min(max(0.0, wages), asked)
-    # Someone who may catch up has a larger limit, which no rule checks yet.
-    saved = possible if age >= CATCH_UP_AGE else max(0.0, min(wages, asked, limits.deferral))
-    return OwnerSaving(saved, possible - saved)
+    saved = max(0.0, min(wages, asked, limits.deferral + _catch_up(age, limits)))
+    return OwnerSaving(saved, min(max(0.0, wages), asked) - saved)
 
 
 def _savings(inputs: PlanInputs, working: bool, joint: bool, ages: tuple[int, int], wages: tuple[float, float], cpi: float,

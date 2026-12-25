@@ -38,7 +38,7 @@ from cell_numbers import is_negative_zero, refuse_subnormal
 from healthcare import TRANSFERRED_HSA
 from . import ledger, policy_view
 from .annual import SHORTFALL
-from .facts import LIMITS_BASE_YEAR, NOT_SAVING, SURCHARGE_BASE_YEAR, compound, saved_rows
+from .facts import LIMITS_BASE_YEAR, NOT_SAVING, SURCHARGE_BASE_YEAR, SavingLimits, compound, saved_rows
 from .funding import FundingRecord
 from .funding_direct import Counters
 from .tax import BASE_YEAR_FIELDS
@@ -111,7 +111,8 @@ def field_source(name: str) -> str:
     if name in NOT_SOURCED:
         return 'not sourced'
     if sheet == 'Year_Policy':
-        if name in ('year_policy.rmd_divisor', 'year_policy.deferral_limit', 'year_policy.contribution_limits_base_year'):
+        if name in ('year_policy.rmd_divisor', 'year_policy.contribution_limits_base_year',
+                    *(f'year_policy.{short}_limit' for short in SavingLimits._fields)):
             return 'facts'
         if name.startswith('year_policy.surcharge_'):
             return 'surcharge'
@@ -501,7 +502,7 @@ def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
     for name, figures in (('floor_single', table.single), ('floor_joint', table.joint), ('amount', table.amounts[1:])):
         row.update({f'surcharge_{name}_{place}': float(figure) for place, figure in enumerate(figures, 1)})
     row['surcharge_base_year'] = float(SURCHARGE_BASE_YEAR)
-    row['deferral_limit'] = model.periods[position].contribution_limits.deferral
+    row.update({f'{short}_limit': figure for short, figure in model.periods[position].contribution_limits._asdict().items()})
     row['contribution_limits_base_year'] = float(LIMITS_BASE_YEAR)
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)

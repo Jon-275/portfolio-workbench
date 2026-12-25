@@ -797,7 +797,7 @@ class Facts(TestCase):
         return next(key for key, value in rows.items() if key[3] == index and key[0] == 1 and (value or not nonzero))
 
     def test_the_exact_output_passes_with_the_pinned_total(self) -> None:
-        self.assertEqual(self.total, 2 * (60 * 108 + 79) + 2 * (39 * 108 + 79))
+        self.assertEqual(self.total, 2 * (60 * 110 + 79) + 2 * (39 * 110 + 79))
         report = parity.compare_facts(self.stand_in(), total=self.total)
         self.assertTrue(report.passes, report.lines())
         self.assertEqual(report.summary(), f'2 households, {self.total} of {self.total} values compared, 0 differing, '
@@ -862,7 +862,7 @@ class Facts(TestCase):
         (folder / 'texas-example' / 'actual_facts.txt').unlink()
         report = parity.compare_facts(folder, total=self.total)
         self.assertFalse(report.passes)
-        self.assertEqual((report.absent, report.count('missing')), (['texas-example'], 2 * (60 * 108 + 79)))
+        self.assertEqual((report.absent, report.count('missing')), (['texas-example'], 2 * (60 * 110 + 79)))
         self.assertIn('texas-example: no actual_facts.txt', report.lines())
         folder = self.stand_in()
         (folder / 'another').mkdir()
@@ -874,7 +874,7 @@ class Facts(TestCase):
         (folder / 'households.txt').write_text('texas-example\n', encoding='ascii')
         report = parity.compare_facts(folder, total=self.total)
         self.assertEqual((report.passes, report.unlisted, report.count('compared')),
-                         (False, ['x-tx-single-aca'], 2 * (60 * 108 + 79)))
+                         (False, ['x-tx-single-aca'], 2 * (60 * 110 + 79)))
 
     def test_a_fixture_for_another_field_list_or_mode_is_refused(self) -> None:
         folder = self.stand_in()

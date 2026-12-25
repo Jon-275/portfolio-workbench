@@ -145,8 +145,8 @@ _BLOCKS = (
             Source('26 USC 223(b)(3)', 'additional HSA contribution from age 55', f'{CODE}26/223'),
             Source('26 USC 223(g)', 'cost-of-living adjustment of the HSA limits', f'{CODE}26/223'),
         ), '2026 and 2027', 'cp5-h4-1', (
-            'The plan uses the deferral limit of the 2027 column, for people under 50. No rule uses the other limits yet. After 2027 the '
-            'plan estimates: the limit follows your inflation rate and never falls. The table further up this sheet has 2026 limits too. '
+            'The plan uses the deferral limit and both catch-up limits of the 2027 column. No rule uses the other limits yet. After 2027 the '
+            'plan estimates: each limit follows your inflation rate and never falls. The table further up this sheet has 2026 limits too. '
             'The Roth wage threshold of a column decides the catch-up of that year. It is compared with wages of the year before from '
             'the same employer, and the notice names it by the year of those wages.',
             'An increase is rounded down to a multiple of its step; the HSA increase is rounded to the nearest. '

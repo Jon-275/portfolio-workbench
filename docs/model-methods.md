@@ -56,11 +56,19 @@ Payroll taxes use wages by earner. Confirm **Primary share of combined wages** u
 
 ### Yearly 401(k) limits
 
-401(k) saving before tax stops at a yearly limit for each person. For a person under 50 it is $25,500 in 2027. If you ask to save $30,750, the plan saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
+401(k) saving before tax stops at a yearly limit for each person. In 2027 it is:
 
-With two wage earners each person has a limit of their own. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person.
+| Age reached in the year | Limit |
+| --- | --- |
+| Under 50 | $25,500 |
+| 50 to 59, and 64 or over | $34,000, with a catch-up of $8,500 |
+| 60 to 63 | $37,250, with a catch-up of $11,750 |
 
-**From 2028 the limit is an estimate.** The plan raises the 2027 limit by your inflation rate, or by the inflation of each market trial. It rounds the increase down to a multiple of $500, as the law does, and never lowers the limit. Actual limits are published each fall for the next year.
+If you ask to save $30,750, a person of 40 saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
+
+With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person.
+
+**From 2028 the limits are an estimate.** The plan raises the 2027 limit and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
 
 **Projection** shows what each person asked for above the limit and whether their saving is within it. A person who earns less than the amount asked for saves no more than their pay, and the difference does not count as above the limit.
 
