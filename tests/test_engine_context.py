@@ -227,8 +227,8 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertFalse(all(PLAIN.fullmatch(f) or CHOICE.fullmatch(f) for f in mutant.values()))
 
     def test_blocks_follow_the_registry(self) -> None:
-        """The blocks are read in the registry's order, and Rules are the four build constants."""
-        self.assertEqual(tuple(block_areas()), ec.BASE_BLOCKS)
+        """The blocks are read in the registry's order, then the law sources, and Rules are the four build constants."""
+        self.assertEqual(tuple(block_areas()), (*ec.BASE_BLOCKS, ec.SOURCES))
         self.assertEqual(ec.registry_blocks()[:len(ec.BASE_BLOCKS)], ec.BASE_BLOCKS)
         self.assertEqual(RULES, (('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True),
                                  ('dated_history', True)))
@@ -269,7 +269,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1040 + 699 + 42 + 1559})
+            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -304,9 +304,10 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
         # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2. The
-        # context segments of their 33 entry cells and their 11 error checks are in the first and the third number.
+        # context segments of their 33 entry cells and their 11 error checks are in the first and the third number,
+        # and so are the segment and the error check of each of the 98 law figures (cp4-l2b).
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6537 + 1 + 699 + 42 + 1559 + 67)
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -451,7 +452,7 @@ class CandidateContextTest(unittest.TestCase):
         source = entry_precision.READER.read_text(encoding='ascii')
         self.assertIn(entry_precision.render(found.entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        self.assertEqual(len(found.entries), 869)
+        self.assertEqual(len(found.entries), 967)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
@@ -587,10 +588,10 @@ class CandidateContextTest(unittest.TestCase):
         self.assertLessEqual(max(map(len, texts)), MAX_CHUNK_TEXT)
 
     def test_generated_order_follows_the_blocks(self) -> None:
-        """Entry cells are ordered by block (the registry's order), then the order the closure reaches them."""
+        """Entry cells are ordered by block (the registry's order, then the law sources), then the order the closure reaches them."""
         found = closure(self.view)
         expected: list[tuple[str, str]] = []
-        for block in ec.BASE_BLOCKS:
+        for block in (*ec.BASE_BLOCKS, ec.SOURCES):
             expected.extend(cell for cell in found.by_block[block] if cell not in expected)
         self.assertEqual(list(found.entries), expected)
 

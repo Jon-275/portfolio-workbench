@@ -88,7 +88,8 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
 # Task cp4-l1a2 added a check of each on Inputs and their status in B154.
 # Task cp4-l1b added a context segment for each of their 33 entry cells and an error check of each row on Engine_State.
-STAGED_FORMULAS = 67 + 33 + 11
+# Task cp4-l2b added a context segment and an error check of each of the 98 law figures.
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680

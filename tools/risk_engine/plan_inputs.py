@@ -10,7 +10,7 @@ older layout is refused, and the scenario reader keeps handling it.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -66,7 +66,9 @@ class PlanInputs:
     """Everything a plan is computed from: entered values and law literals only.
 
     ``values`` maps a v1.7.0 ``Inputs`` row to the literal of the selected scenario. ``law``
-    maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it.
+    maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it. ``sources``
+    maps the address of each figure of the law source blocks to its number or ``None``; no rule
+    uses one yet, and a layout without the blocks has none.
     """
 
     values: Mapping[int, Cell]
@@ -77,6 +79,7 @@ class PlanInputs:
     state_policy: StatePolicy
     conventions: Conventions
     digest: str
+    sources: Mapping[str, Cell] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds the inputs directly."""
@@ -271,15 +274,16 @@ def read_plan_inputs(book: Any) -> PlanInputs:
     allocation = reader._allocation(book, values, reconcile_yields=False)
     law, risk = _law(book), _risk(book)
     conventions = Conventions(False, True, basis_header == 'Basis added to retained investments')
+    sources = reader.source_entries(book)
     digest = reader._digest(
         values, one_offs, {place: value for place, value in law.items() if type(value) in (int, float)}, allocation,
         {5: risk.stress_years, **dict(zip((6, 7, 8), risk.guardrail))}, risk.stress_returns, risk.return_basis,
         real_wage_growth=conventions.real_wage_growth, benefit_floor=conventions.benefit_floor,
         retained_basis=conventions.retained_basis, explicit_policy=policy, state_runtime=True, with_state_filing=True,
         california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog,
-        staged=reader.staged_part(book, values))
+        staged=reader.staged_part(book, values), sources=sources)
     return PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
-                      policy, conventions, digest)
+                      policy, conventions, digest, MappingProxyType(sources or {}))
 
 
 def load_plan_inputs(path: str | Path, *,

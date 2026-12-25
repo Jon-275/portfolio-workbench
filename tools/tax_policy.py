@@ -11,6 +11,7 @@ from types import ModuleType
 from openpyxl.utils.cell import absolute_coordinate
 
 from input_validation import WORKBOOK_HOUSEHOLD_PROFILE_ROW
+import law_sources
 import state_catalog
 import state_filing
 import state_tax_table
@@ -131,6 +132,8 @@ def configure_workbook_state_policy(put: Callable[[str, str, str, str], None],
     if with_multi_state_policy:
         # The dispatched state slots read the shared table, so every multi-state build has it.
         state_tax_table.configure(put)
+    if with_state_catalog:
+        law_sources.configure(put)
     error = f'"{WORKBOOK_JURISDICTION_ERROR}"'
     tax_inputs = _tax_input_check(with_single_filing_profile=with_single_filing_profile,
                                   with_multi_state_policy=with_multi_state_policy)

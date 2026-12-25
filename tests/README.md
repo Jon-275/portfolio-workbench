@@ -865,7 +865,7 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 664 sites in the 39 modules today (579 in the thirty-one engine
+  lists each place a reviewer must read: 668 sites in the 39 modules today (583 in the thirty-one engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
@@ -1588,12 +1588,12 @@ happened. The lists hold:
 - `STAGED_BLOCKS`: each staged source block with its whole range, titles and notes included, one of
   its number cells, values for that cell and its state. The ranges are below row 407 of
   `Tax_Tables` and do not overlap.
-  `StagedBlock('cp4-l2b', 'senior_deduction', 'A480:H488', 'B482', (6000, 1), 'staged')`
+  `StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'staged')`
 - `READER_FIELDS`: a part the reader's `PlanInputs` gains, with the keys of the staged inputs or
   blocks it is read from, each of them in the state `staged`.
   `ReaderField('cp4-l1b', 'staged', ('hsa_coverage', 'spouse_benefit_amount'))`
 - `FINGERPRINT`: the digest schema of a new build. The reader's digest of the CP3 parts must stay
-  the recorded one. `'risk-scenario-v7'`
+  the recorded one. `'risk-scenario-v8'`
 
 Each value of each staged input and block is entered alone in each of the four readings, and the
 CP3 inputs and the base view must stay the record's. While an entry is `placed`, no value may move
@@ -1618,9 +1618,14 @@ What a later task does:
    that last wrote it. Entries that are still true are not printed again.
 4. Write `STAGED_INPUTS`, `STAGED_FIELDS`, `STAGED_BLOCKS`, `READER_FIELDS` and `FINGERPRINT` by hand,
    and move the state of an input or block to `staged` in the task that wires it.
-5. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
+5. Change a source block in `tools/law_sources.py` only. Take each figure from the source its row names, opened
+   that day, and never from another file of the repository: `tests/law_block_check.py` compares the blocks with
+   a second reading, which is worth nothing if one was copied from the other. A figure that cannot be confirmed
+   stays blank with the note "Unavailable". `test_new_fields_inactive` holds the blocks, their sources and the
+   counts in the [CP4 gate record](../docs/decisions/engine-architecture.md#the-cp4-gate-record).
+6. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
    labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
-6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
+7. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
    and retires, and change no other record.
 
 What the gate does not hold:
@@ -1632,7 +1637,7 @@ What the gate does not hold:
 - Any figure of the 55 recorded plans under a staged value: their saved records have no cell for one.
   The gate tries staged values in the example only, and the market run only at each entry's last value.
   `test_new_inputs_inactive` enters the last value of every staged input in five of those plans.
-- The visible labels against their inputs (step 5 above).
+- The visible labels against their inputs (step 6 above).
 - How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional
   formats, protection, widths and links are new work with tests of their own.
 - The workbook-wide settings: calculation mode, opening view and theme.

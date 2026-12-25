@@ -17,6 +17,7 @@ from zipfile import BadZipFile
 import formula_split
 import investment_results
 import input_order
+import law_sources
 from ordered_input_reader import OrderedInputs, OrderedInputWorkbook
 import irmaa_history
 from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
@@ -846,6 +847,26 @@ def staged_part(book: Any, values: Mapping[int, Cell]) -> dict[str, Cell] | None
     return {staged.key: values[staged.row] for staged in input_order.STAGED} if _has_staged(book['Inputs']) else None
 
 
+def source_entries(book: Any) -> dict[str, Cell] | None:
+    """Read the figures of the law source blocks by address, or nothing from a workbook without them.
+
+    No rule uses one yet. A blank is ``None``. Anything but a number or a blank is refused, as in the VBA sheet reader.
+    """
+    if not _has_staged(book['Inputs']):
+        return None
+    rows = book[law_sources.SHEET].iter_rows(min_row=law_sources.FIRST_ROW, max_row=law_sources.LAST_ROW,
+                                             max_col=len(law_sources.COLUMNS))
+    cells = {f'{column}{row}': cell for row, line in enumerate(rows, law_sources.FIRST_ROW)
+             for column, cell in zip(law_sources.COLUMNS, line, strict=True)}
+    found: dict[str, Cell] = {}
+    for place in law_sources.FIGURES:
+        value = _cell(cells[place], f'{law_sources.SHEET}!{place}')
+        if isinstance(value, str) and value:
+            _invalid(f'{law_sources.SHEET}!{place}', 'expected a number')
+        found[place] = None if value == '' else value
+    return found
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -1335,7 +1356,8 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             real_wage_growth, benefit_floor, retained_basis, explicit_policy: StatePolicy | None = None,
             state_pilot: bool = False, state_runtime: bool = False, with_state_filing: bool = False,
             california: StatePolicy = CALIFORNIA_POLICY,
-            with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None) -> str:
+            with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
+            sources: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     payload = {
         'schema': 'risk-scenario-v1',
@@ -1378,6 +1400,9 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
     if staged is not None:
         payload['schema'] = 'risk-scenario-v7'
         payload['staged'] = {key: None if value is None else float(value) for key, value in staged.items()}
+    if sources is not None:
+        payload['schema'] = 'risk-scenario-v8'
+        payload['sources'] = {place: None if value is None else float(value) for place, value in sources.items()}
     if PROFILE_ROW in inputs:
         key = 'household_profile' if with_state_filing else 'household_profile_diagnostic'
         payload[key] = inputs[PROFILE_ROW]
@@ -1545,7 +1570,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                             explicit_policy=explicit_policy, state_pilot=state_pilot, state_runtime=state_runtime,
                             with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                             california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
-                                        else CALIFORNIA_POLICY), staged=staged_part(raw, inputs)),
+                                        else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
+                            sources=source_entries(raw)),
                     workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                     state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
                     real_wage_growth=real_wage_growth, benefit_floor=benefit_floor)

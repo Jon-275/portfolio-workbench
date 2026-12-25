@@ -60,6 +60,7 @@ from risk_engine.scenario import (
 )
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
 import input_order
+import law_sources
 from workbook_formulas import Area, FormulaView, address_of, column_letter, quoted, references
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +93,8 @@ FORMULA_MARK, LITERAL_MARK = 'f', 'v'
 
 # The base blocks, by the registry's block order, and where each is read on the candidate.
 BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules')
+# The law source blocks. Both readers read and check them last, and no rule uses them, so the registry has no such block.
+SOURCES = 'Sources'
 PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
 LAW_COLUMNS = 'ABCDEFGH'
 PLAN_ROW_TOTAL = 153
@@ -379,13 +382,14 @@ def rules_area() -> str:
 
 
 def block_areas() -> dict[str, str]:
-    """Each base block's range on the candidate, by block name, in the registry's order."""
+    """Each base block's range on the candidate, by block name, in the registry's order, then the law sources."""
     return {
         'Plan': f'{PLAN_SHEET}!$B$1:$B${PLAN_ROW_TOTAL}',
         'Law': f'{LAW_SHEET}!$A$1:$H${TAX_TABLE_LAST_ROW}',
         'Mix': f'{STATE_SHEET}!{mix_area()}',
         'OneOffs': f'{PLAN_SHEET}!$B${ONE_TIME_EXPENSE_ROWS.start}:$C${ONE_TIME_EXPENSE_ROWS.stop}',
         'Rules': f'{STATE_SHEET}!{rules_area()}',
+        SOURCES: f'{law_sources.SHEET}!{law_sources.AREA}',
     }
 
 
@@ -395,7 +399,7 @@ def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dic
     ``Plan``: ``Inputs!B`` at ``plan_rows``. ``Law``: the numeric literals of ``Tax_Tables!A1:H265``
     (texts and formulas load as blank and so drive nothing). ``Mix`` and ``Rules``: their
     ``Engine_State`` ranges. ``OneOffs``: ``Inputs!B75:C83``, the expense rows and the row the
-    reader refuses entries in.
+    reader refuses entries in. ``Sources``: the figures of ``law_sources``.
     """
     law = [(LAW_SHEET, f'{column}{row}') for row in range(1, TAX_TABLE_LAST_ROW + 1) for column in LAW_COLUMNS
            if f'{column}{row}' in entries.get(LAW_SHEET, frozenset())]
@@ -405,7 +409,7 @@ def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dic
                 for column in 'BC']
     del view
     return {'Plan': [(PLAN_SHEET, f'B{row}') for row in plan_rows()], 'Law': law, 'Mix': mix,
-            'OneOffs': one_offs, 'Rules': rules}
+            'OneOffs': one_offs, 'Rules': rules, SOURCES: [(law_sources.SHEET, place) for place in law_sources.FIGURES]}
 
 
 def entry_cells(view: FormulaView, sheets: Iterable[str]) -> dict[str, frozenset[str]]:
@@ -665,9 +669,17 @@ def reader_mapping() -> str:
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('
                   f'"{input_order.ENTRIES["B75"]}:{input_order.ENTRIES["C82"]}")',
                   'End Function', '',
-                  "' All five ranges must refer to this workbook's own input cells.",
+                  "' All six ranges must refer to this workbook's own input cells.",
                   'Private Sub ReadBaseAreas(ByRef jurisdiction As String)'))
     for label, area in block_areas().items():
         sheet, address = area.split('!')
         lines.append(f'    ReadBaseArea "{label}", "{sheet}", "{address}", jurisdiction')
+    lines.extend(('End Sub', '',
+                  "' Check each figure of the law sources (law_sources.FIGURES).",
+                  "' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.",
+                  "' Source: record:law-figures-that-no-rule-uses-yet",
+                  'Private Sub CheckSources(ByRef held As Variant)'))
+    places = tuple(law_sources.FIGURES)
+    for start in range(0, len(places), 20):
+        lines.append(f'    CheckFigures held, {law_sources.FIRST_ROW}, "{" ".join(places[start:start + 20])}"')
     return '\n'.join([*lines, 'End Sub', ''])

@@ -1,4 +1,4 @@
-"""Staged ledger fields: 64 registered columns that no rule writes yet (task cp4-l2a).
+"""Staged ledger fields and law source blocks: placed in the workbook, used by no rule (tasks cp4-l2a and cp4-l2b).
 
 A field is **staged** while the registry's ``staged`` map names the task that will activate it. It has a name,
 a place, a unit and a type, and both engines leave it blank in every row. Its CP5 task takes it out of the map
@@ -20,6 +20,19 @@ Invariants:
   cells in rows 5 to 130. The ledger's grey rule keeps its CP3 area, and no formula of the workbook (cell,
   name, format, validation or chart) reads a staged column.
 
+A **source block** is a table of law figures at the foot of ``Tax_Tables``, listed in ``tools/law_sources.py``:
+
+- T1. Each block has an id, a range of its own at row 410 or below, a status, the task that will use it, and for
+  each figure a source with its title, address and the day it was read. The authored sheet holds exactly the blocks.
+- T2. The law cells of rows 1 to 265 and the state tax table keep every value and formula.
+- T3. The figures agree with what the sources say of one another. A figure that could not be confirmed is blank and
+  named. ``tests/law_block_check.py`` compares each figure with the reading of a second person.
+- T4. Both engines read the blocks: a figure is a number or blank, and a text, a logical value, an error or a
+  formula is refused. No formula, Python rule or VBA rule uses one.
+- T5. Each figure has a place in the digest, of schema v8, and a segment of its own in the live context. A changed
+  figure changes both and no result.
+- T6. Each block says "Not used yet".
+
 ``test_cp4_gate`` holds the other side: no figure, formula, literal or name moves but the declared ones.
 """
 
@@ -27,7 +40,9 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator, Mapping
+from contextlib import closing
 from dataclasses import replace
+from fractions import Fraction
 from functools import cache
 from hashlib import sha256
 import json
@@ -37,18 +52,28 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
+from openpyxl import load_workbook
 
+import contribution_policy
 import cp4_gate as gate
+import engine_context
+import input_order
+import law_sources
 import ledger_fields
 from ledger_fields import Field
 import precision_moves
 import python_baseline
 import python_baseline_model
 import report_tables
-from risk_engine import ledger, ledger_view
+from risk_engine import ledger, ledger_view, scenario as reader
+from risk_engine.plan_inputs import PlanInputs, _Book, load_plan_inputs
+from risk_engine.scenario import Scenario, ScenarioError
+from test_new_inputs_inactive import figures, payload_of
 from workbook_formulas import Area, FormulaView, address_of, column_letter, references
+from xlsx_values import sheet_parts
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'tools' / 'vba' / 'engine'
@@ -104,6 +129,17 @@ WRITTEN_BY_TASK = {
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
+# The blocks in their order, with the count of figures of each, held apart from the registry.
+FIGURES = {'contribution_limits': 20, 'medicare_surcharge': 45, 'social_security_claim_factors': 13, 'earnings_test_exempt': 2,
+           'senior_deduction': 6, 'rmd_start_age': 11, 'uniform_lifetime': 1}
+# What names the registry of the source blocks, or what a reader gives of them, in the source of either engine.
+BLOCK_WORDS = (*law_sources.BLOCKS, 'law_sources', 'source_entries', 'CheckSources', 'Engine_In_Sources')
+LAST_CP3_ROW = 407  # The last row of the state tax table.
+# Every cell of Tax_Tables to row 407 as cp4-l2a left it: address, value and formula, a line each, in their order.
+LAW_AND_STATE_CELLS = '5ed9d7c93b87fb520db616a2165ff30c6215509f305dfa6448b843b1e09749a4'
+PRIMARY = ('https://www.irs.gov/', 'https://www.cms.gov/', 'https://www.govinfo.gov/', 'https://www.congress.gov/',
+           'https://www.law.cornell.edu/uscode/', 'https://www.law.cornell.edu/cfr/')
+RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 # The tags whose text is a formula in a worksheet or chart part, beside a cell's own.
 FORMULA_TAGS = ('formula', 'formula1', 'formula2', 'f')
 
@@ -411,6 +447,264 @@ class Build(TestCase):
         self.assertGreater(count, 28_000)
 
 
+def row_of(address: str) -> int:
+    """Return the row of a cell address."""
+    return address_of(address)[1]
+
+
+def registry_problems(blocks: Mapping[str, law_sources.Block]) -> list[str]:
+    """Name each block whose range, sources, figures or task break T1 or T3."""
+    tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
+    problems, last = [], LAST_CP3_ROW
+    for key, block in blocks.items():
+        cited = {name for row in block.table for name in row.sources}
+        listed = {source.name for source in block.sources}
+        problems += [f'{key}: {text}' for text, wrong in (
+            ('has another id', block.id != key), ('starts above row 410', block.first < law_sources.FIRST_ROW),
+            ('stands on the block or table above it', block.first <= last), ('names no known task', block.unit not in tasks),
+            ('cites a source it does not list, or lists one it does not cite', cited != listed),
+            ('has a source with no title, day or primary address', not all(
+                source.title and source.read and source.url.startswith(PRIMARY) for source in block.sources))) if wrong]
+        problems += [f'{key}: {row.label} has no source' for row in block.table if not row.sources]
+        last = max(last, block.last)
+    return problems
+
+
+def block_readers(view: FormulaView) -> tuple[list[str], int]:
+    """Name each formula that reads a row of Tax_Tables below the state table, and count the formulas looked at."""
+    found, count = [], 0
+    for sheet, place, text in formulas(view):
+        count += 1
+        if any(area.sheet == law_sources.SHEET and area.max_row > LAST_CP3_ROW for area in references(text, sheet, view)):
+            found.append(f'{sheet} {place}: {text}')
+    return found, count
+
+
+def with_sources(entered: Mapping[str, Any]) -> PlanInputs:
+    """Read the example of this tree's build with some figures of the source blocks replaced."""
+    return load_plan_inputs(gate.authored(), overrides={law_sources.SHEET: entered})
+
+
+def block_words(source: str) -> list[str]:
+    """What a source text names of the blocks: a word of the registry, the ``sources`` of an object, or a figure's address."""
+    return ([word for word in BLOCK_WORDS if re.search(rf'\b{word}\b', source)]
+            + ['.sources'] * bool(re.search(r'\.sources\b', source))
+            + [place for place in dict.fromkeys(re.findall(r'\b[A-H]\d{3}\b', source.replace('$', ''))) if place in law_sources.FIGURES])
+
+
+def sheet_words(source: str) -> list[str]:
+    """What the code of a VBA module, its comments left out, names of the sheet of the blocks and of the input ranges."""
+    code = '\n'.join(line.split("'", 1)[0] for line in source.splitlines())
+    return [word for word in ('Tax_Tables', 'Engine_In_') if word in code]
+
+
+def saved_scenario() -> Scenario:
+    """Read the example of this tree's build as a saved workbook, with the calculated cells of the tracked one."""
+    active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional}
+    with (closing(load_workbook(gate.authored(), read_only=True)) as entries,
+          closing(load_workbook(python_baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
+        return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
+
+
+def with_cell(place: str, cell: str, folder: Path) -> Path:
+    """Copy this tree's build with the type and content of one figure cell replaced in the file itself."""
+    book = folder / 'cell.xlsx'
+    with ZipFile(gate.authored()) as source, ZipFile(book, 'x', ZIP_DEFLATED) as output:
+        part = sheet_parts(source)[law_sources.SHEET]
+        for item in source.infolist():
+            data = source.read(item)
+            if item.filename == part:
+                data, count = re.subn(rf'<c r="{place}"([^>]*?)(?: t="n")?><v>[^<]*</v></c>'.encode(),
+                                      rf'<c r="{place}"\1{cell}</c>'.encode(), data)
+                if count != 1:
+                    raise ValueError(f'{place}: expected one number cell, found {count}.')
+            output.writestr(item, data)
+    return book
+
+
+def unresolved_tables(source: str) -> list[str]:
+    """Name each ``table:`` id in the headers of a VBA module that is not a registered block."""
+    cited = [name for line in re.findall(r"^' Source: (.*)$", source, re.MULTILINE) for name in re.findall(r'\btable:([\w-]+)', line)]
+    return [name for name in cited if name not in law_sources.BLOCKS]
+
+
+class Tables(TestCase):
+    """The law source blocks."""
+
+    def test_blocks_are_registered(self) -> None:
+        """T1, T6: the registry is whole, and the authored sheet holds its blocks and nothing else below the state table."""
+        blocks = law_sources.BLOCKS
+        self.assertEqual(registry_problems(blocks), [])
+        self.assertEqual({key: len(block.figures) for key, block in blocks.items()}, FIGURES)
+        self.assertEqual({block.status for block in blocks.values()}, {MARKER})
+        due = {f'{column}{number}': value for block in blocks.values() for number, cells in enumerate(block.rows, block.first)
+               for column, value in zip(law_sources.COLUMNS, cells, strict=True) if value is not None}
+        with FormulaView(gate.authored()) as view:
+            below = {address: cell for address, cell in view.sheet(law_sources.SHEET).items() if row_of(address) > LAST_CP3_ROW}
+        self.assertEqual([address for address, cell in below.items() if cell.is_formula], [])
+        self.assertEqual({address: cell.value for address, cell in below.items() if cell.value is not None}, due)
+        self.assertEqual({address: due[address] for block in blocks.values() for address in block.figures},
+                         {address: value for address, value in due.items() if not isinstance(value, str)})
+
+    def test_the_law_block_and_state_table_do_not_move(self) -> None:
+        """T2: every value and formula of Tax_Tables to row 407 is as it was before the blocks."""
+        with FormulaView(gate.authored()) as view:
+            held = {address: cell for address, cell in view.sheet(law_sources.SHEET).items() if row_of(address) <= LAST_CP3_ROW}
+        lines = [f'{address}\t{cell.value!r}\t{cell.formula}' for address, cell in sorted(held.items())
+                 if cell.value is not None or cell.formula is not None]
+        self.assertEqual(sha256('\n'.join(lines).encode()).hexdigest(), LAW_AND_STATE_CELLS)
+
+    def test_values_are_the_sources(self) -> None:
+        """T3: the figures follow the rules their sources state, and the published limits read before for another module."""
+        self.assertEqual([row.label for block in law_sources.BLOCKS.values() for row in block.table
+                          if row.note == law_sources.UNAVAILABLE], [])
+        held = {key: {row.label: row.figures for row in block.table} for key, block in law_sources.BLOCKS.items()}
+        limits = held['contribution_limits']
+        for place, year in enumerate((2026, 2027)):
+            published = contribution_policy.published_limits(year)
+            for label, cents in (
+                    ('Deferral limit', published.elective_deferral_cents), ('Catch-up limit', published.standard_catch_up_cents),
+                    ('Catch-up limit, ages 60 to 63', published.age_60_to_63_catch_up_cents),
+                    ('Total additions limit', published.annual_additions_cents),
+                    ('Roth catch-up wage threshold', published.prior_pay_roth_threshold_cents),
+                    ('HSA limit, self-only', published.hsa_self_only_cents), ('HSA limit, family', published.hsa_family_cents)):
+                with self.subTest(label=label, year=year):
+                    self.assertEqual(limits[label][place] * 100, cents)
+        for step, labels in (('Step: deferral and both catch-ups', ('Deferral limit', 'Catch-up limit')),
+                             ('Step: total additions', ('Total additions limit',)),
+                             ('Step: Roth catch-up wage threshold', ('Roth catch-up wage threshold',)),
+                             ('Step: HSA limits', ('HSA limit, self-only', 'HSA limit, family'))):
+            self.assertEqual({amount % limits[step][0] for label in labels for amount in limits[label]}, {0}, step)
+        self.check_medicare(held['medicare_surcharge'])
+        month, factors = Fraction(1, 100), held['social_security_claim_factors']
+        for age in range(62, 71):
+            early, late = max(0, 67 - age) * 12, max(0, age - 67) * 12
+            cut = month * (Fraction(5, 9) * min(early, 36) + Fraction(5, 12) * max(0, early - 36))
+            self.assertEqual(factors[f'Claim at {age}, factor x 3,600'], (3600 * (1 - cut + month * Fraction(2, 3) * late),))
+        self.assertEqual([months for label, (months,) in factors.items() if 'months' in label], [67 * 12 - gap for gap in (6, 4, 2, 0)])
+        ages = [figures for label, figures in held['rmd_start_age'].items() if label.startswith('Born')]
+        self.assertEqual([(None if first is None else first - 1) for first, _, _ in ages[1:]], [last for _, last, _ in ages[:-1]])
+
+    def check_medicare(self, held: Mapping[str, tuple[Any, ...]]) -> None:
+        """Hold the surcharge table to its own rules, and to the 2026 table the current rule reads."""
+        def column(label: str, year: int) -> list[Any]:
+            """Return the five figures of a label in one year."""
+            return [held[f'{label} {tier}'][year] for tier in range(1, 6)]
+
+        for year in (0, 1):
+            single, joint = column('Single floor', year), column('Joint floor', year)
+            self.assertEqual(joint, [floor * 2 for floor in single[:4]] + [single[4] * 3 // 2])
+            self.assertEqual({floor % held['Floor rounding'][0] for floor in single}, {0})
+            self.assertTrue(all(floor >= held[f'Statutory minimum of Single floor {tier}'][0] for tier, floor in enumerate(single[:4], 1)))
+        with FormulaView(gate.authored()) as view:
+            law = {address: cell.value for address, cell in view.sheet(law_sources.SHEET).items()}
+        differs = {f'{name}{row + tier}': (law[f'{name}{row + tier}'], figure)
+                   for label, name, row in (('Joint floor', 'B', 89), ('Single floor', 'B', 182), ('Part B add-on, tier', 'C', 89),
+                                            ('Part D add-on, tier', 'D', 89))
+                   for tier, figure in enumerate(column(label, 0), 1) if law[f'{name}{row + tier}'] != figure}
+        # The one known error of the old table. Task cp5-h5a corrects it with the rule, because it moves a result.
+        self.assertEqual(differs, {'C93': (446.4, 446.3)})
+        # The note beside the new table says so until then.
+        self.assertIn('446.40, is 0.10 too high', law['A467'])
+
+    def test_no_rule_reads_a_block(self) -> None:
+        """T4: only the context and the range name read a block, and in both engines only the readers name the registry."""
+        with FormulaView(gate.authored()) as view:
+            found, count = block_readers(view)
+        # One segment of the live context (column L) and one error check (column M) for each figure, and the range VBA reads.
+        self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
+                         {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), f'{view.sheetnames[0]} name Engine_In_Sources': 1})
+        self.assertGreater(count, 28_000)
+        python = {str(path.relative_to(ROOT / 'tools')): block_words(path.read_text(encoding='utf-8'))
+                  for path in sorted((ROOT / 'tools').rglob('*.py'))}
+        self.assertGreater(len(python), 130)
+        # The ledger column of the senior deduction (cp4-l2a) has the name of the block, and the packager has sources of VBA.
+        self.assertEqual({name: words for name, words in python.items() if words}, {
+            'engine_context.py': ['law_sources', 'CheckSources'], 'law_sources.py': [*law_sources.BLOCKS, '.sources'],
+            'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
+            'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
+            'risk_engine/scenario.py': ['law_sources', 'source_entries']})
+        vba = {path.stem: path.read_text(encoding='ascii') for path in sorted(ENGINE.glob('*.bas'))}
+        self.assertEqual(len(vba), 31)
+        self.assertEqual({name for name, text in vba.items() if block_words(text) or sheet_words(text)}, {'EngineSheetRead'})
+
+    def test_both_engines_read_and_ignore(self) -> None:
+        """T4: both readers take every figure of the registry, keep a blank blank, and refuse anything else."""
+        self.assertEqual(with_sources({}).sources, law_sources.FIGURES)
+        for block in law_sources.BLOCKS.values():
+            place = next(iter(block.figures))
+            for entered, held in ((None, None), ('', None), (0, 0), (0.5, 0.5)):
+                with self.subTest(place=place, entered=entered):
+                    self.assertEqual(with_sources({place: entered}).sources, {**law_sources.FIGURES, place: held})
+            for entered in ('6000', True, '=1'):
+                with self.subTest(place=place, entered=entered), self.assertRaisesRegex(ScenarioError, rf'^Tax_Tables!{place}: '):
+                    with_sources({place: entered})
+        # In a saved file: a formula, one that gives the published figure included, and an error.
+        for cell in ('><f>24500</f><v>24500</v>', ' t="e"><v>#N/A</v>'):
+            with self.subTest(cell=cell), TemporaryDirectory() as folder:
+                book = with_cell('B413', cell, Path(folder))
+                with self.assertRaisesRegex(ScenarioError, r'^Tax_Tables!B413: formula error or expected a literal value'):
+                    load_plan_inputs(book)
+        source = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
+        check = source.split('Private Sub CheckSources(', 1)[1].split('End Sub', 1)[0]
+        self.assertEqual(re.findall(r'\b[B-H]\d{3}\b', check), list(law_sources.FIGURES))
+        self.assertIn(f'    ReadBaseArea "Sources", "Tax_Tables", "{law_sources.AREA}", jurisdiction\n', source)
+
+    def test_the_saved_reader_hashes_the_figures(self) -> None:
+        """T5: the reader of a saved workbook puts the same figures in its digest, and a reader that drops them is seen."""
+        held = {place: float(value) for place, value in law_sources.FIGURES.items()}
+        payload = payload_of(saved_scenario)
+        self.assertEqual((payload['schema'], payload['sources']), ('risk-scenario-v8', held))
+        with patch.object(reader, 'source_entries', return_value=None):
+            self.assertNotIn('sources', payload_of(saved_scenario))
+
+    def test_a_source_value_moves_the_fingerprint_only(self) -> None:
+        """T5: each figure has its place in the digest and its segment; changed figures change no result."""
+        payload = payload_of(lambda: with_sources({}))
+        self.assertEqual((payload['schema'], payload['sources']),
+                         ('risk-scenario-v8', {place: float(value) for place, value in law_sources.FIGURES.items()}))
+        plain = with_sources({})
+        for block in law_sources.BLOCKS.values():
+            place = next(iter(block.figures))
+            with self.subTest(place=place):
+                self.assertEqual(len({plain.digest, *(with_sources({place: value}).digest for value in (None, 0, 1))}), 4)
+        changed = with_sources(dict.fromkeys(law_sources.FIGURES, 1))
+        self.assertEqual(figures(changed), figures(plain))
+        state = gate.found_build()['literals'][engine_context.STATE_SHEET]
+        context = [text.strip('"') for cell, text in state.items() if cell.startswith(engine_context.SEGMENT_SOURCE_COLUMN)]
+        self.assertEqual([context.count(f'Tax_Tables!{place}') for place in law_sources.FIGURES], [1] * sum(FIGURES.values()))
+        self.assertLessEqual(len(law_sources.FIGURES), 106)
+        self.assertEqual(state[engine_context.CELLS['Engine_ChunkCount']], '6')
+
+    def test_table_ids_resolve(self) -> None:
+        """Each ``table:`` id in a VBA header is a registered block, and the engine record names every block."""
+        for path in (*sorted(ENGINE.glob('*.bas')), *sorted((ROOT / 'tools' / 'vba' / 'harness').glob('*.bas'))):
+            self.assertEqual(unresolved_tables(path.read_text(encoding='ascii')), [], path.name)
+        section = RECORD.read_text(encoding='utf-8').split('### Rule 21 headers', 1)[1].split('\n## ', 1)[0]
+        self.assertEqual([key for key in law_sources.BLOCKS if f'`{key}`' not in section], [])
+
+
+class Record(TestCase):
+    """The CP4 gate record in the engine record."""
+
+    def test_the_cp4_record_states_the_counts(self) -> None:
+        """T8: each count of the record is the tree's: the declared lists, the staged items, the build and its budget."""
+        found, blocks = gate.declared(), law_sources.BLOCKS.values()
+        with FormulaView(gate.authored()) as view:
+            cells = sum(cell.is_formula for sheet in view.sheetnames for cell in view.sheet(sheet).values())
+        budget = json.loads((ROOT / 'tests' / 'workbook_budget.json').read_text(encoding='utf-8'))
+        table = dict(re.findall(r'^\| ([^|]+?) \| ([\d,]+) \|', RECORD.read_text(encoding='utf-8').split(
+            '## The CP4 gate record', 1)[1].split('\n## ', 1)[0], re.MULTILINE))
+        self.assertEqual({name: int(count.replace(',', '')) for name, count in table.items()}, {
+            'Entries declared to the gate': sum(len(getattr(found, name)) for name in found.__dataclass_fields__ if name != 'fingerprint'),
+            'Staged inputs': len(found.staged_inputs), 'Staged ledger fields': len(found.staged_fields),
+            'Law source blocks': len(found.staged_blocks), 'Figures in the blocks': sum(len(block.figures) for block in blocks),
+            'Figures that could not be confirmed': 0, 'VBA modules that differ from CP3': len(found.modules),
+            'Formula cells': cells, 'Formula cells allowed in `build`': budget['build']['formula_cells'],
+            'Sheet XML bytes allowed in `build`': budget['build']['sheet_xml_bytes'],
+            'Sheet XML bytes allowed in `engine_candidate`': budget['engine_candidate']['sheet_xml_bytes']})
+
+
 class Controls(TestCase):
     """Each check above fails on the fault it is for."""
 
@@ -468,3 +762,29 @@ class Controls(TestCase):
             for text, count in cases:
                 with self.subTest(text=text), patch(f'{__name__}.formulas', return_value=[('Summary', 'A1', text)]):
                     self.assertEqual((len(staged_readers(view)[0]), staged_readers(view)[1]), (count, 1))
+
+    def test_a_broken_block_is_seen(self) -> None:
+        """A block on the state table or on another, a figure with no source, an unknown task or address: each is named."""
+        blocks, key = law_sources.BLOCKS, 'medicare_surcharge'
+        block = blocks[key]
+        for changed, text in (
+                (replace(block, first=400), 'starts above row 410'), (replace(block, first=430), 'stands on the block'),
+                (replace(block, id='other'), 'another id'), (replace(block, unit='cp5-none'), 'no known task'),
+                (replace(block, table=(replace(block.table[0], sources=()), *block.table[1:])), 'Single floor 1 has no source'),
+                (replace(block, sources=block.sources[1:]), 'cites a source it does not list'),
+                (replace(block, sources=(replace(block.sources[0], url='https://example.com/'), *block.sources[1:])), 'primary address')):
+            with self.subTest(text=text):
+                self.assertIn(text, '; '.join(registry_problems(blocks | {key: changed})))
+
+    def test_a_reader_of_a_block_is_seen(self) -> None:
+        """A formula or a name that reaches a block is named, the state table is not, and so is a header with an unknown block."""
+        with FormulaView(gate.authored()) as view:
+            for text, count in (('Tax_Tables!B413', 1), ('SUM(Tax_Tables!A1:H410)', 1), ('Tax_Tables!H407', 0)):
+                with self.subTest(text=text), patch(f'{__name__}.formulas', return_value=[('Summary', 'A1', text)]):
+                    self.assertEqual(len(block_readers(view)[0]), count)
+        for text, words in (('from law_sources import FIGURES', ['law_sources']), ("sheet['B441']", ['B441']),
+                            ('inputs.sources[place]', ['.sources']), ("sheet['B263']", [])):
+            self.assertEqual(block_words(text), words, text)
+        self.assertEqual(sheet_words('x = Worksheets("Tax_Tables")'), ['Tax_Tables'])
+        self.assertEqual(sheet_words("x = 1 ' Tax_Tables!B5"), [])
+        self.assertEqual(unresolved_tables("' Source: law:x, table:medicare_surcharge\n' Source: table:medicare\n"), ['medicare'])

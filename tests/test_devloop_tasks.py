@@ -341,7 +341,7 @@ REQUIRED_FILES: dict[str, frozenset[str]] = {
     "cp3-seeds": frozenset({"tests/test_engine_quote_parity.py", "tests/test_nightly_parity_workflow.py",
                             "tests/test_workbook_ci_scope.py", ".github/workflows/workbook-checks.yml",
                             "tests/test_devloop_tasks.py", "tests/README.md", "tests/vba_seed_cases.py"}),
-    "cp3-k5e": frozenset({"tests/test_risk_reconcile_walk_undone.py",
+    "cp3-k5e": frozenset({"tests/test_risk_reconcile_shown_run.py",
                           "tests/engine_funding_mac.py",
                           "tests/README.md", "docs/decisions/engine-architecture.md",
                           "tests/test_workbook_ci_scope.py"}),
@@ -477,6 +477,7 @@ class AcceptanceModuleTests(unittest.TestCase):
             "test_continuous_years", "test_port_state", "test_port_paths", "test_port_transport",
             "test_product_state_receipts", "test_market_matrix_receipts", "test_engine_product_state",
             "test_devloop_market", "test_devloop_comparison", "test_conversion_transaction",
+            "test_cp4_gate", "test_ordered_inputs", "test_new_inputs_inactive", "test_new_fields_inactive",
             "test_engine_ledger_parity", *(stage.wrapper for stage in STAGES.values()),
         }
         self.assertEqual(sorted(name for name in delivered if not module_exists(name)), [])
@@ -786,12 +787,18 @@ class RefreshRulingTests(unittest.TestCase):
         self.assertEqual(load_tasks()["cp2-p6b"], P6B_ON_ITS_BRANCH)
 
     def test_widened_globs_are_present(self) -> None:
-        """Each task in `REQUIRED_FILES` lists every glob held there (P-6b is held whole above)."""
+        """Each task in `REQUIRED_FILES` lists every glob held there (P-6b is held whole above).
+
+        A path held there that is not a glob is a file of the tree, so a deleted file cannot stay required.
+        """
         tasks = load_tasks()
         for key, stage in STAGES.items():
             self.assertEqual(tasks[key]["files"], tasks[stage.parent]["files"])
         missing = {task_id: sorted(globs - set(tasks[task_id]["files"])) for task_id, globs in REQUIRED_FILES.items()}
         self.assertEqual({task_id: gaps for task_id, gaps in missing.items() if gaps}, {})
+        paths = {path for globs in REQUIRED_FILES.values() for path in globs if "*" not in path}
+        self.assertIn("tests/test_risk_reconcile_shown_run.py", paths)
+        self.assertEqual(sorted(path for path in paths if not (ROOT / path).is_file()), [])
 
     def test_provisional_timeouts_are_written_and_named(self) -> None:
         """Each provisional timeout is the task's own figure, at most devloop's 3,600 s; print each source."""

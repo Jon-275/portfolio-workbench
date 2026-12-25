@@ -92,7 +92,7 @@ FIELDS: dict[str, dict[str, Money | NotMoney]] = {
     'PlanInputs': {
         'values': _ROWS, 'one_offs': _EXPENSES, 'allocation': _RATES, 'law': _LAW,
         'risk': NotMoney('market settings: counts, a seed, rates and ages'), 'state_policy': _TEXT,
-        'conventions': _TEXT, 'digest': _TEXT,
+        'conventions': _TEXT, 'digest': _TEXT, 'sources': _LAW,
     },
     'Scenario': {
         'selected': NotMoney('the scenario number'), 'inputs': _ROWS, 'tax': _LAW, 'allocation': _RATES,

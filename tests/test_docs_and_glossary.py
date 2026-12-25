@@ -331,7 +331,7 @@ class TestPortRule21Record(unittest.TestCase):
                       'blank line each count as no header. It does not read the fields yet.', section)
         for gap in ("The lint's list of rules left to review does not name rule 21, although its fields are "
                     'reviewed.',
-                    'No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks',
+                    'No header cites a `table:` id yet, because no rule reads a source block.',
                     'No step register exists until D-2a, so no test checks that a `Python:` line names a step',
                     'name the Python counterpart in free text, not as `module:qualname`.'):
             self.assertIn(gap, section)

@@ -54,13 +54,13 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation c06a7d14c1dcd4f57316262fedca639a0e70a20d probe '
+        result = ('K8a isolation 344b1f6f4e478bbf31e70d4e59d9314805c47074 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
     if part.startswith('reader-'):
-        return raw + f'Reader group {part[-1]}: {14 if part[-1] in "01" else 13} edits and restores verified.\n'
+        return raw + f'Reader group {part[-1]}: {14 if part[-1] in "012" else 13} edits and restores verified.\n'
     if part.startswith('grid-'):
         n = int(part[-1])
         return ''.join(f'Partial worker {n}/4, limit {value}, households {list(range(n + 1, 14, 4))}.\n'
@@ -158,7 +158,7 @@ class Results(unittest.TestCase):
                     self.engine(part, bad)
         for part, before, after in [('grid-3', '0.49', '0.4'), ('grid-0', '[1, 5, 9, 13]', '[5, 9, 13]'),
                                     ('reader-0', '14 edits', '13 edits'), ('reader-1', '14 edits', '13 edits'),
-                                    ('reader-2', '13 edits', '12 edits'), ('reader-3', '13 edits', '12 edits'),
+                                    ('reader-2', '14 edits', '13 edits'), ('reader-3', '13 edits', '12 edits'),
                                     ('recovery', EXCEL, 'partial'),
                                     ('recovery', 'Reader mapping only', 'Nothing')]:
             with self.assertRaises(ValueError):
@@ -219,8 +219,12 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, '04b1fa5ab5fe24cd011ae7d510e9c121ca578fb1'))
         with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, '6194e87bc60910d1d55c617a6de157ddc75c4311'))
+        with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
+        with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'c06a7d14', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '344b1f6f', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -419,9 +423,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 160)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2187, 2120, 67])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2198, 2131, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1647, 67], 'release_workbook': [14, 192, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1647, 67], 'release_workbook': [14, 203, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -458,7 +462,7 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '69e1909540bbc79261da6c217f59ecea3049bd01fae488f1bd6a749f9c5464b2',
+            'release_workbook': 'ab95c4913a685ecf847342255c2eb13c626f143a8d7a22a83f92e51d0dad6b67',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
             'structure_and_reports': 'fe270b43c796fc2e9be80dbbcbd728bf48d89ea9b1841d135088ba49af514736',
             'engine_base_calc': 'b838e657a0a7c23694998db5e662f6044864f2aca5ca1cedd318ba7ab8be2639',
@@ -519,17 +523,17 @@ class Results(unittest.TestCase):
         import test_product_reader_groups as reader
 
         groups = []
-        for i, size in enumerate((14, 14, 13, 13)):
+        for i, size in enumerate((14, 14, 14, 13)):
             group = [probe.name for probe in reader.probes(str(i))]
             self.assertEqual(len(group), size)
             groups.append(group)
             self.assertEqual(grid.matrix.owners(*grid.worker(str(i))), list(range(i + 1, 14, 4)))
             self.assertEqual(self.engine(f'reader-{i}', arm(f'reader-{i}'))['witnesses'],
                              [f'Reader group {i}: {size} edits and restores verified.'])
-        self.assertEqual(len({name for group in groups for name in group}), 54)
-        self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'withdrawal-zero', 'reference-zero'])
+        self.assertEqual(len({name for group in groups for name in group}), 55)
+        self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'source', 'reference-zero'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(digest, '37c0e9a27f65b3e55064db6473434717c79cee3e40ca2d5c2fe001392933f975')
+        self.assertEqual(digest, '40f97be98a11876cb016c76a3261be5732e743fab715f50da027648783eb6582')
 
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""
