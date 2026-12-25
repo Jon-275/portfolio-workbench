@@ -8,6 +8,8 @@ Each fixture has one status:
   inference). The fixture's qualification says which.
 - "verified_other_basis": the value was read in the cited source, but the owner chose
   another publication's figure. It is kept only to reproduce v1.7.0.
+- "provisional": the value rests on a proposed rule or a bill and may still change. It must
+  carry a qualification and a review_by date, the day by which to look again.
 - "repo_asserted": the value only repeats a line of this repository; nobody has compared
   it with a source, so it may carry no retrieval date, hash or evidence row.
 
@@ -29,12 +31,13 @@ from typing import Any
 
 LAW_FILE = Path(__file__).with_name('law.json')
 VERIFICATION_FILE = Path(__file__).with_name('law_verification.json')
-STATUSES = ('repo_asserted', 'verified', 'confirmed_indirectly', 'verified_other_basis')
+STATUSES = ('repo_asserted', 'verified', 'confirmed_indirectly', 'verified_other_basis', 'provisional')
+GROUPS = range(1, 11)  # 1 to 7: the first seven fixtures; 8 Medicare surcharge; 9 contributions and HSA; 10 Marketplace
 # Statuses that must say in a qualification why the value is not simply verified.
-QUALIFIED = ('confirmed_indirectly', 'verified_other_basis')
+QUALIFIED = ('confirmed_indirectly', 'verified_other_basis', 'provisional')
 QUOTE_WORDS = 15
 _KEYS = {'id', 'fixture', 'quantity', 'year', 'value', 'source', 'retrieved', 'sha256', 'quote', 'evidence_row', 'status', 'asserted_at'}
-_OPTIONAL = {'note', 'stated', 'qualification', 'corroboration'}
+_OPTIONAL = {'note', 'stated', 'qualification', 'corroboration', 'review_by'}
 _SOURCE_KEYS = {'agency', 'document', 'section', 'url', 'cited_at'}
 _PLACE = re.compile(r'[\w./-]+:\d+(-\d+)?')
 _HASH = re.compile(r'[0-9a-f]{64}')
@@ -66,6 +69,7 @@ class Fixture:
     evidence_row: int | None = None
     qualification: str = ''
     corroboration: tuple[dict[str, str], ...] = ()
+    review_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -118,8 +122,8 @@ def _missing(item: object) -> dict[str, object]:
     if not isinstance(item, dict) or set(item) != _MISSING_KEYS:
         raise ValueError(f'each not_yet_fixtured entry needs {sorted(_MISSING_KEYS)}')
     group, seen = item['fixture'], item['seen_at']
-    if not (group is None or type(group) is int and group in range(1, 8)):
-        raise ValueError(f'not_yet_fixtured {item["quantity"]!r}: fixture must be 1 to 7, or null for a quantity outside the groups')
+    if not (group is None or type(group) is int and group in GROUPS):
+        raise ValueError(f'not_yet_fixtured {item["quantity"]!r}: fixture must be 1 to 10, or null for a quantity outside the groups')
     if not all(type(item[key]) is str and item[key].strip() for key in ('quantity', 'reason', 'relied_on_by')):
         raise ValueError(f'not_yet_fixtured {item["quantity"]!r}: quantity, reason and relied_on_by must be text')
     if not (isinstance(seen, list) and seen and all(type(place) is str and place.strip() for place in seen)):
@@ -135,8 +139,8 @@ def _fixture(entry: dict[str, Any]) -> Fixture:
     source = entry['source']
     if not isinstance(source, dict) or set(source) != _SOURCE_KEYS or not all(source[key] for key in ('agency', 'document')):
         raise ValueError(f'{where}: source needs agency, document, section, url and cited_at')
-    if type(entry['fixture']) is not int or entry['fixture'] not in range(1, 8) or not entry['quantity'] or not (entry['year'] is None or type(entry['year']) is int):
-        raise ValueError(f'{where}: fixture must be 1 to 7, with a quantity and a whole year or null')
+    if type(entry['fixture']) is not int or entry['fixture'] not in GROUPS or not entry['quantity'] or not (entry['year'] is None or type(entry['year']) is int):
+        raise ValueError(f'{where}: fixture must be 1 to 10, with a quantity and a whole year or null')
     status, placed = entry['status'], entry['asserted_at']
     if status not in STATUSES:
         raise ValueError(f'{where}: status must be one of {STATUSES}')
@@ -156,6 +160,10 @@ def _fixture(entry: dict[str, Any]) -> Fixture:
         date.fromisoformat(entry['retrieved'])
         if status in QUALIFIED and not qualification:
             raise ValueError(f'{where}: a {status} fixture must say in a qualification what was inferred or why it is kept')
+    if (status == 'provisional') != ('review_by' in entry):
+        raise ValueError(f'{where}: a provisional fixture, and no other, needs a review_by date')
+    if 'review_by' in entry:
+        date.fromisoformat(entry['review_by'])
     if not _short(quote):
         raise ValueError(f'{where}: a quote must be under {QUOTE_WORDS} words')
     corroboration = entry.get('corroboration', [])
@@ -171,7 +179,7 @@ def _fixture(entry: dict[str, Any]) -> Fixture:
     stated = tuple(_number(item, where) for item in entry.get('stated', ())) or values
     return Fixture(where, entry['fixture'], entry['quantity'], entry['year'], values, is_list,
                    dict(source), status, placed, stated, entry['retrieved'], entry['sha256'], quote, entry['evidence_row'],
-                   qualification, tuple(dict(item) for item in corroboration))
+                   qualification, tuple(dict(item) for item in corroboration), entry.get('review_by'))
 
 
 def parse(document: dict[str, Any]) -> Law:
@@ -293,10 +301,12 @@ def parse_verification(record: dict[str, Any]) -> dict[str, Any]:
         if 'origin' in row and not (type(row['origin']) is str and row['origin'].strip()):
             raise ValueError(f'verification row {place}: an origin must be text')
     text = json.dumps(record, ensure_ascii=False)
-    for pattern, what in ((_LOCAL_PATH, 'a local file path'), (_FIRST_PERSON, 'first-person wording')):
-        match = pattern.search(text)
+    # A web address is not wording: the U.S. Code site has a folder named "us".
+    wording = json.dumps({**record, 'rows': [{**row, 'url': None} for row in record['rows']]}, ensure_ascii=False)
+    for pattern, what, held in ((_LOCAL_PATH, 'a local file path', text), (_FIRST_PERSON, 'first-person wording', wording)):
+        match = pattern.search(held)
         if match:
-            raise ValueError(f'verification record holds {what}: {text[max(0, match.start() - 30):match.end() + 30]!r}')
+            raise ValueError(f'verification record holds {what}: {held[max(0, match.start() - 30):match.end() + 30]!r}')
     return dict(record)
 
 

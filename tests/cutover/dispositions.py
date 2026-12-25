@@ -689,7 +689,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_ordered_inputs.py'",
          # Milestone L05: no reader sees a value of those rows, and the workbook says beside each that it is not used yet.
          "release_workbook: python -m unittest discover -s tests -p 'test_new_inputs_inactive.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_new_fields_inactive.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_new_fields_inactive.py'",
+         # Milestone L06: the independent references the policy units are held to.
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h6_2.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1748,9 +1750,12 @@ CP4_L2B = TaskCount('cp4-l2b', added=11, tests=tuple(f'test_new_fields_inactive.
     'Record.test_the_cp4_record_states_the_counts', 'Controls.test_a_broken_block_is_seen',
     'Controls.test_a_reader_of_a_block_is_seen')))
 
+# Milestone L06: the independent references for the policy units.
+CP5_H6_2 = TaskCount('cp5-h6-2', added=9, modules=('test_policy_h6_2',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
-LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B)
+LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2)
 
 
 def tests_now() -> int:

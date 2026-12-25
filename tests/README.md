@@ -560,20 +560,38 @@ A value that passes through the host's power function, exponential, logarithm, s
 cosine is compared by hex only on the kind of machine that recorded it (`darwin-arm64`).
 On another machine those tests skip, name what they skipped with its count, and the
 cent-level comparison still runs.
+- The policy references price the v1.8.0 rule changes from the law, for one person and one year at a
+  time: `rmd.py`, `hsa.py`, `medicare.py`, `contributions.py`, `social_security.py` and the senior
+  deduction in `cash.py`, all in `tests/reference/`. Whoever writes them does not read the
+  engine for the rule. `worked_cases.py` prices every worked case and `worked_cases.json` holds the
+  figure worked by hand; `combined_households.py` prices the first year of households where several rules meet.
+  A test outside the folder imports them through `tests/policy_reference.py`:
+  `from policy_reference import LAW, rmd`. `tests/test_policy_h6_2.py` checks all of it.
+  Pass every amount as a `Fraction`; `f` is the year's prices over those of 2027, while `price_index` takes the prices
+  from the opening year on. `limits` and `exempt` never fall only if they are given last year's result as `previous`.
+  `tests/law_block_check.py` compares the source blocks of `Tax_Tables` with `law.json`, so two people have read each
+  figure; its `LAYOUT` names the rows and columns of each block.
+- `tests/mutants_cp5.json` registers the mistakes each policy unit must catch, and
+  `python tests/mutation_cp5.py --task cp5-h7-a` plants the ready ones in throwaway copies. The unit that
+  adds a mutant registers it. An entry waits as `pending: <task>` until its unit gives the file, the text
+  to replace and the test; `--close` fails while one is pending. VBA mutants are only for code
+  with no Python twin.
 - `tests/reference/` prices law fixtures and cash equations by hand and enumerates funding
   requests, using only the standard library. It never imports `tools/`. The owner decided on
   December 15, 2026 that law fixtures are confirmed from their documentation links, so no person
-  signs each one. Each of the 31 fixtures in `law.json` names its document, section, link, file
-  hash and a short quote: 23 are `verified` (read in the source for the stated year), 6 are
+  signs each one. Each of the 89 fixtures in `law.json` names its document, section, link, file
+  hash and a short quote: 80 are `verified` (read in the source for the stated year), 6 are
   `confirmed_indirectly` and say how, 2 are `verified_other_basis` (the Oregon Legislative
-  Revenue Office figures, kept only to reproduce v1.7.0) and none is `repo_asserted`. Seven
+  Revenue Office figures, kept only to reproduce v1.7.0), 1 is `provisional` (the RMD start age
+  for people born in 1959) with a `review_by` date to look again, and none is `repo_asserted`. Seven
   quantities are named as not yet fixtured, each with what rests on it: the Social Security
   benefit amounts for 2027, the Oregon 2027 amounts, the Oregon Single chart's base tax, the
-  Oregon Single standard deduction, the federal senior deduction, the 2027 Medicare
-  income-related amounts and tiers, and the 2027 health savings account limits.
+  Oregon Single standard deduction, whether two California bills became law, the final 2026
+  Schedule D loss worksheet, and the California, Kansas and Missouri income tax amounts.
   `law_verification.json` is the committed record of
-  the check, 34 rows, and the authority for the file hashes. Rows 29 to 34 were added from a
-  second reading of the saved files and say so in `origin`. The test compares each fixture's hash with
+  the check, 116 rows, and the authority for the file hashes. Rows 29 to 34 were added from a
+  second reading of the saved files, and rows 39 to 116 on December 24, 2026 for the policy
+  references; `origin` says so. The test compares each fixture's hash with
   that record. It does not hash the source files: the saved downloads are not in the
   repository, so a test run cannot show that a hash matches its document. `tests/test_reference_tables.py` lists each
   difference between the fixtures and `Tax_Tables`: seven, of which the table's own rule

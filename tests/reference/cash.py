@@ -74,6 +74,53 @@ def ordinary_tax(law: Law, status: str, taxable: Fraction) -> Fraction:
     return bracket_tax(taxable, law.values(f'fed.ordinary.floors.{status}'), law.values('fed.ordinary.rates'))
 
 
+def senior_deduction(law: Law, status: str, agi: Fraction, aged: int, year: int) -> Fraction:
+    """Senior deduction for `aged` people of 65 or over on the return, 26 U.S.C. 151(d)(5)(C): 2025 to 2028 only.
+
+    Each person has 6,000 less 6% of AGI above 75,000 ('single') or 150,000 ('mfj'), at least 0. Nothing is
+    indexed. AGI stands for modified AGI: the foreign and territory exclusions are taken as 0. It
+    does not change AGI, income for the alternative minimum tax, or state income.
+    """
+    first, last = law.values('fed.senior_deduction.years')
+    if not first <= year <= last:
+        return Fraction(0)
+    over = max(Fraction(0), agi - _f(law.value(f'fed.senior_deduction.phaseout_start.{status}')))
+    each = _f(law.value('fed.senior_deduction.amount')) - _f(law.value('fed.senior_deduction.phaseout_rate')) * over
+    return aged * max(Fraction(0), each)
+
+
+def aged_people(law: Law, ages: Sequence[int]) -> int:
+    """Count the people on the return who reach 65 in the year."""
+    return sum(age >= law.value('fed.senior_deduction.age') for age in ages)
+
+
+def federal_tax(law: Law, status: str, ordinary: Fraction, aged: int, year: int, gains: Fraction = Fraction(0)) -> Fraction:
+    """Federal income tax on ordinary income and long-term gains, with the standard and senior deductions.
+
+    The amounts are those of 2027 for every year, so a later year is a zero-inflation case. The
+    deductions reduce ordinary income first and gains with what is left.
+    """
+    allowed = deduction(law, status, aged) + senior_deduction(law, status, ordinary + gains, aged, year)
+    taxable = max(Fraction(0), ordinary - allowed)
+    taxed_gains = max(Fraction(0), gains - max(Fraction(0), allowed - ordinary))
+    return ordinary_tax(law, status, taxable) + bracket_tax(
+        taxed_gains, law.values(f'fed.gain.floors.{status}'), law.values('fed.gain.rates'), taxable)
+
+
+def loss_carry(law: Law, status: str, income: Fraction, loss: Fraction, aged: int, year: int) -> Fraction:
+    """Capital loss carried to the next year, 26 U.S.C. 1212(b), from other income and an opening net loss.
+
+    allowed = the lesser of the loss and 3,000
+    adjusted taxable income = income - allowed - deductions (it may be negative) + allowed + the senior deduction
+    carried = loss - the lesser of allowed and adjusted taxable income (at least 0)
+    The senior deduction is added back because section 151 allows it. The draft 2026 worksheet has no line for it.
+    """
+    allowed = min(loss, _f(law.value('fed.capital_loss_limit')))
+    senior = senior_deduction(law, status, income - allowed, aged, year)
+    adjusted = income - allowed - deduction(law, status, aged) - senior + allowed + senior
+    return loss - min(allowed, max(Fraction(0), adjusted))
+
+
 def e1_single_age_66(law: Law) -> Decimal:
     """E1. Single, age 66, 2027, ordinary income 60,000 (audit case edge/senior, Projection!AV6 4,700).
 
@@ -208,10 +255,11 @@ _OREGON_BASIS = {'dor': ('or.standard_deduction.mfj', 'or.exemption_credit'),
                  'lro': ('or.lro.standard_deduction.mfj', 'or.lro.exemption_credit')}
 
 
-def h3_taxes(law: Law, draw: Fraction, basis: str) -> tuple[Fraction, Fraction]:
-    """Federal and Oregon income tax in the H3 case: joint, both 65, ordinary income 199,250 plus a traditional draw.
+def oregon_joint_tax(law: Law, agi: Fraction, federal: Fraction, basis: str) -> Fraction:
+    """Oregon income tax for a joint return with both people 65 or over, on 2026 amounts.
 
-    Oregon uses 2026 amounts for 2027, as v1.7.0 did at zero inflation. It is not a statement of 2027 Oregon law.
+    It is not a statement of 2027 Oregon law. Oregon does not follow the senior deduction; that
+    reaches Oregon only through the federal tax subtraction.
     basis 'dor' (the owner's choice): deduction 5,800 and credit 260. basis 'lro' (v1.7.0): 5,820 and 263.
     Oregon taxable = AGI - (deduction + 2 x 1,000) - min(federal tax, 8,750); tax = 1,357 + 8.75% x (taxable - 22,800);
     less 2 x the exemption credit only when AGI is at or below 2 x 100,000.
@@ -219,8 +267,6 @@ def h3_taxes(law: Law, draw: Fraction, basis: str) -> tuple[Fraction, Fraction]:
     if basis not in _OREGON_BASIS:
         raise ValueError(f"basis must be 'dor' or 'lro', got {basis!r}")
     deduction_id, credit_id = _OREGON_BASIS[basis]
-    agi = Fraction(199_250) + draw
-    federal = ordinary_tax(law, 'mfj', agi - deduction(law, 'mfj', 2))
     if agi >= 2 * _f(law.value('or.federal_tax_subtraction.first_step_per_filer')):
         raise ValueError('the federal tax subtraction cap steps down at this income; only the first tier is fixtured')
     subtraction = min(federal, _f(law.value('or.federal_tax_subtraction.cap.first_tier')))
@@ -231,10 +277,28 @@ def h3_taxes(law: Law, draw: Fraction, basis: str) -> tuple[Fraction, Fraction]:
     oregon = next(_f(base) + (taxable - lower) * _f(rate) for upper, lower, base, rate in rows if upper is None or taxable <= upper)
     if agi <= 2 * _f(law.value('or.exemption_credit.federal_agi_limit_per_filer')):
         oregon -= min(oregon, 2 * _f(law.value(credit_id)))
-    return federal, oregon
+    return oregon
 
 
-def h3_margin(law: Law, draw: Decimal, spending: int = 160_063, *, basis: str) -> Decimal:
+def h3_taxes_in(law: Law, draw: Fraction, basis: str, senior_year: int | None) -> tuple[Fraction, Fraction]:
+    """Federal and Oregon income tax in the H3 case: joint, both 65, ordinary income 199,250 plus a traditional draw.
+
+    senior_year None prices without the senior deduction, as v1.7.0 did. A year from 2025 to 2028 adds it:
+    at draw 0 each person has 6,000 - 6% x 49,250 = 3,045, so 6,090; taxable 199,250 - 36,600 - 6,090 = 156,560;
+    federal 2,560 + 9,414 + 22% x 52,510 = 23,526.20
+    """
+    agi = Fraction(199_250) + draw
+    senior = Fraction(0) if senior_year is None else senior_deduction(law, 'mfj', agi, 2, senior_year)
+    federal = ordinary_tax(law, 'mfj', agi - deduction(law, 'mfj', 2) - senior)
+    return federal, oregon_joint_tax(law, agi, federal, basis)
+
+
+def h3_taxes(law: Law, draw: Fraction, basis: str) -> tuple[Fraction, Fraction]:
+    """Federal and Oregon income tax in the H3 case without the senior deduction, as v1.7.0 priced it."""
+    return h3_taxes_in(law, draw, basis, None)
+
+
+def h3_margin(law: Law, draw: Decimal, spending: int = 160_063, senior_year: int | None = None, *, basis: str) -> Decimal:
     """Cash left after tax and spending in the H3 case: 199,250 + draw - federal tax - Oregon tax - spending.
 
     Federal tax at draw 0 is 24,866.00 on either basis, and each dollar drawn keeps 1 - 0.22 - 0.0875 = 0.6925
@@ -251,8 +315,11 @@ def h3_margin(law: Law, draw: Decimal, spending: int = 160_063, *, basis: str) -
     draw 732: -507.25 + 506.91 = -0.34; draw 733: +0.3525; draw 750: +12.125
     draw 750.01 loses the 520 credit: -507.868075; draw 760: Oregon 15,414.75, margin -500.95
     spending 159,600: margin at draw 0 is -44.25; draw 63: -0.6225; draw 64: +0.07
+
+    basis 'dor' with the senior deduction of 2027: federal tax at draw 0 is 1,339.80 lower, so the margins are
+    +832.55 at spending 160,063 and +1,295.55 at 159,600
     """
-    federal, oregon = h3_taxes(law, _f(draw), basis)
+    federal, oregon = h3_taxes_in(law, _f(draw), basis, senior_year)
     return _decimal(Fraction(199_250) + _f(draw) - federal - oregon - spending)
 
 
