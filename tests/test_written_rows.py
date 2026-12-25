@@ -655,6 +655,7 @@ Private Sub ExercisePlan()
         For r = 1 To PLAN_ROW_TOTAL
             rawIn(r, 1) = 0#
         Next r
+        rawIn(4, 1) = 1#
         rawIn(7, 1) = "Probe"
         rawIn(8, 1) = 63#
         rawIn(9, 1) = 65#
@@ -666,6 +667,7 @@ Private Sub ExercisePlan()
         rawIn(54, 1) = 90#
         rawIn(55, 1) = 100#
         rawIn(62, 1) = 40000#
+        rawIn(67, 1) = ""
         rawIn(101, 1) = 1#
         rawIn(104, 1) = 65#
         rawIn(105, 1) = 65#

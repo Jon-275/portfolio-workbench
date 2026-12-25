@@ -1764,7 +1764,7 @@ _CHAIN = 'test_policy_h7_a.Movement.test_chain_is_the_engine_now'
 _CHAIN_SEES = 'test_policy_h7_a.Chain.test_one_figure_out_of_place_is_seen'
 _CENT = 'test_policy_h7_a.Chain.test_another_machine_compares_market_figures_to_the_cent'
 _STEPS = {'ls': 'or2', 'or2': 'or1', 'or1': 's4', 's4': 's3', 's3': 's2', 's2': 's1c'}
-CP5_H7_A = TaskCount('cp5-h7-a', added=36, gone=39, modules=('test_policy_h7_a',), tests=tuple(
+CP5_H7_A = TaskCount('cp5-h7-a', added=37, gone=39, modules=('test_policy_h7_a',), tests=tuple(
     f'test_risk_{stage}_record.RecordTests.test_the_{earlier}_price_paths_with_the_{stage}_movement_are_the_record'
     for stage, earlier in _STEPS.items()), retired=(
     RetiredTests(

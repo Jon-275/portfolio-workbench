@@ -253,7 +253,7 @@ def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     return twins
 
 
-# Seconds the one LibreOffice session that recalculates the 37 states may take: its measured time on a Mac,
+# Seconds the one LibreOffice session that recalculates the 40 states may take: its measured time on a Mac,
 # 23 December 2026 (40.6 s), times 2.55, rounded up to ten and never under 60, the guide's rule for a Calc
 # limit. The session used the limit of the completed run while that was 2,540 s; that limit is 60 s since the
 # closeout, which 37 workbooks would not fit on a hosted runner.
@@ -920,6 +920,10 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'selector text': {'Inputs': {'B4': PASTED}},
         'second scenario': {'Inputs': {'B4': 2}},
         'third scenario': {'Inputs': {'B4': 3}},
+        # Each part of the start age notice.
+        'start age after the law': {'Inputs': {'D67': 80}},
+        'start age a year before the law': {'Inputs': {'D67': 74}},
+        'born in 1959': {'Inputs': {'D8': 1959}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
@@ -961,10 +965,10 @@ class Corpus(unittest.TestCase):
             raise unittest.SkipTest('The corpus recalculates the build: it requires ENGINE_PARITY_REQUIRE_CALC=1')
 
     def test_split_shows_what_the_unsplit_formula_shows(self) -> None:
-        """In each state, twin and split cell agree in type and value, and every one of the 17 changes somewhere."""
+        """In each state, twin and split cell agree in type and value, and every one of them changes somewhere."""
         book = fresh_risk_fixture.fresh_risk_workbook()
         corpus = states(book)
-        self.assertEqual(len(corpus), 37)
+        self.assertEqual(len(corpus), 40)
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
             twins = twinned(book, work / ('twinned' + book.suffix))
@@ -1002,8 +1006,10 @@ class Corpus(unittest.TestCase):
         # helper of the tax check that reads it before anything else (Inputs!L194): 35 on Inputs, where 34.
         # With cp4-l1a1 Inputs!B142 names lower rows of Plan Inputs, is 27 characters shorter and needs one helper
         # fewer, one that held an error in those states: 34 on Inputs again.
-        selector = {'Inputs': 34, 'Engine_State': 28}
-        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
+        # Task cp5-h7-a added the five helpers of the start age notice, which is blank in these states, and moved a cut
+        # of Inputs!B71: 40 on Inputs with a wrong selector, and 15 where 10 with a text as the current age.
+        selector = {'Inputs': 40, 'Engine_State': 28}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 15, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:
@@ -1011,8 +1017,16 @@ class Corpus(unittest.TestCase):
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
             self.assertGreaterEqual(len(values), 2, key)
         self.assertEqual(differing, [])
-        self.assertEqual(comparisons, 37 * 17)
+        self.assertEqual(comparisons, 40 * len(FROZEN))
         self.assertEqual({key: value for key, (_, value) in ((key, pair[0]) for key, pair in shown['the shipped example'].items())}, SHOWN)
+        notice = {name: shown[name]['Inputs', 'B155'][0][1] for name in shown}
+        self.assertEqual({name: text for name, text in notice.items() if text}, {
+            'start age after the law': 'You entered RMD start age 80. The law gives 75 for you (born 1991). '
+                                       'This plan skips required withdrawals in 2066-2070.',
+            'start age a year before the law': 'You entered RMD start age 74. The law gives 75 for you (born 1991). '
+                                               'This plan starts withdrawals 1 year early.',
+            'born in 1959': 'Your RMD start age is an estimate. Final IRS rules do not yet cover people born in 1959. '
+                            'This plan uses 73, from 2032.'})
         # The states reach what they are for: each market sentence, the unpaid amount and the checks.
         market = {name: shown[name]['Summary', 'B31'][0][1] for name in shown}
         self.assertEqual({name: market[name] for name in ('run running', 'run cancelled', 'run failed', 'run complete with no rows',

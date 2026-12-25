@@ -694,19 +694,20 @@ build and refuses an edited helper. The reader puts a helper back only where the
 a cell of the sheet's helper column, read once, as a whole argument that the cut rules let move. A helper
 that is part of an argument, read twice or outside the column is refused, and so is a text that cannot be
 read; a workbook whose checks are not split is read as before. With `ENGINE_PARITY_REQUIRE_CALC=1` the
-module recalculates 37 states in one Calc session with the old text in a twin cell beside each of the 17
-(629 comparisons), and a completed 1,000-pair run the same way.
+module recalculates 40 states in one Calc session with the old text in a twin cell beside each of the 18
+(720 comparisons), and a completed 1,000-pair run the same way.
 
 A helper is calculated in every state, so a hidden helper cell can hold an error value where the cell that
 reads it shows none: the visible cell reads the helper only where it read the argument, and shows what it
-showed before. In Calc, 210 helper cells do in 6 of the 37 states, on `Inputs` and on `Engine_State`. While
-the current age is text, 20 do (10 on each sheet). While the first Roth year or the healthcare coverage is
-text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 62 do, 34 on `Inputs` and 28 on
-`Engine_State`, because the readiness checks read the selected scenario as the input checks do. One of the 34
-is there since unit K9-7: `Inputs!L194`, a helper of the tax check, reads the active state `Inputs!B136`,
-which is an error in those states where it was a blank; the tax check shows what it showed. The test
-holds these counts and requires none in the shipped example. Of the 161 helpers, 70 are arguments that
-their formula calculated only in some states (`formula_split` calls them guarded); nine of the 17 formulas
+showed before. In Calc, 233 helper cells do in 6 of the 40 states, on `Inputs` and on `Engine_State`. While
+the current age is text, 25 do, 15 on `Inputs` and 10 on `Engine_State`. While the first Roth year or the
+healthcare coverage is text, 2 do on `Inputs`. While the scenario selector is 4, blank or text, 68 do, 40 on
+`Inputs` and 28 on `Engine_State`, because the readiness checks read the selected scenario as the input checks
+do. One of the 40 is there since unit K9-7: `Inputs!L195`, a helper of the tax check, reads the active state
+`Inputs!B136`, which is an error in those states where it was a blank; the tax check shows what it showed. Five
+more are helpers of the RMD start age notice (`Inputs!B155`, task cp5-h7-a), which stays blank there. The test
+holds these counts and requires none in the shipped example. Of the 167 helpers, 75 are arguments that
+their formula calculated only in some states (`formula_split` calls them guarded); ten of the 18 formulas
 cannot be brought within 800 characters without one. Read a split formula with
 `engine_candidate.whole_formula`, which puts the helpers back.
 
@@ -812,7 +813,7 @@ on each row. Without it LibreOffice measured the wrapped assumption record in tw
 now); the unrun sheet looks the same. The sheet states its range to row 2040 in the build, as a completed
 run saved by LibreOffice does. `MEASURED_RUN_SECONDS` in `tests/fresh_risk_fixture.py` is the
 longest Calc call of the completed run on a Mac, and `RUN_TIMEOUT` follows the rule above (measured time
-times 2.55, never under 60). Phase 6 recalculates 37 states in one session and has its own measured limit.
+times 2.55, never under 60). Phase 6 recalculates 40 states in one session and has its own measured limit.
 
 `test_engine_release_laws` reads an engine build. Name one in `RISK_FRESH_WORKBOOK`, as below; without
 the variable the test builds one with LibreOffice first.
