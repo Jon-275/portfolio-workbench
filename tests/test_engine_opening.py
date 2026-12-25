@@ -155,7 +155,7 @@ class OpeningInCalc(unittest.TestCase):
         actual = self.folder / 'actual.txt'
         report = parity.compare(expected, actual, OPENING_FIELDS, subnormal_allowed=True)
         self.assertTrue(report.exact, report.summary() + str(report.first))
-        self.assertEqual(report.compared, 969431)
+        self.assertEqual(report.compared, 981711)
         names = [y.year.name for h in population for y in h.opened]
         rows, _ = read_ledger(actual, OPENING_FIELDS)
         self.assertEqual(opening.subnormal_values(rows, names),

@@ -185,7 +185,7 @@ Private Sub Standalone(ByVal f As Integer, ByVal folderName As String, ByVal row
     Dim r As Long
     Dim j As Long
     total = ParityCodec_ReadValues(folderName & "/opening.txt", held)
-    If total <> 163 Then Refuse "Wrong standalone opening."
+    If total <> 167 Then Refuse "Wrong standalone opening."
     If ParityCodec_ReadValues(folderName & "/solo.txt", pairs) <> 2 * rowsToPrice Then Refuse "Wrong requests."
     For k = 1 To rowsToPrice * 2 Step 2
         r = EnginePlan_Count(pairs(k))
