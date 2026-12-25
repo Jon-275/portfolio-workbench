@@ -79,6 +79,7 @@ import phase_readiness_acceptance as readiness
 import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
+from shared_state_baseline import zero_returns
 from state_policy import WORKBOOK_JURISDICTION_ROW
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
@@ -906,6 +907,8 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
     complete = {'Z6': 'complete', 'Z8': record, 'Z10': pairs, 'Z11': seed}
     # Funding_Detail row 20 is the year 2042, which is row 21 of Cash_Flow and Projection.
     shortfall = {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 300, 'Q21': 200}}
+    # On Medicare in the first plan year, so the plan needs both past returns.
+    born_1959 = {'D8': 2026 - 1959, **zero_returns('D', joint=False, opening=2026)}
     found: dict[str, dict[str, dict[str, object]]] = {
         'the shipped example': {},
         # One pasted text for each status cell.
@@ -925,9 +928,9 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         # Each part of the start age notice.
         'start age after the law': {'Inputs': {'D67': 80}},
         'start age a year before the law': {'Inputs': {'D67': 74}},
-        'born in 1959': {'Inputs': {'D8': 2026 - 1959}},
-        'born in 1959, another start age': {'Inputs': {'D8': 2026 - 1959, 'D67': 75}},
-        'born in 1959, no year of withdrawals': {'Inputs': {'D8': 2026 - 1959, 'D53': 70}},
+        'born in 1959': {'Inputs': born_1959},
+        'born in 1959, another start age': {'Inputs': {**born_1959, 'D67': 75}},
+        'born in 1959, no year of withdrawals': {'Inputs': {**born_1959, 'D53': 70}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
