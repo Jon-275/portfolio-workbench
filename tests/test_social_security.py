@@ -406,7 +406,8 @@ MUTANTS: dict[str, tuple[str, str, Callable[[Any], Iterator[str]]]] = {
     'h13.month_off': ('(table_months - own_months) * step', '(table_months - own_months + 1) * step', factor_problems),
     'h13.one_rate': ('(numerators[start + 1] - numerators[start]) / 12', '(numerators[max(start, 66) + 1] - numerators[max(start, 66)]) / 12',
                      factor_problems),
-    'h13.credit_past_70': (_NO_FACTOR, 'return numerators[max(numerators)] + 288 * (claim_age - max(numerators))', factor_problems),
+    'h13.credit_past_70': (_NO_FACTOR, f"if claim_age < min(numerators):\n            {_NO_FACTOR}\n"
+                           '        return numerators[max(numerators)] + 288 * (claim_age - max(numerators))', factor_problems),
     'h13.blank_basis_accepted': ('if basis != 2:', 'if basis not in (0, 2):', factor_problems),
     'h14.half_at_67': ('exempt_during, dollars_during))', 'exempt_during, dollars_before))', earnings_problems),
     'h14.cap_dropped': ('min(gross * months / 12, ', 'min(gross, ', earnings_problems),
