@@ -539,7 +539,7 @@ class Movement(chain.ChainTests):
     def test_only_a_stored_75_became_blank(self) -> None:
         """The one input read differently: 48 recorded households held 75 and are blank now, and the 4 that hold 73 keep it.
 
-        With the 75 typed in again, each recorded household gives every figure of the base by hex.
+        Read as v1.7.0 recorded it, with its 75 and every HSA share at 100%, each household gives every figure of the base by hex.
         """
         entered = {name: (saved_ledger.plan_inputs(baseline.read(name)), chain.household_inputs(name))
                    for name in moves.names('households')}
