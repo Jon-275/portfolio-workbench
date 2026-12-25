@@ -1753,9 +1753,12 @@ CP4_L2B = TaskCount('cp4-l2b', added=11, tests=tuple(f'test_new_fields_inactive.
 # Milestone L06: the independent references for the policy units.
 CP5_H6_2 = TaskCount('cp5-h6-2', added=9, modules=('test_policy_h6_2',))
 
+# The deduction for people aged 65 or over inside the quote, which no plan gives yet.
+CP5_M1_QUOTE = TaskCount('cp5-m1-quote', added=25, modules=('test_risk_senior_deduction',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
-LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2)
+LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_M1_QUOTE)
 
 
 def tests_now() -> int:

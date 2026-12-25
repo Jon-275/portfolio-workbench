@@ -148,7 +148,7 @@ class OpeningInCalc(unittest.TestCase):
         counts = opening.receipt(population)
         self.assertEqual(counts, dict(households=71, years=3070, posted=3070, funded=2424, unfunded=646,
                                      review=0, refused=0, fault=0, second_passes=1, allowance=0, not_ported=0,
-                                     signed_zero=0, cent_limit=0, payroll_years=33, places=684937))
+                                     signed_zero=0, cent_limit=0, payroll_years=33, places=697217))
         self.assertEqual((self.folder / 'receipt.txt').read_text('ascii'),
                          (self.folder / 'receipt_expected.txt').read_text('ascii'))
         expected = self.folder / 'expected.txt'

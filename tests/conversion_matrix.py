@@ -110,9 +110,9 @@ def positive(test: TestCase, folder: Path, profile: Path | None) -> fixture.Ledg
 
 # Per limit: complete values, openings, solve counters, reverse chained and reverse isolated.
 GROUP_COUNTS = {
-    250000.: (260150, 72618, 60840, 230972, 230972),
-    .49: (19484, 72618, 3510, 13178, 13178),
-    0.: (14570, 72618, 2340, 8732, 8732),
+    250000.: (260150, 73554, 60840, 230972, 230972),
+    .49: (19484, 73554, 3510, 13178, 13178),
+    0.: (14570, 73554, 2340, 8732, 8732),
 }
 STATUS_COUNTS = {250000.: {1: 12058, 3: 110}, .49: {1: 622, 3: 80}, 0.: {1: 388, 3: 80}}
 

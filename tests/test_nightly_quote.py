@@ -140,10 +140,10 @@ class NightlyQuote(unittest.TestCase):
         for pair in ((0, 2), (3, 2), (1, 1), (2, 3)):
             with self.assertRaises(ValueError):
                 adapter.run(*pair, 100.)
-        self.assertEqual(adapter.PINS['compared'], 4_139_908)
+        self.assertEqual(adapter.PINS['compared'], 4_148_688)
         self.assertEqual(adapter.PINS['requests'], contract.END_STATE_COUNTS['requests'] + contract.END_STATE_CHAINED['requests'])
         self.assertEqual(adapter.PINS['refused'], 14_213)
-        self.assertEqual(adapter.PINS['places'], 481494)
+        self.assertEqual(adapter.PINS['places'], 490274)
         self.assertEqual(adapter.PINS['again_values'], 288498)
         self.assertEqual(adapter.PINS['replayed'], 13986)
         self.assertEqual(quote.FIELD['status'], 1)

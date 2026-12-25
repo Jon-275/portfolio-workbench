@@ -418,7 +418,7 @@ class Registry(TestCase):
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
                          {**dict.fromkeys(BUILT, []), 'quote': ['refusals'], 'product-states': ['refusals'],
                           'seeded-python': ['years between two dollars']})
-        self.assertEqual(suites['quote'].pins['compared'], 4139908)
+        self.assertEqual(suites['quote'].pins['compared'], 4148688)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
         self.assertEqual(suites['base-plan'].pins['compared'], 798694)
@@ -572,7 +572,7 @@ class ConversionNightly(TestCase):
         self.recorded = self.enterContext(patch.object(fixture, 'run'))
         self.recorded_active = {name: 'allowance differs' if name in fixture.APART else 'matched'
                                 for name in fixture.controls.names()}
-        self.recorded.return_value = range(197241), self.recorded_active
+        self.recorded.return_value = range(197801), self.recorded_active
         names = ['texas-example', *(f'{s}-{p}' for s in ('ca', 'fl', 'tx', 'ks', 'or', 'mo') for p in ('single', 'joint'))]
         self.plans = {name: {'default': 0, 'mandatory': 75, 'last': 95} for name in names}
         for status in ('single', 'joint'):
@@ -584,13 +584,13 @@ class ConversionNightly(TestCase):
         self.run_limit = matrix.run_limit
         self.matrix = self.enterContext(patch.object(matrix, 'run_limit'))
         self.decimal = self.enterContext(patch.object(fixture, 'probes', return_value=range(855)))
-        self.challenge = self.enterContext(patch.object(challenge, 'run', return_value=range(943)))
+        self.challenge = self.enterContext(patch.object(challenge, 'run', return_value=range(959)))
 
     def test_five_groups_and_every_verified_value(self):
         self.assertEqual((self.suite.unit, self.suite.shards, self.suite.limit_s), ('cp3-k8b', 5, 1800.))
-        self.matrix.side_effect = [(range(n), self.active) for n in (855552, 121968, 106992)]
+        self.matrix.side_effect = [(range(n), self.active) for n in (856488, 122904, 107928)]
         runs = [self.suite.run(i, 5, 1800.) for i in range(1, 6)]
-        self.assertEqual([m.compared for m in runs], [197241, 855552, 121968, 106992, 1798])
+        self.assertEqual([m.compared for m in runs], [197801, 856488, 122904, 107928, 1814])
         self.assertEqual([c.args[3] for c in self.matrix.call_args_list], [250000., .49, 0.])
         for call in (self.recorded, self.decimal, self.challenge):
             call.assert_called_once()
@@ -602,8 +602,8 @@ class ConversionNightly(TestCase):
             self.assertEqual(m.compared, sum(m.compared_by_field.values()))
             counted.update(m.counts)
         self.assertEqual(dict(counted), self.suite.pins)
-        self.assertEqual(dict(counted), {'compared': 1283551, 'recorded': 197241, 'matrix-250000': 855552,
-                                         'matrix-0.49': 121968, 'matrix-0': 106992, 'decimal': 855, 'challenge': 943,
+        self.assertEqual(dict(counted), {'compared': 1286935, 'recorded': 197801, 'matrix-250000': 856488,
+                                         'matrix-0.49': 122904, 'matrix-0': 107928, 'decimal': 855, 'challenge': 959,
                                          'I9f matched': 75, 'I9f allowance differs': 94})
 
         # Pass genuine adapter outputs through the normal serializer and verifier.
@@ -670,11 +670,11 @@ class ConversionNightly(TestCase):
                 if change == 'foreign':
                     first['counts']['extra'] = 0
                 if change == 'counts':
-                    first['counts']['matrix-250000'] = 855552.
+                    first['counts']['matrix-250000'] = 856488.
                 if change == 'field':
                     first['compared_by_field'] = {'unrelated': first['compared']}
                 if change == 'combined':
-                    last['compared_by_field'] = {'decimal': 1798}
+                    last['compared_by_field'] = {'decimal': 1814}
                 self.assertEqual(verdict_of(edited), 'red')
                 self.assertEqual(nightly.suite_state(self.suite, edited)[0], 'differ')
 
@@ -683,14 +683,14 @@ class ConversionNightly(TestCase):
             with self.assertRaises(ValueError):
                 self.suite.run(shard, total, 1800.)
         self.recorded.return_value = range(197240), self.recorded_active
-        self.matrix.return_value = range(855552), {**self.active, 'texas-example/last': 'matched'}
+        self.matrix.return_value = range(856488), {**self.active, 'texas-example/last': 'matched'}
         self.challenge.return_value = range(942)
         for shard in (1, 2, 5):
             with self.subTest(shard=shard), self.assertRaises(AssertionError):
                 self.suite.run(shard, 5, 1800.)
 
-        for index, count, data, call in ((1, 197241, self.recorded_active, self.recorded),
-                                          (2, 855552, self.active, self.matrix)):
+        for index, count, data, call in ((1, 197801, self.recorded_active, self.recorded),
+                                          (2, 856488, self.active, self.matrix)):
             for change in ('exchange', 'order', 'foreign'):
                 with self.subTest(shard=index, change=change):
                     changed = dict(data)
@@ -795,7 +795,7 @@ class ConversionNightly(TestCase):
                     self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'timeout')
                 call.assert_not_called()
                 self.create.assert_not_called()
-        self.matrix.return_value = range(121968), self.active
+        self.matrix.return_value = range(122904), self.active
         for shard, call, key in ((1, self.recorded, 'limit'), (3, self.matrix, 'timeout')):
             with self.subTest(shard=shard), patch.object(nightly.time, 'monotonic', side_effect=[3., 5., 6., 7., 10.]):
                 self.assertEqual(self.suite.run(shard, 5, 1800.).state, 'pass')

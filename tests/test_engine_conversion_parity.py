@@ -65,7 +65,7 @@ class Offline(unittest.TestCase):
         review_seam.assert_unarmed(sources)
         self.assertIn(fixture.DIGEST, sources['ParityConversion'])
         self.assertIn('EngineWalk_TestReview 9999', conversion_challenge.sources()['ParityConversion'])
-        self.assertEqual(len(conversion_challenge.expected(self)), 943)
+        self.assertEqual(len(conversion_challenge.expected(self)), 959)
         self.assertIn('If EngineYear_Layers() <> 4 Then', sources['EngineKernel'])
         self.assertIn('question(QF_OWNED) <> 0 Or question(QF_MISSOURI_AT_PAR) <> 0', sources['EngineConversion'])
 
