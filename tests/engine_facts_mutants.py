@@ -534,7 +534,7 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'spouse_partA_row': {KS_SURVIVOR: ['Year!medical'], CARE: ['Year!medical']},
     'spouse_enrol_age': {'older-joint-survivor': ['Year!medical', 'Year!medicare_count', 'Year!qualified_medical']},
     'rule_dated_history_dropped': {'older-single-profile': ['Year!irmaa_single']},
-    'medical_has132_ignored': {LATE_OPEN: ['Year!medical', 'Year!medical_index', 'Year!qualified_medical']},
+    'medical_has132_ignored': {LATE_OPEN: ['Year!medical', 'Year!medical_index']},
     'fixed_cell_regrouped': {CARE: ['Year!core_spending', 'Year!flexible_base']},
     'fixed_fact_regrouped': {CARE: ['Year!fixed_spending', 'Year!flexible_base']},
     'fixed_factor_long': {LATE_OPEN: ['Year!fixed_spending', 'Year!flexible_base'],

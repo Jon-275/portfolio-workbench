@@ -81,11 +81,11 @@ class LedgerParity(rows.WrittenInCalc):
         self.assertFalse(any(occurrences for plan_counts in exceptions.values() for occurrences in plan_counts.values()))
         print('Exact ledger population:', dict(population), 'controls:', dict(coverage), flush=True)
         self.assertEqual(dict(population), {
-            'plans': 71, 'years': 3070, 'values': 1270037, 'Year_Policy': 437508, 'Projection': 279042,
-            'Cash_Flow': 150839, 'Funding_Detail': 132010, 'Roth_Access': 131922, 'Healthcare': 97883, 'Checks': 40833,
+            'plans': 71, 'years': 3070, 'values': 1276378, 'Year_Policy': 437508, 'Projection': 279101,
+            'Cash_Flow': 150839, 'Funding_Detail': 132010, 'Roth_Access': 131922, 'Healthcare': 104165, 'Checks': 40833,
         })
         self.assertEqual(dict(coverage), {
-            'negative zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1, 'Funded': 2424, 'Unfunded': 646,
+            'negative zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1, 'Funded': 2394, 'Unfunded': 676,
         })
 
     def test_one_cent_spending_steps(self) -> None:
