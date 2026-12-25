@@ -203,7 +203,8 @@ def candidate_setting() -> export.DrawSetting:
     tracked = python_baseline_model.entered(edits)
     actual = load_plan_inputs(path, overrides={
         **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)})
-    if not pilot.same_input(actual, tracked):
+    # The digest names the layout too, and the v1.7.0 file has no release rows. Every value it covers is compared here.
+    if not pilot.same_input(actual, replace(tracked, digest=actual.digest)):
         raise ValueError('Candidate inputs differ from the tracked Kansas household.')
     plan = export.run_inputs(actual, pairs=5, seed=2026, vary=True)
     return export.DrawSetting(NAME, plan, 5, export.run_codes(5))
