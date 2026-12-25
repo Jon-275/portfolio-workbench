@@ -2005,6 +2005,10 @@ Notes on reading the table:
 
 CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../../tests/README.md#check-the-policy-movement-chain) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
 
+The chain starts from a base recorded on commit `102e066c`, whose `tools` tree is `344b1f6f`, before any rule changed.
+
+One thing is held less closely since then. Each stage of the precision change (S2, S3, S4, LS, OR-1 and OR-2) has a record of what it moved, and its test used to rebuild every yearly amount of the 312 price paths, stage by stage, by running the engine. The engine now has a rule those records do not know, so the 39 tests that ran it against an older record are retired, and no test rebuilds those yearly amounts. The six test modules still compare each record with the one before it. The chain holds each path by its ending, the age it first falls short and a fingerprint of its yearly amounts, so a change is seen but not named by year. The yearly amounts can be rebuilt on commit `7e309e75`, whose `tools` tree differs from the base's only in notes of `tools/law_sources.py`.
+
 | What | Count | Where it is listed |
 | --- | --- | --- |
 | Entries declared to the gate | 204 | `tests/cp4_declared_inputs.py`, `tests/cp4_declared_fields.py` |

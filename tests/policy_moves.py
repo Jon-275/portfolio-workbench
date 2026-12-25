@@ -22,8 +22,9 @@ Numbers are hex floats. A blank and a missing cell are one thing.
 The base (``golden/policy_moves/base.json.gz``) is not a copy. It takes the 55 plans, the price paths and the tapes from
 the stage LS record and the example and the build from the CP3 record, and stores what those do not hold: the added
 households, the facts, the audit checks, and what L05 changed in the inputs read and the build (``after_cp3``). The tree
-it was written on, ``CP4_TOOLS``, is the last one on which the engine reproduces the stage records of the precision
-change. Their live comparisons ended with it. Check that tree out to run them again.
+it was written on, ``CP4_TOOLS`` (commit 102e066c), is the last one on which the engine reproduces the stage records of
+the precision change. Their live comparisons ended with it. The stage tests of commit 7e309e75 ran on tools that differ
+from it only in notes of ``law_sources.py``: check that commit out to run them again.
 
 A unit's file (``golden/policy_moves/<task>.json.gz``) holds ``task``, ``base`` (the file before it), ``commit`` and
 ``tools_tree`` (the checkout that gave the new figures), and ``plans``: by population and plan its ``status`` (``money``
@@ -69,8 +70,8 @@ from risk_engine.plan_inputs import PlanInputs
 GOLDEN = Path(__file__).resolve().parent / 'golden' / 'policy_moves'
 BASE = 'base'
 SCHEMA = 1
-# The tools and contracts trees of the last task of L05, on which the base was written.
-CP4_TOOLS = '11c3a006ed37908adf61893bc5f8f9ac3f5bdd95'
+# The tools and contracts trees of the last tree of L05 (commit 102e066c), on which the base was written.
+CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
 UNITS: tuple[str, ...] = ()

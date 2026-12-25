@@ -1603,8 +1603,9 @@ What the chain does not hold:
 - Saved results and the build stamp (`Engine_State!B12`), which the draft does not have.
 
 The records of the earlier stages (`tests/golden/python_*`) are still compared with each other. The
-engine is compared with them no longer. To run those comparisons, check out the last commit whose
-`tools` tree is `policy_moves.CP4_TOOLS`.
+engine is compared with them no longer, and the yearly amounts of their 312 price paths are not rebuilt
+stage by stage. To run those comparisons, check out commit `7e309e75`: its `tools` tree differs from the
+base's (`policy_moves.CP4_TOOLS`, commit `102e066c`) only in notes of `tools/law_sources.py`.
 
 ## Check a change
 

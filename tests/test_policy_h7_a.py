@@ -47,7 +47,7 @@ from workbook_recalc import recalculate
 
 ROOT = Path(__file__).resolve().parents[1]
 HAND = json.loads((ROOT / 'tests' / 'reference' / 'worked_cases.json').read_text(encoding='utf-8'))
-BASE_SHA256 = '1269a908e9ed1a411cd6542c8d64a2e14dc58ddfad21d7b58ed7449a8bf3c0f2'
+BASE_SHA256 = 'f772d07906e84004694f921cd422b19ac5c1febad29ea37e119cc255ffeaf9f9'
 EXAMPLE = baseline.EXAMPLE
 
 
