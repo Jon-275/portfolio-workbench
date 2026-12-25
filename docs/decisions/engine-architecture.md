@@ -2264,7 +2264,8 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
 
 Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
 (`tools/law_sources.py`). Two blocks have a rule: the start ages of required withdrawals and the
-Uniform Lifetime divisors (task cp5-h7-a). No rule uses the other five yet.
+Uniform Lifetime divisor of age 72 (task cp5-h7-a). The divisors of ages 73 to 120 stay in the older
+table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other five blocks yet.
 
 - A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
   both engines, which name the cell.
@@ -2273,8 +2274,16 @@ Uniform Lifetime divisors (task cp5-h7-a). No rule uses the other five yet.
 - VBA loads the figures from the range `Engine_In_Sources` into the block `Sources` of
   `contracts/engine_facts.json`. The sheet reader has the list of cells, generated from the
   registry. Any other cell of the range is loaded as a blank.
-- A figure a rule uses must be usable: a whole start age from 72 to 120, birth years in rising
-  order, a divisor above zero. The reader refuses any other value and names the cell.
+- A figure a rule uses must be usable. Both engines refuse, and name the cell of:
+  - a start age that is not a whole number from 72 to 120;
+  - a first birth year that is not the year after the last birth year of the row above it, so two
+    rows cannot overlap, stand out of order or leave a year out;
+  - a last birth year that is not whole or comes before the first birth year of its row;
+  - a status of the 1959 row other than 0 or 1;
+  - a divisor that is not above 0;
+  - any of these left blank.
+- The VBA sheet reader names the cell. The kernel holds the same rules in `EngineFacts` and stops
+  with one text for each, since it may turn no number into text.
 - A workbook with the blocks has the digest schema `risk-scenario-v8`, which adds the figures by
   address. Both Python readers do so, `plan_inputs` and `scenario._read`, and
   `facts.scenario_inputs`, which turns a saved scenario into plan inputs, carries the figures

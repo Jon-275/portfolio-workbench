@@ -8,6 +8,9 @@ Option Explicit
 ' live context is one text cell that the workbook's own formulas build; nothing here
 ' turns a number into text (port rule 16). This module assigns no cell.
 
+' What a last birth year of the start ages on Tax_Tables must be, after the name of its cell.
+Private Const NOT_A_LAST_YEAR As String = " needs a whole year that is not before the first birth year of its row."
+
 ' Stop with the engine's error number and a plain reason.
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineSheetRead", reason
@@ -661,23 +664,33 @@ Private Sub CheckDivisor(ByVal value As Variant, ByVal place As String)
 End Sub
 
 ' Name the cell of a start-age figure no plan can use. The kernel checks the same figures without a cell's name.
-' Rule: every bound, start age and status is there, and an age is a whole number from 72 to 120.
+' Rule: every bound, start age and status is there, and an age is a whole number from 72 to 120. A range of birth years
+' starts the year after the one above it ends, and ends in a whole year.
 ' Source: table:rmd_start_age, table:uniform_lifetime
 ' Python: risk_engine.facts:rmd_start
 Private Sub CheckStartFigures(ByRef held As Variant)
     Dim addresses() As String
     Dim i As Long
+    Dim r As Long
     Dim place As String
     Dim value As Variant
     addresses = Split("C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525", " ")
     For i = 0 To UBound(addresses)
         place = "Tax_Tables!" & addresses(i)
-        value = held(CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        r = CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1
+        value = held(r, Asc(Mid$(addresses(i), 1, 1)) - 64)
         If VarType(value) <> vbDouble Then Refuse place & " needs a number."
         If Mid$(addresses(i), 1, 1) = "D" Then
             If Fix(value) <> value Or value < 72 Or value > 120 Then Refuse place & " needs a whole age from 72 to 120."
         ElseIf addresses(i) = "B525" Then
             If value <> 0 And value <> 1 Then Refuse place & " needs 0 for law or 1 for provisional."
+        ElseIf Mid$(addresses(i), 1, 1) = "B" Then
+            If value <> held(r - 1, 3) + 1 Then Refuse place & " needs the year after Tax_Tables!C" & CStr(r + SOURCE_FIRST_ROW - 2) & "."
+        Else
+            If Fix(value) <> value Then Refuse place & NOT_A_LAST_YEAR
+            If addresses(i) <> "C521" Then
+                If value < held(r, 2) Then Refuse place & NOT_A_LAST_YEAR
+            End If
         End If
     Next i
     CheckDivisor held(535 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B535"

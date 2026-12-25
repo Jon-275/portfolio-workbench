@@ -913,6 +913,25 @@ Private Function WholeStartAge(ByVal value As Double, ByVal reason As String) As
     WholeStartAge = value
 End Function
 
+' Rule: each range of birth years is whole and starts the year after the one above it ends. The last one has no end.
+' Source: table:rmd_start_age
+' Python: risk_engine.facts:_last_birth_year
+Private Function LastBirthYear(ByVal r As Long, ByVal before As Double) As Double
+    Dim last As Double
+    Dim usable As Boolean
+    usable = True
+    If r > FIRST_COHORT_ROW Then usable = (EnginePlan_Source(r, COLUMN_B) = before + 1)
+    If r < LAST_COHORT_ROW Then
+        last = EnginePlan_Source(r, COLUMN_C)
+        If EnginePlan_Whole(last) <> last Then usable = False
+        If r > FIRST_COHORT_ROW And last <= before Then usable = False
+    End If
+    If Not usable Then
+        Refuse "The birth years on Tax_Tables!B521:C524 must be whole, and each range must start the year after the one above it ends."
+    End If
+    LastBirthYear = last
+End Function
+
 ' Rule: required withdrawals start at the age the law gives the owner's birth year; an entered age replaces it.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:rmd_start
@@ -922,27 +941,25 @@ Private Sub WithdrawalStart()
     Dim age As Double
     Dim status As Double
     Dim found As Long
+    Dim last As Double
     Dim r As Long
-    Dim after As Boolean
-    Dim before As Boolean
+    Dim holds As Boolean
     openedIn = BASE_YEAR
     If EnginePlan_Has(130) Then openedIn = EnginePlan_Whole(Entered(130))
     birth = openedIn - EnginePlan_Whole(Entered(7 + AccountOwner()))
     found = 0
     For r = FIRST_COHORT_ROW To LAST_COHORT_ROW
-        after = True
-        If r > FIRST_COHORT_ROW Then after = (birth >= EnginePlan_Source(r, COLUMN_B))
-        before = True
-        If r < LAST_COHORT_ROW Then before = (birth <= EnginePlan_Source(r, COLUMN_C))
+        last = LastBirthYear(r, last)
+        holds = True
+        If r < LAST_COHORT_ROW Then holds = (birth <= last)
         age = WholeStartAge(EnginePlan_Source(r, COLUMN_D), "A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.")
-        If after And before And found = 0 Then
+        If holds And found = 0 Then
             found = r
             mStartLaw = age
         End If
     Next r
     status = EnginePlan_Source(START_STATUS_ROW, COLUMN_B)
     If status <> 0 And status <> 1 Then Refuse "Tax_Tables!B525 needs 0 for law or 1 for provisional."
-    If found = 0 Then Refuse "Tax_Tables!B521:D524 needs a start age for every birth year."
     mStartAge = mStartLaw
     If EnginePlan_Has(START_AGE_ROW) Then
         mStartAge = WholeStartAge(Entered(START_AGE_ROW), "Inputs row 67 needs a whole age from 72 to 120.")

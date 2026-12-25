@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from math import isfinite
+from math import inf, isfinite
 from sys import float_info
 from types import MappingProxyType
 from typing import NamedTuple
@@ -55,6 +55,7 @@ SURCHARGE_ROWS = range(89, 95)
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
+# Each cohort starts the year after the one above it ends, so every birth year has one start age.
 START_AGE_COHORTS = range(521, 525)
 UNSETTLED_COHORT, START_AGE_STATUS = 523, 'B525'
 # The Uniform Lifetime divisors by age from 72 to 120. The last one stands for every later age.
@@ -254,6 +255,18 @@ def _opening_year(inputs: PlanInputs) -> int:
     return int(_number(inputs, 130)) if 130 in inputs.values else BASE_YEAR
 
 
+def _last_birth_year(inputs: PlanInputs, row: int, before: float) -> float:
+    """Return the last birth year of a cohort, given the last one of the cohort above it. The last cohort has no end."""
+    if row > START_AGE_COHORTS[0] and _source(inputs, f'B{row}') != before + 1:
+        raise ValueError(f'Tax_Tables!B{row} needs the year after Tax_Tables!C{row - 1}.')
+    if row == START_AGE_COHORTS[-1]:
+        return inf
+    last = _source(inputs, f'C{row}')
+    if last % 1 or last <= before:
+        raise ValueError(f'Tax_Tables!C{row} needs a whole year that is not before the first birth year of its row.')
+    return last
+
+
 def rmd_start(inputs: PlanInputs) -> RmdStart:
     """Return the age at which the owner's required withdrawals start.
 
@@ -262,18 +275,16 @@ def rmd_start(inputs: PlanInputs) -> RmdStart:
     """
     birth = _opening_year(inputs) - int(_number(inputs, 7 + _owner(inputs)))
     found = law_age = 0
+    last = -inf
     # Every figure is checked, so a wrong one stops each plan and not only the plans of its birth years.
     for row in START_AGE_COHORTS:
-        after = row == START_AGE_COHORTS[0] or birth >= _source(inputs, f'B{row}')
-        before = row == START_AGE_COHORTS[-1] or birth <= _source(inputs, f'C{row}')
+        last = _last_birth_year(inputs, row, last)
         age = _start_age(_source(inputs, f'D{row}'), f'Tax_Tables!D{row}')
-        if after and before and not found:
+        if birth <= last and not found:
             found, law_age = row, age
     status = _source(inputs, START_AGE_STATUS)
     if status not in (0, 1):
         raise ValueError(f'Tax_Tables!{START_AGE_STATUS} needs 0 for law or 1 for provisional.')
-    if not found:
-        raise ValueError(f'Tax_Tables!B{START_AGE_COHORTS[0]}:D{START_AGE_COHORTS[-1]} needs a start age for every birth year.')
     unsettled = found == UNSETTLED_COHORT and status == 1
     entered = inputs.values.get(START_AGE_ROW)
     age = law_age if entered is None else _start_age(_number(inputs, START_AGE_ROW), f'Inputs row {START_AGE_ROW}')
