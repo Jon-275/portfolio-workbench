@@ -132,9 +132,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
 IDENTITY = '285b4f2199f70ba7d5a027d5dac4a2baf73c9f6f492ff1aaea6300de330b85b4'
 CONTEXT = '92100c80f87fb4c903452484707d31378de4ebb52e77fd612e30569eac2b3d70'
-# The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
-# cp4-l1a2 took 154 and cp5-h7-a took 155.
-KEPT_ROWS = (156, 160)
+# The rows a later unit may use on Inputs: no helper lies there. Task cp4-l1a1 took 143 to 153
+# cp4-l1a2 took 154, cp5-h7-a took 155 and cp5-c1 took 158.
+KEPT_ROWS = (156, 157, 159, 160)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
@@ -653,8 +653,9 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (77, 12, 10))
-        self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (76, 12, 9))
+        # Since task cp5-c1 Inputs!B125 is short enough to split without a guarded cut, with 25 helpers in place of 2.
+        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
         held = [(sheet, helper) for sheet in blocks(self.view) for helper in engine_candidate.formula_parts(self.view, sheet)]
@@ -725,8 +726,8 @@ class Built(unittest.TestCase):
             workbook_protection_acceptance.check(archive)
         # The rows kept for later inputs are empty, and the Inputs helpers lie below them.
         self.assertEqual([address for address in self.view.sheet('Inputs')
-                          if KEPT_ROWS[0] <= address_of(address)[1] <= KEPT_ROWS[1]], [])
-        self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[1])
+                          if address_of(address)[1] in KEPT_ROWS], [])
+        self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[-1])
         self.assertEqual(sorted(areas), sorted({sheet for sheet, _ in FROZEN}))
 
     def test_reader_reads_long_formulas_whole(self) -> None:
@@ -1011,7 +1012,8 @@ class Corpus(unittest.TestCase):
         # fewer, one that held an error in those states: 34 on Inputs again.
         # The start age notice (task cp5-h7-a) is blank in these states, and seven of its eight helpers hold an error. The
         # task also moved a cut of Inputs!B71: 42 on Inputs with a wrong selector, 17 where 10 with a text as the current age.
-        selector = {'Inputs': 42, 'Engine_State': 28}
+        # Inputs!B125 is shorter since task cp5-c1, and one helper fewer holds an error with a wrong selector: 41.
+        selector = {'Inputs': 41, 'Engine_State': 28}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 17, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})

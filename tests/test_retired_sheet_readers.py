@@ -38,6 +38,9 @@ from workbook_formulas import FormulaView, address_of, column_letter, references
 ROOT = Path(__file__).resolve().parents[1]
 RATCHET = json.loads((Path(__file__).with_name('retired_sheet_readers.json')).read_text(encoding='utf-8'))
 SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(encoding='utf-8'))
+# SHORT holds the texts of the published workbook. Since task cp5-c1 the verdict of the build also shows the status in Inputs!B154.
+METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))') for text in texts]
+           for cell, texts in SHORT['metrics'].items()}
 TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
@@ -224,7 +227,8 @@ class CandidateWorkbookTest(unittest.TestCase):
 
     def test_flag_dependents(self) -> None:
         """Pin every downstream report address, including indirect year and age lookups."""
-        for address, (before, after) in SHORT['metrics'].items():
+        self.assertEqual([cell for cell in METRICS if METRICS[cell] != SHORT['metrics'][cell]], ['B25'])
+        for address, (before, after) in METRICS.items():
             self.assertEqual(self.release.cell('Planning Metrics', address).formula, before)
             self.assertEqual(self.candidate.cell('Planning Metrics', address).formula, after)
         reports = report_census.REPORT_SHEETS + report_census.INPUT_SHEETS
@@ -642,8 +646,8 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             return 'Summary action guidance'
         return None
     if left.formula is not None and right.formula is not None:
-        if sheet == 'Planning Metrics' and address in SHORT['metrics']:
-            return 'base verdict and gap' if [left.formula, right.formula] == SHORT['metrics'][address] else None
+        if sheet == 'Planning Metrics' and address in METRICS:
+            return 'base verdict and gap' if [left.formula, right.formula] == METRICS[address] else None
         moved = left.formula
         if address in shape:
             if (sheet, address) == ('Inputs', 'A3'):
