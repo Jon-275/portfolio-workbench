@@ -25,6 +25,9 @@ from risk_engine.facts import SurchargeTable
 
 Model = TypeVar('Model', bound=AnnualModel)
 
+# The yearly tier 4 amount of 2026, by its cell: as this release corrected it, and as v1.7.0 had it.
+TIER_4, CORRECTED, OLDER = 'E93', 6355.2, 6356.4
+
 
 class BudgetTable(SurchargeTable):
     """The table of a year with yearly budgets: its floors are those of 2026, and the income is indexed down to them."""
@@ -36,6 +39,14 @@ class BudgetTable(SurchargeTable):
         return bisect_right(self.single if single else self.joint, income / self.index)
 
 
+def yearly_amounts(tax: Mapping[str, Any]) -> tuple[float, ...]:
+    """Return the yearly amounts of v1.7.0. A tax table with the corrected tier 4 amount gets the older one back."""
+    found = {f'E{row}': tax[f'E{row}'] for row in range(89, 95)}
+    if abs(found[TIER_4] - CORRECTED) < 0.005:
+        found[TIER_4] = OLDER
+    return tuple(found.values())
+
+
 def _threshold(value: float, factor: float) -> int:
     """Index a floor and round it to the nearest thousand, as v1.7.0 did."""
     return floor(value * factor / 1000 + 0.5) * 1000
@@ -44,7 +55,7 @@ def _threshold(value: float, factor: float) -> int:
 def table(tax: Mapping[str, Any], year: int, index: float, rate: float, detailed: bool) -> SurchargeTable:
     """Return the surcharge table v1.7.0 used in a year, from the cells of its 2026 table."""
     single, joint = (tuple(tax[f'B{row}'] for row in rows) for rows in (range(183, 188), range(90, 95)))
-    amounts = tuple(tax[f'E{row}'] * index for row in range(89, 95))
+    amounts = tuple(value * index for value in yearly_amounts(tax))
     if not detailed:
         found = BudgetTable(single, joint, amounts)
         found.index = index
