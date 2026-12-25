@@ -287,6 +287,20 @@ NOTICES: tuple[tuple[int, int, int | None, int, str, int], ...] = (
                           'This plan uses 73, from 2032.', 1),
     (2, 1959, 73, 2050, "Your spouse's RMD start age is an estimate. Final IRS rules do not yet cover people born in 1959. "
                         'This plan uses 73, from 2032.', 1),
+    # The plan ends before the first withdrawal, or in its year.
+    (1, 1959, None, 2030, '', 0),
+    (2, 1959, 73, 2031, '', 0),
+    (1, 1959, None, 2032, 'Your RMD start age is an estimate. Final IRS rules do not yet cover people born in 1959. '
+                          'This plan uses 73, from 2032.', 1),
+    # An entered age replaces the estimate, so the plan uses none; the law's 73 is still one.
+    (1, 1959, 75, 2050, 'You entered RMD start age 75. The law gives 73 for you (born 1959). '
+                        'The 73 is an estimate: final IRS rules do not yet cover 1959. '
+                        'This plan skips required withdrawals in 2032-2033.', 0),
+    (2, 1959, 72, 2050, 'You entered RMD start age 72. The law gives 73 for your spouse (born 1959). '
+                        'The 73 is an estimate: final IRS rules do not yet cover 1959. '
+                        'This plan starts withdrawals 1 year early.', 0),
+    (1, 1959, 75, 2030, 'You entered RMD start age 75. The law gives 73 for you (born 1959). '
+                        'The 73 is an estimate: final IRS rules do not yet cover 1959.', 0),
     (1, 1954, 75, 2050, 'You entered RMD start age 75. The law gives 73 for you (born 1954). '
                         'This plan skips required withdrawals in 2027-2028.', 0),
     (2, 1953, 75, 2050, 'You entered RMD start age 75. The law gives 73 for your spouse (born 1953). '
@@ -302,10 +316,15 @@ NOTICES: tuple[tuple[int, int, int | None, int, str, int], ...] = (
 )
 
 
+def notice_facts(owner: int, birth: int, entered: int | None, last: int) -> plan_notices.StartAge:
+    """Return the facts of the notice of such a plan, from the start-age rule of the Python engine."""
+    found, law = (facts.rmd_start(household(birth, age, r53=125)) for age in (entered, None))
+    return plan_notices.StartAge(owner, birth, found.law_age, found.age, found.basis, law.basis == 'Provisional', OPENING_YEAR, last)
+
+
 def notice(owner: int, birth: int, entered: int | None, last: int) -> str:
     """Return the notice of such a plan from the Python side."""
-    found = facts.rmd_start(household(birth, entered, r53=125))
-    return plan_notices.text(plan_notices.StartAge(owner, birth, found.law_age, found.age, found.basis, OPENING_YEAR, last))
+    return plan_notices.text(notice_facts(owner, birth, entered, last))
 
 
 class Notices(unittest.TestCase):
@@ -313,9 +332,10 @@ class Notices(unittest.TestCase):
 
     def test_the_words(self) -> None:
         """Each kind of plan has the words typed here: none for a settled law, and never a year that is not in the plan."""
-        for owner, birth, entered, last, words, _ in NOTICES:
-            with self.subTest(owner=owner, birth=birth, entered=entered):
+        for owner, birth, entered, last, words, estimates in NOTICES:
+            with self.subTest(owner=owner, birth=birth, entered=entered, last=last):
                 self.assertEqual(notice(owner, birth, entered, last), words)
+                self.assertEqual(plan_notices.estimates(notice_facts(owner, birth, entered, last)), estimates)
 
     def test_every_notice_fits(self) -> None:
         """No notice is longer than the two lines it has, and no literal of the formula is over Excel's 255 characters."""
