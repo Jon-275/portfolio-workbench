@@ -622,20 +622,21 @@ class Tables(TestCase):
         self.assertIn('446.40, is 0.10 too high', law['A467'])
 
     def test_only_the_named_rules_read_a_block(self) -> None:
-        """T4: beside the context and the range name, only the two age lines read a block, and one engine module each.
+        """T4: beside the context and the range name, only the start-age notice reads a block, and one engine module each.
 
-        The two lines show the law's start age and its basis from ``rmd_start_age``, a used block (task cp5-h7-a).
+        Its cells show the law's start age, its basis and whether that age is an estimate, from ``rmd_start_age``, a used
+        block (task cp5-h7-a). The third is a helper of the notice, which is over 800 characters whole.
         """
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
         lines = {line.split(':', 1)[0]: line for line in found if line.startswith('Inputs ')}
-        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155'])
+        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L222'])
         used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
         self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
                              {f'${place[0]}${place[1:]}' for place in used})
         # One segment of the live context (column L) and one error check (column M) for each figure, and the range VBA reads.
         self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
-                         {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1,
+                         {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1, 'Inputs L': 1,
                           f'{view.sheetnames[0]} name Engine_In_Sources': 1})
         self.assertGreater(count, 28_000)
         python = {str(path.relative_to(ROOT / 'tools')): block_words(path.read_text(encoding='utf-8'))

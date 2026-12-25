@@ -970,7 +970,7 @@ class Corpus(unittest.TestCase):
         """In each state, twin and split cell agree in type and value, and every one of them changes somewhere."""
         book = fresh_risk_fixture.fresh_risk_workbook()
         corpus = states(book)
-        self.assertEqual(len(corpus), 40)
+        self.assertEqual(len(corpus), 42)
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
             twins = twinned(book, work / ('twinned' + book.suffix))

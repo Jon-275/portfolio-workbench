@@ -310,7 +310,7 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h7-a added 21 formulas (see test_cutover_phase_5) and six helpers; the reports read five of those.
         self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 91, 'Inputs': 64, 'Summary': 5, 'Asset_Allocation': 4})
+                         {'Engine_State': 91, 'Inputs': 67, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
