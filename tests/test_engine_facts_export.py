@@ -859,7 +859,7 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 145}, {'facts.py': 305, 'plan_inputs.py': 125}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 146}, {'facts.py': 305, 'plan_inputs.py': 126}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
