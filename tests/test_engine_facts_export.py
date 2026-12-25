@@ -866,7 +866,7 @@ class Export(TestCase):
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (144, 49)})
+        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (152, 55)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -922,7 +922,8 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
         ('plan_inputs.py', 212, 1), ('plan_inputs.py', 214, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 174, 1), ('plan_inputs.py', 191, 9), ('plan_inputs.py', 192, 2), ('plan_inputs.py', 197, 2)),
+        ('plan_inputs.py', 174, 1), ('plan_inputs.py', 191, 3), ('plan_inputs.py', 192, 10), ('plan_inputs.py', 195, 3),
+        ('plan_inputs.py', 197, 2), ('plan_inputs.py', 201, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
         ('plan_inputs.py', 222, 1),),
 }

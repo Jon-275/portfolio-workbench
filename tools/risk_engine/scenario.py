@@ -991,7 +991,8 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
     for row in (9, 10, 45, 50, 67, 87, 88):
-        integer(row, 0, 125)
+        if inputs[row] is not None or row not in input_order.OPTIONAL_BLANKS:
+            integer(row, 0, 125)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a
     # two-person plan with detailed healthcare; elsewhere the field is unused.
     if inputs.get(101) == 1 and inputs.get(PROFILE_ROW) != 'Single':
@@ -1360,7 +1361,8 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     payload = {
         'schema': 'risk-scenario-v1',
-        'inputs': {row: float(inputs[row]) for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
+        'inputs': {row: None if inputs[row] is None and row in input_order.OPTIONAL_BLANKS else float(inputs[row])
+                   for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
         'one_offs': one_offs,
         'tax': {coordinate: float(value) for coordinate, value in tax.items()},
         'allocation': [allocation.means, allocation.volatilities, allocation.ordinary_yields,

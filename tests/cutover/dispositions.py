@@ -1715,11 +1715,12 @@ CP4_L1A2 = TaskCount('cp4-l1a2', added=7, modules=('test_new_inputs_inactive',),
     'test_ordered_inputs.Status.test_status_column', 'test_ordered_inputs.Notes.test_notes'))
 
 # Both engines read the inputs.
-CP4_L1B = TaskCount('cp4-l1b', added=13, gone=3, tests=(
+CP4_L1B = TaskCount('cp4-l1b', added=15, gone=3, tests=(
     'test_ordered_inputs.Reader.test_staged_rows_are_wired',
     *_tests('test_new_inputs_inactive.Wired', 'every_value_keeps_every_figure', 'every_value_moves_the_fingerprint',
             'identity_versions', 'blank_is_not_zero', 'refusals_agree', 'single_plans_use_dormant_values',
-            'no_rule_reads_a_staged_input', 'replaced_caches_load_the_same'),
+            'no_rule_reads_a_staged_input', 'replaced_caches_load_the_same',
+            'a_row_added_to_the_blanks_is_blank_in_both_engines', 'a_saved_value_that_differs_is_refused'),
     *_tests('test_new_inputs_inactive.Controls', 'a_value_that_reaches_a_rule_is_seen', 'a_blank_read_as_zero_is_seen',
             'a_key_left_out_is_seen', 'a_rule_that_names_a_row_is_seen')), retired=(
     RetiredTests(
