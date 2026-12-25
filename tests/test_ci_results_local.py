@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation c06a7d14c1dcd4f57316262fedca639a0e70a20d probe '
+        result = ('K8a isolation 11c3a006ed37908adf61893bc5f8f9ac3f5bdd95 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -221,8 +221,10 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, '6194e87bc60910d1d55c617a6de157ddc75c4311'))
         with self.assertRaises(ValueError):
+            self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
+        with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'c06a7d14', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '11c3a006', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -460,7 +462,7 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '69e1909540bbc79261da6c217f59ecea3049bd01fae488f1bd6a749f9c5464b2',
+            'release_workbook': 'b9a5a15d4111aec1ce70ef715eb8ff019f28ef4194a615d78b7ff2849349f8bf',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
             'structure_and_reports': 'fe270b43c796fc2e9be80dbbcbd728bf48d89ea9b1841d135088ba49af514736',
             'engine_base_calc': 'b838e657a0a7c23694998db5e662f6044864f2aca5ca1cedd318ba7ab8be2639',
@@ -531,7 +533,7 @@ class Results(unittest.TestCase):
         self.assertEqual(len({name for group in groups for name in group}), 55)
         self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'source', 'reference-zero'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(digest, '37c0e9a27f65b3e55064db6473434717c79cee3e40ca2d5c2fe001392933f975')
+        self.assertEqual(digest, '40f97be98a11876cb016c76a3261be5732e743fab715f50da027648783eb6582')
 
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""
