@@ -5,7 +5,7 @@ A value and a condition are each given twice, as an Excel expression over the ce
 a Python function of the same facts. The workbook formula (``formula``) and the Python text (``text``) are both made from
 that one list, so a sentence is written once. A task that adds an estimate adds its notice here and its row to ``ROWS``.
 
-``Inputs`` holds each notice on its own row: the text in column B and, in column C, 1 when the notice is of an estimate. The
+``Inputs`` holds each notice on its own row: the text in column B and, in column C, 1 when the plan uses an estimate. The
 row's facts are in columns D to G. A notice needs no calculation, so a person sees it as soon as they enter the value.
 
 A change to a text that states an assumption of the plan, after a release, needs a new version.
@@ -30,15 +30,21 @@ _STATUS = f'Tax_Tables!$B${_COHORTS + 4}'
 
 @dataclass(frozen=True)
 class StartAge:
-    """The facts of the start-age notice: whose account it is, the ages, and the years of the plan."""
+    """The facts of the start-age notice: whose account it is, the ages, whether the law's age is an estimate, and the plan's years."""
 
     owner: int
     birth: int
     law: int
     used: int
     basis: str
+    unsettled: bool
     opening: int
     last: int
+
+    @property
+    def estimated(self) -> bool:
+        """Whether the plan uses the estimate: a start age the law leaves open, in a plan that reaches its first withdrawal."""
+        return self.basis == PROVISIONAL and self.birth + self.used <= self.last
 
     @property
     def between(self) -> tuple[int, int]:
@@ -60,20 +66,25 @@ _BIRTH, _LAW, _USED, _BASIS = (f'{column}{_ROW}' for column in 'DEFG')
 _LAST = '(B130-B8+B53)'
 _FROM = f'MAX(B130+1,{_BIRTH}+MIN({_LAW},{_USED}))'
 _TO = f'MIN({_LAST},{_BIRTH}+MAX({_LAW},{_USED})-1)'
+_FIRST = f'({_BIRTH}+{_USED})'
+# The law's own age is an estimate: the owner was born in the years final IRS rules do not cover, and the status says so.
+_UNSETTLED = f'AND({_BIRTH}>Tax_Tables!$C${_COHORTS + 1},{_BIRTH}<=Tax_Tables!$C${_COHORTS + 2},{_STATUS}=1)'
 VALUES: Mapping[str, Part] = {
     'whose': Part('IF(B97=1,"Your","Your spouse\'s")', lambda plan: 'Your' if plan.owner == 1 else "Your spouse's"),
     'who': Part('IF(B97=1,"you","your spouse")', lambda plan: 'you' if plan.owner == 1 else 'your spouse'),
     'birth': Part(_BIRTH, lambda plan: plan.birth),
     'law': Part(_LAW, lambda plan: plan.law),
     'used': Part(_USED, lambda plan: plan.used),
-    'first': Part(f'({_BIRTH}+{_USED})', lambda plan: plan.birth + plan.used),
+    'first': Part(_FIRST, lambda plan: plan.birth + plan.used),
     'from': Part(_FROM, lambda plan: plan.between[0]),
     'to': Part(_TO, lambda plan: plan.between[1]),
     'early': Part(f'({_LAW}-{_USED})', lambda plan: plan.law - plan.used),
 }
 CONDITIONS: Mapping[str, Part] = {
-    'provisional': Part(f'{_BASIS}="{PROVISIONAL}"', lambda plan: plan.basis == PROVISIONAL),
+    'provisional': Part(f'AND({_BASIS}="{PROVISIONAL}",{_FIRST}<={_LAST})', lambda plan: plan.estimated),
     'hypothetical': Part(f'{_BASIS}="{HYPOTHETICAL}"', lambda plan: plan.basis == HYPOTHETICAL),
+    'replaces an estimate': Part(f'AND({_BASIS}="{HYPOTHETICAL}",{_UNSETTLED})',
+                                 lambda plan: plan.basis == HYPOTHETICAL and plan.unsettled),
     'skips a year': Part(f'AND({_USED}>{_LAW},{_FROM}={_TO})',
                          lambda plan: plan.used > plan.law and plan.between[0] == plan.between[1]),
     'skips years': Part(f'AND({_USED}>{_LAW},{_FROM}<{_TO})',
@@ -87,6 +98,7 @@ START_AGE: tuple[tuple[str, str], ...] = (
     ('provisional', '{whose} RMD start age is an estimate. Final IRS rules do not yet cover people born in {birth}. '
                     'This plan uses {used}, from {first}.'),
     ('hypothetical', 'You entered RMD start age {used}. The law gives {law} for {who} (born {birth}).'),
+    ('replaces an estimate', ' The {law} is an estimate: final IRS rules do not yet cover {birth}.'),
     ('skips a year', ' This plan skips required withdrawals in {from}.'),
     ('skips years', ' This plan skips required withdrawals in {from}-{to}.'),
     ('a year early', ' This plan starts withdrawals 1 year early.'),
@@ -95,9 +107,14 @@ START_AGE: tuple[tuple[str, str], ...] = (
 
 
 def text(plan: StartAge) -> str:
-    """Return the start-age notice of a plan, or an empty text when the law's own settled age is used."""
+    """Return the start-age notice of a plan. It is empty for the law's settled age, and for an estimate no plan year uses."""
     values = {name: part.python(plan) for name, part in VALUES.items()}
     return ''.join(sentence.format_map(values) for condition, sentence in START_AGE if CONDITIONS[condition].python(plan))
+
+
+def estimates(plan: StartAge) -> int:
+    """Return how many estimates of this notice the plan uses."""
+    return int(plan.estimated)
 
 
 def _joined(sentence: str) -> str:
@@ -126,16 +143,15 @@ def cells() -> dict[str, str]:
            f'+({_BIRTH}>Tax_Tables!$C${_COHORTS + 1})+({_BIRTH}>Tax_Tables!$C${_COHORTS + 2}))'
     entry = f'B{START_AGE_ROW}'
     whole = f'AND({entry}=INT({entry}),{entry}>={YOUNGEST},{entry}<={OLDEST})'
-    unsettled = f'AND({_BIRTH}>Tax_Tables!$C${_COHORTS + 1},{_BIRTH}<=Tax_Tables!$C${_COHORTS + 2},{_STATUS}=1)'
     row = START_AGE_NOTICE
     return {
         f'A{row}': 'Notice: required withdrawal start age',
         f'D{row}': f'=IF(ISNUMBER(B97),IF(AND(OR(B97=1,B97=2),COUNT(B8,B53,B130,{owner_age})=4),B130-{owner_age},""),"")',
         f'E{row}': f'=IF({_BIRTH}="","",{ages})',
         f'F{row}': f'=IF({_LAW}="","",IF(ISNUMBER({entry}),IF({whole},{entry},""),IF(ISTEXT({entry}),IF({entry}="",{_LAW},""),"")))',
-        f'G{row}': f'=IF({_USED}="","",IF({_USED}<>{_LAW},"{HYPOTHETICAL}",IF({unsettled},"{PROVISIONAL}","{LAW}")))',
+        f'G{row}': f'=IF({_USED}="","",IF({_USED}<>{_LAW},"{HYPOTHETICAL}",IF({_UNSETTLED},"{PROVISIONAL}","{LAW}")))',
         f'B{row}': formula(),
-        f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",1,0)',
+        f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",IF({_FIRST}<={_LAST},1,0),0)',
     }
 
 
