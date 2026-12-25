@@ -238,6 +238,38 @@ def names(population: str) -> tuple[str, ...]:
     return tuple(ADDED) if population == 'added' else moves.names(population)
 
 
+@dataclass(frozen=True)
+class Recorded:
+    """One plan as the chain holds it up to a unit: its inputs and its stored cells. No engine computes a figure of it."""
+
+    inputs: PlanInputs
+    cells: Cells
+
+    @property
+    def years(self) -> tuple[int, ...]:
+        """The plan years after the opening year."""
+        return tuple(map(int, self.cells['ledger.years.year']))
+
+    @property
+    def opening(self) -> int:
+        """The calendar year of the opening row."""
+        return self.years[0] - 1
+
+    def ledger(self, field: str, year: int) -> Any:
+        """Return a ledger field's recorded value in a plan year. The opening row holds inputs and is not recorded."""
+        held = ledger.BY_NAME[field]
+        place = f'field.{field}' if field in NEW_FIELDS else f'ledger.years.audit.{held.sheet}.{held.v170_column}'
+        value = self.cells[place][str(year)]
+        return float.fromhex(value) if baseline.is_hex(value) else value
+
+
+def recorded(task: str, population: str, name: str) -> Recorded:
+    """Read a base plan as the unit left it: the base with the moves of each unit up to and with this one."""
+    inputs = household_inputs(name) if population == 'households' else python_baseline_model.inputs(
+        added_record(name), as_recorded=name == TYPED)
+    return Recorded(inputs, chain((*before(task), task))[population][name])
+
+
 def new_field_cells(plan: Priced) -> Cells:
     """Return each ledger field L05 staged that holds a value, by year."""
     found: Cells = {}
@@ -514,8 +546,9 @@ class Cause:
 class ChainTests(TestCase):
     """What every policy unit shows about its movement. Its test module types the expectations and names a test for each ``hold``.
 
-    For the newest unit the engine of this tree is compared. For an older one only its data is, since a later unit
-    has moved the engine on. Before any unit has landed the class holds the engine to the base alone.
+    The typed figures and the reference are compared with what the unit's own file records, for every unit and in every run,
+    so a later unit cannot silence them. The engine of this tree is compared with the whole chain, once, by the newest unit.
+    Before any unit has landed the class holds the engine to the base alone.
     """
 
     TASK: str
@@ -535,7 +568,7 @@ class ChainTests(TestCase):
     # The most an engine figure and its reference may differ by, as a share of the figure: rounding of doubles.
     ROUNDING = 1e-12
 
-    def reference(self, plan: Priced, year: int) -> Mapping[str, float]:
+    def reference(self, plan: Recorded, year: int) -> Mapping[str, float]:
         """Return the ledger figures the unit's rule sets in a year, from the reference and that year's own inputs and balances."""
         raise NotImplementedError
 
@@ -576,28 +609,30 @@ class ChainTests(TestCase):
         """Each reason acts first in the year typed here and gives the figures typed here, to the cent."""
         self.assertLessEqual({(population, plan) for population in ('households', 'added') for plan in self.MOVED.get(population, {})},
                              {(cause.population, cause.plan) for cause in self.CAUSES})
-        for cause in self.CAUSES if self._live() else ():
-            plan = priced(cause.population, cause.plan)
+        for cause in self.CAUSES:
+            plan = recorded(self.TASK, cause.population, cause.plan)
             for field, figure in cause.figures.items():
                 with self.subTest(plan=cause.plan, reason=cause.reason, field=field):
                     self.assertAlmostEqual(plan.ledger(field, cause.year), figure, delta=gate.CENT)
 
     def hold_the_reference(self) -> None:
-        """In every year of every plan with a moved result or fact the rule's figures are the reference's, and the year's cash adds up."""
-        if not self._live():
-            return
-        report, years = engine_identities.Report(), 0
+        """In every year of every plan with a moved result the recorded figures of the rule are the reference's.
+
+        The year's cash of those plans adds up in the engine of this tree.
+        """
+        report, compared = engine_identities.Report(), 0
         for population in ('households', 'added'):
             for name in sorted(self.MOVED.get(population, {})):
-                plan = priced(population, name)
-                for year in range(plan.opening + 1, plan.opening + 1 + plan.view.rows):
+                plan = recorded(self.TASK, population, name)
+                for year in plan.years:
                     for field, figure in self.reference(plan, year).items():
-                        years += 1
+                        compared += 1
                         with self.subTest(plan=name, year=year, field=field):
                             self.assertLessEqual(abs(plan.ledger(field, year) - figure), self.ROUNDING * max(1.0, abs(figure)))
-                engine_identities.check_path(report, 'policy', name, lambda: plan.model.run(plan.model.baseline_returns, audit=True))
+                model = priced(population, name).model
+                engine_identities.check_path(report, 'policy', name, lambda: model.run(model.baseline_returns, audit=True))
         self.assertEqual((dict(report.failed), report.first), ({}, []))
-        print(f'\n{self.TASK}: {years} figures of moved plans equal the reference; {sum(report.years.values())} years add up')
+        print(f'\n{self.TASK}: {compared} figures of moved plans equal the reference; {sum(report.years.values())} years add up')
 
     def hold_the_named_edits(self) -> None:
         """The formulas, literals, looks, names and VBA procedures that changed are those typed here."""

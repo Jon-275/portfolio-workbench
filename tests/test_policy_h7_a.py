@@ -52,7 +52,7 @@ BASE_SHA256 = 'f772d07906e84004694f921cd422b19ac5c1febad29ea37e119cc255ffeaf9f9'
 EXAMPLE = baseline.EXAMPLE
 
 
-START_AGE_ROW, OPENING_YEAR = 67, 2026
+START_AGE_ROW, TRADITIONAL_ROW, OPENING_YEAR = 67, 26, 2026
 REQUIRED, FORCED = 'projection.rmd_required', 'projection.forced_distributions'
 WITHDRAWN = 'projection.traditional_withdrawal'
 STATUTORY, USED, BASIS = ('projection.rmd_start_age_statutory', 'projection.rmd_start_age_used', 'projection.rmd_start_age_basis')
@@ -468,12 +468,12 @@ class Movement(chain.ChainTests):
               'primary_prior_sponsor_wages', 'spouse_prior_sponsor_wages', 'contribution_limits', 'medicare_surcharge',
               'social_security_claim_factors', 'earnings_test_exempt', 'senior_deduction')
 
-    def reference(self, plan: chain.Priced, year: int) -> Mapping[str, float]:
+    def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
         """The start age and the withdrawal of a year, by the reference, on the balance the year before closed with."""
-        held = plan.model.plan_inputs.values
+        held = plan.inputs.values
         birth = plan.opening - int(held[8] if held[97] == 1 else held[9])
         start = rmd.start(LAW, birth, held[START_AGE_ROW])
-        opening = Fraction(plan.ledger('projection.traditional_balance', year - 1))
+        opening = Fraction(held[TRADITIONAL_ROW] if year == plan.years[0] else plan.ledger('projection.traditional_balance', year - 1))
         due = float(rmd.required(LAW, year - birth, start.age, opening))
         # No moved plan has a series of equal payments, so the forced draw is the required one.
         return {STATUTORY: start.law_age, USED: start.age, REQUIRED: due, FORCED: due,

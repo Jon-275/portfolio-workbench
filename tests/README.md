@@ -1571,7 +1571,9 @@ by hand:
 - the inputs and law figures that no rule uses yet (`UNUSED`), each of which must leave a Single and a
   Joint plan as they are.
 
-Every year of a moved plan is then compared with the independent reference in `tests/reference/`.
+Every year of a moved plan is then compared with the independent reference in `tests/reference/`. Both
+the typed figures and the reference meet the figures the unit's own file records, in every run and for
+every unit, so a later unit cannot silence them.
 
 What a unit does:
 
