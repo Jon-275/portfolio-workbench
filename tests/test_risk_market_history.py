@@ -29,6 +29,7 @@ class LongevityHistory(TestCase):
 
     def test_age_66_surcharge_is_independent_of_base_length(self) -> None:
         """A constant longevity case must have the same surcharges, tax and funding in every year."""
+        import market_history as proof
         short, long = household(65), household(66)
         self.assertEqual([len(plan_facts(i).years) for i in (short, long)], [1, 2])
         for code, age in ((2203, 100), (2204, 105)):
@@ -38,7 +39,7 @@ class LongevityHistory(TestCase):
                 self.assertEqual(spec.end_age, age)
                 model = priced_model(plan, spec)
                 path = model.run(spec.returns, audit=True)
-                self.assertEqual(path.years[1].audit[SURCHARGE.sheet][SURCHARGE.column], 6678.192749999999)
+                self.assertEqual(path.years[1].audit[SURCHARGE.sheet][SURCHARGE.column], proof.TIER_4_IN_2028)
                 self.assertTrue(model.periods[1].irmaa_single)
                 results.append(path)
             self.assertEqual(*results)

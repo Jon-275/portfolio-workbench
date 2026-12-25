@@ -49,7 +49,7 @@ GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
           'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 82,
-          'marker of a staged column': 25, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
+          'marker of a staged column': 23, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -326,7 +326,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         with ZipFile(self.candidate.path) as archive:
             styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
             for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
-                                    'Year_Policy', 'Funding_Detail'), ('DE', 'AW', 'AH', 'AP', 'M', 'FR', 'AU'),
+                                    'Year_Policy', 'Funding_Detail'), ('DI', 'AW', 'AH', 'AP', 'M', 'FR', 'AU'),
                                    strict=True):
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
                 rules = [r for form in root.findall('{*}conditionalFormatting')

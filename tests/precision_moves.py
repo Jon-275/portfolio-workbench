@@ -205,6 +205,7 @@ import python_baseline_model
 import saved_ledger
 import state_plain
 import v170_precision
+import v170_surcharge
 from risk_engine.annual import PathResult, first_yielding_sale
 from risk_engine.facts import assumptions
 import price_routes
@@ -957,7 +958,7 @@ def computed(population: str, name: str) -> Parts:
     if population == 'households':
         model = python_baseline_model.model(baseline.read(name), as_recorded=True)
     else:
-        model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
+        model = v170_surcharge.older(NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN))))
     ledger, funding = baseline.computed(model)
     return {'ledger': ledger, 'funding': funding}
 
@@ -1075,12 +1076,12 @@ def endings() -> Iterator[tuple[str, int, PathResult]]:
 
 @cache
 def endings_at(stage: str) -> tuple[Ending, ...]:
-    """Return the 2,000 endings at a stage: the engine with every later stage's change put back.
+    """Return the 2,000 endings at a stage: the engine with every later stage's change and the surcharge rule put back.
 
     Kept for the run: the engine does not change while the tests run, and a stage's endings
     serve every test that reads them.
     """
-    with ENGINE[stage]():
+    with v170_surcharge.undone(), ENGINE[stage]():
         v170_precision.forget_priced_plans()
         found = tuple(Ending(policy, trial, path.first_failure_age, path.ending_balance_real, len(path.years),
                              max([abs(path.opening_balance), *(abs(year.nominal_balance) for year in path.years)]))
@@ -1194,7 +1195,8 @@ def household_paths(name: str, given: PlanInputs | None = None,
                     ) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
     """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now.
 
-    The inputs are the household's as recorded (``python_baseline_model.inputs``) unless others are ``given``.
+    The inputs are the household's as recorded (``python_baseline_model.inputs``), with the Medicare surcharge rule of
+    v1.7.0, unless others are ``given``.
     """
     inputs = given or python_baseline_model.inputs(baseline.read(name), as_recorded=True)
     ages = plan_ages(inputs)
@@ -1204,7 +1206,8 @@ def household_paths(name: str, given: PlanInputs | None = None,
             ages, int(inputs.values[10]), base_returns(inputs, assumptions(inputs), ages), float(inputs.values[14]),
             generator, inputs.risk.return_basis):
         spec = PathSpec(0, tuple(returns), inflation, ages[-1], floor, False)
-        yield label, path_model(inputs, spec).run(spec.returns, audit=True), returns, inflation
+        priced = path_model(inputs, spec)
+        yield label, (priced if given else v170_surcharge.older(priced)).run(spec.returns, audit=True), returns, inflation
 
 
 def market_names(population: str) -> tuple[str, ...]:

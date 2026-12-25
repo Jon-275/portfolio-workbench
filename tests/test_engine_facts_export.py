@@ -860,14 +860,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 351, 'plan_inputs.py': 150}, {'facts.py': 344, 'plan_inputs.py': 130}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 378, 'plan_inputs.py': 150}, {'facts.py': 366, 'plan_inputs.py': 130}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (398, 17), 'plan_inputs.py': (154, 55)})
+        self.assertEqual(by_file, {'facts.py': (422, 24), 'plan_inputs.py': (154, 55)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -880,10 +880,12 @@ class Export(TestCase):
 # wrong price path, an entered rate, a coverage choice and an account owner.
 NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'scenario_inputs refuses an older layout with falling prices, or with an HSA return of its own and no row 134; '
-    'no older plan has either': (('facts.py', 200), ('facts.py', 203)),
-    'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 433),),
+    'no older plan has either': (('facts.py', 206), ('facts.py', 209)),
+    'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 508),),
     'saved_rows, the v1.7.0 saved-cell view, and the start-age cells it adds are no fact and the fixture never calls '
-    'them': (('facts.py', 489), ('facts.py', 638), ('facts.py', 639), ('facts.py', 640)),
+    'them': (('facts.py', 564), ('facts.py', 713), ('facts.py', 714), ('facts.py', 715)),
+    'the surcharge tier follows an income, which only a run of the plan has, and the refusals of a surcharge figure '
+    '(test_policy_h5a runs both)': (('facts.py', 327), ('facts.py', 328), ('facts.py', 341), ('facts.py', 348), ('facts.py', 354)),
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 128),),
     'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 150), ('plan_inputs.py', 151)),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 168),),
@@ -904,19 +906,21 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
 # names a condition a VBA port must still get right without a fixture year to show it.
 NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'facts: a refusal of an older layout, and of a logical value where a number belongs (no file holds one)': (
-        ('facts.py', 199, 3), ('facts.py', 202, 3), ('facts.py', 218, 1)),
+        ('facts.py', 205, 3), ('facts.py', 208, 3), ('facts.py', 224, 1)),
     'facts: projection_age receives numeric inputs through the reader, never a boolean override': (
-        ('facts.py', 425, 1),),
+        ('facts.py', 500, 1),),
     'facts: all parity fixture indexes fall within the normal range': (
-        ('facts.py', 432, 2),),
+        ('facts.py', 507, 2),),
     'facts: no household of the fixture was born in 1959, whose age is provisional (test_policy_h7_a prices one in both '
     'engines)': (
-        ('facts.py', 288, 1), ('facts.py', 291, 1)),
+        ('facts.py', 294, 1), ('facts.py', 297, 1)),
+    'facts: the surcharge tier and the refusals of its figures, as above': (
+        ('facts.py', 327, 2), ('facts.py', 328, 2), ('facts.py', 340, 1), ('facts.py', 347, 1), ('facts.py', 353, 1)),
     'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 290, 1),),
-    'facts: saved_rows is never called': (('facts.py', 640, 2),),
+    'facts: saved_rows is never called': (('facts.py', 715, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 447, 1), ('facts.py', 464, 1), ('facts.py', 688, 1)),
+        ('facts.py', 522, 1), ('facts.py', 539, 1), ('facts.py', 763, 1)),
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 110, 1),),
     'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 127, 1), ('plan_inputs.py', 149, 1), ('plan_inputs.py', 150, 2), ('plan_inputs.py', 167, 3),

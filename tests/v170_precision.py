@@ -22,6 +22,8 @@ arithmetic of v1.7.0 (stage S0):
   entered rate, rescaled for the path's inflation by ``price_path`` with the host's power
   function (``v170_price_path``); the engine now prices each path from facts at its own prices.
 
+- the Medicare surcharge rule of v1.7.0 (``v170_surcharge``), which every comparison with that release puts back;
+
 - the brokerage income rule of v1.7.0 (``h2_undone``): a year taxes the income of the whole
   opening brokerage value, whatever a sale takes; the engine now taxes what a sale leaves
   invested (stage S2).
@@ -50,6 +52,7 @@ import h2_undone
 import ls_undone
 import or1_undone
 import v170_price_path
+import v170_surcharge
 from risk_engine import annual, facts, market
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import Cells, YearFacts
@@ -132,7 +135,7 @@ def settle(model: AnnualModel, tiers: Tiers) -> None:
                 state.sepp_balance = state.traditional
             costs = tiers.get(period.sheet.year)
             if costs is not None:
-                cost = costs[model._legacy_tier(state, period)][0]
+                cost = costs[model._surcharge_tier(state, period)][0]
                 period = replace(period, medical=cost, qualified_medical=cost)
             periods.append(period)
             model._advance(state, period, rates, 0, False)
@@ -210,8 +213,9 @@ def reapplied() -> Iterator[None]:
         return _saved(cells) if entered_rate[0] else cells
 
     def saved_set_up(model: AnnualModel, scenario: Any, inputs: PlanInputs, plan: Any, confirmed_payroll: Any) -> None:
-        """Set the model up, then give its simple-budget years the cost v1.7.0 read."""
+        """Set the model up with the surcharge rule of v1.7.0, then give its simple-budget years the cost it read."""
         set_up(model, scenario, inputs, plan, confirmed_payroll)
+        v170_surcharge.put_back(model)
         tiers = tiers_of(inputs, plan.years)
         if tiers and scenario.brokerage_ownership is None:
             settle(model, tiers)

@@ -665,6 +665,32 @@ Private Sub CheckDivisor(ByVal value As Variant, ByVal place As String)
     If value <= 0 Then Refuse place & " needs a number above 0."
 End Sub
 
+' Name the cell of a Medicare surcharge figure no plan can use. The kernel checks the same figures without a cell's name.
+' Rule: the five floors are above 0 and rise, an amount is 0 or more, and a minimum floor and the rounding are above 0.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:surcharge_law
+Private Sub CheckSurchargeFigures(ByRef held As Variant)
+    Dim addresses() As String
+    Dim i As Long
+    Dim r As Long
+    Dim place As String
+    Dim value As Variant
+    addresses = Split("C441 C442 C443 C444 C445 C451 C452 C453 C454 C455 C456 C457 C458 C459 C460 B461 B462 B463 B464 B465", " ")
+    For i = 0 To UBound(addresses)
+        place = "Tax_Tables!" & addresses(i)
+        r = CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1
+        value = held(r, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        If VarType(value) <> vbDouble Then Refuse place & " needs a number."
+        If i >= 1 And i <= 4 Then
+            If value <= held(r - 1, 3) Then Refuse place & " needs a number above Tax_Tables!" & addresses(i - 1) & "."
+        ElseIf i >= 5 And i <= 14 Then
+            If value < 0 Then Refuse place & " needs a number of 0 or more."
+        ElseIf value <= 0 Then
+            Refuse place & " needs a number above 0."
+        End If
+    Next i
+End Sub
+
 ' Name the cell of a start-age figure no plan can use. The kernel checks the same figures without a cell's name.
 ' Rule: every bound, start age and status is there, and an age is a whole number from 72 to 120. A range of birth years
 ' starts the year after the one above it ends, and ends in a whole year.
@@ -729,6 +755,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
         Case "Sources"
             LoadSources held
             CheckStartFigures held
+            CheckSurchargeFigures held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)

@@ -29,8 +29,8 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding)
 # and with cp4-l1b (EngineFactFields and EnginePlan).
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = 'c6b7c761d69dc1baba939b98cb870c3d8a816104eb4ba7b628721710fc0ecc84'
-OBSERVER = 'a2eda12d91172d89d7d1a88be3e0c01a75ddaf7a550d3b55c4f04e0af488181f'
+LOADER = 'f75fa9a4aed0c0d8fc70ab65a5737838826e015bc91a9a589f24db8335e41e75'
+OBSERVER = '373ff8c37db4114951757cc8b11e98a7214b76950b3f9747b0c73a7de4b052d2'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
@@ -49,7 +49,7 @@ precision_moves price_routes python_baseline python_baseline_model report_tables
 schedule_cases seeded_cases shared_state_baseline state_gap state_plain test_engine_market_parity
 test_market_path_run test_market_rows test_risk_cent_selector_sweep test_risk_funding_direct
 test_risk_h3_jump_inventory test_risk_quote_pure test_risk_state_schedules test_risk_tax_funding
-test_written_rows v170_precision v170_price_path walk_synthetic workbook_cent_requests xlsx_acceptance
+test_written_rows v170_precision v170_price_path v170_surcharge walk_synthetic workbook_cent_requests xlsx_acceptance
 xlsx_read
 """.split()
 SOURCES = ('tools', 'workbook', 'contracts', 'tests/audit', 'tests/reference', 'tests/golden',

@@ -214,6 +214,8 @@ class Wired(TestCase):
         # The start age of required withdrawals is blank in a new build, and v1.7.0 filled in 75 (cp5-h7-a).
         before, after = older.pop('inputs'), newer.pop('inputs')
         self.assertEqual({row: (before[row], after[row]) for row in before if before[row] != after[row]}, {67: (75.0, None)})
+        # The Part B amount of tier 4 in the older 2026 table is the published one (cp5-h5a). No rule reads it.
+        self.assertEqual((older['tax'].pop('C93'), newer['tax'].pop('C93')), (446.4, 446.3))
         self.assertEqual({**newer, 'schema': 'risk-scenario-v6'}, older)
 
     def test_blank_is_not_zero(self) -> None:

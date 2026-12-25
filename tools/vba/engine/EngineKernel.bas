@@ -372,7 +372,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         End If
     Next k
     ReDim mPolicies(0 To years, 1 To YEAR_POLICY_RMD_DIVISOR)
-    ReDim mExtras(0 To years, 1 To 24)
+    ReDim mExtras(0 To years, 1 To 25)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
     ReDim mPresent(0 To years, 1 To ANNUAL_TOTAL)
@@ -408,6 +408,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         If flexible Then mExtras(k, 24) = reduction / EngineFacts_Year(k, FACT_CPI)
         mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
         mExtras(k, 19) = EngineYear_Opened(YO_SEASONED_2)
+        mExtras(k, 25) = EngineYear_Opened(YO_SURCHARGE_TIER)
         For j = 1 To 4
             mExtras(k, 19 + j) = EngineYear_Rate(k, j)
         Next j
@@ -553,7 +554,8 @@ Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef valu
     If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_RMD_DIVISOR Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid policy entry."
     End If
-    If j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And j <> YEAR_POLICY_RMD_DIVISOR Then Exit Function
+    If j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And j <> YEAR_POLICY_RMD_DIVISOR And _
+            (j < YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 Or j > YEAR_POLICY_SURCHARGE_BASE_YEAR) Then Exit Function
     If j >= YEAR_POLICY_CA_DEDUCTION_BASE_YEAR And j <= YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And _
             mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
     value = mPolicies(k, j)
@@ -564,7 +566,7 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
 Public Function EngineKernel_Extra(ByVal k As Long, ByVal j As Long) As Double
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 24 Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > 25 Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid annual detail."
     End If
     EngineKernel_Extra = mExtras(k, j)

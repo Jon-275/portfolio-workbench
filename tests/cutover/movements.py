@@ -27,7 +27,7 @@ MOVED = {'statuses': 33, 'values shown in one rule only': 130, 'values moved': 1
          'displayed cent flips': 12447, 'displayed dollar flips': 3151, 'largest move in cents': 73402, 'rows': 2502}
 SOURCES = {
     CONVERSION: '1a7fba80d5d40cde82974b68920314481acfe101b8d48fdb2a56def073022e2e',
-    'tests/precision_moves.py': '138b11bf90192b46c2942ac41518f7428a7273d6937a4c1433923b95c07c079c',
+    'tests/precision_moves.py': '4ea28940a87e08483ac40052532292c81a8e0c6d02c74bd6181ccdb66bc83327',
     'tests/test_risk_precision_moves.py': 'a5c68094736d7e060576e605ed7efc1ee5d9363795e47d739f64210f9b6b561d',
 }
 REVIEW = {
@@ -43,10 +43,11 @@ REVIEW = {
 }
 # Task cp5-h7-a added one file of seven entries, cp5-h7-a.json, and two lines of the README beside it, and edited the
 # three files of SOURCES. Task cp5-c1 added one of eight entries, cp5-c1.json, renamed it in the README and edited
-# precision_moves.py. The E5 review (REVIEW) is of the 20 files before it: verify_review accepts it on that tree only.
-LEAVES = 1_443_485
-RAW = '5338469671c4f3d92c613e9b2c94fa4c214f1d8ba15766ee0b5daef9e3678084'
-TYPED = '8f6ffff11b352ac22ea36bf3ff7b7c2b538a06fb64cf651700455071fece1553'
+# precision_moves.py. Task cp5-h5a did the same with one of five entries, cp5-h5a.json. The E5 review (REVIEW) is of the 20
+# files before them: verify_review accepts it on that tree only.
+LEAVES = 1_443_490
+RAW = '821bf9a8099b176dcca2ba8642c1a69f5dc3f6bc0e304577be7fa84363d0204c'
+TYPED = '3f75f3ba2eb28e64bfd961297f4d1232fcf06bddfd51c35481dce96eec48ddaf'
 FROZEN = 'd5c05544839f92499f7bb124a4f7dca79782148f5baefa5e98708c3e669c51db'
 M2_ROWS = '7bab58c504c954081d5718358e45d1812ddaeefb9e83f7f6b7c05214276b3c3b'
 
@@ -177,9 +178,9 @@ def snapshot(root: Path, name: str) -> dict:
 
 def check_pins(raw: dict, frozen: dict, commitments: dict) -> None:
     """Reject an altered membership, original source or typed entry, even at the same counts."""
-    require(len(raw) == 22 and fingerprint(raw) == RAW, 'Movement file inventory')
+    require(len(raw) == 23 and fingerprint(raw) == RAW, 'Movement file inventory')
     require(fingerprint(frozen) == FROZEN, 'Frozen manifests')
-    require(len(commitments) == 23 and sum(row['leaves'] for row in commitments.values()) == LEAVES
+    require(len(commitments) == 24 and sum(row['leaves'] for row in commitments.values()) == LEAVES
             and fingerprint(commitments) == TYPED, 'Typed movement entries')
 
 

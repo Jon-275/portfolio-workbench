@@ -71,7 +71,7 @@ class Registration(TestCase):
         original = Path.read_text
         for name, before, after in (
             ('test_engine_kernel_parity.py', 'Error 20702: Parity mode paths', 'Error 20703: Parity mode paths'),
-            ('test_engine_kernel_parity.py', 'compared = kernel_review.run(self.profile)', 'compared = 4858'),
+            ('test_engine_kernel_parity.py', 'compared = kernel_review.run(self.profile)', 'compared = 5030'),
             ('test_engine_kernel_parity.py', "self.checked_base('base')", "return\n        self.checked_base('base')"),
             ('ParityMarket.bas', 'FULL_FIELDS_DIGEST As String = "', 'FULL_FIELDS_DIGEST As String = "0'),
             ('workbook-checks.yml', 'market-kernel, market-paths, recovery', 'market-kernel, recovery'),

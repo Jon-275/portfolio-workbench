@@ -48,7 +48,6 @@ SITES: dict[tuple[str, str, int], tuple[str, str]] = {
     ('risk_engine/market_batch.py', '_trial_row', 2): (SUM, 'K-7b (the total real cut of a trial row)'),
     ('risk_engine/market_batch.py', '_opening_year', 1): (SUM, 'K-7b (the opening Roth)'),
     ('risk_engine/annual.py', 'State.balance', 1): (SUM, "K-5's year loop (the invested Roth)"),
-    ('risk_engine/annual.py', 'AnnualModel._surcharge', 1): (COUNT, "K-5's year loop (the IRMAA tier)"),
     ('risk_engine/annual.py', 'AnnualModel._advance', 1): (SUM, "K-5's year loop (sum(access))"),
     ('risk_engine/annual.py', 'AnnualModel._advance', 2): (SUM, "K-5's year loop (sum(draws))"),
     ('risk_engine/annual.py', 'AnnualModel._advance', 3): (SUM, "K-5's year loop (sum(fixed_employer))"),

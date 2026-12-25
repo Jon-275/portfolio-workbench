@@ -78,7 +78,7 @@ UNIT_RULES = EXACT_UNITS | DOLLAR_UNITS | RELATIVE_UNITS | TEXT_UNITS
 RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
 SOURCE_KINDS = frozenset({
     'audit', 'audit or facts', 'audit or ledger.tax', 'facts', 'ledger.tax', 'ledger.status', 'ledger.seasoned',
-    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'formula', 'not sourced',
+    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'surcharge', 'formula', 'not sourced',
     'staged'})
 # The differences the design decides, each named: M2's first-year blank, and the field with no source.
 M2_FIRST_YEAR = ('projection.implied_portfolio_return', ledger.FIRST_ROW + 1)
@@ -154,7 +154,7 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         'aa5b8e534a73c518bccb1dbd48c1b10bffc43d6e2e31d0786d27f371821db001')
+                         '8688aa9c06379a580e85314ce3011302c4a5141e1a08f6300b728773bdf9cab0')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
@@ -308,7 +308,7 @@ class TexasExampleTests(unittest.TestCase):
         for row in years:
             for sheet, values in row.audit.items():
                 self.assertLessEqual(set(values), expected[sheet] | set(ledger_view.SOMETIMES_AUDITED))
-            self.assertEqual(set(row.ledger), {'funding', 'status', 'tax', 'seasoned', 'rates'})
+            self.assertEqual(set(row.ledger), {'funding', 'status', 'tax', 'seasoned', 'rates', 'surcharge_tier'})
             self.assertIsNotNone(row.ledger['funding'])
         self.assertFalse(next(f for f in dataclass_fields(annual.YearResult) if f.name == 'ledger').compare)
         self.assertFalse(hasattr(annual, 'solve_funding'))
@@ -785,28 +785,12 @@ class FormulaBranchTests(unittest.TestCase):
 
     The saved ledgers prove each formula where a plan exercises it. These constructed cases pin
     the rest, each against the v1.7.0 formula text quoted, so that a changed comparison or
-    factor fails: the IRMAA tier test is ``MAGI > bound`` (strict); ``ROUND`` is half away from
-    zero; the Medicare-cost test is ``cost <= 0``; the missing-MAGI test is in the first two years
+    factor fails: the Medicare-cost test is ``cost <= 0``; the missing-MAGI test is in the first two years
     only; the reconciliation flags a check more than $0.01 off; the qualified premiums count
     Medicare from age 65; the credit applies below 65; the HSA ownership test reads the prior
     year's HSA; the shortfall reason reads the settled pass. And the check residuals are zero on
     every year of every recorded plan when each account earns its own return.
     """
-
-    def test_round_is_half_away_from_zero(self) -> None:
-        """``ROUND(x, 0)``: 2.5 is 3 and -2.5 is -3, not Python's half-to-even."""
-        self.assertEqual([ledger_view._excel_round(value) for value in (2.5, -2.5, 0.5, 1.4999)], [3.0, -3.0, 1.0, 1.0])
-
-    def test_irmaa_tier_is_strictly_above_each_bound(self) -> None:
-        """``--((Y)>(ROUND(B183*H/1000,0)*1000)*IF(Z="Single",1,2))``: a MAGI at a bound stays in the lower tier."""
-        plan = _stub_plan({'B183': 106000, 'B184': 133000, 'B185': 167000, 'B186': 200000, 'B187': 500000,
-                           **{f'E{row}': 100.0 * row for row in range(89, 95)}}, {14: 0.025})
-        for single, factor in ((True, 1), (False, 2)):
-            bound = 106000 * factor
-            care = {'W': 1.0, 'X': 0.0, 'Y': float(bound), 'Z': 'Single' if single else 'MFJ'}
-            proj = {'H': 1.0, 'B': 2027.0}
-            self.assertEqual(ledger_view._irmaa(plan, care, proj), 8900.0)
-            self.assertEqual(ledger_view._irmaa(plan, {**care, 'Y': bound + 0.01}, proj), 9000.0)
 
     def test_health_status_branches(self) -> None:
         """Medicare cost ``<= 0`` is missing; a missing MAGI (-1) is named in the first two plan years only."""

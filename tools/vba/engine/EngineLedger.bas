@@ -13,6 +13,9 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     End If
     grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
     grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
+    For j = 1 To SURCHARGE_TOTAL
+        grid(k, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 + j - 1) = EnginePolicy_Surcharge(k, j)
+    Next j
     For j = 1 To POLICY_TOTAL
         grid(k, YEAR_POLICY_FEDERAL_DEDUCTION + j - 1) = EnginePolicy_Value(k, j)
     Next j
@@ -529,11 +532,6 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_irmaa_lookback
 Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long)
-    Dim top As Double
-    Dim threshold As Double
-    Dim j As Long
-    Dim tier As Long
-    Dim filingScale As Double
     If grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE) + grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE) = 0 Then
         kinds(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = ENGINE_CELL_BLANK
         Exit Sub
@@ -554,22 +552,23 @@ Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, B
             PROJECTION_TAX_EXEMPT_INTEREST)
         grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r - 2, PROJECTION_FILING_STATUS)
     End If
-    If grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_MAGI) < 0 Then Exit Sub
-    tier = 1
-    filingScale = 2
-    If grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = CODE_FILING_STATUS_SINGLE Then filingScale = 1
-    For j = 183 To 186
-        threshold = Int(EnginePlan_Law(j, 2) * grid(r, PROJECTION_TAX_INDEX_FACTOR) / 1000 + 0.5) * 1000 * filingScale
-        If grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_MAGI) > threshold Then tier = tier + 1
-    Next j
-    top = 1
-    If grid(r, PROJECTION_CALENDAR_YEAR) > 2027 Then top = PyMax(1, grid(r, PROJECTION_TAX_INDEX_FACTOR) / (1 + _
-            InputValue(14)))
-    If filingScale = 2 Then filingScale = 1.5
-    threshold = Int(EnginePlan_Law(187, 2) * top / 1000 + 0.5) * 1000 * filingScale
-    If grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_MAGI) >= threshold Then tier = tier + 1
-    grid(r, CARE_AT + HEALTHCARE_IRMAA_PER_BENEFICIARY) = EnginePlan_Law(88 + tier, 5) * grid(r, _
-            PROJECTION_TAX_INDEX_FACTOR)
+    grid(r, CARE_AT + HEALTHCARE_IRMAA_PER_BENEFICIARY) = EnginePolicy_SurchargeAmount(k, EngineKernel_Extra(k, 25))
+End Sub
+
+' Rule: a covered person has the year's surcharge tier, and one who is not has 0. With costs by person their Medicare is on
+' Healthcare. With yearly budgets everyone alive of 65 or more is covered in a year in which somebody pays.
+' Source: table:medicare_surcharge
+' Python: risk_engine.ledger_view:_surcharge_tiers
+Private Sub SurchargeTiers(ByVal r As Long, ByVal k As Long, ByVal joint As Boolean, ByRef grid() As Double)
+    Dim tier As Double
+    tier = EngineKernel_Extra(k, 25)
+    If InputValue(101) = 1 Then
+        grid(r, PROJECTION_SURCHARGE_TIER_PRIMARY) = tier * grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE)
+        grid(r, PROJECTION_SURCHARGE_TIER_SPOUSE) = tier * grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE)
+    Else
+        If grid(r, PROJECTION_PRIMARY_AGE) >= 65 Then grid(r, PROJECTION_SURCHARGE_TIER_PRIMARY) = tier
+        If joint And grid(r, PROJECTION_SPOUSE_AGE) >= 65 Then grid(r, PROJECTION_SURCHARGE_TIER_SPOUSE) = tier
+    End If
 End Sub
 
 ' Rule: with costs by person an HSA may pay COBRA premiums and, from its owner's 65, Medicare premiums. A survivor is the owner.
@@ -620,6 +619,7 @@ Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, 
             PROJECTION_SPOUSE_AGE) >= InputValue(72) Then grid(r, CARE_AT + HEALTHCARE_SPOUSE_CREDIT_ELIGIBLE) = 1
     End If
     Lookback r, k, grid, kinds
+    SurchargeTiers r, k, joint, grid
     QualifiedPremiums r, joint, grid
     If grid(r, CARE_AT + HEALTHCARE_APPLICABLE_POVERTY_GUIDELINE) > 0 Then grid(r, CARE_AT + _
             HEALTHCARE_MARKETPLACE_MAGI_TO_FPL) = grid(r, CARE_AT + HEALTHCARE_MARKETPLACE_HOUSEHOLD_MAGI) / grid(r, _
@@ -661,6 +661,12 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
     Dim value As Double
     If k <= EngineKernel_Posted() Then
         For j = 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
+            If EngineKernel_Policy(k, j, value) Then
+                grid(r, POLICY_AT + j) = value
+                kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
+            End If
+        Next j
+        For j = YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 To YEAR_POLICY_SURCHARGE_BASE_YEAR
             If EngineKernel_Policy(k, j, value) Then
                 grid(r, POLICY_AT + j) = value
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER

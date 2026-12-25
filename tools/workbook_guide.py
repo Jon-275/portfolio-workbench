@@ -20,7 +20,7 @@ TAX_LINKS = {
     'J4': ('California income tax', 'A28'),
     'J5': ('Payroll and contribution limits', 'A49'),
     'J6': ('Marketplace premium credits', 'A66'),
-    'J7': ('Medicare surcharges', 'A87'),
+    'J7': ('Medicare surcharges', 'A438'),
     'J8': ('Single-filer tables', 'A141'),
     'J9': ('Published tax-year updates', 'A230'),
 }

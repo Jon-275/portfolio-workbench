@@ -29,6 +29,7 @@ import python_baseline_model
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
+import v170_surcharge
 from risk_engine import facts
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
@@ -185,7 +186,7 @@ class LedgerTests(TestCase):
     def test_the_2000_market_endings_of_the_example_are_reproduced(self) -> None:
         """The Example plan's market trials end where the record says, on a model built from facts."""
         stored = record(baseline.EXAMPLE)
-        with h2_undone.undone():
+        with h2_undone.undone(), v170_surcharge.undone():
             found = baseline.market(saved_model_of(baseline.EXAMPLE), stored['risk_settings'])
         self.assertEqual((found['endings'], found['fixed_failed'], found['flexible_failed']), (2000, 4, 1))
         if baseline.machine() != stored['market']['machine']:

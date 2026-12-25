@@ -54,6 +54,14 @@ Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does n
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
 
+### Medicare income surcharges
+
+People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
+
+**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
+
+Yearly healthcare budgets do not ask for past tax returns, so the plan assumes no surcharge in the first two years and uses each later year's own filing status. If your recent income was high, use detailed healthcare. **Projection** shows each person's tier.
+
 ### What an HSA pays
 
 In a retired year the health savings account (HSA) pays only the care that you mark as eligible, up to its balance. The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing.

@@ -15,8 +15,8 @@ every writer applies.
 Each field has exactly one source (``field_source``): an audited key of ``annual``'s ``audit``,
 a value of ``YearResult.ledger`` (the year's tax detail, status, seasoned basis and returns,
 and the settled pass's funding record), a fact cell of ``facts.saved_rows``, a value of the
-year's ``YearTax`` (``policy_view``), a base year (``TaxTables.base_year``), or a named
-formula of other fields, which follows the v1.7.0 workbook formula of that column. A field
+year's ``YearTax`` (``policy_view``), a base year (``TaxTables.base_year``), a figure of the
+year's Medicare surcharge table (``facts.SurchargeTable``), or a named formula of other fields, which follows the v1.7.0 workbook formula of that column. A field
 with no source in the engine is listed in ``NOT_SOURCED`` with its reason and written
 blank; ``tests/test_engine_written_view.py`` counts and names it. A **staged** field
 (``ledger.STAGED``) is one that no rule writes yet: blank in every row, and refused if
@@ -31,14 +31,14 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from math import copysign, floor, isfinite, ulp
+from math import isfinite, ulp
 from typing import Any
 
 from cell_numbers import is_negative_zero, refuse_subnormal
 from healthcare import TRANSFERRED_HSA
 from . import ledger, policy_view
 from .annual import SHORTFALL
-from .facts import compound, saved_rows
+from .facts import SURCHARGE_BASE_YEAR, compound, saved_rows
 from .funding import FundingRecord
 from .funding_direct import Counters
 from .tax import BASE_YEAR_FIELDS
@@ -101,7 +101,8 @@ def field_source(name: str) -> str:
 
     ``audit``, ``audit or facts``, ``audit or ledger.tax``, ``facts``, ``ledger.tax``,
     ``ledger.status``, ``ledger.seasoned``, ``ledger.funding``, ``walk``, ``review``,
-    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``formula``, ``not sourced`` or ``staged``.
+    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``surcharge`` (the year's ``SurchargeTable``), ``formula``,
+    ``not sourced`` or ``staged``.
     """
     if name in ledger.STAGED:
         return 'staged'
@@ -112,6 +113,8 @@ def field_source(name: str) -> str:
     if sheet == 'Year_Policy':
         if name == 'year_policy.rmd_divisor':
             return 'facts'
+        if name.startswith('year_policy.surcharge_'):
+            return 'surcharge'
         return 'YearResult' if column == 'A' else 'TaxTables.base_year' if name.endswith('_base_year') else 'YearTax'
     if sheet == 'Funding_Detail':
         short = name.split('.', 1)[1]
@@ -152,11 +155,6 @@ class View:
     negative_zeros: tuple[Key, ...]
     rows: int
     review: int | None = None
-
-
-def _excel_round(value: float) -> float:
-    """Round half away from zero to a whole number, as the workbook's ROUND(x, 0) does."""
-    return copysign(floor(abs(value) + 0.5), value)
 
 
 def _number(value: Any) -> float:
@@ -360,7 +358,9 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care['U'], care['V'] = _credit_eligible(plan, care, proj, joint)
     medicare = float(care['W']) + float(care['X'])
     care['Y'], care['Z'] = _irmaa_lookback(plan, position, medicare, earlier)
-    care['AA'] = _irmaa(plan, care, proj)
+    tier = extra['surcharge_tier']
+    care['AA'] = plan.model.periods[position].surcharge.amounts[tier] if medicare else 0.0
+    proj['DH'], proj['DI'] = _surcharge_tiers(plan, care, proj, float(tier))
     care['AB'] = _qualified_premiums(plan, care, proj)
     care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
     care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
@@ -429,19 +429,16 @@ def _irmaa_lookback(plan: _Plan, position: int, medicare: float,
     return float(before['AK']) + float(before['AG']), before['F']
 
 
-def _irmaa(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
-    """Return ``healthcare.irmaa_per_beneficiary``: the Medicare surcharge a beneficiary pays, by the v1.7.0 formula."""
-    magi = float(care['Y'])
-    if float(care['W']) + float(care['X']) == 0 or magi < 0:
-        return 0.0
-    single = care['Z'] == 'Single'
-    index = float(proj['H'])
-    tier = 1
-    for row in range(183, 187):
-        tier += magi > _excel_round(plan.tax(f'B{row}') * index / 1000) * 1000 * (1 if single else 2)
-    top = 1.0 if float(proj['B']) <= 2027 else max(1.0, index / (1 + plan.b(14)))
-    tier += magi >= _excel_round(plan.tax('B187') * top / 1000) * 1000 * (1 if single else 1.5)
-    return plan.tax(f'E{88 + tier}') * index
+def _surcharge_tiers(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value], tier: float) -> tuple[float, float]:
+    """Return ``projection.surcharge_tier_primary`` and ``_spouse``: the year's tier for a covered person, 0 for one who is not.
+
+    With costs by person a person is covered when their Medicare is on ``Healthcare``. With yearly budgets everyone alive
+    of 65 or more is, in a year in which somebody pays (``tier`` is 0 in any other).
+    """
+    if plan.b(101) == 1:
+        return tier * float(care['W']), tier * float(care['X'])
+    return (tier if float(proj['C']) >= 65 else 0.0,
+            tier if proj['CH'] == 'Joint' and float(proj['D']) >= 65 else 0.0)
 
 
 def _qualified_premiums(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value]) -> float:
@@ -482,9 +479,13 @@ def _health_status(plan: _Plan, care: Mapping[str, Value], survivor: bool, prior
 
 
 def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
-    """Return one plan year's ``Year_Policy`` row from the very ``YearTax`` its quote read, and its RMD divisor."""
+    """Return one plan year's ``Year_Policy`` row: the very ``YearTax`` its quote read, its RMD divisor and its surcharge table."""
     tax = model.periods[position].year_tax
     row: dict[str, Value] = {'year': float(year), 'rmd_divisor': float(model.periods[position].rmd_divisor)}
+    table = model.periods[position].surcharge
+    for name, figures in (('floor_single', table.single), ('floor_joint', table.joint), ('amount', table.amounts[1:])):
+        row.update({f'surcharge_{name}_{place}': float(figure) for place, figure in enumerate(figures, 1)})
+    row['surcharge_base_year'] = float(SURCHARGE_BASE_YEAR)
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)
     kind = int(state.pop('state_kind'))

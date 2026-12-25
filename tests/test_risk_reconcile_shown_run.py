@@ -69,6 +69,7 @@ import python_baseline_model
 import s3_record
 import saved_ledger
 import state_plain
+import v170_surcharge
 import workbook_cent_requests
 from native_model_acceptance import walk_moves
 from risk_engine import annual, funding, report
@@ -395,7 +396,7 @@ class RecordedHouseholdTests(TestCase):
                         model = python_baseline_model.model(baseline.read(name), as_recorded=True)
                     else:
                         import older_layout_baseline as older  # noqa: PLC0415 - only this population needs it
-                        model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
+                        model = v170_surcharge.older(NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN))))
                     held = workbook_cent_requests.run(model, model.baseline_returns)
                     self.assertIsNone(held.ended_year)
                     recorded = [year['audit'] for year in s3_record.read(population, name)['ledger']['years']]

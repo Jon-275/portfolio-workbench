@@ -38,7 +38,7 @@ NAVIGATION = {
         ('California income tax', 'Tax_Tables!A28'),
         ('Payroll and saving limits', 'Tax_Tables!A49'),
         ('Marketplace credits', 'Tax_Tables!A202'),
-        ('Medicare surcharges', 'Tax_Tables!A87'),
+        ('Medicare surcharges', 'Tax_Tables!A438'),
         ('Single-filer tables', 'Tax_Tables!A141'),
         ('Published tax-year updates', 'Tax_Tables!A230'),
         ('Roth IRA limits', 'Tax_Tables!A253'),
@@ -76,12 +76,12 @@ def configure(put):
     for row, title in {
         56: 'Contribution limits · 2026', 66: 'Marketplace premium credit · 2026',
         73: 'Net investment income tax', 79: 'Alternative minimum tax · Joint · 2026',
-        87: 'Medicare income surcharges · 2026',
+        87: 'Medicare income surcharges · 2026 · not used by the plan',
         134: 'Social Security taxable income thresholds · Joint',
         142: 'Federal income tax · Single · 2026',
         152: 'Federal long-term gains · Single · 2026',
         158: 'California income tax · Single · 2025', 170: 'Single-filer deductions and limits',
-        181: 'Medicare income thresholds · Single · 2026',
+        181: 'Medicare income thresholds · Single · 2026 · not used by the plan',
         202: 'Marketplace premium credit · 2026',
         212: 'Poverty guidelines for Marketplace coverage',
     }.items():

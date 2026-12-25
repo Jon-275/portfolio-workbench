@@ -44,7 +44,7 @@ Public Const YS_WORKPLACE_YEAR_2 As Long = 29
 Public Const YS_HISTORY As Long = 30
 Public Const YS_TOTAL As Long = 30
 ' The opening amounts a caller reads (EngineYear_Opened): the SEPP balance after the loop's rule, the surcharge and
-' each owner's seasoned conversions.
+' its tier, and each owner's seasoned conversions.
 Public Const YO_SEPP_BALANCE As Long = 1
 Public Const YO_SURCHARGE As Long = 2
 Public Const YO_SEASONED_1 As Long = 3
@@ -53,13 +53,13 @@ Public Const YO_SEPP As Long = 5
 Public Const YO_RMD As Long = 6
 Public Const YO_HEALTHCARE As Long = 7
 Public Const YO_QUALIFIED As Long = 8
-Public Const YO_TOTAL As Long = 8
+Public Const YO_SURCHARGE_TIER As Long = 9
+Public Const YO_TOTAL As Long = 9
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
 Public Const ACCESS_LAYER_COUNT As Long = 4
 Private Const OWNER_COUNT As Long = 2
-Private Const MIDPOINT_DIVISOR As Long = 2
 
 Private mRates(1 To 4) As Double
 Private mRateYear As Long
@@ -217,94 +217,15 @@ Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long
     mConstantsSet = True
 End Sub
 
-' Python's bisect_right of x into six sorted limits(first To first + 5): the number of limits at or below x, found by
-' halving as bisect does.
-' Rule: the simple budget's Medicare tier is the last lookback limit at or below the indexed income.
-' Source: record:the-year-opening-in-vba
-' Python: bisect:bisect_right
-Private Function BisectRight(ByRef limits() As Double, ByVal x As Double) As Long
-    Dim lo As Long
-    Dim hi As Long
-    Dim pivotIndex As Long
-    lo = 0
-    hi = 6
-    Do While lo < hi
-        pivotIndex = (lo + hi) \ MIDPOINT_DIVISOR
-        If x < limits(pivotIndex + 1) Then
-            hi = pivotIndex
-        Else
-            lo = pivotIndex + 1
-        End If
-    Loop
-    BisectRight = lo
-End Function
-
-' A Medicare threshold indexed and rounded to the nearest thousand: floor(value * factor / 1000 + 0.5) * 1000.
-' Rule: the detailed budget's surcharge thresholds are indexed and rounded to whole thousands.
-' Source: record:the-year-opening-in-vba
-' Python: risk_engine.annual:AnnualModel._surcharge
-Private Function SurchargeThreshold(ByVal value As Double, ByVal factor As Double) As Double
-    SurchargeThreshold = Int(value * factor / 1000 + 0.5) * 1000
-End Function
-
-' The year's Medicare surcharge. The simple budget: the surcharge of the lookback tier (the income two years back over
-' the tax index, against the single or joint limits) times the index and the Medicare count. The detailed budget: 0
-' with no Medicare member or a negative lookback income; else one tier for each of the middle single limits the
-' income passes (indexed, rounded, times 2 for a couple), one more when it reaches the top limit (indexed by the
-' year's own index over its dating rate after 2027, rounded, times 1.5 for a couple), the tier's surcharge times the
-' index and the count.
-' Rule: the Medicare surcharge follows the income two years back (AnnualModel._surcharge, _legacy_tier).
-' Source: record:the-year-opening-in-vba
-' Python: risk_engine.annual:AnnualModel._surcharge
-Private Function YearSurcharge(ByVal k As Long) As Double
-    Dim limits(1 To 6) As Double
-    Dim singleLimits(1 To 6) As Double
-    Dim j As Long
-    Dim tier As Long
-    Dim magi As Double
-    Dim index As Double
-    Dim joint As Double
-    Dim topJoint As Double
-    Dim topIndex As Double
-    Dim irmaaSingle As Boolean
-    magi = mState(YS_IRMAA_MAGI_1)
-    index = EngineFacts_Year(k, FACT_TAX_INDEX)
-    irmaaSingle = (EngineFacts_Year(k, FACT_IRMAA_SINGLE) <> 0)
-    For j = 1 To 6
-        singleLimits(j) = EnginePlan_Law(181 + j, 2)
-        If irmaaSingle Then
-            limits(j) = singleLimits(j)
-        Else
-            limits(j) = EnginePlan_Law(88 + j, 2)
-        End If
-    Next j
-    If Row(101) <> 1 Then
-        tier = BisectRight(limits, magi / index) - 1
-        If tier < 0 Then tier = 0
-        YearSurcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT)
-        Exit Function
-    End If
-    YearSurcharge = 0
-    If EngineFacts_Year(k, FACT_MEDICARE_COUNT) = 0 Then Exit Function
-    If magi < 0 Then Exit Function
-    If irmaaSingle Then
-        joint = 1
-        topJoint = 1
-    Else
-        joint = 2
-        topJoint = YearRatio(3, 2)
-    End If
-    If EngineFacts_Year(k, FACT_YEAR) <= 2027 Then
-        topIndex = 1
-    Else
-        topIndex = PyMax(1, index / (1 + EngineFacts_Year(k, FACT_DATING_RATE)))
-    End If
-    tier = 0
-    For j = 2 To 5
-        If magi > SurchargeThreshold(singleLimits(j), index) * joint Then tier = tier + 1
-    Next j
-    If magi >= SurchargeThreshold(singleLimits(6), topIndex) * topJoint Then tier = tier + 1
-    YearSurcharge = EnginePlan_Law(89 + tier, 5) * index * EngineFacts_Year(k, FACT_MEDICARE_COUNT)
+' The tier of the year's Medicare surcharge: that of the income two years back, or 0 in a year when nobody is covered.
+' FACT_IRMAA_SINGLE says which floors apply. With yearly budgets it is still the year's own filing status, and the first
+' two years still see an income of 0, until cp5-h5b.
+' Rule: the Medicare surcharge follows the income two years back.
+' Source: table:medicare_surcharge
+' Python: risk_engine.annual:AnnualModel._surcharge_tier
+Private Function SurchargeTier(ByVal k As Long) As Long
+    If EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Function
+    SurchargeTier = EnginePolicy_SurchargeTier(k, mState(YS_IRMAA_MAGI_1), EngineFacts_Year(k, FACT_IRMAA_SINGLE) <> 0)
 End Function
 
 ' The year's Roth access: each owner's seasoned conversions (all of them from age 60; before, the seasoned amount and
@@ -600,7 +521,9 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     traditional = mState(YS_TRADITIONAL)
     working = (EngineFacts_Year(k, FACT_WORKING) <> 0)
     detailed = (Row(101) = 1)
-    surchargeAmount = YearSurcharge(k)
+    mOpened(YO_SURCHARGE_TIER) = SurchargeTier(k)
+    surchargeAmount = EnginePolicy_SurchargeAmount(k, mOpened(YO_SURCHARGE_TIER)) * _
+                      (EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT))
     mOpened(YO_SURCHARGE) = surchargeAmount
     healthcare = EngineFacts_Year(k, FACT_MEDICAL)
     If Not working And medicalFloor > 0 Then
@@ -712,7 +635,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     mYear = k
 End Sub
 
-' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_QUALIFIED.
+' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_SURCHARGE_TIER.
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Opened(ByVal place As Long) As Double

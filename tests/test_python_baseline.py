@@ -35,6 +35,7 @@ from unittest.mock import patch
 import precision_moves
 import python_baseline as baseline
 import v170_precision
+import v170_surcharge
 
 
 # Pinned so that any change to the record shows in review. The manifest names the hash of every
@@ -235,7 +236,8 @@ class MovementTests(TestCase):
         self.assertEqual({'machine': baseline.machine(), **actual}, expected)
         stage = precision_moves.STAGES[-1]
         counted = precision_moves.summary()['stages'][stage][precision_moves.ENDINGS]['after']
-        actual = baseline.endings_digest(precision_moves.endings(), record['risk_settings']['pairs'])
+        with v170_surcharge.undone():  # A trial with a high income pays a surcharge, by another rule since cp5-h5a.
+            actual = baseline.endings_digest(precision_moves.endings(), record['risk_settings']['pairs'])
         MARKET[0] = f'{actual["endings"]} of {expected["endings"]} on the release route, with the v1.7.0 arithmetic and at {stage}'
         self.assertEqual({name: actual[name] for name in ('endings_sha256', 'fixed_failed', 'flexible_failed')},
                          {name: counted[name] for name in ('endings_sha256', 'fixed_failed', 'flexible_failed')})
