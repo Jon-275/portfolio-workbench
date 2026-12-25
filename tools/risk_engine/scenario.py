@@ -23,6 +23,7 @@ import irmaa_history
 from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
 import state_catalog
 import state_filing
+from healthcare import READY as HEALTHCARE_READY
 from filing_profile import (
     HOUSEHOLD_COLUMN, HOUSEHOLD_LABEL, MARKET_DISABLED_REASON, PROFILE_ACTIVE_FORMULA, PROFILE_LABEL,
     PROFILE_ROW, SINGLE_DORMANT_INPUTS,
@@ -827,8 +828,41 @@ def check_start_age(sheet: Any, column: str) -> None:
         _invalid(place, f'enter a whole age from {YOUNGEST_START} to {OLDEST_START}, or leave it blank for the age the law sets')
 
 
+def _accepted(staged: input_order.StagedInput, cell: Any, place: str, said: str, *, blank: bool) -> Cell:
+    """Return what a row with its own entry check holds. Refuse what the check of ``Inputs`` refuses, by the visible cell."""
+    if cell.data_type in ('e', 'f'):
+        _invalid(place, 'formula error or expected a literal value')
+    value = cell.value
+    if value in (None, ''):
+        accepted = blank
+    else:
+        accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
+                    and not (staged.whole and value % 1))
+    if not accepted:
+        _invalid(place, said)
+    return value
+
+
+def hsa_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
+    """Read the HSA's owner in a Joint plan and its share of long-term care, by ``Inputs`` row, in both healthcare modes.
+
+    A blank owner stands for the primary, and only while the account never holds money. A Single plan has another check.
+    """
+    found: dict[int, Cell] = {}
+    for staged in input_order.HSA_CHECKS:
+        if staged.joint_only and profile != 'Joint':
+            continue
+        address = f'{column}{staged.row}'
+        place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+        amounts = [sheet[f'{column}{row}'].value for row in staged.needed_with]
+        unused = bool(amounts) and not any(type(amount) in (int, float) and amount > 0 for amount in amounts)
+        value = _accepted(staged, sheet[address], place, staged.refusal if _has_staged(sheet) else staged.ask, blank=unused)
+        found[staged.row] = staged.carry if value in (None, '') else value
+    return found
+
+
 def _has_staged(sheet: Any) -> bool:
-    """Whether a workbook's layout has the input rows that no rule uses yet."""
+    """Whether a workbook's layout has the rows of ``input_order.STAGED``."""
     return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
 
 
@@ -844,18 +878,7 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
         if staged.joint_only and not joint:
             continue
         place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
-        cell = sheet[f'{column}{staged.row}']
-        if cell.data_type in ('e', 'f'):
-            _invalid(place, 'formula error or expected a literal value')
-        value = cell.value
-        if value in (None, ''):
-            accepted = staged.optional
-        else:
-            accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
-                        and not (staged.whole and value % 1))
-        if not accepted:
-            _invalid(place, staged.refusal)
-        entered[staged.row] = value
+        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal, blank=staged.optional)
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
 
@@ -906,6 +929,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
     check_birth_years(raw['Inputs'], selected_col, profile)
     check_start_age(raw['Inputs'], selected_col)
+    owned = hsa_entries(raw['Inputs'], selected_col, profile)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -936,7 +960,12 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
             if saved not in (None, '', 0):
                 _invalid(f'Inputs!B{row}', 'saved calculation differs from the empty input; recalculate the workbook')
             saved = 0
-        elif value is None and not detailed and 102 <= row <= 124:
+        elif value in (None, '') and row in owned:
+            # A blank owner of an account without money. The selector shows an empty text; an older workbook's shows 0.
+            value = owned[row]
+            if saved in (None, '', 0):
+                saved = value
+        elif value is None and not detailed and 102 <= row <= 123:
             # INDEX returns zero for an unused blank legacy healthcare input.
             value = 0
         elif value is None and row == input_order.SPOUSE_MARKETPLACE_START_ROW:
@@ -1263,7 +1292,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         _matches(cells['C'], spouse, f'{sheet}!C{row}')
     if checks['J'] != 'OK':
         _invalid(f'Checks!J{row}', 'annual workbook reconciliation has not passed')
-    if health['T'] not in ('Opening balances', 'Legacy budget', 'OK'):
+    if health['T'] not in ('Opening balances', *HEALTHCARE_READY):
         _invalid(f'Healthcare!T{row}', 'healthcare assumptions need review')
 
 

@@ -313,6 +313,7 @@ class RunTests(TestCase):
             with self.subTest(household=name):
                 record = baseline.read(name)
                 scenario = saved_ledger.scenario(record)
+                scenario = replace(scenario, inputs=saved_ledger.as_v170(scenario.inputs))
                 spoiled = poisoned(scenario)
                 changed = sum(value != value for value in (*spoiled.inputs.values(), *spoiled.tax.values())
                               if isinstance(value, float))

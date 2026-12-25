@@ -22,6 +22,7 @@ Without ``soffice`` the class is skipped and each skip names the reason; with
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 import os
 from pathlib import Path
 from shutil import copyfile
@@ -36,6 +37,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import engine_parity as parity
 import kernel_review
 import review_seam
+import saved_ledger
 from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_ledger, write_ledger, write_manifest
 from parity_fields import FIELDS, fields_digest
 
@@ -94,7 +96,9 @@ class KernelInLibreOffice(TestCase):
             import python_baseline_model
             from tempfile import TemporaryDirectory
             from shutil import copytree
-            plan = run_household('texas-example', python_baseline_model.entered())
+            # The expected ledger is of the published workbook, whose HSA paid all healthcare: VBA gets the same shares.
+            entered = python_baseline_model.entered()
+            plan = run_household('texas-example', replace(entered, values=saved_ledger.as_v170(entered.values)))
             with TemporaryDirectory() as scratch:
                 inputs = Path(scratch)
                 write_opening(inputs, (plan,), continuous=True)
@@ -214,7 +218,7 @@ class KernelInLibreOffice(TestCase):
         except kernel_review.HostFailure as stop:
             self.settled(stop.outcome)
             raise
-        self.assertEqual(compared, 4830)
+        self.assertEqual(compared, 4858)
 
 
 class RedTests(TestCase):

@@ -26,12 +26,13 @@ SPOUSE_MARKETPLACE_START_ROW = 72
 
 @dataclass(frozen=True)
 class StagedInput:
-    """An input row that is placed and that no rule reads yet.
+    """An input row with its own entry check. No rule reads it yet, unless it is marked ``used``.
 
     ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
-    carry value is blank. ``ask`` says so to the person.
+    carry value is blank. A row with ``needed_with`` accepts a blank too, while each of those amounts is 0: a blank then
+    stands for the carry value. ``ask`` says so to the person.
     """
 
     key: str
@@ -45,6 +46,8 @@ class StagedInput:
     ask: str
     style: str = 'input'
     joint_only: bool = False
+    used: bool = False
+    needed_with: tuple[int, ...] = ()
 
     @property
     def whole(self) -> bool:
@@ -73,9 +76,11 @@ STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
                 '1 = self-only. 2 = family. Blank = not confirmed.', '', *_CHOICE),
     StagedInput('hsa_share_before_medicare', 144, 'HSA-qualified share of healthcare cost, pre-Medicare', '%',
-                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, *_SHARE, 'percent'),
+                'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
+                'percent', used=True),
     StagedInput('hsa_share_with_medicare', 145, 'HSA-qualified share of healthcare cost, age 65+', '%',
-                'Enter the share of this yearly cost your HSA can cover. Use 0% if unsure.', 0, *_SHARE, 'percent'),
+                'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
+                'percent', used=True),
     StagedInput('spouse_benefit_amount', 146, 'Spouse Social Security benefit in opening-year dollars', "today's $",
                 'Joint only. Enter the yearly benefit before the next January increase.', 0, *_AMOUNT, 'money',
                 joint_only=True),
@@ -101,9 +106,19 @@ STAGED = (
                 'Joint only. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '',
                 *_AMOUNT, 'money', joint_only=True),
 )
-# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 160 are spare.
+# Two older rows that move the money of an HSA in both healthcare modes, so each has the same kind of check. The owner of a
+# Single plan has a check of its own.
+HSA_CHECKS = (
+    StagedInput('hsa_owner', 121, 'HSA account owner', '',
+                '1 = you own it, 2 = your spouse does. Used in both healthcare modes.', 1, *_CHOICE, joint_only=True,
+                used=True, needed_with=(31, 34)),
+    StagedInput('hsa_share_of_care', 124, 'HSA-qualified share of long-term care', '',
+                'Share of long-term care costs your HSA can cover. 0% means the HSA pays none of this care.', 0, *_SHARE,
+                'percent', used=True),
+)
+# Inputs column I holds the check of each of these rows and row 154 their status. Rows 156, 157, 159 and 160 are spare.
 STAGED_STATUS_ROW = 154
-# What the status column of Plan Inputs says beside each of them. The task that first uses a row takes it off.
+# What the status column of Plan Inputs says beside each of them that no rule uses. The task that first uses a row marks it.
 NOT_USED_YET = 'Not used yet'
 # The age required withdrawals start. Blank asks for the age the law sets.
 START_AGE_ROW = 67
@@ -350,7 +365,8 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
                                        'Status'), strict=True):
         front(f'{cell}6', label, 'report_table_head')
     for staged in STAGED:
-        front(f'H{ROWS[staged.row]}', NOT_USED_YET, 'report_caption')
+        if not staged.used:
+            front(f'H{ROWS[staged.row]}', NOT_USED_YET, 'report_caption')
     for address, notice in beside.items():
         front(address, notice, 'report_caption')
     front('J7', 'Find a section', 'report_section')

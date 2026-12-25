@@ -1,5 +1,8 @@
 """Hold that both engines read the inputs no rule uses yet, and that they change nothing but the fingerprint.
 
+The two HSA shares of the healthcare budget (rows 144 and 145) have a rule since cp5-c1. They keep their reader, their
+check and their part of the digest here; ``test_policy_c1`` holds what they do.
+
 ``test_policy_h7_a.Movement`` holds this on the example: a value of each input in a Single and a Joint plan, and every
 figure of the base plan. ``test_ordered_inputs.Status`` holds that the workbook
 says so beside each one. Here is the rest:
@@ -10,8 +13,8 @@ says so beside each one. Here is the rest:
 - W3. A Single plan holds the dormant values in the spouse rows, whatever their cells hold.
 - W5. On the new layout each value has its own digest, of schema v8 since cp4-l2b, and the saved context has a segment for each
   entry cell. A workbook of the v1.7.0 layout keeps its v6 digest.
-- W6. No rule module names a staged input or its row.
-- W7. Every recorded kind of household keeps every figure under staged values.
+- W6. No rule module names a staged input or its row, but for the facts of both engines, which name the two shares.
+- W7. Every recorded kind of household keeps every figure under values in the rows no rule uses.
 - N2. The Social Security benefit a person already enters keeps its meaning: no basis converts it.
 """
 
@@ -52,11 +55,12 @@ STAGED = {staged.row: staged for staged in input_order.STAGED}
 # A joint, a single and a survivor household, one with Medicare and detailed healthcare, and an owner of a health
 # savings account who works past 65.
 HOUSEHOLDS = ('mo-joint', 'ca-single', 'x-mo-joint-survivor-sales', 'or-joint', 'x-fl-joint-hsa-limit-aca')
-FILLED = {row: valid[-1] for row, (valid, _) in VALUES.items()}
+FILLED = {row: valid[-1] for row, (valid, _) in VALUES.items() if not STAGED[row].used}
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 ROW = r'1(?:4[3-9]|5[0-3])'
-# Where a VBA text names a row: an argument or an item of a list, a case, a loop bound, or a cell of column B.
-VBA_ROW = re.compile(rf'(?:[,(]|\bCase\b|\bTo\b|\bFor \w+ =)\s*({ROW})(?![\d.#&])|(?<!\w)\$?B\$?({ROW})(?!\d)')
+# Where a VBA text names a row: an argument or an item of a list, a case, a loop bound, a variable named a row, or a cell
+# of column B.
+VBA_ROW = re.compile(rf'(?:[,(]|\bCase\b|\bTo\b|\bFor \w+ =|\w+Row =)\s*({ROW})(?![\d.#&])|(?<!\w)\$?B\$?({ROW})(?!\d)')
 
 
 def read(book: Path, scenario: int, entered: Mapping[str, Any]) -> PlanInputs:
@@ -126,7 +130,7 @@ def source_of(name: str) -> str:
 
 
 def named_by_python(text: str) -> set[object]:
-    """The staged keys, the names of the staged list and the staged rows, as an index or one of a call's first two arguments."""
+    """The staged keys, the names of the staged list and the staged rows, as an index, in a pair or one of a call's first two arguments."""
     keys = {staged.key for staged in input_order.STAGED}
     found: set[object] = set()
     for node in ast.walk(ast.parse(text)):
@@ -139,7 +143,8 @@ def named_by_python(text: str) -> set[object]:
             found |= {node.attr} & {'STAGED', 'CARRY', 'staged_values'}
         elif isinstance(node, (ast.Name, ast.Attribute)):
             found |= {node.id if isinstance(node, ast.Name) else node.attr} & {'staged_values', 'staged_entries', 'staged_part'}
-        places = [node.slice] if isinstance(node, ast.Subscript) else node.args[:2] if isinstance(node, ast.Call) else []
+        places = ([node.slice] if isinstance(node, ast.Subscript) else node.args[:2] if isinstance(node, ast.Call)
+                  else node.elts if isinstance(node, ast.Tuple) and len(node.elts) == 2 else [])
         found |= {place.value for place in places
                   if isinstance(place, ast.Constant) and type(place.value) is int and place.value in STAGED}
     return found
@@ -149,7 +154,7 @@ def named_by_vba(text: str) -> set[str]:
     """The staged rows that a VBA module names as an argument, an index, a case, a loop bound or a cell such as ``B143``.
 
     ``RowFor`` takes rows of the tax tables, so its calls are left out. A text scan cannot see a row that is computed
-    (``base + 3``, a loop that starts below 143 and ends above 153) or held in a constant or a variable.
+    (``base + 3``, a loop that starts below 143 and ends above 153) or held in a constant or in a variable not named a row.
     """
     code = '\n'.join(line.split("'", 1)[0] for line in text.splitlines())
     return {argument or cell for argument, cell in VBA_ROW.findall(re.sub(r'\bRowFor\([^()]*\)', '', code))}
@@ -169,7 +174,7 @@ class Wired(TestCase):
     """W2 to W7 on the build of this tree."""
 
     def test_every_value_keeps_every_figure(self) -> None:
-        """Five recorded households, each with a value in every staged row, keep every figure by hex."""
+        """Five recorded households, each with a value in every row no rule uses, keep every figure by hex."""
         for name in HOUSEHOLDS:
             with self.subTest(name):
                 plain = household(name, {})
@@ -256,14 +261,14 @@ class Wired(TestCase):
     def test_a_row_added_to_the_blanks_is_blank_in_both_engines(self) -> None:
         """The one list serves the rows in use too: a blank in a listed row is ``None``, and VBA's list has the row."""
         self.assertEqual(input_order.OPTIONAL_BLANKS[0], 67)
-        self.assertIsNotNone(staged(JOINT, {121: None}).values[121])
+        self.assertIsNotNone(staged(JOINT, {102: None}).values[102])
         with self.assertRaises(ScenarioError):
-            staged(JOINT, {121: ''})
-        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (121, *input_order.OPTIONAL_BLANKS)):
-            read_blank = [staged(JOINT, {121: blank}) for blank in (None, '')]
-            self.assertIn('        Case 121, 67, 122, ', engine_context.reader_mapping())
-            entered = [staged(JOINT, {121: value}).digest for value in (1, 2)]
-        self.assertEqual([inputs.values[121] for inputs in read_blank], [None, None])
+            staged(JOINT, {102: ''})
+        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (102, *input_order.OPTIONAL_BLANKS)):
+            read_blank = [staged(JOINT, {102: blank}) for blank in (None, '')]
+            self.assertIn('        Case 102, 67, 122, ', engine_context.reader_mapping())
+            entered = [staged(JOINT, {102: value}).digest for value in (1, 2)]
+        self.assertEqual([inputs.values[102] for inputs in read_blank], [None, None])
         self.assertEqual(len({*entered, *(inputs.digest for inputs in read_blank)}), 3)
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
@@ -299,15 +304,18 @@ class Wired(TestCase):
         self.assertEqual(set(dormant) & set(SINGLE_DORMANT_INPUTS), set())
 
     def test_no_rule_reads_a_staged_input(self) -> None:
-        """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA."""
+        """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA. The facts name the
+        two rows in use."""
         python = {path.name: named_by_python(path.read_text(encoding='utf-8'))
                   for path in sorted((TOOLS / 'risk_engine').glob('*.py'))}
         vba = {module.name: named_by_vba(module.path.read_text(encoding='ascii')) for module in ENGINE}
         print(f'scanned {len(python)} Python and {len(vba)} VBA modules')
+        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [144, 145])
+        self.assertEqual(python.pop('facts.py'), {144, 145})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
         # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
         self.assertEqual({name: found for name, found in vba.items() if found}, {
-            'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
+            'EngineFacts': {'144', '145'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
 
     def test_replaced_caches_load_the_same(self) -> None:
         """A saved value of a formula cell is never read: the draft, which has none, loads the same with one in each."""
@@ -360,11 +368,13 @@ class Controls(TestCase):
             self.assertEqual(len(set(digests(143, (None, 0, 1)))), 1)
 
     def test_a_rule_that_names_a_row_is_seen(self) -> None:
-        """The scans find a staged key, a row as an index or an argument, and pass a row of a tax table."""
+        """The scans find a staged key, a row as an index, in a pair or as an argument, and pass a row of a tax table."""
         for text in ('inputs.values[146]', '_number(inputs, 152)', "staged['hsa_coverage']", 'input_order.STAGED',
                      'from input_order import STAGED', 'reader.staged_entries(sheet)'):
             self.assertTrue(named_by_python(text), text)
-        self.assertEqual(named_by_python('rows = (144, 7)\nledger.STAGED'), set())
+        self.assertEqual(named_by_python('rows = (144, 7, 8)\nledger.STAGED'), set())
+        self.assertEqual(named_by_python('budget, share = (42, 144)'), {144})
+        self.assertEqual(named_by_vba('shareRow = 144'), {'144'})
         for text in ("x = EnginePlan_Number(146) ' EnginePlan_Has(150)", 'x = Range("B146").Value2', 'x = Range("$B$146").Value2',
                      'x = Pick(held, 146)', 'Case 146', 'Case 7, 146', 'For r = 146 To 200', 'For r = 1 To 146'):
             self.assertEqual(named_by_vba(text), {'146'}, text)

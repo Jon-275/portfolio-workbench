@@ -9,12 +9,14 @@ from types import ModuleType
 
 from openpyxl.utils.cell import get_column_letter as col_letter
 
+import healthcare
+
 VIEW = 'Income_Targeting'
 DETAIL = 'Conversion Detail'
 FIRST_TRIAL = 5
 LAST_TRIAL = 55
 BASE_INDEX = '$B$6'
-HEALTH_READY = 'OR($F$5="OK",$F$5="Legacy budget")'
+HEALTH_READY = f'OR({",".join(f'$F$5="{status}"' for status in healthcare.READY)})'
 # The styles of the detail rows the engine writes: text in C, ratios in F and U, money elsewhere.
 DETAIL_STYLES = {**dict.fromkeys('ABCDEFGHIJKLMNOPQRSTUV', 'money'), 'C': 'label', 'F': 'percent_active',
                  'U': 'percent_active'}

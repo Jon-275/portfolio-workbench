@@ -277,6 +277,8 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
     grid(r, CARE_AT + HEALTHCARE_APPLICABLE_POVERTY_GUIDELINE) = savedFacts(k, 32)
     grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE) = savedFacts(k, 33)
     grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE) = savedFacts(k, 34)
+    grid(r, CARE_AT + HEALTHCARE_HSA_QUALIFIED_BUDGET_PORTION) = savedFacts(k, 35)
+    grid(r, CARE_AT + HEALTHCARE_HSA_QUALIFIED_LTC_PORTION) = savedFacts(k, 36)
     grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) = amounts(k, 1)
     grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE) = amounts(k, 2)
     grid(r, PROJECTION_SEPP_72T_PAYMENT) = amounts(k, 3)
@@ -570,7 +572,7 @@ Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, B
             PROJECTION_TAX_INDEX_FACTOR)
 End Sub
 
-' Rule: only an eligible owner can use HSA funds for qualified insurance premiums.
+' Rule: with costs by person an HSA may pay COBRA premiums and, from its owner's 65, Medicare premiums. A survivor is the owner.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_qualified_premiums
 Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef grid() As Double)
@@ -579,13 +581,8 @@ Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef gri
     Dim total As Double
     Dim medical As Double
     If InputValue(101) <> 1 Or grid(r, PROJECTION_PHASE) = CODE_PHASE_WORKING Then Exit Sub
-    If InputValue(121) = 1 Then
-        ownerAge = grid(r, PROJECTION_PRIMARY_AGE)
-    ElseIf joint Then
-        ownerAge = grid(r, PROJECTION_SPOUSE_AGE)
-    Else
-        Exit Sub
-    End If
+    ownerAge = grid(r, PROJECTION_PRIMARY_AGE)
+    If InputValue(121) = 2 And joint Then ownerAge = grid(r, PROJECTION_SPOUSE_AGE)
     If grid(r, CARE_AT + HEALTHCARE_PRIMARY_COVERAGE) = CODE_COVERAGE_COBRA Then total = grid(r, CARE_AT + _
             HEALTHCARE_PRIMARY_PREMIUMS)
     If grid(r, CARE_AT + HEALTHCARE_SPOUSE_COVERAGE) = CODE_COVERAGE_COBRA Then total = total + grid(r, CARE_AT + _
@@ -601,12 +598,16 @@ Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef gri
     grid(r, CARE_AT + HEALTHCARE_QUALIFIED_INSURANCE_PREMIUMS) = total
 End Sub
 
-' Rule: report coverage, credit eligibility and the first missing health input in the formula's priority order.
+' Rule: report coverage, credit eligibility and the first missing health input in the formula's priority order. Then, while
+' the account holds money, the notice that a survivor has the HSA of the spouse who died, in both healthcare modes.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_health_status
 Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long)
     Dim joint As Boolean
     Dim missingQuote As Boolean
+    Dim transferred As Boolean
+    transferred = (grid(r, PROJECTION_HOUSEHOLD_PROFILE) = CODE_HOUSEHOLD_SURVIVOR And InputValue(121) = 2 And _
+            grid(r - 1, PROJECTION_HSA_BALANCE) > 0)
     joint = (grid(r, PROJECTION_HOUSEHOLD_PROFILE) = CODE_HOUSEHOLD_JOINT)
     grid(r, CARE_AT + HEALTHCARE_NET_HEALTHCARE_COST) = PyMax(0, grid(r, CARE_AT + HEALTHCARE_GROSS_HEALTHCARE_COST) - _
             grid(r, CARE_AT + HEALTHCARE_MARKETPLACE_TAX_CREDIT))
@@ -632,8 +633,10 @@ Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, 
     If grid(r, CARE_AT + HEALTHCARE_PRIMARY_CREDIT_ELIGIBLE) + grid(r, CARE_AT + _
             HEALTHCARE_SPOUSE_CREDIT_ELIGIBLE) > 0 And grid(r, CARE_AT + _
             HEALTHCARE_ELIGIBLE_MARKETPLACE_BENCHMARK) <= 0 Then missingQuote = True
-    If InputValue(101) = 0 Then
+    If InputValue(101) = 0 And Not transferred Then
         grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 2
+    ElseIf InputValue(101) = 0 Then
+        grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 6
     ElseIf missingQuote Then
         grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 3
     ElseIf k <= 2 And grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE) + grid(r, CARE_AT + _
@@ -643,7 +646,7 @@ Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, 
             HEALTHCARE_PRIMARY_PREMIUMS) <= 0) Or (grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE) = 1 And grid(r, _
             CARE_AT + HEALTHCARE_SPOUSE_PREMIUMS) <= 0) Then
         grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 5
-    ElseIf Not joint And InputValue(121) <> 1 And grid(r - 1, PROJECTION_HSA_BALANCE) > 0 Then
+    ElseIf transferred Then
         grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 6
     Else
         grid(r, CARE_AT + HEALTHCARE_HEALTHCARE_STATUS) = 1
@@ -729,11 +732,11 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Erase amounts
     Erase selections
     If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
-    ReDim savedFacts(0 To n, 1 To 34)
+    ReDim savedFacts(0 To n, 1 To 36)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
-        For j = 1 To 34
+        For j = 1 To 36
             savedFacts(k, j) = EngineFacts_Saved(k, j)
         Next j
         For j = 1 To 96

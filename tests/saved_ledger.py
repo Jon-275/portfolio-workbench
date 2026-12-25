@@ -42,6 +42,9 @@ SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
 # The law figures of this release, for a plan recorded in a layout that has no place for them. Only the test side
 # supplies them: the engine refuses such a layout.
 LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
+DETAILED_ROW = 101
+# With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
+V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
 
 _LOADED: dict[str, PlanInputs] = {}
@@ -65,19 +68,29 @@ def forget_inputs() -> None:
 
 
 def scenario(record: Record) -> Scenario:
-    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``."""
+    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``.
+
+    The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%.
+    """
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
-    return replace(baseline.scenario_from(record), one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES,
-                   **stored['conventions'])
+    held = baseline.scenario_from(record)
+    return replace(held, inputs=MappingProxyType({**held.inputs, **carried_rows()}), one_offs=MappingProxyType(one_offs),
+                   sources=LAW_FIGURES, **stored['conventions'])
+
+
+def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
+    """Return a plan's inputs with ``V170_HSA_SHARES`` where they are v1.7.0's rule: with household budgets."""
+    return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
 
 
 def with_law_figures(older: Scenario) -> Scenario:
     """Return the scenario of a workbook built before v1.8.0 with ``LAW_FIGURES``, so this release's engine can run it.
 
-    The file is not changed. A workbook that has the source blocks keeps its own figures.
+    Its cells hold v1.7.0's figures, so the HSA pays what it paid there (``as_v170``). The file is not changed. A
+    workbook that has the source blocks keeps its own figures and shares.
     """
-    return older if older.sources else replace(older, sources=LAW_FIGURES)
+    return older if older.sources else replace(older, sources=LAW_FIGURES, inputs=as_v170(older.inputs))
 
 
 def live(workbook: Path) -> Scenario:
@@ -221,7 +234,7 @@ def entered_rows(record: Record) -> dict[int, Cell]:
 
 
 def carried_rows() -> dict[int, Cell]:
-    """Return the ``Inputs`` rows no rule uses yet as the loader gives them for a workbook without them."""
+    """Return the ``Inputs`` rows of ``input_order.STAGED`` as the loader gives them for a workbook without them."""
     return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED}
 
 

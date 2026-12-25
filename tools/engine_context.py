@@ -160,7 +160,7 @@ def plan_rows() -> tuple[int, ...]:
     The selected scenario's rows (``SCENARIO_INPUT_ROWS`` less 122 and 123, which ``_entered``
     takes from the dated history), the scenario choice in row 4, the household profile, the
     opening year, the fee and the healthcare inflation (130 to 132), the history rows
-    ``_history`` reads, and the rows no rule uses yet (``input_order.STAGED``). Every other row of the block loads as blank.
+    ``_history`` reads, and the rows with their own entry check (``input_order.STAGED``). Every other row of the block loads as blank.
     """
     history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
     rows = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history

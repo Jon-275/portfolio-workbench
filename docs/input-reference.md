@@ -15,7 +15,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
 | Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
 | Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. The HSA coverage and employer wage rows are [not used yet](#rows-not-used-yet). |
-| Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. The two HSA-qualified shares are [not used yet](#rows-not-used-yet). |
+| Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
 | Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
 | Other income and housing details | Enter other taxable income, tax-exempt interest and the portion paid in cash. For mortgage principal and interest already included in spending, enter the payment, final calendar year and months paid in that year. |
@@ -26,7 +26,7 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 11 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+These 9 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
 
 An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
 
@@ -35,7 +35,6 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 | Household and plan dates | Birth month for each person. |
 | Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
 | Savings and contributions | Health plan coverage for HSA savings. Opening-year Social Security wages from this employer for each person. |
-| Spending and healthcare | HSA-qualified share of healthcare cost, before Medicare and at age 65 or older. |
 
 ### Account access, withdrawals and taxes
 
@@ -147,9 +146,9 @@ Keep row 101 at **0** to use household budgets in rows 42–43. Set it to **1** 
 | 112–115 | Out-of-pocket costs after insurance, split into costs eligible for HSA reimbursement and other costs. Keep premiums in the premium rows. |
 | 116–117 | **1** after confirming Marketplace-credit eligibility, **0** otherwise. Check employer and government coverage, including Medicaid and Medicare. |
 | 118–120 | Annual second-lowest-cost silver-plan quotes for both eligible people, you only and your spouse only. |
-| 121 | The HSA owner. |
+| 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. A `Joint` plan accepts a blank only when it has no HSA balance or contribution. |
 | 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Use **-1** if unknown or **0** if it was zero. |
-| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement. Use **0%** if unsure. |
+| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Enter **0%** to **100%**. At **0%** the HSA pays none of this care. |
 | 72 | Your spouse's age in the first year their Marketplace credit applies, for example after employer coverage ends. Leave blank or **0** to start it at retirement. Row 117 must still be **1**. |
 
 | Coverage code | Meaning |

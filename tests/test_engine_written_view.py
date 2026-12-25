@@ -154,7 +154,7 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '5a2830f9892eea8e65c655b5f61741c7feea106fe747994d69ba2624a27a0996')
+                         'aa5b8e534a73c518bccb1dbd48c1b10bffc43d6e2e31d0786d27f371821db001')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
@@ -843,18 +843,19 @@ class FormulaBranchTests(unittest.TestCase):
         self.assertEqual(ledger_view._credit_eligible(plan, care, {'C': 64.0, 'D': 64.0}, True), (1.0, 1.0))
 
     def test_hsa_ownership_reads_the_prior_years_hsa(self) -> None:
-        """The test reads the prior year's HSA balance: an HSA that empties this year still asks to confirm its owner."""
-        model = python_baseline_model.model(python_baseline.read('audit-control-medicare'))
-        years = list(model.run(model.baseline_returns, audit=True).years[:3])
+        """The notice reads the prior year's HSA balance: a survivor's HSA that empties this year still shows it."""
+        model = python_baseline_model.model(python_baseline.read('x-ks-joint-survivor-health'))
+        first = next(place for place, period in enumerate(model.periods) if period.survivor)
+        years = list(model.run(model.baseline_returns, audit=True).years[:first + 2])
         owned = types.SimpleNamespace(inputs={**model.inputs, 121: 2}, scenario=model.scenario,
                                       plan_inputs=model.plan_inputs, periods=model.periods, tables=model.tables)
-        for position, balance in ((0, 5000.0), (1, 0.0), (2, 0.0)):
+        for position, balance in ((first - 1, 5000.0), (first, 0.0), (first + 1, 0.0)):
             audit = {sheet: dict(values) for sheet, values in years[position].audit.items()}
             audit['Projection']['BG'] = balance
             years[position] = _replaced(years[position], audit)
         view = ledger_view.written_view(owned, years)
-        self.assertEqual([view.values['Healthcare', ledger.FIRST_ROW + 1 + position, 'T'] for position in (1, 2)],
-                         ['Confirm HSA ownership', 'OK'])
+        self.assertEqual([view.values['Healthcare', ledger.FIRST_ROW + 1 + position, 'T'] for position in (first, first + 1)],
+                         ["HSA treated as the surviving spouse's", 'OK'])
 
     def test_reason_reads_the_settled_pass(self) -> None:
         """A sub-cent Unfunded year is between whole dollars only if its settled (last) pass closed a window."""

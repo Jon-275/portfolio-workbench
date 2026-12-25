@@ -49,7 +49,7 @@ def recorded_inputs(name: str) -> PlanInputs:
     is what v1.7.0 filled in, and the row is blank.
     """
     typed = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}'] in cases()[name].get(input_order.SHEET, {})
-    return python_baseline_model.inputs(baseline.read(name), as_recorded=typed)
+    return python_baseline_model.inputs(baseline.read(name), typed=typed)
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:

@@ -458,13 +458,18 @@ withdrawal; c) draw and conversion fit in the opening balance; d) income holds t
 draw once; f) it uses the conversion room once; g) only what is left after tax and spending is saved.
 `EngineSettle` checks every settled year and stops on a broken part under its letter.
 `tests/engine_identities.py` holds the Python engine to the same parts.
+With yearly healthcare budgets, since task cp5-c1, the HSA pays at most the qualified cost: the year's budget and
+long-term care, each times the share entered for it, and the Medicare surcharge once the account's owner is 65.
+Each person's budget takes the share of that person's age, and both budgets are then averaged as the budget is.
+In a working year, and for the healthcare reserve, the qualified cost is 0. When a spouse who owned the account dies,
+the survivor owns it from the next year, in both healthcare modes, and `Healthcare` says so while it holds money.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `ledger` (five paths) | `actual_ledger.txt` with 4,830 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
+| `ledger` (five paths) | `actual_ledger.txt` with 4,858 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
 | `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
@@ -2024,14 +2029,14 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 28,572 | the authored workbook |
-| Formula cells allowed in `build` | 28,572 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,626,500 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,745,086 | `tests/workbook_budget.json` |
+| Formula cells | 28,576 | the authored workbook |
+| Formula cells allowed in `build` | 28,576 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,626,664 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,746,108 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
-Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate.
+Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate. Task cp5-c1 adds 4 formulas: the checks of the HSA's owner and of its share of long-term care, and the notice of HSA money the plan does not use, with the cell of `Plan Inputs` that shows it. The healthcare test in `Income_Targeting!B31` is 45 characters longer, for the third status it accepts, and `build` is 796 bytes smaller.
 
 What the gate holds equal to CP3:
 
@@ -2174,7 +2179,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the 478 registered columns in order: 418 that the engines write and 60 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 420 that the engines write and 58 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
@@ -2242,7 +2247,8 @@ split will be stale until recalculated.
 
 ### Inputs that no rule uses yet
 
-Both engines read `Inputs` rows 143 to 153, and no rule uses them (`input_order.STAGED`).
+Both engines read `Inputs` rows 143 to 153 (`input_order.STAGED`). No rule uses them, except the two
+HSA shares in rows 144 and 145 since task cp5-c1, which are marked `used` there.
 The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 stays unread.
 
 - A blank stays blank: `None` in Python and a blank cell in the block. It is never 0 or the
@@ -2250,6 +2256,10 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   that may be blank, and the VBA list is generated from it.
 - Both engines refuse what `Inputs!B154` refuses, with its text. VBA reads that cell when the
   plan is not ready. Python checks the same ranges and names the cell on `Plan Inputs`.
+- Two older rows have the same kind of check since task cp5-c1 (`input_order.HSA_CHECKS`), in both
+  healthcare modes: the HSA's owner in a Joint plan (row 121) and the HSA's share of long-term care
+  (row 124). `Inputs!B125` leaves both to it. A blank owner reads as 1, and is accepted only while the
+  balance and the contribution of the HSA are 0.
 - A Single plan holds fixed values in the spouse rows and does not use what is typed there, so
   a value there moves neither a figure nor the digest. The live context still has those cells,
   so an edit shows the results as out of date. VBA still refuses a formula, an error or a
@@ -2258,7 +2268,7 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
 
-`test_new_inputs_inactive` and `test_policy_h7_a` hold that no value of these rows moves a figure.
+`test_new_inputs_inactive` and `test_policy_c1` hold that no value of the rows without a rule moves a figure.
 
 ### Law figures of the source blocks
 

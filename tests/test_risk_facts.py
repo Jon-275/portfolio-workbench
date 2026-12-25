@@ -25,6 +25,7 @@ from typing import Any
 from unittest import TestCase, mock
 
 import python_baseline as baseline
+import python_baseline_model
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
@@ -44,8 +45,8 @@ def record(name: str) -> Any:
 
 @cache
 def inputs_of(name: str) -> PlanInputs:
-    """Load one household's entered inputs from the tracked, never recalculated workbook."""
-    return saved_ledger.plan_inputs(record(name))
+    """Load one household's entered inputs from the tracked, never recalculated workbook, for v1.7.0's figures."""
+    return python_baseline_model.inputs(record(name), as_recorded=True)
 
 
 @cache
@@ -194,7 +195,10 @@ class LedgerTests(TestCase):
         self.assertEqual({'machine': baseline.machine(), **found}, stored['market'])
 
     def test_the_periods_equal_the_saved_cell_periods(self) -> None:
-        """Each year's period is the one the v1.7.0 model built, field by field, but for the saved row itself."""
+        """Each year's period is the one the v1.7.0 model built, field by field, but for the saved row itself.
+
+        v1.7.0 let the HSA pay a surcharge at any retired age. Since cp5-c1 its owner, here the primary, must be 65.
+        """
         for name in ('ca-joint', 'audit-age-67', 'x-ca-single-high-conv'):
             old, new = saved_ledger.model(record(name)), saved_model_of(name)
             with v170_precision.reapplied():
@@ -202,8 +206,10 @@ class LedgerTests(TestCase):
             self.assertEqual(len(old.periods), len(new.periods))
             for before, after, year in zip(old.periods, new.periods, years, strict=True):
                 for field in fields(before):
-                    if field.name not in ('sheet', 'medical', 'qualified_medical'):
+                    if field.name not in ('sheet', 'medical', 'qualified_medical', 'surcharge_qualifies'):
                         self.assertEqual(getattr(before, field.name), getattr(after, field.name), (name, field.name))
+                self.assertEqual((before.surcharge_qualifies, after.surcharge_qualifies),
+                                 (not after.working, not after.working and after.age >= 65))
                 self.assertEqual(before.sheet.year, after.sheet.year)
                 # The three amounts the v1.7.0 ``price_path`` read by their v1.7.0 cell are facts of the year; no other cell is held.
                 self.assertEqual((before.sheet.projection['BT'], before.sheet.projection['BU'], before.sheet.health['K']),
