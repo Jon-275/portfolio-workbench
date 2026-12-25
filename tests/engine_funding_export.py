@@ -1009,7 +1009,7 @@ def synthetic_margins() -> int:
 def _synthetic() -> tuple[tuple[Walk, ...], int]:
     """The walks of ``synthetic_walks`` and the count of ``synthetic_margins``, from one run of the three classes."""
     import importlib
-    from unittest import TestResult, TestSuite, defaultTestLoader
+    from unittest import TestLoader, TestResult, TestSuite
     import walk_synthetic
     direct = importlib.import_module('test_risk_funding_direct')
     walks: dict[Any, Walk] = {}
@@ -1026,7 +1026,8 @@ def _synthetic() -> tuple[tuple[Walk, ...], int]:
             raise error
         return ran.selection if keep_trace else replace(ran.selection, trace=())
 
-    suite = TestSuite(defaultTestLoader.loadTestsFromTestCase(getattr(direct, name))
+    # A new loader: the default one keeps only the tests a run names with -k.
+    suite = TestSuite(TestLoader().loadTestsFromTestCase(getattr(direct, name))
                       for name in ('LegalSetTests', 'HandPricedTests', 'SmallDomainTests'))
     result = TestResult()
     seen: Counter[str] = Counter()
