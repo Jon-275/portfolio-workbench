@@ -2191,7 +2191,10 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   that may be blank, and the VBA list is generated from it.
 - Both engines refuse what `Inputs!B154` refuses, with its text. VBA reads that cell when the
   plan is not ready. Python checks the same ranges and names the cell on `Plan Inputs`.
-- A Single plan holds fixed values in the spouse rows, whatever their cells hold.
+- A Single plan holds fixed values in the spouse rows and does not use what is typed there, so
+  a value there moves neither a figure nor the digest. The live context still has those cells,
+  so an edit shows the results as out of date. VBA still refuses a formula, an error or a
+  number of more than 15 digits in them, as in any entry cell.
 - A workbook with these rows has the digest schema `risk-scenario-v7`, which adds them by key.
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
