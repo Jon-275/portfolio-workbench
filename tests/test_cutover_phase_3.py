@@ -66,9 +66,9 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
 # retargeted the ordered inputs check and added its own test: 206. Units K9-6 and K9-7 each added their own test.
 # The closeout and tasks cp4-l0, cp4-l1a1, cp4-l1a2, cp4-l2a, cp5-h6-2, cp5-h7-a, cp5-h7-b, cp5-c1,
-# cp5-h5a and cp5-h5b each added one.
-AFTER = 219
-ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 20, 'open': 0}
+# cp5-h5a, cp5-h5b and cp5-h4-1 each added one.
+AFTER = 220
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 21, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
@@ -83,7 +83,7 @@ READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
          'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
                                r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
-SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 8, 'open': 182},
+SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 10, 'open': 180},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
            'findings': 0, 'map_complete': True}
 

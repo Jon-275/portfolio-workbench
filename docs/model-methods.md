@@ -54,6 +54,16 @@ Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does n
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
 
+### Yearly 401(k) limits
+
+401(k) saving before tax stops at a yearly limit for each person. For a person under 50 it is $25,500 in 2027. If you ask to save $30,750, the plan saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
+
+With two wage earners each person has a limit of their own. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person.
+
+**From 2028 the limit is an estimate.** The plan raises the 2027 limit by your inflation rate, or by the inflation of each market trial. It rounds the increase down to a multiple of $500, as the law does, and never lowers the limit. Actual limits are published each fall for the next year.
+
+**Projection** shows what each person asked for above the limit and whether their saving is within it. A person who earns less than the amount asked for saves no more than their pay, and the difference does not count as above the limit.
+
 ### Medicare income surcharges
 
 People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.

@@ -474,6 +474,12 @@ its adjusted gross income plus tax-exempt interest, never an income tried while 
 With yearly budgets everyone alive of 65 or more in a retired year is covered. When someone is covered in year 1 or 2 and that
 return has no income or no status, both engines and the plan status refuse the plan and name the cell. A 0 that was entered is
 an income of 0. `Projection` holds the income tested and says where it is from: `Entered return`, `Plan year` or `Not covered`.
+Since task cp5-h4-1 a person's 401(k) saving before tax stops at the year's limit. `facts.saving_limits` and
+`EngineFacts.ContributionLimits` take the 2027 column of the block and its step. The limit of a year is the published one plus
+whole steps: the published limit times the year's price index over that of 2027, less the published limit, over the step,
+rounded down. It never falls. With two earners the share of row 126 splits pay and request. One earner, or a survivor, has all
+of both. What a person asked for and could be paid but is above the limit stays in pay, so tax and cash follow from the smaller
+saving alone. The household's saving is its request less those amounts, so it is the request bit for bit where no limit binds.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
@@ -993,7 +999,7 @@ VBA results must equal Python results exactly.
 9. **Random draws are gated on the 32-bit words,** not on the normal draws. The normal draws depend on the host's math library.
 10. **Text is not evidence.** One of 16 generator dump files differed between Excel and Python only in how `CStr` printed a number. Compare numbers through the exact transport.
 11. **Margins near zero are counted, not tolerated.** Both engines apply the `-1e-9` rule for paying and must report the same count of such cases. The enumeration oracle applies the same rule, or counts and names the cases where a strict oracle differs. No parity check may apply any other tolerance to a margin.
-12. **No shipped or compared value is subnormal, with one named exception.** Excel for Mac holds a subnormal number (magnitude below 2.2250738585072014e-308) and negative zero as 0 in a cell ([measured](../development/excel-digits.md)). So no shipped value may be subnormal, and a comparison of the two engines fails on a subnormal value on either side (`engine_parity.compare_values`). The exception, by the lead ruling of 2026-12-18 (option (a)), is K-3's constructed edge household `constructed-signed-zero`, which exists to probe signed zero and tiny values: its subnormal facts are counted and named in every report, never refused silently. They are 84 of the 656,842 compared facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), and `test_engine_facts_export` recounts them by field. A subnormal fact in any other household fails. The Python workbook writers assert the rule, the authoring writers included (`workbook_plan.write_plan` for the `model_plan.py` template constants, `author_model.py`, `package_model.py`) and the separate-returns diagnostic (`mfs_workbook.py`, whose `Decimal` amounts are compared exactly), and `annual.reconcile` refuses a subnormal value on each side it compares, naming the side and the cell (`tests/test_cell_numbers.py`). The VBA engine's writer (`EngineWriter_Commit`) does not yet; it is an open item of units K-5 and K-6.
+12. **No shipped or compared value is subnormal, with one named exception.** Excel for Mac holds a subnormal number (magnitude below 2.2250738585072014e-308) and negative zero as 0 in a cell ([measured](../development/excel-digits.md)). So no shipped value may be subnormal, and a comparison of the two engines fails on a subnormal value on either side (`engine_parity.compare_values`). The exception, by the lead ruling of 2026-12-18 (option (a)), is K-3's constructed edge household `constructed-signed-zero`, which exists to probe signed zero and tiny values: its subnormal facts are counted and named in every report, never refused silently. They are 84 of the 675,262 compared facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), and `test_engine_facts_export` recounts them by field. A subnormal fact in any other household fails. The Python workbook writers assert the rule, the authoring writers included (`workbook_plan.write_plan` for the `model_plan.py` template constants, `author_model.py`, `package_model.py`) and the separate-returns diagnostic (`mfs_workbook.py`, whose `Decimal` amounts are compared exactly), and `annual.reconcile` refuses a subnormal value on each side it compares, naming the side and the cell (`tests/test_cell_numbers.py`). The VBA engine's writer (`EngineWriter_Commit`) does not yet; it is an open item of units K-5 and K-6.
 
 **Decision A10 and the host.** A10 says the shipped workbook holds example values written by the Python engine, and that Mac qualification proves the VBA engine reproduces them. The owner settled the host and the scope on December 15, 2026, after the review:
 
@@ -1399,7 +1405,7 @@ Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
 What the lint checks today: `tools/vba_lint.py` finds a procedure whose line directly before it is not a comment-only line with text. A bare `'` line, code with a comment after it and a blank line each count as no header. It does not read the fields yet. Until plan unit D-2a gives rule 21 a field check, the fields are checked by review, and four gaps stay open:
 
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
-- Three source blocks have a rule, so only three `table:` ids are cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a) and `medicare_surcharge` (task cp5-h5a). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
+- Four source blocks have a rule, so only four `table:` ids are cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a) and `contribution_limits` (task cp5-h4-1). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
 - Older code predates the form: the 39 linted modules hold 932 procedures: 428 have a `Rule:` line, 428 a `Source:` line and 285 a `Python:` line; 200 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 85 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
@@ -2190,7 +2196,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the 478 registered columns in order: 440 that the engines write and 38 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 446 that the engines write and 32 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
@@ -2280,9 +2286,10 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
 ### Law figures of the source blocks
 
 Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
-(`tools/law_sources.py`). Three blocks have a rule: the start ages of required withdrawals and the
-Uniform Lifetime divisor of age 72 (task cp5-h7-a), and the 2027 column of the Medicare surcharge (task cp5-h5a). The divisors of ages 73 to 120 stay in the older
-table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other four blocks yet.
+(`tools/law_sources.py`). Four blocks have a rule: the start ages of required withdrawals and the
+Uniform Lifetime divisor of age 72 (task cp5-h7-a), the 2027 column of the Medicare surcharge (task cp5-h5a), and the 2027
+deferral limit with its step from the contribution limits (task cp5-h4-1). The divisors of ages 73 to 120 stay in the older
+table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other three blocks yet.
 
 - A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
   both engines, which name the cell.
@@ -2298,6 +2305,7 @@ table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other four blocks
   - a last birth year that is not whole or comes before the first birth year of its row;
   - a status of the 1959 row other than 0 or 1;
   - a divisor that is not above 0;
+  - a contribution limit in use, or its step, that is not above 0;
   - a rounding of the surcharge floors that is not above 0;
   - any of these left blank. The 2026 column and the published Joint floors of the surcharge may be blank: no rule reads them.
 - The VBA sheet reader names the cell. The kernel holds the same rules in `EngineFacts` and stops

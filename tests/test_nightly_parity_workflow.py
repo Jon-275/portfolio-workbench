@@ -1092,11 +1092,11 @@ class Summary(TestCase):
         for name, expected, actual, index in cases:
             with self.subTest(name, expected=expected, actual=actual):
                 self.assertEqual(nightly.impact_class(name, expected.hex(), actual.hex()), nightly.IMPACTS[index])
-        # Every facts field has the unit the facts contract gives it: 83 of the 198 are money.
+        # Every facts field has the unit the facts contract gives it: 86 of the 201 are money.
         units = Counter(nightly.field_unit(name) for name in parity.FACT_FIELDS)
-        self.assertEqual(units, Counter({'usd_nominal': 81, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
+        self.assertEqual(units, Counter({'usd_nominal': 84, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
                                          'age': 3, 'index': 3, 'code': 2, 'usd_cents': 2, 'years': 1}))
-        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 83)
+        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 86)
         self.assertEqual((nightly.shown(2.5, 0), nightly.shown(-2.5, 0), nightly.shown(-0.001, 2), nightly.shown(1.005, 2)),
                          ('3', '-3', '0.00', '1.01'))
 

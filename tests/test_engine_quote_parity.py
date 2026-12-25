@@ -380,9 +380,7 @@ class Chained(unittest.TestCase):
         from risk_engine.facts import law_cells, plan_facts
         from risk_engine.tax import TaxTables
 
-        import engine_fixture
-
-        households = engine_fixture.fixture_households()
+        households = chained.quoted_households()
         chosen = chained.chained_cases(fixture.capture(), households)
         differing = []
         for name, cases in chosen.items():
@@ -650,9 +648,7 @@ class Calc(unittest.TestCase):
         cls.counts = fixture.write_fixture(cls.folder, fixture.build([*fixture.standing(cases), *fixture.constructed(cases)],
                                                                      thorough=True))
         cls.decimal_counts = fixture.write_fixture(cls.decimal, [], pairs, fixture.digit_values())
-        import engine_fixture
-
-        households = engine_fixture.fixture_households()
+        households = chained.quoted_households()
         cls.chained_folder = base / 'chained'
         cls.chained_counts = chained.write_fixture(
             cls.chained_folder, chained.chained_cases(fixture.build(fixture.standing(cases)), households), households)
@@ -789,9 +785,7 @@ class EndState(unittest.TestCase):
             fixture.write_fixture(base / 'population', fixture.build(fixture.capture()))
             self.assertEqual(fixture.outputs_digest(base / 'population'), POPULATION_DIGEST)
             policy_counts = policy.write_fixture(base / 'policy', policy.households())
-            import engine_fixture
-
-            households = engine_fixture.fixture_households()
+            households = chained.quoted_households()
             chained_counts = chained.write_fixture(base / 'chained', chained.chained_cases(recorded, households),
                                                    households)
             created = parity.create_profile(base / 'profile')

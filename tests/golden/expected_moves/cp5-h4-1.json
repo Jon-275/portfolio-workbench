@@ -1,0 +1,12 @@
+{
+  "unit": "cp5-h4-1",
+  "base": "v1.7.0",
+  "reviewer": "council review of the L06 pull request",
+  "reason": "401(k) saving before tax stops at the 2027 limit of 25,500 for a person under 50. Audit case age/excess asks for 51,250 and edge/pay for 30,750 at age 36, so 25,750 and 5,250 stay in taxed pay. Every other figure the unit moves is in golden/policy_moves/cp5-h4-1.json.gz.",
+  "moves": [],
+  "counts": {},
+  "audit_checks": [
+    "age/excess:Projection!J6",
+    "edge/pay:Projection!J6"
+  ]
+}

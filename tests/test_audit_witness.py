@@ -151,7 +151,7 @@ class PolicyWitnesses(unittest.TestCase):
                           found[ledger.PROJECTION_TRADITIONAL_WITHDRAWAL.column]), (expected, expected))
 
     def test_h4_employee_limits_in_the_self_only_fixture(self) -> None:
-        """Provisional 2027 annual caps in dollars, assuming confirmed self-only coverage."""
+        """2027 annual caps in dollars, assuming confirmed self-only coverage: the 401(k) one holds since task cp5-h4-1."""
         key = "age/excess"
         inputs = CASES[key]["inputs"]
         requested = [Decimal(inputs[cell]) * Decimal("1.025") for cell in ("D32", "D34")]
@@ -160,6 +160,7 @@ class PolicyWitnesses(unittest.TestCase):
         historical = {c["cell"]: c["v170"] for c in CASES[key]["checks"]}
         gap = ledger.PROJECTION_ESSENTIAL_FUNDING_SHORTFALL
         self.assertEqual(historical[f"{gap.sheet}!{gap.v170_column}6"], 16851.2625)
-        self.assertEqual(round(first(key)[gap.sheet][gap.column], 4), 16827.8625)
-        actual = (round(periods[0].deferral, 2), round(periods[0].hsa_contribution, 2))
-        self.assert_open("H4", actual, (51250, 15375), tuple(caps))
+        # The pay above the limit is now there to spend, so 2027 has no shortfall.
+        self.assertEqual(first(key)[gap.sheet][gap.column], 0)
+        self.assertEqual((requested[0], periods[0].deferral), (51250, caps[0]))
+        self.assert_open("H4", round(periods[0].hsa_contribution, 2), 15375, caps[1])

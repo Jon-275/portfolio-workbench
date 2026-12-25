@@ -62,7 +62,7 @@ PAYROLL_OWNERS = ('primary', 'spouse')
 DECLARED: dict[str, tuple[str, int]] = {
     'int': ('whole', 0), 'bool': ('flag', 0), 'str': ('code', 0), 'float': ('number', 0),
     'AccountReturns': ('number', 4), 'tuple[float, float]': ('number', 2), 'tuple[float, float, float]': ('number', 3),
-    'tuple[float, float, float, float]': ('number', 4), 'tuple[int, int]': ('whole', 2),
+    'tuple[float, float, float, float]': ('number', 4), 'tuple[int, int]': ('whole', 2), 'SavingLimits': ('number', 1),
 }
 _NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 _LAW_NAME = re.compile(r'[A-H][1-9][0-9]*')

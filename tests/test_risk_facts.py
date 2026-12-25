@@ -198,7 +198,8 @@ class LedgerTests(TestCase):
     def test_the_periods_equal_the_saved_cell_periods(self) -> None:
         """Each year's period is the one the v1.7.0 model built, field by field, but for the saved row itself.
 
-        v1.7.0 let the HSA pay a surcharge at any retired age. Since cp5-c1 its owner, here the primary, must be 65.
+        v1.7.0 let the HSA pay a surcharge at any retired age. Since cp5-c1 its owner, here the primary, must be 65. It had no
+        limit on 401(k) saving, which each side says with a limit out of reach.
         """
         for name in ('ca-joint', 'audit-age-67', 'x-ca-single-high-conv'):
             old, new = saved_ledger.model(record(name)), saved_model_of(name)
@@ -207,7 +208,7 @@ class LedgerTests(TestCase):
             self.assertEqual(len(old.periods), len(new.periods))
             for before, after, year in zip(old.periods, new.periods, years, strict=True):
                 for field in fields(before):
-                    if field.name not in ('sheet', 'medical', 'qualified_medical', 'surcharge_qualifies'):
+                    if field.name not in ('sheet', 'medical', 'qualified_medical', 'surcharge_qualifies', 'contribution_limits'):
                         self.assertEqual(getattr(before, field.name), getattr(after, field.name), (name, field.name))
                 self.assertEqual((before.surcharge_qualifies, after.surcharge_qualifies),
                                  (not after.working, not after.working and after.age >= 65))

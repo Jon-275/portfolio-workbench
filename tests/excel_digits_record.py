@@ -106,7 +106,7 @@ CELL_RULES = (
     '(`tests/test_cell_numbers.py`). The one exception, '
     'by the lead ruling of 2026-12-18 (option (a)), is K-3\'s constructed edge household `constructed-signed-zero`, '
     'which feeds the smallest double into the facts on purpose to probe signed zero and tiny values: its subnormal '
-    'facts are counted and named in every report, never refused silently, and they are 84 of the 656,842 compared '
+    'facts are counted and named in every report, never refused silently, and they are 84 of the 675,262 compared '
     'facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), held in '
     '`engine_parity.SUBNORMAL_HOUSEHOLDS` and `SUBNORMAL_FACTS` and recounted from the fixture by '
     '`test_engine_facts_export`. A subnormal fact in any other household fails the comparison. One writer does '

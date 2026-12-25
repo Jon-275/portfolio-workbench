@@ -33,6 +33,10 @@
   "tests/test_six_state_release_matrix.py": 1
  },
  "raised": {
+  "tests/golden/expected_moves/cp5-h4-1.json": {
+   "count": 2,
+   "reason": "New in v1.8.0 (task cp5-h4-1). The record names the audit checks of cases age/excess and edge/pay that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
   "tests/golden/expected_moves/cp5-c1.json": {
    "count": 3,
    "reason": "New in v1.8.0 (task cp5-c1). The record names the four audit checks of case control/nonqualified that are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cell is no ledger coordinate."

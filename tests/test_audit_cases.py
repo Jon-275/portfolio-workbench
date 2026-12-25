@@ -104,10 +104,22 @@ def changed_copy(folder: str) -> Path:
     return other
 
 
+# The check the schema tests change, and the fixes that are listed beside it.
+PAY = 'edge/pay:Projection!J6'
+OTHER_FIXES = audit.listed_fixes() - {PAY}
+
+
 def with_a_fixed_check() -> dict[str, Any]:
     """Copy the record and mark the 401(k) check of age/base fixed, with 5,000 as its correct value."""
     record = deepcopy(RECORD)
     find(record, 'age/base', 'J6').update(status='fixed', correct=5000, correct_basis='recorded', source='synthetic')
+    return record
+
+
+def with_an_open_check() -> dict[str, Any]:
+    """Copy the record with ``PAY`` open again, as it was before task cp5-h4-1 fixed it."""
+    record = deepcopy(RECORD)
+    pay_check(record)['status'] = 'open'
     return record
 
 
@@ -344,9 +356,9 @@ class Schema(TestCase):
 
     def broken(self, expected: str, listed: tuple[str, ...] = (), **changes: Any) -> None:
         """Apply changes to the 401(k) check of edge/pay, taken as open, and expect one named problem."""
-        record = deepcopy(RECORD)
-        pay_check(record).update({'status': 'open', **changes})
-        found = audit.problems(record, {*audit.listed_fixes(), *listed})
+        record = with_an_open_check()
+        pay_check(record).update(changes)
+        found = audit.problems(record, {*OTHER_FIXES, *listed})
         self.assertTrue(any(expected in text for text in found), found)
 
     def test_case_counts(self) -> None:
@@ -393,11 +405,11 @@ class Schema(TestCase):
     def test_a_decided_value_needs_its_decision_and_date(self) -> None:
         """A decided check carries the number, its source, the decision and the date it was made."""
         decided = {'correct_basis': 'decided', 'decision': 'Owner decision: synthetic.', 'decided': DECIDED_ON}
-        record = deepcopy(RECORD)
+        record = with_an_open_check()
         pay_check(record).update(decided)
-        self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
+        self.assertEqual(audit.problems(record, OTHER_FIXES), [])
         pay_check(record)['status'] = 'fixed'
-        self.assertEqual(audit.problems(record, {*audit.listed_fixes(), 'edge/pay:Projection!J6'}), [])
+        self.assertEqual(audit.problems(record, {*OTHER_FIXES, PAY}), [])
         self.broken('decision text belongs', **{**decided, 'decision': None})
         self.broken('decided must be a date', **{**decided, 'decided': None})
         self.broken('decided must be a date', **{**decided, 'decided': 'December 15'})
@@ -418,9 +430,9 @@ class Schema(TestCase):
         for basis in ('none', 'needs_decision'):
             changes = {'correct_basis': basis, 'correct': None, 'source': None,
                        'decision': 'An open question.' if basis == 'needs_decision' else None}
-            record = deepcopy(RECORD)
+            record = with_an_open_check()
             pay_check(record).update(changes)
-            self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
+            self.assertEqual(audit.problems(record, OTHER_FIXES), [])
             with self.subTest(basis):
                 self.broken('decided must be a date', **changes, decided=None)
                 self.broken('computed_by belongs', **changes, computed_by=None)
@@ -433,9 +445,9 @@ class Schema(TestCase):
                          ['H1-1', 'M1'])
         for text in ('Plan unit H1-1 defines it.', 'the funding walk (plan unit H3-2, CP2) after plan unit M1'):
             with self.subTest(text):
-                record = deepcopy(RECORD)
+                record = with_an_open_check()
                 pay_check(record).update(rule, computed_by=text)
-                self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
+                self.assertEqual(audit.problems(record, OTHER_FIXES), [])
         for text in ('Plan D', 'the Python engine', 'unit H3-2', 'plan unit H4-2', 'plan unit H3-2 and plan unit Z9',
                      'plan unit H3', 'plan unit h3-2'):
             with self.subTest(text):
@@ -445,27 +457,27 @@ class Schema(TestCase):
         """A rule without its number cannot carry a value, and so cannot be fixed."""
         rule = {'correct_basis': 'decided_rule', 'correct': None, 'source': None, 'decided': DECIDED_ON,
                 'decision': 'Owner decision: synthetic.', 'computed_by': 'the Python engine, plan unit H3-2'}
-        record = deepcopy(RECORD)
+        record = with_an_open_check()
         pay_check(record).update(rule)
-        self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
+        self.assertEqual(audit.problems(record, OTHER_FIXES), [])
         self.broken('correct must be null', **{**rule, 'correct': 25500})
         self.broken('computed_by belongs', **{**rule, 'computed_by': None})
         self.broken('decision text belongs', **{**rule, 'decision': None})
         self.broken('decided must be a date', **{**rule, 'decided': None})
-        self.broken('needs a recorded, derived or decided', listed=('edge/pay:Projection!J6',), **rule, status='fixed')
+        self.broken('needs a recorded, derived or decided', listed=(PAY,), **rule, status='fixed')
         record = deepcopy(RECORD)
         record['schema'] = 1
         self.assertIn('header: schema 2 with tag, commit and workbook_sha256 is required', audit.problems(record, ()))
 
     def test_a_fixed_check_must_be_named_in_an_expected_moves_file(self) -> None:
         self.broken('fixed but not named in an expected-moves file', status='fixed')
-        self.broken('named in an expected-moves file but not fixed', listed=('edge/pay:Projection!J6',))
+        self.broken('named in an expected-moves file but not fixed', listed=(PAY,))
         record = deepcopy(RECORD)
         pay_check(record)['status'] = 'fixed'
         with TemporaryDirectory() as folder:
             self.assertEqual(audit.listed_fixes(Path(folder)), set())
             (Path(folder) / 'h4.json').write_text(json.dumps({'audit_checks': ['edge/pay:Projection!J6']}))
-            self.assertEqual(audit.problems(record, audit.listed_fixes() | audit.listed_fixes(Path(folder))), [])
+            self.assertEqual(audit.problems(record, OTHER_FIXES | audit.listed_fixes(Path(folder))), [])
 
 
 class Outcome(TestCase):

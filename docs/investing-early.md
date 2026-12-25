@@ -22,7 +22,8 @@ are for the exercise. Actual returns vary.
    scenario **1**, **Example plan**. Open **Summary** and record the base result.
 2. Find **Annual pre-tax 401(k) contributions** under **Savings and contributions**.
    Change the contribution from **$5,000** to **$6,000** in the example scenario. Keep retirement age, spending,
-   state and filing profile fixed.
+   state and filing profile fixed. Saving above the yearly limit stays in taxed
+   pay, so stay below $25,500 for this exercise.
 3. On **Summary**, compare the base result and the estimated portfolio at the
    end age. On **Annual Detail**, compare **Tax due** for the first full
    working year. Write down one change you can explain.

@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 import engine_fixture  # noqa: E402
 import engine_quote_fixture as quote  # noqa: E402
+import saved_ledger  # noqa: E402
 from engine_fixture import encode, plan_blocks, price_path, write_blocks  # noqa: E402
 from engine_policy_fixture import state_law, state_values  # noqa: E402
 from parity_fields import POLICY_FIELDS, STATE_POLICY_FIELDS  # noqa: E402
@@ -121,6 +122,11 @@ def chained_vector(vector: Sequence[float], year: Any, tax: Any) -> list[float]:
     for rows in schedules:
         tail += rows
     return [float(value) for value in tail]
+
+
+def quoted_households() -> dict[str, PlanInputs]:
+    """The fixture's households as the recorded quotes hold them: with no limit on 401(k) saving, as in v1.7.0."""
+    return {name: saved_ledger.no_limits(inputs) for name, inputs in engine_fixture.fixture_households().items()}
 
 
 def chained_cases(cases: Sequence[quote.Case], households: Mapping[str, Any]) -> dict[str, list[quote.Case]]:
@@ -265,7 +271,7 @@ def main(arguments: Sequence[str]) -> int:
     """Write the chained fixture of the standing years (or, with ``--all``, every recorded year) into OUT and, with
     ``--run``, run it in LibreOffice and print the comparison."""
     out = Path(arguments[0]).resolve()
-    households = engine_fixture.fixture_households()
+    households = quoted_households()
     recorded = quote.capture()
     cases = recorded if '--all' in arguments else quote.standing(recorded)
     chosen = chained_cases(quote.build(cases), households)

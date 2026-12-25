@@ -141,6 +141,8 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('rmd_divisor', 'number', 'years', (), False, ''),
         ('sepp_window', 'flag', 'flag', (), False, ''),
         ('dating_rate', 'number', 'rate', (), False, ''),
+        ('deferral_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
+        ('contribution_limits', 'number', 'usd_nominal', ('deferral',), False, ''),
     ),
     'policy': (
         ('federal_deduction', 'number', 'usd_nominal', (), False, ''),
@@ -308,6 +310,9 @@ VALUES: dict[str, tuple[str, ...]] = {
         'rmd_divisor',
         'sepp_window',
         'dating_rate',
+        'deferral_by_owner_primary',
+        'deferral_by_owner_spouse',
+        'contribution_limits_deferral',
     ),
     'policy': (
         'federal_deduction',
@@ -468,7 +473,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 51, 'opening': 105, 'assumptions': 127, 'law': 140, 'payroll': 184}
+BASES: dict[str, int] = {'year': 0, 'policy': 54, 'opening': 108, 'assumptions': 130, 'law': 143, 'payroll': 187}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -522,6 +527,9 @@ KINDS: dict[str, str] = {
     'Year!rmd_divisor': 'number',
     'Year!sepp_window': 'flag',
     'Year!dating_rate': 'number',
+    'Year!deferral_by_owner_primary': 'number',
+    'Year!deferral_by_owner_spouse': 'number',
+    'Year!contribution_limits_deferral': 'number',
     'Policy!federal_deduction': 'number',
     'Policy!loss_limit': 'number',
     'Policy!ss_low': 'number',
@@ -723,7 +731,10 @@ FACT_SAVINGS_SHARE = 48
 FACT_RMD_DIVISOR = 49
 FACT_SEPP_WINDOW = 50
 FACT_DATING_RATE = 51
-FACT_TOTAL = 51
+FACT_DEFERRAL_BY_OWNER_PRIMARY = 52
+FACT_DEFERRAL_BY_OWNER_SPOUSE = 53
+FACT_CONTRIBUTION_LIMITS_DEFERRAL = 54
+FACT_TOTAL = 54
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1

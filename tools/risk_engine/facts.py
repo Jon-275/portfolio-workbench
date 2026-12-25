@@ -68,6 +68,14 @@ SURCHARGE_FLOORS, SURCHARGE_PART_B = range(441, 446), range(451, 456)
 SURCHARGE_MINIMA, SURCHARGE_STEP = range(461, 465), 'B465'
 SURCHARGE_BASE_YEAR = 2027
 
+# The yearly limits on workplace and health saving, in their block on Tax_Tables: for each figure of ``SavingLimits`` the cell
+# of its 2027 amount and that of the step its increases are rounded down to.
+LIMIT_CELLS = (('C413', 'B421'),)
+LIMITS_BASE_YEAR = 2027
+# From this age on a person may save more than the limit on deferrals, by an amount no rule checks yet.
+CATCH_UP_AGE = 50
+NOT_SAVING, WITHIN_LIMITS, ABOVE_LIMIT = 'Not saving', 'Within limits', 'Above the limit'
+
 
 @dataclass(frozen=True, slots=True)
 class Assumptions:
@@ -105,6 +113,24 @@ class OpeningFacts:
     tax_payable: float
 
 
+class SavingLimits(NamedTuple):
+    """What the law lets one person save in a year. After 2027 it is an estimate that follows prices."""
+
+    deferral: float
+
+
+class OwnerSaving(NamedTuple):
+    """One person's 401(k) saving of a year: what is saved before tax, and what was asked for above the limit and stays in pay."""
+
+    saved: float
+    excess: float
+
+    @property
+    def status(self) -> str:
+        """Say how the saving stands to the limit."""
+        return ABOVE_LIMIT if self.excess > 0 else WITHIN_LIMITS if self.saved > 0 else NOT_SAVING
+
+
 @dataclass(frozen=True, slots=True)
 class YearFacts:
     """One plan year's facts: every field of ``annual.Period`` that is not a tax quote.
@@ -115,6 +141,7 @@ class YearFacts:
     ``dating_rate`` is the inflation rate that dates the published tax amounts: an amount
     published for 2027 is priced at ``tax_index / (1 + dating_rate)``. It is the entered rate,
     or the first rate of the price path when the plan opens in 2026, as in v1.7.0.
+    ``deferral_by_owner`` is what the primary and the spouse save of ``deferral``.
     """
 
     year: int
@@ -160,6 +187,8 @@ class YearFacts:
     rmd_divisor: float
     sepp_window: bool
     dating_rate: float
+    deferral_by_owner: tuple[float, float]
+    contribution_limits: SavingLimits
 
 
 class RmdStart(NamedTuple):
@@ -354,6 +383,34 @@ def surcharge_table(law: SurchargeLaw, factor: float) -> SurchargeTable:
     highest = rounded(top * max(1.0, factor))
     return SurchargeTable((*lower, highest), (*(value * 2 for value in lower), highest * 1.5),
                           (0.0, *(amount * factor for amount in law.yearly)))
+
+
+def _positive(inputs: PlanInputs, address: str) -> float:
+    """Return a number above 0 of the law source blocks."""
+    value = _source(inputs, address)
+    if not value > 0:
+        raise ValueError(f'Tax_Tables!{address} needs a number above 0.')
+    return value
+
+
+def _raised(published: float, step: float, factor: float, before: float, year: int) -> float:
+    """Return a limit at ``factor`` times the prices of 2027: whole steps above the published one, and never below ``before``."""
+    steps = (published * factor - published) / step
+    if not isfinite(steps):
+        raise ValueError(f'The contribution limits cannot be represented in {year}.')
+    return max(before, published + step * float(floor(steps)))
+
+
+def saving_limits(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[SavingLimits, ...]:
+    """Return the limits of each plan year in order: the published ones of 2027, then a forecast that follows prices."""
+    published = tuple((float(_positive(inputs, figure)), _positive(inputs, step)) for figure, step in LIMIT_CELLS)
+    limits, found = tuple(figure for figure, _ in published), []
+    for row in rows:
+        factor = row.tax_index / (1 + row.dating_rate)
+        limits = tuple(_raised(figure, step, factor, before, row.year)
+                       for (figure, step), before in zip(published, limits, strict=True))
+        found.append(SavingLimits(*limits))
+    return tuple(found)
 
 
 def compound(base: float, n: int) -> float:
@@ -648,7 +705,26 @@ def _health(inputs: PlanInputs, row: _Row, care: float) -> Cells:
     return cells
 
 
-def _year_cells(inputs: PlanInputs, row: _Row) -> Cells:
+def _owner_saving(age: int, wages: float, asked: float, limits: SavingLimits) -> OwnerSaving:
+    """Return what a person of this age saves of what they ask for. Pay below the request is no excess."""
+    possible = min(max(0.0, wages), asked)
+    # Someone who may catch up has a larger limit, which no rule checks yet.
+    saved = possible if age >= CATCH_UP_AGE else max(0.0, min(wages, asked, limits.deferral))
+    return OwnerSaving(saved, possible - saved)
+
+
+def _savings(inputs: PlanInputs, working: bool, joint: bool, ages: tuple[int, int], wages: tuple[float, float], cpi: float,
+             limits: SavingLimits) -> tuple[OwnerSaving, OwnerSaving]:
+    """Return the 401(k) saving of the primary and the spouse in a year. Two earners split the request as they split pay."""
+    if not working:
+        return OwnerSaving(0.0, 0.0), OwnerSaving(0.0, 0.0)
+    asked = _number(inputs, 32) * cpi
+    two_earners = joint and _number(inputs, 11) != 1
+    first = asked * _number(inputs, 126) if two_earners else asked
+    return _owner_saving(ages[0], wages[0], first, limits), _owner_saving(ages[1], wages[1], asked - first, limits)
+
+
+def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
     """Compute one plan year's cells, each in its workbook formula's order."""
     def entered(number: int) -> float:
         """Return an entered number by row."""
@@ -657,7 +733,9 @@ def _year_cells(inputs: PlanInputs, row: _Row) -> Cells:
     working, survivor, joint = row.working, row.household == 'Survivor', row.household == 'Joint'
     wages = entered(12) * row.wage_index * compound(1 + entered(13), row.step) if working else 0
     primary = wages if row.filing == 'Single' or entered(11) == 1 else wages * entered(126)
-    deferral = min(max(0, wages), entered(32) * row.cpi) if working else 0
+    first, second = _savings(inputs, working, joint, (row.age, row.spouse_age), (primary, wages - primary), row.cpi, limits)
+    # The household's saving is its request less what is above the limits, so it is the request bit for bit where no limit binds.
+    deferral = min(max(0, wages), entered(32) * row.cpi) - (first.excess + second.excess) if working else 0
     owner_first = entered(121) == 1
     medicare_age = entered(104) if owner_first else entered(105)
     may_save = entered(101) == 0 or ((owner_first or joint) and (
@@ -679,6 +757,8 @@ def _year_cells(inputs: PlanInputs, row: _Row) -> Cells:
         ('Projection', 'AX'): inputs.one_offs.get(row.year, 0) * row.cpi, ('Projection', 'AY'): care,
         ('Projection', 'BT'): primary, ('Projection', 'BU'): wages - primary,
         ('Projection', 'CH'): row.household,
+        ('Projection', 'CI'): first.excess, ('Projection', 'CJ'): second.excess,
+        ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status,
     }
     return cells | _health(inputs, row, care)
 
@@ -693,7 +773,8 @@ def saved_rows(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     """
     first, *rows = _calendar(inputs, inflation, end_age)
     start = _start_cells(rmd_start(inputs))
-    return _opening_cells(inputs, first) | start, tuple(_year_cells(inputs, row) | start for row in rows)
+    return _opening_cells(inputs, first) | start, tuple(
+        _year_cells(inputs, row, limits) | start for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
 
 
 def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
@@ -716,10 +797,12 @@ def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
 
 
 def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], tax: Mapping[str, Cell],
-                medical_index: float, dating_rate: float, start_age: int, divisors: Sequence[float]) -> YearFacts:
+                medical_index: float, dating_rate: float, start_age: int, divisors: Sequence[float],
+                saving: SavingLimits) -> YearFacts:
     """Build one year's facts from its cells, with the arithmetic of the v1.7.0 engine's period.
 
-    From ``start_age`` on, the year's ``rmd_divisor`` is the one of the owner's age; before it, 0.
+    From ``start_age`` on, the year's ``rmd_divisor`` is the one of the owner's age; before it, 0. ``saving`` holds the
+    limits on what each person saves.
     """
     def p(column: str) -> float:
         """Return a numeric ``Projection`` cell."""
@@ -787,6 +870,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
     else:
         limit, catchup, low, high = limits
         roth_phaseout = (low, high)
+    first, second = _savings(inputs, working, not single_filer, (age, spouse_age), (p('BT'), p('BU')), p('G'), saving)
     core = p('AW')
     flexible = max(0, core - fixed)
     return YearFacts(
@@ -802,7 +886,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         savings_capacity=(limit + (catchup if age >= 50 else 0),
                           limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0),
         roth_phaseout=roth_phaseout, savings_share=entered(91) if has_spouse else 1, rmd_divisor=divisor,
-        sepp_window=sepp, dating_rate=dating_rate)
+        sepp_window=sepp, dating_rate=dating_rate, deferral_by_owner=(first.saved, second.saved), contribution_limits=saving)
 
 
 def _check_returns(inputs: PlanInputs, years: Sequence[YearFacts]) -> None:
@@ -831,8 +915,9 @@ def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     tax = law_cells(inputs)
     base = assumptions(inputs)
     start_age, divisors = rmd_start(inputs).age, rmd_divisors(inputs)
-    years = tuple(_year_facts(inputs, _year_cells(inputs, row), rates, tax, row.medical_index, row.dating_rate, start_age, divisors)
-                  for row in rows)
+    years = tuple(_year_facts(inputs, _year_cells(inputs, row, limits), rates, tax, row.medical_index, row.dating_rate, start_age,
+                              divisors, limits)
+                  for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
     _check_returns(inputs, years)
     return PlanFacts(
         Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired, len(rows)),
