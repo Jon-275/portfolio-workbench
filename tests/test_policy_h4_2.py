@@ -57,7 +57,7 @@ class Rule(unittest.TestCase):
         for age, then in ((49, ('25500 / 24500', '34000 / 16000')), (59, ('34000 / 16000', '37250 / 12750')),
                           (63, ('37250 / 12750', '34000 / 16000'))):
             with self.subTest(turns=age + 1):
-                found = h41.plan(h41.earner(age, 200_000, 50_000))
+                found = h41.plan(h41.earner(age, 150_000, 50_000))
                 self.assertEqual(tuple(h41.words(found, year) for year in (2027, 2028)), then)
         # At the larger limit nothing is above it, and a dollar more is.
         self.assertEqual([h41.words(h41.plan(h41.earner(55, 200_000, request))) for request in (34_000, 34_001)], ['34000 / 0', '34000 / 1'])

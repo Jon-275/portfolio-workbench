@@ -50,18 +50,27 @@ SALE = 'projection.taxable_withdrawal'
 LIMIT, BASE_YEAR = 'year_policy.deferral_limit', 'year_policy.contribution_limits_base_year'
 FILLED = frozenset((*EXCESS, *STATUS, LIMIT, BASE_YEAR))
 NOT_SAVING, WITHIN, ABOVE = 'Not saving', 'Within limits', 'Above the limit'
+# Since cp5-h4-4 a catch-up of someone with high wages in the year before must be Roth, and a blank for those wages is estimated.
+ROTH, ESTIMATED = 'Catch-up must be Roth', ' (wages estimated)'
+PRIOR_WAGES = (152, 153)
 EARNERS, SALARY, GROWTH, INFLATION, REQUEST, SHARE = 11, 12, 13, 14, 32, 126
 FIGURE, STEP = 'C413', 'B421'
 CATCH_UP_AGE = 50
+HALF_CENT = Fraction(1, 200)
 # A limit that no request reaches: with it the plan follows the rule before this unit.
 NO_LIMIT = 1e12
 KERNEL_REASON = 'A contribution limit and its step on Tax_Tables must be numbers above 0.'
 
 
 def earner(age: int, salary: float, request: float, inflation: float = 0, **changes: Any) -> PlanInputs:
-    """Return a Texas household that works through 2030, whose primary is ``age`` in 2027 and who asks to save ``request`` a year."""
-    return c1.household(2027 - age, **{'r31': 0, 'r10': age + 10, 'r12': salary, 'r32': request, 'r36': 40_000, 'r14': inflation,
+    """Return a Texas household that works through 2030, whose primary is ``age`` in 2027 and who asks to save ``request`` a year.
+
+    Nobody had wages from this employer in 2026, unless ``changes`` says so. A Single plan holds no entry of a spouse.
+    """
+    before = {row: changes.pop(f'r{row}', 0) for row in PRIOR_WAGES}
+    held = c1.household(2027 - age, **{'r31': 0, 'r10': age + 10, 'r12': salary, 'r32': request, 'r36': 40_000, 'r14': inflation,
                                        'r53': age + 3, **changes})
+    return h5b.changed(held, before if held.values[137] == 'Joint' else {**before, PRIOR_WAGES[1]: None})
 
 
 def couple(age: int, spouse: int, salary: float, request: float, inflation: float = 0, share: float = 0.5, **changes: Any) -> PlanInputs:
@@ -101,6 +110,28 @@ def limits(values: Mapping[int, Any], opening_year: int, year: int) -> contribut
     return found
 
 
+def prior_wages(values: Mapping[int, Any], opening_year: int, year: int) -> list[tuple[Fraction, bool]]:
+    """Return each person's wages of the year before a plan year, and whether they are an estimate, by the reference."""
+    before = year - 1 - opening_year
+    alone = values[137] == 'Single' or before > 0 and int(values[8]) + before > values[54]
+    share = Fraction(values[SHARE]) if not alone and values[EARNERS] == 2 else Fraction(1)
+    if before:
+        wages = Fraction(values[SALARY]) * (1 + Fraction(values[GROWTH])) ** before
+        return [(own, False) for own in contributions.owner_split(wages, share, True)]
+    typed = [values.get(row) for row in PRIOR_WAGES]
+    return [contributions.first_year_prior_wages(None if own is None else Fraction(own), Fraction(values[SALARY]), part)
+            for own, part in zip(typed, (share, 1 - share), strict=True)]
+
+
+def saving_status(age: int, saved: Fraction, excess: Fraction, prior: tuple[Fraction, bool], now: contributions.Limits) -> str:
+    """Say how a person's saving stands to the limits, in the words typed above."""
+    if not saved and excess <= HALF_CENT:
+        return NOT_SAVING
+    wages, estimated = prior
+    says = WITHIN if excess <= HALF_CENT else ROTH if age >= CATCH_UP_AGE and wages > now.roth_wage_threshold else ABOVE
+    return says + (ESTIMATED if estimated and age >= CATCH_UP_AGE else '')
+
+
 def reference(values: Mapping[int, Any], found: Any, year: int, interim: bool = False) -> dict[str, Any]:
     """Return a year's 401(k) saving by the independent reference, from the entries alone.
 
@@ -115,14 +146,14 @@ def reference(values: Mapping[int, Any], found: Any, year: int, interim: bool = 
     now = limits(values, found.opening, year)
     split = [contributions.owner_split(total, Fraction(values[SHARE]), not alone and values[EARNERS] == 2) for total in (wages, request)]
     saved, excess, status = Fraction(0), [], []
-    for own, pay, asked in zip((age, spouse), *split, strict=True):
+    for own, prior, pay, asked in zip((age, spouse), prior_wages(values, found.opening, year), *split, strict=True):
         if interim and own >= CATCH_UP_AGE:
             kept, over = min(pay, asked), Fraction(0)
         else:
-            kept, over = contributions.deferral(LAW, now, own, pay, asked, Fraction(0))
+            kept, over = contributions.deferral(LAW, now, own, pay, asked, prior[0])
         saved += kept
         excess.append(float(over))
-        status.append(ABOVE if over else WITHIN if kept else NOT_SAVING)
+        status.append(saving_status(own, kept, over, prior, now))
     return {SAVED: float(saved), **dict(zip(EXCESS, excess, strict=True)), **dict(zip(STATUS, status, strict=True)),
             LIMIT: float(now.deferral), BASE_YEAR: 2027.0}
 
