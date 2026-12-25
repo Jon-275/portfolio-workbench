@@ -806,9 +806,11 @@ Private Sub ContributionLimits()
     For j = 1 To LIMIT_TOTAL
         published(j) = EnginePlan_Source(DEFERRAL_LIMIT_ROW + j - 1, COLUMN_C)
         If Not published(j) > 0 Then Refuse LIMIT_REFUSAL
+        before(j) = published(j)
+    Next j
+    For j = 1 To LIMIT_TOTAL
         size(j) = EnginePlan_Source(DEFERRAL_STEP_ROW, COLUMN_B)
         If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
-        before(j) = published(j)
     Next j
     If mYearTotal < 1 Then Exit Sub
     ReDim mLimit(1 To mYearTotal, 1 To LIMIT_TOTAL)
@@ -870,13 +872,14 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
 End Sub
 
-' Rule: a person's saving is above the limit, within it, or there is none.
+' Rule: a person's saving is above the limit, by more than half a cent, within it, or there is none. Less than that is what the
+' split of a request leaves in the last bits.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:OwnerSaving.status
 Private Function SavingStatus(ByVal owner As Long) As Double
     SavingStatus = SAVING_NONE
     If mSaved(owner) > 0 Then SavingStatus = SAVING_WITHIN
-    If mExcess(owner) > 0 Then SavingStatus = SAVING_ABOVE
+    If mExcess(owner) * 200 > 1 Then SavingStatus = SAVING_ABOVE
 End Function
 
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.

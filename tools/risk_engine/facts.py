@@ -132,8 +132,8 @@ class OwnerSaving(NamedTuple):
 
     @property
     def status(self) -> str:
-        """Say how the saving stands to the limit."""
-        return ABOVE_LIMIT if self.excess > 0 else WITHIN_LIMITS if self.saved > 0 else NOT_SAVING
+        """Say how the saving stands to the limit. Half a cent or less is what the split of a request leaves in the last bits."""
+        return ABOVE_LIMIT if self.excess * 200 > 1 else WITHIN_LIMITS if self.saved > 0 else NOT_SAVING
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,8 +408,9 @@ def _raised(published: float, step: float, factor: float, before: float, year: i
 
 def saving_limits(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[SavingLimits, ...]:
     """Return the limits of each plan year in order: the published ones of 2027, then a forecast that follows prices."""
-    published = tuple((float(_positive(inputs, figure)), _positive(inputs, step)) for figure, step in LIMIT_CELLS)
-    limits, found = tuple(figure for figure, _ in published), []
+    # Every limit is checked before the first step, as the sheet reader of the workbook does.
+    limits: tuple[float, ...] = tuple(float(_positive(inputs, figure)) for figure, _ in LIMIT_CELLS)
+    published, found = tuple(zip(limits, [_positive(inputs, step) for _, step in LIMIT_CELLS], strict=True)), []
     for row in rows:
         factor = row.tax_index / (1 + row.dating_rate)
         limits = tuple(_raised(figure, step, factor, before, row.year)
@@ -785,6 +786,18 @@ def saved_rows(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     start = _start_cells(rmd_start(inputs))
     return _opening_cells(inputs, first) | start, tuple(
         _year_cells(inputs, row, limits) | start for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
+
+
+def entry_rows(inputs: PlanInputs) -> tuple[Cells, ...]:
+    """Compute the annual cells that follow from the entries, one row for each plan year, without the start age of withdrawals.
+
+    The reader of a saved workbook uses it, so a figure that cannot be used is refused as an error of the workbook.
+    """
+    _, *rows = _calendar(inputs, None, None)
+    try:
+        return tuple(_year_cells(inputs, row, limits) for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
+    except ValueError as error:
+        raise ScenarioError(str(error)) from error
 
 
 def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:

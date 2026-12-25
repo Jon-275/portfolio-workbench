@@ -184,9 +184,9 @@ class SavedPlan(unittest.TestCase):
     def test_a_capped_year_with_a_catch_up_is_read(self) -> None:
         """A saved engine run of someone of 61 in 2027 who asks for more than the larger limit is read, to the end of their work."""
         found, read = h41.read_back({8: 1966, 10: 65, h41.SALARY: 150_000, h41.REQUEST: 60_000})
-        self.assertEqual([year.projection['J'] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
-        # 61, 62 and 63 have the larger catch-up and 64 the other one, each year's limits raised with prices of 2.5%.
-        self.assertEqual([year.projection['J'] for year in read.years[:5]], [37_250, 38_000, 39_000, 36_000, 0])
+        self.assertEqual([year.projection[h41.SAVED_COLUMN] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
+        # With prices of 2.5%: 25,500 + 11,750 at 61, 26,000 + 11,750, 26,500 + 12,250, and 27,000 + 9,000 at 64.
+        self.assertEqual([year.projection[h41.SAVED_COLUMN] for year in read.years[:5]], [37_250, 37_750, 38_750, 36_000, 0])
 
 
 def cases() -> dict[str, PlanInputs]:
@@ -241,11 +241,13 @@ class Movement(chain.ChainTests):
     # The person was within the limits from 50 on, and is above them now. The smaller saving also moves a later year's tested income.
     FILLED = FILLED | {h41.EXCESS[0], h41.STATUS[0], h5b.TESTED}
     EDITS = {
-        'literals': {'Tax_Tables': ('A426',), 'Year_Policy': ('EQ3', 'ER3')},
+        # The note of row 11 says who the sole earner is.
+        'literals': {'Inputs': ('G11',), 'Plan Inputs': ('G19',), 'Tax_Tables': ('A426',), 'Year_Policy': ('EQ3', 'ER3')},
         'looks': {'Year_Policy': ('sheetData',)},
         'modules': {
             'EngineFactFields': ('(end)',),
-            'EngineFacts': ('(declarations)', '(order)', 'OwnerCatchUp', 'OwnerSaving', 'OwnerSavings', 'YearFacts'),
+            'EngineFacts': ('(declarations)', '(order)', 'ContributionLimits', 'OwnerCatchUp', 'OwnerSaving', 'OwnerSavings', 'SavingStatus',
+                            'YearFacts'),
             'EngineKernel': ('EngineKernel_Policy',),
             'EngineLedger': ('DecisionRows', 'EngineLedger_PolicyRow'),
             'EngineSheetRead': ('ReadBaseArea',)},

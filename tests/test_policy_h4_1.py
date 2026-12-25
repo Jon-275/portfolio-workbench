@@ -342,6 +342,7 @@ class Written(unittest.TestCase):
 
 # The five sheets of an annual plan that the reader of a saved workbook checks.
 SAVED_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
+SAVED_COLUMN = ledger.BY_NAME[SAVED].column
 
 
 def as_saved(found: chain.Priced) -> dict[str, dict[str, Any]]:
@@ -381,11 +382,11 @@ class SavedPlan(unittest.TestCase):
         """A saved engine run with a request above the limit is read, and a saved figure that is not the plan's is refused."""
         entries = {REQUEST: 60_000}
         found, read = read_back(entries)
-        self.assertEqual([year.projection['J'] for year in read.years], [found.ledger(SAVED, year) for year in c1.years(found)])
-        self.assertEqual(read.years[0].projection['J'], 25_500)
+        self.assertEqual([year.projection[SAVED_COLUMN] for year in read.years], [found.ledger(SAVED, year) for year in c1.years(found)])
+        self.assertEqual(read.years[0].projection[SAVED_COLUMN], 25_500)
         for figure in (61_500, 25_501):
-            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, '^Projection!J6: saved calculation differs'):
-                read_back(entries, {'Projection': {'J6': figure}})
+            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, f'^Projection!{SAVED_COLUMN}6: saved calculation differs'):
+                read_back(entries, {'Projection': {f'{SAVED_COLUMN}6': figure}})
 
     def test_an_older_layout_keeps_its_rule(self) -> None:
         """A year of a v1.7.0 workbook is held to the request, with no limit, and a year of the engine is not."""
@@ -399,7 +400,7 @@ class SavedPlan(unittest.TestCase):
                     for name in SAVED_SHEETS]
             scenario._validate_year(6, *rows, inputs, held.one_offs, held.conventions.real_wage_growth)
 
-        self.assertAlmostEqual(free['Projection']['J6'], 61_500, 6)
+        self.assertAlmostEqual(free['Projection'][f'{SAVED_COLUMN}6'], 61_500, 6)
         check(free)
         with self.assertRaisesRegex(ScenarioError, 'saved calculation differs'):
             check(capped)

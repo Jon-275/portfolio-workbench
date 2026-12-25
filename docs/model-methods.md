@@ -66,7 +66,7 @@ Payroll taxes use wages by earner. Confirm **Primary share of combined wages** u
 
 If you ask to save $30,750, a person of 40 saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
 
-With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person.
+With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.
 
 **From 2028 the limits are an estimate.** The plan raises the 2027 limit and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
 
