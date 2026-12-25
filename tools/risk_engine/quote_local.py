@@ -173,6 +173,11 @@ def _federal(tr: Trace, facts: QuoteFacts, m: _Measures) -> tuple[Local, Local, 
     ordinary = m.put('ordinary', add(add(before_ss, taxable_ss), min2(tr, 'GainSign', ZERO, capital)))
     agi = m.put('federal_agi', add(add(ordinary, gains), dividends))
     deduction = _const(tax.federal_deduction)
+    if tax.senior.people:
+        senior = tax.senior
+        above = max2(tr, 'SeniorPhaseOut', ZERO, sub(agi, _const(senior.start)))
+        each = max2(tr, 'SeniorDeductionGone', ZERO, sub(_const(senior.amount), scale(senior.rate, above)))
+        deduction = add(deduction, scale(senior.people, each))
     ordinary_taxable = m.put('ordinary_taxable', max2(tr, 'FederalDeduction', ZERO, sub(ordinary, deduction)))
     ordinary_chart = _chart('OrdinaryChart', 'ordinary_taxable', tax._ordinary)
     ordinary_tax = lookup(tr, ordinary_chart, ordinary_taxable)

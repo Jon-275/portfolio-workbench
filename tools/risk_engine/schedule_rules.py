@@ -2,7 +2,8 @@
 
 ``FEDERAL_RULES`` lists the account split, the federal return, payroll and the Marketplace
 credit, in form order. The state rules are listed by unit P-3b in
-``state_schedules.STATE_RULES`` and joined below, so each file has one writer. A trace that
+``state_schedules.STATE_RULES`` and joined below, so each file has one writer. ``SENIOR_RULES``
+come last: a rule's code is its place in ``RULES``, and no code moves. A trace that
 notes a name not listed here is a fault. ``EXCEPTION_REGISTER`` names every case the
 schedules do not describe, or describe with a stated limit, and what happens instead.
 
@@ -77,7 +78,12 @@ FEDERAL_RULES: tuple[Rule, ...] = (
     Rule('MarketplaceCreditFloor', 'Marketplace', 'marketplace_magi', 'K'),
     Rule('MarketplaceCap', 'Marketplace', 'marketplace_magi', 'K'),
 )
-RULES: tuple[Rule, ...] = FEDERAL_RULES + STATE_RULES
+# The deduction for people aged 65 or over (tax.SeniorDeduction): where it starts to fall and where none is left.
+SENIOR_RULES: tuple[Rule, ...] = (
+    Rule('SeniorPhaseOut', 'Federal', 'federal_agi', 'K'),
+    Rule('SeniorDeductionGone', 'Federal', 'federal_agi', 'K'),
+)
+RULES: tuple[Rule, ...] = FEDERAL_RULES + STATE_RULES + SENIOR_RULES
 
 EXCEPTION_REGISTER: tuple[RegisterEntry, ...] = (
     RegisterEntry(

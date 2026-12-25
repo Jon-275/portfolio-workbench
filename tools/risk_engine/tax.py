@@ -129,6 +129,44 @@ class TaxResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SeniorDeduction:
+    """The deduction of one return for its people aged 65 or over, 26 U.S.C. 151(d)(5)(C).
+
+    ``start`` is the income where the reduction begins for this filing status.
+    """
+
+    people: int
+    amount: float
+    rate: float
+    start: float
+
+    def at(self, agi: float) -> float:
+        """Return the deduction at one AGI: for each person, the amount less the rate on the income above the start."""
+        return self.people * max(0.0, self.amount - self.rate * max(0.0, agi - self.start))
+
+
+NO_SENIOR_DEDUCTION = SeniorDeduction(0, 0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True, slots=True)
+class SeniorDeductionLaw:
+    """The figures of the block of ``Tax_Tables`` for this deduction, in its order. None is indexed."""
+
+    amount: float
+    rate: float
+    start_single: float
+    start_joint: float
+    first_year: int
+    last_year: int
+
+    def of_return(self, year: int, single: bool, people: int) -> SeniorDeduction:
+        """Return the deduction of one year's return, which nobody has outside the years of the law."""
+        if not people or not self.first_year <= year <= self.last_year:
+            return NO_SENIOR_DEDUCTION
+        return SeniorDeduction(people, self.amount, self.rate, self.start_single if single else self.start_joint)
+
+
+@dataclass(frozen=True, slots=True)
 class YearTax:
     federal_deduction: float
     loss_limit: float
@@ -157,6 +195,8 @@ class YearTax:
     tax_year: int | None = field(default=None, kw_only=True, compare=False, repr=False)
     filing_status: str | None = field(default=None, kw_only=True, compare=False, repr=False)
     senior_deduction_count: int | None = field(default=None, kw_only=True, compare=False, repr=False)
+    # Lowers regular taxable income only: no AGI, minimum tax income, state income or loss carried forward.
+    senior: SeniorDeduction = field(default=NO_SENIOR_DEDUCTION, kw_only=True)
 
     def __post_init__(self) -> None:
         """Require a dated California credit to match this return year and filing status."""
@@ -267,7 +307,7 @@ class YearTax:
         positive_gains = max(0.0, fed_cap)
         ordinary = ordinary_before_ss + taxable_ss + min(0.0, fed_cap)
         agi = ordinary + positive_gains + dividends
-        deduction = self.federal_deduction
+        deduction = self.federal_deduction + self.senior.at(agi) if self.senior.people else self.federal_deduction
         ordinary_taxable = max(0.0, ordinary - deduction)
         federal_ordinary = self._ordinary.tax(ordinary_taxable) if ordinary_taxable else 0.0
         taxable = max(0.0, agi - deduction)
@@ -314,7 +354,7 @@ class YearTax:
             total_tax=total,
             agi=agi,
             taxable_ss=taxable_ss,
-            federal_loss=_closing_loss(realized_gain, inputs.opening_federal_loss, fed_cap, agi, deduction),
+            federal_loss=_closing_loss(realized_gain, inputs.opening_federal_loss, fed_cap, agi, self.federal_deduction),
             ca_loss=state.closing_state_loss,
             aca_magi=aca_magi,
             ordinary_before_ss=ordinary_before_ss,
@@ -402,9 +442,12 @@ class TaxTables:
 
     def for_year(
         self, year: int, inflation: float, tax_index: float, filing_status: object, primary_age: int, spouse_age: int,
-        *, california_exemption: CaliforniaExemptionPolicy | None = None,
+        *, california_exemption: CaliforniaExemptionPolicy | None = None, senior_law: SeniorDeductionLaw | None = None,
     ) -> YearTax:
-        """Price a supported return using the workbook's exact filing status code."""
+        """Price a supported return using the workbook's exact filing status code.
+
+        Without ``senior_law`` the return has no deduction for people aged 65 or over beyond the standard one.
+        """
         if not isinstance(filing_status, str) or filing_status not in ('MFJ', 'Single'):
             raise ValueError('Filing status must be MFJ or Single for the current tax model.')
         single = filing_status == 'Single'
@@ -538,6 +581,7 @@ class TaxTables:
             tax_year=year if type(year) is int else None,
             filing_status=filing_status,
             senior_deduction_count=seniors,
+            senior=NO_SENIOR_DEDUCTION if senior_law is None else senior_law.of_return(year, single, seniors),
         )
 
 
