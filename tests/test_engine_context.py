@@ -27,7 +27,7 @@ from engine_context import (
 )
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY
-from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS, SURVIVOR_BENEFIT_ROW
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
@@ -95,9 +95,9 @@ class ContextGeneratorTest(unittest.TestCase):
         """Both the failed input and its consuming block have to survive Calc's numeric error coercion."""
         direct = ('Tax_Tables', 'B6')
         self.assertEqual(ec.input_error(direct, (direct,)), 'IF(ISERROR(Tax_Tables!$B$6),"Tax_Tables!B6","")')
-        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D22'), ('Plan Inputs', 'F22')))
-        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D22', 'Plan Inputs!F22',
-                      "ISERROR('Plan Inputs'!$D$22)", "ISERROR('Plan Inputs'!$F$22)"):
+        formula = ec.input_error(('Inputs', 'B25'), (('Plan Inputs', 'D28'), ('Plan Inputs', 'F28')))
+        for token in ('Inputs!B25', 'ISERROR(Inputs!$B$25)', 'formula', 'Plan Inputs!D28', 'Plan Inputs!F28',
+                      "ISERROR('Plan Inputs'!$D$28)", "ISERROR('Plan Inputs'!$F$28)"):
             self.assertIn(token, formula)
         self.assertIn('Engine_InputErrors', ec.INPUTS_READY)
         self.assertIn('LEN(Engine_LiveContext)>32767', ec.status_formula(6))
@@ -130,12 +130,15 @@ class ContextGeneratorTest(unittest.TestCase):
         rows: set[int] = set()
         for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
             rows.update(range(int(first), int(last or first) + 1))
-        self.assertEqual(rows, set(MONEY_ROWS) | {SURVIVOR_BENEFIT_ROW})
+        self.assertEqual(rows, {*MONEY_ROWS, SURVIVOR_BENEFIT_ROW, *STAGED_MONEY_ROWS})
+        # The status of a staged row refuses more than the cap, so no cap cell reads one.
+        self.assertFalse([row for row in STAGED_MONEY_ROWS if f'Inputs!$B${row}' in formulas])
 
     def test_plan_mask_is_what_the_python_reader_reads(self) -> None:
         """Scope item 6: the Plan row mask is generated from what ``_entered`` reads, not typed."""
         history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
         expected = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+        expected |= set(range(143, 154))
         self.assertEqual(set(plan_rows()), expected)
         self.assertEqual(list(plan_rows()), sorted(expected))
 
@@ -224,8 +227,8 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertFalse(all(PLAIN.fullmatch(f) or CHOICE.fullmatch(f) for f in mutant.values()))
 
     def test_blocks_follow_the_registry(self) -> None:
-        """The blocks are read in the registry's order, and Rules are the four build constants."""
-        self.assertEqual(tuple(block_areas()), ec.BASE_BLOCKS)
+        """The blocks are read in the registry's order, then the law sources, and Rules are the four build constants."""
+        self.assertEqual(tuple(block_areas()), (*ec.BASE_BLOCKS, ec.SOURCES))
         self.assertEqual(ec.registry_blocks()[:len(ec.BASE_BLOCKS)], ec.BASE_BLOCKS)
         self.assertEqual(RULES, (('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True),
                                  ('dated_history', True)))
@@ -266,7 +269,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 420, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1007 + 688 + 42 + 1559})
+            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 58, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -300,8 +303,11 @@ class CandidateContextTest(unittest.TestCase):
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
         self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
+        # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2. The
+        # context segments of their 33 entry cells and their 11 error checks are in the first and the third number,
+        # and so are the segment and the error check of each of the 98 law figures (cp4-l2b).
         helpers = long_formula_helpers(self.view)
-        self.assertEqual(len(set(graph) - helpers), 6504 + 1 + 688 + 42 + 1559)
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 58, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -312,7 +318,7 @@ class CandidateContextTest(unittest.TestCase):
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
-            'Engine_State': 1544, 'Inputs': 419, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+            'Engine_State': 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 58, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
@@ -446,7 +452,7 @@ class CandidateContextTest(unittest.TestCase):
         source = entry_precision.READER.read_text(encoding='ascii')
         self.assertIn(entry_precision.render(found.entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        self.assertEqual(len(found.entries), 836)
+        self.assertEqual(len(found.entries), 967)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
@@ -582,10 +588,10 @@ class CandidateContextTest(unittest.TestCase):
         self.assertLessEqual(max(map(len, texts)), MAX_CHUNK_TEXT)
 
     def test_generated_order_follows_the_blocks(self) -> None:
-        """Entry cells are ordered by block (the registry's order), then the order the closure reaches them."""
+        """Entry cells are ordered by block (the registry's order, then the law sources), then the order the closure reaches them."""
         found = closure(self.view)
         expected: list[tuple[str, str]] = []
-        for block in ec.BASE_BLOCKS:
+        for block in (*ec.BASE_BLOCKS, ec.SOURCES):
             expected.extend(cell for cell in found.by_block[block] if cell not in expected)
         self.assertEqual(list(found.entries), expected)
 

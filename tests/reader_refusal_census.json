@@ -24,7 +24,7 @@
    "count": 1,
    "mapping": "invalid",
    "case": "history",
-   "reason": "Plan Inputs!D12,D81,D84,D103,D105,D104,D106,D108,D107 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D12,D99,D102,D47,D49,D48,D50,D52,D51 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_integer:Inputs!B4": {
    "count": 1,
@@ -40,13 +40,13 @@
    "count": 1,
    "mapping": "invalid",
    "case": "care",
-   "reason": "Plan Inputs!D81 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D99 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_integer:Inputs!{}{}": {
    "count": 1,
    "mapping": "invalid",
-   "case": "age",
-   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "case": "retirement-age",
+   "reason": "Plan Inputs!D16 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:expected a scenario name": {
    "count": 1,
@@ -58,13 +58,13 @@
    "count": 1,
    "mapping": "invalid",
    "case": "blank-pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:expected a share from zero to one": {
    "count": 1,
    "mapping": "invalid",
    "case": "survivor",
-   "reason": "Plan Inputs!D10,D113 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D10,D123 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_number:Inputs!{}44": {
    "count": 1,
@@ -73,21 +73,20 @@
   },
   "plan_inputs:_entered:_integer:Inputs!B130": {
    "count": 1,
-   "mapping": "invalid",
-   "case": "year",
-   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "mapping": "unreachable",
+   "reason": "A candidate enters birth years, so check_birth_years refuses the same opening year before this read. Only the v1.7.0 layout reaches it."
   },
   "plan_inputs:_entered:_number:Inputs!B131": {
    "count": 1,
    "mapping": "invalid",
    "case": "fee",
-   "reason": "Plan Inputs!B42 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!B60 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_number:Inputs!B132 [1]": {
    "count": 1,
    "mapping": "invalid",
    "case": "medical",
-   "reason": "Plan Inputs!B43 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!B61 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_number:Inputs!B132 [2]": {
    "count": 1,
@@ -98,19 +97,19 @@
    "count": 1,
    "mapping": "invalid",
    "case": "fee-range",
-   "reason": "Plan Inputs!B42 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!B60 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:enter a positive safe withdrawal rate": {
    "count": 1,
    "mapping": "invalid",
    "case": "withdrawal-zero",
-   "reason": "Plan Inputs!D44 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D62 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_entered:_invalid:enter a positive legacy Marketplace income reference for": {
    "count": 1,
    "mapping": "invalid",
    "case": "reference-zero",
-   "reason": "Plan Inputs!D102 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D119 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "plan_inputs:_risk:_number:Risk_Settings!B{}": {
    "count": 1,
@@ -139,7 +138,7 @@
    "count": 1,
    "mapping": "vba",
    "case": "cap",
-   "reason": "Plan Inputs!D22 triggers InputAboveCap: Inputs!B25 is above the cap."
+   "reason": "Plan Inputs!D28 triggers InputAboveCap: Inputs!B25 is above the cap."
   },
   "plan_inputs:read_plan_inputs:_invalid:workbook layout is incompatible with the plan inputs": {
    "count": 1,
@@ -176,19 +175,19 @@
    "count": 1,
    "mapping": "invalid",
    "case": "blank-pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_integer:_number:{}": {
    "count": 1,
    "mapping": "invalid",
    "case": "missing-year",
-   "reason": "Plan Inputs!C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!C132 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_integer:_invalid:integer outside the supported range": {
    "count": 1,
    "mapping": "invalid",
-   "case": "age",
-   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "case": "retirement-age",
+   "reason": "Plan Inputs!D16 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_matches:_number:{}": {
    "count": 1,
@@ -375,11 +374,6 @@
    "mapping": "unreachable",
    "reason": "OrderedInputWorkbook checks Inputs!J1 and each hidden relay expression. All are protected. Edits replace the visible source values."
   },
-  "scenario:_native_inputs:_invalid:build the ordered native layout to run market": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "_native_inputs serves legacy native market loading. read_plan_inputs invokes _ordered_workbook directly on the ordered candidate."
-  },
   "scenario:_state_runtime_policy:_invalid:recalculate and review the market assumptions": {
    "count": 1,
    "mapping": "unreachable",
@@ -440,19 +434,19 @@
    "count": 1,
    "mapping": "invalid",
    "case": "missing-year",
-   "reason": "Plan Inputs!C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!C132 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_one_offs:_number:Inputs!C{}": {
    "count": 1,
    "mapping": "invalid",
    "case": "expense-text",
-   "reason": "Plan Inputs!B121,C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!B132,C132 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_one_offs:_invalid:expected a nonnegative expense": {
    "count": 1,
    "mapping": "invalid",
    "case": "expense",
-   "reason": "Plan Inputs!B121,C121 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!B132,C132 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_filing_profile:ScenarioError:{}": {
    "count": 1,
@@ -483,6 +477,36 @@
    "count": 1,
    "mapping": "unreachable",
    "reason": "This function reconciles cached and literal returns. Product loading validates the literal records through the applicable horizon in plan_inputs._history."
+  },
+  "scenario:check_birth_years:_integer:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "year",
+   "reason": "Plan Inputs!B8 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:check_birth_years:_invalid:enter a whole birth year that gives an": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "age",
+   "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:staged_entries:_invalid:formula error or expected a literal value": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "staged-formula",
+   "reason": "Plan Inputs!D37 holds a formula; VBA names the cell"
+  },
+  "scenario:staged_entries:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "staged",
+   "reason": "Plan Inputs!D37 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:source_entries:_invalid:expected a number": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "source",
+   "reason": "Tax_Tables!B413 holds a text; VBA names the cell"
   },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,
@@ -578,49 +602,49 @@
    "count": 1,
    "mapping": "invalid",
    "case": "end",
-   "reason": "Plan Inputs!D15 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D17 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
    "count": 1,
    "mapping": "invalid",
    "case": "pay",
-   "reason": "Plan Inputs!D18 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:expected a fraction from zero to one": {
    "count": 1,
    "mapping": "invalid",
    "case": "fraction",
-   "reason": "Plan Inputs!D77 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D95 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:wage growth or inflation is outside the supported": {
    "count": 1,
    "mapping": "invalid",
    "case": "inflation",
-   "reason": "Plan Inputs!D41,B43 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D59,B61 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:outside income ends before it starts": {
    "count": 1,
    "mapping": "invalid",
    "case": "outside",
-   "reason": "Plan Inputs!D48,D49 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D66,D67 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:accessible Roth IRA basis exceeds its opening balance": {
    "count": 1,
    "mapping": "invalid",
    "case": "roth",
-   "reason": "Plan Inputs!D59 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D77 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:_validate_assumptions:_invalid:taxable basis requires an opening taxable account": {
    "count": 1,
    "mapping": "invalid",
    "case": "taxable",
-   "reason": "Plan Inputs!D22 triggers Check tax inputs in Inputs!B129. Inputs!B70 = 0 and Engine_State!B2 invalid precede the VBA taxable basis check."
+   "reason": "Plan Inputs!D28 triggers Check tax inputs in Inputs!B129. Inputs!B70 = 0 and Engine_State!B2 invalid precede the VBA taxable basis check."
   },
   "scenario:_validate_assumptions:_invalid:a Single plan requires the primary account owner": {
    "count": 1,
    "mapping": "invalid",
    "case": "single",
-   "reason": "Plan Inputs!D61 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "reason": "Plan Inputs!D79 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:numbers:_number:Asset_Allocation!{}{}": {
    "count": 1,

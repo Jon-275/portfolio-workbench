@@ -62,10 +62,10 @@ class RecorderTests(unittest.TestCase):
         self.assertEqual(record_module.counts(stored), {'cells': 4, 'numbers': 2})
 
     def test_the_field_list_is_the_registrys_release_fields(self) -> None:
-        """The recorder reads the 222 fields of the five release ledgers, in the registry's order."""
+        """The recorder reads the 222 v1.7.0 fields of the five release ledgers, in the registry's order."""
         columns = record_module.release_fields()
         self.assertEqual(sum(map(len, columns.values())), 222)
-        self.assertEqual(columns, {sheet: tuple(item.column for item in ledger.COLUMNS[sheet])
+        self.assertEqual(columns, {sheet: tuple(item.v170_column for item in ledger.COLUMNS[sheet] if item.v170_column)
                                    for sheet in record_module.RELEASE_SHEETS})
 
 

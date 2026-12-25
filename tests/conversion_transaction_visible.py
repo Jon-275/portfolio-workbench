@@ -42,14 +42,15 @@ class Answer:
     zeros: tuple
 
 
-def cases() -> dict:
+def cases(version: str = input_order.NATIVE_VERSION) -> dict:
     """Keep all thirteen entered plans. Separately construct an exact, nonzero active conversion."""
-    return {**population.cases(), POSITIVE: {input_order.SHEET: input_order.fixture_entries({'D14': 0, 'D47': 10000})}}
+    return {**population.cases(version),
+            POSITIVE: {input_order.SHEET: input_order.fixture_entries({'D14': 0, 'D47': 10000}, version)}}
 
 
 def reference(name: str, request: cv.Request | None = None) -> Answer:
     """Use the recorded inputs independently of the candidate and of any cached formula results."""
-    inputs = load_plan_inputs(population.baseline.WORKBOOK, overrides=cases()[name])
+    inputs = load_plan_inputs(population.baseline.WORKBOOK, overrides=cases(input_order.V1_VERSION)[name])
     model = cv.AnnualModel.from_facts(inputs, cv.plan_facts(inputs))
     view, _ = population.price(inputs)
     age = int(max(inputs.values[8] + 1, inputs.values[10]) if not request or not request[0] else request[0])

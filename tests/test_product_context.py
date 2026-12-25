@@ -51,7 +51,7 @@ class ContextControls(unittest.TestCase):
         for case in check.CASES:
             note = case.required[0] if case.required else ''
             if case.tag == 'entry':
-                note = 'Plan Inputs!D22 via Inputs!B25'
+                note = 'Plan Inputs!D28 via Inputs!B25'
             if case.tag == 'derived':
                 note = 'Inputs!B55 formula'
             lines.extend((f'status {case.tag}-before {case.before}', f'call CalculatePlan -> {case.outcome}|{note}',
@@ -60,7 +60,7 @@ class ContextControls(unittest.TestCase):
         # The original driver stopped after result-after, before space-before.
         with self.assertRaisesRegex(ValueError, 'space:'):
             check.check_messages(lines[:9])
-        for old, new in [('Inputs!B25', 'Inputs!B26'), ('Plan Inputs!D22', 'Plan Inputs!D220'),
+        for old, new in [('Inputs!B25', 'Inputs!B26'), ('Plan Inputs!D28', 'Plan Inputs!D280'),
                          ('B55 formula', 'B55'), ('Tax_Tables!B6', 'Tax_Tables!B60'), ('failed|', 'done|'),
                          ('status entry-before invalid', 'status entry-before stale'),
                          ('status space-before invalid', 'status space-before current'),

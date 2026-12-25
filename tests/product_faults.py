@@ -21,19 +21,19 @@ CHECKS = ('subnormal-ledger-value-is-refused', 'input-changes-during-run', 'writ
 TAGS = ('before', 'tiny', 'edit', 'blocked', 'zero', 'recovery')
 BALANCES = (15000, 15001, 15003, 15004, 15005, 15000)
 STATE = 'Engine_State'
-ENTRY = ('Plan Inputs', 'D22')
+ENTRY = ('Plan Inputs', 'D28')
 TARGET = ('Projection', 'BR6')
-AREAS = ('Plan Inputs!D22', '?Engine_State!B2', '?Report_Data!Q2', '?Engine_State!B101',
+AREAS = ('Plan Inputs!D28', '?Engine_State!B2', '?Report_Data!Q2', '?Engine_State!B101',
          '?Engine_State!B13:G13', 'Engine_State!B14:G14', 'Engine_State!B6:B10',
          'Engine_State!B105:H105', 'Conversion Detail!A5:V59',
          *(f'{sheet}!A5:{cols[-1][0]}130' for sheet, cols in market.candidate_layout.headers().items()))
 
 # The changed investment balance ensures the normal "already current" shortcut cannot
 # suppress publication. BR6 is numeric +0 for this household before either mutation.
-NUMBER = '''    Select Case ThisWorkbook.Worksheets("Plan Inputs").Range("D22").Value2
+NUMBER = '''    Select Case ThisWorkbook.Worksheets("Plan Inputs").Range("D28").Value2
         Case 15001, 15005
             If kinds(6, 70) <> ENGINE_CELL_NUMBER Or grid(6, 70) <> 0 Then Refuse "Unexpected BR6"
-            If ThisWorkbook.Worksheets("Plan Inputs").Range("D22").Value2 = 15001 Then
+            If ThisWorkbook.Worksheets("Plan Inputs").Range("D28").Value2 = 15001 Then
                 grid(6, 70) = 1#
                 For k = 1 To 1023
                     grid(6, 70) = grid(6, 70) / 2#
@@ -46,11 +46,11 @@ NUMBER = '''    Select Case ThisWorkbook.Worksheets("Plan Inputs").Range("D22").
                 If words.highPart >= 0 Or words.lowPart <> 0 Then Refuse "Missing negative zero fault"
             End If
     End Select'''
-EDIT = '''                If ThisWorkbook.Worksheets("Plan Inputs").Range("D22").Value2 = 15002 Then
-                    ThisWorkbook.Worksheets("Plan Inputs").Range("D22").Value2 = 15003#
+EDIT = '''                If ThisWorkbook.Worksheets("Plan Inputs").Range("D28").Value2 = 15002 Then
+                    ThisWorkbook.Worksheets("Plan Inputs").Range("D28").Value2 = 15003#
                 End If'''
 BOUNDARY = '''    If mBaseWrite Then
-        Select Case ThisWorkbook.Worksheets("Plan Inputs").Range("D22").Value2
+        Select Case ThisWorkbook.Worksheets("Plan Inputs").Range("D28").Value2
             Case 15001, 15002, 15003
                 Refuse "A precommit refusal reached the write boundary"
         End Select
@@ -129,7 +129,7 @@ def commands() -> list[str]:
             result.append('restorestatus')
         if tag != 'before':
             entered = 15002 if tag == 'edit' else balance
-            result.append(f'plan 4 22 n {fixture.encode(float(entered))}')
+            result.append(f'plan 4 {market.input_order.ROWS[25]} n {fixture.encode(float(entered))}')
         if tag == 'blocked':
             result.append('blockstatus')
         result.extend(('call CalculatePlan', ' '.join(('capture', tag, *(s.replace(' ', '_') for s in AREAS)))))
@@ -204,7 +204,7 @@ def run(book: Path, folder: Path) -> tuple[str, ...]:
     folder.mkdir(parents=True)
     plan, profile, captured = folder / 'plan.xlsm', folder / 'profile', folder / 'captured'
     inputs = market.plan_copy(book, plan)
-    if inputs.values[25] != 15000 or market.input_order.ENTRIES['D25'] != 'D22':
+    if inputs.values[25] != 15000 or market.input_order.ENTRIES['D25'] != ENTRY[1]:
         raise ValueError('The example brokerage entry moved or changed.')
     created = parity.create_profile(profile)
     if created.status != 'done':

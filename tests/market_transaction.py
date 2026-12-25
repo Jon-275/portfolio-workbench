@@ -162,7 +162,7 @@ def identical(tag: str, expected: Cells, actual: Cells) -> None:
 
 def plan_copy(candidate: Path, plan: Path) -> PlanInputs:
     """Change only ordered example entries and batch settings, retaining verified VBA."""
-    entries = {input_order.ENTRIES[k]: v for k, v in [('D8', 124), ('D10', 124), ('D53', 125)]}
+    entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
     write_values(candidate, plan, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': ORIGINAL, 'B32': 0}})
     verify_engine_candidate(plan)
     inputs = load_plan_inputs(plan)
@@ -190,7 +190,7 @@ def reference(inputs: PlanInputs, seed: int, context: str, stamp: float) -> Cell
 def base_cells(inputs: PlanInputs, first: Cells) -> Cells:
     """Pin all seven base ledgers, summary, display count, and both rows of context."""
     view, _ = base_population.price(inputs)
-    if len(view.cells) != 52164 or view.rows != 1:
+    if len(view.cells) != 60228 or view.rows != 1:
         raise ValueError('Incomplete base coverage.')
     cells = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     cells.update({('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 2.,

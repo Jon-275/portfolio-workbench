@@ -12,7 +12,7 @@ import base_population
 import calc_binary
 import engine_parity as parity
 import engine_state_calc as calc
-from input_order import ENTRIES
+from input_order import NATIVE_VERSION, fixture_entries
 from market_transaction import check_success, parse
 from package_macro import verify_engine_candidate
 from risk_engine.annual import PathResult
@@ -31,15 +31,15 @@ def digest(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()
 
 
-def overrides(name: str) -> dict[str, dict[str, float]]:
-    """Use the same Texas search edge as the ledger suite in the selected first scenario."""
+def overrides(name: str, version: str = NATIVE_VERSION) -> dict[str, dict[str, object]]:
+    """Use the same Texas search edge as the ledger suite in the selected first scenario of a layout version."""
     if name == 'texas':
         return {}
     if name not in ('short', 'subcent', 'following', 'mutant'):
         raise ValueError(name)
     amount = 91985.03 if name == 'short' else 91985.02
     end_age = 37 if name in ('following', 'mutant') else 36
-    return {'Plan Inputs': {ENTRIES['D53']: end_age, ENTRIES['D36']: amount}}
+    return {'Plan Inputs': fixture_entries({'D53': end_age, 'D36': amount}, version)}
 
 
 def alias(driver: str) -> str:

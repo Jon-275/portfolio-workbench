@@ -152,7 +152,7 @@ class ProductState(unittest.TestCase):
         evidence = self.review()
         self.assertEqual((evidence['year'], evidence['rule'], evidence['detail'], evidence['posted']),
                          (2029, 'StepBudget', 7, 2))
-        self.assertEqual(evidence['base_cells_per_read'], 52164)
+        self.assertEqual(evidence['base_cells_per_read'], 60228)
 
     def test_review_state_withholds_later_years(self) -> None:
         for key in ('live', 'reopened'):
@@ -196,7 +196,7 @@ class ProductState(unittest.TestCase):
         else:
             counts = reader_refusal_census.check(self.book)
             print('Reader mapping only here. Four independent live groups are required.')
-        self.assertEqual((counts['probes'], counts['unmatched']), (51, 0))
+        self.assertEqual((counts['probes'], counts['unmatched']), (55, 0))
 
     def test_shown_verdict_and_age_from_engine(self) -> None:
         check = verdict.ShownVerdict()

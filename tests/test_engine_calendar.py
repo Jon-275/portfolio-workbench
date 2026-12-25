@@ -15,12 +15,13 @@ import engine_fixture as fixture
 import engine_fixture_workbook as saved
 import engine_parity as parity
 import engine_state_calc as calc
+from input_order import ENTRIES, ROWS
 import market_transaction as market
 from risk_engine.plan_inputs import load_plan_inputs
 
 STATE = 'Engine_State'
 RANGES = (
-    'Plan Inputs!D41', '?Inputs!B14', '?Inputs!B70:B71', '?Report_Data!Q2',
+    f'Plan Inputs!{ENTRIES["D14"]}', '?Inputs!B14', '?Inputs!B70:B71', '?Report_Data!Q2',
     '?Engine_State!B2:B4', 'Engine_State!B6:B10', '?Engine_State!B13:G13', 'Engine_State!B14:G14',
     '?Engine_State!B101:B102', 'Engine_State!B105:H105', f'{DETAIL}!{PLACES[0]}:{PLACES[-1]}',
     *(f'{sheet}!A5:{columns[-1][0]}130' for sheet, columns in candidate_layout.headers().items()),
@@ -37,9 +38,9 @@ def commands() -> list[str]:
     areas = ' '.join(area.replace(' ', '_') for area in RANGES)
     return [
         'call CalculatePlan', 'phases initial', f'capture initial {areas}',
-        f'plan 4 41 n {fixture.encode(-.999999)}', f'capture edited {areas}',
+        f'plan 4 {ROWS[14]} n {fixture.encode(-.999999)}', f'capture edited {areas}',
         'call CalculatePlan', 'phases rejected', f'capture rejected {areas}',
-        f'plan 4 41 n {fixture.encode(.025)}', f'capture restored {areas}',
+        f'plan 4 {ROWS[14]} n {fixture.encode(.025)}', f'capture restored {areas}',
         'call CalculatePlan', 'phases retry', f'capture retry {areas}',
     ]
 
@@ -73,7 +74,7 @@ def expected_rows(book: Path) -> market.Cells:
     inputs = load_plan_inputs(book)
     view, _ = base_population.price(inputs)
     detail = detail_cells(inputs)
-    if view.rows != 60 or len(view.cells) != 52164 or len(detail) != 1210 or inputs.values[14] != .025:
+    if view.rows != 60 or len(view.cells) != 60228 or len(detail) != 1210 or inputs.values[14] != .025:
         raise ValueError('Expected the ordinary Texas plan and both complete report grids.')
     rows = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     rows.update({key: v for key, v in detail.items() if v is not None})
@@ -124,7 +125,7 @@ class CalendarRecovery(TestCase):
                 rate = -.999999 if stale else .025
                 status = 'stale' if stale else 'current'
                 snapshot = expected | {
-                    ('Plan Inputs', 'D41'): rate, ('Inputs', 'B14'): rate, ('Inputs', 'B70'): 61.,
+                    ('Plan Inputs', ENTRIES['D14']): rate, ('Inputs', 'B14'): rate, ('Inputs', 'B70'): 61.,
                     ('Inputs', 'B71'): 'OK', ('Report_Data', 'Q2'): 0. if stale else 61.,
                     (STATE, 'B2'): status, (STATE, 'B4'): 61., (STATE, 'B8'): 61.,
                     (STATE, 'B9'): 35., (STATE, 'B10'): 95., (STATE, 'B101'): status,

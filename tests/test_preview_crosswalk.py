@@ -34,7 +34,7 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (286, 513))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (286, 514))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
@@ -159,7 +159,7 @@ class Crosswalk(unittest.TestCase):
         self.assertEqual(sorted(n for n in rows.values() if n > 1), [4, 4, 4])
         groups = self.data['partitions']
         readers = [p for i in range(4) for p in groups[f'reader-{i}']]
-        self.assertEqual((len(readers), len(set(readers))), (51, 51))
+        self.assertEqual((len(readers), len(set(readers))), (55, 55))
         self.assertEqual(sorted(p for i in range(4) for p in groups[f'grid-{i}']), list(range(1, 14)))
 
     def test_same_count_changes_cannot_pass(self) -> None:

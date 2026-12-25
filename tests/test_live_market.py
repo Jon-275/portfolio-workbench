@@ -14,6 +14,7 @@ from unittest.mock import patch
 import calc_binary
 import engine_candidate_workbook
 import engine_parity as parity
+from input_order import ENTRIES
 import market_transaction as market
 
 
@@ -69,7 +70,7 @@ class RankReload(unittest.TestCase):
             root = Path(tmp).resolve()
             plan, profile, first = root / 'plan.xlsm', root / 'profile', root / 'run'
             market.write_values(engine_candidate_workbook.candidate(), plan, {
-                'Plan Inputs': {'D15': 36}, 'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06, 'B32': 0}})
+                'Plan Inputs': {ENTRIES['D53']: 36}, 'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06, 'B32': 0}})
             market.verify_engine_candidate(plan)
             expected, _ = _expected(market.load_plan_inputs(plan))
             balances = [expected[1, i, 0, 6] for i in (1, 2)]

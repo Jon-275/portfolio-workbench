@@ -66,7 +66,7 @@ def check_expense_values(book: Workbook, inputs: PlanInputs, first: int) -> None
     if inputs.one_offs != schedule or inputs.risk.pairs != 1 or inputs.risk.seed != 3:
         raise AssertionError('Unexpected bill schedule or market settings.')
     for key, expected in [('C79', 0), ('C76', None)]:
-        sheet, cell = input_order.literal_location(key, ordered=input_order.SHEET in book.parts)
+        sheet, cell = input_order.literal_location(key, **input_order.layout_of(book))
         value = book[sheet][cell].value
         if expected is None:
             if value not in (None, ''):

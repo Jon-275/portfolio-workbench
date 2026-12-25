@@ -94,6 +94,15 @@ def patch_xml(sheet_xml: bytes, overrides: dict, last_row: int | None = None) ->
     return E.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
 
 
+def route_edits(book: Workbook, overrides: dict) -> dict:
+    """Translate edits of Inputs to the visible cells of this workbook, whose ages an edit of the opening year keeps."""
+    layout = input_order.layout_of(book)
+    if not layout['ordered']:
+        return overrides
+    held = input_order.held_entries(layout['version'], lambda address: book[input_order.SHEET][address].value)
+    return input_order.route_entries(overrides, **layout, held=held)
+
+
 def prepare_xlsx(source: Path, destination: Path, overrides: dict, compact=False) -> None:
     if destination.exists() and source.samefile(destination):
         raise ValueError('Use a separate destination for the fixture copy.')
@@ -121,7 +130,8 @@ def prepare_xlsx(source: Path, destination: Path, overrides: dict, compact=False
             if 'Income_Targeting' not in overrides:
                 overrides={**overrides,'Income_Targeting':{'B5':126}}
                 keep_rows[parts['Targeting_Calc']]=1
-        routed = input_order.route_entries(overrides, ordered=input_order.SHEET in parts)
+        with Workbook(source) as layout:
+            routed = route_edits(layout, overrides)
         sheet_overrides = {parts[name]: changes for name, changes in routed.items()}
         worksheet_parts = set(parts.values())
         for item in original.infolist():

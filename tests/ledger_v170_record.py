@@ -53,12 +53,12 @@ Record = dict[str, Any]
 
 
 def release_fields(registry: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
-    """Return the five release ledgers' columns from the registry, sheet by sheet in its order."""
+    """Return the five release ledgers' v1.7.0 columns from the registry, sheet by sheet in its order."""
     data = json.loads(registry.read_text(encoding='utf-8'))
     columns: dict[str, list[str]] = {sheet: [] for sheet in RELEASE_SHEETS}
     for item in data['fields']:
-        if item['sheet'] in columns:
-            columns[item['sheet']].append(item['column'])
+        if item['sheet'] in columns and item['v170_column']:
+            columns[item['sheet']].append(item['v170_column'])
     return {sheet: tuple(found) for sheet, found in columns.items()}
 
 

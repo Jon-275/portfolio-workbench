@@ -75,6 +75,8 @@ WORKSHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.wo
 DROPPED = (engine_market_layout.DRAFT,)
 STATE = engine_context.STATE_SHEET
 SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', *candidate_layout.SHEETS)
+# Row 3 above a ledger column whose field no rule writes yet, and the width of the columns the build adds.
+NOT_USED, ADDED_WIDTH = 'Not used yet', '19'
 GATE = 'Engine_BaseStatus="current"'
 # A census cell withheld in part: its market input message is an input check and is always shown, as
 # v1.7.0 showed it. Only the run status it reads is withheld with the reports.
@@ -398,10 +400,13 @@ def result_sheet(sheet: str) -> bytes:
     data = etree.SubElement(root, x('sheetData'))
     banner = etree.SubElement(etree.SubElement(data, x('row'), r='1'), x('c'), r='B1')
     etree.SubElement(banner, x('f')).text = 'Engine_Banner'
+    if staged := candidate_layout.staged()[sheet]:
+        row = etree.SubElement(data, x('row'), r='3')
+        for column in staged:
+            _write_text(etree.SubElement(row, x('c'), r=column + '3'), NOT_USED)
     row = etree.SubElement(data, x('row'), r='4')
     for column, caption in headers:
-        cell = etree.SubElement(row, x('c'), r=column + '4', t='inlineStr')
-        etree.SubElement(etree.SubElement(cell, x('is')), x('t')).text = caption
+        _write_text(etree.SubElement(row, x('c'), r=column + '4'), caption)
     root.append(workbook_protection.sheet_protection())
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
 
@@ -426,6 +431,46 @@ def clear_ledger(root: etree._Element, columns: Sequence[str]) -> int:
         if node.get('t') == 'shared' and node.get('si') in masters:
             raise ValueError('A shared formula outside the cleared ledger cells depends on a cleared master.')
     return cleared
+
+
+def _write_text(cell: etree._Element, text: str) -> None:
+    """Give an empty cell a fixed text."""
+    cell.set('t', 'inlineStr')
+    etree.SubElement(etree.SubElement(cell, x('is')), x('t')).text = text
+
+
+def add_columns(root: etree._Element, sheet: str) -> None:
+    """Author the ledger columns the release draft does not have, after its last one.
+
+    Each has the sheet's header format, blank cells in the format of a like column, and in row 3
+    "Not used yet" while no rule writes its field.
+    """
+    added = candidate_layout.added()[sheet]
+    if not added:
+        return
+    first, last = (address_of(f'{column}1')[0] for column in (added[0][0], added[-1][0]))
+    cells = {node.get('r'): node for node in root.iter(x('c'))}
+    columns = root.find(x('cols'))
+    if (max(address_of(address)[0] for address in cells) >= first
+            or max(int(node.get('max')) for node in columns) >= first):
+        raise ValueError(f'{sheet} of the draft already holds something from column {added[0][0]} on.')
+    etree.SubElement(columns, x('col'), min=str(first), max=str(last), width=ADDED_WIDTH, customWidth='1')
+    note = cells.get('A3', cells['A2']).get('s')
+    for column in candidate_layout.staged()[sheet]:
+        marker = _new_cell(root, f'{column}3')
+        marker.set('s', note)
+        _write_text(marker, NOT_USED)
+    for row in root.iter(x('row')):
+        number = int(row.get('r'))
+        for column, caption, like in added:
+            if number == candidate_layout.FIRST_ROW - 1:
+                header = etree.SubElement(row, x('c'), r=f'{column}{number}', s=cells['A4'].get('s'))
+                _write_text(header, caption)
+            elif candidate_layout.FIRST_ROW <= number <= candidate_layout.LAST_ROW:
+                etree.SubElement(row, x('c'), r=f'{column}{number}', s=cells[f'{like}{number}'].get('s'))
+    dimension = root.find(x('dimension'))
+    if dimension is not None:
+        dimension.set('ref', f'A1:{added[-1][0]}{candidate_layout.LAST_ROW}')
 
 
 def state_sheet(layout: engine_context.StateLayout) -> bytes:
@@ -514,8 +559,9 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
         if len(set(view.parts.values())) != len(view.parts) or len(set(view.archive.namelist())) != len(view.archive.namelist()):
             raise ValueError('Duplicate workbook parts or worksheet targets.')
         for sheet in candidate_layout.RELEASE_SHEETS:
+            absent = {column for column, _, _ in candidate_layout.added()[sheet]}
             for column, caption in candidate_layout.headers()[sheet]:
-                if view.cell(sheet, column + '4').value != caption:
+                if column not in absent and view.cell(sheet, column + '4').value != caption:
                     raise ValueError(f'Unexpected ledger header in {sheet}!{column}4.')
         for column, caption in candidate_layout.comparison_headers():
             if view.cell(conversion_layout.DETAIL, column + '4').value != caption:
@@ -599,6 +645,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                     root = etree.fromstring(data, _PARSER)
                     if sheet in candidate_layout.SHEETS:
                         report.cleared[sheet] = clear_ledger(root, columns[sheet])
+                        add_columns(root, sheet)
                     if sheet in found.cells or any(key.startswith(f'{sheet}!') for key in shape_keys):
                         _expand_shared(root, view, sheet)
                         _gate_sheet(root, view, sheet, found, chart_sources.get(sheet, set()),
@@ -899,7 +946,8 @@ def _grey(path: Path, report: CandidateReport) -> None:
         contents = {info.filename: archive.read(info.filename) for info in archive.infolist()}
         infos = archive.infolist()
     rules = [(sheet, runs(addresses), f'NOT({GATE})') for sheet, addresses in report.gated.items()]
-    for sheet, columns in ledger_columns().items():
+    for sheet, letters in ledger_columns().items():
+        columns = [column for column in letters if column not in candidate_layout.staged()[sheet]]
         block = f'{columns[0]}{candidate_layout.FIRST_ROW}:{columns[-1]}{candidate_layout.LAST_ROW}'
         rules.append((sheet, block, 'AND(Engine_BaseStatus<>"current",Engine_BaseStatus<>"review")'))
     for sheet, area, condition in rules:

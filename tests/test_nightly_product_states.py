@@ -15,6 +15,7 @@ import conversion_transaction as compare
 import engine_fixture
 import engine_parity
 import engine_state_calc as calc
+from input_order import ROWS
 import market_transaction as market
 import nightly_parity as nightly
 import nightly_product_states as states
@@ -74,8 +75,8 @@ class ProductShards(unittest.TestCase):
     def test_exact_partition_excludes_excel_only_cases(self) -> None:
         states.inventory()
         self.assertEqual(states.SHARDS, 6)
-        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 51, 'sessions': 12,
-                                       'read': 37816, 'changed_on_read': 1, 'compared': 228})
+        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 55, 'sessions': 12,
+                                       'read': 38008, 'changed_on_read': 1, 'compared': 236})
         with patch.dict(states.TAGS, {'market': states.TAGS['market'].replace('retry', 'missing')}):
             with self.assertRaises(ValueError):
                 states.inventory()
@@ -280,7 +281,7 @@ class ProductShards(unittest.TestCase):
             states.script('comparison', ['call CalculateMarket'])
         context = contract.product_context.commands()
         self.assertEqual(states.script('context', context), context)
-        context.remove('plan 4 52 n 1 0 0 0')
+        context.remove(f'plan 4 {ROWS[38]} n 1 0 0 0')
         with self.assertRaises(ValueError):
             states.script('context', context)
 

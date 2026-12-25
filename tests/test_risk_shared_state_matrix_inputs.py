@@ -39,8 +39,9 @@ def synthetic_candidate(path: Path) -> None:
     plan[input_order.ENTRIES['B131']] = 0
     plan[input_order.ENTRIES['B132']] = .02
     for column in 'DEF':
-        for row, value in ORDINARY_CONTROL_ROWS.items():
-            cell = plan[input_order.ENTRIES[f'{column}{row}']]
+        controls = input_order.fixture_entries({f'{column}{row}': value for row, value in ORDINARY_CONTROL_ROWS.items()})
+        for address, value in controls.items():
+            cell = plan[address]
             cell.value = value
             cell.protection = Protection(locked=False)
     plan[input_order.ENTRIES['C75']].protection = Protection(locked=False)
@@ -99,8 +100,7 @@ def specification(candidate: Path) -> dict:
         cases[name] = {
             'slot': slot,
             'verify': ['comparison', '{saved}'],
-            'overrides': {'Plan Inputs': {input_order.ENTRIES[f'{column}{row}']: value
-                                         for row, value in household.items()}},
+            'overrides': {'Plan Inputs': input_order.fixture_entries({f'{column}{row}': value for row, value in household.items()})},
         }
     return {'fixture_mode': 'shared-state-v1', 'candidate_sha256': digest(candidate), 'seed': 2026, 'cases': cases}
 

@@ -19,6 +19,7 @@ import engine_fixture_workbook as saved
 import engine_parity as parity
 import engine_quote_fixture
 import engine_state_calc as calc
+import input_order
 import python_baseline as baseline
 import saved_ledger
 import shared_state_baseline
@@ -31,10 +32,10 @@ from xlsx_values import write_values
 Key = tuple[str, int, str]
 
 
-def cases() -> dict[str, dict[str, dict[str, object]]]:
-    """The unchanged opening example and each of the recorded third-slot plans."""
+def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict[str, object]]]:
+    """The unchanged opening example and each of the recorded third-slot plans, entered on a layout version."""
     matrix = shared_state_baseline.CASES
-    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides() for case in matrix}}
+    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides(version) for case in matrix}}
     if len(matrix) != 12 or len(result) != 13:
         raise ValueError('The base population has changed.')
     return result
@@ -287,7 +288,7 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
         keys = [(sheet, row, letter) for row in range(5, 131) for letter, _ in columns]
         cells.update(rectangle(folder / (sheet + '.txt'), keys, view.cells))
         by_sheet[sheet] = len(keys)
-    if len(cells) != 52164 or cells.keys() != view.cells.keys():
+    if len(cells) != 60228 or cells.keys() != view.cells.keys():
         raise ValueError('Incomplete report coverage.')
     counts = Counter(fixture.encode_cell(value)[0] for value in cells.values())
     comparison = comparison_for(inputs)
@@ -338,7 +339,7 @@ def require_full(reports: list[dict[str, Any]]) -> None:
     sizes = {sheet: 126 * len(cols) for sheet, cols in candidate_layout.headers().items()}
     expected_comparison = 1210 if compares() else 0
     for result in reports:
-        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 52164 or result['loaded'] != 2357 or result['differing'] != 0 or
+        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 60228 or result['loaded'] != 2369 or result['differing'] != 0 or
                 result['by_sheet'] != sizes or sum(result['types'].values()) != result['cells']):
             raise ValueError(f"Incomplete publication for {result['name']}.")
 

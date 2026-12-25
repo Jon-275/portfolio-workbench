@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from traceback import extract_tb
@@ -18,12 +19,24 @@ PLAN = input_order.SHEET
 MIX = 'Asset_Allocation'
 RISK = 'Risk_Settings'
 INVALID = 'Check the active plan inputs.'
-RATE = 'Enter a positive safe withdrawal rate on Plan Inputs row 44.'
-REFERENCE = 'Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement.'
+RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {input_order.ROWS[41]}.'
+REFERENCE = ('Enter a positive legacy Marketplace income reference on '
+             f'Plan Inputs row {input_order.ROWS[62]} for retirement.')
+STAGED = input_order.STAGED[0].refusal
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
 CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
 VALID = 'accepted'
+
+
+def moved_entries(cells: Mapping[str, object], was: str, now: str) -> dict[str, object]:
+    """Move edits of visible cells from one layout version to where another keeps the same entries."""
+    logical = {visible: source for source, visible in input_order.LAYOUTS[was].items()}
+    values = {logical[address]: value for address, value in cells.items()}
+    opening = values.get('B130', input_order.EXAMPLE_ENTRIES['B130'])
+    return input_order.fixture_entries({
+        source: input_order.age_or_birth_year(value, opening) if source in input_order.BIRTH_YEARS[was] else value
+        for source, value in values.items()}, now)
 
 
 @dataclass(frozen=True)
@@ -38,9 +51,13 @@ class Probe:
     def route(self) -> str:
         return 'market' if self.sheet == RISK else 'base'
 
+    def entered(self, version: str) -> dict[str, Any]:
+        """The edits at the addresses of a workbook of this layout version."""
+        return moved_entries(self.edits, input_order.NATIVE_VERSION, version) if self.sheet == PLAN else self.edits
+
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, STAGED) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -51,6 +68,7 @@ def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> P
 NUMBER = 'expected a finite number.'
 INTEGER = 'integer outside the supported range.'
 RANGE = 'expected a fraction from zero to one.'
+BIRTH_YEAR = 'enter a whole birth year that gives an age from 0 to 125 in the opening year.'
 HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140': 2025,
            'D139': 'Single', 'D123': 0, 'D141': 2026}
 RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
@@ -72,14 +90,15 @@ PROBES = (
     plan('selector', {'B4': 4}, f'Inputs!B4: {INTEGER}', SELECTOR),
     plan('jurisdiction', {'D136': 'ZZ'}, 'Inputs!D136: unsupported or missing state tax jurisdiction.'),
     plan('filing', {'D137': 'Other'}, 'Inputs!D137: expected Joint or Single.'),
-    plan('age', {'D8': 126}, f'Inputs!D8: {INTEGER}'),
-    plan('age-formula', {'D8': '=35'}, 'Inputs!D8: formula error or expected a literal value.',
+    plan('age', {'D8': 126}, f'Plan Inputs!D12: {BIRTH_YEAR}'),
+    plan('retirement-age', {'D10': 126}, f'Inputs!D10: {INTEGER}'),
+    plan('age-formula', {'D8': '=1991'}, 'Plan Inputs!D12: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D12'),
     plan('title', {'D7': None}, 'Inputs!D7: expected a scenario name.'),
     plan('blank-pay', {'D12': None}, f'Inputs!D12: {NUMBER}'),
     plan('care', {'D101': 2}, f'Inputs!B101: {INTEGER}'),
     plan('survivor', {'D137': 'Joint', 'D55': 1.25}, 'Inputs!D55: expected a share from zero to one.'),
-    plan('year', {'B130': 2025}, f'Inputs!B130: {INTEGER}'),
+    plan('year', {'B130': 2025}, f'Plan Inputs!B8: {INTEGER}'),
     plan('fee', {'B131': 'bad'}, f'Inputs!B131: {NUMBER}'),
     plan('medical', {'B132': 'bad'}, f'Inputs!B132: {NUMBER}'),
     plan('fee-range', {'B131': 1}, 'Inputs!B131:B132: fee or healthcare inflation is outside the supported range.'),
@@ -121,12 +140,19 @@ PROBES = (
     plan('withdrawal-zero', {'D41': 0}, 'Inputs!B41: enter a positive safe withdrawal rate.', RATE),
     plan('reference-zero', {'D62': 0}, 'Inputs!B62: enter a positive legacy Marketplace income reference for retirement.',
          REFERENCE),
+    # The status of the inputs no rule uses yet zeros B70, and VBA stops with its text.
+    plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
+    plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',
+         'Remove the formula at Plan Inputs!D37'),
+    # A law figure that no rule uses yet. No formula checks its type, so the VBA read is what refuses a text.
+    Probe('source', 'Tax_Tables', {'B413': '24500'}, 'Tax_Tables!B413: expected a number.', 'Expected a number at Tax_Tables!B413'),
 )
 
 
 def python_probe(book: Any, probe: Probe) -> tuple[str, set[tuple[str, int, int]]]:
     """Run the actual formula-view reader. Preserve formula type on deliberately inserted expressions."""
-    view = plan_inputs._Book(book, {probe.sheet: probe.edits})
+    version = input_order.known_version(book['Inputs'][input_order.MARKER].value)
+    view = plan_inputs._Book(book, {probe.sheet: probe.entered(version)})
     for cell in view[probe.sheet].entries.values():
         if isinstance(cell.value, str) and cell.value.startswith('='):
             cell.data_type = 'f'
@@ -147,7 +173,8 @@ def check_protected(path: Path, book: Any) -> None:
     controls = {
         'Inputs': ('A129', 'A13', 'A136', 'B136', 'B128', 'B133', 'A137', 'A142', 'B142', input_order.MARKER,
                    *(f'B{r}' for r in reader.irmaa_history.HISTORY_ENTRY_ROWS),
-                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS), *input_order.ENTRIES),
+                   *(f'B{r}' for r, _ in reader.FILING_SELECTOR_FORMULAS),
+                   *input_order.LAYOUTS[input_order.known_version(book['Inputs'][input_order.MARKER].value)]),
         'Tax_Tables': ('A230', reader.WORKBOOK_FILING_SCHEMA_LABEL_CELL, reader.WORKBOOK_FILING_SCHEMA_CELL,
                        *(r for r, _ in reader._multi_state_markers(True))),
         'Projection': ('CG4', 'CF4', 'CH4'),

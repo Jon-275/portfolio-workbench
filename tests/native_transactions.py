@@ -28,7 +28,7 @@ from conversion_transaction import segments, summary
 import engine_candidate_workbook as candidate
 import engine_fixture_workbook as saved
 import engine_state_mac as native
-from input_order import ENTRIES
+from input_order import fixture_entries
 from excel_session import copy_new, discard_working_copy, excel_working_copy
 from market_transaction import KEY, LIVE, STAMP
 import native_base_plan as base
@@ -54,7 +54,7 @@ def inputs(short: bool) -> dict[str, dict[str, int]]:
     """Only these edits differentiate this proof from the packaged example."""
     changes = {'Risk_Settings': {'B29': 1, 'B30': 137}, TARGET: {'B21': 1234}}
     if short:
-        changes['Plan Inputs'] = {ENTRIES[k]: v for k, v in [('D8', 124), ('D10', 124), ('D53', 125)]}
+        changes['Plan Inputs'] = fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
     return changes
 
 
@@ -191,7 +191,7 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
     detail = detail_cells(plan, SETTINGS)
     path = path_cells(plan)
     batch = market_cells(plan, live.value, stamp.value)
-    if (len(view.cells), len(detail), len(path)) != (52164, 1210, 1000) or batch[KEY] != live.value:
+    if (len(view.cells), len(detail), len(path)) != (60228, 1210, 1000) or batch[KEY] != live.value:
         raise ValueError('Unexpected output coverage.')
     literals: dict[Coord, object] = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items()}
     literals.update(detail)

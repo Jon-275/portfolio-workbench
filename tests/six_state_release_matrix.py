@@ -101,7 +101,7 @@ def case_inputs(seed: int, name: str, case: dict) -> dict[str, dict]:
     if (not isinstance(stated, dict) or not set(stated) <= allowed
             or not all(isinstance(cells, dict) for cells in stated.values())):
         raise ValueError(f'{name}: use literal editor and market fixture overrides.')
-    values = input_order.route_entries(stated, ordered=True)
+    values = input_order.route_entries(stated, ordered=True, held=input_order.EXAMPLE_ENTRIES)
     if 'Inputs' in values:
         raise ValueError(f'{name}: use an editable Plan Inputs address.')
     if set(values.get('Plan Inputs', {})) - set(input_order.ENTRIES.values()):
@@ -151,7 +151,7 @@ def shared_household_cells(book: Workbook, slot: int) -> dict[tuple[str, str], t
         if cell.formula is not None or cell.data_type == 'e':
             raise ValueError(f'Plan Inputs!{physical} must be a literal household value.')
         row = int(logical[1:])
-        optional_blank = 75 <= row <= 82 or 138 <= row <= 141
+        optional_blank = 75 <= row <= 82 or row in input_order.OPTIONAL_BLANKS
         fact = ('blank', None) if optional_blank and cell.value in (None, '') else _fixture_value(cell)
         cells[('Plan Inputs', key)] = (physical, fact)
     for sheet in ('Asset_Allocation', 'Risk_Settings'):

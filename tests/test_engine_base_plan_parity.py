@@ -24,7 +24,7 @@ class BasePlanParity(unittest.TestCase):
             receipt = json.loads((folder / 'receipt.json').read_text())
             self.assertIs(receipt['complete'], True)
             population.require_full(receipt['reports'])
-            self.assertEqual((receipt['years'], receipt['cells'], receipt['differing']), (620, 678132, 0))
+            self.assertEqual((receipt['years'], receipt['cells'], receipt['differing']), (620, 782964, 0))
             for key in ('host', 'platform', 'tree', 'build', 'tools'):
                 self.assertTrue(receipt[key], key)
             print(json.dumps({key: value for key, value in receipt.items() if key != 'reports'}, sort_keys=True))

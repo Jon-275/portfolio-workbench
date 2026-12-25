@@ -54,7 +54,7 @@ def precision(record: Mapping[str, Any]) -> None:
         if (row.get('formula') != f'formula|{sign}|invalid|#N/A|0' or row.get('literal') != literal
                 or row.get('after') != literal or row.get('restored') != 'current'
                 or not outcome.startswith('failed|') or '15 significant digits' not in outcome
-                or not re.search(r'\bPlan Inputs!D23\b', outcome) or 'could not be restored' in outcome
+                or not re.search(r'\bPlan Inputs!D29\b', outcome) or 'could not be restored' in outcome
                 or 'Could not refresh' in outcome):
             raise ValueError(f'Invalid live 17-digit evidence for direction {sign}: {row}.')
 
@@ -123,7 +123,7 @@ def matrix(book: Path, folder: Path, identity: dict[str, Any]) -> None:
     checked = base.verify(folder, original, short, comparisons)
     if (read(folder / 'saved.json', {}) != checked or any(v.get('different') for v in checked.values())
             or any(v.get('comparison_cells') != 1210 for v in checked.values())
-            or any(checked[tag]['total'] != 52164 for tag in ('original', 'short', 'reopened'))):
+            or any(checked[tag]['total'] != 60228 for tag in ('original', 'short', 'reopened'))):
         raise ValueError('Saved Excel ledgers disagree with the independent Python calculation.')
 
 

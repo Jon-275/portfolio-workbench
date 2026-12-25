@@ -181,11 +181,11 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     )
 
     inputs, tables, results = (workbook[name] for name in ('Inputs', 'Tax_Tables', 'Risk_Data'))
-    ordered = input_order.SHEET in workbook.parts
+    layout = input_order.layout_of(workbook)
 
     def entry(address: str):
         """Read a raw assumption at its approved location."""
-        sheet, address = input_order.literal_location(address, ordered=ordered)
+        sheet, address = input_order.literal_location(address, **layout)
         return workbook[sheet][address]
 
     row = WORKBOOK_JURISDICTION_ROW
@@ -323,7 +323,8 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     calendar = [entry(address) for address in ('D8', 'D53', 'B130')]
     if any(cell.formula is not None or cell.data_type != 'n' or type(cell.value) is not int for cell in calendar):
         raise ValueError(f'The {state_name} candidate needs literal whole ages and an opening year.')
-    _audit_saved_batch(workbook, record, *(cell.value for cell in calendar))
+    opening_age, ending_age, opening_year = (cell.value for cell in calendar)
+    _audit_saved_batch(workbook, record, opening_age, ending_age, opening_year)
 
 
 NOT_RUN = 'Market risk has not been run. Run market risk to include results.'

@@ -43,8 +43,10 @@ CENT = 0.005
 MANIFEST_SHA256 = '5356a982e6dda6f5785d6b6ceeab38c57c48d997eeae71b8395c387518f11c06'
 SEEN: Counter[str] = Counter()
 # Money values the cap checks per population when every run is made here, not read from a kept run.
-CHECKED = {'audit_cases': 3749, 'other_households': 4731, moves.RECORDED[1]: 492, moves.ENDINGS: 82,
-           'stress_codes': 656, 'price_paths': 25596}
+# Task cp4-l1b added one value to each building of a plan's inputs: the spouse benefit (row 146), which is 0 there.
+# The two wage rows are blank, and a blank is not checked.
+CHECKED = {'audit_cases': 3818, 'other_households': 4818, moves.RECORDED[1]: 492, moves.ENDINGS: 84,
+           'stress_codes': 672, 'price_paths': 26220}
 
 
 def tearDownModule() -> None:

@@ -17,7 +17,8 @@ from zipfile import BadZipFile
 import formula_split
 import investment_results
 import input_order
-from ordered_input_reader import OrderedInputWorkbook
+import law_sources
+from ordered_input_reader import OrderedInputs, OrderedInputWorkbook
 import irmaa_history
 from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
 import state_catalog
@@ -553,7 +554,7 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
             ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!')}),
         ):
             if isinstance(raw, OrderedInputWorkbook):
-                formulas = {input_order.editor_instructions(input_order.entry_checks(formula)) for formula in formulas}
+                formulas = {input_order.editor_instructions(input_order.entry_checks(formula, raw.version)) for formula in formulas}
             if _whole_formula(raw, home, address) not in formulas:
                 _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
@@ -587,10 +588,7 @@ def _ordered_workbook(raw: Workbook) -> OrderedInputWorkbook:
 def _native_inputs(raw: Workbook) -> Workbook | OrderedInputWorkbook:
     """Read verified literal entries for an ordered native workbook."""
     if input_order.SHEET in raw.sheetnames:
-        ordered = _ordered_workbook(raw)
-        if ordered.version != input_order.NATIVE_VERSION:
-            _invalid(input_order.SHEET, 'build the ordered native layout to run market risk')
-        return ordered
+        return _ordered_workbook(raw)
     return raw
 
 
@@ -795,6 +793,80 @@ def _read_irmaa_history(raw_inputs: ReadOnlyWorksheet, cached_inputs: ReadOnlyWo
         _invalid(f'Inputs!B{check}', 'Medicare return history has not passed validation')
 
 
+def check_birth_years(sheet: Any, column: str, profile: object) -> None:
+    """Refuse a birth year of the selected scenario by the name of its visible cell. An entered age is checked where it is read.
+
+    The opening year is checked first, because an age is wrong with it.
+    """
+    if not isinstance(sheet, OrderedInputs) or not sheet.birth_years:
+        return
+    first = f"{input_order.SHEET}!{input_order.ENTRIES['B130']}"
+    opening = _integer(_cell(sheet['B130'], first), first, _OPENING_YEAR, 9874)
+    for row in (8,) if profile == 'Single' else (8, 9):
+        address, cell = sheet.birth_years[f'{column}{row}']
+        place = f'{input_order.SHEET}!{address}'
+        year = _cell(cell, place)
+        if type(year) not in (int, float) or year % 1 or not opening - input_order.OLDEST_AGE <= year <= opening:
+            _invalid(place, f'enter a whole birth year that gives an age from 0 to {input_order.OLDEST_AGE} in the opening year')
+
+
+def _has_staged(sheet: Any) -> bool:
+    """Whether a workbook's layout has the input rows that no rule uses yet."""
+    return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
+
+
+def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
+    """Read those rows of the selected scenario by ``Inputs`` row. Refuse what ``Inputs!B154`` refuses, in its words.
+
+    A blank stays ``None``: it is neither 0 nor the value an earlier workbook stands for. A layout without the rows gives
+    that value, and so does a spouse row of a Single plan, whatever its cell holds.
+    """
+    joint = profile == 'Joint'
+    entered: dict[int, object] = {}
+    for staged in input_order.STAGED if _has_staged(sheet) else ():
+        if staged.joint_only and not joint:
+            continue
+        place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
+        cell = sheet[f'{column}{staged.row}']
+        if cell.data_type in ('e', 'f'):
+            _invalid(place, 'formula error or expected a literal value')
+        value = cell.value
+        if value in (None, ''):
+            accepted = staged.optional
+        else:
+            accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
+                        and not (staged.whole and value % 1))
+        if not accepted:
+            _invalid(place, staged.refusal)
+        entered[staged.row] = value
+    return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
+
+
+def staged_part(book: Any, values: Mapping[int, Cell]) -> dict[str, Cell] | None:
+    """What the digest holds of those rows, by key. A workbook without them has no such part, and its digest stays."""
+    return {staged.key: values[staged.row] for staged in input_order.STAGED} if _has_staged(book['Inputs']) else None
+
+
+def source_entries(book: Any) -> dict[str, Cell] | None:
+    """Read the figures of the law source blocks by address, or nothing from a workbook without them.
+
+    No rule uses one yet. A blank is ``None``. Anything but a number or a blank is refused, as in the VBA sheet reader.
+    """
+    if not _has_staged(book['Inputs']):
+        return None
+    rows = book[law_sources.SHEET].iter_rows(min_row=law_sources.FIRST_ROW, max_row=law_sources.LAST_ROW,
+                                             max_col=len(law_sources.COLUMNS))
+    cells = {f'{column}{row}': cell for row, line in enumerate(rows, law_sources.FIRST_ROW)
+             for column, cell in zip(law_sources.COLUMNS, line, strict=True)}
+    found: dict[str, Cell] = {}
+    for place in law_sources.FIGURES:
+        value = _cell(cells[place], f'{law_sources.SHEET}!{place}')
+        if isinstance(value, str) and value:
+            _invalid(f'{law_sources.SHEET}!{place}', 'expected a number')
+        found[place] = None if value == '' else value
+    return found
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -814,6 +886,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     modern = raw['Inputs']['B133'].data_type == 'f'
     if dated_history and not modern:
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
+    check_birth_years(raw['Inputs'], selected_col, profile)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -899,6 +972,13 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
         for row in HSA_RETURN_ROWS:
             location = f'Inputs!B{row}'
             inputs[row] = _number(_cell(cached['Inputs'][f'B{row}'], location), location)
+    inputs.update(staged_entries(raw['Inputs'], selected_col, profile))
+    for staged in input_order.STAGED if _has_staged(raw['Inputs']) else ():
+        if profile == 'Joint' or not staged.joint_only:
+            location = f'Inputs!B{staged.row}'
+            saved = _cell(cached['Inputs'][f'B{staged.row}'], location)
+            # The selector shows a blank as an empty text.
+            _matches(None if saved == '' else saved, inputs[staged.row], location)
     _validate_assumptions(inputs)
     return selected, inputs, _one_offs(raw)
 
@@ -911,7 +991,8 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
     for row in (9, 10, 45, 50, 67, 87, 88):
-        integer(row, 0, 125)
+        if inputs[row] is not None or row not in input_order.OPTIONAL_BLANKS:
+            integer(row, 0, 125)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a
     # two-person plan with detailed healthcare; elsewhere the field is unused.
     if inputs.get(101) == 1 and inputs.get(PROFILE_ROW) != 'Single':
@@ -1275,11 +1356,13 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             real_wage_growth, benefit_floor, retained_basis, explicit_policy: StatePolicy | None = None,
             state_pilot: bool = False, state_runtime: bool = False, with_state_filing: bool = False,
             california: StatePolicy = CALIFORNIA_POLICY,
-            with_state_catalog: bool = False) -> str:
+            with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
+            sources: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     payload = {
         'schema': 'risk-scenario-v1',
-        'inputs': {row: float(inputs[row]) for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
+        'inputs': {row: None if inputs[row] is None and row in input_order.OPTIONAL_BLANKS else float(inputs[row])
+                   for row in (4, *SCENARIO_INPUT_ROWS) if row != 7},
         'one_offs': one_offs,
         'tax': {coordinate: float(value) for coordinate, value in tax.items()},
         'allocation': [allocation.means, allocation.volatilities, allocation.ordinary_yields,
@@ -1314,6 +1397,12 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
         payload['schema'] = 'risk-scenario-v6' if state_runtime else 'risk-scenario-state-catalog-preview-v1'
         payload['state_policy']['schema'] = state_catalog.WORKBOOK_SCHEMA
         payload['state_policy']['registry'] = state_catalog.CATALOG
+    if staged is not None:
+        payload['schema'] = 'risk-scenario-v7'
+        payload['staged'] = {key: None if value is None else float(value) for key, value in staged.items()}
+    if sources is not None:
+        payload['schema'] = 'risk-scenario-v8'
+        payload['sources'] = {place: None if value is None else float(value) for place, value in sources.items()}
     if PROFILE_ROW in inputs:
         key = 'household_profile' if with_state_filing else 'household_profile_diagnostic'
         payload[key] = inputs[PROFILE_ROW]
@@ -1389,9 +1478,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
         raw = _ordered_workbook(raw)
     # A money entry above the cap is refused before any route, layout or saved value is checked.
     refuse_entries_above_cap(raw['Inputs'])
-    if ordered:
-        if raw.version == input_order.NATIVE_VERSION and not _has_state_runtime_schema(raw):
-            _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
+    if ordered and not _has_state_runtime_schema(raw):
+        _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
     # Stable model headers guard fixed-coordinate reads against moved or replaced sheets.
     for sheet, cell, expected in (
         ('Roth_Access', 'AP4', 'Roth net transfer'),
@@ -1482,7 +1570,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                             explicit_policy=explicit_policy, state_pilot=state_pilot, state_runtime=state_runtime,
                             with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                             california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
-                                        else CALIFORNIA_POLICY)),
+                                        else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
+                            sources=source_entries(raw)),
                     workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                     state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
                     real_wage_growth=real_wage_growth, benefit_floor=benefit_floor)

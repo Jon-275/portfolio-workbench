@@ -25,7 +25,7 @@ def household(**changes: float) -> AnnualModel:
     entries = {'D10': 36, 'D14': 0, 'D25': 1000000, 'D26': 0, 'D27': 0, 'D30': 0,
                'D37': 0, 'D42': 0, 'D44': 0, 'D51': 1000000, 'D53': 37}
     inputs = load_plan_inputs(python_baseline.WORKBOOK, overrides={
-        'Plan Inputs': input_order.fixture_entries(entries | changes)})
+        'Plan Inputs': input_order.fixture_entries(entries | changes, input_order.V1_VERSION)})
     return AnnualModel.from_facts(inputs, plan_facts(inputs))
 
 

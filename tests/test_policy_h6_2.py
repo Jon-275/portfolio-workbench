@@ -1,8 +1,6 @@
 """Task cp5-h6-2: the law figures, the independent references and the mutant register that later policy units use."""
 from __future__ import annotations
 
-import importlib
-import importlib.util
 import json
 import shutil
 import unittest
@@ -15,6 +13,7 @@ from typing import Any
 
 import law_block_check
 import mutation_cp5
+from law_sources import BLOCKS
 from policy_reference import LAW, NAMES, law, social_security, worked_cases
 from reference.test_isolation import static_violations, tool_stems
 
@@ -92,19 +91,11 @@ class Fixtures(unittest.TestCase):
                             self.assertGreaterEqual(len(law_block_check.differences(name, block, [*top, *swapped])), 2)
 
     def test_tax_table_source_blocks_equal_the_fixtures(self) -> None:
-        """Each source block of cp4-l2b holds the figures of law.json. Red until cp4-l2b lands.
-
-        It reads law_sources.BLOCKS, a mapping from the block id to a block whose ``rows`` are its cells, A to H,
-        laid out as law_block_check.LAYOUT says.
-        If cp4-l2b gives the cells under another name, change that one line here.
-        """
-        if importlib.util.find_spec('law_sources') is None:
-            self.fail('waiting for cp4-l2b: tools/law_sources.py does not exist yet')
-        blocks = importlib.import_module('law_sources').BLOCKS
+        """Each source block of Tax_Tables holds the figures of law.json, laid out as law_block_check.LAYOUT says."""
         for name, block in law_block_check.expected(LAW, social_security.factor).items():
             with self.subTest(block=name):
-                self.assertIn(name, blocks)
-                self.assertEqual(law_block_check.differences(name, block, blocks[name].rows), [])
+                self.assertIn(name, BLOCKS)
+                self.assertEqual(law_block_check.differences(name, block, BLOCKS[name].rows), [])
 
 
 class Reference(unittest.TestCase):

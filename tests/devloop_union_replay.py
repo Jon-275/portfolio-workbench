@@ -59,7 +59,7 @@ def check_review(book: Path, folder: Path, protected: str) -> None:
     view = review.expected(review.annual.AnnualModel.from_facts(inputs, review.facts.plan_facts(inputs)))
     counts = review.check_ledgers(raw, view, review.base_population.comparison_for(inputs))
     require(review.STOP[:2] == (2029, 'StepBudget') and review.STOP[4] == 7 and view.rows == 2
-            and counts['base_cells_per_read'] == 52164 and counts['comparison_cells_per_read'] == 1210,
+            and counts['base_cells_per_read'] == 60228 and counts['comparison_cells_per_read'] == 1210,
             'Wrong review prefix.')
 
 
@@ -67,10 +67,10 @@ def reader_order(root: Path) -> None:
     """Require the four registered edit orders in addition to the matrix's full multiset replay."""
     from test_product_reader_groups import probes
 
-    for i, size in enumerate((13, 13, 13, 12)):
+    for i in range(4):
         lines = (root / f'group-{i}/cases/commands.txt').read_text('ascii').splitlines()
         names = [line[6:] for line in lines if line.startswith('proof ') and not line.startswith('proof restore-')]
-        require(len(names) == size and names == [case.name for case in probes(str(i))],
+        require(len(names) == 13 and names == [case.name for case in probes(str(i))],
                 f'Wrong reader group {i} order or size.')
 
 

@@ -87,7 +87,8 @@ def main() -> None:
         styles={'title':('Summary','A1'),'band':('Inputs','A73'),'header':('Inputs','A74'),'note':('Inputs','G53'),
                 'label':('Inputs','A53'),'money':('Projection','AW6'),'whole':('Projection','C6'),
                 'percent_active':('Inputs','B14'),'percent_input':('Inputs','D14'),
-                'input_active':('Inputs','B53'),'input':('Inputs','D53'),'summary_money':('Summary','B27')}
+                'input_active':('Inputs','B53'),'input':('Inputs','D53'),
+                'money_active':('Inputs','B44'),'money_input':('Inputs','D44'),'summary_money':('Summary','B27')}
         style_ids={k:orig[n][a].get('s') for k,(n,a) in styles.items()}
         style_root=read(src,'xl/styles.xml'); xfs=style_root.find(x('cellXfs'))
         numfmts=style_root.find(x('numFmts'))

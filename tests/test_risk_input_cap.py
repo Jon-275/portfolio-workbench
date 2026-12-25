@@ -147,7 +147,7 @@ def example() -> PlanInputs:
 
 def entry(row: int, column: str = 'D') -> tuple[str, str]:
     """Return the tracked workbook's sheet and cell of a selected-scenario entry."""
-    return input_order.literal_location(f'{column}{row}', ordered=True)
+    return input_order.literal_location(f'{column}{row}', ordered=True, version=input_order.V1_VERSION)
 
 
 def refused(case: TestCase, field: str, call: Any) -> None:
@@ -223,11 +223,12 @@ class InventoryTests(TestCase):
         for row, word in NOT_SHOWN_IN_DOLLARS.items():
             self.assertIn(word, cells[row][0].lower(), row)
         self.assertEqual(len(cap.MONEY_ROWS), len(set(cap.MONEY_ROWS)))
+        self.assertEqual(cap.STAGED_MONEY_ROWS, tuple(staged.row for staged in input_order.STAGED if staged.style == 'money'))
 
     def test_plan_inputs_refuses_each_money_row_and_each_expense(self) -> None:
         """The constructor, for a caller that builds the inputs directly: every money row, an expense, NaN."""
         inputs = example()
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW):
+        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
             for value in (ABOVE, math.nan):
                 planted = MappingProxyType({**inputs.values, row: value})
                 refused(self, f'PlanInputs.values[{row}]', lambda: replace(inputs, values=planted))
@@ -245,7 +246,7 @@ class InventoryTests(TestCase):
     def test_scenario_refuses_each_money_field(self) -> None:
         """The constructor, for a caller that builds a scenario directly: rows, expenses, owned amounts."""
         scenario = _scenario_of(example())
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW):
+        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
             refused(self, f'Scenario.inputs[{row}]',
                     lambda: replace(scenario, inputs=MappingProxyType({**scenario.inputs, row: ABOVE})))
         with self.assertRaises(cap.InputAboveCap) as stopped:
@@ -423,8 +424,7 @@ class ReaderPopulationTests(TestCase):
             for case in cases:
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
-                    write_values(baseline.WORKBOOK, copy,
-                                 input_order.route_entries({'Inputs': dict(case['inputs'])}, ordered=True))
+                    write_values(baseline.WORKBOOK, copy, {'Inputs': dict(case['inputs'])})
                     load_plan_inputs(copy)
                     try:
                         load_scenario(copy)

@@ -20,7 +20,7 @@ def household(end: int, **more: Cell) -> PlanInputs:
     """The active Single plan with known 2025 and 2026 returns, one year before Medicare."""
     edits = {'D8': 64, 'D53': end, 'D101': 1, 'D104': 65, 'D25': 1000000, 'D51': 1000000,
              'D138': 'Single', 'D122': 0, 'D140': 2025, 'D139': 'Single', 'D123': 500000, 'D141': 2026}
-    return load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': input_order.fixture_entries(edits | more)})
+    return load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': input_order.fixture_entries(edits | more, input_order.V1_VERSION)})
 
 
 class LongevityHistory(TestCase):
@@ -82,7 +82,7 @@ class LongevityHistory(TestCase):
         import market_history as proof
 
         for age, years in ((65, 1), (66, 2)):
-            inputs = load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': proof.edits(age)['Plan Inputs']})
+            inputs = load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': proof.edits(age, version=input_order.V1_VERSION)['Plan Inputs']})
             self.assertEqual(inputs.values[108], 3000)
             self.assertEqual(len(plan_facts(inputs).years), years)
             self.assertEqual(proof.display(inputs), {
@@ -91,7 +91,7 @@ class LongevityHistory(TestCase):
         self.assertEqual(proof.STATUS_CELLS, ('T6', 'T7'))
         self.assertEqual(proof.commands()[:3], [
             'call CalculatePlan', f'capture withheld ?Engine_State!B2 ?Report_Data!Q2 {proof.STATUS.sheet}!T6:T7',
-            f'plan 4 88 n {proof.fixture.encode(3000.)}'])
+            f'plan 4 {input_order.ROWS[108]} n {proof.fixture.encode(3000.)}'])
 
     def test_disposable_driver_checks_both_horizons(self) -> None:
         """A saved context or code cannot substitute for an actual path read or its exact results."""
@@ -106,7 +106,7 @@ class LongevityHistory(TestCase):
             with self.assertRaises(ValueError):
                 proof.outcomes(outcomes[:missing] + outcomes[missing + 1:])
         self.assertEqual(proof.commands().count('call ViewPath'), 2)
-        self.assertIn('plan 4 107 b', proof.commands())
+        self.assertIn(f'plan 4 {input_order.ROWS[141]} b', proof.commands())
         grid = proof.reference(household(65))
         proof.compare(grid, proof.reference(household(66)))
         with self.assertRaises(ValueError):

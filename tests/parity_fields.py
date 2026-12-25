@@ -165,7 +165,7 @@ MARKET_MODES: dict[str, tuple[str, ...]] = {'hostmath': HOST_FIELDS, 'exact': EX
                                             'words': WORDS_FIELDS, 'record': RECORD_FIELDS, 'full': FULL_FIELDS}
 
 # The written view of mode ``ledger`` (unit K-6, ``ParityLedger``): every registered field of the seven result sheets,
-# ``<sheet>!<column>`` in the registry's order (``contracts/ledger_fields.json``, schema 2). ParityLedger holds this
+# ``<sheet>!<column>`` in the registry's order (``contracts/ledger_fields.json``). ParityLedger holds this
 # list's digest itself (K-6b); the digest is pinned in ``tests/test_engine_written_view.py``.
 LEDGER_FIELDS: tuple[str, ...] = tuple(f'{item.sheet}!{item.column}' for sheet in _ledger.COLUMNS
                                        for item in _ledger.COLUMNS[sheet])

@@ -286,8 +286,18 @@ Private Function PlanEntry(ByVal r As Long) As Boolean
             PlanEntry = True
         Case 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124
             PlanEntry = True
-        Case 126, 127, 128, 130, 131, 132, 137, 138, 139, 140, 141
+        Case 126, 127, 128, 130, 131, 132, 137, 138, 139, 140, 141, 143, 144, 145, 146
             PlanEntry = True
+        Case 147, 148, 149, 150, 151, 152, 153
+            PlanEntry = True
+    End Select
+End Function
+
+' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).
+Private Function PlanBlank(ByVal r As Long) As Boolean
+    Select Case r
+        Case 122, 123, 138, 139, 140, 141, 143, 148, 149, 150, 151, 152, 153
+            PlanBlank = True
     End Select
 End Function
 
@@ -315,58 +325,75 @@ Private Sub ApplySingleDefaults(ByRef held As Variant)
     held(118, 1) = 0#
     held(120, 1) = 0#
     held(126, 1) = 1#
+    held(146, 1) = 0#
+    held(147, 1) = 67#
+    held(149, 1) = Empty
+    held(151, 1) = Empty
+    held(153, 1) = Empty
 End Sub
 
 ' Check each link before using its resolved year or amount.
 Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String
     Select Case 2 * r + c
         Case 3
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$121),"""",'Plan Inputs'!$B$121)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$132),"""",'Plan Inputs'!$B$132)"
         Case 4
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$121),"""",'Plan Inputs'!$C$121)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$132),"""",'Plan Inputs'!$C$132)"
         Case 5
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$122),"""",'Plan Inputs'!$B$122)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$133),"""",'Plan Inputs'!$B$133)"
         Case 6
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$122),"""",'Plan Inputs'!$C$122)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$133),"""",'Plan Inputs'!$C$133)"
         Case 7
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$123),"""",'Plan Inputs'!$B$123)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$134),"""",'Plan Inputs'!$B$134)"
         Case 8
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$123),"""",'Plan Inputs'!$C$123)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$134),"""",'Plan Inputs'!$C$134)"
         Case 9
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$124),"""",'Plan Inputs'!$B$124)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$135),"""",'Plan Inputs'!$B$135)"
         Case 10
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$124),"""",'Plan Inputs'!$C$124)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$135),"""",'Plan Inputs'!$C$135)"
         Case 11
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$125),"""",'Plan Inputs'!$B$125)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$136),"""",'Plan Inputs'!$B$136)"
         Case 12
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$125),"""",'Plan Inputs'!$C$125)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$136),"""",'Plan Inputs'!$C$136)"
         Case 13
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$126),"""",'Plan Inputs'!$B$126)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$137),"""",'Plan Inputs'!$B$137)"
         Case 14
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$126),"""",'Plan Inputs'!$C$126)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$137),"""",'Plan Inputs'!$C$137)"
         Case 15
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$127),"""",'Plan Inputs'!$B$127)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$138),"""",'Plan Inputs'!$B$138)"
         Case 16
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$127),"""",'Plan Inputs'!$C$127)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$138),"""",'Plan Inputs'!$C$138)"
         Case 17
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$128),"""",'Plan Inputs'!$B$128)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$B$139),"""",'Plan Inputs'!$B$139)"
         Case 18
-            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$128),"""",'Plan Inputs'!$C$128)"
+            ExpenseLink = "=IF(ISBLANK('Plan Inputs'!$C$139),"""",'Plan Inputs'!$C$139)"
     End Select
 End Function
 
 ' Locate the editable source independently of the resolved input block.
 Private Function ExpenseSource() As Range
-    Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B121:C128")
+    Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
 End Function
 
-' All five ranges must refer to this workbook's own input cells.
+' All six ranges must refer to this workbook's own input cells.
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
-    ReadBaseArea "Plan", "Inputs", "$B$1:$B$141", jurisdiction
+    ReadBaseArea "Plan", "Inputs", "$B$1:$B$153", jurisdiction
     ReadBaseArea "Law", "Tax_Tables", "$A$1:$H$265", jurisdiction
     ReadBaseArea "Mix", "Engine_State", "$B$23:$F$40", jurisdiction
     ReadBaseArea "OneOffs", "Inputs", "$B$75:$C$83", jurisdiction
     ReadBaseArea "Rules", "Engine_State", "$B$17:$B$20", jurisdiction
+    ReadBaseArea "Sources", "Tax_Tables", "$A$410:$H$538", jurisdiction
+End Sub
+
+' Check each figure of the law sources (law_sources.FIGURES).
+' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.
+' Source: record:law-figures-that-no-rule-uses-yet
+Private Sub CheckSources(ByRef held As Variant)
+    CheckFigures held, 410, "B413 C413 B414 C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424"
+    CheckFigures held, 410, "B441 C441 B442 C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450"
+    CheckFigures held, 410, "B451 C451 B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460"
+    CheckFigures held, 410, "B461 B462 B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499"
+    CheckFigures held, 410, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
 End Sub
 
 ' Rule: coverage selects each lookback return for the requested horizon.
@@ -389,9 +416,9 @@ End Function
 ' Python: risk_engine.plan_inputs:_entered
 Private Sub CheckReportDivisors(ByVal rate As Double, ByVal referenceAmount As Double, ByVal openingAge As Double, _
                                ByVal retirementAge As Double, ByVal lastAge As Double)
-    If rate <= 0 Then Refuse "Enter a positive safe withdrawal rate on Plan Inputs row 44 (Inputs!B41)."
+    If rate <= 0 Then Refuse "Enter a positive safe withdrawal rate on Plan Inputs row 62 (Inputs!B41)."
     If referenceAmount < 0 Or (lastAge > openingAge And lastAge >= retirementAge And referenceAmount = 0) Then
-        Refuse "Check the legacy Marketplace income reference on Plan Inputs row 102 (Inputs!B62)."
+        Refuse "Check the legacy Marketplace income reference on Plan Inputs row 119 (Inputs!B62)."
     End If
 End Sub
 
@@ -412,22 +439,26 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
         If PlanEntry(r) Or r = 136 Then
             place = "Inputs!B" & CStr(r)
             If IsError(held(r, 1)) Then Refuse "Calculation error at " & place
-            Select Case r
-                Case 7, 136, 137
-                    If VarType(held(r, 1)) <> vbString Then Refuse "Expected text at " & place
-                    If Len(Trim$(held(r, 1))) = 0 Then Refuse "Missing text at " & place
-                Case 122, 123, 138 To 141
-                    If ExpenseBlank(held(r, 1)) Then held(r, 1) = Empty
-                Case Else
-                    If ExpenseBlank(held(r, 1)) Then
-                        If r = 132 Then held(r, 1) = held(14, 1)
-                        If r = 72 Then held(r, 1) = 0#
-                        If r >= 102 And r <= 124 Then
-                            If held(101, 1) = 0# Then held(r, 1) = 0#
+            If PlanBlank(r) And ExpenseBlank(held(r, 1)) Then
+                held(r, 1) = Empty
+            Else
+                Select Case r
+                    Case 7, 136, 137
+                        If VarType(held(r, 1)) <> vbString Then Refuse "Expected text at " & place
+                        If Len(Trim$(held(r, 1))) = 0 Then Refuse "Missing text at " & place
+                    Case 122, 123, 138 To 141
+                        ' The dated returns are checked below, where the plan uses them.
+                    Case Else
+                        If ExpenseBlank(held(r, 1)) Then
+                            If r = 132 Then held(r, 1) = held(14, 1)
+                            If r = 72 Then held(r, 1) = 0#
+                            If r >= 102 And r <= 124 Then
+                                If held(101, 1) = 0# Then held(r, 1) = 0#
+                            End If
                         End If
-                    End If
-                    If VarType(held(r, 1)) <> vbDouble Then Refuse "Expected a number at " & place
-            End Select
+                        If VarType(held(r, 1)) <> vbDouble Then Refuse "Expected a number at " & place
+                End Select
+            End If
         End If
     Next r
     CheckReportDivisors held(41, 1), held(62, 1), held(8, 1), held(10, 1), held(53, 1)
@@ -581,6 +612,20 @@ Invalid:
     Refuse location
 End Sub
 
+' Check some cells of an area that starts in column A at a given row. CheckEntries has refused a formula before.
+' Rule: a law figure is a number or a blank, and anything else stops the calculation.
+' Source: record:law-figures-that-no-rule-uses-yet
+Private Sub CheckFigures(ByRef held As Variant, ByVal firstRow As Long, ByVal places As String)
+    Dim addresses() As String
+    Dim i As Long
+    Dim value As Variant
+    addresses = Split(places, " ")
+    For i = 0 To UBound(addresses)
+        value = held(CLng(Mid$(addresses(i), 2)) - firstRow + 1, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        If Not ExpenseBlank(value) And VarType(value) <> vbDouble Then Refuse "Expected a number at Tax_Tables!" & addresses(i)
+    Next i
+End Sub
+
 ' Gather one area only after checking its workbook, sheet and full address.
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
@@ -609,6 +654,8 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             literalExpressions = ExpenseSource().Formula
             ValidateExpenseLinks held, expressions, literalValues, literalExpressions
             LoadExpenses held
+        Case "Sources"
+            CheckSources held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)
@@ -630,7 +677,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     End Select
 End Sub
 
-' Return the selected jurisdiction only after a complete load of all five typed blocks.
+' Return the selected jurisdiction only after a complete load of all five typed blocks and a check of the law sources.
 Public Function EngineSheetRead_BaseInputs() As String
     Dim jurisdiction As String
     Dim reason As String
@@ -856,26 +903,28 @@ End Sub
 Private Sub CheckEntryPrecision()
     Dim held As Variant
     Dim expressions As Variant
-    held = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F128").Value2
-    expressions = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F128").Formula
-    CheckEntries held, expressions, "Plan Inputs", "B4 F11 E11 D11 F12 E12 D12 F13 E13 D13 F14 E14 D14 F17 E17 D17 F18 E18 D18 F40"
-    CheckEntries held, expressions, "Plan Inputs", "E40 D40 F41 E41 D41 F38 E38 D38 F39 E39 D39 F22 E22 D22 F23 E23 D23 F24 E24 D24"
-    CheckEntries held, expressions, "Plan Inputs", "F57 E57 D57 F58 E58 D58 F59 E59 D59 F25 E25 D25 F26 E26 D26 F27 E27 D27 F28 E28"
-    CheckEntries held, expressions, "Plan Inputs", "D28 F29 E29 D29 F31 E31 D31 F32 E32 D32 F52 E52 D52 F53 E53 D53 F54 E54 D54 F44"
-    CheckEntries held, expressions, "Plan Inputs", "E44 D44 F33 E33 D33 F34 E34 D34 F19 E19 D19 F20 E20 D20 F50 E50 D50 F71 E71 D71"
-    CheckEntries held, expressions, "Plan Inputs", "F70 E70 D70 F72 E72 D72 F73 E73 D73 F60 E60 D60 F46 E46 D46 F15 E15 D15 F112 E112"
-    CheckEntries held, expressions, "Plan Inputs", "D112 F10 E10 D10 D113 E113 F113 F114 E114 D114 F115 E115 D115 F116 E116 D116 F117 E117 D117 F118"
-    CheckEntries held, expressions, "Plan Inputs", "E118 D118 F77 E77 D77 F102 E102 D102 F74 E74 D74 F75 E75 D75 F76 E76 D76 F110 E110 D110"
-    CheckEntries held, expressions, "Plan Inputs", "F47 E47 D47 F48 E48 D48 F49 E49 D49 F51 E51 D51 F62 E62 D62 F63 E63 D63 F64 E64"
-    CheckEntries held, expressions, "Plan Inputs", "D64 F65 E65 D65 F66 E66 D66 F67 E67 D67 F68 E68 D68 F61 E61 D61 F69 E69 D69 F81"
-    CheckEntries held, expressions, "Plan Inputs", "E81 D81 F82 E82 D82 F83 E83 D83 F84 E84 D84 F85 E85 D85 F86 E86 D86 F87 E87 D87"
-    CheckEntries held, expressions, "Plan Inputs", "F88 E88 D88 F89 E89 D89 F90 E90 D90 F91 E91 D91 F92 E92 D92 F93 E93 D93 F94 E94"
-    CheckEntries held, expressions, "Plan Inputs", "D94 F95 E95 D95 F96 E96 D96 F97 E97 D97 F98 E98 D98 F99 E99 D99 F100 E100 D100 F101"
-    CheckEntries held, expressions, "Plan Inputs", "E101 D101 F105 E105 D105 F108 E108 D108 F109 E109 D109 F55 E55 D55 F78 E78 D78 F9 E9 D9"
-    CheckEntries held, expressions, "Plan Inputs", "F79 E79 D79 B8 B42 B43 F103 E103 D103 F106 E106 D106 F104 E104 D104 F107 E107 D107 B121 C121"
-    CheckEntries held, expressions, "Plan Inputs", "B122 C122 B123 C123 B124 C124 B125 C125 B126 C126 B127 C127 B128 C128"
-    held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Value2
-    expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Formula
+    held = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F139").Value2
+    expressions = ThisWorkbook.Worksheets("Plan Inputs").Range("A1:F139").Formula
+    CheckEntries held, expressions, "Plan Inputs", "B4 F11 E11 D11 F12 B8 E12 D12 F14 E14 D14 F16 E16 D16 F19 E19 D19 F20 E20 D20"
+    CheckEntries held, expressions, "Plan Inputs", "F58 E58 D58 F59 E59 D59 F56 E56 D56 F57 E57 D57 F28 E28 D28 F29 E29 D29 F30 E30"
+    CheckEntries held, expressions, "Plan Inputs", "D30 F75 E75 D75 F76 E76 D76 F77 E77 D77 F31 E31 D31 F32 E32 D32 F33 E33 D33 F34"
+    CheckEntries held, expressions, "Plan Inputs", "E34 D34 F35 E35 D35 F41 E41 D41 F42 E42 D42 F70 E70 D70 F71 E71 D71 F72 E72 D72"
+    CheckEntries held, expressions, "Plan Inputs", "F62 E62 D62 F43 E43 D43 F44 E44 D44 F21 E21 D21 F22 E22 D22 F68 E68 D68 F89 E89"
+    CheckEntries held, expressions, "Plan Inputs", "D89 F88 E88 D88 F90 E90 D90 F91 E91 D91 F78 E78 D78 F64 E64 D64 F17 E17 D17 F122"
+    CheckEntries held, expressions, "Plan Inputs", "E122 D122 F10 E10 D10 D123 E123 F123 F124 E124 D124 F125 E125 D125 F126 E126 D126 F127 E127 D127"
+    CheckEntries held, expressions, "Plan Inputs", "F128 E128 D128 F95 E95 D95 F119 E119 D119 F92 E92 D92 F93 E93 D93 F94 E94 D94 F120 E120"
+    CheckEntries held, expressions, "Plan Inputs", "D120 F65 E65 D65 F66 E66 D66 F67 E67 D67 F69 E69 D69 F80 E80 D80 F81 E81 D81 F82"
+    CheckEntries held, expressions, "Plan Inputs", "E82 D82 F83 E83 D83 F84 E84 D84 F85 E85 D85 F86 E86 D86 F79 E79 D79 F87 E87 D87"
+    CheckEntries held, expressions, "Plan Inputs", "F99 E99 D99 F100 E100 D100 F101 E101 D101 F102 E102 D102 F103 E103 D103 F104 E104 D104 F105 E105"
+    CheckEntries held, expressions, "Plan Inputs", "D105 F106 E106 D106 F107 E107 D107 F108 E108 D108 F109 E109 D109 F110 E110 D110 F111 E111 D111 F112"
+    CheckEntries held, expressions, "Plan Inputs", "E112 D112 F113 E113 D113 F114 E114 D114 F115 E115 D115 F116 E116 D116 F117 E117 D117 F118 E118 D118"
+    CheckEntries held, expressions, "Plan Inputs", "F36 E36 D36 F49 E49 D49 F52 E52 D52 F129 E129 D129 F73 E73 D73 F96 E96 D96 F9 E9"
+    CheckEntries held, expressions, "Plan Inputs", "D9 F97 E97 D97 B60 B61 F47 E47 D47 F50 E50 D50 F48 E48 D48 F51 E51 D51 F37 E37"
+    CheckEntries held, expressions, "Plan Inputs", "D37 F45 E45 D45 F46 E46 D46 F23 E23 D23 F24 E24 D24 F25 E25 D25 F26 E26 D26 F13"
+    CheckEntries held, expressions, "Plan Inputs", "E13 D13 F15 E15 D15 F38 E38 D38 F39 E39 D39 B132 C132 B133 C133 B134 C134 B135 C135 B136"
+    CheckEntries held, expressions, "Plan Inputs", "C136 B137 C137 B138 C138 B139 C139"
+    held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H535").Value2
+    expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H535").Formula
     CheckEntries held, expressions, "Tax_Tables", "A6 B6 C6 E6 A7 B7 C7 E7 A8 B8 C8 E8 A9 B9 C9 E9 A10 B10 C10 E10"
     CheckEntries held, expressions, "Tax_Tables", "A11 B11 C11 E11 A12 B12 C12 E12 A17 B17 C17 E17 A18 B18 C18 E18 A19 B19 C19 E19"
     CheckEntries held, expressions, "Tax_Tables", "B23 B24 B25 B26 A30 B30 C30 E30 A31 B31 C31 E31 A32 B32 C32 E32 A33 B33 C33 E33"
@@ -896,7 +945,12 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Tax_Tables", "D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209 C209"
     CheckEntries held, expressions, "Tax_Tables", "D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223 D223"
     CheckEntries held, expressions, "Tax_Tables", "A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237 B238"
-    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263"
+    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263 B413 C413 B414"
+    CheckEntries held, expressions, "Tax_Tables", "C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424 B441 C441 B442"
+    CheckEntries held, expressions, "Tax_Tables", "C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450 B451 C451 B452"
+    CheckEntries held, expressions, "Tax_Tables", "C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460 B461 B462 B463"
+    CheckEntries held, expressions, "Tax_Tables", "B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499 B507 B508 B509"
+    CheckEntries held, expressions, "Tax_Tables", "B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
     held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
     expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Formula
     CheckEntries held, expressions, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"
@@ -928,10 +982,15 @@ Public Function EngineSheetRead_PrepareBase() As Long
         ready = ThisWorkbook.Worksheets("Inputs").Range("B71").Value2
         If VarType(ready) = vbString Then
             Select Case ready
-                Case "Enter a positive safe withdrawal rate on Plan Inputs row 44.", _
-                     "Enter a positive legacy Marketplace income reference on Plan Inputs row 102 for retirement."
+                Case "Enter a positive safe withdrawal rate on Plan Inputs row 62.", _
+                     "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement."
                     Refuse ready
             End Select
+        End If
+        ' The status of the inputs that no rule uses yet names the row and what to enter.
+        ready = ThisWorkbook.Worksheets("Inputs").Range("B154").Value2
+        If VarType(ready) = vbString Then
+            If ready <> "OK" Then Refuse ready
         End If
         Refuse "Check the active plan inputs."
     End If

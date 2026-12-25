@@ -280,7 +280,7 @@ def _validate_report(wb, data, summary, status, horizon, retirement, cash_count,
             links = (('B10', 'O146'), ('B53', 'O147'), ('B13', 'O150'), ('B27', 'S146'), ('B36', 'O171'))
         for source, reported in links:
             editable = f'{"DEF"[int(selected) - 1]}{source[1:]}'
-            sheet, editable = input_order.literal_location(editable, ordered=input_order.SHEET in wb.parts)
+            sheet, editable = input_order.literal_location(editable, **input_order.layout_of(wb))
             expected = inputs[source].value if wb[sheet][editable].value not in (None, '') else None
             value = record[reported].value
             assert value == expected or expected is None and value in (None, ''), (source, reported)

@@ -52,9 +52,12 @@ def rejected(action, path, error_type, expected):
 
 def replace_input(source, destination, address, value, *, cache=False):
     """Edit one source literal or its selected-value cache while preserving all other saved results."""
+    sheet = 'Inputs'
+    if not cache:
+        with Workbook(source) as book:
+            sheet, address = input_order.literal_location(address, **input_order.layout_of(book))
     with ZipFile(source) as original, ZipFile(destination, 'x', ZIP_DEFLATED) as output:
         parts = sheet_parts(original)
-        sheet, address = input_order.literal_location(address, ordered=not cache and input_order.SHEET in parts)
         inputs = parts[sheet]
         for entry in original.infolist():
             data = original.read(entry)
@@ -147,13 +150,14 @@ def check_entry_rules(workbook):
     expected = {f'{col}{row}': row in (12, 36, 37)
                 for col in 'DEF' for row in (12, 25, 35, 36, 37, 38)}
     observed = {}
+    with Workbook(workbook) as book:
+        layout = input_order.layout_of(book)
+    name = 'Inputs'
+    if layout['ordered']:
+        name = input_order.SHEET
+        expected = input_order.fixture_entries(expected, layout['version'])
     with ZipFile(workbook) as archive:
         parts = sheet_parts(archive)
-        if input_order.SHEET in parts:
-            name = input_order.SHEET
-            expected = input_order.fixture_entries(expected)
-        else:
-            name = 'Inputs'
         inputs = etree.fromstring(archive.read(parts[name]))
     for rule in inputs.iter(q('dataValidation')):
         areas = MultiCellRange(rule.get('sqref'))

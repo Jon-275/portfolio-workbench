@@ -60,6 +60,7 @@ from risk_engine.scenario import (
 )
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
 import input_order
+import law_sources
 from workbook_formulas import Area, FormulaView, address_of, column_letter, quoted, references
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,9 +93,11 @@ FORMULA_MARK, LITERAL_MARK = 'f', 'v'
 
 # The base blocks, by the registry's block order, and where each is read on the candidate.
 BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules')
+# The law source blocks. Both readers read and check them last, and no rule uses them, so the registry has no such block.
+SOURCES = 'Sources'
 PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
 LAW_COLUMNS = 'ABCDEFGH'
-PLAN_ROW_TOTAL = 141
+PLAN_ROW_TOTAL = 153
 ASSETS = len(ASSET_ROWS)
 ACCOUNT_COLUMNS = 'BCDE'
 PROFILES = 3
@@ -156,11 +159,12 @@ def plan_rows() -> tuple[int, ...]:
 
     The selected scenario's rows (``SCENARIO_INPUT_ROWS`` less 122 and 123, which ``_entered``
     takes from the dated history), the scenario choice in row 4, the household profile, the
-    opening year, the fee and the healthcare inflation (130 to 132), and the history rows
-    ``_history`` reads. Every other row of the block loads as blank.
+    opening year, the fee and the healthcare inflation (130 to 132), the history rows
+    ``_history`` reads, and the rows no rule uses yet (``input_order.STAGED``). Every other row of the block loads as blank.
     """
     history = {row for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
     rows = {4, PROFILE_ROW, 130, 131, 132} | (set(SCENARIO_INPUT_ROWS) - {122, 123}) | history
+    rows |= {staged.row for staged in input_order.STAGED}
     return tuple(sorted(rows))
 
 
@@ -378,13 +382,14 @@ def rules_area() -> str:
 
 
 def block_areas() -> dict[str, str]:
-    """Each base block's range on the candidate, by block name, in the registry's order."""
+    """Each base block's range on the candidate, by block name, in the registry's order, then the law sources."""
     return {
         'Plan': f'{PLAN_SHEET}!$B$1:$B${PLAN_ROW_TOTAL}',
         'Law': f'{LAW_SHEET}!$A$1:$H${TAX_TABLE_LAST_ROW}',
         'Mix': f'{STATE_SHEET}!{mix_area()}',
         'OneOffs': f'{PLAN_SHEET}!$B${ONE_TIME_EXPENSE_ROWS.start}:$C${ONE_TIME_EXPENSE_ROWS.stop}',
         'Rules': f'{STATE_SHEET}!{rules_area()}',
+        SOURCES: f'{law_sources.SHEET}!{law_sources.AREA}',
     }
 
 
@@ -394,7 +399,7 @@ def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dic
     ``Plan``: ``Inputs!B`` at ``plan_rows``. ``Law``: the numeric literals of ``Tax_Tables!A1:H265``
     (texts and formulas load as blank and so drive nothing). ``Mix`` and ``Rules``: their
     ``Engine_State`` ranges. ``OneOffs``: ``Inputs!B75:C83``, the expense rows and the row the
-    reader refuses entries in.
+    reader refuses entries in. ``Sources``: the figures of ``law_sources``.
     """
     law = [(LAW_SHEET, f'{column}{row}') for row in range(1, TAX_TABLE_LAST_ROW + 1) for column in LAW_COLUMNS
            if f'{column}{row}' in entries.get(LAW_SHEET, frozenset())]
@@ -404,7 +409,7 @@ def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dic
                 for column in 'BC']
     del view
     return {'Plan': [(PLAN_SHEET, f'B{row}') for row in plan_rows()], 'Law': law, 'Mix': mix,
-            'OneOffs': one_offs, 'Rules': rules}
+            'OneOffs': one_offs, 'Rules': rules, SOURCES: [(law_sources.SHEET, place) for place in law_sources.FIGURES]}
 
 
 def entry_cells(view: FormulaView, sheets: Iterable[str]) -> dict[str, frozenset[str]]:
@@ -637,10 +642,19 @@ def reader_mapping() -> str:
         lines.extend(('        Case ' + ', '.join(map(str, rows[start:start + 15])),
                       '            PlanEntry = True'))
     lines.extend(('    End Select', 'End Function', '',
+                  "' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).",
+                  'Private Function PlanBlank(ByVal r As Long) As Boolean',
+                  '    Select Case r',
+                  '        Case ' + ', '.join(map(str, input_order.OPTIONAL_BLANKS)),
+                  '            PlanBlank = True',
+                  '    End Select', 'End Function', '',
                   "' Keep unused spouse values out of the calculation.",
                   'Private Sub ApplySingleDefaults(ByRef held As Variant)'))
     for row, value in SINGLE_DORMANT_INPUTS.items():
         lines.append(f'    held({row}, 1) = {value}#')
+    for staged in input_order.STAGED:
+        if staged.joint_only:
+            lines.append(f'    held({staged.row}, 1) = ' + ('Empty' if staged.optional else f'{staged.carry}#'))
     lines.extend(('End Sub', '',
                   "' Check each link before using its resolved year or amount.",
                   'Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String',
@@ -655,9 +669,17 @@ def reader_mapping() -> str:
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('
                   f'"{input_order.ENTRIES["B75"]}:{input_order.ENTRIES["C82"]}")',
                   'End Function', '',
-                  "' All five ranges must refer to this workbook's own input cells.",
+                  "' All six ranges must refer to this workbook's own input cells.",
                   'Private Sub ReadBaseAreas(ByRef jurisdiction As String)'))
     for label, area in block_areas().items():
         sheet, address = area.split('!')
         lines.append(f'    ReadBaseArea "{label}", "{sheet}", "{address}", jurisdiction')
+    lines.extend(('End Sub', '',
+                  "' Check each figure of the law sources (law_sources.FIGURES).",
+                  "' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.",
+                  "' Source: record:law-figures-that-no-rule-uses-yet",
+                  'Private Sub CheckSources(ByRef held As Variant)'))
+    places = tuple(law_sources.FIGURES)
+    for start in range(0, len(places), 20):
+        lines.append(f'    CheckFigures held, {law_sources.FIRST_ROW}, "{" ".join(places[start:start + 20])}"')
     return '\n'.join([*lines, 'End Sub', ''])

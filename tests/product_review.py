@@ -19,6 +19,7 @@ import engine_candidate
 import engine_fixture
 import engine_parity as parity
 import engine_state_calc as calc
+from input_order import ROWS
 import market_transaction
 from package_macro import verify_engine_candidate
 import report_census
@@ -49,7 +50,7 @@ def expected(model: annual.AnnualModel) -> ledger_view.View:
             model.run(model.baseline_returns, audit=True)
         except annual.YearNeedsReview as error:
             view = ledger_view.written_view(model, error.written, error)
-            if view.rows != 2 or view.review != 7 or len(view.cells) != 52164:
+            if view.rows != 2 or view.review != 7 or len(view.cells) != 60228:
                 raise ValueError('Unexpected review prefix.')
             return view
     raise ValueError('Review was not reached.')
@@ -244,11 +245,11 @@ def commands(cells: dict[str, str]) -> list[str]:
         grouped[sheet.replace(' ', '~'), kind].append(address)
     steps = ['call CalculatePlan', ' '.join(('capture', 'prior', *AREAS)),
              'reports Conversion_Detail 5 59 1 22 prior-conversion.txt',
-             'plan 4 15 n ' + engine_fixture.encode(93), 'status edited']
+             f'plan 4 {ROWS[53]} n ' + engine_fixture.encode(93), 'status edited']
     for (sheet, kind), addresses in grouped.items():
         for start in range(0, len(addresses), 48):
             steps.append(' '.join(('gates', 'stale', kind, sheet, *addresses[start:start + 48])))
-    steps.extend(('plan 4 15 n ' + engine_fixture.encode(95), 'status restored', 'arm', 'call CalculatePlan'))
+    steps.extend((f'plan 4 {ROWS[53]} n ' + engine_fixture.encode(95), 'status restored', 'arm', 'call CalculatePlan'))
     for tag in ('live', 'reopened'):
         if tag == 'reopened':
             steps.extend(('save review.xlsx', 'reopen'))
@@ -296,7 +297,7 @@ def check_ledgers(folder: Path, view: ledger_view.View, comparison: base_populat
                 label = f'{key[0]}!{key[2]}{key[1]}'
                 changes.append({'cell': label, 'before': float(want).hex(), 'after': float(got).hex()})
             checked += 1
-    if checked != 52164 + 1210:
+    if checked != 60228 + 1210:
         raise ValueError(f'Wrong review population: {checked}')
     return {'base_cells_per_read': len(view.cells), 'comparison_cells_per_read': len(grid),
             'review_row': view.review, 'blank_base_cells': sum(x is None for x in view.cells.values()),
