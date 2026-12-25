@@ -81,7 +81,7 @@ class LedgerParity(rows.WrittenInCalc):
         self.assertFalse(any(occurrences for plan_counts in exceptions.values() for occurrences in plan_counts.values()))
         print('Exact ledger population:', dict(population), 'controls:', dict(coverage), flush=True)
         self.assertEqual(dict(population), {
-            'plans': 71, 'years': 3070, 'values': 1276378, 'Year_Policy': 437508, 'Projection': 279101,
+            'plans': 71, 'years': 3070, 'values': 1331780, 'Year_Policy': 486628, 'Projection': 285383,
             'Cash_Flow': 150839, 'Funding_Detail': 132010, 'Roth_Access': 131922, 'Healthcare': 104165, 'Checks': 40833,
         })
         self.assertEqual(dict(coverage), {

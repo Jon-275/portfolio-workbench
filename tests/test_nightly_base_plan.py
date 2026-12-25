@@ -94,7 +94,7 @@ class BaseNightly(unittest.TestCase):
     def test_checked_cells_come_from_live_files_and_both_saves_are_required(self) -> None:
         """Fake only host output and the saved files. Use the real recorded plan and Python price."""
         name = 'ks-single'
-        inputs = base.python_baseline_model.inputs(base.baseline.read(name))
+        inputs = base.recorded_inputs(name)
         view, _ = base.price(inputs)
         comparison = base.comparison_for(inputs)
         base.fixture.write_blocks(self.root / 'loaded.txt', base.fixture.base_blocks(inputs))

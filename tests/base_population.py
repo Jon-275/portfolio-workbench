@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from hashlib import sha256
 import json
 import math
@@ -9,6 +10,7 @@ import platform
 import re
 from pathlib import Path
 import sys
+from types import MappingProxyType
 from typing import Any
 
 import calc_binary
@@ -42,14 +44,20 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     return result
 
 
+# The cells of the older 2026 surcharge table on Tax_Tables that this release has and v1.7.0 had otherwise (cp5-h5a).
+CORRECTED_LAW = {'C93': 446.3, 'A87': 'Medicare income surcharges · 2026 · not used by the plan',
+                 'A181': 'Medicare income thresholds · Single · 2026 · not used by the plan'}
+
+
 def recorded_inputs(name: str) -> PlanInputs:
     """Return the inputs a case has once ``cases`` is entered, from its record and not from the workbook.
 
     The recorded 75 is a start age of required withdrawals only where the case enters it, as Oregon's does; elsewhere it
-    is what v1.7.0 filled in, and the row is blank.
+    is what v1.7.0 filled in, and the row is blank. The older surcharge table, which no rule reads, is this release's.
     """
     typed = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}'] in cases()[name].get(input_order.SHEET, {})
-    return python_baseline_model.inputs(baseline.read(name), typed=typed)
+    recorded = python_baseline_model.inputs(baseline.read(name), typed=typed)
+    return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}))
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:
