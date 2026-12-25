@@ -39,8 +39,8 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        '7b0088726792627cf7225dceaf10046f6d6b338000ce570b48fac1b7a95d8050',
-        (8, 2, 21, 13, 13, 10, 15, 22, 16, 29, 15, 24, 9),
+        'bb092a6470a2d6777962c5ec01a78a2bf29339409f9f642b2c3c0ad48765ddc5',
+        (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 24, 9, 10),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -59,7 +59,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (11, 152, 14, 10, 21, 12, 9, 46, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (9, 152, 14, 10, 21, 12, 9, 46, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 5,

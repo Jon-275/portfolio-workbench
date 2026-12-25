@@ -2,7 +2,7 @@
 
 The movement inventory owns the payload hashes and the full precision index.
 This map names each base-plan bridge, including the identity at S1c, and the
-recording-machine check that compares the engine to the final record.
+check that compares the engine to the final record with the moves of the policy units.
 """
 from __future__ import annotations
 
@@ -20,7 +20,8 @@ GROUPS = {
 FIRST = 'test_risk_precision_record.RecordTests.test_the_v170_records_with_the_movement_sections_are_the_record'
 IDENTITY = 'test_risk_market_record.RecordTests.test_the_record_agrees_with_the_movement_file_and_the_pins'
 MARKET = 'test_risk_market_record.MovementTests.test_the_s1b_market_with_the_s1c_movement_is_the_record'
-ENGINE = 'test_risk_ls_record.MarketTests.test_the_engine_is_the_record'
+# The policy movement chain starts at the stage LS record. A policy unit that lands names its own test here.
+ENGINE = 'test_policy_h7_a.Movement.test_chain_is_the_engine_now'
 
 
 def audit_chain(root: Path, ids: Set[str]) -> dict:

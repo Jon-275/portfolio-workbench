@@ -253,12 +253,11 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   flags; no household has one. Each file keeps the calculated cells the engine read, the audited
   ledger and every number of every year's funding result, as hex floats. `MANIFEST.json`
   names the engine commit, the engine's `tools` tree, each file's hash and the counts.
-  `tests/test_python_baseline.py` is the gate. The engine computes its facts at full
-  precision, and a v1.7.0 workbook saved 15 digits, so the gate has two halves, both by hex
-  and neither with a tolerance. With the v1.7.0 arithmetic put back by the test-side oracle
-  `tests/v170_precision.py`, every number is bit-identical to the record. As the engine is,
-  every number is the record's with the counted moves of `tests/golden/precision_moves/`
-  applied. It needs no LibreOffice. The Example plan's 2,000 market endings are recorded on
+  `tests/test_python_baseline.py` holds the record and its writer. The engine computes its facts at
+  full precision, and a v1.7.0 workbook saved 15 digits: `tests/golden/precision_moves/` counts what
+  that moved, and the records of the later stages carry the figures from one to the next, by hex. The
+  [policy movement chain](#check-the-policy-movement-chain) holds today's engine to the last of them. It
+  needs no LibreOffice. The Example plan's 2,000 market endings are recorded on
   the v1.7.0 release route (every path priced by `price_path`, the entered rate included) and
   compared only on the kind of machine that recorded them; the test says so when it skips them.
   `tests/golden/precision_moves/` holds one section per stage of the precision work, each
@@ -286,8 +285,9 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   changes sign, and each move's share of the bound 5e-15 x (plan year + 1) x the plan's
   largest amount to date. A moved status, first shortfall age, failing trial or outcome
   digest is a defect in a precision stage and the writer refuses it. `tests/test_risk_precision_moves.py`
-  recounts every figure from the files and runs the engine at each stage; on any machine it
-  recounts each market section's moved numbers and plans from its file.
+  recounts every figure from the files, and each market section's moved numbers and plans from its
+  file. The engine is compared with the [policy movement chain](#check-the-policy-movement-chain), which
+  starts at the last of these stages, and no longer with the record of any stage.
   `python tests/precision_moves.py` prints the counts, `--write STAGE` writes a stage once
   and never over an existing one, and `--write-market STAGE` writes the market file of
   `S1a` or `S1b` once in the same way.
@@ -299,8 +299,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   tree, and `tests/precision_record.py --write` compares trees: it refuses unless the
   `tools` folder of `HEAD` and of the named commit are that tree, the working tree is
   clean and the record's folder is empty. `tests/test_risk_precision_record.py` pins the
-  manifest's hash, requires the v1.7.0 records with the movement sections applied to equal
-  the record by hex, and holds the engine to the record.
+  manifest's hash, and requires the v1.7.0 records with the movement sections applied to equal
+  the record by hex.
   `tests/golden/python_s1c/` extends that record with the market part, after stage `S1c`
   priced every path from facts at its own prices: the Example's 2,000 release-run endings and
   33 stress codes by hex, the 52 households on the six price paths of `tests/price_routes.py`
@@ -325,7 +325,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   `tests/golden/python_s2/` is the record of the engine after stage `S2`: the base plans and
   the market, as hex, under the recorder rule above (`tests/s2_record.py --write`).
   `tests/test_risk_s2_record.py` requires the `S1c` record with the `S2` movement applied to
-  equal it, and holds the engine to it.
+  equal it.
   `S3` is one state form: every state is priced through the state schedules, and the plain
   state arithmetic lives on only as the test-side oracle `tests/state_plain.py`
   (`state_plain.undone()` puts it back for the stages before). `tests/test_risk_state_gap.py`
@@ -343,7 +343,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   receipts at S2 and S3 of the audit cases S3 moves.
   `tests/golden/python_s3/` is the record of the engine after stage `S3`, written under the
   recorder rule (`tests/s3_record.py --write`); `tests/test_risk_s3_record.py` requires the
-  `S2` record with the `S3` movement applied to equal it, and holds the engine to it.
+  `S2` record with the `S3` movement applied to equal it.
   `S4` is the funding walk (P-5): `tools/risk_engine/funding_direct.py` walks the pieces of a
   year's cash margin and takes the first legal request that pays (the forced distribution at
   its exact amount, whole dollars of the total draw, both cents beside each jump it meets and
@@ -443,10 +443,9 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   (`tools/risk_engine/money_cap.py`). Seven sites check it: `read_plan_inputs`, the four scenario
   readers (before any other check) and the `PlanInputs` and `Scenario` constructors.
   `tests/test_risk_input_cap.py` classifies every field of both shapes from their annotations
-  (6 money fields of 31, 40 money rows) and tests each site. The cap adds no record: `test_risk_s2_record`
-  runs every population once, counts the refusals (0 in each of the 23 audit cases, the other
-  29 households, the 3 older plans, the 2,000 endings, the 33 stress codes and the 312 price
-  paths) and holds those runs to the stage `S2` record by hex. The workbook's macro shows the
+  (6 money fields of 31, 40 money rows) and tests each site. The cap adds no record: the
+  [policy movement chain](#check-the-policy-movement-chain) runs every recorded population, and a
+  refusal in one stops it. The workbook's macro shows the
   status once K-4 ports the cap.
   H3-1 (CP2 part 3, tests only; no engine output changes) prepares the direct funding search.
   `tests/jump_inventory.py` lists, for each of the six state quotes (no tax, California dated
@@ -1536,134 +1535,71 @@ opening year, state and filing dropdowns and ages. Add the worked expense,
 switch scenarios, save a disposable copy, and inspect the result in Summary
 and the 2032 projection row.
 
-## Check the CP4 no-movement gate
+## Check the policy movement chain
 
-Milestone L05 stages inputs, ledger fields and law source blocks that no rule uses yet, so none of
-them may change a result. `test_cp4_gate` holds every task of the milestone to that. It
-starts no spreadsheet program and needs no built workbook: it authors the engine draft from the
-source, which holds every formula, literal, name and entered value of the build.
+Milestone L06 changes rules on purpose, one policy unit at a time. The policy movement chain holds
+every figure and every part of the build that a unit does not name. It took the place of the CP4
+no-movement gate at task `cp5-h7-a`. It starts no spreadsheet program and needs no built workbook.
 
 ```sh
-PYTHONPATH=tools:tests python3 -m unittest test_cp4_gate
+PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a
 ```
 
-It takes about a minute and a half, and about three minutes with 17 staged inputs listed. It
-compares this tree with two records of CP3, the tree that closed the cutover:
+It takes about two minutes. `tests/policy_moves.py` says what it holds:
 
-- `tests/golden/python_ls/`, for the Python engine: the 55 base plans by hex, and the market run by
-  hex on the machine that recorded it. On another machine the market's outcomes must be equal and
-  its endings equal to the cent, and the digests the record holds (the return and inflation tapes,
-  the 2,000 endings, the amounts and path of each price path) are not compared; the closing line
-  names them.
-- `tests/golden/cp4_gate/`, written once by `tests/cp4_gate.py --write` from the CP3 tree: every
-  formula and every literal cell of the 27 sheets, the defined names, how each of the 24 sheets the
-  milestone does not move looks, each VBA engine module and each of its procedures, and the build's
-  example as the Python reader and engine give it. The example is read four times: in its three
-  scenarios, and in scenario 2 with the fictional costs, HSA, first death and years of care of a
-  couple on detailed healthcare. Each reading holds the inputs read and the base view by field name,
-  and the three scenarios also the market run.
+- the 55 recorded base plans and seven more households near the ages at which withdrawals start;
+- the facts of each plan, the 312 price paths and the example's market run;
+- the example of the build in four readings: its inputs and its base view;
+- what the engine shows for each of the 190 checks of the July 2026 audit;
+- every formula, literal and defined name of the build, how 24 of its sheets look, and each
+  procedure of each VBA engine module.
 
-How a sheet looks is one hash for each element of its file: `sheetData` (row heights and each cell's
-format), `cols`, `sheetProtection`, `dataValidations`, `conditionalFormatting`, `hyperlinks`,
-`drawing` with its charts, `visibility` and the rest. A new style elsewhere in the workbook does not
-change it.
+The base (`tests/golden/policy_moves/base.json.gz`) is of the last tree of milestone L05. A unit that
+lands adds one file, `tests/golden/policy_moves/<task>.json.gz`, with each cell it moves, its old value
+and its new one. The engine of this tree must give the base with every file applied, by hex. On a
+machine other than the one that recorded the market, market amounts are compared to the cent and
+digests are not compared, and the closing line says so.
 
-The gate has a frozen part and a declared part. The frozen part is `tests/test_cp4_gate.py`,
-`tests/cp4_gate.py` and the record; a task that needs one of them changed has a finding to raise,
-not an edit to make. The declared part is `tests/cp4_declared_inputs.py` and
-`tests/cp4_declared_fields.py`, where a task lists what it changes. The gate accepts exactly what is
-listed: a difference that no entry declares fails it, and so does an entry that is not what
-happened. The lists hold:
+A file alone proves nothing, since the engine writes it. So the unit's test module also has, typed
+by hand:
 
-- `SHIFTS`: a block of cells of `Plan Inputs`, `Inputs` or `Engine_State` that moves by whole rows.
-  These three sheets are compared after the shifts are applied to the CP3 record: to where each cell
-  is, to each reference to it, and to a cell or row a text names.
-  `Shift('cp4-l1a1', 'Plan Inputs', ('A', 'G'), (21, 29), 10)`
-- `FORMULAS`: formula cells of those three sheets that are new, gone or changed once the shifts are
-  applied, with their count and the digest of their texts before and after. A long formula is
-  compared whole, with its helper cells put back, so a cut that falls elsewhere is no change. On the
-  other 24 sheets no formula may change.
-  `Cells('cp4-l1a1', 'Inputs', ('D143:D159',), 'added', 17, None, '<digest>')`
-- `LITERALS`: the same for a literal cell (a number, text or logical) of any sheet. On `Tax_Tables`
-  only new cells inside the range of a declared source block.
-  `Cells('cp4-l2a', 'Projection', ('CI4',), 'added', 1, None, '<digest>')`
-- `LOOKS`: the elements in which one of the 24 sheets looks other than at CP3.
-  `Look('cp4-l2a', 'Projection', ('cols', 'sheetData'), '<digest>', '<digest>')`
-- `NAMES`: a defined name, with its text before and after.
-  `Name('cp4-l1b', 'Engine_In_Plan', 'Inputs!$B$1:$B$141', 'Inputs!$B$1:$B$153')`
-- `MODULES`: a VBA engine module that differs, the procedures that differ in it, and the file's
-  SHA-256 before and after. `(declarations)` is the text above the first procedure, `(end)` the text
-  below the last, and `(order)` says that the procedures it keeps stand in another order.
-  The engine checks of `test_cutover_phase_4` to `test_cutover_phase_7` read this list too.
-  `Module('cp4-l1a1', 'EngineSheetRead', ('ExpenseSource', 'PlanEntry'), '<sha256>', '<sha256>')`
-- `STAGED_INPUTS`: each staged input with its key, its `Inputs` row, one value of each class it
-  accepts (blank as `None`, zero, the default, the largest) and its state. Every new entry cell of
-  the layout map must be listed. The values are all different (`0` and `0.0` are one) and one is
-  neither blank nor zero; of texts or logicals, two are not blank. `joint_only` marks a row that a
-  Single plan holds at its dormant value.
-  `StagedInput('cp4-l1b', 'spouse_benefit_amount', 146, (0, 24000, 1e12), 'staged', joint_only=True)`
-- `STAGED_FIELDS`: the name of each staged ledger field. `'projection.senior_deduction'`
-- `STAGED_BLOCKS`: each staged source block with its whole range, titles and notes included, one of
-  its number cells, values for that cell and its state. The ranges are below row 407 of
-  `Tax_Tables` and do not overlap.
-  `StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'staged')`
-- `READER_FIELDS`: a part the reader's `PlanInputs` gains, with the keys of the staged inputs or
-  blocks it is read from, each of them in the state `staged`.
-  `ReaderField('cp4-l1b', 'staged', ('hsa_coverage', 'spouse_benefit_amount'))`
-- `FINGERPRINT`: the digest schema of a new build. The reader's digest of the CP3 parts must stay
-  the recorded one. `'risk-scenario-v8'`
+- each plan that moves and the first year a result moves (`MOVED`);
+- one row for each reason a plan moves, with the figures of its first year (`CAUSES`);
+- the facts the rule moves and the ledger fields it fills (`FACTS`, `FILLED`);
+- the formulas, literals and VBA procedures it changes (`EDITS`);
+- the inputs and law figures that no rule uses yet (`UNUSED`), each of which must leave a Single and a
+  Joint plan as they are.
 
-Each value of each staged input and block is entered alone in each of the four readings, and the
-CP3 inputs and the base view must stay the record's. While an entry is `placed`, no value may move
-the fingerprint or what is read. Once it is `staged`, each value must have a fingerprint of its own
-and be read as itself, except that a Single plan gives one fingerprint for every value of a
-`joint_only` row. The market run is repeated once in scenario 1 and once in scenario 2, with every
-staged entry at its last value. A staged field must be blank in every row of the example and of the
-55 recorded plans.
+Every year of a moved plan is then compared with the independent reference in `tests/reference/`.
 
-What a later task does:
+What a unit does:
 
-1. Run `PYTHONPATH=tools:tests python3 tests/cp4_gate.py --declare cp4-l1a1`, with its own task name.
-   While `Plan Inputs` has rows whose shift is not declared, it prints only the shifts: check the
-   rows of each block, paste them and run it again.
-2. Read each entry it prints before pasting it. Above each one, as comments, are the texts of before
-   and after: of a range the first cell, the last and every distinct form its formulas take
-   relative to their cells, of a long text the words that changed, and of a module the changed lines
-   of each procedure (these come from the CP3 commit, so they need a full clone). The gate proves that
-   the list matches the tree; only a reader can say that a listed change is one the task means to make.
-   For a sheet's look only the elements that differ are named, so look at the sheet.
-3. Replace an older entry that names the same cells, module, name or sheet; each entry names the task
-   that last wrote it. Entries that are still true are not printed again.
-4. Write `STAGED_INPUTS`, `STAGED_FIELDS`, `STAGED_BLOCKS`, `READER_FIELDS` and `FINGERPRINT` by hand,
-   and move the state of an input or block to `staged` in the task that wires it.
-5. Change a source block in `tools/law_sources.py` only. Take each figure from the source its row names, opened
-   that day, and never from another file of the repository: `tests/law_block_check.py` compares the blocks with
-   a second reading, which is worth nothing if one was copied from the other. A figure that cannot be confirmed
-   stays blank with the note "Unavailable". `test_new_fields_inactive` holds the blocks, their sources and the
-   counts in the [CP4 gate record](../docs/decisions/engine-architecture.md#the-cp4-gate-record).
-6. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
-   labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
-6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
-   and retires, and change no other record.
+1. Type the plans, years and figures it expects, before the rule changes.
+2. Change the rule in both engines and commit it.
+3. Run `PYTHONPATH=tools:tests python3 tests/policy_moves.py --show cp5-h7-a`, with its own task name,
+   and read every plan and edit it prints. A plan that was not expected stops the work.
+4. Add the task to `UNITS` in `tests/policy_moves.py`, run `--write` with its name and commit the file. A
+   file is never written over.
+5. Name its own test in `ENGINE` in `tests/cutover/audit_chain.py`, and fill its own `TaskCount` record in
+   `tests/cutover/dispositions.py` with the tests it adds and retires.
 
-What the gate does not hold:
+Change a source block in `tools/law_sources.py` only. Take each figure from the source its row names,
+opened that day, and never from another file of the repository: `tests/law_block_check.py` compares the
+blocks with a second reading, which is worth nothing if one was copied from the other. A figure that
+cannot be confirmed stays blank with the note "Unavailable". `test_new_fields_inactive` holds the blocks,
+their sources and the counts in the [CP4 gate record](../docs/decisions/engine-architecture.md#the-cp4-gate-record).
 
-- The VBA engine's figures. It runs only in Calc and Excel: the gate holds its text, and each task's
+What the chain does not hold:
+
+- The VBA engine's figures. It runs only in Calc and Excel. The chain holds its text, and each unit's
   Calc checks hold its figures.
-- The base view of the 55 recorded plans. Their ledger and funding numbers are held by hex; the view's
-  414 fields are held for the example's four readings only.
-- Any figure of the 55 recorded plans under a staged value: their saved records have no cell for one.
-  The gate tries staged values in the example only, and the market run only at each entry's last value.
-  `test_new_inputs_inactive` enters the last value of every staged input in five of those plans.
-- The visible labels against their inputs (step 5 above).
-- How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional
-  formats, protection, widths and links are new work with tests of their own.
-- The workbook-wide settings: calculation mode, opening view and theme.
-- Every number of a source block but the one its entry names: the others are held as declared
-  literals, not tried.
-- Saved results and the build stamp (`Engine_State!B12`), which the draft does not have.
-- That the workbook, the Python reader and the VBA reader refuse the same values, which the input
-  tasks test.
+- The visible labels against their inputs: `test_ordered_inputs` does.
+- How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional formats,
+  protection, widths and links have tests of their own.
+
+The records of the earlier stages (`tests/golden/python_*`) are still compared with each other. The
+engine is compared with them no longer. To run those comparisons, check out the last commit whose
+`tools` tree is `policy_moves.CP4_TOOLS`.
 
 ## Check a change
 

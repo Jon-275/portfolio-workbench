@@ -169,7 +169,7 @@ class MovementTests(TestCase):
 
     def test_the_engine_is_the_record(self) -> None:
         """The engine at stage S1c gives every recorded number by hex, and the tapes' fingerprints."""
-        moves.unless_all_stages(self, 'the engine at S1c is the S1c market record (test_risk_s2_record holds S2)')
+        moves.unless_all_stages(self, 'the engine at S1c is the S1c market record')
         self.assertEqual(record.measured(), record.read())
         contents = record.read()
         SEEN['engine_numbers'] += sum(baseline.is_hex(value) for population in (moves.ENDINGS, 'stress_codes')
@@ -197,7 +197,7 @@ class ElsewhereTests(TestCase):
 
     def test_the_engine_keeps_each_price_path_outcome_and_ending_to_the_cent(self) -> None:
         """Each of the 312 household price paths: its first shortfall age exactly, its ending within half a cent."""
-        moves.unless_all_stages(self, 'the 312 price paths at S1c to the cent (test_risk_s2_record holds S2)')
+        moves.unless_all_stages(self, 'the 312 price paths at S1c to the cent')
         contents = record.read()['price_paths']
         self.assertEqual(sum(len(paths) for paths in contents.values()), 312)
         for name, paths in contents.items():

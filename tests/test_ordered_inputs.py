@@ -22,7 +22,7 @@ Invariants:
   Inputs`` that speaks shows it after every older message. The spouse rows are checked only in a Joint plan.
 - I12. Column H of ``Plan Inputs`` is the status column, and the section index stands in column J.
 
-The CP4 gate (``test_cp4_gate``) holds that nothing else in the workbook moved. It does not hold that a visible
+``policy_moves`` holds that nothing else in the workbook moves. It does not hold that a visible
 label is on the row whose entry feeds the input of that name, which ``Build`` does, nor the entry rules, number
 formats, widths, locks and links of ``Plan Inputs``, which ``Editor``, ``Validation`` and ``Status`` do.
 """
@@ -643,7 +643,7 @@ class Chain(TestCase):
         for text in (whole['B154'], shown, *(whole[f'I{row}'] for row in STAGED_ROWS)):
             self.assertLessEqual(len(text), 500)
             self.assertNotIn('IFERROR', text)
-        # The gate holds that only a declared cell changed. These checks are cut into helper cells and may not be one.
+        # The policy chain holds that only a named cell changes. These checks are cut into helper cells and may not be one.
         frozen = {('Inputs', cell) for cell in ('B71', 'B84', 'B99', 'B125', 'B129', 'B142')} | {('Engine_State', 'B4')}
         for entry in cp4_gate.declared().formulas:
             if entry.task != 'cp4-l1a1':
@@ -688,7 +688,7 @@ class Status(TestCase):
 
 
 class Notes(TestCase):
-    """The notes beside the staged rows. The CP4 gate holds the older texts next to them."""
+    """The notes beside the staged rows. The policy chain holds the older texts next to them."""
 
     def test_notes(self) -> None:
         """Each note says what to enter, and what a blank means where one is accepted. It promises no rule."""

@@ -53,6 +53,7 @@ import engine_parity as parity
 import example_values
 import fresh_risk_fixture
 import package_macro
+import policy_moves
 from risk_engine.market_layout import funding_paths, trial
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import digest, imports, python_files
@@ -133,7 +134,7 @@ class Sources(unittest.TestCase):
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
         self.assertEqual((len(lines), digest(lines)), OTHER_MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
         after = '    RefreshSheet "Conversion Detail", refresh\n    RefreshSheet "Income_Targeting", refresh\n    RefreshSheet "Funding_Paths", refresh\n'
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)

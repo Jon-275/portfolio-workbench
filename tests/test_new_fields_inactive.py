@@ -33,7 +33,7 @@ A **source block** is a table of law figures at the foot of ``Tax_Tables``, list
   figure changes both and no result.
 - T6. Each block says "Not used yet".
 
-``test_cp4_gate`` holds the other side: no figure, formula, literal or name moves but the declared ones.
+``policy_moves`` holds the other side: no figure, formula, literal or name moves but those a policy unit names.
 """
 
 from __future__ import annotations

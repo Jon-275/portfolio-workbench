@@ -17,8 +17,8 @@ unless
 4. this machine is the one the market was recorded on.
 
 ``test_risk_or1_record`` pins the manifest's hash, requires the stage S4 record
-(``golden/python_s4``) with the stage OR1 movement applied to equal this record by hex, and
-holds the engine to it. Only Oregon plans differ from the S4 record.
+(``golden/python_s4``) with the stage OR1 movement applied to equal this record by hex.
+The engine is held by ``policy_moves``. Only Oregon plans differ from the S4 record.
 
     PYTHONPATH=tools:tests python tests/or1_record.py --write
 """

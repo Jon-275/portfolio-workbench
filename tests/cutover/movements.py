@@ -27,8 +27,8 @@ MOVED = {'statuses': 33, 'values shown in one rule only': 130, 'values moved': 1
          'displayed cent flips': 12447, 'displayed dollar flips': 3151, 'largest move in cents': 73402, 'rows': 2502}
 SOURCES = {
     CONVERSION: 'cbdfb72a764670a914a614e0a602347d25a0c10ffc5bb14517937ff932067099',
-    'tests/precision_moves.py': '92445d445d844835350c71b81efcde59e806a0dde93c6a7889b8c7572b64b34c',
-    'tests/test_risk_precision_moves.py': '78bca06b3a69a8e8c0d9c2d71a819ce19de67daed4d928c8a5158bbcb464e53b',
+    'tests/precision_moves.py': '4bb67365c8e7711de0b6396f2b6d6b4f71d35b183de1564193d7ea7209b0deed',
+    'tests/test_risk_precision_moves.py': 'a5c68094736d7e060576e605ed7efc1ee5d9363795e47d739f64210f9b6b561d',
 }
 REVIEW = {
     'movement-preentry/census.py': '48331837c0b13f23c6b48bc242da9e955bce860aa05438eee312bc9d46469513',

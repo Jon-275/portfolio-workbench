@@ -1,8 +1,7 @@
 """Hold the cap on money inputs: one bound, one status, every site (owner ruling of 2026-12-16, round 3, item 2).
 
 States: a money input is admitted or refused. Nothing else changes: an admitted plan runs as
-before, and the populations of the stage S2 record are held to it by hex, with the count of
-refusals, in ``test_risk_s2_record``.
+before, and ``policy_moves`` runs every recorded population: a refusal there stops it.
 
 Invariants:
 

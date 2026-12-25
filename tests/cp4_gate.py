@@ -1,7 +1,8 @@
-"""Record what CP3 built, once, and compare a later tree with the record: the CP4 no-movement gate.
+"""Read the record of what CP3 built, and what a tree builds in the same form.
 
 Milestone L05 (checkpoint CP4) adds input rows, ledger fields and law source blocks that no rule uses yet.
-``test_cp4_gate`` holds what CP3 gave while they are added. The Python engine's CP3 figures are already on
+``test_cp4_gate`` compared every tree with this record while they were added, and ended when the first policy
+unit moved a figure. ``policy_moves`` starts from the record now. The Python engine's CP3 figures are already on
 disk as the stage LS record (``golden/python_ls``). This file records what was not, in ``golden/cp4_gate/``:
 
 - ``build.json.gz``: every formula and every literal cell (number, text or logical) of the 27 sheets of the
@@ -26,20 +27,15 @@ Who may write the record: the rule of ``ls_record``. ``--write`` refuses unless 
 ``contracts`` folders of this checkout's ``HEAD`` and of ``CP3_COMMIT`` are the named trees, the working
 tree is clean, the folder is absent or empty, and this machine is the one the market was recorded on.
 
-What a later task may change is what it declares, and nothing else. The declared lists are
-``cp4_declared_inputs`` and ``cp4_declared_fields``, in the classes below. The comparers here take the
-record, what this tree gives and the declared lists, and return each difference that is not declared and
-each declaration that did not happen, as text. ``--declare TASK`` prints the entries for the differences
-no entry covers yet, each under the texts of before and after, ready to paste after they are read.
+The declared lists, ``cp4_declared_inputs`` and ``cp4_declared_fields``, in the classes below, name what each
+task of L05 added. They are kept for the inputs, ledger fields and law blocks they name.
 
     PYTHONPATH=tools:tests python tests/cp4_gate.py --write
-    PYTHONPATH=tools:tests python tests/cp4_gate.py --declare cp4-l1a1
 """
 
 from __future__ import annotations
 
 import atexit
-import difflib
 import gzip
 import json
 import posixpath
@@ -47,18 +43,15 @@ import re
 import subprocess
 import sys
 from argparse import ArgumentParser
-from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, fields, is_dataclass, replace
-from functools import cache, partial
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, fields, is_dataclass
+from functools import cache
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from lxml import etree
-from openpyxl import load_workbook
-from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter, range_boundaries
 
 import candidate_layout
@@ -68,21 +61,17 @@ import formula_split
 import input_order
 import ledger_fields
 import ls_record
-import market_record
 import older_layout_baseline as older
 import precision_moves as moves
 import precision_record
 import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
-import state_catalog
 from risk_engine import annual, ledger_view
-from risk_engine import scenario as reader
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import PathSpec, path_model, path_specs, plan_ages, run_path
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
-from test_python_baseline import differences
 from vba_modules import ENGINE
 from workbook_formulas import FormulaView, R, X, split_reference
 
@@ -103,7 +92,6 @@ LAW = 'Tax_Tables'
 # The tasks that may declare a move, and the digest schema of a CP3 build.
 TASKS = ('cp4-l1a1', 'cp4-l1a2', 'cp4-l1b', 'cp4-l2a', 'cp4-l2b')
 CP3_FINGERPRINT = 'risk-scenario-v6'
-FINGERPRINTS = (CP3_FINGERPRINT, 'risk-scenario-v7', 'risk-scenario-v8')
 SCENARIOS = (1, 2, 3)
 # Fictional entries of a couple on detailed healthcare, by Inputs row: cover before and on Medicare, costs an HSA
 # can and cannot pay, an HSA, a first death at 84 and four years of care from 80. The example has none of these.
@@ -113,17 +101,10 @@ HEALTHCARE = {31: 40000, 34: 4000, 54: 84, 58: 80, 59: 60000, 60: 4, 101: 1, 102
 # The readings of the example, each a scenario and the entries laid over it. Scenario 1 is a Single plan.
 READINGS: dict[str, tuple[int, Mapping[int, Any]]] = {**{str(scenario): (scenario, {}) for scenario in SCENARIOS},
                                                       '2 on detailed healthcare': (2, HEALTHCARE)}
-# The readings whose market run is repeated with every staged entry at its last value: a Single and a Joint plan.
-STAGED_MARKETS = ('1', '2')
 # The parts of what the reader gives at CP3.
 READER_FIELDS = ('values', 'one_offs', 'allocation', 'law', 'risk', 'state_policy', 'conventions', 'digest')
-LAST_INPUT_ROW = 142
 FILING_ROW = filing_profile.PROFILE_ROW
-KINDS = {'added': (False, True), 'removed': (True, False), 'changed': (True, True)}
-STATES = ('placed', 'staged')
 CENT = 0.005
-# What the LS record holds of the market as digests, which are compared only on the machine that recorded them.
-ELSEWHERE = ('the return and inflation tapes', 'the digests of the 2,000 endings', 'the amounts and path digests of the 312 price paths')
 SHOWN = 5
 OPTION = '--test-ordered-state-catalog-runtime'
 Record = dict[str, Any]
@@ -313,71 +294,6 @@ def addresses(cells: Iterable[str]) -> list[str]:
     return found
 
 
-def tells_values_apart(values: Sequence[Any]) -> bool:
-    """Whether a staged entry's values can show that it is read: all different, and one of them a real value.
-
-    Values are compared as Python compares them, so ``0``, ``0.0`` and ``False`` are one. A real value is
-    neither blank nor zero; of texts and logicals there must be two that are not blank.
-    """
-    entered = [value for value in values if value not in (None, '')]
-    choices = any(isinstance(value, (str, bool)) for value in entered)
-    return len(set(values)) == len(values) and (len(entered) > 1 if choices else any(entered))
-
-
-def block_problems(blocks: Sequence[StagedBlock]) -> list[str]:
-    """Name each source block whose range is not its own: over CP3 rows, over another block or without its number cell."""
-    record = recorded_build()
-    last = max(split_address(address)[1] for part in ('sheets', 'literals') for address in record[part][LAW])
-    problems: list[str] = []
-    for block in blocks:
-        own = set(addresses((block.cells,)))
-        if min(split_address(address)[1] for address in own) <= last or block.cell not in own or any(
-                own & set(addresses((other.cells,))) for other in blocks if other is not block):
-            problems.append(f'{block}: a block holds its number cell, is below row {last} of {LAW} and shares no cell with another')
-    return problems
-
-
-def declared_problems(found: Declared) -> list[str]:
-    """Name each entry of the declared lists that is not a thing a task of L05 may declare."""
-    problems = [f'the fingerprint {found.fingerprint} is not one of {FINGERPRINTS}'] * (found.fingerprint not in FINGERPRINTS)
-    entries = (*found.shifts, *found.formulas, *found.literals, *found.looks, *found.names, *found.modules, *found.staged_inputs,
-               *found.staged_blocks, *found.reader_fields)
-    problems += [f'{entry}: {entry.task} is not a task of L05 that may declare a move' for entry in entries
-                 if entry.task not in TASKS]
-    problems += [f'{entry}: only {", ".join(MOVING)} may move' for entry in (*found.shifts, *found.formulas)
-                 if entry.sheet not in MOVING]
-    problems += [f'{entry}: {entry.sheet} is not a sheet whose {what} the record holds' for what, listed, sheets in (
-        ('literals', found.literals, recorded_build()['literals']), ('look', found.looks, recorded_build()['looks']))
-        for entry in listed if entry.sheet not in sheets]
-    sourced = {address for block in found.staged_blocks for address in addresses((block.cells,))}
-    problems += [f'{entry}: a literal of {LAW} may only be added, inside the cells of a declared source block'
-                 for entry in found.literals if entry.sheet == LAW
-                 and (entry.kind != 'added' or not sourced.issuperset(addresses(entry.cells)))]
-    for shift in found.shifts:
-        crossing = [other for other in found.shifts if other is not shift and other.sheet == shift.sheet
-                    and other.rows[0] <= shift.rows[1] and shift.rows[0] <= other.rows[1]
-                    and column_index_from_string(other.columns[0]) <= column_index_from_string(shift.columns[1])
-                    and column_index_from_string(shift.columns[0]) <= column_index_from_string(other.columns[1])]
-        if crossing or shift.by == 0 or shift.rows[0] > shift.rows[1]:
-            problems.append(f'{shift}: a shift moves a block of rows that no other shift moves, by a number of rows')
-    for staged in (*found.staged_inputs, *found.staged_blocks):
-        if staged.state not in STATES or not tells_values_apart(staged.values):
-            problems.append(f'{staged}: a staged entry is {" or ".join(STATES)} and lists different values, one of them neither '
-                            'blank nor zero (of texts or logicals, two that are not blank)')
-    problems += [f'{entry}: a staged input is on a row after {LAST_INPUT_ROW}' for entry in found.staged_inputs
-                 if entry.row <= LAST_INPUT_ROW]
-    problems += block_problems(found.staged_blocks)
-    read = {entry.key for entry in (*found.staged_inputs, *found.staged_blocks) if entry.state == 'staged'}
-    problems += [f'{field}: a part the reader gains names the staged inputs or blocks it is read from, each listed and in '
-                 'the state staged' for field in found.reader_fields if not field.keys or not read.issuperset(field.keys)]
-    keys = Counter([*(f'input {entry.key}' for entry in found.staged_inputs), *(f'row {entry.row}' for entry in found.staged_inputs),
-                    *(f'block {entry.key}' for entry in found.staged_blocks), *(f'field {name}' for name in found.staged_fields),
-                    *(f'reader field {field.name}' for field in found.reader_fields), *(f'name {entry.name}' for entry in found.names),
-                    *(f'module {entry.name}' for entry in found.modules), *(f'look {entry.sheet}' for entry in found.looks)])
-    problems += [f'{key} is declared {count} times' for key, count in sorted(keys.items()) if count > 1]
-    return problems
-
-
 def stored(value: Any) -> Any:
     """Write a value read or computed in the form the record keeps: a float as hex, a text marked as text."""
     if value is None or isinstance(value, bool) or type(value) is int:
@@ -403,11 +319,6 @@ def packed(contents: Any) -> bytes:
 def text_digest(text: str) -> str:
     """Hash a text."""
     return sha256(text.encode()).hexdigest()
-
-
-def cells_digest(texts: Mapping[str, str]) -> str:
-    """Hash cells: each address and its text on a line, in the order of the addresses as text."""
-    return text_digest(''.join(f'{address}\t{texts[address]}\n' for address in sorted(texts)))
 
 
 def read_gz(path: Path) -> Any:
@@ -561,288 +472,6 @@ def whole_formulas(sheets: Sheets, sheet: str) -> dict[str, str]:
     return found
 
 
-def _delta(shifts: Sequence[Shift], sheet: str, column: int | None, row: int) -> int:
-    """The rows a cell moves by. With no column, the rows a whole row moves by when every shift of it agrees."""
-    found = {shift.by for shift in shifts if shift.sheet == sheet and shift.rows[0] <= row <= shift.rows[1]
-             and (column is None or column_index_from_string(shift.columns[0]) <= column <= column_index_from_string(shift.columns[1]))}
-    return found.pop() if len(found) == 1 else 0
-
-
-_REFERENCE = re.compile(r"((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?")
-_CORNER = re.compile(r'(\$?)([A-Z]{1,3})(\$?)(\d+)')
-
-
-def rewritten(text: str, sheet: str, corner: Callable[[str, re.Match[str]], str], phrase: Callable[[str], str]) -> str:
-    """Rewrite a formula of a sheet: each end of each reference by ``corner``, given its sheet, and each text by ``phrase``."""
-    tokens = Tokenizer('=' + text)
-    if tokens.render() != '=' + text:
-        raise ValueError(f'A formula of {sheet} cannot be read back as it is written: {text[:80]}')
-    parts: list[str] = []
-    for token in tokens.items:
-        value = token.value
-        if token.type == Token.OPERAND and token.subtype == Token.RANGE and (found := _REFERENCE.fullmatch(value)):
-            owner = split_reference(value, sheet)[0]
-            ends = [_CORNER.fullmatch(end) for end in found.groups()[1:] if end]
-            value = (found[1] or '') + ':'.join(corner(owner, end) for end in ends if end)
-        elif token.type == Token.OPERAND and token.subtype == Token.TEXT:
-            value = phrase(value)
-        parts.append(value)
-    return ''.join(parts)
-
-
-def moved_mentions(text: str, shifts: Sequence[Shift]) -> str:
-    """Move each cell or row of a moving sheet that a text names."""
-    names = sorted({shift.sheet for shift in shifts}, key=len, reverse=True)
-    if not any(name in text for name in names):
-        return text
-
-    def moved(found: re.Match[str]) -> str:
-        """Move one of them."""
-        row = int(found[3])
-        by = _delta(shifts, found[1], column_index_from_string(found[2]) if found[2] else None, row)
-        return found[0][:found.start(3) - found.start(0)] + str(row + by)
-
-    return re.sub(r"(?<![A-Za-z0-9_'])(" + '|'.join(map(re.escape, names)) + r')(?:!([A-Z]{1,3})| row )(\d+)(?!\d)', moved, text)
-
-
-def moved_text(text: str, sheet: str, shifts: Sequence[Shift]) -> str:
-    """Rewrite a formula of a sheet for the shifts: each reference to a moved cell, and each mention in a message."""
-    def corner(owner: str, end: re.Match[str]) -> str:
-        """Move one end of a reference."""
-        row = int(end[4])
-        return f'{end[1]}{end[2]}{end[3]}{row + _delta(shifts, owner, column_index_from_string(end[2]), row)}'
-
-    return rewritten(text, sheet, corner, lambda value: moved_mentions(value, shifts)) if shifts else text
-
-
-def relative_text(text: str, sheet: str, address: str, *, anchored: bool) -> str:
-    """Write a formula's references by their distance from its cell, so that a filled range reads as one text.
-
-    A row or column held by ``$`` stays as it is if ``anchored``, and is written as a distance if not.
-    """
-    column, row = split_address(address)
-
-    def corner(_: str, end: re.Match[str]) -> str:
-        """Write one end of a reference as R1C1 text."""
-        across, down = column_index_from_string(end[2]), int(end[4])
-        return (f'R{down}' if end[3] and anchored else f'R[{down - row}]') + (f'C{across}' if end[1] and anchored else f'C[{across - column}]')
-
-    return rewritten(text, sheet, corner, str)
-
-
-def expected_cells(record: Mapping[str, Any], sheet: str, shifts: Sequence[Shift], part: str) -> dict[str, str]:
-    """The formulas (``part`` is ``sheets``) or literals the record gives a sheet once the shifts are applied.
-
-    They are keyed by the address of now. Two cells that the shifts put on one address are refused.
-    """
-    cells = record[part][sheet]
-    if part == 'sheets' and sheet in MOVING:
-        cells = whole_formulas(record['sheets'], sheet)
-    if sheet not in MOVING or not shifts:
-        return dict(cells)
-    found: dict[str, str] = {}
-    for address, text in cells.items():
-        column, row = split_address(address)
-        target = f'{get_column_letter(column)}{row + _delta(shifts, sheet, column, row)}'
-        if target in found:
-            raise ValueError(f'The shifts put two cells of {sheet} on {target}.')
-        found[target] = moved_text(text, sheet, shifts) if part == 'sheets' else moved_mentions(text, shifts)
-    return found
-
-
-def found_cells(found: Mapping[str, Any], sheet: str, part: str) -> dict[str, str]:
-    """This tree's formulas or literals of a sheet, in the form ``expected_cells`` gives the record's."""
-    return expected_cells(found, sheet, (), part)
-
-
-def _short(text: str | None) -> str:
-    """Show a text, or the start and length of a long one."""
-    return 'nothing' if text is None else text if len(text) <= 120 else f'{text[:110]}... ({len(text)} characters)'
-
-
-def entry_problem(what: str, entry: Cells, expected: Mapping[str, str], found: Mapping[str, str]) -> str | None:
-    """Say how a declared entry is not what happened to its cells, or return nothing."""
-    own = addresses(entry.cells)
-    label = f'{entry.task} declares {what}s {entry.sheet}!{",".join(entry.cells)} {entry.kind}'
-    before = {address: expected[address] for address in own if address in expected}
-    after = {address: found[address] for address in own if address in found}
-    if entry.kind not in KINDS or len(own) != entry.count or len(set(own)) != len(own):
-        return f'{label}: an entry is added, removed or changed, counts its cells and names each cell once'
-    if (len(before), len(after)) != tuple(len(own) * held for held in KINDS[entry.kind]):
-        return f'{label}: {len(before)} of its {len(own)} cells are in the CP3 record and {len(after)} in this tree'
-    if same := [address for address in own if entry.kind == 'changed' and before[address] == after[address]]:
-        return f'{label}: {len(same)} of them did not change: {same[:SHOWN]}'
-    digests = cells_digest(before) if before else None, cells_digest(after) if after else None
-    return None if digests == (entry.before, entry.after) else (
-        f'{label}: its texts are not the declared ones (before {digests[0]}, after {digests[1]})')
-
-
-def cell_findings(what: str, sheet: str, expected: Mapping[str, str], found: Mapping[str, str],
-                  entries: Sequence[Cells]) -> list[str]:
-    """Name each cell that differs with no declaration, and each declaration that is not what happened."""
-    problems = [problem for entry in entries if (problem := entry_problem(what, entry, expected, found))]
-    covered = Counter(address for entry in entries for address in addresses(entry.cells))
-    if twice := [address for address, count in covered.items() if count > 1]:
-        problems.append(f'{len(twice)} {what}s of {sheet} are declared more than once: {twice[:SHOWN]}')
-    loose = sorted((address for address in expected.keys() | found.keys()
-                    if expected.get(address) != found.get(address) and address not in covered), key=split_address)
-    if loose:
-        problems.append(f'{len(loose)} {what}s of {sheet} differ from CP3 and no task declares them: ' + '; '.join(
-            f'{address}: {_short(expected.get(address))} -> {_short(found.get(address))}' for address in loose[:SHOWN]))
-    return problems
-
-
-def suggested_cells(task: str, sheet: str, expected: Mapping[str, str], found: Mapping[str, str],
-                    held: Sequence[Cells] = ()) -> list[Cells]:
-    """The entries for every difference of a sheet that no true entry of ``held`` covers, a run of rows of a column each."""
-    covered = {address for entry in held if entry_problem('cell', entry, expected, found) is None for address in addresses(entry.cells)}
-    runs: list[tuple[str, int, list[int]]] = []
-    for address in sorted((expected.keys() | found.keys()) - covered, key=split_address):
-        if expected.get(address) == found.get(address):
-            continue
-        kind = 'added' if address not in expected else 'removed' if address not in found else 'changed'
-        column, row = split_address(address)
-        if runs and runs[-1][:2] == (kind, column) and runs[-1][2][-1] == row - 1:
-            runs[-1][2].append(row)
-        else:
-            runs.append((kind, column, [row]))
-    entries: list[Cells] = []
-    for kind, column, rows in runs:
-        own = [f'{get_column_letter(column)}{row}' for row in rows]
-        before = {address: expected[address] for address in own if address in expected}
-        after = {address: found[address] for address in own if address in found}
-        entries.append(Cells(task, sheet, (own[0] if len(own) == 1 else f'{own[0]}:{own[-1]}',), kind, len(own),
-                             cells_digest(before) if before else None, cells_digest(after) if after else None))
-    return entries
-
-
-def changed_places(was: str, now: str) -> list[str]:
-    """Each place where two long texts differ, word by word, after the 30 characters that lead to it."""
-    old, new = (re.findall(r'\w+|\W', text) for text in (was, now))
-    return [f'  after {"".join(old[:start])[-30:]!r}: {"".join(old[start:end])!r} -> {"".join(new[first:last])!r}'
-            for tag, start, end, first, last in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes() if tag != 'equal']
-
-
-def shown_cells(entry: Cells, expected: Mapping[str, str], found: Mapping[str, str], *, literal: bool) -> list[str]:
-    """What an entry's cells held and hold, to be read before it is pasted.
-
-    The first and the last cell are shown whole, and where a long text changed. Of a range, every other text
-    is shown once: a formula by its references' distance from the cell, or with those held by ``$`` as they
-    are, whichever has fewer forms.
-    """
-    own = addresses(entry.cells)
-
-    def alike(anchored: bool) -> dict[str, list[str]]:
-        """Group the cells by what they held and hold, written relative to each cell."""
-        groups: dict[str, list[str]] = {}
-        for address in own:
-            was, now = (text if text is None or literal else relative_text(text, entry.sheet, address, anchored=anchored)
-                        for text in (expected.get(address), found.get(address)))
-            groups.setdefault(f'{was or "nothing"} -> {now or "nothing"}', []).append(address)
-        return groups
-
-    lines: list[str] = []
-    for address in dict.fromkeys((own[0], own[-1])):
-        was, now = expected.get(address, 'nothing'), found.get(address, 'nothing')
-        lines += [f'{entry.sheet}!{address}: {was} -> {now}', *(changed_places(was, now) if len(was) > 120 else [])]
-    if len(own) > 2:
-        groups = min(alike(True), alike(False), key=len)
-        lines += [f'{len(own)} cells, {len(groups)} relative form{"s" * (len(groups) > 1)}:',
-                  *(f'  {len(cells)} from {cells[0]}: {form}' for form, cells in groups.items())]
-    return lines
-
-
-_RELAY = re.compile(r"'Plan Inputs'!\$[A-Z]+\$(\d+)")
-# How a relay of Inputs starts: the formula that hands on one entry cell of Plan Inputs.
-_RELAYED = "IF(ISBLANK('Plan Inputs'!"
-
-
-def suggested_shifts(task: str, record: Mapping[str, Any], found: Mapping[str, Any]) -> list[Shift]:
-    """The row shifts of ``Plan Inputs`` that the relays of ``Inputs`` show, for a builder to check and declare.
-
-    A relay of ``Inputs`` names one row of ``Plan Inputs``. Where the record's relay and this tree's name
-    different rows, the row moved. A row no relay names (a heading) moves with the rows below it if its texts
-    are found there, else with the rows above. Neighbouring rows that move by one count are one block; the
-    columns are A to G, the entry area of CP3.
-    """
-    moved: dict[int, int] = {}
-    for address, text in record['sheets']['Inputs'].items():
-        was, now = set(_RELAY.findall(text)), set(_RELAY.findall(found['sheets']['Inputs'].get(address, '')))
-        if len(was) == len(now) == 1:
-            row = int(was.pop())
-            if moved.setdefault(row, int(now.pop()) - row) != moved[row]:
-                raise ValueError(f'Two relays of Inputs place row {row} of Plan Inputs on two rows.')
-
-    def texts(build: Mapping[str, Any], row: int) -> list[str | None]:
-        """Read the literals of a row's entry area."""
-        return [build['literals']['Plan Inputs'].get(f'{column}{row}') for column in 'ABCDEFG']
-
-    for row in range(max(moved), min(moved), -1):
-        if row not in moved:
-            below = moved[row + 1]
-            above = moved[max(other for other in moved if other < row)]
-            moved[row] = below if any(texts(record, row)) and texts(record, row) == texts(found, row + below) else above
-    blocks: list[Shift] = []
-    for row in sorted(moved):
-        if blocks and blocks[-1].rows[1] == row - 1 and blocks[-1].by == moved[row]:
-            blocks[-1] = replace(blocks[-1], rows=(blocks[-1].rows[0], row))
-        elif moved[row]:
-            blocks.append(Shift(task, 'Plan Inputs', ('A', 'G'), (row, row), moved[row]))
-    return blocks
-
-
-def sheet_findings(record: Mapping[str, Any], found: Mapping[str, Any], sheet: str, entries: Declared) -> list[str]:
-    """Hold a sheet's formulas and literals to the record, each at its address, but for what the lists declare."""
-    if sheet not in record['order'] or sheet not in found['order']:
-        return [f'{sheet} is a sheet of {"the CP3 build" if sheet in record["order"] else "this tree"} only']
-    return [line for what, part, listed in (('formula', 'sheets', entries.formulas), ('literal', 'literals', entries.literals))
-            for line in cell_findings(what, sheet, expected_cells(record, sheet, entries.shifts, part), found_cells(found, sheet, part),
-                                      [entry for entry in listed if entry.sheet == sheet])]
-
-
-def look_findings(record: Mapping[str, str], found: Mapping[str, str], sheet: str, entries: Sequence[Look]) -> list[str]:
-    """Hold how a sheet looks to the record, element by element, but for the elements a task declares."""
-    differing = suggested_look('', sheet, record, found)
-    entry = next((entry for entry in entries if entry.sheet == sheet), None)
-    if entry is None:
-        return [f'{sheet} looks other than at CP3 and no task declares it: {", ".join(differing.parts)}'] if differing else []
-    if differing is None or replace(entry, task='') != differing:
-        return [f'{entry.task} declares that {sheet} looks other than at CP3 as {entry}; what happened is {differing}']
-    return []
-
-
-def suggested_look(task: str, sheet: str, record: Mapping[str, str], found: Mapping[str, str]) -> Look | None:
-    """The entry for how a sheet looks now, or nothing when it looks as at CP3."""
-    parts = tuple(sorted(name for name in record.keys() | found.keys() if record.get(name) != found.get(name)))
-    before, after = (cells_digest({name: look.get(name, 'nothing') for name in parts}) for look in (record, found))
-    return Look(task, sheet, parts, before, after) if parts else None
-
-
-def shift_findings(record: Mapping[str, Any], shifts: Sequence[Shift]) -> list[str]:
-    """Name each declared shift that moves nothing: no CP3 cell is in the block and no recorded formula refers to it."""
-    def moves(shift: Shift) -> bool:
-        """Say whether a shift moves a cell or changes a formula."""
-        return (any(_delta((shift,), shift.sheet, *split_address(address)) for part in ('sheets', 'literals')
-                    for address in record[part][shift.sheet])
-                or any(moved_text(text, sheet, (shift,)) != text for sheet in MOVING for text in record['sheets'][sheet].values()))
-
-    return [f'{shift}: no CP3 cell is in the block and no recorded formula refers to it, so the shift moves nothing'
-            for shift in shifts if not moves(shift)]
-
-
-def name_findings(record: Mapping[str, str], found: Mapping[str, str], entries: Sequence[Name]) -> list[str]:
-    """Name each defined name that differs with no declaration, and each declaration that is not what happened."""
-    by_name = {entry.name: entry for entry in entries}
-    problems: list[str] = []
-    for name in sorted(record.keys() | found.keys() | by_name.keys()):
-        was, now, entry = record.get(name), found.get(name), by_name.get(name)
-        if entry is None and was != now:
-            problems.append(f'the name {name} differs from CP3 and no task declares it: {was} -> {now}')
-        elif entry is not None and (was == now or (entry.before, entry.after) != (was, now)):
-            problems.append(f'{entry.task} declares the name {name} as {entry.before} -> {entry.after}; it is {was} -> {now}')
-    return problems
-
-
 _START = re.compile(r'(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(?:(Sub|Function)|Property\s+(Get|Let|Set))\s+(\w+)')
 _END = re.compile(r'End (?:Sub|Function|Property)\b')
 
@@ -891,68 +520,10 @@ def modules_of(texts: Mapping[str, str]) -> Record:
             for name, text in texts.items()}
 
 
-def suggested_modules(task: str, record: Mapping[str, Any], found: Mapping[str, Any]) -> list[Module]:
-    """The entry of every module that differs from the record, with the parts that differ.
-
-    Where the parts a module keeps stand in another order than at CP3, ``(order)`` is one of its parts.
-    """
-    nothing: Record = {'sha256': None, 'parts': []}
-    entries: list[Module] = []
-    for name in sorted(record.keys() | found.keys()):
-        was, now = record.get(name, nothing), found.get(name, nothing)
-        old, new = dict(map(tuple, was['parts'])), dict(map(tuple, now['parts']))
-        parts = sorted(label for label in old.keys() | new.keys() if old.get(label) != new.get(label))
-        if [label for label in old if label in new] != [label for label in new if label in old]:
-            parts.append('(order)')
-        if was['sha256'] != now['sha256']:
-            entries.append(Module(task, name, tuple(parts), was['sha256'], now['sha256']))
-    return entries
-
-
-def module_findings(record: Mapping[str, Any], texts: Mapping[str, str], entries: Sequence[Module]) -> list[str]:
-    """Name each module that differs with no declaration, and each declaration that is not what happened."""
-    differing = {entry.name: entry for entry in suggested_modules('', record, modules_of(texts))}
-    declared_ones = {entry.name: entry for entry in entries}
-    problems = [f'{name}.bas differs from CP3 and no task declares it: {list(differing[name].parts)}'
-                for name in sorted(differing.keys() - declared_ones.keys())]
-    for name, entry in sorted(declared_ones.items()):
-        happened = differing.get(name)
-        if happened is None or replace(entry, task='', parts=tuple(sorted(entry.parts))) != replace(
-                happened, parts=tuple(sorted(happened.parts))):
-            problems.append(f'{entry.task} declares {name}.bas {list(entry.parts)}, {entry.before} -> {entry.after}; the parts that '
-                            + (f'differ from CP3 are {list(happened.parts)}, {happened.before} -> {happened.after}' if happened
-                               else 'differ from CP3 are none'))
-    return problems
-
-
-def engine_findings() -> list[str]:
-    """Hold this tree's engine modules to the CP3 record but for the parts the declared lists name.
-
-    The engine checks of ``test_cutover_phase_4`` to ``test_cutover_phase_7`` hold it too.
-    """
-    return module_findings(recorded_build()['modules'], sources(), declared().modules)
-
-
 def recorded_engine() -> list[str]:
     """The name and SHA-256 of each engine module at CP3, a line each, in the order the product lists its modules."""
     record = recorded_build()['modules']
     return [f'{module.name}\t{record[module.name]["sha256"]}' for module in ENGINE if module.name in record]
-
-
-def cp3_module(name: str) -> str:
-    """Read an engine module as the CP3 commit has it. The record keeps only its hashes, so this needs a full clone."""
-    return subprocess.run(('git', 'show', f'{CP3_COMMIT}:tools/vba/engine/{name}.bas'), cwd=ROOT, check=True,
-                          capture_output=True).stdout.decode('ascii')
-
-
-def shown_module(entry: Module, was: str, now: str) -> list[str]:
-    """The lines that differ in each declared part of a module, those of CP3 after ``-`` and those of now after ``+``."""
-    old, new = dict(module_parts(was)), dict(module_parts(now))
-    lines: list[str] = []
-    for part in entry.parts:
-        changes = difflib.unified_diff(old.get(part, '').splitlines(), new.get(part, '').splitlines(), n=0, lineterm='')
-        lines += [f'{entry.name} {part}:', *(f'  {line}' for line in changes if not line.startswith(('---', '+++')))]
-    return lines
 
 
 @dataclass(frozen=True)
@@ -988,30 +559,6 @@ def read_example(book: Path, name: str, placed: Mapping[tuple[str, str], Any] | 
     return Reading(inputs, ledger_view.written_view(model, result.years))
 
 
-def cp3_digest(book: Path, inputs: PlanInputs, record: Mapping[str, Any]) -> str:
-    """The fingerprint the reader's own digest function gives the CP3 parts of what was read.
-
-    ``record`` is the recorded inputs of the scenario: its input rows and law places are the CP3 ones. The
-    call is the reader's of CP3, argument for argument, so a staged or a source part has no place in it: a
-    task that changes what this returns has moved the v6 digest.
-    """
-    raw = load_workbook(book, read_only=True, keep_links=False)
-    try:
-        california = reader._saved_california(raw['Tax_Tables'])
-        catalog = raw['Risk_Data']['Z2'].value == state_catalog.NATIVE_SCHEMA
-    finally:
-        raw.close()
-    risk, rows, places = inputs.risk, record['values'], record['law']
-    return reader._digest(
-        {row: value for row, value in inputs.values.items() if str(row) in rows}, dict(inputs.one_offs),
-        {place: value for place, value in inputs.law.items() if type(value) in (int, float) and place in places},
-        inputs.allocation,
-        {5: risk.stress_years, **dict(zip((6, 7, 8), risk.guardrail))}, risk.stress_returns, risk.return_basis,
-        real_wage_growth=inputs.conventions.real_wage_growth, benefit_floor=inputs.conventions.benefit_floor,
-        retained_basis=inputs.conventions.retained_basis, explicit_policy=inputs.state_policy, state_runtime=True,
-        with_state_filing=True, california=california, with_state_catalog=catalog)
-
-
 @cache
 def example(name: str) -> Reading:
     """Take one reading of the build this tree authors. Callers never change it."""
@@ -1038,57 +585,6 @@ def stored_view(view: ledger_view.View) -> Record:
                                            for name, sheet, column in registry()}}
 
 
-def input_findings(record: Mapping[str, Any], found: Mapping[str, Any], entries: Declared) -> list[str]:
-    """Hold the inputs read to the record on every CP3 key, and the reader's new parts to the declared ones."""
-    problems: list[str] = []
-    for name, was in record.items():
-        now = found.get(name, '<absent>')
-        if name == 'digest':
-            if (now != was) != entries.fingerprint_moved:
-                problems.append(f'inputs digest: {was} -> {now}, and the declared fingerprint is {entries.fingerprint}')
-            continue
-        if name == 'values' and isinstance(now, Mapping):
-            extra = sorted(set(now) - set(was) - {str(entry.row) for entry in entries.staged_inputs if entry.state == 'staged'}, key=int)
-            problems += [f'inputs values: rows {extra} are read and are neither CP3 rows nor inputs declared staged'] * bool(extra)
-            now = {row: value for row, value in now.items() if row in was}
-        if name == 'law' and isinstance(now, Mapping):
-            sourced = {place for block in entries.staged_blocks if block.state == 'staged' for place in addresses((block.cells,))}
-            extra = sorted(set(now) - set(was) - sourced)
-            problems += [f'inputs law: {len(extra)} places are read beside the CP3 ones and no staged source block holds them: '
-                         f'{extra[:SHOWN]}'] * bool(extra)
-            now = {place: value for place, value in now.items() if place in was}
-        problems += [f'inputs {line}' for line in differences(was, now, name)[:SHOWN]]
-    named = sorted(field.name for field in entries.reader_fields)
-    if sorted(set(found) - set(record)) != named:
-        problems.append(f'the reader gives {sorted(set(found) - set(record))} beside the CP3 parts; {named} is declared')
-    return problems
-
-
-def view_findings(record: Mapping[str, Any], found: Mapping[str, Any], staged: Sequence[str]) -> list[str]:
-    """Hold a base view to the record on every CP3 field by hex, and every staged field to blank in every row."""
-    problems = [f'view years: {record["years"]} -> {found["years"]}'] * (record['years'] != found['years'])
-    for name, column in record['values'].items():
-        problems += [f'view {line}' for line in differences(column, found['values'].get(name, '<absent>'), name)[:2]]
-    extra = set(found['values']) - set(record['values'])
-    if extra != set(staged):
-        problems.append(f'the view holds the new fields {sorted(extra)}; the declared staged fields are {sorted(staged)}')
-    problems += [f'view {name}[{position}]: a staged field holds {value}' for name in sorted(extra)
-                 for position, value in enumerate(found['values'][name]) if value is not None]
-    return problems[:4 * SHOWN]
-
-
-def field_findings(record: Sequence[Sequence[str]], found: Sequence[Sequence[str]], staged: Sequence[str]) -> list[str]:
-    """Hold each CP3 field to its sheet and column, and each new field to a staged one after its sheet's last."""
-    now, old = {name: (sheet, column) for name, sheet, column in found}, {name: (sheet, column) for name, sheet, column in record}
-    problems = [f'field {name}: {place} -> {now.get(name)}' for name, place in old.items() if now.get(name) != place]
-    if sorted(now.keys() - old.keys()) != sorted(staged):
-        problems.append(f'the registry adds {sorted(now.keys() - old.keys())}; the declared staged fields are {sorted(staged)}')
-    last = {sheet: max(ledger_fields.column_index(column) for _, own, column in record if own == sheet) for _, sheet, _ in record}
-    problems += [f'field {name}: {sheet}!{column} is not after the last CP3 column of its sheet' for name, (sheet, column)
-                 in now.items() if name not in old and ledger_fields.column_index(column) <= last.get(sheet, 0)]
-    return problems
-
-
 def market_figures(inputs: PlanInputs) -> dict[str, Any]:
     """Run a plan's paired market paths and stress codes as the release run does: each ending and its outcome."""
     ages, pairs = plan_ages(inputs), inputs.risk.pairs
@@ -1107,51 +603,6 @@ def market_figures(inputs: PlanInputs) -> dict[str, Any]:
     return figures
 
 
-def figure_findings(record: Mapping[str, Any], found: Mapping[str, Any], *, by_hex: bool) -> list[str]:
-    """Hold market figures to the record: outcomes exactly, and each ending by hex or, elsewhere, to the cent."""
-    problems = [f'the figures are not those of the record: {sorted(record.keys() ^ found.keys())[:SHOWN]}'] * (record.keys() != found.keys())
-    for place in record.keys() & found.keys():
-        was, now = record[place], found[place]
-        if was != now and (by_hex or not baseline.is_hex(was) or abs(float.fromhex(was) - float.fromhex(now)) > CENT):
-            problems.append(f'{place}: {was} -> {now}')
-    return sorted(problems)[:2 * SHOWN]
-
-
-def ls_base_plans() -> tuple[list[str], Counter[str]]:
-    """Hold the engine to the stage LS record on the 55 base plans, by hex, and count what was compared."""
-    problems: list[str] = []
-    seen = Counter[str]()
-    for population in moves.RECORDED:
-        for name in moves.names(population):
-            was = ls_record.read(population, name)
-            problems += [f'{population} {name} {line}' for line in differences(was, moves.computed(population, name))[:SHOWN]]
-            seen.update(plans=1, ledger_numbers=baseline.count_numbers(was['ledger']), funding_numbers=baseline.count_numbers(was['funding']))
-    return problems, seen
-
-
-def ls_market(*, by_hex: bool) -> tuple[list[str], Counter[str]]:
-    """Hold the engine to the stage LS record on the market part, and count what was compared and how.
-
-    Where the market was recorded the whole part is compared by hex. Elsewhere the numbers pass through
-    another host's power function and exponential: outcomes are compared exactly and endings to the cent, and
-    the digests of ``ELSEWHERE`` are not compared, since a digest has no cent.
-    """
-    record, stage = ls_record.read_market(), ls_record.SECTIONS[-1]
-    counts = market_record.counts(record)
-    if by_hex:
-        problems = differences(record, market_record.measured(stage))[:2 * SHOWN]
-        return problems, Counter(by_hex=counts['release_endings'] + counts['stress_codes'] + counts['price_paths'])
-    found = {moves.ENDINGS: moves.ending_figures(moves.endings_at(stage))[0],
-             'stress_codes': moves.market_at(stage, 'stress_codes', baseline.EXAMPLE)[0]}
-    problems = [line for population, figures in found.items() for line in figure_findings(record[population], figures, by_hex=False)]
-    for name, paths in record['price_paths'].items():
-        figures = moves.market_at(stage, 'price_paths', name)[0]
-        for part in ('first_shortfall_age', 'end'):
-            problems += figure_findings({f'{name} {label}.{part}': entry[part] for label, entry in paths.items()},
-                                        {f'{name} {label}.{part}': figures[f'{label}.{part}'] for label in paths}, by_hex=False)
-    return problems, Counter(to_the_cent=counts['release_endings'] + counts['stress_codes'] + counts['price_paths'])
-
-
 def plan_views() -> Iterator[tuple[str, ledger_view.View]]:
     """Price the 55 recorded base plans on the engine as it is now and give each one's base view."""
     for population in moves.RECORDED:
@@ -1159,94 +610,6 @@ def plan_views() -> Iterator[tuple[str, ledger_view.View]]:
             model = (python_baseline_model.model(baseline.read(name)) if population == 'households'
                      else NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN))))
             yield f'{population} {name}', ledger_view.written_view(model, model.run(model.baseline_returns, audit=True).years)
-
-
-def layout_findings(record: Mapping[str, str], staged: Sequence[StagedInput]) -> list[str]:
-    """Hold the entry cells of the layout map to CP3's and those of the staged inputs: none unlisted, none missing.
-
-    ``record`` is the recorded formulas of ``Inputs``, whose relays are the CP3 entry cells.
-    """
-    was = {address for address, text in record.items() if text.startswith(_RELAYED)}
-    problems = [f'{address} was an entry cell of the layout map at CP3 and is none now' for address in sorted(was - set(input_order.ENTRIES))]
-    new: dict[int, str] = {}
-    for column, row in sorted(map(split_address, set(input_order.ENTRIES) - was)):
-        new[row] = new.get(row, '') + get_column_letter(column)
-    listed = {entry.row: entry.key for entry in staged}
-    problems += [f'Inputs row {row} has new entry cells in the layout map and no staged input lists it' for row in sorted(new.keys() - listed.keys())]
-    problems += [f'{key}: Inputs row {row} has no entry cell in the layout map' if row not in new
-                 else f'{key}: Inputs row {row} has entry cells in columns {new[row]}, not one for each scenario or a shared one'
-                 for row, key in sorted(listed.items()) if new.get(row) not in ('DEF', 'B')]
-    return problems
-
-
-def given_for(entry: StagedInput | StagedBlock, inputs: PlanInputs, entries: Declared) -> str:
-    """What the reader gives for a staged entry: its own row or law places, and each new part declared to be read from it."""
-    given: Record = {field.name: getattr(inputs, field.name) for field in entries.reader_fields if entry.key in field.keys}
-    if isinstance(entry, StagedInput):
-        given['values'] = inputs.values.get(entry.row)
-    else:
-        given['law'] = {place: value for place, value in inputs.law.items() if place in addresses((entry.cells,))}
-    return packed(stored(given)).decode()
-
-
-def staged_findings(entries: Declared, *, by_hex: bool, markets: Sequence[str] = STAGED_MARKETS,
-                    views: Iterable[tuple[str, ledger_view.View]] | None = None) -> tuple[list[str], Counter[str]]:
-    """Hold every figure of the example to the record under each value of each staged input and block.
-
-    The layout map holds no entry cell but CP3's and the staged ones. In each of ``READINGS`` each value is
-    entered alone: the inputs read on CP3 keys and the base view are the record's. While an entry is placed
-    the fingerprint and what the reader gives are those of no value entered. Once it is staged each value has
-    its own of both, but for a ``joint_only`` row in a Single plan, where all share one fingerprint. Then every
-    staged entry takes its last value at once: the inputs and the view are the record's, and in ``markets``
-    the market run. Last, every staged field is blank in every row of the 55 recorded plans (``views``, the
-    engine's when none is given).
-    """
-    record, seen = recorded_example()['readings'], Counter[str]()
-    problems = layout_findings(recorded_build()['sheets']['Inputs'], entries.staged_inputs)
-    for name, (scenario, _) in READINGS.items() if entries.staged_inputs or entries.staged_blocks else ():
-        was, unedited = record[name], example(name).inputs
-        cells = {entry: (LAW, entry.cell) if isinstance(entry, StagedBlock) else entry_cell(entry.row, scenario)
-                 for entry in (*entries.staged_inputs, *entries.staged_blocks)}
-        laid = {entry: cell for entry, cell in cells.items() if cell is not None}
-
-        def differs(found: Reading) -> list[str]:
-            """Compare a reading with the record."""
-            return [*input_findings(was['inputs'], stored_inputs(found.inputs), entries),
-                    *view_findings(was['view'], stored_view(found.view), entries.staged_fields)]
-
-        for entry, cell in laid.items():
-            digests, given = [], []
-            for value in entry.values:
-                found = read_example(authored(), name, {cell: value})
-                problems += [f'{entry.key} = {value!r} in reading {name}: {line}' for line in differs(found)[:SHOWN]]
-                digests.append(found.inputs.digest)
-                given.append(given_for(entry, found.inputs, entries))
-                seen['values'] += 1
-            single = was['inputs']['values'][str(FILING_ROW)] == {'text': 'Single'}
-            if entry.state == 'placed':
-                if {*digests} != {unedited.digest} or {*given} != {given_for(entry, unedited, entries)}:
-                    problems.append(f'{entry.key} in reading {name}: a placed entry moves the fingerprint or what is read: {digests}')
-            elif isinstance(entry, StagedInput) and entry.joint_only and single:
-                if len({*digests}) != 1:
-                    problems.append(f'{entry.key} in reading {name}: a Single plan reads a joint_only entry: {digests}')
-            elif len({*digests}) != len(entry.values) or len({*given}) != len(entry.values):
-                problems.append(f'{entry.key} in reading {name}: two values of a staged entry share a fingerprint or are read as one: '
-                                f'{digests}, {given}')
-        together = read_example(authored(), name, {cell: entry.values[-1] for entry, cell in laid.items()})
-        lines = differs(together)
-        if name in markets:
-            lines += figure_findings(was['market'], market_figures(together.inputs), by_hex=by_hex)
-            seen['market_figures'] += len(was['market'])
-        problems += [f'reading {name}, every staged entry at its last value: {line}' for line in lines[:SHOWN]]
-    staged = {name: (sheet, column) for name, sheet, column in registry() if name in entries.staged_fields}
-    rows = range(candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW + 1)
-    for plan, view in (plan_views() if views is None else views) if staged else ():
-        filled = [f'{name} row {row}' for name, (sheet, column) in staged.items() for row in rows
-                  if view.values[sheet, row, column] is not None]
-        problems += [f'{plan}: {len(filled)} staged cells hold a value: {filled[:SHOWN]}'] * bool(filled)
-        seen.update(plans=1, blank_cells=len(staged) * len(rows) - len(filled))
-    seen.update(inputs=len(entries.staged_inputs), fields=len(entries.staged_fields), blocks=len(entries.staged_blocks))
-    return problems, seen
 
 
 def refusal(head: tuple[str, str], commit: tuple[str, str], status: str, present: Sequence[str], machine: str) -> str | None:
@@ -1329,63 +692,17 @@ def write() -> None:
         encoding='utf-8')
 
 
-def declare(task: str) -> str:
-    """Write the entries for what this tree differs by from the CP3 record and no true entry of the lists covers.
-
-    The cells are those that differ once the shifts are applied, so while the relays of ``Inputs`` show a
-    shift the lists do not make, only the shifts are written: declare them, then run this again. Above each
-    entry are the texts of before and after, as comments. An entry for a cell, module or sheet that an older
-    entry names takes its place.
-    """
-    record, found, entries, texts = recorded_build(), found_build(), declared(), sources()
-    shifts = [shift for shift in suggested_shifts(task, record, found)
-              if any(_delta(entries.shifts, shift.sheet, 1, row) != shift.by for row in range(shift.rows[0], shift.rows[1] + 1))]
-    if shifts:
-        return '\n'.join(('# SHIFTS the relays of Inputs show. Check the rows of each block, declare them and run this again.',
-                          *(f'    {shift!r},' for shift in shifts)))
-    held = [replace(entry, task='') for entry in (*entries.looks, *entries.names, *entries.modules)]
-    lines: list[str] = []
-
-    def section(name: str, listed: Iterable[Any], comments: Callable[[Any], list[str]] = lambda entry: []) -> None:
-        """Write the entries of one list that are not in it yet, each under its comments."""
-        new = [entry for entry in listed if replace(entry, task='') not in held]
-        lines.extend([f'# {name}'] * bool(new))
-        for entry in new:
-            lines.extend((*(f'    # {line}' for line in comments(entry)), f'    {entry!r},'))
-
-    for name, part, own in (('FORMULAS', 'sheets', entries.formulas), ('LITERALS', 'literals', entries.literals)):
-        for sheet in record['order']:
-            was, now = expected_cells(record, sheet, entries.shifts, part), found_cells(found, sheet, part)
-            cells = suggested_cells(task, sheet, was, now, [entry for entry in own if entry.sheet == sheet])
-            section(f'{name} of {sheet}', cells, partial(shown_cells, expected=was, found=now, literal=part == 'literals'))
-    section('LOOKS', [look for sheet, was in record['looks'].items() if (look := suggested_look(task, sheet, was, found['looks'][sheet]))])
-    names = record['names'], found['names']
-    section('NAMES', [Name(task, name, *(own.get(name) for own in names)) for name in sorted(names[0].keys() | names[1].keys())
-                      if names[0].get(name) != names[1].get(name)])
-    section('MODULES', suggested_modules(task, record['modules'], modules_of(texts)), lambda entry: shown_module(
-        entry, cp3_module(entry.name) if entry.before else '', texts.get(entry.name, '')))
-    return '\n'.join(lines) or '# Nothing is left to declare.'
-
-
 def main() -> None:
-    """Print the record's counts; with ``--write`` record it once; with ``--declare`` print this tree's entries."""
+    """Print the record's counts; with ``--write`` record it once."""
     parser = ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     parser.add_argument('--write', action='store_true', help='record the build, example and engine modules of this checkout')
-    parser.add_argument('--declare', metavar='TASK', choices=TASKS, help='print the entries for what this tree differs by')
     arguments = parser.parse_args()
     if arguments.write:
         write()
-    if arguments.declare:
-        print(declare(arguments.declare))
-        return
     found = manifest()
     print(f'{GOLDEN.name}: stage {found["stage"]}, commit {found["cp3_commit"][:8]}, on {found["machine"]}; '
           + ', '.join(f'{name} {count}' for name, count in found['counts'].items()))
 
 
 if __name__ == '__main__':
-    # The declared lists import this module by name. Run that copy, so that an entry they hold and one
-    # made here are of one class and compare equal.
-    import cp4_gate
-
-    cp4_gate.main()
+    main()

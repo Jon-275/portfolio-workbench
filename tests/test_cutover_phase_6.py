@@ -75,6 +75,7 @@ import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
+import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
 from state_policy import WORKBOOK_JURISDICTION_ROW
@@ -546,7 +547,7 @@ class Sources(unittest.TestCase):
         """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
         self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
         self.assertEqual(LIMIT, 800)
 

@@ -2003,7 +2003,7 @@ Notes on reading the table:
 
 ## The CP4 gate record
 
-CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compares each task with the tree that closed CP3 and accepts only what the task declares ([how the gate works](../../tests/README.md#check-the-cp4-no-movement-gate)). The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
+CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../../tests/README.md#check-the-policy-movement-chain) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
 
 | What | Count | Where it is listed |
 | --- | --- | --- |
@@ -2244,7 +2244,7 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
 
-`test_new_inputs_inactive` and `test_cp4_gate` hold that no value of these rows moves a figure.
+`test_new_inputs_inactive` and `test_policy_h7_a` hold that no value of these rows moves a figure.
 
 ### Law figures that no rule uses yet
 
@@ -2262,7 +2262,7 @@ Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
   address. The live context gains 98 segments, one for each figure, and stays in six chunks.
   An edit of a figure therefore makes saved results out of date.
 
-`test_new_fields_inactive` and `test_cp4_gate` hold that no figure of a block moves a result.
+`test_new_fields_inactive` and `test_policy_h7_a` hold that no figure of a block moves a result.
 
 ### Product base transaction
 

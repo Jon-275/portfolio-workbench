@@ -1,7 +1,7 @@
 """Hold that both engines read the inputs no rule uses yet, and that they change nothing but the fingerprint.
 
-``test_cp4_gate.Staged`` holds this on the example: each valid value of each input in each scenario, every figure of
-the base plan, and the market run with all of them entered. ``test_ordered_inputs.Status`` holds that the workbook
+``test_policy_h7_a.Movement`` holds this on the example: a value of each input in a Single and a Joint plan, and every
+figure of the base plan. ``test_ordered_inputs.Status`` holds that the workbook
 says so beside each one. Here is the rest:
 
 - W1. Both readers take the staged rows of the selected scenario. ``test_ordered_inputs.Reader`` holds the lists.

@@ -70,6 +70,7 @@ import fresh_risk_fixture
 import iferror_audit as audit
 import investment_results
 import ledger_fields
+import policy_moves
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
 from vba_modules import ENGINE
@@ -507,7 +508,7 @@ class Sources(unittest.TestCase):
         """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
 
     def test_no_other_test_is_gone(self) -> None:
         """This unit retired no test: the tests of before, its own and the two it added beside them were the tests then."""
