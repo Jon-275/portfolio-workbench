@@ -383,10 +383,12 @@ class Notice(unittest.TestCase):
         """It stands beside the first share and on the three report pages, and adds nothing to the count of estimates."""
         build = chain.now('formulas')
         self.assertEqual(build['Plan Inputs'][f'H{input_order.ROWS[BEFORE]}'][''], 'Inputs!B158')
-        for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn('Inputs!$B$158', build[sheet][cell][''])
+        both = 'TRIM(Inputs!$B$155&" "&Inputs!$B$158)'  # one notice alone has no space beside it
+        self.assertEqual(build['Summary']['B14'][''], both)
+        for sheet, cell in (('Annual Detail', 'B4'), ('Risk Results', 'B5')):
+            self.assertIn(f'IF({both}="",""," "&{both})', build[sheet][cell][''])
         self.assertIn('SUM(Inputs!C155,Inputs!C158)', build['Plan Inputs']['A3'][''])
-        self.assertEqual(chain.now('literals')['Inputs']['C158'][''], '0')
+        self.assertNotIn('C158', {**build['Inputs'], **chain.now('literals')['Inputs']})
 
 
 class Written(unittest.TestCase):
@@ -555,14 +557,17 @@ class Movement(chain.ChainTests):
     FACTS = frozenset({'qualified_medical', 'surcharge_qualifies'})
     FILLED = frozenset({BUDGET_PART, CARE_PART})
     EDITS = {
-        'formulas': {'Income_Targeting': ('B31',)},
-        'literals': {'Healthcare': ('AG3', 'AH3'), 'Inputs': ('G121', 'G144', 'G145'),
-                     'Plan Inputs': ('G36', 'G45', 'G46', 'H45', 'H46')},
-        'looks': {'Healthcare': ('conditionalFormatting', 'sheetData')},
+        'formulas': {'Annual Detail': ('B4',), 'Income_Targeting': ('B31',), 'Inputs': ('B125', 'B154', 'B158', 'I121', 'I124'),
+                     'Plan Inputs': ('A3', 'H45'), 'Planning Metrics': ('B25',), 'Risk Results': ('B5',), 'Summary': ('B14',)},
+        'literals': {'Healthcare': ('AG3', 'AH3'), 'Inputs': ('A154', 'A158', 'G121', 'G124', 'G144', 'G145'),
+                     'Plan Inputs': ('G129', 'G36', 'G45', 'G46', 'H45', 'H46')},
+        'looks': {'Annual Detail': ('sheetData',), 'Healthcare': ('conditionalFormatting', 'sheetData'),
+                  'Risk Results': ('sheetData',), 'Summary': ('sheetData',)},
         'modules': {
             'EngineFacts': ('(declarations)', 'Budget', 'EngineFacts_Saved', 'HealthCells', 'PersonBudget', 'PrepareFacts', 'YearFacts'),
             'EngineLedger': ('EngineLedger_PathInputs', 'HealthRow', 'PostedAmounts', 'QualifiedPremiums'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
+            'EngineSheetRead': ('EngineSheetRead_PrepareBase', 'ReadPlanEntries'),
             'EngineWriter': ('ReportText',)},
     }
     UNUSED = ('hsa_coverage', 'spouse_benefit_amount', 'spouse_claim_age', 'primary_benefit_basis', 'spouse_benefit_basis',

@@ -96,11 +96,12 @@ LIMIT = engine_context.MAX_FORMULA
 # of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
 # opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
+# Task cp5-c1 took the HSA's owner in a Joint plan and its share of care out of Inputs!B125: each has a check of its own.
 FROZEN = {
     ('Inputs', 'B71'): (5865, '76ed0aba3b19e641e7a47e75d96cea7afc93a827f6deddbb4b6758a7d18feb2f'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
-    ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
+    ('Inputs', 'B125'): (980, '81cdfba7726c4288f07f5a51cee997a3ba57955ad1629b36d888dcb08e849cf4'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
     ('Inputs', 'B142'): (3560, 'b2d68fbcf972336061d197afecd8adfc703d0601a564613423bd6b0214073ec1'),
     ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),

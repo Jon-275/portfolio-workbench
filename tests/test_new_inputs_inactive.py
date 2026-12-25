@@ -261,14 +261,14 @@ class Wired(TestCase):
     def test_a_row_added_to_the_blanks_is_blank_in_both_engines(self) -> None:
         """The one list serves the rows in use too: a blank in a listed row is ``None``, and VBA's list has the row."""
         self.assertEqual(input_order.OPTIONAL_BLANKS[0], 67)
-        self.assertIsNotNone(staged(JOINT, {121: None}).values[121])
+        self.assertIsNotNone(staged(JOINT, {102: None}).values[102])
         with self.assertRaises(ScenarioError):
-            staged(JOINT, {121: ''})
-        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (121, *input_order.OPTIONAL_BLANKS)):
-            read_blank = [staged(JOINT, {121: blank}) for blank in (None, '')]
-            self.assertIn('        Case 121, 67, 122, ', engine_context.reader_mapping())
-            entered = [staged(JOINT, {121: value}).digest for value in (1, 2)]
-        self.assertEqual([inputs.values[121] for inputs in read_blank], [None, None])
+            staged(JOINT, {102: ''})
+        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (102, *input_order.OPTIONAL_BLANKS)):
+            read_blank = [staged(JOINT, {102: blank}) for blank in (None, '')]
+            self.assertIn('        Case 102, 67, 122, ', engine_context.reader_mapping())
+            entered = [staged(JOINT, {102: value}).digest for value in (1, 2)]
+        self.assertEqual([inputs.values[102] for inputs in read_blank], [None, None])
         self.assertEqual(len({*entered, *(inputs.digest for inputs in read_blank)}), 3)
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
