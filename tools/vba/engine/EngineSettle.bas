@@ -111,6 +111,43 @@ Private Sub CheckBalance(ByVal k As Long, ByVal contribution As Double, ByVal de
     Else
         CheckGap k, "S11", mShortfall + EngineQuote_Out(QO_MARGIN)
     End If
+    CheckForced k, contribution + deposit
+End Sub
+
+' Rule: the forced withdrawal is counted once: in the draw, in income, in cash, against the conversion room and in what is saved.
+' Source: record:the-year-opening-in-vba
+Private Sub CheckForced(ByVal k As Long, ByVal savedCash As Double)
+    Dim forced As Double
+    Dim draw As Double
+    Dim conversion As Double
+    Dim others As Double
+    Dim income As Double
+    Dim room As Double
+    Dim ratio As Double
+    forced = EngineYear_Vector(QF_MANDATORY)
+    draw = EngineQuote_Out(QO_TRADITIONAL_DRAW)
+    conversion = EngineQuote_Out(QO_CONVERSION)
+    others = EngineQuote_Out(QO_TAXABLE_DRAW) + EngineQuote_Out(QO_ROTH_DRAW)
+    CheckGap k, "S12a", PyMin(0, draw - forced)
+    If EngineFunding_Posted(1) = 0 Then CheckGap k, "S12b", others + draw - forced
+    CheckGap k, "S12c", PyMin(0, EngineYear_Vector(QF_OPENING_TRADITIONAL) - draw - conversion)
+    income = EngineYear_Vector(QF_ORDINARY_INCOME) + draw + conversion + EngineQuote_Out(QO_INTEREST)
+    CheckGap k, "S12d", EngineQuote_Out(QO_ORDINARY_BEFORE_SS) - income
+    income = EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)
+    CheckGap k, "S12e", mAvailable - (income + others + draw)
+    ' The room is what the target and the deduction leave above the forced withdrawal and the other income.
+    ratio = 85
+    ratio = ratio / 100
+    room = EnginePlan_Number(49) * EngineFacts_Year(k, FACT_CPI) + EngineYear_Vector(QF_FEDERAL_DEDUCTION)
+    room = room - (forced + EngineFacts_Year(k, FACT_OTHER_INCOME) + EngineYear_Vector(QF_INVESTMENT_INTEREST) _
+                   + ratio * EngineFacts_Year(k, FACT_SOCIAL_SECURITY))
+    CheckGap k, "S12f", EngineYear_Vector(QF_HEADROOM) - PyMax(0, room)
+    If EngineYear_Vector(QF_ORDER) = 2 Then
+        room = PyMax(0, EngineYear_Vector(QF_HEADROOM) - (draw - forced))
+        CheckGap k, "S12f", PyMin(0, room - conversion)
+    End If
+    income = income + forced + (others + (draw - forced))
+    CheckGap k, "S12g", savedCash - PyMax(0, income - mPaidTax - mPaidSpending)
 End Sub
 
 ' Rule: apply the phased savings limit to each owner before splitting the deposit.

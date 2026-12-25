@@ -9,6 +9,7 @@ from dataclasses import fields
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import engine_parity as parity
 from risk_engine.money_cap import MONEY_CAP
@@ -48,6 +49,23 @@ class Offline(unittest.TestCase):
                      'EngineQuote_Pure()', 'EngineKernel_ConversionOpening', f'{MONEY_CAP:.0f}#'):
             self.assertIn(word, sources['EngineConversion'])
         self.assertNotRegex(sources['EngineConversion'], r'(?i)\b(IsNumeric|Round|CLng|Int|Fix|Mod)\s*\(')
+
+    def test_both_engines_get_one_plan(self) -> None:
+        """A household recorded with a start age of 75 reaches VBA with that entry, as its Python model has it."""
+        import conversion_challenge
+        import conversion_isolation
+        import conversion_matrix
+        import engine_conversion_fixture as fixture
+
+        name = 'audit-cohort-default75'
+        model = fixture.controls.household(name)
+        self.assertEqual(model.plan_inputs.values[67], 75)
+        with patch.object(fixture.opening, 'run_household') as run:
+            fixture.supplied(name)
+        run.assert_called_once_with(name, model.plan_inputs)
+        # Every comparison takes its plan there, not from the population that reads a recorded 75 as blank.
+        for module in (fixture, conversion_challenge, conversion_isolation, conversion_matrix):
+            self.assertNotIn('opening_households', Path(module.__file__).read_text(encoding='utf-8'), module.__name__)
 
     def test_reference_cases(self) -> None:
         """Pin the expected presence rules independently of the spreadsheet host."""

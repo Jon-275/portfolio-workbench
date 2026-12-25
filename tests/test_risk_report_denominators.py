@@ -9,11 +9,11 @@ from unittest import TestCase
 
 from lxml import etree
 
-import python_baseline
+import python_baseline_model
 from risk_engine import ledger_view, market
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import plan_facts
-from risk_engine.plan_inputs import PlanInputs, ScenarioError, load_plan_inputs
+from risk_engine.plan_inputs import PlanInputs, ScenarioError
 from workbook_formulas import FormulaView, X
 
 VBA = Path(__file__).resolve().parents[1] / 'tools/vba/engine'
@@ -21,7 +21,7 @@ VBA = Path(__file__).resolve().parents[1] / 'tools/vba/engine'
 
 def entered(**edits: float) -> PlanInputs:
     """Change only the indicated entries in the recorded ordered Texas example."""
-    return load_plan_inputs(python_baseline.WORKBOOK, overrides={'Plan Inputs': edits})
+    return python_baseline_model.entered({'Plan Inputs': edits})
 
 
 def view(plan: PlanInputs) -> ledger_view.View:
@@ -129,7 +129,7 @@ class Divisors(TestCase):
         from engine_candidate import gate
         from input_order import ROWS
 
-        with FormulaView(python_baseline.WORKBOOK) as book:
+        with FormulaView(python_baseline_model.baseline.WORKBOOK) as book:
             for sheet, address in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
                 root = etree.fromstring(book.archive.read(book.parts[sheet]))
                 original = book.cell(sheet, address).formula

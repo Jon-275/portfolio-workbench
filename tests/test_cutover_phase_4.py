@@ -52,6 +52,7 @@ import engine_state_mac
 import example_values
 import fresh_risk_fixture
 import package_macro
+import policy_moves
 from risk_engine import generator, market_batch
 from risk_engine.market_layout import funding_paths, trial
 from test_cutover_phase_3 import known_tests
@@ -193,7 +194,7 @@ class Sources(unittest.TestCase):
         """No engine module changed but as declared, or names a removed sheet, and its 31 Python headers still resolve."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         headers = Counter(reference.split(':')[0] for text in sources.values()
@@ -343,7 +344,7 @@ class Built(unittest.TestCase):
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
                          {HOME: 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
-                         {HOME: 35, 'Inputs': 58, 'Asset_Allocation': 4})
+                         {HOME: 35, 'Inputs': 59, 'Asset_Allocation': 4})
         direct = {item.sheet for address in formulas
                   for item in references(engine_candidate.whole_formula(self.view, HOME, address), HOME, self.view)}
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})

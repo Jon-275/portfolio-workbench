@@ -36,11 +36,10 @@ def single(ledger: Ledger, row: int) -> Ledger:
 
 def prepare(folder: Path) -> Ledger:
     """Use Python's selected opening and numerical requests. Send no answer file to the host."""
-    tables = fixture.opening.opening_households()
     ledger: Ledger = {}
     for n, (name, limit) in enumerate(CASES, 1):
         model = fixture.controls.household(name)
-        plan = replace(fixture.opening.run_household(name, tables[name]), name='record')
+        plan = replace(fixture.supplied(name), name='record')
         values, held = fixture.expected(n, model, (0., 12345.67, limit), reverse=True)
         ledger.update(values)
         path = folder / 'alone' / str(n)

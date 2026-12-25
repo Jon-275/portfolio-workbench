@@ -22,6 +22,7 @@ import input_order
 import precision_moves
 import python_baseline as baseline
 import s2_record
+import saved_ledger
 from risk_engine.annual import first_yielding_sale
 
 # The evidence kit's ``cases`` dictionaries, keyed by legacy Inputs row (scenario column D).
@@ -280,7 +281,7 @@ class WorkbookIdentity(TestCase):
     def test_a_fixed_check_is_judged_by_the_workbook_the_run_reads(self) -> None:
         """The same record reproduces on the baseline and fails on a later workbook that did not move the cell."""
         record = with_a_fixed_check()
-        with patch.object(audit, 'listed_fixes', return_value={'age/base:Projection!J6'}), \
+        with patch.object(audit, 'listed_fixes', return_value=audit.listed_fixes() | {'age/base:Projection!J6'}), \
                 TemporaryDirectory() as folder:
             self.assertEqual(audit.run(record, ['age/base'])[0], audit.Result('age/base', 'reproduced'))
             result = audit.run(record, ['age/base'], workbook=changed_copy(folder), current=True)[0]
@@ -327,7 +328,7 @@ class Schema(TestCase):
         """Apply changes to the 401(k) check of edge/pay, taken as open, and expect one named problem."""
         record = deepcopy(RECORD)
         pay_check(record).update({'status': 'open', **changes})
-        found = audit.problems(record, listed)
+        found = audit.problems(record, {*audit.listed_fixes(), *listed})
         self.assertTrue(any(expected in text for text in found), found)
 
     def test_case_counts(self) -> None:
@@ -365,9 +366,9 @@ class Schema(TestCase):
         decided = {'correct_basis': 'decided', 'decision': 'Owner decision: synthetic.', 'decided': DECIDED_ON}
         record = deepcopy(RECORD)
         pay_check(record).update(decided)
-        self.assertEqual(audit.problems(record, ()), [])
+        self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
         pay_check(record)['status'] = 'fixed'
-        self.assertEqual(audit.problems(record, ('edge/pay:Projection!J6',)), [])
+        self.assertEqual(audit.problems(record, {*audit.listed_fixes(), 'edge/pay:Projection!J6'}), [])
         self.broken('decision text belongs', **{**decided, 'decision': None})
         self.broken('decided must be a date', **{**decided, 'decided': None})
         self.broken('decided must be a date', **{**decided, 'decided': 'December 15'})
@@ -390,7 +391,7 @@ class Schema(TestCase):
                        'decision': 'An open question.' if basis == 'needs_decision' else None}
             record = deepcopy(RECORD)
             pay_check(record).update(changes)
-            self.assertEqual(audit.problems(record, ()), [])
+            self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
             with self.subTest(basis):
                 self.broken('decided must be a date', **changes, decided=None)
                 self.broken('computed_by belongs', **changes, computed_by=None)
@@ -405,7 +406,7 @@ class Schema(TestCase):
             with self.subTest(text):
                 record = deepcopy(RECORD)
                 pay_check(record).update(rule, computed_by=text)
-                self.assertEqual(audit.problems(record, ()), [])
+                self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
         for text in ('Plan D', 'the Python engine', 'unit H3-2', 'plan unit H4-2', 'plan unit H3-2 and plan unit Z9',
                      'plan unit H3', 'plan unit h3-2'):
             with self.subTest(text):
@@ -417,7 +418,7 @@ class Schema(TestCase):
                 'decision': 'Owner decision: synthetic.', 'computed_by': 'the Python engine, plan unit H3-2'}
         record = deepcopy(RECORD)
         pay_check(record).update(rule)
-        self.assertEqual(audit.problems(record, ()), [])
+        self.assertEqual(audit.problems(record, audit.listed_fixes()), [])
         self.broken('correct must be null', **{**rule, 'correct': 25500})
         self.broken('computed_by belongs', **{**rule, 'computed_by': None})
         self.broken('decision text belongs', **{**rule, 'decision': None})
@@ -435,7 +436,7 @@ class Schema(TestCase):
         with TemporaryDirectory() as folder:
             self.assertEqual(audit.listed_fixes(Path(folder)), set())
             (Path(folder) / 'h4.json').write_text(json.dumps({'audit_checks': ['edge/pay:Projection!J6']}))
-            self.assertEqual(audit.problems(record, audit.listed_fixes(Path(folder))), [])
+            self.assertEqual(audit.problems(record, audit.listed_fixes() | audit.listed_fixes(Path(folder))), [])
 
 
 class Outcome(TestCase):
@@ -655,7 +656,7 @@ class EngineReceiptConcurrency(TestCase):
             start.wait()
             audit.engine_receipt(Path(name))
 
-        with patch.object(audit, 'load_state_runtime_scenario', lambda file: str(file)), \
+        with patch.object(saved_ledger, 'live', lambda file: str(file)), \
                 patch.object(audit, 'NativeAnnualModel', Model), patch.object(audit, 'reconcile', figures), \
                 patch.object(h2_undone, 'undone', undone), patch.object(audit, 'priced_before_or1', lambda file: False):
             threads = [Thread(target=receipt, args=(name,)) for name in ('a', 'b')]

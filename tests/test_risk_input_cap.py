@@ -1,8 +1,7 @@
 """Hold the cap on money inputs: one bound, one status, every site (owner ruling of 2026-12-16, round 3, item 2).
 
 States: a money input is admitted or refused. Nothing else changes: an admitted plan runs as
-before, and the populations of the stage S2 record are held to it by hex, with the count of
-refusals, in ``test_risk_s2_record``.
+before, and ``policy_moves`` runs every recorded population: a refusal there stops it.
 
 Invariants:
 
@@ -65,6 +64,7 @@ from openpyxl import Workbook, load_workbook
 import audit_cases as audit
 import input_order
 import python_baseline as baseline
+import python_baseline_model
 import saved_ledger
 from risk_engine import money_cap as cap
 from risk_engine.annual import _scenario_of
@@ -455,7 +455,7 @@ class AtTheCapTests(TestCase):
     @staticmethod
     def example_run() -> Any:
         """Run the Example's base plan as it is, with its audited workings."""
-        inputs = load_plan_inputs(baseline.WORKBOOK)
+        inputs = python_baseline_model.entered()
         model = NativeAnnualModel.from_facts(inputs, plan_facts(inputs))
         return model.run(model.baseline_returns, audit=True)
 
@@ -485,7 +485,7 @@ class AtTheCapTests(TestCase):
             sheet, place = entry(row)
             with self.subTest(row=row):
                 try:
-                    inputs = load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: CAP}})
+                    inputs = python_baseline_model.entered({sheet: {place: CAP}})
                 except ScenarioError as error:
                     self.assertEqual((row, str(error)),
                                      (30, 'Inputs!B27:B30: accessible Roth IRA basis exceeds its opening balance.'))

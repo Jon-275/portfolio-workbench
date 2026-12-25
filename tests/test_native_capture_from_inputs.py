@@ -48,7 +48,7 @@ LAST_AGES = {2203: 100, 2204: 105, 2205: 105}
 @cache
 def plan() -> NativeAnnualModel:
     """Load the shipped example, which ends at age 95."""
-    return NativeAnnualModel(load_state_runtime_scenario(WORKBOOK))
+    return NativeAnnualModel(saved_ledger.live(WORKBOOK))
 
 
 @cache
@@ -102,7 +102,7 @@ class CaptureTests(TestCase):
             old = saved_ledger.SavedModel(load_state_runtime_scenario(WORKBOOK))
             priced = price_path(old, (old.inputs[14],) * len(old.periods), end_age=95)
             expected = priced.planned_openings(priced.run(priced.baseline_returns))
-            as_v170 = NativeAnnualModel(load_state_runtime_scenario(WORKBOOK))
+            as_v170 = NativeAnnualModel(saved_ledger.live(WORKBOOK))
             self.assertEqual([float(value).hex() for value in market_batch.planned_openings(inputs, as_v170)],
                              [float(value).hex() for value in expected])
         found = market_batch.planned_openings(inputs, plan())

@@ -76,14 +76,14 @@ class Credit(unittest.TestCase):
         import python_baseline as baseline
         from risk_engine.annual import AnnualModel
         from risk_engine.facts import plan_facts
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
         from risk_engine.policy_view import state_policy
 
         descriptor = sch.ForecastCredit
         for year, steps in ((2525, 6059525), (2697, 423587739), (2698, 434177432)):
             changes = dict(baseline.read('ca-single')['entered']['overrides']['Plan Inputs'])
             changes.update(B8=year, F14=36, F15=36)
-            plan = load_plan_inputs(baseline.WORKBOOK, overrides={'Plan Inputs': changes})
+            plan = python_baseline_model.entered({'Plan Inputs': changes})
             model = AnnualModel.from_facts(plan, plan_facts(plan))
             tax = model.periods[0].year_tax
             credit = states.california_schedules(tax.state)[1]
@@ -130,11 +130,11 @@ class Credit(unittest.TestCase):
         import python_baseline as baseline
         from risk_engine.annual import AnnualModel
         from risk_engine.facts import plan_facts
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
 
         inputs = dict(baseline.read('ca-single')['entered']['overrides']['Plan Inputs'])
         inputs.update(B8=3385, F14=37, F15=36)
-        plan = load_plan_inputs(baseline.WORKBOOK, overrides={'Plan Inputs': inputs})
+        plan = python_baseline_model.entered({'Plan Inputs': inputs})
         model = AnnualModel.from_facts(plan, plan_facts(plan))
         with self.assertRaisesRegex(ValueError, 'unrepresentable'):
             model.run(model.baseline_returns, audit=True)

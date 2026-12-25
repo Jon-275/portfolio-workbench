@@ -155,7 +155,7 @@ class RegistryTests(TestCase):
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 3 new and written, and 226 engine fields, in sheet and column order."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
         self.assertEqual((len(self.fields), len(self.every)), (222, 478))
         self.assertEqual(ledger_fields.problems(self.every), [])
@@ -163,7 +163,8 @@ class RegistryTests(TestCase):
                          [''] * 226)
         self.assertEqual({field.name for field in self.every if field.sheet in ledger_fields.RELEASE_SHEETS} -
                          {field.name for field in self.fields},
-                         {name for name in ledger_fields.staged() if not name.startswith('year_policy.')})
+                         {name for name in ledger_fields.staged() if not name.startswith('year_policy.')}
+                         | {f'projection.rmd_start_age_{name}' for name in ('statutory', 'used', 'basis')})
         order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.every]
         self.assertEqual(order, sorted(order))
         for sheet, count in COUNTS.items():
@@ -566,7 +567,8 @@ class CensusTests(TestCase):
         # Unit K9-5 lowers them by 13, to 495, in five files: one deleted with the formula model, and four that
         # no longer write or read a ledger formula and so have none left.
         # Task cp4-l2a adds 6: its declaration to the CP4 gate holds three output areas as they were and as they are.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 181)
+        # Task cp5-h7-a adds 3: its audit record names the three checks of the 1954 owner that are now fixed.
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 184)
         self.assertEqual(sum(pinned['files'].values()), 495)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
@@ -577,7 +579,7 @@ class CensusTests(TestCase):
             'tests/product_faults.py', 'tests/test_product_faults.py',
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
-            'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/facts_reconciliation.json',
+            'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
             'tests/test_risk_reconcile_shown_run.py',

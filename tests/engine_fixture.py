@@ -23,9 +23,9 @@ Invariants (each has a test in ``tests/test_engine_fixture.py``):
 
 The facts fixture (mode ``facts``) is one folder a household under the fixture folder:
 
-- ``inputs.txt``          the eight input blocks, in load order: ``Plan``, ``Law``, ``Mix``,
-                          ``OneOffs``, ``Rules``, ``Market``, ``View``, ``Samples``; a household
-                          with confirmed payroll has a ninth, ``Payroll``, one row a confirmed year;
+- ``inputs.txt``          the nine input blocks, in load order: ``Plan``, ``Law``, ``Mix``,
+                          ``OneOffs``, ``Rules``, ``Sources``, ``Market``, ``View``, ``Samples``; a
+                          household with confirmed payroll has a tenth, ``Payroll``, one row a confirmed year;
 - ``identity.txt``        what only Python needs to give the same ``PlanInputs`` back: the
                           input digest and the state policy. The VBA engine never reads it;
 - ``expected_facts.txt``  every value the VBA facts must equal, as ledger lines
@@ -373,9 +373,9 @@ def export_fixture(workbook: Path, out: Path, *, trials: Sequence[int]) -> Manif
     if trials:
         raise ValueError('Market-trial fixtures wait for the path export of CP2 (P-7).')
     from risk_engine.native_annual import NativeAnnualModel
-    from risk_engine.scenario import load_state_runtime_scenario
+    import saved_ledger
 
-    plan = NativeAnnualModel(load_state_runtime_scenario(workbook))
+    plan = NativeAnnualModel(saved_ledger.live(workbook))
     base = plan.run(plan.baseline_returns, audit=True)
     index = {name: number for number, name in enumerate(FIELDS, start=1)}
     rows: dict[Key, float] = {}
@@ -395,6 +395,8 @@ LAW_COLUMNS = 'ABCDEFGH'
 HISTORY_ENTRY_ROWS = (138, 139, 140, 141)   # irmaa_history.HISTORY_ENTRY_ROWS; a test holds the two equal
 # The rows no rule uses yet that may be blank (input_order.STAGED), and one of those rows that never is.
 STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
+# Every layout has this row, and a blank in it asks for the start age the law sets.
+START_AGE_ROW = 67
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -453,10 +455,10 @@ def varying_path(inputs: PlanInputs) -> tuple[float, ...]:
 
 
 def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
-    """Return the five entered blocks independently of market configuration or a sample path."""
+    """Return the six entered blocks independently of market configuration or a sample path."""
     values, mix = inputs.values, inputs.allocation
     outside = sorted(row for row in values if type(row) is not int or not 1 <= row <= fact_fields.PLAN_ROW_TOTAL)
-    blank = sorted(row for row, value in values.items() if value is None and row not in (*HISTORY_ENTRY_ROWS, *STAGED_BLANK_ROWS))
+    blank = sorted(row for row, value in values.items() if value is None and row not in (START_AGE_ROW, *HISTORY_ENTRY_ROWS, *STAGED_BLANK_ROWS))
     history = [row in values for row in HISTORY_ENTRY_ROWS]
     if outside or blank or len(set(history)) != 1:
         raise ValueError(f'The Plan block cannot hold these inputs: rows outside 1 to {fact_fields.PLAN_ROW_TOTAL} '
@@ -486,15 +488,27 @@ def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
         'Plan': plan, 'Law': law, 'Mix': [names, *numbers],
         'OneOffs': one_off_rows(inputs.one_offs.items()),
         'Rules': [[rule] for rule in rules],
+        'Sources': source_rows(inputs.sources),
     }
 
 
+def source_rows(sources: Mapping[str, CellValue]) -> Block:
+    """The ``Sources`` block: the figures of the law source blocks at their places, rows 410 to 538 of ``Tax_Tables`` by columns A to H."""
+    first, total = fact_fields.SOURCE_FIRST_ROW, fact_fields.SOURCE_ROW_TOTAL
+    places = [[f'{column}{row}' for column in LAW_COLUMNS] for row in range(first, first + total)]
+    unplaced = sorted(set(sources) - {place for row in places for place in row})
+    if unplaced:
+        raise ValueError(f'The Sources block cannot hold these cells: {", ".join(unplaced)}.')
+    return [[None if sources.get(place) is None else _double(sources[place], f'Tax_Tables!{place}') for place in row] for row in places]
+
+
 def plan_blocks(inputs: PlanInputs, inflation: Sequence[float]) -> dict[str, Block]:
-    """The eight input blocks of a plan, in load order, for its entered inputs and one price path.
+    """The nine input blocks of a plan, in load order, for its entered inputs and one price path.
 
     ``Plan`` is the ``Inputs`` rows 1 to 153, one cell a row; ``Law`` is the tax table's
     numeric literals, rows 1 to 265 by columns A to H, with a formula cell and a label
-    blank (the labels travel in ``identity_blocks``). ``Mix``, ``Rules`` and
+    blank (the labels travel in ``identity_blocks``); ``Sources`` is the figures of the law
+    source blocks further down that sheet. ``Mix``, ``Rules`` and
     ``Market`` follow the layouts of the registry. ``View`` names the path ``Samples`` holds,
     and ``Samples`` is that path's inflation rate for each plan year. A value the blocks
     cannot give back is refused: a row or cell outside the block, a ``None`` anywhere but in
@@ -552,9 +566,9 @@ def _whole_cell(cell: CellValue, place: str) -> int:
 
 def load_blocks(blocks: Mapping[str, Block],
                 identity: Mapping[str, Block] | None = None) -> tuple[PlanInputs, tuple[float, ...]]:
-    """Read the eight blocks back into plan inputs and the price path: the inverse of ``plan_blocks``.
+    """Read the nine blocks back into plan inputs and the price path: the inverse of ``plan_blocks``.
 
-    A ninth block, ``Payroll``, is allowed and not read here: ``payroll_quotes`` reads it.
+    A tenth block, ``Payroll``, is allowed and not read here: ``payroll_quotes`` reads it.
 
     Every number is a double. A blank ``Plan`` cell is an absent row, except that the four
     history entry rows hold ``None`` when the rule ``dated_history`` is set, and the staged
@@ -577,7 +591,7 @@ def load_blocks(blocks: Mapping[str, Block],
     plan = _column(blocks['Plan'], 'Plan', fact_fields.PLAN_ROW_TOTAL)
     staged = plan[STAGED_NUMBER_ROW - 1] is not None
     for row, cell in enumerate(plan, start=1):
-        if cell is not None or (dated and row in HISTORY_ENTRY_ROWS) or (staged and row in STAGED_BLANK_ROWS):
+        if cell is not None or row == START_AGE_ROW or (dated and row in HISTORY_ENTRY_ROWS) or (staged and row in STAGED_BLANK_ROWS):
             values[row] = cell
     if not dated and any(row in values for row in HISTORY_ENTRY_ROWS):
         raise TransportError('A plan without the dated return history holds a history entry row.')
@@ -590,6 +604,13 @@ def load_blocks(blocks: Mapping[str, Block],
             law.update({f'{column}{number}': cell for column, cell in zip(LAW_COLUMNS, row) if cell is not None})
     if any(type(cell) is not float for row in table for cell in row if cell is not None):
         raise TransportError('Block Law holds numbers and blanks only.')
+    figures = blocks['Sources']
+    if len(figures) != fact_fields.SOURCE_ROW_TOTAL or any(len(row) != len(LAW_COLUMNS) for row in figures):
+        raise TransportError(f'Block Sources must be {fact_fields.SOURCE_ROW_TOTAL} rows by {len(LAW_COLUMNS)} columns.')
+    if any(type(cell) is not float for row in figures for cell in row if cell is not None):
+        raise TransportError('Block Sources holds numbers and blanks only.')
+    sources = {f'{column}{number}': cell for number, row in enumerate(figures, start=fact_fields.SOURCE_FIRST_ROW)
+               for column, cell in zip(LAW_COLUMNS, row) if cell is not None}
     mix = blocks['Mix']
     assets = len(mix[0])
     if len(mix) != fact_fields.MIX_FIXED_ROWS + assets:
@@ -630,7 +651,8 @@ def load_blocks(blocks: Mapping[str, Block],
     allocation = Allocation(names, means, volatilities, ordinary, qualified, tuple(matrices[:assets]),
                             tuple(matrices[assets:assets + 4]), tuple(matrices[assets + 4:]))
     inputs = PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
-                        policy, Conventions(real_wage_growth, benefit_floor, retained_basis), digest)
+                        policy, Conventions(real_wage_growth, benefit_floor, retained_basis), digest,
+                        MappingProxyType(sources))
     return inputs, inflation
 
 
@@ -1385,21 +1407,20 @@ def fixture_households() -> dict[str, PlanInputs]:
     """The households of the facts fixture: the frozen record's, the older-layout plans, the constructed, the payroll.
 
     A recorded household is its entered inputs, read from the tracked workbook's formula
-    view with the record's overrides. An older-layout plan has no such workbook: it enters
+    view with the record's overrides, as this release enters it (``python_baseline_model.inputs``). An older-layout plan has no such workbook: it enters
     through ``facts.scenario_inputs`` over its frozen record, as the engine admits it. The
     constructed households (``constructed_households``) follow, in the order ``CONSTRUCTED``
     names them, then the households with confirmed payroll (``payroll_households``).
     """
     import older_layout_baseline as older
     import python_baseline as baseline
+    import python_baseline_model
     import saved_ledger
     from risk_engine.facts import scenario_inputs
-    from risk_engine.plan_inputs import load_plan_inputs
 
     found = {}
     for household in baseline.households():
-        entered = baseline.read(household.name)['entered']['overrides']
-        found[household.name] = load_plan_inputs(baseline.WORKBOOK, overrides=entered)
+        found[household.name] = python_baseline_model.inputs(baseline.read(household.name))
     for name in older.PLANS:
         found[name] = scenario_inputs(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
     built = constructed_households(found)
@@ -1413,12 +1434,20 @@ REFUSALS = 'refusals'
 REFUSAL_HOUSEHOLD = 'x-mo-joint-o2-conv-aca'
 # The number the VBA engine raises for every refusal (ENGINE_ERROR of EngineTypes); a test holds the two equal.
 ENGINE_ERROR = 20810
-PLAN_BLOCK, SAMPLES_BLOCK = 1, 8     # the places of the two blocks a case may change, in load order
+PLAN_BLOCK, SAMPLES_BLOCK = fact_fields.BLOCK_PLAN, fact_fields.BLOCK_SAMPLES     # the two blocks a case may change
+# The VBA kernel's one reason for birth years of the start ages that are not whole or not in one unbroken order.
+BIRTH_YEARS = ('The birth years on Tax_Tables!B521:C524 must be whole, and each range must start the year after the one '
+               'above it ends.')
 # The reasons the two engines word differently: Python names the row or cell; the VBA kernel may turn no
 # number into text (port rule 16), so it has one reason for any row and one for any law cell.
 WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
     (r'Inputs row \d+ needs a number\.', 'An Inputs row that must be a number is not one.'),
     (r'Tax_Tables![A-H]\d+ needs a number\.', 'A law cell that must be a number is not one.'),
+    (r'Tax_Tables!D\d+ needs a whole age from 72 to 120\.',
+     'A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.'),
+    (r'Tax_Tables!B\d+ needs the year after Tax_Tables!C\d+\.', BIRTH_YEARS),
+    (r'Tax_Tables!C\d+ needs a whole year that is not before the first birth year of its row\.', BIRTH_YEARS),
+    (r'Tax_Tables![A-H]\d+ needs a number above 0\.', 'A life-expectancy divisor on Tax_Tables must be a number above 0.'),
     (r'InputAboveCap: PlanInputs\.values\[\d+\] is \S+\. A money input must be a number from '
      r'-1,000,000,000,000 to 1,000,000,000,000 dollars\.',
      'InputAboveCap: an Inputs money row is above the cap or not a number.'),
@@ -1493,15 +1522,28 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     # Projection endpoints must be whole and within bounds before either price path is built.
     *_on(PLAN_BLOCK, 8, (('negative-opening-age', -1.0), ('fractional-opening-age', 40.5)), samples=False),
     *_on(PLAN_BLOCK, 53, (('ending-age-over-limit', 126.0), ('fractional-ending-age', 95.5)), samples=True),
+    # The start age of required withdrawals (row 67), and the law figures behind it, each wrong in its own file.
+    *_on(PLAN_BLOCK, START_AGE_ROW, (('start-age-71', 71.0), ('start-age-72.5', 72.5), ('start-age-121', 121.0),
+                                     ('start-age-nan', math.nan), ('start-age-72', 72.0), ('start-age-120', 120.0)), samples=False),
+    *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
+        'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
+        'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),
 )
+# The law figures of those files: the block, the cell of Tax_Tables and the wrong figure.
+LAW_FILES: Mapping[str, tuple[str, str, float | None]] = MappingProxyType({
+    'law_blank_age.txt': ('Sources', 'D522', None), 'law_low_age.txt': ('Sources', 'D522', 71.0),
+    'law_gap.txt': ('Sources', 'B524', 2999.0), 'law_overlap.txt': ('Sources', 'C521', 1960.0),
+    'law_order.txt': ('Sources', 'C522', 1950.0), 'law_part_year.txt': ('Sources', 'C523', 1959.5), 'law_status.txt': ('Sources', 'B525', 2.0),
+    'law_zero_72.txt': ('Sources', 'B535', 0.0), 'law_zero_73.txt': ('Law', 'B99', 0.0)})
 BLANK_ROW, TEXT_ROW, BLANK_LAW = 44, 53, (6, 'B')
-REFUSAL_INPUT_FILES = ('inputs.txt', 'short.txt', 'long.txt', 'blank_row.txt', 'text_row.txt', 'blank_law.txt')
+REFUSAL_INPUT_FILES = ('inputs.txt', 'short.txt', 'long.txt', 'blank_row.txt', 'text_row.txt', 'blank_law.txt',
+                       *LAW_FILES)
 # The files of the refusals folder that decide what is compared. The host's answers (actual.txt) are not among them.
 REFUSAL_FILES = (*REFUSAL_INPUT_FILES, 'cases.txt', 'python.txt', 'expected.txt')
 
 
 def refusal_files(blocks: Mapping[str, Block]) -> dict[str, dict[str, Block]]:
-    """The input files of the refusal cases, by name: the household's blocks and five changed copies."""
+    """The input files of the refusal cases, by name: the household's blocks and a changed copy for each other file."""
     def changed(name: str, rows: Block) -> dict[str, Block]:
         """The blocks with one block replaced."""
         return {**blocks, name: rows}
@@ -1517,6 +1559,11 @@ def refusal_files(blocks: Mapping[str, Block]) -> dict[str, dict[str, Block]]:
         'blank_law.txt': changed('Law', [[None if (row, place) == (BLANK_LAW[0], column) else cell
                                           for place, cell in enumerate(cells)] for row, cells in enumerate(law, start=1)]),
     }
+    for file, (name, cell, figure) in LAW_FILES.items():
+        first = fact_fields.SOURCE_FIRST_ROW if name == 'Sources' else 1
+        rows = [list(row) for row in blocks[name]]
+        rows[int(cell[1:]) - first][LAW_COLUMNS.index(cell[0])] = figure
+        found[file] = changed(name, rows)
     if tuple(found) != REFUSAL_INPUT_FILES:
         raise ValueError('The refusal input files are not the ones REFUSAL_INPUT_FILES names.')
     return found

@@ -4,9 +4,9 @@ Option Explicit
 ' The plan's input blocks as typed arrays. Kernel code: it touches no sheet and no file.
 '
 ' EnginePlan_Load copies the blocks of the typed store (EngineInputs) into arrays once, in
-' the load order of contracts/engine_facts.json: Plan, Law, Mix, OneOffs, Rules, Market,
-' View, Samples. Market and View are checked for their place and not read: no fact uses
-' them. A plan with confirmed payroll has a ninth block, Payroll, one row a confirmed year
+' the load order of contracts/engine_facts.json: Plan, Law, Mix, OneOffs, Rules, Sources,
+' Market, View, Samples. Market and View are checked for their place and not read: no fact uses
+' them. A plan with confirmed payroll has a tenth block, Payroll, one row a confirmed year
 ' (tests/engine_fixture.payroll_block writes it); without it the plan has no confirmed
 ' payroll. The facts read the plan through the procedures here, which port the readers of
 ' tools/risk_engine/facts.py:
@@ -18,7 +18,9 @@ Option Explicit
 '                       is the one place where the facts read the presence of a blank row;
 '   EnginePlan_IsText   "inputs.values.get(row) == text", by a binary comparison;
 '   EnginePlan_Law      facts._law: a numeric law literal, or a computed law cell once
-'                       EnginePolicy_LawCells has put it in place.
+'                       EnginePolicy_LawCells has put it in place;
+'   EnginePlan_Source   facts._source: a number of the law source blocks, by its row and
+'                       column on Tax_Tables.
 '
 ' The payroll readers give a receipt's values as annual_payroll.AnnualPay.from_quote reads
 ' them: EnginePlan_PayrollHas is "is not None", EnginePlan_PayrollWhole a whole number of
@@ -38,6 +40,8 @@ Private mPlanNumber(1 To 153) As Double
 Private mPlanText(1 To 153) As String
 Private mLawHeld(1 To 265, 1 To 8) As Boolean
 Private mLaw(1 To 265, 1 To 8) As Double
+Private mSourceHeld(1 To 129, 1 To 8) As Boolean
+Private mSource(1 To 129, 1 To 8) As Double
 Private mAssetTotal As Long
 Private mMix() As Double
 Private mOneOffTotal As Long
@@ -175,6 +179,32 @@ Private Sub LoadRules()
     Next r
 End Sub
 
+' Copy the Sources block: the figures of the law source blocks, rows 410 to 538 of Tax_Tables by
+' columns A to H, numbers and blanks only. The rule that uses a figure refuses a blank.
+' Python: engine_fixture.load_blocks, the Sources block into PlanInputs.sources.
+Private Sub LoadSources()
+    Dim b As Long
+    Dim r As Long
+    Dim c As Long
+    Dim kind As Long
+    b = BlockAt(BLOCK_SOURCES, "Sources")
+    If EngineInputs_RowTotal(b) <> SOURCE_ROW_TOTAL Then Refuse "The Sources block must be 129 rows."
+    If EngineInputs_ColumnTotal(b) <> SOURCE_COLUMN_TOTAL Then Refuse "The Sources block must be eight columns."
+    For r = 1 To SOURCE_ROW_TOTAL
+        For c = 1 To SOURCE_COLUMN_TOTAL
+            kind = EngineInputs_Kind(b, r, c)
+            mSourceHeld(r, c) = False
+            mSource(r, c) = 0
+            If kind = ENGINE_CELL_NUMBER Then
+                mSourceHeld(r, c) = True
+                mSource(r, c) = EngineInputs_Number(b, r, c)
+            ElseIf kind <> ENGINE_CELL_BLANK Then
+                Refuse "The Sources block holds numbers and blanks only."
+            End If
+        Next c
+    Next r
+End Sub
+
 ' Copy the Samples block: one inflation rate a plan year of the path the View block names.
 ' Python: engine_fixture.load_blocks, the Samples block as the inflation argument of facts.plan_facts.
 Private Sub LoadSamples()
@@ -273,7 +303,7 @@ Private Sub RefuseAboveCap()
     Next r
 End Sub
 
-' Rule: a base calculation takes exactly the five entered blocks. It never consults market inputs.
+' Rule: a base calculation takes exactly the six entered blocks. It never consults market inputs.
 ' Source: record:the-year-opening-in-vba
 ' Python: engine_fixture:base_blocks
 Public Sub EnginePlan_LoadBase()
@@ -318,11 +348,11 @@ Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean, Optional ByVal productMark
     EnginePlan_Reset
     total = EngineInputs_BlockTotal()
     If productMarket Then
-        If total <> BLOCK_MARKET Then Refuse "A market plan needs exactly six input blocks."
+        If total <> BLOCK_MARKET Then Refuse "A market plan needs exactly seven input blocks."
     ElseIf baseOnly Then
-        If total <> BLOCK_RULES Then Refuse "A base plan needs exactly five input blocks."
+        If total <> BLOCK_SOURCES Then Refuse "A base plan needs exactly six input blocks."
     Else
-        If total <> BLOCK_SAMPLES And total <> BLOCK_PAYROLL Then Refuse "The plan needs its eight input blocks."
+        If total <> BLOCK_SAMPLES And total <> BLOCK_PAYROLL Then Refuse "The plan needs its nine input blocks."
     End If
     LoadPlan
     LoadLaw
@@ -330,6 +360,7 @@ Private Sub ReadPlanBlocks(ByVal baseOnly As Boolean, Optional ByVal productMark
     LoadOneOffs
     RefuseAboveCap
     LoadRules
+    LoadSources
     If productMarket Then
         b = BlockAt(BLOCK_MARKET, "Market")
         If EngineInputs_ColumnTotal(b) <> 1 Or EngineInputs_RowTotal(b) <> MARKET_FIXED_ROWS + PATH_RETURN_STRESSES Then
@@ -398,6 +429,15 @@ Public Function EnginePlan_Law(ByVal r As Long, ByVal c As Long) As Double
     NeedLoaded
     If Not mLawHeld(r, c) Then Refuse "A law cell that must be a number is not one."
     EnginePlan_Law = mLaw(r, c)
+End Function
+
+' Port of facts._source: the number in a cell of the law source blocks, by its row on Tax_Tables; a blank is refused.
+Public Function EnginePlan_Source(ByVal r As Long, ByVal c As Long) As Double
+    Dim k As Long
+    NeedLoaded
+    k = r - SOURCE_FIRST_ROW + 1
+    If Not mSourceHeld(k, c) Then Refuse "A law cell that must be a number is not one."
+    EnginePlan_Source = mSource(k, c)
 End Function
 
 ' Put a computed law cell in place: facts.law_cells writes the 44 formula cells this way.

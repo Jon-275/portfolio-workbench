@@ -70,7 +70,7 @@ def reader_order(root: Path) -> None:
     for i in range(4):
         lines = (root / f'group-{i}/cases/commands.txt').read_text('ascii').splitlines()
         names = [line[6:] for line in lines if line.startswith('proof ') and not line.startswith('proof restore-')]
-        require(len(names) == (14, 14, 14, 13)[i] and names == [case.name for case in probes(str(i))],
+        require(len(names) == (15, 15, 15, 14)[i] and names == [case.name for case in probes(str(i))],
                 f'Wrong reader group {i} order or size.')
 
 

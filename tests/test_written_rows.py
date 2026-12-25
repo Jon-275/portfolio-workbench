@@ -31,9 +31,10 @@ COVER = {**CODES['coverage'], 'Opening balances': 9}
 HEALTH = {label: number for number, label in enumerate((
     'OK', 'Legacy budget', 'Missing ACA quote', 'Missing IRMAA MAGI',
     'Missing Medicare cost', 'Confirm HSA ownership', 'Opening balances'), 1)}
+BASIS = {'Law': 1, 'Provisional': 2, 'Hypothetical': 3}
 LABELS = {
     ('Projection', 'E'): CODES['phase'], ('Projection', 'F'): CODES['filing_status'],
-    ('Projection', 'CH'): CODES['household'], ('Healthcare', 'Z'): CODES['filing_status'],
+    ('Projection', 'CH'): CODES['household'], ('Projection', 'DE'): BASIS, ('Healthcare', 'Z'): CODES['filing_status'],
     ('Healthcare', 'D'): COVER, ('Healthcare', 'E'): COVER, ('Healthcare', 'T'): HEALTH,
     ('Cash_Flow', 'L'): STATUS, ('Cash_Flow', 'AM'): CHECK, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
 }
@@ -165,14 +166,14 @@ class ReportContract(unittest.TestCase):
                 review_seam.assert_unarmed({**sources, module: sources[module] + '\n' + code})
 
     def test_base_block_contract(self) -> None:
-        """Use five genuine blocks, including an opening-only plan without a sample tape."""
+        """Use six genuine blocks, including an opening-only plan without a sample tape."""
         inputs = opening.opening_households()
         for name in ('texas-example', 'ks-single', 'older-joint-both-living', 'payroll-fl-joint-fixed'):
             plan = inputs[name]
             if name == 'ks-single':
                 plan = fixture.changed_plan(plan, name, {53: plan.values[8]})
             blocks = fixture.base_blocks(plan)
-            self.assertEqual(tuple(blocks), ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules'))
+            self.assertEqual(tuple(blocks), ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources'))
             full = fixture.plan_blocks(plan, (0.,))
             self.assertEqual(blocks, {key: full[key] for key in blocks})
             self.assertTrue(all(type(row[0]) is bool for row in blocks['Rules']))
@@ -182,7 +183,7 @@ class ReportContract(unittest.TestCase):
         self.assertIn('Erase mPayrollNumber', source)
 
     def test_market_block_contract(self) -> None:
-        """Five raw blocks plus 26 typed settings are a third mode. No View or Samples are implied."""
+        """Six raw blocks plus 26 typed settings are a third mode. No View or Samples are implied."""
         plan = opening.opening_households()['ks-single']
         market = fixture.plan_blocks(plan, (0.,))['Market']
         self.assertEqual(len(market), 26)
@@ -197,7 +198,7 @@ class ReportContract(unittest.TestCase):
         self.assertIn('EngineInputs_Kind(b, k, 1)', source)
         body = source.split('Private Sub ReadPlanBlocks(', 1)[1].split('End Sub', 1)[0]
         self.assertLess(body.index('EnginePlan_Reset'), body.index('EngineInputs_BlockTotal()'))
-        self.assertGreater(body.index('mLoaded = True'), body.index('LoadRules'))
+        self.assertGreater(body.index('mLoaded = True'), body.index('LoadSources'))
 
     def test_eager_price_refusal(self) -> None:
         """The candidate fixture prices its first year. A second year fails before any solver runs."""
@@ -238,14 +239,14 @@ class ReportContract(unittest.TestCase):
         self.assertIn('If exponentBits = 0 Then', writer)
         self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
         self.assertIn('If words.highPart < 0 Then', writer)
-        self.assertEqual(len(LABELS) + len(ledger.CODES), 17)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 18)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 222 opening values: the 30 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """Only 225 opening values: the 27 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 222)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 225)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)
@@ -255,8 +256,11 @@ class ReportContract(unittest.TestCase):
         self.assertIn('EngineLedger_Base', parity.loader_sources()['EngineLedger'])
 
 
-class WrittenInCalc(unittest.TestCase):
-    """Send only the plan and tape. Compare the entire returned key set before inspecting bits."""
+class LedgerInCalc(unittest.TestCase):
+    """Send only a plan and its tapes to the VBA engine. Compare the entire returned key set before inspecting bits."""
+
+    profile: Path
+    folder: Path
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -310,6 +314,10 @@ class WrittenInCalc(unittest.TestCase):
             self.fail(f'{report.summary()} {differences[:10]}')
         print(f'{name}: {report.compared} written values matched.', flush=True)
         return actual
+
+
+class WrittenInCalc(LedgerInCalc):
+    """The written ledger of every household, the audited paths, the reviews and the readers, in LibreOffice."""
 
     def test_audit_path_inputs(self) -> None:
         """Baseline on every household, plus supplied rates, variable prices and a repeat on three."""
@@ -647,6 +655,7 @@ Private Sub ExercisePlan()
         For r = 1 To PLAN_ROW_TOTAL
             rawIn(r, 1) = 0#
         Next r
+        rawIn(4, 1) = 1#
         rawIn(7, 1) = "Probe"
         rawIn(8, 1) = 63#
         rawIn(9, 1) = 65#
@@ -658,6 +667,7 @@ Private Sub ExercisePlan()
         rawIn(54, 1) = 90#
         rawIn(55, 1) = 100#
         rawIn(62, 1) = 40000#
+        rawIn(67, 1) = ""
         rawIn(101, 1) = 1#
         rawIn(104, 1) = 65#
         rawIn(105, 1) = 65#
@@ -730,6 +740,13 @@ Private Sub ExercisePlan()
     formulaIn(2, 1) = "=3*5"
     rawIn(3, 1) = 15#
     formulaIn(3, 1) = "15"
+    ' The reader refuses a table without its life-expectancy divisors.
+    For r = 99 To 131
+        rawIn(r, 2) = 20#
+        formulaIn(r, 2) = "20"
+        If r <= 113 Then rawIn(r, 8) = 20#
+        If r <= 113 Then formulaIn(r, 8) = "20"
+    Next r
     ReadLiterals rawIn, formulaIn
     If EngineInputs_Kind(2, 1, 1) <> 0 Or EngineInputs_Kind(2, 2, 1) <> 0 Then Refuse "Loaded a label or formula."
     If EngineInputs_Number(2, 3, 1) <> 15# Then Refuse "Missing literal."
@@ -759,7 +776,7 @@ End Sub
             parity.install_profile(self.profile, sources)
 
     def test_real_base_blocks(self) -> None:
-        """Exercise the five-block entry without a sample rate, even for an empty horizon."""
+        """Exercise the six-block entry without a sample rate, even for an empty horizon."""
         inputs = opening.opening_households()
         for name in ('ks-single', 'ca-joint', 'older-joint-both-living'):
             with self.subTest(name=name):
@@ -794,7 +811,7 @@ End Sub
                 self.assertFalse(repeats)
                 report = parity.compare_values(expected(name, plan, (None,)), actual, NAMES)
                 self.assertTrue(report.exact, report.summary() + str(report.first))
-                print(f'{name}: {report.compared} five-block values matched.', flush=True)
+                print(f'{name}: {report.compared} six-block values matched.', flush=True)
 
     def test_input_mode_recovery(self) -> None:
         """Switch full with payroll, base, malformed base, full, and full with payroll within one process."""
@@ -806,23 +823,23 @@ End Sub
         opening.write_supplied(self.folder, standard, (None,))
         payroll = 'payroll-ks-joint'
         full = opening.run_household(payroll, plans[payroll])
-        nine = opening._blocks(full)
+        ten = opening._blocks(full)
         base = fixture.base_blocks(plan)
-        self.assertEqual(len(nine), 9)
+        self.assertEqual(len(ten), 10)
         market = fixture.plan_blocks(plan, (0.,))['Market']
-        six = {**base, 'Market': market}
+        seven = {**base, 'Market': market}
         for filename, blocks in (
-            ('six', six), ('six_short', {**base, 'Market': market[:-1]}),
-            ('six_long', {**base, 'Market': [*market, [0.]]}),
-            ('six_wide', {**base, 'Market': [[*row, 0.] for row in market]}),
-            ('six_flag', {**base, 'Market': [*market[:8], [1.], *market[9:]]}),
-            ('six_text', {**base, 'Market': [*market[:-1], ['0.06']]}),
-            ('six_name', {**base, 'market': market}),
-            ('nine', nine), ('five', base), ('invalid', {**base, 'Rules': [[False]] * 3}),
-            ('extra', {**nine, 'Unexpected': [[1.]]}),
-            ('seven', dict(list(nine.items())[:7])),
+            ('seven', seven), ('seven_short', {**base, 'Market': market[:-1]}),
+            ('seven_long', {**base, 'Market': [*market, [0.]]}),
+            ('seven_wide', {**base, 'Market': [[*row, 0.] for row in market]}),
+            ('seven_flag', {**base, 'Market': [*market[:8], [1.], *market[9:]]}),
+            ('seven_text', {**base, 'Market': [*market[:-1], ['0.06']]}),
+            ('seven_name', {**base, 'market': market}),
+            ('ten', ten), ('six', base), ('invalid', {**base, 'Rules': [[False]] * 3}),
+            ('extra', {**ten, 'Unexpected': [[1.]]}),
+            ('eight', dict(list(ten.items())[:8])),
             ('empty_pay', {**fixture.plan_blocks(fixture.changed_plan(raw, name, {53: raw.values[8]}), (0.,)),
-                           'Payroll': nine['Payroll']}),
+                           'Payroll': ten['Payroll']}),
         ):
             fixture.write_blocks(self.folder / f'{filename}.txt', blocks)
         sources = parity.loader_sources()
@@ -834,12 +851,12 @@ End Sub
 Private Sub ExerciseLoads(ByVal folderName As String)
     Dim probe As Double
     Dim rejected As Long
-    ParityLoader_ReadBlocks folderName & "/nine.txt"
+    ParityLoader_ReadBlocks folderName & "/ten.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() < 1 Then Refuse "Missing payroll."
     EngineFacts_Build False
     If Not EngineFacts_PayConfirmed(1) Then Refuse "Payroll control must be a working year."
-    ParityLoader_ReadBlocks folderName & "/five.txt"
+    ParityLoader_ReadBlocks folderName & "/six.txt"
     EnginePlan_LoadBase
     If EnginePlan_PayrollTotal() <> 0 Then Refuse "Stale payroll."
     On Error Resume Next
@@ -882,14 +899,14 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     If InStr(1, Err.Description, "Too many input blocks") <> 0 Then rejected = rejected + 1
     Err.Clear
     On Error GoTo 0
-    If rejected <> 7 Then Refuse "Unexpected tenth block."
-    ParityLoader_ReadBlocks folderName & "/seven.txt"
+    If rejected <> 7 Then Refuse "Unexpected eleventh block."
+    ParityLoader_ReadBlocks folderName & "/eight.txt"
     On Error Resume Next
     EnginePlan_Load
-    If InStr(1, Err.Description, "eight input blocks") <> 0 Then rejected = rejected + 1
+    If InStr(1, Err.Description, "nine input blocks") <> 0 Then rejected = rejected + 1
     Err.Clear
     On Error GoTo 0
-    If rejected <> 8 Then Refuse "Unexpected seven-block plan."
+    If rejected <> 8 Then Refuse "Unexpected eight-block plan."
     ParityLoader_ReadBlocks folderName & "/empty_pay.txt"
     EnginePlan_Load
     On Error Resume Next
@@ -901,7 +918,7 @@ Private Sub ExerciseLoads(ByVal folderName As String)
     ParityLoader_ReadBlocks folderName & "/ks-single/inputs.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() <> 0 Or EnginePlan_SampleTotal() <> 2 Then Refuse "Bad recovery."
-    ParityLoader_ReadBlocks folderName & "/nine.txt"
+    ParityLoader_ReadBlocks folderName & "/ten.txt"
     EnginePlan_Load
     If EnginePlan_PayrollTotal() < 1 Then Refuse "Lost payroll."
     CheckProductMarket folderName
@@ -926,13 +943,13 @@ Private Sub WrongProductMarket(ByVal path As String, ByVal fragment As String)
     If EngineFacts_Ready() Or EngineStatePolicy_Ready() Or EngineMarket_Next() <> 0 Then Refuse "Leaked market state."
 End Sub
 
-' Preserve the selected jurisdiction, law and annual constants through the sixth-block reload.
+' Preserve the selected jurisdiction, law and annual constants through the seventh-block reload.
 Private Sub CheckProductMarket(ByVal folderName As String)
     Dim rates(0 To 0) As Double
     Dim probe As Double
     Dim rejected As Long
     EngineStatePolicy_Select SP_KANSAS
-    ParityLoader_ReadBlocks folderName & "/six.txt"
+    ParityLoader_ReadBlocks folderName & "/seven.txt"
     EnginePlan_LoadMarket
     If EnginePlan_PayrollTotal() <> 0 Then Refuse "Carried payroll into a market plan."
     On Error Resume Next
@@ -953,23 +970,23 @@ Private Sub CheckProductMarket(ByVal folderName As String)
     If EngineMarket_Next() <> 1 Then Refuse "Market did not start."
     On Error Resume Next
     EnginePlan_LoadBase
-    If InStr(1, Err.Description, "five input blocks") <> 0 Then rejected = rejected + 1
+    If InStr(1, Err.Description, "six input blocks") <> 0 Then rejected = rejected + 1
     Err.Clear
     EnginePlan_Load
-    If InStr(1, Err.Description, "eight input blocks") <> 0 Then rejected = rejected + 1
+    If InStr(1, Err.Description, "nine input blocks") <> 0 Then rejected = rejected + 1
     Err.Clear
     On Error GoTo 0
     If rejected <> 4 Or EngineMarket_Next() <> 0 Then Refuse "Market crossed input modes."
-    WrongProductMarket folderName & "/five.txt", "six input blocks"
-    WrongProductMarket folderName & "/seven.txt", "six input blocks"
-    WrongProductMarket folderName & "/nine.txt", "six input blocks"
-    WrongProductMarket folderName & "/six_name.txt", "load order"
-    WrongProductMarket folderName & "/six_short.txt", "market block size"
-    WrongProductMarket folderName & "/six_long.txt", "market block size"
-    WrongProductMarket folderName & "/six_wide.txt", "market block size"
-    WrongProductMarket folderName & "/six_flag.txt", "market setting type"
-    WrongProductMarket folderName & "/six_text.txt", "market setting type"
-    ParityLoader_ReadBlocks folderName & "/six.txt"
+    WrongProductMarket folderName & "/six.txt", "seven input blocks"
+    WrongProductMarket folderName & "/eight.txt", "seven input blocks"
+    WrongProductMarket folderName & "/ten.txt", "seven input blocks"
+    WrongProductMarket folderName & "/seven_name.txt", "load order"
+    WrongProductMarket folderName & "/seven_short.txt", "market block size"
+    WrongProductMarket folderName & "/seven_long.txt", "market block size"
+    WrongProductMarket folderName & "/seven_wide.txt", "market block size"
+    WrongProductMarket folderName & "/seven_flag.txt", "market setting type"
+    WrongProductMarket folderName & "/seven_text.txt", "market setting type"
+    ParityLoader_ReadBlocks folderName & "/seven.txt"
     EnginePlan_LoadMarket
     EngineMarket_Start 2033
     If EngineMarket_Next() <> 1 Then Refuse "No recovery after invalid Market."

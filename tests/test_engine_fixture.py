@@ -295,9 +295,9 @@ class Export(TestCase):
 
     def test_the_expected_base_ledger_is_the_python_engine_bit_for_bit(self) -> None:
         from risk_engine.native_annual import NativeAnnualModel
-        from risk_engine.scenario import load_state_runtime_scenario
+        import saved_ledger
 
-        plan = NativeAnnualModel(load_state_runtime_scenario(WORKBOOK))
+        plan = NativeAnnualModel(saved_ledger.live(WORKBOOK))
         base = plan.run(plan.baseline_returns, audit=True)
         with TemporaryDirectory() as scratch:
             out = Path(scratch) / 'fixture'
@@ -334,14 +334,15 @@ def sample_inputs(**changes: object) -> fixture.PlanInputs:
     from state_policy import CALIFORNIA_POLICY
 
     # The largest double sits in a rate row (13): the money-input cap refuses it in a money row.
-    values = {7: 'Fictional plan', 8: 60, 13: LARGEST, 14: 0.025, 46: -0.0, 52: TINY, 53: 64, 137: 'Joint',
+    values = {7: 'Fictional plan', 8: 60, 13: LARGEST, 14: 0.025, 46: -0.0, 52: TINY, 53: 64, 67: None, 137: 'Joint',
               138: None, 139: 'MFJ', 140: None, 141: 2026}
     law = {'A1': 'Fictional table · Joint', 'B6': 0.1, 'C7': -0.0, 'D8': TINY, 'B219': 1, 'H265': -LARGEST}
     mix = Allocation(('Shares', 'Bonds'), (0.07, 0.04), (0.16, 0.06), (0.0, 0.04), (0.02, 0.0),
                      ((1.0, 0.2), (0.2, 1.0)), ((0.6, 0.4),) * 4, ((0.4, 0.6), (0.4, 0.6), (-0.0, 1.0), (0.5, 0.5)))
     risk = RiskSettings(5, (0.8, 0.15, 0.3), 1, (-0.2, -0.0, 0.06), 1000, 2026, 1.0, False, 0.015, 0.5, -0.02, 0.1)
     inputs = PlanInputs(MappingProxyType(values), MappingProxyType({2031: 25000.0, 2029: -0.0}), mix,
-                        MappingProxyType(law), risk, CALIFORNIA_POLICY, Conventions(False, True, True), 'ab12')
+                        MappingProxyType(law), risk, CALIFORNIA_POLICY, Conventions(False, True, True), 'ab12',
+                        MappingProxyType({'B413': -0.0, 'D522': 73, 'B535': 27.4}))
     return replace(inputs, **changes)
 
 
@@ -373,12 +374,12 @@ def sample_year(**changes: object) -> object:
 class FactsBlocks(TestCase):
     """Invariants 6 and 7 of the facts fixture, and the block layout, on small fictional inputs."""
 
-    def test_the_eight_blocks_have_the_registry_order_and_sizes(self) -> None:
+    def test_the_nine_blocks_have_the_registry_order_and_sizes(self) -> None:
         inputs = sample_inputs()
         blocks = fixture.plan_blocks(inputs, (0.03, 0.02, 0.025, 0.01))
         self.assertEqual({name: (len(rows), len(rows[0])) for name, rows in blocks.items()},
                          {'Plan': (153, 1), 'Law': (265, 8), 'Mix': (15, 2), 'OneOffs': (2, 2), 'Rules': (4, 1),
-                          'Market': (16, 1), 'View': (1, 1), 'Samples': (4, 1)})
+                          'Sources': (129, 8), 'Market': (16, 1), 'View': (1, 1), 'Samples': (4, 1)})
         self.assertEqual(tuple(blocks), fixture.fact_fields.BLOCKS)
         self.assertEqual(blocks['Plan'][6:8], [['Fictional plan'], [60.0]])
         self.assertEqual(blocks['Plan'][136:141], [['Joint'], [None], ['MFJ'], [None], [2026.0]])
@@ -392,6 +393,9 @@ class FactsBlocks(TestCase):
         self.assertEqual(blocks['Mix'][7:11], [[0.6, 0.4]] * 4)
         self.assertEqual(blocks['OneOffs'], [[2029.0, -0.0], [2031.0, 25000.0]])
         self.assertEqual(blocks['Rules'], [[False], [True], [True], [True]])
+        # A figure keeps its place on Tax_Tables, whose row 410 is the first of the block.
+        self.assertEqual({(row + 410, place): cell for row, cells in enumerate(blocks['Sources']) for place, cell in enumerate(cells) if cell is not None},
+                         {(413, 1): 0.0, (522, 3): 73.0, (535, 1): 27.4})
         self.assertEqual([row[0] for row in blocks['Market']],
                          [5.0, 0.8, 0.15, 0.3, 1.0, 1000.0, 2026.0, 1.0, False, 0.015, 0.5, -0.02, 0.1, -0.2, -0.0, 0.06])
         self.assertEqual((blocks['View'], blocks['Samples'][0]), ([[1.0]], [0.03]))
@@ -463,6 +467,8 @@ class FactsBlocks(TestCase):
         cases = (
             ('a law cell past column H', {'law': MappingProxyType({**inputs.law, 'I1': 1.0})}, 'Law block cannot hold'),
             ('a law cell past row 265', {'law': MappingProxyType({**inputs.law, 'A266': 1.0})}, 'Law block cannot hold'),
+            ('a law figure above the source blocks', {'sources': MappingProxyType({'B409': 1.0})}, 'Sources block cannot hold'),
+            ('a law figure that is text', {'sources': MappingProxyType({'B413': '15%'})}, 'Tax_Tables!B413'),
             ('an empty law text', {'law': MappingProxyType({**inputs.law, 'A2': ''})}, 'Law block cannot hold'),
             ('a logical law value', {'law': MappingProxyType({**inputs.law, 'A2': True})}, 'logical value'),
             # In a rate row: in a money row the money-input cap refuses these first, as InputAboveCap.
@@ -509,6 +515,8 @@ class FactsBlocks(TestCase):
             ('three rules', {**blocks, 'Rules': blocks['Rules'][:3]}),
             ('a plan of 140 rows', {**blocks, 'Plan': blocks['Plan'][:140]}),
             ('a law label', {**blocks, 'Law': [['Label', *row[1:]] for row in blocks['Law']]}),
+            ('a figure that is text', {**blocks, 'Sources': [['Label', *row[1:]] for row in blocks['Sources']]}),
+            ('sources one row short', {**blocks, 'Sources': blocks['Sources'][:-1]}),
             ('a law of seven columns', {**blocks, 'Law': [row[:7] for row in blocks['Law']]}),
             ('a mix row missing', {**blocks, 'Mix': blocks['Mix'][:-1]}),
             ('a switch that is a number', {**blocks, 'Market': [*blocks['Market'][:8], [0.0], *blocks['Market'][9:]]}),

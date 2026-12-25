@@ -17,8 +17,8 @@ unless
 4. this machine is the one the market was recorded on.
 
 ``test_risk_ls_record`` pins the manifest's hash, requires the stage OR2 record
-(``golden/python_or2``) with the stage LS movement applied to equal this record by hex, and
-holds the engine to it. Only the price paths whose generator parameters moved differ from the
+(``golden/python_or2``) with the stage LS movement applied to equal this record by hex.
+The engine is held by ``policy_moves``. Only the price paths whose generator parameters moved differ from the
 OR2 record.
 
     PYTHONPATH=tools:tests python tests/ls_record.py --write

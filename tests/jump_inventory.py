@@ -559,7 +559,7 @@ def roth_access(name: str) -> tuple[tuple[float, ...], ...]:
         kept.append(tuple(float(limit) for limit in found[1]))
         return found
 
-    model = python_baseline_model.model(python_baseline.read(name))
+    model = python_baseline_model.model(python_baseline.read(name), as_recorded=True)
     with patch.object(annual.AnnualModel, '_roth_access', keep):
         plan = model.run(model.baseline_returns, audit=True)
     if len(kept) != len(plan.years):

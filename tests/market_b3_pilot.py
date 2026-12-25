@@ -37,7 +37,8 @@ import market_thousand as runs
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
 import python_baseline as baseline
-from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
+import python_baseline_model
+from risk_engine.plan_inputs import PlanInputs
 from test_market_rows import KEY, STAMP, SHAPES
 
 CASES = ('texas-example', *(f'{s}-{p}' for s in ('ca', 'fl', 'tx', 'ks', 'or', 'mo') for p in ('single', 'joint')))
@@ -127,7 +128,7 @@ def plan_for(name: str) -> PlanInputs:
     if name not in CASES:
         raise ValueError(f'Unknown pilot plan {name!r}.')
     require_checkout()
-    source = load_plan_inputs(baseline.WORKBOOK, overrides=baseline.read(name)['entered']['overrides'])
+    source = python_baseline_model.entered(baseline.read(name)['entered']['overrides'])
     return replace(source, risk=replace(source.risk, pairs=1000))
 
 

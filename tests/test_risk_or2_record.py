@@ -10,11 +10,12 @@ Invariants:
 3. The stage OR1 record with the stage OR2 movement applied is this record, by hex: the base
    plans of ``golden/python_or1`` with the shifts and values of OR2, and its market with the
    same section's market moves (the 2,000 endings and the 33 stress codes number for number;
-   each price path's entry from the OR1 engine's audited amounts with the OR2 moves applied).
+   each price
+   path's ending, first shortfall age and digests, as ``market_record.path_findings`` reads them).
    The release tapes do not move.
-4. The engine of stage OR2 gives the record, by hex: since stage LS, the one in this checkout with
-   ``log1p`` and the power one half put back (``precision_moves.ENGINE['OR2']``); ``test_risk_ls_record``
-   holds the engine as it is.
+4. The engine that gave the record is that of the commit the manifest names. The policy units of L06 move
+   the engine on, so this checkout's engine is held to ``policy_moves`` and not to this record. The last
+   ``tools`` tree on which it still gives every stage by hex is ``policy_moves.CP4_TOOLS``.
 5. Only Oregon plans differ from the OR1 record; the Example's endings, stress codes and tapes are its.
 """
 
@@ -32,7 +33,6 @@ import or1_record
 import or2_record as record
 from test_python_baseline import differences
 
-CENT = 0.005
 MANIFEST_SHA256 = '9932ad64f695ceb5d1b385840f2fa71b5ac2cc911fc1bf5b320d0298bd3d7042'
 SEEN: Counter[str] = Counter()
 
@@ -40,10 +40,8 @@ SEEN: Counter[str] = Counter()
 def tearDownModule() -> None:
     """Print what was compared, so that a figure in a description comes from a run."""
     print(f'\n{record.GOLDEN.name}: the stage OR1 record with the OR2 movement equals the record in {SEEN["plans"]} '
-          f'base plans ({SEEN["numbers"]} numbers), {SEEN["market_numbers"]} market numbers and {SEEN["paths"]} price '
-          f'paths by hex; the engine equals it in {SEEN["engine_plans"]} base plans and the whole market part; '
-          f'{SEEN["not_compared"]} market entries not compared on this machine; {SEEN["cent"]} endings compared to the '
-          f'cent on any machine')
+          f'base plans ({SEEN["numbers"]} numbers), {SEEN["market_numbers"]} market numbers and the parts the '
+          f'records hold of {SEEN["paths"]} price paths by hex')
 
 
 def or1_plan(population: str, name: str) -> moves.Parts:
@@ -147,6 +145,13 @@ class RecordTests(TestCase):
         self.assertEqual(after['release_digests'], {**last['after'], 'failing_trials': last['failing_trials']['after']})
         self.assertEqual(after['tapes'], before['tapes'])
 
+    def test_the_or1_price_paths_with_the_or2_movement_are_the_record(self) -> None:
+        """Each of the 312 price paths: the OR1 ending moved by OR2, the age, and both digests where OR2 moves nothing."""
+        before, after = or1_record.read_market()['price_paths'], record.read_market()['price_paths']
+        self.assertEqual(market_record.path_findings(before, after, record.SECTIONS), [])
+        SEEN['paths'] += sum(map(len, after.values()))
+        self.assertEqual(SEEN['paths'], 312)
+
     def test_one_number_one_double_away_is_seen(self) -> None:
         """A record that differs from the movement's result by one representable double fails each comparison."""
         population, name = moves.RECORDED[0], baseline.EXAMPLE
@@ -157,62 +162,3 @@ class RecordTests(TestCase):
         stresses = record.read_market()['stress_codes']
         planted = moves.moved_figures(stresses, {'2011.end': 1})
         self.assertEqual([place for place in stresses if stresses[place] != planted[place]], ['2011.end'])
-
-
-class MarketTests(TestCase):
-    """On the recording machine: the price paths of OR1 moved by OR2 are the record, and the engine is the record."""
-
-    def setUp(self) -> None:
-        """Run only where the market was recorded: its numbers pass through the host's power and exponential."""
-        if baseline.machine() != record.manifest()['machine']:
-            SEEN['not_compared'] += record.manifest()['counts']['market']['price_paths']
-            self.skipTest(f'not compared by hex: the market was recorded on {record.manifest()["machine"]}')
-
-    def test_the_or1_price_paths_with_the_or2_movement_are_the_record(self) -> None:
-        """Each of the 312 price paths: the OR1 engine's amounts give the OR1 entry, and moved by OR2 the OR2 entry."""
-        before, after = or1_record.read_market()['price_paths'], record.read_market()['price_paths']
-        for name in moves.market_names('price_paths'):
-            with self.subTest(household=name):
-                figures, _ = moves.market_at('OR1', 'price_paths', name)
-                self.assertEqual(market_record.path_entries(figures), before[name])
-                for section in record.SECTIONS:
-                    figures = moves.moved_figures(figures, moves.stage_file(section)['price_paths'].get(name, {}),
-                                                  moves.stage_values(section)['price_paths'].get(name))
-                self.assertEqual(market_record.path_entries(figures), after[name])
-                SEEN['paths'] += len(after[name])
-        self.assertEqual(SEEN['paths'], 312)
-
-    def test_the_engine_is_the_record(self) -> None:
-        """The engine of stage OR2 (``ENGINE['OR2']``, stage LS put back) gives every base plan and the market by hex."""
-        for population in moves.RECORDED:
-            for name in moves.names(population):
-                with self.subTest(population=population, plan=name), moves.ENGINE[record.SECTIONS[-1]]():
-                    self.assertEqual(differences(record.read(population, name), moves.computed(population, name))[:12], [])
-                    SEEN['engine_plans'] += 1
-        self.assertEqual(market_record.measured(record.SECTIONS[-1]), record.read_market())
-
-
-class ElsewhereTests(TestCase):
-    """On any machine: the engine keeps every outcome of the stage OR2 record, and each ending to the cent."""
-
-    def test_the_engine_keeps_every_outcome_and_each_ending_to_the_cent(self) -> None:
-        """The 2,000 endings and 33 stress codes, and the 312 price paths: ages and cut years exactly, endings within half a cent."""
-        contents = record.read_market()
-        found = {moves.ENDINGS: moves.ending_figures(moves.endings_at(record.SECTIONS[-1]))[0],
-                 'stress_codes': moves.market_at(record.SECTIONS[-1], 'stress_codes', baseline.EXAMPLE)[0]}
-        for population, figures in found.items():
-            expected = contents[population]
-            self.assertEqual(figures.keys(), expected.keys())
-            for place, value in expected.items():
-                if baseline.is_hex(value):
-                    self.assertLessEqual(abs(float.fromhex(figures[place]) - float.fromhex(value)), CENT, place)
-                    SEEN['cent'] += 1
-                else:
-                    self.assertEqual(figures[place], value, place)
-        for name, paths in contents['price_paths'].items():
-            figures = moves.market_at(record.SECTIONS[-1], 'price_paths', name)[0]
-            for label, entry in paths.items():
-                self.assertEqual(figures[f'{label}.first_shortfall_age'], entry['first_shortfall_age'], (name, label))
-                self.assertLessEqual(abs(float.fromhex(figures[f'{label}.end']) - float.fromhex(entry['end'])), CENT)
-                SEEN['cent'] += 1
-        self.assertEqual(SEEN['cent'], 2000 + 33 + 312)

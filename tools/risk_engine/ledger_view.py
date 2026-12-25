@@ -74,7 +74,8 @@ TAX_FIELDS: dict[str, str] = {
 _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'california_agi',
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
-    'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH'),
+    'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
+                   'DC', 'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X'),
 }
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
@@ -108,6 +109,8 @@ def field_source(name: str) -> str:
     if name in NOT_SOURCED:
         return 'not sourced'
     if sheet == 'Year_Policy':
+        if name == 'year_policy.rmd_divisor':
+            return 'facts'
         return 'YearResult' if column == 'A' else 'TaxTables.base_year' if name.endswith('_base_year') else 'YearTax'
     if sheet == 'Funding_Detail':
         short = name.split('.', 1)[1]
@@ -259,6 +262,8 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['BW'], proj['BY'] = b(127), b(128)
     proj['CG'] = 1.0
     proj['CH'] = household
+    for column in ('DC', 'DD', 'DE'):
+        proj[column] = plan.opening['Projection', column]
     flow = _zeros('Cash_Flow')
     flow.update(A=year, B=age, L='Opening balances')
     flow['AI'] = min(0.0, proj['BC'], proj['BE'], proj['BF'], proj['BG'])
@@ -476,9 +481,9 @@ def _health_status(plan: _Plan, care: Mapping[str, Value], joint: bool, prior_hs
 
 
 def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
-    """Return one plan year's ``Year_Policy`` row from the very ``YearTax`` its quote read."""
+    """Return one plan year's ``Year_Policy`` row from the very ``YearTax`` its quote read, and its RMD divisor."""
     tax = model.periods[position].year_tax
-    row: dict[str, Value] = {'year': float(year)}
+    row: dict[str, Value] = {'year': float(year), 'rmd_divisor': float(model.periods[position].rmd_divisor)}
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)
     kind = int(state.pop('state_kind'))

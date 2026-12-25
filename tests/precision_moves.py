@@ -953,9 +953,9 @@ def at_stage(population: str, name: str, stage: str) -> Parts:
 
 
 def computed(population: str, name: str) -> Parts:
-    """Run one plan's base plan on the engine as it is now and return its figures in stored form."""
+    """Run one plan's base plan, with its inputs as v1.7.0 stored them, on the engine as it is now; return its figures."""
     if population == 'households':
-        model = python_baseline_model.model(baseline.read(name))
+        model = python_baseline_model.model(baseline.read(name), as_recorded=True)
     else:
         model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
     ledger, funding = baseline.computed(model)
@@ -1190,9 +1190,13 @@ def stress_paths() -> Iterator[tuple[int, PathResult]]:
         yield spec.code, run_path(inputs, spec, planned if spec.flexible else None)
 
 
-def household_paths(name: str) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
-    """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now."""
-    inputs = saved_ledger.plan_inputs(baseline.read(name))
+def household_paths(name: str, given: PlanInputs | None = None,
+                    ) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
+    """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now.
+
+    The inputs are the household's as recorded unless others are ``given``.
+    """
+    inputs = given or saved_ledger.plan_inputs(baseline.read(name))
     ages = plan_ages(inputs)
     mix = inputs.allocation
     generator = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement))
@@ -1209,8 +1213,10 @@ def market_names(population: str) -> tuple[str, ...]:
         baseline.EXAMPLE,)
 
 
-def market_figures(population: str, name: str) -> tuple[Figures, Bounds]:
+def market_figures(population: str, name: str, given: PlanInputs | None = None) -> tuple[Figures, Bounds]:
     """Run one plan of a market population on the engine as it is now: its figures by place and each number's bound.
+
+    The price paths use the household's recorded inputs unless others are ``given``.
 
     A price path's audited amounts are in the order ``price_routes.entry`` digests them, and
     each is bounded by ``BOUND * year * largest`` as a base plan's are. A digest of the path
@@ -1224,7 +1230,7 @@ def market_figures(population: str, name: str) -> tuple[Figures, Bounds]:
         for code, path in stress_paths():
             _outcome(figures, bounds, str(code), path, True)
     else:
-        for label, path, returns, inflation in household_paths(name):
+        for label, path, returns, inflation in household_paths(name, given):
             figures[f'{label}.path_sha256'] = price_routes.path_digest(returns, inflation)
             largest = 0.0
             for position, year in enumerate(path.years):

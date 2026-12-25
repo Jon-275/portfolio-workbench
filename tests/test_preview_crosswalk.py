@@ -24,7 +24,7 @@ class Crosswalk(unittest.TestCase):
         self.assertGreater(len(data['ids']), 2900)
         self.assertFalse(any(name.startswith(('test_devloop_market.', 'test_devloop_comparison.'))
                              for name in data['ids']))
-        self.assertEqual(len(data['tasks']['cp3-k8a']), 8)
+        self.assertEqual(len(data['tasks']['cp3-k8a']), 9)
         self.assertEqual(len(data['nightly']), 15)
         self.assertEqual(data['ci_gaps'], [])
         self.assertEqual(data['offline'].count(
@@ -34,7 +34,7 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (286, 514))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (287, 515))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
@@ -159,7 +159,7 @@ class Crosswalk(unittest.TestCase):
         self.assertEqual(sorted(n for n in rows.values() if n > 1), [4, 4, 4])
         groups = self.data['partitions']
         readers = [p for i in range(4) for p in groups[f'reader-{i}']]
-        self.assertEqual((len(readers), len(set(readers))), (55, 55))
+        self.assertEqual((len(readers), len(set(readers))), (59, 59))
         self.assertEqual(sorted(p for i in range(4) for p in groups[f'grid-{i}']), list(range(1, 14)))
 
     def test_same_count_changes_cannot_pass(self) -> None:

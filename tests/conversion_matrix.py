@@ -55,13 +55,12 @@ def requests(base: cv.Opening) -> tuple[float, ...]:
 
 def export(folder: Path, limit: float, plans: dict[str, dict[str, int]]) -> fixture.Ledger:
     """Write one limit across all plans and collect every expected value and replay from Python."""
-    tables = opening.opening_households()
     expected: fixture.Ledger = {}
     example = 0
     for pos, (name, years) in enumerate(plans.items(), 1):
         path = folder / str(pos)
         model = fixture.controls.household(name)
-        plan = opening.run_household(name, tables[name])
+        plan = fixture.supplied(name)
         example = write_plan(path, limit, years, model, plan, example, expected)
     if example != 234:
         raise ValueError(f'Expected 234 cases, got {example}')

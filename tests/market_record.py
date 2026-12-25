@@ -101,6 +101,34 @@ def path_entries(figures: Mapping[str, Any]) -> dict[str, price_routes.Entry]:
     return entries
 
 
+def path_findings(before: Mapping[str, Any], after: Mapping[str, Any], sections: Sequence[str],
+                  returns: Mapping[str, Mapping[str, tuple[str, str]]] | None = None) -> list[str]:
+    """Name each price path of a record that is not the earlier record's with the moves of the sections between them.
+
+    A record keeps a path's audited amounts as a digest alone. So the ending and the first shortfall age are
+    moved and compared, and the digest of the amounts changes exactly where a section moves one. ``returns``
+    are the digests of a path itself that a section names as moved, both values by household and place.
+    """
+    problems = [f'the households differ: {sorted(before.keys() ^ after.keys())}'] * (before.keys() != after.keys())
+    for name in before.keys() & after.keys():
+        for label, entry in after[name].items():
+            was = before[name][label]
+            expected, touched = {f'{label}.{part}': was[part] for part in ('end', 'first_shortfall_age')}, False
+            for section in sections:
+                shifts, values = ({place: change for place, change in (own or {}).items() if place.startswith(f'{label}.')}
+                                  for own in (moves.stage_file(section)['price_paths'].get(name),
+                                              moves.stage_values(section).get('price_paths', {}).get(name)))
+                touched = touched or bool(shifts or values)
+                expected = moves.moved_figures(expected, {place: shifts[place] for place in shifts.keys() & expected.keys()},
+                                               {place: values[place] for place in values.keys() & expected.keys()})
+            old, new = (returns or {}).get(name, {}).get(f'{label}.path_sha256', (was['path_sha256'],) * 2)
+            if ({f'{label}.{part}': entry[part] for part in ('end', 'first_shortfall_age')} != expected
+                    or (entry['amounts_sha256'] != was['amounts_sha256']) != touched
+                    or (was['path_sha256'], entry['path_sha256']) != (old, new)):
+                problems.append(f'{name} {label}: {was} -> {entry}, expected {expected}, moved: {touched}')
+    return problems
+
+
 def tapes() -> dict[str, str]:
     """Fingerprint the Example plan's release-run tapes: each path's returns and the price factors its ledger ran on."""
     inputs = moves.example_inputs()

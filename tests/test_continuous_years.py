@@ -310,7 +310,8 @@ class ChainedInCalc(unittest.TestCase):
             self.assertEqual(result.status, 'done', result)
             rows, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
             self.assertFalse(repeated)
-            self.assertEqual(len(rows), 290)
+            self.assertEqual(len(rows), 292)
+            self.assertTrue({(1, 0, year, opening.RMD_DIVISOR) for year in (2027, 2028)} <= set(rows))
             for year in (2027, 2028):
                 self.assertEqual({rows[1, 0, year, j] for j in range(135, 142)}, {2026 + published})
                 self.assertEqual({rows[1, 0, year, j] for j in range(142, 146)}, {2025 + published})

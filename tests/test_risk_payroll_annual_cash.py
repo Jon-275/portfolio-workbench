@@ -10,6 +10,7 @@ from filing_profile import PROFILE_ROW
 from fresh_risk_fixture import fresh_formula_workbook
 from payroll_policy import CaliforniaMatchSDI, PayrollEarnerRequest, PayrollReturnQuote, quote_payroll_return
 from risk_engine.annual import AnnualModel
+import saved_ledger
 from risk_engine.scenario import load_scenario
 from state_policy import CALIFORNIA_POLICY, FLORIDA_POLICY
 
@@ -18,7 +19,7 @@ class AnnualPayrollCashTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Keep one fictional working year with published contribution and payroll limits."""
-        loaded = load_scenario(fresh_formula_workbook())
+        loaded = saved_ledger.with_law_figures(load_scenario(fresh_formula_workbook()))
         # The built example is a Joint household; these cases quote one Single earner, paid
         # 98,325 in the one plan year. The saved rows are left behind: the model reads inputs.
         cls.scenario = replace(loaded, years=(), state_policy=CALIFORNIA_POLICY,

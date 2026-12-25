@@ -1,0 +1,3 @@
+**The workbook now checks that a required withdrawal is counted once.** A required withdrawal, or a fixed early withdrawal, is part of the year's draw from the traditional account. It pays tax and spending first, it is income once, and only what is left of it is saved. **Annual Detail** says so at its head. No result changes.
+
+For maintainers: identity S12 has seven parts, a to g. `EngineSettle` checks them on every settled year, stops on a broken one and names its letter. `tests/engine_identities.py` holds the Python engine to the same parts. `test_policy_h7_b` has the worked cases, a plan whose account owner has died, and the ages that show that no plan has equal payments and a required withdrawal in the same year.

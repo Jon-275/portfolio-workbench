@@ -762,7 +762,7 @@ class Facts(TestCase):
     def setUpClass(cls) -> None:
         import python_baseline as baseline
         from engine_fixture import export_facts
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
 
         scratch = TemporaryDirectory(prefix='engine-facts-')
         cls.addClassCleanup(scratch.cleanup)
@@ -770,8 +770,7 @@ class Facts(TestCase):
         cls.names = ('texas-example', 'x-tx-single-aca')
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)   # openpyxl names a print area it does not read
-            households = {name: load_plan_inputs(baseline.WORKBOOK, overrides=baseline.read(name)['entered']['overrides'])
-                          for name in cls.names}
+            households = {name: python_baseline_model.inputs(baseline.read(name)) for name in cls.names}
         cls.total = export_facts(cls.exported, households).counts['values']
 
     def stand_in(self, change: Callable[[dict[Key, float]], dict[Key, float] | str] | None = None, *,

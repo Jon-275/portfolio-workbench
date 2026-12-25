@@ -53,6 +53,7 @@ import engine_parity as parity
 import example_values
 import fresh_risk_fixture
 import package_macro
+import policy_moves
 from risk_engine.market_layout import funding_paths, trial
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import digest, imports, python_files
@@ -89,7 +90,9 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a2 added a check of each on Inputs and their status in B154.
 # Task cp4-l1b added a context segment for each of their 33 entry cells and an error check of each row on Engine_State.
 # Task cp4-l2b added a context segment and an error check of each of the 98 law figures.
-STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98
+# Task cp5-h7-a added 21: the notice of the start age and its parts (B155:G155 of Inputs), the VARIES mark of the 11
+# rows of cp4-l1a1, and the cells that show the notice, one on Plan Inputs and three on Summary.
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -133,7 +136,7 @@ class Sources(unittest.TestCase):
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
         self.assertEqual((len(lines), digest(lines)), OTHER_MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
         after = '    RefreshSheet "Conversion Detail", refresh\n    RefreshSheet "Income_Targeting", refresh\n    RefreshSheet "Funding_Paths", refresh\n'
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)

@@ -415,6 +415,7 @@ def write_supplied(folder: Path, base: Household, tapes: Sequence[Sequence[Seque
 # Compare coded values instead of formatted workbook labels. The fixture sends only the digest to VBA.
 DETAIL_FIELDS = tuple(field.name for field in registry.COLUMNS['Funding_Detail'])
 POLICY_FIELDS = tuple(field.name for field in registry.COLUMNS['Year_Policy'])
+RMD_DIVISOR = POLICY_FIELDS.index('year_policy.rmd_divisor') + 1
 
 
 def detail_row(row: Any) -> tuple[tuple[int, float], ...]:
@@ -463,13 +464,13 @@ def detail_ledger(plans: Sequence[Household]) -> dict[Key, float]:
 
 
 def policy_ledger(plans: Sequence[Household]) -> dict[Key, float]:
-    """Federal and state values are always present. The last four years apply only to California."""
+    """Federal and state values and the RMD divisor are always present. Four base years apply only to California."""
     rows = {}
     for path, plan in enumerate(plans, 1):
         for opened in plan.opened:
             indices = tuple(index for index, _ in opened.policy)
             end = 145 if dict(opened.policy).get(76) == 1 else 141
-            if indices != tuple(range(1, end + 1)):
+            if indices != (*range(1, end + 1), RMD_DIVISOR):
                 raise ValueError('Wrong conditional policy columns.')
             for index, value in opened.policy:
                 key = path, 0, opened.calendar_year, index

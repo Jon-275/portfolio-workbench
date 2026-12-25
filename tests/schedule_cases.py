@@ -51,7 +51,11 @@ def names() -> tuple[str, ...]:
 
 @cache
 def years(name: str) -> tuple[Year, ...]:
-    """Run one household's base plan and return each year's funding question, in year order."""
+    """Run one household's base plan, inputs as stored, and return each year's funding question, in year order.
+
+    The questions test the funding arithmetic. The start age of required withdrawals the law sets is tested by
+    ``test_policy_h7_a`` and by the parity runs of ``engine_fixture.fixture_households``.
+    """
     asked: list[tuple[YearTax, TaxInputs, FundingInputs, bool, FundingResult]] = []
     original = annual.solve_funding_recorded
 
@@ -62,7 +66,7 @@ def years(name: str) -> tuple[Year, ...]:
         asked.append((year_tax, income, cash, bool(options.get('exact', False)), result))
         return result, record
 
-    model = python_baseline_model.model(python_baseline.read(name))
+    model = python_baseline_model.model(python_baseline.read(name), as_recorded=True)
     annual.solve_funding_recorded = solve
     try:
         plan = model.run(model.baseline_returns, audit=True)

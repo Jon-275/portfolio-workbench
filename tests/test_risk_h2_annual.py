@@ -13,7 +13,6 @@ import python_baseline_model
 from risk_engine import ledger, ledger_view
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import plan_facts
-from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.quote import quote, quote_cash, quote_facts
 from risk_engine.quote_local import local_quote
 
@@ -24,7 +23,7 @@ def household(**changes: float) -> AnnualModel:
     """Retire at 36 with a pooled account and no other savings, health costs or inflation."""
     entries = {'D10': 36, 'D14': 0, 'D25': 1000000, 'D26': 0, 'D27': 0, 'D30': 0,
                'D37': 0, 'D42': 0, 'D44': 0, 'D51': 1000000, 'D53': 37}
-    inputs = load_plan_inputs(python_baseline.WORKBOOK, overrides={
+    inputs = python_baseline_model.entered({
         'Plan Inputs': input_order.fixture_entries(entries | changes, input_order.V1_VERSION)})
     return AnnualModel.from_facts(inputs, plan_facts(inputs))
 

@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import re
+from types import MappingProxyType
 from typing import Any, TypedDict
 
 SHEET = 'Plan Inputs'
@@ -104,8 +105,11 @@ STAGED = (
 STAGED_STATUS_ROW = 154
 # What the status column of Plan Inputs says beside each of them. The task that first uses a row takes it off.
 NOT_USED_YET = 'Not used yet'
-# The Inputs rows both readers keep blank when the entry is blank: the dated Medicare returns and those staged rows.
-OPTIONAL_BLANKS = (122, 123, 138, 139, 140, 141, *(staged.row for staged in STAGED if staged.optional))
+# The age required withdrawals start. Blank asks for the age the law sets.
+START_AGE_ROW = 67
+# The Inputs rows both readers keep blank when the entry is blank: the start age, the dated Medicare returns and those
+# staged rows.
+OPTIONAL_BLANKS = (START_AGE_ROW, 122, 123, 138, 139, 140, 141, *(staged.row for staged in STAGED if staged.optional))
 CARRY = {f'{column}{staged.row}': staged.carry for staged in STAGED for column in 'DEF'}
 
 
@@ -313,8 +317,12 @@ def editor_instructions(text: str) -> str:
 
 
 def configure(put: Callable[[str, str, object, str | None], None], values: Mapping[str, object],
-              template: Callable[[str], object]) -> None:
-    """Author the visible form and move its individual entry values out of the model grid."""
+              template: Callable[[str], object], *, ready: str = '"Ready to review"',
+              beside: Mapping[str, str] = MappingProxyType({})) -> None:
+    """Author the visible form and move its individual entry values out of the model grid.
+
+    ``ready`` is the Excel text A3 shows for a plan with no error, and ``beside`` the status cells that show a notice.
+    """
     def front(address: str, value: object, style: str) -> None:
         """Write a cell to the visible input sheet."""
         put(SHEET, address, value, style)
@@ -325,7 +333,7 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
 
     front('A1', 'Set up your plan', 'report_title')
     front('A2', 'Choose a scenario and work through the first four sections. Then open Summary.', 'report_body')
-    front('A3', '=IF(Inputs!B70>0,"Ready to review",IF(Inputs!B71<>"OK",Inputs!B71,'
+    front('A3', '=IF(Inputs!B70>0,' + ready + ',IF(Inputs!B71<>"OK",Inputs!B71,'
           'IF(Inputs!B129<>"OK",Inputs!B129,IF(Inputs!B133<>"OK",Inputs!B133,'
           'IF(Inputs!B84<>"OK",Inputs!B84,IF(Inputs!B99<>"OK",Inputs!B99,'
           f'IF(Inputs!B125<>"OK",Inputs!B125,Inputs!B{STAGED_STATUS_ROW})))))))', 'report_caption')
@@ -343,6 +351,8 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
         front(f'{cell}6', label, 'report_table_head')
     for staged in STAGED:
         front(f'H{ROWS[staged.row]}', NOT_USED_YET, 'report_caption')
+    for address, notice in beside.items():
+        front(address, notice, 'report_caption')
     front('J7', 'Find a section', 'report_section')
     for index, label in enumerate(HEADINGS, 8):
         front(f'J{index}', label, 'report_link')

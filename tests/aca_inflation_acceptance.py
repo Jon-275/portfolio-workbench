@@ -13,6 +13,7 @@ from native_capture_acceptance import prepare_trial_copy
 from risk_engine.market import PathSpec, path_model
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.scenario import load_scenario
+import saved_ledger
 from workbook_recalc import recalculate
 from xlsx_acceptance import joint_fixture_selection, prepare_xlsx
 from xlsx_read import Workbook, q, sheet_parts
@@ -75,7 +76,7 @@ def check_case(source, folder, case, office):
     output = folder / 'calculated'
     output.mkdir()
     result = recalculate(trial, output, folder / 'profile', office, 600)
-    model = NativeAnnualModel(load_scenario(result))
+    model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(result)))
     # The engine's route: the plan's facts at the path's own prices.
     path = path_model(model.plan_inputs, PathSpec(0, (), tuple(RATES), 57, 0.0, False))
     # Changing a coverage year's shock must leave that same year's guideline unchanged.

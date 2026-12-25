@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 from start_here import CONTENT as START_HERE_CONTENT, STATE_FILING_COMPARISON
 import input_order
-from example_inputs import example_asset_cells, example_cells, example_risk_cells
+from example_inputs import example_asset_cells, example_cells, example_risk_cells, older_example_cells
 
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -94,9 +94,9 @@ def audit_start_here(sheet, expected=_CURRENT_START_HERE):
 
 def audit_fixture(workbook, *, state_filing_candidate=False):
     """Require synthetic inputs and allocations in every published source."""
-    expected_inputs = example_cells()
     layout = input_order.layout_of(workbook)
     ordered = layout['ordered']
+    expected_inputs = example_cells() if ordered and layout['version'] == input_order.NATIVE_VERSION else older_example_cells()
     if ordered:
         if not state_filing_candidate:
             raise ValueError('The ordered workbook needs the approved native layout.')

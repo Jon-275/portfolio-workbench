@@ -67,6 +67,8 @@ SCENARIO_INPUT_ROWS = (*range(7, 17), *range(25, 63), 67, 68, 69, input_order.SP
                        *range(86, 99), *range(101, 125), 126, 127, 128)
 CACHED_INPUT_ROWS = (*range(17, 25), *range(63, 67), 70, 71, 99, 125, 129)
 HSA_RETURN_ROWS = (134, 135)
+# The age required withdrawals start: a whole age in this range, or blank for the age the law sets.
+START_AGE_ROW, YOUNGEST_START, OLDEST_START = 67, 72, 120
 ONE_TIME_EXPENSE_ROWS = range(75, 83)
 ASSET_ROWS = range(6, 11)
 CORRELATION_HEADER_ROW = 15
@@ -151,6 +153,8 @@ class Scenario:
     one_offs: Mapping[int, float] = field(default_factory=dict)
     real_wage_growth: bool = False
     benefit_floor: bool = True
+    # The figures of the law source blocks by address. A workbook built before v1.8.0 has none.
+    sources: Cells = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds a scenario directly."""
@@ -810,6 +814,19 @@ def check_birth_years(sheet: Any, column: str, profile: object) -> None:
             _invalid(place, f'enter a whole birth year that gives an age from 0 to {input_order.OLDEST_AGE} in the opening year')
 
 
+def check_start_age(sheet: Any, column: str) -> None:
+    """Refuse an entered start age of required withdrawals by the name of its visible cell. A blank asks for the law's age."""
+    address = f'{column}{START_AGE_ROW}'
+    place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+    cell = sheet[address]
+    value = cell.value
+    if value in (None, '') and cell.data_type not in ('e', 'f'):
+        return
+    if (cell.data_type in ('e', 'f') or type(value) not in (int, float) or value % 1
+            or not YOUNGEST_START <= value <= OLDEST_START):
+        _invalid(place, f'enter a whole age from {YOUNGEST_START} to {OLDEST_START}, or leave it blank for the age the law sets')
+
+
 def _has_staged(sheet: Any) -> bool:
     """Whether a workbook's layout has the input rows that no rule uses yet."""
     return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
@@ -850,7 +867,8 @@ def staged_part(book: Any, values: Mapping[int, Cell]) -> dict[str, Cell] | None
 def source_entries(book: Any) -> dict[str, Cell] | None:
     """Read the figures of the law source blocks by address, or nothing from a workbook without them.
 
-    No rule uses one yet. A blank is ``None``. Anything but a number or a blank is refused, as in the VBA sheet reader.
+    A blank is ``None``. Anything but a number or a blank is refused, as in the VBA sheet reader. The rule that uses a
+    figure refuses a blank.
     """
     if not _has_staged(book['Inputs']):
         return None
@@ -887,6 +905,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     if dated_history and not modern:
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
     check_birth_years(raw['Inputs'], selected_col, profile)
+    check_start_age(raw['Inputs'], selected_col)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -923,6 +942,11 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
         elif value is None and row == input_order.SPOUSE_MARKETPLACE_START_ROW:
             # Blank means the spouse's Marketplace credit starts at retirement; the selector shows 0.
             value = 0
+        elif value in (None, '') and row == START_AGE_ROW:
+            # Blank means the age the law sets. The selector shows an empty text; an older workbook's shows 0.
+            value = None
+            if saved in (None, '', 0):
+                saved = None
         else:
             _number(value, location)
         if modern and row == 55:
@@ -990,9 +1014,10 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     start = integer(8, 0, 125)
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
-    for row in (9, 10, 45, 50, 67, 87, 88):
-        if inputs[row] is not None or row not in input_order.OPTIONAL_BLANKS:
-            integer(row, 0, 125)
+    for row in (9, 10, 45, 50, 87, 88):
+        integer(row, 0, 125)
+    if inputs[START_AGE_ROW] is not None:
+        integer(START_AGE_ROW, YOUNGEST_START, OLDEST_START)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a
     # two-person plan with detailed healthcare; elsewhere the field is unused.
     if inputs.get(101) == 1 and inputs.get(PROFILE_ROW) != 'Single':
@@ -1558,6 +1583,7 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     if PROFILE_ROW in inputs and benefit_header is None:
         _invalid('Projection!CG4', 'missing Social Security benefit index for the diagnostic household profile')
     benefit_floor = benefit_header is not None
+    sources = source_entries(raw)
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
                                  state_income_tax=explicit_policy in SHARED_POLICIES,
@@ -1571,7 +1597,7 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                             with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                             california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
                                         else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
-                            sources=source_entries(raw)),
+                            sources=sources),
                     workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                     state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
-                    real_wage_growth=real_wage_growth, benefit_floor=benefit_floor)
+                    real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}))

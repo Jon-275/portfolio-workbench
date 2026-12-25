@@ -422,7 +422,7 @@ def prepare_summary(root):
 
 def summary_merges():
     """Keep printable sections and side controls within their own columns."""
-    single=(2,3,5,6,8,9,29,30,31,33,34,36,38,39,55,56,57,58,59,60,
+    single=(2,3,5,6,8,9,14,29,30,31,33,34,36,38,39,55,56,57,58,59,60,
             65,66,68,69,74,75,76,77,78,79,80,81,82,84,86,87,92,94,
             97,98,100,102,110,111,115,117,118,120,124)
     return ([f'B{row}:I{row}' for row in single]
@@ -464,7 +464,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _style_inputs(root, style_ids, numbers, active_fill, with_state_filing=with_state_filing)
     elif name == 'Summary':
         _columns(root, (3, 8, 7, 12.5, 12.5, 12.5, 12.5, 12.5, 12.5, 3, 28))
-        _rows(root, input_record.LAST_ROW, 18, {3: 37, 8: 30, 9: 28, 12: 32, 34: 37, 40: 31, 55: 27,
+        _rows(root, input_record.LAST_ROW, 18, {3: 37, 8: 30, 9: 28, 12: 32, 14: 40, 34: 37, 40: 31, 55: 27,
                             58: 28, 66: 37, 70: 36, **dict.fromkeys(range(71, 74), 22),
                             31:25,69:27,74:25,75:30,78:27,79:27,80:25,82:31,84:22,87:31,92:27,94:27,
                             98:37,100:27,103:32,111:27,112:32,115:30,118:32,124:21,
@@ -474,7 +474,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                                input_record.SECOND_ROW+1:37,input_record.SECOND_ROW+3:24},
                             **dict.fromkeys((*range(input_record.FIRST_HEADERS+1,input_record.FIRST_HEADERS+13),
                                              *range(input_record.SECOND_HEADERS+1,input_record.SECOND_HEADERS+13)),23),
-                            **dict.fromkeys(range(input_record.FIRST_ROW+25,input_record.FIRST_ROW+28),28)})
+                            **dict.fromkeys(range(input_record.FIRST_ROW+25,input_record.FIRST_ROW+28),28),
+                            input_record.START_AGE_LINE:28})
         policy_merge = ['B7:I7'] if with_state_policy else []
         _merges(root, summary_merges() + policy_merge)
         for row in range(71, 74):
@@ -520,7 +521,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _select_top(root, 'A1')
     elif name == APPENDIX:
         _columns(root, (3, 8, 7, 12, 12, 12, 12, 12, 12, 15, 3, 25))
-        _rows(root, 5, 18, {2: 37, 4: 26, 5: 30})
+        _rows(root, 5, 18, {2: 37, 4: 53, 5: 30})
         _merges(root, [f'B{row}:J{row}' for row in (2, 3, 4)])
         _stripe(root, 'B6:J131', '$B6', active_fill + 2)
         _link(root, {'L2': 'Summary!B3'})
@@ -542,7 +543,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _select_top(root, 'B3')
     elif name == risk.SHEET:
         _columns(root, (3, 15, 9, 15, 9, 15, 9, 15, 9, 15, 12, 4, 23, 20))
-        _rows(root, 57, 21, {2: 39, 3: 25, 4: 27, 7: 32, 12: 27,
+        _rows(root, 57, 21, {2: 39, 3: 25, 4: 27, 5: 40, 7: 32, 12: 27,
                                                25: 29, 27: 29, 34: 31, 39: 35, 57: 28})
         policy_merge = ['B9:I9'] if with_state_policy else []
         _merges(root, policy_merge + [f'B{row}:I{row}' for row in (2, 3, 4, 5, 10, 11, 30, 32, 33, 34, 36, 37, 54, 55)]

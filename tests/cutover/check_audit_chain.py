@@ -19,7 +19,7 @@ class AuditChain(TestCase):
     def setUpClass(cls) -> None:
         """Obtain IDs directly from their definitions without executing checks."""
         cls.ids = {f'{path.stem}.{group.name}.{method.name}'
-                   for path in (ROOT / 'tests').glob('test_risk_*_record.py')
+                   for pattern in ('test_risk_*_record.py', 'test_policy_*.py') for path in (ROOT / 'tests').glob(pattern)
                    for group in ast.parse(path.read_bytes()).body if isinstance(group, ast.ClassDef)
                    for method in group.body if isinstance(method, ast.FunctionDef) and method.name.startswith('test_')}
 
@@ -39,7 +39,7 @@ class AuditChain(TestCase):
         self.assertEqual([p['after'] for p in pairs[:-1]], [p['before'] for p in pairs[1:]])
         self.assertEqual(pairs[-1]['after'], 'python_ls')
         self.assertEqual(result['engine']['machine'], 'darwin-arm64')
-        self.assertEqual(result['engine']['test'], 'test_risk_ls_record.MarketTests.test_the_engine_is_the_record')
+        self.assertEqual(result['engine']['test'], 'test_policy_h7_b.Movement.test_chain_is_the_engine_now')
         for item in [*pairs, result['engine']]:
             with self.subTest(item=item['stage']), self.assertRaisesRegex(ValueError, item['stage']):
                 audit_chain(ROOT, self.ids - {item['test']})

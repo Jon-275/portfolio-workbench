@@ -1,4 +1,4 @@
-"""The source blocks of ``Tax_Tables``: law figures that no rule uses yet, each read at its primary source.
+"""The source blocks of ``Tax_Tables``: law figures, each read at its primary source.
 
 A block stands at row 410 or below, in columns A to H, under the state tax table. It has a title, a status, a
 heading row, one row for each figure or set of figures, notes, and one line for each source with its address and
@@ -10,7 +10,8 @@ left out as ``None`` with ``UNAVAILABLE`` as the note of its row; there is none 
 move: a block that grows takes new rows below the last one.
 
 A figure is an entry cell: a person may edit it, both engines read it and refuse anything but a number or a blank, and
-it is part of the digest and of the live context. No rule uses one until the task its block names.
+it is part of the digest and of the live context. The status line of a block says whether the plan uses it; a rule uses
+one only from the task its block names.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ SHEET = 'Tax_Tables'
 FIRST_ROW = 410
 COLUMNS = 'ABCDEFGH'
 NOT_USED = 'Not used yet'
+USED = 'Used by the plan'
 UNAVAILABLE = 'Unavailable'
 READ = '24 December 2026'
 
@@ -218,13 +220,13 @@ _BLOCKS = (
                    'https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14543.htm'),
         ), 'all', 'cp5-h7-a', (
             'Age 72 is for births from 1 July 1949 to 31 December 1950. Births before 1 July 1949 started at 70 1/2.',
-            'Provisional: the regulation leaves births in 1959 open and the proposed rule gives them age 73.')),
+            'Provisional: the regulation leaves births in 1959 open and the proposed rule gives them age 73.'), USED),
     Block(
         'uniform_lifetime', 'Uniform Lifetime Table, age 72', 532, ('Divisor',), (
             Row('Age 72', (27.4,), ('26 CFR 1.401(a)(9)-9',), 'cents'),
         ), (
             Source('26 CFR 1.401(a)(9)-9', 'paragraph (c), Uniform Lifetime Table', f'{REGULATION}26/1.401(a)(9)-9'),
-        ), 'all', 'cp5-h7-a', ('Ages 73 and over are in the table further up this sheet.',)),
+        ), 'all', 'cp5-h7-a', ('Ages 73 and over are in the table further up this sheet.',), USED),
 )
 BLOCKS = {block.id: block for block in _BLOCKS}
 # Every figure by its address, in the order of the blocks, and the area that holds them all.

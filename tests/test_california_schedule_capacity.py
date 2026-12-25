@@ -276,10 +276,10 @@ class CompactCalifornia(unittest.TestCase):
         from risk_engine.annual import AnnualModel
         from risk_engine.facts import plan_facts
         from risk_engine.funding import quote_facts
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
 
         inputs = baseline.read('ca-single')['entered']['overrides']['Plan Inputs']
-        plan = load_plan_inputs(baseline.WORKBOOK, overrides={
+        plan = python_baseline_model.entered({
             'Plan Inputs': {**inputs, 'B8': 2026, 'F14': 36, 'F15': 36}})
         model = AnnualModel.from_facts(plan, plan_facts(plan))
         _, period, income, cash, _ = model.asked_in(2027, model.baseline_returns)

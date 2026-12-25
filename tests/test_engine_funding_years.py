@@ -367,7 +367,7 @@ class YearExport(TestCase):
                 self.assertEqual(dict(years.subnormal_values(found)), expected)
 
     def test_python_identities_hold_on_every_population(self) -> None:
-        # Design 5, test 8: S1 to S9 and S11 on Python's own ledgers, before the VBA kernel checks them (K-5f).
+        # Design 5, test 8: S1 to S9, S11 and S12 on Python's own ledgers, before the VBA kernel checks them (K-5f).
         report = engine_identities.check_all()
         print('\n' + report.summary())
         self.assertEqual(dict(report.years), IDENTITY_YEARS)
@@ -379,13 +379,13 @@ class YearExport(TestCase):
         report = engine_identities.Report()
         original = engine_identities.check_year
 
-        def planted(report_: engine_identities.Report, name: str, cash: Any, result: Any, row: Any,
+        def planted(report_: engine_identities.Report, name: str, asked: engine_identities.Asked, row: Any,
                     opening: Sequence[float] | None) -> None:
             """Move tax paid by a dollar in the first year, then check."""
             if not report_.first:
                 flow = row.audit['Cash_Flow']
                 flow['N'] = flow['N'] + 1.0
-            original(report_, name, cash, result, row, opening)
+            original(report_, name, asked, row, opening)
 
         import unittest.mock as mock
         with mock.patch.object(engine_identities, 'check_year', planted):

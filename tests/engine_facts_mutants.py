@@ -284,11 +284,11 @@ SEEDED: tuple[Mutant, ...] = (
            '        If Entered(104) < NEVER_ENROLLED Then',
            '        If Entered(104) <= NEVER_ENROLLED Then'),
     Mutant('divisor_row_off', 'boundary', F,
-           'EnginePlan_Count(98 + place), COLUMN_B',
-           'EnginePlan_Count(99 + place), COLUMN_B'),
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))',
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge + 1, OLDEST_START)))'),
     Mutant('rmd_age_min_tie', 'boundary', F,
-           'Divisor(MinOf(ownerAge, 120) - 72)',
-           'Divisor(MinOf(ownerAge, 119) - 72)'),
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))',
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, 119)))'),
     Mutant('sepp_lt_le', 'boundary', F,
            'If seppOwnerAge < 60 Then',
            'If seppOwnerAge <= 60 Then'),
@@ -488,9 +488,7 @@ GAPS: dict[str, str] = {
     'aca_bands_before_2027_row': 'no plan year comes before 2027, so the earlier premium bands (row 204) are never read',
     'roth_rows_before_2027': 'no plan year comes before 2027, so the earlier Roth phase-out rows (256 to 259) are never read',
 }
-# Mutants that stop a household with a run-time error instead of moving a value. (``divisor_row_off`` moves
-# values in the first-stage households, so it is caught by field; on the whole fixture it also stops the
-# household that reads the last divisor, whose next row is blank.)
+# Mutants that stop a household with a run-time error instead of moving a value.
 REFUSED: dict[str, str] = {
     'law254_present_ignored': 'the constructed law has no direct Roth contribution table, so its cell is refused',
     'payroll_wage_from_double': 'a wage on a half-cent bound no longer matches its receipt',
@@ -617,8 +615,8 @@ REFUSAL_MUTANTS: tuple[tuple[Mutant, tuple[str, ...]], ...] = (
             '-100%."\n', ''),
      ('rate-plus-infinity', 'rate-nan')),
     (Mutant('owner_negative_index', 'refusal', F,
-            '    If owner = 1 Then\n        ownerAge = age\n    ElseIf owner = 2 Then\n',
-            '    If owner = 1 Or owner = -1 Then\n        ownerAge = age\n    ElseIf owner = 2 Or owner = 0 Then\n'),
+            '    If owner = 1 Then\n        AccountOwner = 1\n    ElseIf owner = 2 Then\n',
+            '    If owner = 1 Or owner = -1 Then\n        AccountOwner = 1\n    ElseIf owner = 2 Or owner = 0 Then\n'),
      ('owner-0', 'owner-minus-1')),
     (Mutant('owner_truncated', 'refusal', F,
             '    owner = Entered(97)\n', '    owner = EnginePlan_Whole(Entered(97))\n'),

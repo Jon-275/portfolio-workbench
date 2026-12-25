@@ -94,8 +94,8 @@ def hexes(value: Any) -> Any:
 
 @cache
 def household(name: str) -> AnnualModel:
-    """Build one recorded household's base-plan model from its entered inputs."""
-    return python_baseline_model.model(python_baseline.read(name))
+    """Build one recorded household's base-plan model from its inputs as stored, which the pinned counts were made on."""
+    return python_baseline_model.model(python_baseline.read(name), as_recorded=True)
 
 
 @cache

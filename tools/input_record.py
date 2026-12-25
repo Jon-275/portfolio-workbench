@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from openpyxl.formula.tokenizer import Tokenizer
 
+import plan_notices
 import state_tax_table
 from filing_profile import PROFILE_ROW
 from plan_report import opening_filing_label
@@ -18,6 +19,11 @@ FIRST_HEADERS = FIRST_ROW + 7
 SECOND_HEADERS = SECOND_ROW + 7
 SINGLE_FILING = 'EXACT($B$137,"Single")'
 JOINT_PROFILE_VALUES = {'E138', 'E141', 'I154', 'I155', 'I156', 'E178', 'I179', 'I180'}
+# The last line of the second page. Three cells of the notice row of Inputs say when required withdrawals start and why.
+START_AGE_LINE = SECOND_HEADERS + 13
+_BIRTH, _START, _BASIS = (f'{column}{plan_notices.START_AGE_NOTICE}' for column in 'DFG')
+STARTS = (f'IF({_START}="","",IF(B130-{_BIRTH}>={_START},"Already started","Age "&{_START}'
+          f'&IF({_BASIS}="{plan_notices.PROVISIONAL}"," (estimate)",IF({_BASIS}="{plan_notices.HYPOTHETICAL}"," (entered)",""))))')
 EACH_PAGE = (
     (FIRST_HEADERS, 'Timeline and income', 'Savings and investments', (
         ('Current age', 8, 'row', 'Taxable account balance', 25, 'money'),
@@ -46,6 +52,7 @@ EACH_PAGE = (
         ('Spouse’s Medicare start age', 'IF(B101=1,IF(B105=126,"None",B105),"")', 'row', 'Traditional balance tax estimate', 61, 'percent'),
         ('Long-term care start age', 'IF(B58=999,"",B58)', 'row', 'Survivor’s Social Security share', 'IF(B54=999,"",INDEX(D55:F55,1,B4))', 'percent'),
         ('Annual long-term care cost', 'IF(B58=999,"",B59)', 'money', 'Age at first death', 'IF(B54=999,"",B54)', 'row'),
+        ('', '""', 'body', 'Required withdrawals start', STARTS, 'body'),
     )),
 )
 

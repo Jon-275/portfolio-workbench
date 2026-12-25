@@ -10,6 +10,7 @@ between 501 and 800 characters is touched.
 - L1. No cell formula, defined name, conditional format or validation is over 800 characters.
 - L2. The split is a substitution: putting each helper's text back where it is read gives the text of
   before, character for character.
+  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``.
 - L3. The texts of before are frozen: ``FROZEN`` holds the length and SHA-256 of each of the 17 as the build
   of unit K9-5 held them, and the texts put back are held to those.
 - L4. An argument moves only where a reference to a cell that holds its value reads as the value
@@ -75,6 +76,7 @@ import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
+import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
 from state_policy import WORKBOOK_JURISDICTION_ROW
@@ -92,14 +94,16 @@ LIMIT = engine_context.MAX_FORMULA
 # The 17 formulas over the limit in the build of unit K9-5: the length and the SHA-256 of each text.
 # The four that name cells or rows of Plan Inputs (Inputs!B71 and B142, Engine_State!AL5 and AL6) follow the layout
 # of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
-# opening year and the two birth years where it named the two ages.
+# opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
+# the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 FROZEN = {
-    ('Inputs', 'B71'): (5694, '80f56a5b5a6f6742d14e2dc5dff0f4050ea6aab3d4960a931ab4171df3473378'),
+    ('Inputs', 'B71'): (5865, '76ed0aba3b19e641e7a47e75d96cea7afc93a827f6deddbb4b6758a7d18feb2f'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
     ('Inputs', 'B142'): (3560, 'b2d68fbcf972336061d197afecd8adfc703d0601a564613423bd6b0214073ec1'),
+    ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
@@ -117,18 +121,19 @@ FROZEN = {
 PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk Results', 'B3')})
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
-SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
 # (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
 # cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
 # inputs no rule uses yet, one segment each, and cp4-l2b the 98 law figures no rule uses yet. Neither moved another.
-IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = 'a5dac1fa3a5976fb236e8cebf5f9d619fa57f85d622102cd9aaeddf615b5debf'
+# Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
+IDENTITY = '285b4f2199f70ba7d5a027d5dac4a2baf73c9f6f492ff1aaea6300de330b85b4'
+CONTEXT = '92100c80f87fb4c903452484707d31378de4ebb52e77fd612e30569eac2b3d70'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
-# and cp4-l1a2 took 154.
-KEPT_ROWS = (155, 160)
+# cp4-l1a2 took 154 and cp5-h7-a took 155.
+KEPT_ROWS = (156, 160)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
@@ -248,7 +253,7 @@ def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     return twins
 
 
-# Seconds the one LibreOffice session that recalculates the 37 states may take: its measured time on a Mac,
+# Seconds the one LibreOffice session that recalculates the 42 states may take: its measured time on a Mac,
 # 23 December 2026 (40.6 s), times 2.55, rounded up to ten and never under 60, the guide's rule for a Calc
 # limit. The session used the limit of the completed run while that was 2,540 s; that limit is 60 s since the
 # closeout, which 37 workbooks would not fit on a hosted runner.
@@ -546,7 +551,7 @@ class Sources(unittest.TestCase):
         """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
         self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
         self.assertEqual(LIMIT, 800)
 
@@ -647,7 +652,7 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (70, 11, 9))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (77, 12, 10))
         self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
@@ -882,8 +887,9 @@ class Built(unittest.TestCase):
         self.assertEqual((order.unresolved(graph, first), order.unresolved(controls, first),
                           order.unresolved(reports, first + later)), (set(), set(), set()))
         self.assertEqual(sorted(helpers - set(graph) - set(reports)), [])
-        self.assertEqual(Counter(sheet for sheet, _ in helpers & set(graph)),
-                         Counter(sheet for sheet, _ in helpers if sheet in order.SHEETS))
+        # Only the reports read the notice of the start age, Inputs!B155. The base graph holds every other helper.
+        notice = {node for node in helpers if node[0] in order.SHEETS} - set(graph)
+        self.assertEqual({node for node, sources in reports.items() if notice & set(sources)} - notice, {('Inputs', 'B155')})
         # A helper never lies on another sheet than the formula that reads it, so no visit is added.
         self.assertEqual([(node, source) for node, sources in {**reports, **graph}.items() for source in sources
                           if source in helpers and source[0] != node[0]], [])
@@ -914,6 +920,12 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'selector text': {'Inputs': {'B4': PASTED}},
         'second scenario': {'Inputs': {'B4': 2}},
         'third scenario': {'Inputs': {'B4': 3}},
+        # Each part of the start age notice.
+        'start age after the law': {'Inputs': {'D67': 80}},
+        'start age a year before the law': {'Inputs': {'D67': 74}},
+        'born in 1959': {'Inputs': {'D8': 2026 - 1959}},
+        'born in 1959, another start age': {'Inputs': {'D8': 2026 - 1959, 'D67': 75}},
+        'born in 1959, no year of withdrawals': {'Inputs': {'D8': 2026 - 1959, 'D53': 70}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
@@ -955,10 +967,10 @@ class Corpus(unittest.TestCase):
             raise unittest.SkipTest('The corpus recalculates the build: it requires ENGINE_PARITY_REQUIRE_CALC=1')
 
     def test_split_shows_what_the_unsplit_formula_shows(self) -> None:
-        """In each state, twin and split cell agree in type and value, and every one of the 17 changes somewhere."""
+        """In each state, twin and split cell agree in type and value, and every one of them changes somewhere."""
         book = fresh_risk_fixture.fresh_risk_workbook()
         corpus = states(book)
-        self.assertEqual(len(corpus), 37)
+        self.assertEqual(len(corpus), 42)
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
             twins = twinned(book, work / ('twinned' + book.suffix))
@@ -996,8 +1008,10 @@ class Corpus(unittest.TestCase):
         # helper of the tax check that reads it before anything else (Inputs!L194): 35 on Inputs, where 34.
         # With cp4-l1a1 Inputs!B142 names lower rows of Plan Inputs, is 27 characters shorter and needs one helper
         # fewer, one that held an error in those states: 34 on Inputs again.
-        selector = {'Inputs': 34, 'Engine_State': 28}
-        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 10, 'Engine_State': 10},
+        # The start age notice (task cp5-h7-a) is blank in these states, and seven of its eight helpers hold an error. The
+        # task also moved a cut of Inputs!B71: 42 on Inputs with a wrong selector, 17 where 10 with a text as the current age.
+        selector = {'Inputs': 42, 'Engine_State': 28}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 17, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:
@@ -1005,8 +1019,19 @@ class Corpus(unittest.TestCase):
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
             self.assertGreaterEqual(len(values), 2, key)
         self.assertEqual(differing, [])
-        self.assertEqual(comparisons, 37 * 17)
+        self.assertEqual(comparisons, 42 * len(FROZEN))
         self.assertEqual({key: value for key, (_, value) in ((key, pair[0]) for key, pair in shown['the shipped example'].items())}, SHOWN)
+        notice = {name: shown[name]['Inputs', 'B155'][0][1] for name in shown}
+        self.assertEqual({name: text for name, text in notice.items() if text}, {
+            'start age after the law': 'You entered RMD start age 80. The law gives 75 for you (born 1991). '
+                                       'This plan skips required withdrawals in 2066-2070.',
+            'start age a year before the law': 'You entered RMD start age 74. The law gives 75 for you (born 1991). '
+                                               'This plan starts withdrawals 1 year early.',
+            'born in 1959': 'Your RMD start age is an estimate. Final IRS rules do not yet cover people born in 1959. '
+                            'This plan uses 73, from 2032.',
+            'born in 1959, another start age': 'You entered RMD start age 75. The law gives 73 for you (born 1959). '
+                                               'The 73 is an estimate: final IRS rules do not yet cover 1959. '
+                                               'This plan skips required withdrawals in 2032-2033.'})
         # The states reach what they are for: each market sentence, the unpaid amount and the checks.
         market = {name: shown[name]['Summary', 'B31'][0][1] for name in shown}
         self.assertEqual({name: market[name] for name in ('run running', 'run cancelled', 'run failed', 'run complete with no rows',

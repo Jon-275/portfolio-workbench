@@ -91,10 +91,10 @@ class KernelInLibreOffice(TestCase):
         entry = parity.ENTRY
         if mode in ('base', 'audit'):
             from engine_year_opening import run_household, write_opening
-            from risk_engine.plan_inputs import load_plan_inputs
+            import python_baseline_model
             from tempfile import TemporaryDirectory
             from shutil import copytree
-            plan = run_household('texas-example', load_plan_inputs(WORKBOOK))
+            plan = run_household('texas-example', python_baseline_model.entered())
             with TemporaryDirectory() as scratch:
                 inputs = Path(scratch)
                 write_opening(inputs, (plan,), continuous=True)
@@ -214,7 +214,7 @@ class KernelInLibreOffice(TestCase):
         except kernel_review.HostFailure as stop:
             self.settled(stop.outcome)
             raise
-        self.assertEqual(compared, 4779)
+        self.assertEqual(compared, 4830)
 
 
 class RedTests(TestCase):

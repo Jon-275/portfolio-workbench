@@ -14,6 +14,7 @@ from xlsx_read import Sheet, Workbook, col_letter
 
 import native_capture as trials
 import native_funding_paths as funding
+import saved_ledger
 from risk_engine.market_batch import _funding_row
 from risk_engine.market import PathSpec, path_model
 from risk_engine.native_annual import NativeAnnualModel
@@ -216,7 +217,7 @@ def reduced_funding_rows(reference, expected, ref_rows, count):
         outcomes.append(TrialOutcome(trial=code, first_failure_age=None if age == '' else age,
                                      ending_balance_real=value(table, row, 7),
                                      max_cash_shortfall=value(table, row, 6)))
-    calendar = NativeAnnualModel(load_scenario(reference))
+    calendar = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(reference)))
     scenario = calendar.scenario
     end_age = int(scenario.inputs[53])
     inflation = scenario.inputs[14]

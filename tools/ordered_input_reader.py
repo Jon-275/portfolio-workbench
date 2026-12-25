@@ -30,6 +30,8 @@ class OrderedInputs:
         self.model = model
         self.entries: dict[str, Cell] = {}
         entries = input_order.LAYOUTS[version]
+        # The visible address of each logical one, to name a wrong entry as a person sees it.
+        self.places = entries
         visible = self._cells(editor, rows=max(coordinate_from_string(target)[1] for target in entries.values()), columns=6)
         canonical = self._cells(model, rows=max(coordinate_from_string(source)[1] for source in entries), columns=6)
         for source, target in entries.items():

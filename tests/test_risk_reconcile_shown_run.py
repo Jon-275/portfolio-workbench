@@ -67,6 +67,7 @@ import precision_moves
 import python_baseline as baseline
 import python_baseline_model
 import s3_record
+import saved_ledger
 import state_plain
 import workbook_cent_requests
 from native_model_acceptance import walk_moves
@@ -201,7 +202,7 @@ def with_rows(model: Any, rows: Sequence[Any]) -> Any:
 def household(name: str) -> tuple[Any, Any]:
     """Return a recorded household's model, holding its v1.7.0 rows as the workbook's, and its run with the walk."""
     record = baseline.read(name)
-    model = with_rows(python_baseline_model.model(record), saved_rows(record))
+    model = with_rows(python_baseline_model.model(record, as_recorded=True), saved_rows(record))
     return model, model.run(model.baseline_returns, audit=True)
 
 
@@ -391,10 +392,9 @@ class RecordedHouseholdTests(TestCase):
             for name in precision_moves.names(population):
                 with self.subTest(population=population, plan=name):
                     if population == 'households':
-                        model = python_baseline_model.model(baseline.read(name))
+                        model = python_baseline_model.model(baseline.read(name), as_recorded=True)
                     else:
                         import older_layout_baseline as older  # noqa: PLC0415 - only this population needs it
-                        import saved_ledger  # noqa: PLC0415
                         model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
                     held = workbook_cent_requests.run(model, model.baseline_returns)
                     self.assertIsNone(held.ended_year)
@@ -605,7 +605,7 @@ class EndedRuleTests(TestCase):
 
     def test_the_block_refuses_a_rule_that_ends_in_a_held_year(self) -> None:
         """The shipped example with the rule ending in 2030: the block names the year, and no receipt is made."""
-        model = AnnualModel(load_scenario(SHIPPED))
+        model = AnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
         self.assertIn(2030, {period.sheet.year for period in model.periods})
         original = workbook_cent_requests.request_to_the_cent
         calls = [0]
@@ -622,7 +622,7 @@ class EndedRuleTests(TestCase):
 
     def test_a_rule_that_ends_at_or_after_the_first_yielding_sale_is_refused_too(self) -> None:
         """The shipped example: ending in 2050, in 2051 (its first sale year) or in 2060 refuses, naming the year."""
-        model = NativeAnnualModel(load_scenario(SHIPPED))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
 
         def converge(result: Any) -> Any:
             """End the search as the released bisection does."""
@@ -641,14 +641,13 @@ class EndedRuleTests(TestCase):
         import test_risk_input_cap as capped  # noqa: PLC0415 - the population lives with the cap tests
         from risk_engine import money_cap  # noqa: PLC0415
         from risk_engine.facts import plan_facts  # noqa: PLC0415
-        from risk_engine.plan_inputs import load_plan_inputs  # noqa: PLC0415
         from risk_engine.scenario import ScenarioError  # noqa: PLC0415
 
         ended, finished, stopped, refused, blocks = {}, [], [], [], {}
         for row in money_cap.MONEY_ROWS:
             sheet, place = capped.entry(row)
             try:
-                inputs = load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: capped.CAP}})
+                inputs = python_baseline_model.entered({sheet: {place: capped.CAP}})
             except ScenarioError:
                 refused.append(row)
                 continue
@@ -760,7 +759,7 @@ class ShownResultsTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Load the shipped example once."""
-        cls.scenario = load_scenario(SHIPPED)
+        cls.scenario = saved_ledger.with_law_figures(load_scenario(SHIPPED))
 
     def analysed(self, trials: int) -> dict[str, Any]:
         """Run the report on the shipped example."""
@@ -949,7 +948,7 @@ HOLDERS = {
     **{name: (ENGINE,) for name in ENGINE_ROUTES},
     'tests/audit_cases.py': (RECONCILE,),
     'tests/brokerage_reference_check.py': (NONE,),
-    'tests/cp4_gate.py': (NONE,),  # Holds the Python engine's base view to its own CP3 record, no workbook cell.
+    'tests/cp4_gate.py': (NONE,),  # Reads the Python engine's base view, no workbook cell.
     'tests/cutover_record.py': (NONE,),  # Its own ``reconcile`` compares test IDs, not workbook rows.
     'tests/engine_fixture.py': (NONE,),
     'tests/engine_funding_years.py': (NONE,),
@@ -959,6 +958,7 @@ HOLDERS = {
     'tests/multi_state_native_acceptance.py': (SHOWN, WAITS),
     'tests/native_excel_acceptance.py': (WAITS,),
     'tests/parity_fields.py': (NONE,),
+    'tests/policy_moves.py': (NONE,),  # Compares the Python engine with its own records, no workbook cell.
     'tests/precision_moves.py': (NONE,),
     'tests/price_routes.py': (NONE,),
     'tests/python_baseline.py': (NONE,),

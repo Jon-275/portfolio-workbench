@@ -20,8 +20,8 @@ are rewritten; the others stay, each for the reason its class gives.
   3, which the scenario check of ``Inputs!B71`` reports.
 - E4. No saved value moves. The ten cells hold the values of the build of before. It is shown once by
   comparing the two builds cell by cell, and the counts are in the pull request.
-- E5. The counts are shown: the calls are printed by sheet and class, and the totals are held (95 kept in
-  cells, 10 rewritten, 2 outside cells, none refused).
+- E5. The counts are shown: the calls are printed by sheet and class, and the totals are held (96 kept in
+  cells, one of them since cp5-h7-a, 10 rewritten, 2 outside cells, none refused).
 - E6. No engine module changed: the modules have the digest phase 4 holds since unit K9-5. No rewritten
   formula is over 800 characters.
 - E7. The engine's code uses no kept blank and no kept zero from a block it loads by sheet and address:
@@ -70,6 +70,7 @@ import fresh_risk_fixture
 import iferror_audit as audit
 import investment_results
 import ledger_fields
+import policy_moves
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
 from vba_modules import ENGINE
@@ -97,7 +98,7 @@ SELECTION = 'Inputs!B136'
 SELECTED = 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")'
 # The calls that stay, by sheet and class, and the two outside cells with their fallbacks.
 KEPT = {
-    'Inputs': {'guard': 25, 'text': 8},
+    'Inputs': {'guard': 26, 'text': 8},  # one more since cp5-h7-a: the check of the entered start age (row 67)
     'Risk_Data': {'guard': 32, 'text': 2},
     'Engine_State': {'guard': 2, 'text': 6, 'sentinel': 1},
     'Plan Inputs': {'text': 1, 'blank': 7},
@@ -112,7 +113,7 @@ OUTSIDE = {'Conversion Detail!@format': 'TRUE', 'Path_Ledger!@validation': 'FALS
 # or the condition of an IF; ``whole`` is the whole value of its cell, format or validation. A guard whose
 # fallback changes side, or that moves out of a check, changes a number here.
 GUARDS = {
-    'Inputs': {('FALSE', 'check'): 22, ('TRUE', 'check'): 3},
+    'Inputs': {('FALSE', 'check'): 23, ('TRUE', 'check'): 3},
     'Risk_Data': {('FALSE', 'whole'): 32},
     'Engine_State': {('FALSE', 'check'): 2},
     'Path_Ledger': {('FALSE', 'whole'): 4},
@@ -507,7 +508,7 @@ class Sources(unittest.TestCase):
         """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(cp4_gate.engine_findings(), [])
+        self.assertEqual(policy_moves.engine_module_findings(), [])
 
     def test_no_other_test_is_gone(self) -> None:
         """This unit retired no test: the tests of before, its own and the two it added beside them were the tests then."""
@@ -566,7 +567,7 @@ class Built(unittest.TestCase):
         return float(value)
 
     def test_every_call_is_classified(self) -> None:
-        """No call is refused, and the calls by sheet and class are the 95 that stay, with two outside cells."""
+        """No call is refused, and the calls by sheet and class are the 96 that stay, with two outside cells."""
         self.assertEqual([(call.where, call.fallback, call.reason) for call in self.found.refused], [])
         counts = self.found.counts()
         table = {sheet: {kind: counts[sheet, kind] for kind in audit.KEPT if counts[sheet, kind]}
@@ -589,9 +590,9 @@ class Built(unittest.TestCase):
             for sheet, kind in moved)
         self.assertEqual(moved, [], 'the calls of each sheet and class whose count moved:\n' + differing)
         self.assertEqual(table, KEPT)
-        self.assertEqual(dict(totals), {'guard': 62, 'text': 23, 'blank': 7, 'sentinel': 3})
+        self.assertEqual(dict(totals), {'guard': 63, 'text': 23, 'blank': 7, 'sentinel': 3})
         self.assertEqual(outside, {place: (fallback, 'guard') for place, fallback in OUTSIDE.items()})
-        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (95, 10, 2, 97))
+        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (96, 10, 2, 98))
         self.assertEqual(self.found.print_names, 3)
 
     def test_guards_keep_their_side_and_their_place(self) -> None:

@@ -1,10 +1,8 @@
-"""What the ledger and law-table tasks of L05 (cp4-l2a, then cp4-l2b) declare to the CP4 gate.
+"""What the ledger and law-table tasks of L05 (cp4-l2a, then cp4-l2b) declared to the CP4 gate, which has ended.
 
-``test_cp4_gate`` accepts exactly what is listed here and in ``cp4_declared_inputs``: a difference from the
-CP3 record that no entry declares fails it, and so does an entry that is not what happened. The classes and
-what each field means are in ``cp4_gate``; ``python tests/cp4_gate.py --declare TASK`` prints the entries
-for what a tree differs by, each under its texts of before and after. Each entry names the task that last
-wrote it. The README ("Check the CP4 no-movement gate") has an example of each.
+This list and ``cp4_declared_inputs`` name each difference L05 made from the CP3 record, in the classes of ``cp4_gate``. The
+figures of the build are held by ``policy_moves`` now. Still read from here are the inputs, ledger fields and law
+blocks that L05 staged, and the counts in the engine record. Each entry names the task that last wrote it.
 """
 
 from __future__ import annotations

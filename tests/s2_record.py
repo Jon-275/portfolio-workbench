@@ -19,7 +19,8 @@ unless
 
 ``test_risk_s2_record`` pins the manifest's hash, requires the stage S1c record (the base
 plans of ``golden/python_s1b``, the market of ``golden/python_s1c``) with the stage S2
-movement applied to equal this record by hex, and holds the engine to it.
+movement applied to equal this record by hex.
+The engine is held by ``policy_moves``.
 
     PYTHONPATH=tools:tests python tests/s2_record.py --write
 """

@@ -11,7 +11,7 @@ from typing import Any
 import input_order
 from openpyxl import load_workbook
 
-from risk_engine import plan_inputs
+from risk_engine import facts, plan_inputs
 from risk_engine.money_cap import InputAboveCap
 from risk_engine.scenario import ScenarioError
 
@@ -22,6 +22,8 @@ INVALID = 'Check the active plan inputs.'
 RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {input_order.ROWS[41]}.'
 REFERENCE = ('Enter a positive legacy Marketplace income reference on '
              f'Plan Inputs row {input_order.ROWS[62]} for retirement.')
+START_AGE = (f'Enter a whole age from 72 to 120 on Plan Inputs row {input_order.ROWS[input_order.START_AGE_ROW]}, '
+             'or leave it blank.')
 STAGED = input_order.STAGED[0].refusal
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
@@ -57,7 +59,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, STAGED) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, STAGED) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -73,6 +75,8 @@ HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140':
            'D139': 'Single', 'D123': 0, 'D141': 2026}
 RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
 IDENTITY = {f'{col}{row}': int(i == row) for i, col in enumerate('BCDEF', 16) for row in range(16, 21)}
+OVERLAP = 'Tax_Tables!B522 needs the year after Tax_Tables!C521.'
+UNORDERED = 'Tax_Tables!{} needs a whole year that is not before the first birth year of its row.'
 PROBES = (
     # Calc's market formula accepts the logical literal. The subsequent typed VBA read refuses it.
     Probe('logical', RISK, {'B5': True}, 'Risk_Settings!B5: unsupported cell type.', 'Enter a number at Risk_Settings!B5'),
@@ -140,12 +144,18 @@ PROBES = (
     plan('withdrawal-zero', {'D41': 0}, 'Inputs!B41: enter a positive safe withdrawal rate.', RATE),
     plan('reference-zero', {'D62': 0}, 'Inputs!B62: enter a positive legacy Marketplace income reference for retirement.',
          REFERENCE),
+    plan('start-age', {'D67': 71},
+         'Plan Inputs!D92: enter a whole age from 72 to 120, or leave it blank for the age the law sets.', START_AGE),
     # The status of the inputs no rule uses yet zeros B70, and VBA stops with its text.
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D37'),
     # A law figure that no rule uses yet. No formula checks its type, so the VBA read is what refuses a text.
     Probe('source', 'Tax_Tables', {'B413': '24500'}, 'Tax_Tables!B413: expected a number.', 'Expected a number at Tax_Tables!B413'),
+    # The birth years of the start ages: ranges that overlap, one that ends before it starts, and a part of a year.
+    Probe('birth-years-overlap', 'Tax_Tables', {'C521': 1960}, OVERLAP, OVERLAP),
+    Probe('birth-years-order', 'Tax_Tables', {'C522': 1950}, UNORDERED.format('C522'), UNORDERED.format('C522')),
+    Probe('birth-year-part', 'Tax_Tables', {'C523': 1959.5}, UNORDERED.format('C523'), UNORDERED.format('C523')),
 )
 
 
@@ -157,10 +167,15 @@ def python_probe(book: Any, probe: Probe) -> tuple[str, set[tuple[str, int, int]
         if isinstance(cell.value, str) and cell.value.startswith('='):
             cell.data_type = 'f'
     try:
-        plan_inputs.read_plan_inputs(view)
+        found = plan_inputs.read_plan_inputs(view)
     except (ScenarioError, InputAboveCap) as error:
         calls = {(Path(frame.filename).stem, frame.lineno, frame.colno) for frame in extract_tb(error.__traceback__)}
         return str(error), calls
+    # The figures behind the start age are read here and judged with the plan's facts, before any year is worked out.
+    try:
+        facts.rmd_start(found)
+    except ValueError as error:
+        return str(error), set()
     return VALID, set()
 
 

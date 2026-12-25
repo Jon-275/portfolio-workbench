@@ -691,7 +691,10 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_new_inputs_inactive.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_new_fields_inactive.py'",
          # Milestone L06: the independent references the policy units are held to.
-         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h6_2.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h6_2.py'",
+         # Milestone L06: the policy units, each with its rule and its part of the policy movement chain.
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h7_a.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h7_b.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1731,7 +1734,7 @@ CP4_L1B = TaskCount('cp4-l1b', added=15, gone=3, tests=(
         ('test_ordered_inputs.Reader.test_staged_rows_are_wired',
          'test_new_inputs_inactive.Wired.test_every_value_keeps_every_figure',
          'test_new_inputs_inactive.Wired.test_no_rule_reads_a_staged_input',
-         'test_cp4_gate.Staged.test_every_staged_value_keeps_every_figure'),
+         'test_policy_h7_a.Movement.test_unused_inputs_change_no_figure'),
         ('test_ordered_inputs.Build.test_no_value_reaches_the_reader',
          'test_new_inputs_inactive.Placed.test_no_reader_sees_a_staged_value',
          'test_new_inputs_inactive.Controls.test_a_wired_row_is_seen')),))
@@ -1741,10 +1744,10 @@ CP4_L2A = TaskCount(
     'cp4-l2a', added=15, modules=('test_new_fields_inactive',),
     tests=('test_risk_ledger_fields.RegistryTests.test_current_columns_and_headers_are_row_4_of_the_authored_workbook',))
 
-# The law source blocks.
+# The law source blocks. Its test that no rule reads a block names, since cp5-h7-a, the rules that do.
 CP4_L2B = TaskCount('cp4-l2b', added=11, tests=tuple(f'test_new_fields_inactive.{name}' for name in (
     'Tables.test_blocks_are_registered', 'Tables.test_the_law_block_and_state_table_do_not_move',
-    'Tables.test_values_are_the_sources', 'Tables.test_no_rule_reads_a_block', 'Tables.test_table_ids_resolve',
+    'Tables.test_values_are_the_sources', 'Tables.test_only_the_named_rules_read_a_block', 'Tables.test_table_ids_resolve',
     'Tables.test_both_engines_read_and_ignore', 'Tables.test_a_source_value_moves_the_fingerprint_only',
     'Tables.test_the_saved_reader_hashes_the_figures',
     'Record.test_the_cp4_record_states_the_counts', 'Controls.test_a_broken_block_is_seen',
@@ -1753,9 +1756,70 @@ CP4_L2B = TaskCount('cp4-l2b', added=11, tests=tuple(f'test_new_fields_inactive.
 # Milestone L06: the independent references for the policy units.
 CP5_H6_2 = TaskCount('cp5-h6-2', added=9, modules=('test_policy_h6_2',))
 
+# The CP4 gate ends and the policy movement chain takes its place. The first policy unit changes figures on purpose,
+# so no test may compare this tree's engine or build with a record of an earlier one any more; the chain compares
+# them with the last record and the moves each unit filed. The comparisons of one record with the next all stay.
+# policy_moves.CP4_TOOLS names the last tools tree before a rule changed; every retired comparison is in commit 7e309e75.
+_CHAIN = 'test_policy_h7_a.Movement.test_chain_is_the_engine_now'
+_CHAIN_SEES = 'test_policy_h7_a.Chain.test_one_figure_out_of_place_is_seen'
+_CENT = 'test_policy_h7_a.Chain.test_another_machine_compares_market_figures_to_the_cent'
+_STEPS = {'ls': 'or2', 'or2': 'or1', 'or1': 's4', 's4': 's3', 's3': 's2', 's2': 's1c'}
+CP5_H7_A = TaskCount('cp5-h7-a', added=39, gone=39, modules=('test_policy_h7_a',), tests=(
+    'test_engine_conversion_parity.Offline.test_both_engines_get_one_plan',
+    *(f'test_risk_{stage}_record.RecordTests.test_the_{earlier}_price_paths_with_the_{stage}_movement_are_the_record'
+      for stage, earlier in _STEPS.items())), retired=(
+    RetiredTests(
+        'They held the engine of this tree to the stage LS record and the build to the CP3 record. The chain holds the '
+        'same plans, market runs, readings of the example, formulas, literals, looks, names and engine modules.',
+        (_CHAIN,),
+        ('test_cp4_gate.Engine.test_base_plans_are_the_ls_record', 'test_cp4_gate.Engine.test_market_is_the_ls_record',
+         *_tests('test_cp4_gate.Example', 'base_view_is_the_record', 'inputs_read_are_the_record', 'market_run_is_the_record',
+                 'cp3_digest_survives'))),
+    RetiredTests(
+        'They accepted a change of the build only if a task of L05 declared it. A policy unit names its edits by hand.',
+        (_CHAIN, 'test_policy_h7_a.Movement.test_only_the_named_edits'),
+        ('test_cp4_gate.Record.test_declared_lists_hold_only_what_a_task_may_declare',
+         'test_cp4_gate.Engines.test_vba_modules_differ_only_as_declared',
+         *_tests('test_cp4_gate.Build', 'untouched_sheets_keep_every_formula', 'moving_sheets_differ_only_as_declared',
+                 'names_and_labels'))),
+    RetiredTests(
+        'It entered each staged input and law block and compared with the CP3 record. The chain does so for those no rule '
+        'uses yet, against the plan with none entered.',
+        ('test_policy_h7_a.Movement.test_unused_inputs_change_no_figure',),
+        ('test_cp4_gate.Staged.test_every_staged_value_keeps_every_figure',)),
+    RetiredTests('It planted moves for the comparisons above. The chain has its own.',
+                 (_CHAIN_SEES, 'test_policy_h7_a.Chain.test_a_move_that_does_not_fit_is_refused'),
+                 ('test_cp4_gate.Controls.test_each_planted_move_is_seen',)),
+    *(RetiredTests(
+        f'They ran this tree\'s engine put back to stage {stage.upper()}. What one record holds of the next is still compared.',
+        (_CHAIN, _CENT, f'test_risk_{stage}_record.RecordTests.test_the_{earlier}_price_paths_with_the_{stage}_movement_are_the_record'),
+        (f'test_risk_{stage}_record.MarketTests.test_the_engine_is_the_record',
+         f'test_risk_{stage}_record.MarketTests.test_the_{earlier}_price_paths_with_the_{stage}_movement_are_the_record',
+         f'test_risk_{stage}_record.ElsewhereTests.test_the_engine_keeps_every_outcome_and_each_ending_to_the_cent'))
+      for stage, earlier in _STEPS.items()),
+    RetiredTests(
+        'They counted what the cap on money inputs refuses while the stage S2 engine ran every population. The chain runs '
+        'the same populations, and a refusal stops it.',
+        (_CHAIN,),
+        tuple(f'test_risk_s2_record.CapTests.test_{name}' for name in (
+            'no_population_has_a_refusal', 'runs_another_module_kept_are_run_and_counted_again',
+            'a_population_with_no_value_checked_stops_the_runs'))),
+    RetiredTests(
+        'They ran this tree\'s engine at each precision stage against the stage files. The files are still recounted and '
+        'carried from record to record.',
+        (_CHAIN, 'test_risk_precision_moves.FileTests.test_every_count_is_recounted_from_the_files',
+         'test_risk_precision_record.RecordTests.test_the_v170_records_with_the_movement_sections_are_the_record'),
+        ('test_risk_precision_record.RecordTests.test_the_engine_gives_the_record_with_any_later_sections',
+         'test_risk_precision_moves.EngineTests.test_the_engine_at_each_stage_is_the_record_with_the_moves_so_far',
+         'test_risk_precision_moves.EngineTests.test_each_filed_market_population_moves_as_its_file_says',
+         'test_python_baseline.MovementTests.test_the_ledger_and_every_funding_result_are_the_v170_record_with_the_counted_moves',
+         'test_python_baseline.MovementTests.test_with_the_v170_arithmetic_put_back_every_number_is_bit_identical_to_v170')),
+))
+CP5_H7_B = TaskCount('cp5-h7-b', added=17, modules=('test_policy_h7_b',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
-LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2)
+LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B)
 
 
 def tests_now() -> int:

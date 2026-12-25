@@ -452,13 +452,19 @@ committed posting and rejects missing mandatory fields. An empty horizon
 has opening state but no annual transactions. A failed settlement invalidates
 its output, including prior successful years in that run. S10 compares the
 funding vector and a fresh price at the posted request in the harness.
+S12, since task cp5-h7-b, holds the forced withdrawal to be counted once, in seven parts:
+a) it is in the draw from the traditional account; b) with no extra request, every draw together is that
+withdrawal; c) draw and conversion fit in the opening balance; d) income holds the draw once; e) cash holds the
+draw once; f) it uses the conversion room once; g) only what is left after tax and spending is saved.
+`EngineSettle` checks every settled year and stops on a broken part under its letter.
+`tests/engine_identities.py` holds the Python engine to the same parts.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `ledger` (five paths) | `actual_ledger.txt` with 4,779 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
+| `ledger` (five paths) | `actual_ledger.txt` with 4,830 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
 | `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
@@ -1309,7 +1315,7 @@ Each rule says how it is checked:
 - **Review**: a person reads the code.
 - **Review list**: `tools/vba_lint.py --review-sites` prints each place the lint cannot decide, by module, line and rule, and counts them. A person still reads each one.
 
-`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-one engine modules and the eight harness modules, 39 in all: 0 findings and 668 review sites (583 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
+`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-one engine modules and the eight harness modules, 39 in all: 0 findings and 677 review sites (592 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
 
 Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. They have not been seen on the CI image.
 
@@ -1377,9 +1383,9 @@ Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
 What the lint checks today: `tools/vba_lint.py` finds a procedure whose line directly before it is not a comment-only line with text. A bare `'` line, code with a comment after it and a blank line each count as no header. It does not read the fields yet. Until plan unit D-2a gives rule 21 a field check, the fields are checked by review, and four gaps stay open:
 
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
-- No header cites a `table:` id yet, because no rule reads a source block. The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
+- Two source blocks have a rule, so only two `table:` ids are cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 39 linted modules hold 911 procedures: 410 have a `Rule:` line, 410 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 39 linted modules hold 923 procedures: 420 have a `Rule:` line, 420 a `Source:` line and 277 a `Python:` line; 192 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 85 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
@@ -1545,7 +1551,7 @@ Plan unit K-3p ports confirmed payroll, `annual_payroll.AnnualPay`, to the VBA f
 | The port-rule lint on 24 modules | 0 findings; 213 review sites, 5 of them new with `EngineWalk`'s first part (K-5b1). In `EngineWalk` 2: the `CDbl` of the step budget, a whole Long, in `EngineWalk_Constant` (rule 16), and the `&` of the fault's reason (rule 16: two strings). In `ParityFunding` 3: the `CLng` of a whole status code read from a probe, the `CLng` of a whole prior status and of a whole constant number (rule 9) | `python tools/vba_lint.py --review-sites` |
 | The port-rule lint on 24 modules, with the walk's pass | 0 findings; 243 review sites, 30 of them new with the pass and its two modes (K-5b2). In `EngineWalk` 25: 22 `ReDim` (rule 23: the replay's arrays and the priced map and trace of one pass, each sized by its own counter), the `CDbl` of a trace step's side and kind, whole Longs (rule 16), and the `&` of the not-built fault's reason (rule 16: two strings). In `ParityFunding` 5: three `ReDim` (a line's numbers and the access layers of one walk) and the `CLng` of a whole side and a whole status read from the replay (rule 9) | `python tools/vba_lint.py --review-sites` |
 | The port-rule lint on 24 modules, with the walk's jumps and best failed | 0 findings; 256 review sites, 14 of them new with the jumps, edge cents and best failed (K-5c), and 1 gone. In `EngineWalk` 14: 12 `ReDim` (rule 23: the pieces walked and best failed's candidates of one pass, each sized by its own counter) and 2 divisions (rule 10: a whole cent by 100 in `Edges`, one correctly rounded division as Python's `int / int`; the slope by twice the curvature at a piece's turn in `BestFailed`, as Python divides). Gone: the `&` of the not-built fault's reason (rule 16), with the fault | `python tools/vba_lint.py --review-sites` |
-| The port-rule lint on 39 modules | The 668 sites include 50 in `EngineKernel`, ten in `EngineYear` and seven in `EngineSettle`. The Missouri point quote adds five of the 21 sites in `EngineDecimal`. Two divisions use a local Double and positive literal divisors. `Int` proposes a whole percent before `CLng` converts it. `CDbl` converts that integer exactly for the distance check. The compact California schedule adds seven sites on balance. The policy writer allocates eight numbers, and its step ceiling moves to the schedule reader’s shared count check. The two whole-dollar checks and bisection use `Int`, two `CLng` calls index only dense arrays, and `CDbl` applies the trace direction. The 30 kernel array allocations include conversion snapshots, annual balances, scenario prices, cuts, trial results, review details and rank keys, IDs, outputs and ranked funding rows. The remaining 18 sites cover six `CDbl` calls, five `Int` calls, three `CLng` calls, two integer divisions with positive divisors and two divisions by 100. The history, fixed vector and extended vector allocate by their respective counts. Integer bisection uses nonnegative array offsets. The surcharge calculation rounds indexed thresholds to thousands and adjusts the top index for the dating rate. Record mode adds two public harness helpers and a conversion after the generator validates the pair count. The market module builds the typed setting vector from a validated asset count. It uses a working copy of the settings, one trial and one audit plus the output buffers described under rule 23. EngineMarket divides a positive ordinal plus one by two and takes the remainder of the ordinal modulo two. It checks each review number for range and integrality before conversion, then copies its diagnostics into an array with a fixed width. Today `EngineFunding` also checks for whole-dollar requests with `Int` when classifying a draw. Only a settlement selected for the open year can authorize posting. An independent solve leaves its detail readable without granting that authority. A standalone quote also revokes permission to post. The annual parity check can reprice only the posted request in its selected conversion mode. It compares all 40 encoded fields, including the sign of zero, before posting. K-5d had 3 new sites with the year's passes and settlement (K-5d). In `EngineFunding` 2: the halving of a power of two in `FiniteBound`, exact (rule 10), and the `ReDim` of the year's Roth access layers, sized by the year's own count (rule 23). In `ParityFunding` 1: the `ReDim` of a year's layers read from the transport (rule 23). 85 new with the market generator and paths (K-7a). In `EngineRandom` and `EnginePaths` 74: 26 `ReDim` (rule 23: a stream's state, a year's draws, the model's arrays (with the flags of an asset whose parameters are infinite) and one path's, each sized by its own count), 16 `Int` (rule 9: splitting a 32-bit word into 16-bit halves, the Double remainders and the whole-number tests), 12 `Xor` of 16-bit halves (rule 14), 7 `CDbl` of a Long half or count (rule 16), 4 `Mod` and 3 `\` of two Longs in the shifts and rotations (rule 8), 4 divisions (rule 10: by a power of two, or by a divisor refused or positive first) and 2 `&` of a refusal's text (rule 16). In `EngineMath` 1: the `ReDim` of `EngineMath_FSum`'s partials. The 14 current `ParityMarket` sites include two checked `CLng` conversions and two `Variant` block arrays alongside the original ten sites. These ten cover its two entry points (rule 17), six `ReDim` (a probe's operands, a line's numbers, a setting's lines) and the `Int` and division by 65536 that split a word for its hex digits | `python tools/vba_lint.py --review-sites` |
+| The port-rule lint on 39 modules | The 677 sites include 50 in `EngineKernel`, ten in `EngineYear` and eight in `EngineSettle`, one of them the 0.85 of S12f, built as 85 over 100 (task cp5-h7-b). The reader of the source blocks and of the start age holds 71 (`EngineSheetRead`), eight more than before task cp5-h7-a: three `Variant` reads, three `Fix` tests for a whole number and two `CLng` of a number already tested whole. The Missouri point quote adds five of the 21 sites in `EngineDecimal`. Two divisions use a local Double and positive literal divisors. `Int` proposes a whole percent before `CLng` converts it. `CDbl` converts that integer exactly for the distance check. The compact California schedule adds seven sites on balance. The policy writer allocates eight numbers, and its step ceiling moves to the schedule reader’s shared count check. The two whole-dollar checks and bisection use `Int`, two `CLng` calls index only dense arrays, and `CDbl` applies the trace direction. The 30 kernel array allocations include conversion snapshots, annual balances, scenario prices, cuts, trial results, review details and rank keys, IDs, outputs and ranked funding rows. The remaining 18 sites cover six `CDbl` calls, five `Int` calls, three `CLng` calls, two integer divisions with positive divisors and two divisions by 100. The history, fixed vector and extended vector allocate by their respective counts. Integer bisection uses nonnegative array offsets. The surcharge calculation rounds indexed thresholds to thousands and adjusts the top index for the dating rate. Record mode adds two public harness helpers and a conversion after the generator validates the pair count. The market module builds the typed setting vector from a validated asset count. It uses a working copy of the settings, one trial and one audit plus the output buffers described under rule 23. EngineMarket divides a positive ordinal plus one by two and takes the remainder of the ordinal modulo two. It checks each review number for range and integrality before conversion, then copies its diagnostics into an array with a fixed width. Today `EngineFunding` also checks for whole-dollar requests with `Int` when classifying a draw. Only a settlement selected for the open year can authorize posting. An independent solve leaves its detail readable without granting that authority. A standalone quote also revokes permission to post. The annual parity check can reprice only the posted request in its selected conversion mode. It compares all 40 encoded fields, including the sign of zero, before posting. K-5d had 3 new sites with the year's passes and settlement (K-5d). In `EngineFunding` 2: the halving of a power of two in `FiniteBound`, exact (rule 10), and the `ReDim` of the year's Roth access layers, sized by the year's own count (rule 23). In `ParityFunding` 1: the `ReDim` of a year's layers read from the transport (rule 23). 85 new with the market generator and paths (K-7a). In `EngineRandom` and `EnginePaths` 74: 26 `ReDim` (rule 23: a stream's state, a year's draws, the model's arrays (with the flags of an asset whose parameters are infinite) and one path's, each sized by its own count), 16 `Int` (rule 9: splitting a 32-bit word into 16-bit halves, the Double remainders and the whole-number tests), 12 `Xor` of 16-bit halves (rule 14), 7 `CDbl` of a Long half or count (rule 16), 4 `Mod` and 3 `\` of two Longs in the shifts and rotations (rule 8), 4 divisions (rule 10: by a power of two, or by a divisor refused or positive first) and 2 `&` of a refusal's text (rule 16). In `EngineMath` 1: the `ReDim` of `EngineMath_FSum`'s partials. The 14 current `ParityMarket` sites include two checked `CLng` conversions and two `Variant` block arrays alongside the original ten sites. These ten cover its two entry points (rule 17), six `ReDim` (a probe's operands, a line's numbers, a setting's lines) and the `Int` and division by 65536 that split a word for its hex digits | `python tools/vba_lint.py --review-sites` |
 | The quote's chained leg (design section 4.2) | VBA loads 12 households' entered inputs, builds its own year facts, federal policy and state policy, and from them the quote facts of 13 recorded years: all 3,869 assembled places and all 18,186 answer values of 874 requests equal Python's by hex. 80 of the 112 fixed places and both bracket charts and the state schedules come from VBA; 32 places come from Python, each named (the walk's balances, losses and cash, which K-5's funding pass builds; the payroll branch; the transport's constants, `PAYING` among them since K-5b1). The Python assembly equals the quote facts on all 2,195 recorded years | `test_engine_quote_parity` (`Chained`, `Calc.test_vba_chained_leg_equals_python_by_hex`) |
 
 Where the engines differ, by name:
@@ -2003,7 +2009,11 @@ Notes on reading the table:
 
 ## The CP4 gate record
 
-CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compares each task with the tree that closed CP3 and accepts only what the task declares ([how the gate works](../../tests/README.md#check-the-cp4-no-movement-gate)). The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
+CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../../tests/README.md#check-the-policy-movement-chain) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
+
+The chain starts from a base recorded on commit `102e066c`, whose `tools` tree is `344b1f6f`, before any rule changed.
+
+One thing is held less closely since then. Each stage of the precision change (S2, S3, S4, LS, OR-1 and OR-2) has a record of what it moved, and its test used to rebuild every yearly amount of the 312 price paths, stage by stage, by running the engine. The engine now has a rule those records do not know, so the 39 tests that ran it against an older record are retired, and no test rebuilds those yearly amounts. The six test modules still compare each record with the one before it. The chain holds each path by its ending, the age it first falls short and a fingerprint of its yearly amounts, so a change is seen but not named by year. The yearly amounts can be rebuilt on commit `7e309e75`, whose `tools` tree differs from the base's only in notes of `tools/law_sources.py`.
 
 | What | Count | Where it is listed |
 | --- | --- | --- |
@@ -2014,12 +2024,14 @@ CP4 places the inputs, ledger columns and law figures that the rules of CP5 need
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 28,542 | the authored workbook |
-| Formula cells allowed in `build` | 28,542 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,616,000 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,739,778 | `tests/workbook_budget.json` |
+| Formula cells | 28,572 | the authored workbook |
+| Formula cells allowed in `build` | 28,572 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,626,500 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,745,086 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
+
+Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate.
 
 What the gate holds equal to CP3:
 
@@ -2162,7 +2174,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the 478 registered columns in order: 414 that the engines write and 64 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 418 that the engines write and 60 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
@@ -2170,7 +2182,7 @@ These checks run on local, isolated harnesses. They provide no evidence that a c
 
 The annual model binds every year of tax policy before funding starts. A refusal in this phase wins even if a test requests review in an earlier year. A failure raised only while opening a later year cannot interrupt a review that has already ended the run. The isolated review tests exercise both orders. The 2027-only Kansas policy is a test fixture outside the workbook catalog.
 
-The five-block loader accepts Plan, Law, Mix, OneOffs and Rules in registry order. The market harness requires eight blocks, or nine with Payroll. A new or failed plan load revokes the previous facts and payroll, sample and projection results. A base load also refuses sample reads. The legacy synthetic runner still uses its four-block fixture and must not be connected to these five names.
+The base loader accepts six blocks in registry order: Plan, Law, Mix, OneOffs, Rules and Sources. The market harness requires nine blocks, or ten with Payroll. A new or failed plan load revokes the previous facts and payroll, sample and projection results. A base load also refuses sample reads. The legacy synthetic runner still uses its four-block fixture and must not be connected to these five names.
 
 The base reader checks each literal expense before grouping it. Rows 75 through
 82 accumulate in entry order within a year. The typed store receives one row
@@ -2246,35 +2258,47 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
 
-`test_new_inputs_inactive` and `test_cp4_gate` hold that no value of these rows moves a figure.
+`test_new_inputs_inactive` and `test_policy_h7_a` hold that no value of these rows moves a figure.
 
-### Law figures that no rule uses yet
+### Law figures of the source blocks
 
 Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
-(`tools/law_sources.py`), and no rule uses them.
+(`tools/law_sources.py`). Two blocks have a rule: the start ages of required withdrawals and the
+Uniform Lifetime divisor of age 72 (task cp5-h7-a). The divisors of ages 73 to 120 stay in the older
+table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other five blocks yet.
 
 - A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
   both engines, which name the cell.
 - Python holds the figures in `PlanInputs.sources` by address. The blocks keep their rows, so
   an address is stable. A workbook without the blocks has none.
-- VBA checks the figures in the range `Engine_In_Sources` and loads none. The sheet reader has
-  the list of cells, generated from the registry. `contracts/engine_facts.json` has no such
-  block. The first rule that uses a figure adds the way to read it.
+- VBA loads the figures from the range `Engine_In_Sources` into the block `Sources` of
+  `contracts/engine_facts.json`. The sheet reader has the list of cells, generated from the
+  registry. Any other cell of the range is loaded as a blank.
+- A figure a rule uses must be usable. Both engines refuse, and name the cell of:
+  - a start age that is not a whole number from 72 to 120;
+  - a first birth year that is not the year after the last birth year of the row above it, so two
+    rows cannot overlap, stand out of order or leave a year out;
+  - a last birth year that is not whole or comes before the first birth year of its row;
+  - a status of the 1959 row other than 0 or 1;
+  - a divisor that is not above 0;
+  - any of these left blank.
+- The VBA sheet reader names the cell. The kernel holds the same rules in `EngineFacts` and stops
+  with one text for each, since it may turn no number into text.
 - A workbook with the blocks has the digest schema `risk-scenario-v8`, which adds the figures by
-  address. Both Python readers do so, `plan_inputs` and `scenario._read`, but
-  `facts.scenario_inputs`, which turns a saved scenario into plan inputs, does not carry the
-  figures. Task cp5-h7-a must add them there before a rule reads one.
+  address. Both Python readers do so, `plan_inputs` and `scenario._read`, and
+  `facts.scenario_inputs`, which turns a saved scenario into plan inputs, carries the figures
+  since task cp5-h7-a.
 - The live context gains 98 segments, one for each figure, and stays in six chunks.
   An edit of a figure therefore makes saved results out of date.
 
-`test_new_fields_inactive` and `test_cp4_gate` hold that no figure of a block moves a result.
+`test_new_fields_inactive` and `test_policy_h7_a` hold that no figure of a block without a rule moves a result.
 
 ### Product base transaction
 
 Only the scalar test fixture has its live name at Engine_State!B2 and
 its plan on Engine_Inputs. The product requires the complete context row
 and can request only a base calculation while the market runner is under
-construction. After yielding for cancellation, read the five blocks, run
+construction. After yielding for cancellation, read the six blocks, run
 the annual projection, then render seven reports before opening any sheet
 for writing. Each report and each state name must belong to this workbook.
 

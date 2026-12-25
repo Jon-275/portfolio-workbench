@@ -18,7 +18,7 @@ unless
 
 ``test_risk_s4_record`` pins the manifest's hash, requires the stage S3 record
 (``golden/python_s3``) with the three sections of the stage S4 movement applied in order
-(S4a, S4b, S4c) to equal this record by hex, and holds the engine to it.
+(S4a, S4b, S4c) to equal this record by hex. The engine is held by ``policy_moves``.
 
     PYTHONPATH=tools:tests python tests/s4_record.py --write
 """

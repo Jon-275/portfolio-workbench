@@ -16,7 +16,7 @@ from risk_engine import fact_fields as fields
 
 HEADER = {'schema': 1, 'reader': 'VBA.EngineInputs', 'entry_accepted': False}
 ROUTES = {
-    'base': fields.BLOCKS[:fields.BLOCK_RULES],
+    'base': fields.BLOCKS[:fields.BLOCK_SOURCES],
     'market': fields.BLOCKS[:fields.BLOCK_MARKET],
     'facts': fields.BLOCKS,
     'payroll': fields.BLOCKS + fields.OPTIONAL_BLOCKS,
@@ -31,6 +31,7 @@ def _dimensions(label: str, rows: int, width: int) -> bool:
         'Mix': rows == fields.MIX_FIXED_ROWS + width,
         'OneOffs': width == 2,
         'Rules': (rows, width) == (fields.RULE_TOTAL, 1),
+        'Sources': (rows, width) == (fields.SOURCE_ROW_TOTAL, fields.SOURCE_COLUMN_TOTAL),
         'Market': rows >= fields.MARKET_FIXED_ROWS and width == 1,
         'View': (rows, width) == (1, 1),
         'Samples': width == 1,

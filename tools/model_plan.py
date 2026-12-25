@@ -18,6 +18,7 @@ import state_filing
 from filing_risk_identity import (
     WORKBOOK_FILING_SCHEMA_CELL, WORKBOOK_FILING_SCHEMA_LABEL, WORKBOOK_FILING_SCHEMA_LABEL_CELL,
 )
+import plan_notices
 import plan_report
 import input_order
 import input_record
@@ -147,9 +148,12 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
             for col in 'DEF':
                 put('Inputs', f'{col}{staged.row}', staged.carry, entry)
             put('Inputs', f'G{staged.row}', staged.note, 'note')
+            put('Inputs', f'H{staged.row}', f'=IF(AND(D{staged.row}=E{staged.row},E{staged.row}=F{staged.row}),"","VARIES")', 'note')
             put('Inputs', f'I{staged.row}', input_validation.staged_check(staged), 'note')
         put('Inputs', f'A{input_order.STAGED_STATUS_ROW}', 'Check of input rows 143 to 153', 'label')
         put('Inputs', f'B{input_order.STAGED_STATUS_ROW}', input_validation.staged_status(), 'note')
+        for address, content in plan_notices.cells().items():
+            put('Inputs', address, content, 'note')
     put('Inputs','A84','One-time expense check','label')
     put('Inputs','B84',input_validation.expense_check(),'note')
     put('Inputs','A130','Opening year for plan and balances','label')
@@ -182,7 +186,7 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
     working = 'AND(B53>B8,B10>B8+1)'
     retired = 'B53>=MAX(B10,B8+1)'
     required = [
-        ('B53<B8', 'The last age to show must be at least your current age'),
+        ('B53<B8', 'The last age to show must be at least the age you reach in the opening year'),
         (f'AND({working},COUNT(INDEX(D12:F12,1,B4))<>1)', 'Enter annual pay on Inputs'),
         (f'AND({working},COUNT(INDEX(D36:F36,1,B4))<>1)', 'Enter annual spending now on Inputs'),
         (f'AND({retired},COUNT(INDEX(D37:F37,1,B4))<>1)', 'Enter retirement spending on Inputs'),
@@ -404,7 +408,7 @@ def guidance(start_sheet):
             'G61': 'Enter the tax rate for estimating after-tax net worth.',
             'A62': 'Legacy Marketplace income reference',
             'G62': 'This value supplies the reference ratio on Projection.',
-            'G67': 'Enter the age when required withdrawals begin.',
+            'G67': 'Leave blank for the age the law sets. Enter an age from 72 to 120 only to test another start age.',
             'G68': 'Use 1 for fixed early withdrawals or 0 to leave them out.',
             'G69': 'Enter the annual rate used to set the fixed payment.',
             'A73': 'ONE-TIME EXPENSES',
@@ -544,7 +548,8 @@ def main() -> None:
     put('Inputs', 'G128', 'California only. Other states ignore this amount.')
     put('Inputs', 'D137', 'Single')
     put('Inputs', 'D11', 1)
-    input_order.configure(put, cells['Inputs'], lambda address: wb['Inputs'][address].value)
+    input_order.configure(put, cells['Inputs'], lambda address: wb['Inputs'][address].value,
+                          ready=plan_notices.ready(), beside=plan_notices.beside())
     for address, value in cells['Market_Paths'].items():
         if isinstance(value, str) and 'ISFORMULA(Inputs!' in value:
             put('Market_Paths', address, input_order.entry_checks(value))

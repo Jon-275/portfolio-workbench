@@ -26,9 +26,9 @@ CONVERSION = 'tests/test_risk_conversion_grid.py'
 MOVED = {'statuses': 33, 'values shown in one rule only': 130, 'values moved': 17178, 'values': 50040,
          'displayed cent flips': 12447, 'displayed dollar flips': 3151, 'largest move in cents': 73402, 'rows': 2502}
 SOURCES = {
-    CONVERSION: 'cbdfb72a764670a914a614e0a602347d25a0c10ffc5bb14517937ff932067099',
-    'tests/precision_moves.py': '92445d445d844835350c71b81efcde59e806a0dde93c6a7889b8c7572b64b34c',
-    'tests/test_risk_precision_moves.py': '78bca06b3a69a8e8c0d9c2d71a819ce19de67daed4d928c8a5158bbcb464e53b',
+    CONVERSION: '1a7fba80d5d40cde82974b68920314481acfe101b8d48fdb2a56def073022e2e',
+    'tests/precision_moves.py': '2b7b45f8291495cdb8085cce11a987a190e9176b215bb2a69e9f873dfe10b552',
+    'tests/test_risk_precision_moves.py': 'a5c68094736d7e060576e605ed7efc1ee5d9363795e47d739f64210f9b6b561d',
 }
 REVIEW = {
     'movement-preentry/census.py': '48331837c0b13f23c6b48bc242da9e955bce860aa05438eee312bc9d46469513',
@@ -41,9 +41,11 @@ REVIEW = {
     'native-arm-linux/sheet-samples/movement/result.json':
         '8ac2fe6e6721f578a79159d35c535f85dfab7daface67cd336a189bba20d987e',
 }
-LEAVES = 1_443_470
-RAW = '9c81e54e46a982d0e8a07a73534e0aa65e270ace58ebb63fba120ac0de500b78'
-TYPED = 'cf4cac29684c372faf4ef4f180204e99894ad3c7bea0e0e8436f98103206b44b'
+# Task cp5-h7-a added one file of seven entries, cp5-h7-a.json, and two lines of the README beside it, and edited the
+# three files of SOURCES. The E5 review (REVIEW) is of the 20 files before it: verify_review accepts it on that tree only.
+LEAVES = 1_443_477
+RAW = '49380b7de239d045405df2768094e7ab606bd20e264b45a656794a595a38e4e4'
+TYPED = '91e27005c2abcc6279787c5a8eb68c5e3ca8507d3c0d6318699d63c96ba1efe4'
 FROZEN = 'd5c05544839f92499f7bb124a4f7dca79782148f5baefa5e98708c3e669c51db'
 M2_ROWS = '7bab58c504c954081d5718358e45d1812ddaeefb9e83f7f6b7c05214276b3c3b'
 
@@ -174,9 +176,9 @@ def snapshot(root: Path, name: str) -> dict:
 
 def check_pins(raw: dict, frozen: dict, commitments: dict) -> None:
     """Reject an altered membership, original source or typed entry, even at the same counts."""
-    require(len(raw) == 20 and fingerprint(raw) == RAW, 'Movement file inventory')
+    require(len(raw) == 21 and fingerprint(raw) == RAW, 'Movement file inventory')
     require(fingerprint(frozen) == FROZEN, 'Frozen manifests')
-    require(len(commitments) == 21 and sum(row['leaves'] for row in commitments.values()) == LEAVES
+    require(len(commitments) == 22 and sum(row['leaves'] for row in commitments.values()) == LEAVES
             and fingerprint(commitments) == TYPED, 'Typed movement entries')
 
 

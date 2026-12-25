@@ -27,9 +27,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from math import isfinite
+from math import inf, isfinite
 from sys import float_info
 from types import MappingProxyType
+from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, older_return_status, projected_return_status
@@ -37,7 +38,8 @@ from roth_contributions import annual_limits
 
 from .paths import AccountReturns
 from .plan_inputs import Conventions, PlanInputs, RiskSettings
-from .scenario import CACHED_INPUT_ROWS, HSA_RETURN_ROWS, Cell, Scenario, ScenarioError
+from .scenario import (CACHED_INPUT_ROWS, HSA_RETURN_ROWS, OLDEST_START, START_AGE_ROW, YOUNGEST_START, Cell, Scenario,
+                       ScenarioError)
 
 Cells = dict[tuple[str, str], Cell]
 
@@ -51,6 +53,14 @@ BALANCE_ROWS = (25, 26, 27, 31)
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
 SURCHARGE_ROWS = range(89, 95)
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
+# The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
+# cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
+# Each cohort starts the year after the one above it ends, so every birth year has one start age.
+START_AGE_COHORTS = range(521, 525)
+UNSETTLED_COHORT, START_AGE_STATUS = 523, 'B525'
+# The Uniform Lifetime divisors by age from 72 to 120. The last one stands for every later age.
+DIVISOR_72 = 'B535'
+DIVISOR_CELLS = (*(f'B{row}' for row in range(99, 132)), *(f'H{row}' for row in range(99, 114)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +156,18 @@ class YearFacts:
     dating_rate: float
 
 
+class RmdStart(NamedTuple):
+    """The age required withdrawals start in the plan, the age the law gives, and how the two relate.
+
+    ``basis`` is ``Hypothetical`` when the entered age is not the law's, ``Provisional`` when the law's age is not
+    settled yet, else ``Law``.
+    """
+
+    age: int
+    law_age: int
+    basis: str
+
+
 @dataclass(frozen=True, slots=True)
 class PlanFacts:
     """The facts of a whole plan: assumptions, the opening position and each year in order."""
@@ -188,7 +210,7 @@ def scenario_inputs(scenario: Scenario) -> PlanInputs:
         scenario.return_basis, scenario.stress_returns, 0, 0, 1.0, False, 0.0, 0.0, 0.0, 0.0)
     conventions = Conventions(scenario.real_wage_growth, scenario.benefit_floor, scenario.retained_investment_basis)
     return PlanInputs(MappingProxyType(values), MappingProxyType(dict(scenario.one_offs)), mix, MappingProxyType(law),
-                      risk, scenario.state_policy, conventions, scenario.digest)
+                      risk, scenario.state_policy, conventions, scenario.digest, scenario.sources)
 
 
 def _real(value: Cell, place: str) -> float:
@@ -206,6 +228,76 @@ def _number(inputs: PlanInputs, row: int) -> float:
 def _law(inputs: PlanInputs, address: str) -> float:
     """Return a numeric law literal."""
     return _real(inputs.law.get(address), f'Tax_Tables!{address}')
+
+
+def _source(inputs: PlanInputs, address: str) -> float:
+    """Return a number of the law source blocks; a workbook without them has none, and is refused by the cell."""
+    return _real(inputs.sources.get(address), f'Tax_Tables!{address}')
+
+
+def _start_age(value: float, place: str) -> int:
+    """Return a start age, a whole number from 72 to 120, or refuse it."""
+    if value % 1 or not YOUNGEST_START <= value <= OLDEST_START:
+        raise ValueError(f'{place} needs a whole age from {YOUNGEST_START} to {OLDEST_START}.')
+    return int(value)
+
+
+def _owner(inputs: PlanInputs) -> int:
+    """Return the owner of the traditional account: 1 for the primary, 2 for the spouse."""
+    owner = _number(inputs, 97)
+    if owner not in (1, 2):
+        raise ValueError('The account owner must be the primary or the spouse.')
+    return int(owner)
+
+
+def _opening_year(inputs: PlanInputs) -> int:
+    """Return the entered opening year; a layout without one opens in 2026."""
+    return int(_number(inputs, 130)) if 130 in inputs.values else BASE_YEAR
+
+
+def _last_birth_year(inputs: PlanInputs, row: int, before: float) -> float:
+    """Return the last birth year of a cohort, given the last one of the cohort above it. The last cohort has no end."""
+    if row > START_AGE_COHORTS[0] and _source(inputs, f'B{row}') != before + 1:
+        raise ValueError(f'Tax_Tables!B{row} needs the year after Tax_Tables!C{row - 1}.')
+    if row == START_AGE_COHORTS[-1]:
+        return inf
+    last = _source(inputs, f'C{row}')
+    if last % 1 or last <= before:
+        raise ValueError(f'Tax_Tables!C{row} needs a whole year that is not before the first birth year of its row.')
+    return last
+
+
+def rmd_start(inputs: PlanInputs) -> RmdStart:
+    """Return the age at which the owner's required withdrawals start.
+
+    The owner was born in the opening year less the age reached in it, and the law block gives the age of that birth
+    year. An entered age replaces it. It is the owner's own age, so it does not change when the owner dies.
+    """
+    birth = _opening_year(inputs) - int(_number(inputs, 7 + _owner(inputs)))
+    found = law_age = 0
+    last = -inf
+    # Every figure is checked, so a wrong one stops each plan and not only the plans of its birth years.
+    for row in START_AGE_COHORTS:
+        last = _last_birth_year(inputs, row, last)
+        age = _start_age(_source(inputs, f'D{row}'), f'Tax_Tables!D{row}')
+        if birth <= last and not found:
+            found, law_age = row, age
+    status = _source(inputs, START_AGE_STATUS)
+    if status not in (0, 1):
+        raise ValueError(f'Tax_Tables!{START_AGE_STATUS} needs 0 for law or 1 for provisional.')
+    unsettled = found == UNSETTLED_COHORT and status == 1
+    entered = inputs.values.get(START_AGE_ROW)
+    age = law_age if entered is None else _start_age(_number(inputs, START_AGE_ROW), f'Inputs row {START_AGE_ROW}')
+    return RmdStart(age, law_age, 'Hypothetical' if age != law_age else 'Provisional' if unsettled else 'Law')
+
+
+def rmd_divisors(inputs: PlanInputs) -> tuple[float, ...]:
+    """Return the Uniform Lifetime divisors for ages 72 to 120, each a number above 0."""
+    divisors = (_source(inputs, DIVISOR_72), *(_law(inputs, cell) for cell in DIVISOR_CELLS))
+    for cell, divisor in zip((DIVISOR_72, *DIVISOR_CELLS), divisors, strict=True):
+        if not divisor > 0:
+            raise ValueError(f'Tax_Tables!{cell} needs a number above 0.')
+    return divisors
 
 
 def compound(base: float, n: int) -> float:
@@ -353,7 +445,7 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     """
     opening_age = projection_age(_number(inputs, 8))
     years = projection_age(_number(inputs, 53) if end_age is None else end_age) - opening_age
-    opening_year = int(_number(inputs, 130)) if 130 in inputs.values else BASE_YEAR
+    opening_year = _opening_year(inputs)
     base = _number(inputs, 14)
     if not isfinite(base) or base <= -1:
         raise ValueError('The entered inflation rate must be finite and greater than -100%.')
@@ -390,6 +482,11 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
             max(indexes[min(step, first_claim):]),
             wage_index, dating_rate))
     return rows
+
+
+def _start_cells(start: RmdStart) -> Cells:
+    """Return the three cells every plan row shows about the start of required withdrawals."""
+    return {('Projection', 'DC'): start.law_age, ('Projection', 'DD'): start.age, ('Projection', 'DE'): start.basis}
 
 
 def _opening_cells(inputs: PlanInputs, first: _Row) -> Cells:
@@ -533,7 +630,8 @@ def saved_rows(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     Medicare surcharge, and ``Healthcare!L`` is absent: the surcharge is a result, not a fact.
     """
     first, *rows = _calendar(inputs, inflation, end_age)
-    return _opening_cells(inputs, first), tuple(_year_cells(inputs, row) for row in rows)
+    start = _start_cells(rmd_start(inputs))
+    return _opening_cells(inputs, first) | start, tuple(_year_cells(inputs, row) | start for row in rows)
 
 
 def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
@@ -557,8 +655,11 @@ def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
 
 
 def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], tax: Mapping[str, Cell],
-                medical_index: float, dating_rate: float) -> YearFacts:
-    """Build one year's facts from its cells, with the arithmetic of the v1.7.0 engine's period."""
+                medical_index: float, dating_rate: float, start_age: int, divisors: Sequence[float]) -> YearFacts:
+    """Build one year's facts from its cells, with the arithmetic of the v1.7.0 engine's period.
+
+    From ``start_age`` on, the year's ``rmd_divisor`` is the one of the owner's age; before it, 0.
+    """
     def p(column: str) -> float:
         """Return a numeric ``Projection`` cell."""
         return _real(cells['Projection', column], f'Projection!{column}')
@@ -573,9 +674,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
 
     i = inputs.values
     step, year, age, spouse_age = int(p('A')), int(p('B')), int(p('C')), int(p('D'))
-    if entered(97) not in (1, 2):
-        raise ValueError('The account owner must be the primary or the spouse.')
-    owner = int(entered(97)) - 1
+    owner = _owner(inputs) - 1
     owner_age = (age, spouse_age)[owner]
     working, filing_status = cells['Projection', 'E'] == 'Working', str(cells['Projection', 'F'])
     single_filer = filing_status == 'Single'
@@ -615,8 +714,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
             legacy_irmaa_count = int(not working) * (int(age >= 65) + int(has_spouse and spouse_age >= 65))
         medical = p('AY') if working else h('P')
         qualified, surcharge_qualifies = (medical, True) if not working else (0, False)
-    divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)), *(tax[f'H{row}'] for row in range(99, 114)))
-    divisor = _real(divisors[min(owner_age, 120) - 72], 'The distribution period') if owner_age >= max(72, entered(67)) else 0
+    divisor = divisors[min(owner_age, OLDEST_START) - YOUNGEST_START] if owner_age >= start_age else 0
     sepp_owner_age = int(entered(8 + owner)) + max(1, int(entered(10)) - int(entered(8)))
     sepp = entered(68) == 1 and not working and sepp_owner_age < 60 and owner_age < max(60, sepp_owner_age + 5)
     limits = annual_limits(tax, year, p('H'), dating_rate, single_filer)
@@ -656,8 +754,9 @@ def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     rates = input_rows(inputs)
     tax = law_cells(inputs)
     base = assumptions(inputs)
+    start_age, divisors = rmd_start(inputs).age, rmd_divisors(inputs)
     return PlanFacts(
         Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired, len(rows)),
         _opening_facts(inputs, _opening_cells(inputs, first)),
-        tuple(_year_facts(inputs, _year_cells(inputs, row), rates, tax, row.medical_index, row.dating_rate)
+        tuple(_year_facts(inputs, _year_cells(inputs, row), rates, tax, row.medical_index, row.dating_rate, start_age, divisors)
               for row in rows))

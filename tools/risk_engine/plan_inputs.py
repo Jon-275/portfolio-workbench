@@ -67,8 +67,8 @@ class PlanInputs:
 
     ``values`` maps a v1.7.0 ``Inputs`` row to the literal of the selected scenario. ``law``
     maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it. ``sources``
-    maps the address of each figure of the law source blocks to its number or ``None``; no rule
-    uses one yet, and a layout without the blocks has none.
+    maps the address of each figure of the law source blocks to its number or ``None``. A layout
+    without the blocks has none, and the facts refuse it by the first figure they need.
     """
 
     values: Mapping[int, Cell]
@@ -169,6 +169,7 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     detailed = reader._integer(entry(101), 'Inputs!B101', 0, 1)
     values: dict[int, Cell] = {4: selected, PROFILE_ROW: profile}
     reader.check_birth_years(sheet, column, profile)
+    reader.check_start_age(sheet, column)
     opening_age, retirement_age, last_age = (
         reader._integer(entry(row), f'Inputs!{column}{row}', 0, 125) for row in (8, 10, 53))
     unused = {12, 36} if last_age <= opening_age or retirement_age <= opening_age + 1 else set()
