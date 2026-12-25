@@ -662,7 +662,7 @@ class Tables(TestCase):
         for name in ('EngineLedger', 'EngineYear'):
             self.assertEqual((block_words(vba[name]), sheet_words(vba[name])), (['medicare_surcharge'], []))
         self.assertEqual(block_words(vba['EngineFacts']), ['rmd_start_age', 'uniform_lifetime', 'D521', 'D524', 'B525', 'B535'])
-        self.assertEqual(block_words(vba['EnginePolicy']), ['medicare_surcharge', 'B465'])
+        self.assertEqual(block_words(vba['EnginePolicy']), ['medicare_surcharge'])
         self.assertEqual((block_words(vba['EnginePlan']), sheet_words(vba['EnginePlan'])), (['LoadSources', '.sources'], []))
         # Each rule reads its figures in one module of each engine.
         self.assertEqual([name for name in vba if re.search(r'\bEnginePlan_Source\(', vba[name])], ['EngineFacts', 'EnginePlan', 'EnginePolicy'])
