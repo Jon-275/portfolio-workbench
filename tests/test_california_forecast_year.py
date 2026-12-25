@@ -36,6 +36,6 @@ class CaliforniaForecastYear(unittest.TestCase):
                 self.assertEqual(ceil(read('year_policy.ca_credit') / read('year_policy.ca_credit_reduction')), steps)
                 population = Counter(rows.FIELDS[j - 1].sheet for _, _, _, j in actual)
                 self.assertEqual(dict(population), {
-                    'Projection': 171, 'Year_Policy': 145, 'Cash_Flow': 97, 'Roth_Access': 84,
+                    'Projection': 177, 'Year_Policy': 146, 'Cash_Flow': 97, 'Roth_Access': 84,
                     'Healthcare': 63, 'Funding_Detail': 43, 'Checks': 26,
                 })
