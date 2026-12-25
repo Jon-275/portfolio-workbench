@@ -257,7 +257,7 @@ def core_input_checks(*, single_profile: str | None = None):
             first_row = rows[0]
             if rows == [START_AGE_ROW]:
                 issue = (f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE} on Inputs row {START_AGE_ROW}, '
-                         'or leave it blank')
+                         'or leave it blank.')
             elif len(rows) == 1:
                 issue = f'Check Inputs row {first_row}'
             else:

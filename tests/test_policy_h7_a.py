@@ -40,6 +40,7 @@ import python_baseline_model
 import saved_ledger
 import test_written_rows as written_rows
 from policy_reference import LAW, rmd
+from reader_refusal_census_cases import START_AGE
 from risk_engine import facts
 from risk_engine.ledger import PROJECTION_RMD_REQUIRED as RMD
 from risk_engine.plan_inputs import PlanInputs, ScenarioError, load_plan_inputs
@@ -202,6 +203,10 @@ class Rule(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(ScenarioError, re.escape('!'.join(cell))):
                 self.visible(value)
         self.assertEqual([self.visible(value).values[START_AGE_ROW] for value in (72, 120, None, '')], [72, 120, None, None])
+        # The engine repeats the status of Inputs only if it knows the text, so both must have it to the last character.
+        said = f'"{START_AGE}"'
+        self.assertIn(said, chain.now('formulas')['Inputs']['B71'][''])
+        self.assertIn(said, (ROOT / 'tools/vba/engine/EngineSheetRead.bas').read_text('ascii'))
         # A v1.7.0 file has the entry on its own cell.
         with self.assertRaisesRegex(ScenarioError, 'D74|D67'):
             load_plan_inputs(baseline.WORKBOOK, overrides=chain.record_of('refused', {START_AGE_ROW: 71})['entered']['overrides'])
