@@ -865,7 +865,7 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 664 sites in the 39 modules today (579 in the thirty-one engine
+  lists each place a reviewer must read: 668 sites in the 39 modules today (583 in the thirty-one engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
@@ -1588,12 +1588,12 @@ happened. The lists hold:
 - `STAGED_BLOCKS`: each staged source block with its whole range, titles and notes included, one of
   its number cells, values for that cell and its state. The ranges are below row 407 of
   `Tax_Tables` and do not overlap.
-  `StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'placed')`
+  `StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'staged')`
 - `READER_FIELDS`: a part the reader's `PlanInputs` gains, with the keys of the staged inputs or
   blocks it is read from, each of them in the state `staged`.
   `ReaderField('cp4-l1b', 'staged', ('hsa_coverage', 'spouse_benefit_amount'))`
 - `FINGERPRINT`: the digest schema of a new build. The reader's digest of the CP3 parts must stay
-  the recorded one. `'risk-scenario-v7'`
+  the recorded one. `'risk-scenario-v8'`
 
 Each value of each staged input and block is entered alone in each of the four readings, and the
 CP3 inputs and the base view must stay the record's. While an entry is `placed`, no value may move

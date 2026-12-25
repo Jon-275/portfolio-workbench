@@ -8,7 +8,7 @@ says so beside each one. Here is the rest:
 - W2. A blank stays blank, neither 0 nor the value an earlier workbook stands for. Both engines refuse exactly what
   ``Inputs!B154`` refuses, in the words of the row.
 - W3. A Single plan holds the dormant values in the spouse rows, whatever their cells hold.
-- W5. On the new layout each value has its own digest, of schema v7, and the saved context has a segment for each
+- W5. On the new layout each value has its own digest, of schema v8 since cp4-l2b, and the saved context has a segment for each
   entry cell. A workbook of the v1.7.0 layout keeps its v6 digest.
 - W6. No rule module names a staged input or its row.
 - W7. Every recorded kind of household keeps every figure under staged values.
@@ -32,6 +32,7 @@ import engine_context
 import engine_fixture as fixture
 from filing_profile import SINGLE_DORMANT_INPUTS
 import input_order
+import law_sources
 import python_baseline as baseline
 import saved_ledger
 import shared_state_baseline
@@ -184,12 +185,14 @@ class Wired(TestCase):
         self.assertEqual([context.count(place) for place in places], [1] * 33)
 
     def test_identity_versions(self) -> None:
-        """The tracked workbook hashes its v6 payload to the recorded digest, and a new build has the staged part of v7."""
+        """The tracked workbook hashes its v6 payload to the recorded digest, and a new build has the parts of v7 and v8."""
         record = baseline.read(baseline.EXAMPLE)
         self.assertEqual(load_plan_inputs(baseline.WORKBOOK).digest, record['input_digest'])
         older, newer = payload_of(lambda: load_plan_inputs(baseline.WORKBOOK)), payload_of(lambda: staged(SINGLE, {}))
-        self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v7'))
-        self.assertNotIn('staged', older)
+        self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v8'))
+        self.assertFalse({'staged', 'sources'} & set(older))
+        # The law figures (cp4-l2b); test_new_fields_inactive holds their values.
+        self.assertEqual(list(newer.pop('sources')), list(law_sources.FIGURES))
         carried = {entry.key: None if entry.optional else float(entry.carry) for entry in input_order.STAGED}
         self.assertEqual(newer.pop('staged'), carried)
         self.assertEqual({**newer, 'schema': 'risk-scenario-v6'}, older)

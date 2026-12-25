@@ -1,4 +1,4 @@
-"""The source blocks of ``Tax_Tables``: law figures that no rule reads yet, each read at its primary source.
+"""The source blocks of ``Tax_Tables``: law figures that no rule uses yet, each read at its primary source.
 
 A block stands at row 410 or below, in columns A to H, under the state tax table. It has a title, a status, a
 heading row, one row for each figure or set of figures, notes, and one line for each source with its address and
@@ -8,6 +8,9 @@ the day it was read. The label, the figures and their order are those of the com
 A figure comes from its source only, never from another file of this project. One that cannot be confirmed is
 left out as ``None`` with ``UNAVAILABLE`` as the note of its row; there is none today. The rows of a block do not
 move: a block that grows takes new rows below the last one.
+
+A figure is an entry cell: a person may edit it, both engines read it and refuse anything but a number or a blank, and
+it is part of the digest and of the live context. No rule uses one until the task its block names.
 """
 
 from __future__ import annotations
@@ -219,6 +222,10 @@ _BLOCKS = (
         ), 'all', 'cp5-h7-a', ('Ages 73 and over are in the table further up this sheet.',)),
 )
 BLOCKS = {block.id: block for block in _BLOCKS}
+# Every figure by its address, in the order of the blocks, and the area that holds them all.
+FIGURES: dict[str, Figure] = {place: value for block in _BLOCKS for place, value in block.figures.items()}
+LAST_ROW = max(block.last for block in _BLOCKS)
+AREA = f'${COLUMNS[0]}${FIRST_ROW}:${COLUMNS[-1]}${LAST_ROW}'
 
 
 def configure(put: Callable[[str, str, str | int | float, str], None]) -> None:

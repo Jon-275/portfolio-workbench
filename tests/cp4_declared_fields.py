@@ -14,7 +14,21 @@ from cp4_gate import Cells, Look, Module, Name, ReaderField, Shift, StagedBlock
 # Blocks of cells of Plan Inputs, Inputs or Engine_State that move by whole rows.
 SHIFTS: tuple[Shift, ...] = ()
 # Formula cells of those three sheets that are new, gone or changed once the shifts are applied.
-FORMULAS: tuple[Cells, ...] = ()
+FORMULAS: tuple[Cells, ...] = (
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('F13',), kind='changed', count=1,
+          before='beaf755c982c54c1d0bba3f644deef0505144d3e7edbfe45c86cc83a6cf0691c',
+          after='8408482b72fe2c87d79df3327c7bc6ec38b102e0af55f153f8f14297126e5d26'),
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('G13',), kind='changed', count=1,
+          before='af549febedd13be7eea789bd10bc56828fdd6d1bd5e1ef647efaf1f265848452',
+          after='c6922ee4424b60142d74258ede14b4814760c95897723edfdb15bcce4879eda0'),
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('L840:L970',), kind='added', count=131, before=None,
+          after='a5ab8fefaab249564d340a7168a0686a1b283981a675bced75f517fb49c69a13'),
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('M103:M689',), kind='changed', count=587,
+          before='2b3391153c62c28482097b557752a740d0914884ace7bce92ba4ef94f27c8bed',
+          after='ce0c38889ca779ecfa076ca8293730320b9f2cdd79993124fd75322d1b004526'),
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('M690:M798',), kind='added', count=109, before=None,
+          after='966c971270c94a3d866d52b8b16cba9728273e0e680e4b764e364e4d5c5b5290'),
+)
 # Literal cells of any sheet that are new, gone or changed; on Tax_Tables only new ones inside a block's cells.
 # The staged ledger columns: "Not used yet" in row 3 and the header in row 4.
 LITERALS: tuple[Cells, ...] = (
@@ -46,6 +60,8 @@ LITERALS: tuple[Cells, ...] = (
     Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A532:A538', 'B533:B535', 'C534:C535'), kind='added', count=12,
           before=None,
           after='064a1de1619976d91173848345d05eda80d788d6063c0e8a48e53cc326f6eaa0'),
+    Cells(task='cp4-l2b', sheet='Engine_State', cells=('K840:K970',), kind='added', count=131, before=None,
+          after='140db26e62661e1148e5ee61347adc8bbad6a835764d092bbea9141dd79075f0'),
 )
 # How a sheet other than those three looks: the elements of its part that differ.
 # The staged columns again: their blank cells and markers, their widths and the used range.
@@ -62,7 +78,7 @@ LOOKS: tuple[Look, ...] = (
     # The source blocks: their rows, merged notes and the used range.
     Look(task='cp4-l2b', sheet='Tax_Tables', parts=('dimension', 'mergeCells', 'sheetData'),
          before='195c5fcebf57d957127d776f0c04c6410f15ecfca617071dc5c0110880b33fa2',
-         after='b7696af3981269f4c1229236c0f77fc4a5c01da82dd4ccd56590c1c28445b89f'),
+         after='9c48edebb6cdc85bdd11a06c08a13cc8d0af8dd841f2412d6675499f77feb714'),
 )
 # Defined names that are new, gone or changed.
 # The three output areas end at the last staged column.
@@ -70,6 +86,8 @@ NAMES: tuple[Name, ...] = (
     Name(task='cp4-l2a', name='Engine_Out_Healthcare', before='Healthcare!$A$5:$AF$130', after='Healthcare!$A$5:$AH$130'),
     Name(task='cp4-l2a', name='Engine_Out_Projection', before='Projection!$A$5:$CH$130', after='Projection!$A$5:$DJ$130'),
     Name(task='cp4-l2a', name='Engine_Out_Year_Policy', before='Year_Policy!$A$5:$EO$130', after='Year_Policy!$A$5:$FW$130'),
+    Name(task='cp4-l2b', name='Engine_In_Sources', before=None, after='Tax_Tables!$A$410:$H$538'),
+    Name(task='cp4-l2b', name='Engine_InputErrors', before='Engine_State!$M$2:$M$689', after='Engine_State!$M$2:$M$798'),
 )
 # VBA engine modules that differ, each with the parts that do.
 # The generated columns with the staged cells, the call and two messages in EngineLedger, and the generated areas.
@@ -83,6 +101,11 @@ MODULES: tuple[Module, ...] = (
     Module(task='cp4-l2a', name='EngineWriter', parts=('ReportArea', 'ReportText'),
            before='f2dd32ed21e1c613c2f5a4b8563f5534bd6fd5508225f68886f41d828eff6def',
            after='fed25b93032d3391374f8faf2afe655f335055b53585605740a9c1fd8350114a'),
+    Module(task='cp4-l2b', name='EngineSheetRead', parts=('ApplySingleDefaults', 'CheckEntryPrecision', 'CheckFigures',
+           'CheckReportDivisors', 'CheckSources', 'EngineSheetRead_BaseInputs', 'EngineSheetRead_PrepareBase', 'ExpenseLink',
+           'ExpenseSource', 'PlanBlank', 'PlanEntry', 'ReadBaseArea', 'ReadBaseAreas', 'ReadPlanEntries'),
+           before='4e1750d9defbf5254d5011adfba00337169e106e5b8fffcda6c9c41be4e5d84a',
+           after='b35176cbb86c48490958ee1c691f06e612bb2f21d4eb265c071426f1ce30bb43'),
 )
 # The names of the staged ledger fields: registered, written blank in every row, used by no rule.
 STAGED_FIELDS: tuple[str, ...] = (
@@ -114,13 +137,16 @@ STAGED_FIELDS: tuple[str, ...] = (
 )
 # The staged law source blocks, each with its cells and one of its number cells.
 STAGED_BLOCKS: tuple[StagedBlock, ...] = (
-    StagedBlock('cp4-l2b', 'contribution_limits', 'A410:H436', 'B413', (24500, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'medicare_surcharge', 'A438:H471', 'B441', (109000, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'social_security_claim_factors', 'A473:H493', 'B476', (2520, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'earnings_test_exempt', 'A495:H502', 'B498', (2130, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'rmd_start_age', 'A518:H530', 'D521', (72, 1), 'placed'),
-    StagedBlock('cp4-l2b', 'uniform_lifetime', 'A532:H538', 'B535', (27.4, 1), 'placed'),
+    StagedBlock('cp4-l2b', 'contribution_limits', 'A410:H436', 'B413', (24500, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'medicare_surcharge', 'A438:H471', 'B441', (109000, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'social_security_claim_factors', 'A473:H493', 'B476', (2520, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'earnings_test_exempt', 'A495:H502', 'B498', (2130, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'senior_deduction', 'A504:H516', 'B507', (6000, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'rmd_start_age', 'A518:H530', 'D521', (72, 1), 'staged'),
+    StagedBlock('cp4-l2b', 'uniform_lifetime', 'A532:H538', 'B535', (27.4, 1), 'staged'),
 )
 # Parts the reader's PlanInputs gains beside the CP3 ones, each with the staged blocks it is read from.
-READER_FIELDS: tuple[ReaderField, ...] = ()
+READER_FIELDS: tuple[ReaderField, ...] = (
+    ReaderField('cp4-l2b', 'sources', ('contribution_limits', 'medicare_surcharge', 'social_security_claim_factors',
+                                       'earnings_test_exempt', 'senior_deduction', 'rmd_start_age', 'uniform_lifetime')),
+)

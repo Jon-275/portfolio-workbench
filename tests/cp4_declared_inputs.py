@@ -79,22 +79,9 @@ FORMULAS: tuple[Cells, ...] = (
           '0c3d6b335944c47ccff4d1d7f7d9c4ceb7b5ef180afc7e1443441fe421918b29'),
     Cells('cp4-l1a2', 'Inputs', ('I143:I153',), 'added', 11, None,
           'c56598c76fe8273d554d25610b302246d2e86691ce6ab0d16d83eac0100ebba5'),
-    Cells('cp4-l1b', 'Engine_State', ('F13',), 'changed', 1,
-          'beaf755c982c54c1d0bba3f644deef0505144d3e7edbfe45c86cc83a6cf0691c',
-          '83f8ccf102139649008b6265f1f6a987527faa7fbae4b514331f2625a9e99002'),
-    Cells('cp4-l1b', 'Engine_State', ('G13',), 'changed', 1,
-          'af549febedd13be7eea789bd10bc56828fdd6d1bd5e1ef647efaf1f265848452',
-          '277b7bdc4ba6ddf7e9dd5dd20576462455f1c47b331156e7b5d1c51f7a7b06bc'),
     Cells('cp4-l1b', 'Engine_State', ('L301:L839',), 'changed', 539,
           '7c8f2847408ead67b2903578f6a393f7dcece0a38b27d1cf2f691c9a034b7eb8',
           '25ca3366d162d3c95fa503f74673b91293a7b8c46641e0f53467f8e599898080'),
-    Cells('cp4-l1b', 'Engine_State', ('L840:L872',), 'added', 33, None,
-          '9c0f4ca0d0afd9efc1fb109f3aa41d02146be222fa32a6d7b93a2d072a170bc3'),
-    Cells('cp4-l1b', 'Engine_State', ('M103:M689',), 'changed', 587,
-          '2b3391153c62c28482097b557752a740d0914884ace7bce92ba4ef94f27c8bed',
-          'a29808a3307ac4eca3e352fe06eed55a430ebe98c4dfeebd569ac702cdbe8a88'),
-    Cells('cp4-l1b', 'Engine_State', ('M690:M700',), 'added', 11, None,
-          '2cc990c5432cd6b60a2cd35ebde719ef0fe7d5804b66b9d37e6af3164d1d55f5'),
     Cells('cp4-l1b', 'Engine_State', ('N570:N580',), 'removed', 11,
           'ff2d1ec46b42af752e2abc684bd172e5dd61f7dd3f69ef152fded6a75e77208b',
           None),
@@ -236,8 +223,6 @@ LITERALS: tuple[Cells, ...] = (
     Cells('cp4-l1b', 'Engine_State', ('K301:K839',), 'changed', 539,
           'c22a434f407261d4099bd28adb182d22d99e3623f64d39e71d38a438660e3448',
           '20124304af637d540c716a93b252b28c97d3d5de423841a7851222b50310597a'),
-    Cells('cp4-l1b', 'Engine_State', ('K840:K872',), 'added', 33, None,
-          '6d60671f5769772bd0873983e6d5277d36a93c27a0a1607a18f37ae2ca2b66b4'),
 )
 # How a sheet other than those three looks: the elements of its part that differ.
 LOOKS: tuple[Look, ...] = (
@@ -248,7 +233,6 @@ LOOKS: tuple[Look, ...] = (
 # Defined names that are new, gone or changed.
 NAMES: tuple[Name, ...] = (
     Name('cp4-l1b', 'Engine_In_Plan', 'Inputs!$B$1:$B$141', 'Inputs!$B$1:$B$153'),
-    Name('cp4-l1b', 'Engine_InputErrors', 'Engine_State!$M$2:$M$689', 'Engine_State!$M$2:$M$700'),
 )
 # VBA engine modules that differ, each with the parts that do.
 MODULES: tuple[Module, ...] = (
@@ -258,9 +242,6 @@ MODULES: tuple[Module, ...] = (
     Module('cp4-l1b', 'EnginePlan', ('(declarations)', 'IsMoneyRow', 'LoadPlan', 'PlanRow'),
            '5937a6280877799ff4e38cec737c76685f1711fc2d8af6ab1b56eb12d8d57a79',
            '6a38db6802f9bcf53b50a9522b131e194886dea5eb0046b40c2f902fc7a30d02'),
-    Module('cp4-l1b', 'EngineSheetRead', ('ApplySingleDefaults', 'CheckEntryPrecision', 'CheckReportDivisors', 'EngineSheetRead_PrepareBase', 'ExpenseLink', 'ExpenseSource', 'PlanBlank', 'PlanEntry', 'ReadBaseAreas', 'ReadPlanEntries'),
-           '4e1750d9defbf5254d5011adfba00337169e106e5b8fffcda6c9c41be4e5d84a',
-           '5edb2666d1384d4443df0f103717f1598e15cf9e394cee361f30135ad1e46a22'),
 )
 # The staged inputs, every one the layout map holds: placed from cp4-l1a1, staged from cp4-l1b.
 STAGED_INPUTS: tuple[StagedInput, ...] = (
@@ -279,4 +260,4 @@ STAGED_INPUTS: tuple[StagedInput, ...] = (
 # Parts the reader's PlanInputs gains beside the CP3 ones, each with the staged inputs it is read from.
 READER_FIELDS: tuple[ReaderField, ...] = ()
 # The digest schema of a new build: v6 at CP3, v7 once cp4-l1b lands, v8 once cp4-l2b does.
-FINGERPRINT: str = 'risk-scenario-v7'
+FINGERPRINT: str = 'risk-scenario-v8'

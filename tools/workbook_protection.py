@@ -6,6 +6,7 @@ from lxml import etree as ET
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 import input_order
+import law_sources
 from input_validation import WORKBOOK_HOUSEHOLD_PROFILE_ROW
 from irmaa_history import HISTORY_CHECK_ROW, HISTORY_ENTRY_ROWS
 from plan_report import DOLLAR_VIEW_CELL
@@ -61,8 +62,8 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
         # The path code a person enters before choosing View path (engine_view_layout).
         return {'B3'}
     if name == 'Tax_Tables':
-        return {cell.get('r') for row in root.find(X + 'sheetData') if int(row.get('r')) <= TAX_TABLE_LAST_ROW
-                for cell in row if cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
+        return {cell.get('r') for row in root.find(X + 'sheetData') for cell in row
+                if (int(row.get('r')) <= TAX_TABLE_LAST_ROW or cell.get('r') in law_sources.FIGURES) and cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
                 and cell.find(X + 'f') is None}
     return set()
 

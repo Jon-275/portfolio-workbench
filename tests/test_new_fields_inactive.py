@@ -564,18 +564,22 @@ class Tables(TestCase):
         self.assertEqual(differs, {'C93': (446.4, 446.3)})
 
     def test_no_rule_reads_a_block(self) -> None:
-        """T4: no formula reads a block, and in both engines only the readers name the registry or what they read."""
+        """T4: only the context and the range name read a block, and in both engines only the readers name the registry."""
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
-        self.assertEqual(found, [])
+        # One segment of the live context (column L) and one error check (column M) for each figure, and the range VBA reads.
+        self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
+                         {'Engine_State L': len(FIGURE_CELLS), 'Engine_State M': len(FIGURE_CELLS), f'{view.sheetnames[0]} name Engine_In_Sources': 1})
         self.assertGreater(count, 28_000)
         paths = [*sorted((ROOT / 'tools' / 'risk_engine').glob('*.py')), *sorted(ENGINE.glob('*.bas'))]
         self.assertGreater(len(paths), 60)
-        named = [f'{path.name}: {word}' for path in paths for word in (*law_sources.BLOCKS, 'law_sources', 'sources', 'CheckSources')
-                 if re.search(rf'\b{word}\b', path.read_text(encoding='utf-8'))]
+        words = (*law_sources.BLOCKS, 'law_sources', 'source_entries', 'CheckSources')
+        text = {path.name: path.read_text(encoding='utf-8') for path in paths}
+        named = [f'{name}: {word}' for name in text for word in words if re.search(rf'\b{word}\b', text[name])]
         # The ledger column of the senior deduction (cp4-l2a) has the name of the block; it is no reader of it.
-        self.assertEqual(named, ['ledger.py: senior_deduction', 'money_cap.py: sources', 'plan_inputs.py: sources',
-                                 'scenario.py: law_sources', 'scenario.py: sources', 'EngineSheetRead.bas: CheckSources'])
+        self.assertEqual(named, ['ledger.py: senior_deduction', 'plan_inputs.py: source_entries', 'scenario.py: law_sources',
+                                 'scenario.py: source_entries', 'EngineSheetRead.bas: law_sources', 'EngineSheetRead.bas: CheckSources'])
+        self.assertEqual([name for name in text if re.search(r'\.sources\b', text[name])], [])
 
     def test_both_engines_read_and_ignore(self) -> None:
         """T4: both readers take every figure of the registry, keep a blank blank, and refuse anything else."""
@@ -585,7 +589,7 @@ class Tables(TestCase):
             for entered, held in ((None, None), ('', None), (0, 0), (0.5, 0.5)):
                 with self.subTest(place=place, entered=entered):
                     self.assertEqual(with_sources({place: entered}).sources, {**FIGURE_CELLS, place: held})
-            for entered in ('6000', True):
+            for entered in ('6000', True, '=1'):
                 with self.subTest(place=place, entered=entered), self.assertRaisesRegex(ScenarioError, rf'^Tax_Tables!{place}: '):
                     with_sources({place: entered})
         reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')

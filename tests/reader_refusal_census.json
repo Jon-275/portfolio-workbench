@@ -502,6 +502,12 @@
    "case": "staged",
    "reason": "Plan Inputs!D37 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:source_entries:_invalid:expected a number": {
+   "count": 1,
+   "mapping": "vba",
+   "case": "source",
+   "reason": "Tax_Tables!B413 holds a text; VBA names the cell"
+  },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,
    "mapping": "unreachable",

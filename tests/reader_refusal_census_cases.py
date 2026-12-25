@@ -144,6 +144,8 @@ PROBES = (
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D37'),
+    # A law figure that no rule uses yet. No formula checks its type, so the VBA read is what refuses a text.
+    Probe('source', 'Tax_Tables', {'B413': '24500'}, 'Tax_Tables!B413: expected a number.', 'Expected a number at Tax_Tables!B413'),
 )
 
 

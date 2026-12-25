@@ -1309,7 +1309,7 @@ Each rule says how it is checked:
 - **Review**: a person reads the code.
 - **Review list**: `tools/vba_lint.py --review-sites` prints each place the lint cannot decide, by module, line and rule, and counts them. A person still reads each one.
 
-`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-one engine modules and the eight harness modules, 39 in all: 0 findings and 664 review sites (579 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
+`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-one engine modules and the eight harness modules, 39 in all: 0 findings and 668 review sites (583 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
 
 Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. They have not been seen on the CI image.
 
@@ -1379,7 +1379,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - No header cites a `table:` id yet, because no rule reads a source block. The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 39 linted modules hold 909 procedures: 408 have a `Rule:` line, 408 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 39 linted modules hold 911 procedures: 410 have a `Rule:` line, 410 a `Source:` line and 267 a `Python:` line; 183 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other 84 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
@@ -2007,19 +2007,19 @@ CP4 places the inputs, ledger columns and law figures that the rules of CP5 need
 
 | What | Count | Where it is listed |
 | --- | --- | --- |
-| Entries declared to the gate | 187 | `tests/cp4_declared_inputs.py`, `tests/cp4_declared_fields.py` |
+| Entries declared to the gate | 204 | `tests/cp4_declared_inputs.py`, `tests/cp4_declared_fields.py` |
 | Staged inputs | 11 | `STAGED_INPUTS` |
 | Staged ledger fields | 64 | `STAGED_FIELDS` and the `staged` map of `contracts/ledger_fields.json` |
 | Law source blocks | 7 | `STAGED_BLOCKS` and `tools/law_sources.py` |
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
-| VBA modules that differ from CP3 | 4 | `MODULES` |
-| Formula cells | 28,302 | the authored workbook |
-| Formula cells allowed in `build` | 28,302 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,520,000 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,657,101 | `tests/workbook_budget.json` |
+| VBA modules that differ from CP3 | 6 | `MODULES` |
+| Formula cells | 28,542 | the authored workbook |
+| Formula cells allowed in `build` | 28,542 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,616,000 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,739,350 | `tests/workbook_budget.json` |
 
-Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 145,280 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, and 32,871 for the source blocks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes. The input rows and their checks also added 67 formula cells to each.
+Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,174 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 32,871 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
 What the gate holds equal to CP3:
 
@@ -2031,7 +2031,7 @@ What the gate holds equal to CP3:
 What it does not show:
 
 - It does not run the VBA engine. It holds the text of each VBA module to CP3 or to a declared change. The two engines are compared in LibreOffice by the parity modules, on the final tree of each task.
-- It does not show that a law figure is right. Each figure of a source block was read at the source the block names. A second person reads the same sources separately, and `tests/law_block_check.py` (task cp5-h6-2) compares the two before a rule reads a block.
+- It does not show that a law figure is right. Each figure of a source block was read at the source the block names. Sections of the US Code and the Code of Federal Regulations were read at Cornell's Legal Information Institute, a republisher and not the official publisher; the block gives that address. A second person reads the same sources separately, and `tests/law_block_check.py` (task cp5-h6-2) compares the two before a rule reads a block.
 - It starts no spreadsheet program. How the new rows and tables look, print and protect in Excel is not tested by it.
 
 The source blocks stand on `Tax_Tables` from row 410, under the state tax table. The law cells the rules read today, rows 1 to 265, are unchanged. One of them is known to be wrong: `Tax_Tables!C93` holds 446.40 for the fourth 2026 Part B surcharge, and the published figure is 446.30. Its correction moves a result, so it belongs to task cp5-h5a.
@@ -2043,7 +2043,7 @@ Carried to the Mac walkthrough of CP6, in Excel:
 - `Plan Inputs`: the new rows, the status column, the index links, the messages, the highlight of a needed blank and the protection.
 - Calculate with the staged inputs blank, valid and invalid: the same figures, the banner for old results and the same refusal text.
 - The writer on all 478 columns: its time, the empty staged columns, and unchanged reports and charts.
-- The source blocks: how they look and print. An edit of one must make the results out of date once the engines read them.
+- The source blocks: how they look and print. An edit of one must make the results out of date.
 - The size of the file, its formula count and the run times, against CP3.
 
 ## Not yet proven
@@ -2242,6 +2242,24 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   segments, one for each entry cell, and stays in six chunks.
 
 `test_new_inputs_inactive` and `test_cp4_gate` hold that no value of these rows moves a figure.
+
+### Law figures that no rule uses yet
+
+Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
+(`tools/law_sources.py`), and no rule uses them.
+
+- A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
+  both engines, which name the cell.
+- Python holds the figures in `PlanInputs.sources` by address. The blocks keep their rows, so
+  an address is stable. A workbook without the blocks has none.
+- VBA checks the figures in the range `Engine_In_Sources` and loads none. The sheet reader has
+  the list of cells, generated from the registry. `contracts/engine_facts.json` has no such
+  block. The first rule that uses a figure adds the way to read it.
+- A workbook with the blocks has the digest schema `risk-scenario-v8`, which adds the figures by
+  address. The live context gains 98 segments, one for each figure, and stays in six chunks.
+  An edit of a figure therefore makes saved results out of date.
+
+`test_new_fields_inactive` and `test_cp4_gate` hold that no figure of a block moves a result.
 
 ### Product base transaction
 

@@ -375,13 +375,25 @@ Private Function ExpenseSource() As Range
     Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
 End Function
 
-' All five ranges must refer to this workbook's own input cells.
+' All six ranges must refer to this workbook's own input cells.
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Plan", "Inputs", "$B$1:$B$153", jurisdiction
     ReadBaseArea "Law", "Tax_Tables", "$A$1:$H$265", jurisdiction
     ReadBaseArea "Mix", "Engine_State", "$B$23:$F$40", jurisdiction
     ReadBaseArea "OneOffs", "Inputs", "$B$75:$C$83", jurisdiction
     ReadBaseArea "Rules", "Engine_State", "$B$17:$B$20", jurisdiction
+    ReadBaseArea "Sources", "Tax_Tables", "$A$410:$H$538", jurisdiction
+End Sub
+
+' Check each figure of the law sources (law_sources.FIGURES).
+' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.
+' Source: record:law-figures-that-no-rule-uses-yet
+Private Sub CheckSources(ByRef held As Variant)
+    CheckFigures held, 410, "B413 C413 B414 C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424"
+    CheckFigures held, 410, "B441 C441 B442 C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450"
+    CheckFigures held, 410, "B451 C451 B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460"
+    CheckFigures held, 410, "B461 B462 B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499"
+    CheckFigures held, 410, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
 End Sub
 
 ' Rule: coverage selects each lookback return for the requested horizon.
@@ -600,6 +612,20 @@ Invalid:
     Refuse location
 End Sub
 
+' Check some cells of an area that starts in column A at a given row. CheckEntries has refused a formula before.
+' Rule: a law figure is a number or a blank, and anything else stops the calculation.
+' Source: record:law-figures-that-no-rule-uses-yet
+Private Sub CheckFigures(ByRef held As Variant, ByVal firstRow As Long, ByVal places As String)
+    Dim addresses() As String
+    Dim i As Long
+    Dim value As Variant
+    addresses = Split(places, " ")
+    For i = 0 To UBound(addresses)
+        value = held(CLng(Mid$(addresses(i), 2)) - firstRow + 1, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        If Not ExpenseBlank(value) And VarType(value) <> vbDouble Then Refuse "Expected a number at Tax_Tables!" & addresses(i)
+    Next i
+End Sub
+
 ' Gather one area only after checking its workbook, sheet and full address.
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
@@ -628,6 +654,8 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             literalExpressions = ExpenseSource().Formula
             ValidateExpenseLinks held, expressions, literalValues, literalExpressions
             LoadExpenses held
+        Case "Sources"
+            CheckSources held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)
@@ -649,7 +677,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     End Select
 End Sub
 
-' Return the selected jurisdiction only after a complete load of all five typed blocks.
+' Return the selected jurisdiction only after a complete load of all five typed blocks and a check of the law sources.
 Public Function EngineSheetRead_BaseInputs() As String
     Dim jurisdiction As String
     Dim reason As String
@@ -895,8 +923,8 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Plan Inputs", "D37 F45 E45 D45 F46 E46 D46 F23 E23 D23 F24 E24 D24 F25 E25 D25 F26 E26 D26 F13"
     CheckEntries held, expressions, "Plan Inputs", "E13 D13 F15 E15 D15 F38 E38 D38 F39 E39 D39 B132 C132 B133 C133 B134 C134 B135 C135 B136"
     CheckEntries held, expressions, "Plan Inputs", "C136 B137 C137 B138 C138 B139 C139"
-    held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Value2
-    expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H263").Formula
+    held = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H535").Value2
+    expressions = ThisWorkbook.Worksheets("Tax_Tables").Range("A1:H535").Formula
     CheckEntries held, expressions, "Tax_Tables", "A6 B6 C6 E6 A7 B7 C7 E7 A8 B8 C8 E8 A9 B9 C9 E9 A10 B10 C10 E10"
     CheckEntries held, expressions, "Tax_Tables", "A11 B11 C11 E11 A12 B12 C12 E12 A17 B17 C17 E17 A18 B18 C18 E18 A19 B19 C19 E19"
     CheckEntries held, expressions, "Tax_Tables", "B23 B24 B25 B26 A30 B30 C30 E30 A31 B31 C31 E31 A32 B32 C32 E32 A33 B33 C33 E33"
@@ -917,7 +945,12 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Tax_Tables", "D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209 C209"
     CheckEntries held, expressions, "Tax_Tables", "D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223 D223"
     CheckEntries held, expressions, "Tax_Tables", "A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237 B238"
-    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263"
+    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263 B413 C413 B414"
+    CheckEntries held, expressions, "Tax_Tables", "C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424 B441 C441 B442"
+    CheckEntries held, expressions, "Tax_Tables", "C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450 B451 C451 B452"
+    CheckEntries held, expressions, "Tax_Tables", "C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460 B461 B462 B463"
+    CheckEntries held, expressions, "Tax_Tables", "B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499 B507 B508 B509"
+    CheckEntries held, expressions, "Tax_Tables", "B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
     held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
     expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Formula
     CheckEntries held, expressions, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"

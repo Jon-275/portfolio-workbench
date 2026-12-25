@@ -60,7 +60,7 @@ def arm(part: str) -> str:
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
     if part.startswith('reader-'):
-        return raw + f'Reader group {part[-1]}: {14 if part[-1] in "01" else 13} edits and restores verified.\n'
+        return raw + f'Reader group {part[-1]}: {14 if part[-1] in "012" else 13} edits and restores verified.\n'
     if part.startswith('grid-'):
         n = int(part[-1])
         return ''.join(f'Partial worker {n}/4, limit {value}, households {list(range(n + 1, 14, 4))}.\n'
@@ -158,7 +158,7 @@ class Results(unittest.TestCase):
                     self.engine(part, bad)
         for part, before, after in [('grid-3', '0.49', '0.4'), ('grid-0', '[1, 5, 9, 13]', '[5, 9, 13]'),
                                     ('reader-0', '14 edits', '13 edits'), ('reader-1', '14 edits', '13 edits'),
-                                    ('reader-2', '13 edits', '12 edits'), ('reader-3', '13 edits', '12 edits'),
+                                    ('reader-2', '14 edits', '13 edits'), ('reader-3', '13 edits', '12 edits'),
                                     ('recovery', EXCEL, 'partial'),
                                     ('recovery', 'Reader mapping only', 'Nothing')]:
             with self.assertRaises(ValueError):
@@ -521,15 +521,15 @@ class Results(unittest.TestCase):
         import test_product_reader_groups as reader
 
         groups = []
-        for i, size in enumerate((14, 14, 13, 13)):
+        for i, size in enumerate((14, 14, 14, 13)):
             group = [probe.name for probe in reader.probes(str(i))]
             self.assertEqual(len(group), size)
             groups.append(group)
             self.assertEqual(grid.matrix.owners(*grid.worker(str(i))), list(range(i + 1, 14, 4)))
             self.assertEqual(self.engine(f'reader-{i}', arm(f'reader-{i}'))['witnesses'],
                              [f'Reader group {i}: {size} edits and restores verified.'])
-        self.assertEqual(len({name for group in groups for name in group}), 54)
-        self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'withdrawal-zero', 'reference-zero'])
+        self.assertEqual(len({name for group in groups for name in group}), 55)
+        self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'source', 'reference-zero'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
         self.assertEqual(digest, '37c0e9a27f65b3e55064db6473434717c79cee3e40ca2d5c2fe001392933f975')
 
