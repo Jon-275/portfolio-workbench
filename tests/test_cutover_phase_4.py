@@ -344,7 +344,7 @@ class Built(unittest.TestCase):
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
                          {HOME: 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
-                         {HOME: 35, 'Inputs': 58, 'Asset_Allocation': 4})
+                         {HOME: 35, 'Inputs': 59, 'Asset_Allocation': 4})
         direct = {item.sheet for address in formulas
                   for item in references(engine_candidate.whole_formula(self.view, HOME, address), HOME, self.view)}
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})

@@ -17,6 +17,7 @@ from risk_engine.owned_brokerage import BrokerageAmounts, BrokerageOwnership, Br
 from risk_engine.paths import RiskInputs
 from risk_engine.scenario import Allocation, Scenario, YearSnapshot
 from risk_engine.tax import TaxInputs
+from saved_ledger import LAW_FIGURES
 from state_policy import TEXAS_POLICY
 from xlsx_read import Workbook
 from fresh_risk_fixture import fresh_risk_workbook
@@ -41,7 +42,7 @@ def scenario() -> Scenario:
         8: 62, 9: 60, 10: 62, 14: 0, **dict.fromkeys(range(17, 23), 0),
         25: 20, 26: 0, 27: 0, 30: 0, 31: 0, 32: 0, 33: 0, 34: 0, 35: 0,
         37: 12.34, 42: 0, 43: 0, 44: 0, 46: 0, 47: 0, 48: 1, 51: 16.004, 52: 0, 53: 64, 54: 999,
-        63: 0, 64: 0, 65: 0, 66: 0, 68: 0, 101: 0, 130: 2026, 132: 0, PROFILE_ROW: 'Joint',
+        63: 0, 64: 0, 65: 0, 66: 0, 67: None, 68: 0, 101: 0, 130: 2026, 132: 0, PROFILE_ROW: 'Joint',
     }
     weights = ((1., 0., 0., 0., 0.),) * 4
     correlation = tuple(tuple(float(i == j) for j in range(5)) for i in range(5))
@@ -59,7 +60,7 @@ def scenario() -> Scenario:
                                            'BW': 0, 'BY': 0, 'AK': 0, 'AG': 0}, opening_cash={}, opening_health={},
         opening_roth=dict.fromkeys(('N', 'O', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL'), 0),
         years=years, digest='fictional-inputs', workbook_sha256='fixture', state_policy=TEXAS_POLICY,
-        state_filing=True, brokerage_ownership=OWNERS,
+        state_filing=True, brokerage_ownership=OWNERS, sources=LAW_FIGURES,
     )
 
 

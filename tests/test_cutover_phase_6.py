@@ -97,7 +97,7 @@ LIMIT = engine_context.MAX_FORMULA
 # opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 FROZEN = {
-    ('Inputs', 'B71'): (5857, '6cab07cb1a832f36ffbc4128887ede6951532816fdce0928313c12ba008bf064'),
+    ('Inputs', 'B71'): (5864, 'e330885e4bb1ac2e1be9dff0307717911ef5e1d01492e244018bbcbed140e2b8'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
@@ -121,15 +121,16 @@ FROZEN = {
 PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk Results', 'B3')})
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
-SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): '', ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
 # (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
 # cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
 # inputs no rule uses yet, one segment each, and cp4-l2b the 98 law figures no rule uses yet. Neither moved another.
-IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
-CONTEXT = 'a5dac1fa3a5976fb236e8cebf5f9d619fa57f85d622102cd9aaeddf615b5debf'
+# Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
+IDENTITY = '285b4f2199f70ba7d5a027d5dac4a2baf73c9f6f492ff1aaea6300de330b85b4'
+CONTEXT = '92100c80f87fb4c903452484707d31378de4ebb52e77fd612e30569eac2b3d70'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154 and cp5-h7-a took 155.
 KEPT_ROWS = (156, 160)
@@ -651,7 +652,7 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (70, 11, 9))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (75, 12, 10))
         self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
@@ -886,8 +887,9 @@ class Built(unittest.TestCase):
         self.assertEqual((order.unresolved(graph, first), order.unresolved(controls, first),
                           order.unresolved(reports, first + later)), (set(), set(), set()))
         self.assertEqual(sorted(helpers - set(graph) - set(reports)), [])
-        self.assertEqual(Counter(sheet for sheet, _ in helpers & set(graph)),
-                         Counter(sheet for sheet, _ in helpers if sheet in order.SHEETS))
+        # Only the reports read the notice of the start age, Inputs!B155. The base graph holds every other helper.
+        notice = {node for node in helpers if node[0] in order.SHEETS} - set(graph)
+        self.assertEqual({node for node, sources in reports.items() if notice & set(sources)} - notice, {('Inputs', 'B155')})
         # A helper never lies on another sheet than the formula that reads it, so no visit is added.
         self.assertEqual([(node, source) for node, sources in {**reports, **graph}.items() for source in sources
                           if source in helpers and source[0] != node[0]], [])

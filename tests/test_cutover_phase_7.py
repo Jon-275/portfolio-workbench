@@ -590,7 +590,7 @@ class Built(unittest.TestCase):
             for sheet, kind in moved)
         self.assertEqual(moved, [], 'the calls of each sheet and class whose count moved:\n' + differing)
         self.assertEqual(table, KEPT)
-        self.assertEqual(dict(totals), {'guard': 62, 'text': 23, 'blank': 7, 'sentinel': 3})
+        self.assertEqual(dict(totals), {'guard': 63, 'text': 23, 'blank': 7, 'sentinel': 3})
         self.assertEqual(outside, {place: (fallback, 'guard') for place, fallback in OUTSIDE.items()})
         self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (96, 10, 2, 98))
         self.assertEqual(self.found.print_names, 3)

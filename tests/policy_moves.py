@@ -74,7 +74,7 @@ SCHEMA = 1
 CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
-UNITS: tuple[str, ...] = ()
+UNITS: tuple[str, ...] = ('cp5-h7-a',)
 BUILD = ('formulas', 'literals', 'looks', 'names', 'modules')
 POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', *BUILD)
 # What the base stores whole, and what it stores as moves from the CP3 record.
@@ -568,7 +568,7 @@ class ChainTests(TestCase):
         filled = {field.split('.', 1)[1] for own in moved.values() for entry in own.values() for field in entry['fields']
                   if field.startswith('field.')}
         self.assertEqual(filled, self.FILLED)
-        inputs = {plan: tuple(sorted(field for field in entry['fields'] if field.startswith('inputs.') and field != 'inputs.digest'))
+        inputs = {plan: tuple(sorted(field for field in entry['fields'] if field.startswith('inputs.') and not field.startswith('inputs.digest')))
                   for plan, entry in moved.get('readings', {}).items()}
         self.assertEqual({plan: found for plan, found in inputs.items() if found}, self.INPUTS)
 

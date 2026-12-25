@@ -1743,10 +1743,10 @@ CP4_L2A = TaskCount(
     'cp4-l2a', added=15, modules=('test_new_fields_inactive',),
     tests=('test_risk_ledger_fields.RegistryTests.test_current_columns_and_headers_are_row_4_of_the_authored_workbook',))
 
-# The law source blocks.
+# The law source blocks. Its test that no rule reads a block names, since cp5-h7-a, the rules that do.
 CP4_L2B = TaskCount('cp4-l2b', added=11, tests=tuple(f'test_new_fields_inactive.{name}' for name in (
     'Tables.test_blocks_are_registered', 'Tables.test_the_law_block_and_state_table_do_not_move',
-    'Tables.test_values_are_the_sources', 'Tables.test_no_rule_reads_a_block', 'Tables.test_table_ids_resolve',
+    'Tables.test_values_are_the_sources', 'Tables.test_only_the_named_rules_read_a_block', 'Tables.test_table_ids_resolve',
     'Tables.test_both_engines_read_and_ignore', 'Tables.test_a_source_value_moves_the_fingerprint_only',
     'Tables.test_the_saved_reader_hashes_the_figures',
     'Record.test_the_cp4_record_states_the_counts', 'Controls.test_a_broken_block_is_seen',
