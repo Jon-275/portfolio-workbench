@@ -170,6 +170,7 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     values: dict[int, Cell] = {4: selected, PROFILE_ROW: profile}
     reader.check_birth_years(sheet, column, profile)
     reader.check_start_age(sheet, column)
+    owned = reader.hsa_entries(sheet, column, profile)
     opening_age, retirement_age, last_age = (
         reader._integer(entry(row), f'Inputs!{column}{row}', 0, 125) for row in (8, 10, 53))
     unused = {12, 36} if last_age <= opening_age or retirement_age <= opening_age + 1 else set()
@@ -189,8 +190,10 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
         if row == 7:
             if not isinstance(value, str) or not value.strip():
                 reader._invalid(place, 'expected a scenario name')
+        elif row in owned:
+            value = owned[row]
         elif value is None and row not in input_order.OPTIONAL_BLANKS and (
-                row in unused or not detailed and 102 <= row <= 124 or row == input_order.SPOUSE_MARKETPLACE_START_ROW):
+                row in unused or not detailed and 102 <= row <= 121 or row == input_order.SPOUSE_MARKETPLACE_START_ROW):
             # An unused blank reads as zero through the workbook's selector.
             value = 0
         elif value not in (None, '') or row not in input_order.OPTIONAL_BLANKS:

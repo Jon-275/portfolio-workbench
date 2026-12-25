@@ -5,8 +5,9 @@ A value and a condition are each given twice, as an Excel expression over the ce
 a Python function of the same facts. The workbook formula (``formula``) and the Python text (``text``) are both made from
 that one list, so a sentence is written once. A task that adds an estimate adds its notice here and its row to ``ROWS``.
 
-``Inputs`` holds each notice on its own row: the text in column B and, in column C, 1 when the plan uses an estimate. The
-row's facts are in columns D to G. A notice needs no calculation, so a person sees it as soon as they enter the value.
+``Inputs`` holds each notice on its own row: the text in column B and, in column C, 1 when the plan uses an estimate. Column C
+stays blank for a notice that names no estimate. The row's facts, if it needs any, are in columns D to G. A notice needs no
+calculation, so a person sees it as soon as they enter the value.
 
 A change to a text that states an assumption of the plan, after a release, needs a new version.
 """
@@ -20,9 +21,9 @@ import law_sources
 from input_order import START_AGE_ROW
 from input_validation import OLDEST_START_AGE as OLDEST, YOUNGEST_START_AGE as YOUNGEST
 
-START_AGE_NOTICE = 155
+START_AGE_NOTICE, HSA_NOTICE = 155, 158
 # The rows of Inputs that hold a notice, in the order a person reads them.
-ROWS = (START_AGE_NOTICE,)
+ROWS = (START_AGE_NOTICE, HSA_NOTICE)
 LAW, PROVISIONAL, HYPOTHETICAL = 'Law', 'Provisional', 'Hypothetical'
 _COHORTS = law_sources.BLOCKS['rmd_start_age'].first + 3
 _STATUS = f'Tax_Tables!$B${_COHORTS + 4}'
@@ -54,11 +55,21 @@ class StartAge:
 
 
 @dataclass(frozen=True)
-class Part:
+class Hsa:
+    """The facts of the notice of unused HSA money: the healthcare mode, the money and the three shares the account can pay."""
+
+    detailed: int
+    balance: float
+    contribution: float
+    shares: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class Part[Facts]:
     """A value or a condition, as an Excel expression and as a Python function of the facts."""
 
     excel: str
-    python: Callable[[StartAge], object]
+    python: Callable[[Facts], object]
 
 
 _ROW = START_AGE_NOTICE
@@ -69,7 +80,7 @@ _TO = f'MIN({_LAST},{_BIRTH}+MAX({_LAW},{_USED})-1)'
 _FIRST = f'({_BIRTH}+{_USED})'
 # The law's own age is an estimate: the owner was born in the years final IRS rules do not cover, and the status says so.
 _UNSETTLED = f'AND({_BIRTH}>Tax_Tables!$C${_COHORTS + 1},{_BIRTH}<=Tax_Tables!$C${_COHORTS + 2},{_STATUS}=1)'
-VALUES: Mapping[str, Part] = {
+VALUES: Mapping[str, Part[StartAge]] = {
     'whose': Part('IF(B97=1,"Your","Your spouse\'s")', lambda plan: 'Your' if plan.owner == 1 else "Your spouse's"),
     'who': Part('IF(B97=1,"you","your spouse")', lambda plan: 'you' if plan.owner == 1 else 'your spouse'),
     'birth': Part(_BIRTH, lambda plan: plan.birth),
@@ -80,7 +91,7 @@ VALUES: Mapping[str, Part] = {
     'to': Part(_TO, lambda plan: plan.between[1]),
     'early': Part(f'({_LAW}-{_USED})', lambda plan: plan.law - plan.used),
 }
-CONDITIONS: Mapping[str, Part] = {
+CONDITIONS: Mapping[str, Part[StartAge]] = {
     'provisional': Part(f'AND({_BASIS}="{PROVISIONAL}",{_FIRST}<={_LAST})', lambda plan: plan.estimated),
     'hypothetical': Part(f'{_BASIS}="{HYPOTHETICAL}"', lambda plan: plan.basis == HYPOTHETICAL),
     'replaces an estimate': Part(f'AND({_BASIS}="{HYPOTHETICAL}",{_UNSETTLED})',
@@ -104,6 +115,19 @@ START_AGE: tuple[tuple[str, str], ...] = (
     ('a year early', ' This plan starts withdrawals 1 year early.'),
     ('years early', ' This plan starts withdrawals {early} years early.'),
 )
+# With yearly budgets the account pays by the shares of these rows. COUNT and COUNTIF pass over an entry that is not a number.
+_SHARES = (144, 145, 124)
+HSA_UNUSED = Part[Hsa](
+    f'IF(COUNT(B101,{",".join(f"B{row}" for row in _SHARES)})=4,'
+    f'AND(B101=0,{",".join(f"B{row}=0" for row in _SHARES)},COUNTIF(B31,">0")+COUNTIF(B34,">0")>0),FALSE)',
+    lambda plan: plan.detailed == 0 and not any(plan.shares) and max(plan.balance, plan.contribution) > 0)
+HSA_TEXT = ('Your HSA pays none of your healthcare budgets or long-term care, because its shares on '
+            '{} rows {}, {} and {} are 0%.').format(input_order.SHEET, *(input_order.ROWS[row] for row in _SHARES))
+
+
+def hsa_text(plan: Hsa) -> str:
+    """Return the notice of a plan whose HSA holds money that its shares never let it use. It is empty for any other plan."""
+    return HSA_TEXT if HSA_UNUSED.python(plan) else ''
 
 
 def text(plan: StartAge) -> str:
@@ -152,13 +176,14 @@ def cells() -> dict[str, str]:
         f'G{row}': f'=IF({_USED}="","",IF({_USED}<>{_LAW},"{HYPOTHETICAL}",IF({_UNSETTLED},"{PROVISIONAL}","{LAW}")))',
         f'B{row}': formula(),
         f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",IF({_FIRST}<={_LAST},1,0),0)',
+        f'A{HSA_NOTICE}': 'Notice: HSA money the plan does not use',
+        f'B{HSA_NOTICE}': f'=IF({HSA_UNUSED.excel},"{HSA_TEXT}","")',
     }
 
 
-def joined(separator: str = '" "') -> str:
-    """Return the Excel expression of every notice in one text, for a report page."""
-    notices = [f'Inputs!$B${row}' for row in ROWS]
-    return notices[0] + ''.join(f'&IF({notice}="","",{separator}&{notice})' for notice in notices[1:])
+def joined() -> str:
+    """Return the Excel expression of every notice in one text, for a report page. TRIM drops the space beside an empty one."""
+    return f"""TRIM({'&" "&'.join(f'Inputs!$B${row}' for row in ROWS)})"""
 
 
 def appended() -> str:
@@ -175,4 +200,5 @@ def ready() -> str:
 
 def beside() -> dict[str, str]:
     """Return the status cells of Plan Inputs that show a notice beside its input."""
-    return {f'H{input_order.ROWS[START_AGE_ROW]}': f'=Inputs!B{START_AGE_NOTICE}'}
+    return {f'H{input_order.ROWS[row]}': f'=Inputs!B{notice}'
+            for row, notice in ((START_AGE_ROW, START_AGE_NOTICE), (_SHARES[0], HSA_NOTICE))}

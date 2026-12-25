@@ -475,7 +475,9 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
                         If ExpenseBlank(held(r, 1)) Then
                             If r = 132 Then held(r, 1) = held(14, 1)
                             If r = 72 Then held(r, 1) = 0#
-                            If r >= 102 And r <= 124 Then
+                            ' The plan status refuses a blank HSA owner while the account holds money. Without money it is 1.
+                            If r = 121 Then held(r, 1) = 1#
+                            If r >= 102 And r <= 120 Then
                                 If held(101, 1) = 0# Then held(r, 1) = 0#
                             End If
                         End If
@@ -1059,7 +1061,7 @@ Public Function EngineSheetRead_PrepareBase() As Long
                     Refuse ready
             End Select
         End If
-        ' The status of the inputs that no rule uses yet names the row and what to enter.
+        ' The status of the rows with a check of their own names the row and what to enter.
         ready = ThisWorkbook.Worksheets("Inputs").Range("B154").Value2
         If VarType(ready) = vbString Then
             If ready <> "OK" Then Refuse ready
