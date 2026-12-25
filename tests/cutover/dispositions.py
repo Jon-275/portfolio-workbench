@@ -1819,8 +1819,8 @@ CP5_H7_A = TaskCount('cp5-h7-a', added=39, gone=39, modules=('test_policy_h7_a',
          'test_python_baseline.MovementTests.test_with_the_v170_arithmetic_put_back_every_number_is_bit_identical_to_v170')),
 ))
 CP5_H7_B = TaskCount('cp5-h7-b', added=17, modules=('test_policy_h7_b',))
-CP5_C1 = TaskCount('cp5-c1', added=22, modules=('test_policy_c1',))
-CP5_H5A = TaskCount('cp5-h5a', added=24, gone=2, modules=('test_policy_h5a',), retired=(
+CP5_C1 = TaskCount('cp5-c1', added=31, modules=('test_policy_c1',))
+CP5_H5A = TaskCount('cp5-h5a', added=25, gone=2, modules=('test_policy_h5a',), retired=(
     RetiredTests(
         'They held the copy of the v1.7.0 surcharge formula in the written view. The view now takes the tier and the amounts '
         'from the rule the year ran on, and the copy is deleted with its rounding.',

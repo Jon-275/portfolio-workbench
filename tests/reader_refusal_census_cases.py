@@ -150,7 +150,7 @@ PROBES = (
          REFERENCE),
     plan('start-age', {'D67': 71},
          'Plan Inputs!D92: enter a whole age from 72 to 120, or leave it blank for the age the law sets.', START_AGE),
-    # The status of the inputs no rule uses yet zeros B70, and VBA stops with its text.
+    # The status of the rows with a check of their own zeros B70, and VBA stops with its text.
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D37'),

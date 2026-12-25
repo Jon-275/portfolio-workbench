@@ -50,6 +50,7 @@ from release_workbook import APPROVED_WORKBOOKS
 from risk_engine import ledger_view
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError
+import v170_surcharge
 from workbook_cent_requests import cent_run
 from workbook_formulas import FormulaView
 from workbook_recalc import recalculate
@@ -73,6 +74,9 @@ ENGINE_RULES: dict[str, Callable[[], AbstractContextManager[None]]] = {
     'cent': cent_run,
     # Before H2 a year taxed the income of the whole opening brokerage value, whatever a sale took.
     'h2 undone': h2_undone.undone,
+    # The cases that need both dated returns (ENTRY_RULES) expect the 2026 Medicare surcharge of v1.7.0. Since cp5-h5a the
+    # engine prices 2027 from the published 2027 table: a joint income of 220,000 is above 218,000 and not above 224,000.
+    'returns': v170_surcharge.undone,
 }
 # Entries the release asks for that the fixtures do not give; a case's own entries still win.
 ENTRY_RULES: dict[str, Entries] = {
