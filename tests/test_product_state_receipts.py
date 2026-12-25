@@ -29,7 +29,7 @@ class ProductStateReceipts(unittest.TestCase):
         book = candidate.candidate(build=False)
         with union.verified(Path(root), book):
             result = receipts.verify(book, Path(root), Path(reader) if reader else None)
-        self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 56,
+        self.assertEqual(result, {'base': 28, 'market': 15, 'comparison': 26, 'view': 25, 'reader': 59,
                                   'native-base': 12, 'native-actions': 20, 'visible': 17,
                                   'flags': 6, 'native-flags': 6})
 
@@ -227,7 +227,7 @@ class ReceiptControls(unittest.TestCase):
                 receipts.verify(source, self.root)
             collect.assert_called_once_with(source, groups)
             calc.assert_not_called()
-            collect.return_value = {'probes': 56, 'unmatched': 0}
+            collect.return_value = {'probes': 59, 'unmatched': 0}
             native.reset_mock()
             with patch.object(receipts, 'comparison_sessions', return_value={'visible': 17, 'flags': 6,
                                                                             'native-flags': 6}) as extra:

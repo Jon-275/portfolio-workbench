@@ -103,7 +103,7 @@ FROZEN = {
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
     ('Inputs', 'B142'): (3560, 'b2d68fbcf972336061d197afecd8adfc703d0601a564613423bd6b0214073ec1'),
-    ('Inputs', 'B155'): (1052, 'e2666b9ab8086cabe07bfc2e5e2bfa7036631d70fbbcd73efe2e8c306bfd90f0'),
+    ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
@@ -253,7 +253,7 @@ def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     return twins
 
 
-# Seconds the one LibreOffice session that recalculates the 40 states may take: its measured time on a Mac,
+# Seconds the one LibreOffice session that recalculates the 42 states may take: its measured time on a Mac,
 # 23 December 2026 (40.6 s), times 2.55, rounded up to ten and never under 60, the guide's rule for a Calc
 # limit. The session used the limit of the completed run while that was 2,540 s; that limit is 60 s since the
 # closeout, which 37 workbooks would not fit on a hosted runner.
@@ -652,7 +652,7 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (75, 12, 10))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (77, 12, 10))
         self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
@@ -924,6 +924,8 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'start age after the law': {'Inputs': {'D67': 80}},
         'start age a year before the law': {'Inputs': {'D67': 74}},
         'born in 1959': {'Inputs': {'D8': 2026 - 1959}},
+        'born in 1959, another start age': {'Inputs': {'D8': 2026 - 1959, 'D67': 75}},
+        'born in 1959, no year of withdrawals': {'Inputs': {'D8': 2026 - 1959, 'D53': 70}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
@@ -1017,7 +1019,7 @@ class Corpus(unittest.TestCase):
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
             self.assertGreaterEqual(len(values), 2, key)
         self.assertEqual(differing, [])
-        self.assertEqual(comparisons, 40 * len(FROZEN))
+        self.assertEqual(comparisons, 42 * len(FROZEN))
         self.assertEqual({key: value for key, (_, value) in ((key, pair[0]) for key, pair in shown['the shipped example'].items())}, SHOWN)
         notice = {name: shown[name]['Inputs', 'B155'][0][1] for name in shown}
         self.assertEqual({name: text for name, text in notice.items() if text}, {
@@ -1026,7 +1028,10 @@ class Corpus(unittest.TestCase):
             'start age a year before the law': 'You entered RMD start age 74. The law gives 75 for you (born 1991). '
                                                'This plan starts withdrawals 1 year early.',
             'born in 1959': 'Your RMD start age is an estimate. Final IRS rules do not yet cover people born in 1959. '
-                            'This plan uses 73, from 2032.'})
+                            'This plan uses 73, from 2032.',
+            'born in 1959, another start age': 'You entered RMD start age 75. The law gives 73 for you (born 1959). '
+                                               'The 73 is an estimate: final IRS rules do not yet cover 1959. '
+                                               'This plan skips required withdrawals in 2032-2033.'})
         # The states reach what they are for: each market sentence, the unpaid amount and the checks.
         market = {name: shown[name]['Summary', 'B31'][0][1] for name in shown}
         self.assertEqual({name: market[name] for name in ('run running', 'run cancelled', 'run failed', 'run complete with no rows',
