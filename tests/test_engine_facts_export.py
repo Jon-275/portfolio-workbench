@@ -859,14 +859,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 144}, {'facts.py': 305, 'plan_inputs.py': 124}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 310, 'plan_inputs.py': 145}, {'facts.py': 305, 'plan_inputs.py': 125}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (142, 48)})
+        self.assertEqual(by_file, {'facts.py': (360, 15), 'plan_inputs.py': (150, 54)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -921,7 +921,8 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
         ('plan_inputs.py', 209, 1), ('plan_inputs.py', 211, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 171, 1), ('plan_inputs.py', 188, 9), ('plan_inputs.py', 189, 2), ('plan_inputs.py', 194, 2)),
+        ('plan_inputs.py', 171, 1), ('plan_inputs.py', 188, 3), ('plan_inputs.py', 189, 10), ('plan_inputs.py', 192, 3),
+        ('plan_inputs.py', 194, 2), ('plan_inputs.py', 198, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
         ('plan_inputs.py', 219, 1),),
 }
