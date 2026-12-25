@@ -179,7 +179,7 @@ class Sources(TestCase):
                           ('EngineStatePolicy', 'kernel'), ('EngineKernel', 'kernel'), ('EngineSchedule', 'kernel'), ('EngineDecimal', 'kernel'),
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
                           ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
-                          ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'),
+                          ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'), ('EngineSocialSecurity', 'kernel'),
                           ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])

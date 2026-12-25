@@ -625,7 +625,7 @@ class Tables(TestCase):
             'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
         vba = {path.stem: path.read_text(encoding='ascii') for path in sorted(ENGINE.glob('*.bas'))}
-        self.assertEqual(len(vba), 31)
+        self.assertEqual(len(vba), 32)
         self.assertEqual({name for name, text in vba.items() if block_words(text) or sheet_words(text)}, {'EngineSheetRead'})
 
     def test_both_engines_read_and_ignore(self) -> None:
