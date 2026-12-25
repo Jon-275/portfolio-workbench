@@ -1837,7 +1837,7 @@ CP5_H5B = TaskCount('cp5-h5b', added=29, modules=('test_policy_h5b',), tests=(
     'test_audit_cases.Schema.test_a_refusal_names_its_unit_its_words_and_whole_returns_of_0'))
 CP5_H4_1 = TaskCount('cp5-h4-1', added=22, modules=('test_policy_h4_1',))
 CP5_H4_2 = TaskCount('cp5-h4-2', added=20, modules=('test_policy_h4_2',))
-CP5_H4_3 = TaskCount('cp5-h4-3', added=23, modules=('test_policy_h4_3',))
+CP5_H4_3 = TaskCount('cp5-h4-3', added=25, modules=('test_policy_h4_3',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
