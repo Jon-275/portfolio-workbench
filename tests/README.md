@@ -1596,6 +1596,11 @@ What the chain does not hold:
 - The visible labels against their inputs: `test_ordered_inputs` does.
 - How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional formats,
   protection, widths and links have tests of their own.
+- The base view of the recorded plans. Their ledger and funding numbers and the newly filled fields are held by
+  hex; every field of the view is held for the example's four readings only.
+- The unused inputs in every plan: the chain tries each at one value, in the example only. `test_new_inputs_inactive`
+  enters the last value of each in five recorded plans.
+- Saved results and the build stamp (`Engine_State!B12`), which the draft does not have.
 
 The records of the earlier stages (`tests/golden/python_*`) are still compared with each other. The
 engine is compared with them no longer. To run those comparisons, check out the last commit whose

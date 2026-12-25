@@ -2017,21 +2017,23 @@ CP4 places the inputs, ledger columns and law figures that the rules of CP5 need
 | Formula cells | 28,569 | the authored workbook |
 | Formula cells allowed in `build` | 28,569 | `tests/workbook_budget.json` |
 | Sheet XML bytes allowed in `build` | 10,616,000 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,739,350 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,739,778 | `tests/workbook_budget.json` |
 
-Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,174 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 32,871 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
+Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
 What the gate holds equal to CP3:
 
 - the 55 recorded base plans, every ledger and funding number by hex;
 - the market run of the recorded plan, by hex on the machine that recorded it and to the cent on another;
-- every formula, literal and defined name of the build, and how the sheets look, but for the declared entries;
-- the example in its three scenarios and on detailed healthcare: the inputs read, the base view and the market endings, again with each staged value entered alone.
+- every formula, literal and defined name of the build, but for the declared entries, and how 24 of the 27 sheets look;
+- the example in its three scenarios and on detailed healthcare: the inputs read and the base view, again with each staged value entered alone;
+- the market endings of the example in its three scenarios. With staged values the market runs twice only, in scenarios 1 and 2, each time with every staged entry at its last value.
 
 What it does not show:
 
 - It does not run the VBA engine. It holds the text of each VBA module to CP3 or to a declared change. The two engines are compared in LibreOffice by the parity modules, on the final tree of each task.
 - It does not show that a law figure is right. Each figure of a source block was read at the source the block names. Sections of the US Code and the Code of Federal Regulations were read at Cornell's Legal Information Institute, a republisher and not the official publisher; the block gives that address. A second person reads the same sources separately, and `tests/law_block_check.py` (task cp5-h6-2) compares the two before a rule reads a block.
+- Not compared: how `Plan Inputs`, `Inputs` and `Engine_State` look, the workbook-wide settings (calculation mode, opening view and theme), the saved results of formulas, the build stamp, and the market endings on detailed healthcare.
 - It starts no spreadsheet program. How the new rows and tables look, print and protect in Excel is not tested by it.
 
 The source blocks stand on `Tax_Tables` from row 410, under the state tax table. The law cells the rules read today, rows 1 to 265, are unchanged. One of them is known to be wrong: `Tax_Tables!C93` holds 446.40 for the fourth 2026 Part B surcharge, and the published figure is 446.30. Its correction moves a result, so it belongs to task cp5-h5a.
@@ -2262,10 +2264,13 @@ Uniform Lifetime divisors (task cp5-h7-a). No rule uses the other five yet.
 - A figure a rule uses must be usable: a whole start age from 72 to 120, birth years in rising
   order, a divisor above zero. The reader refuses any other value and names the cell.
 - A workbook with the blocks has the digest schema `risk-scenario-v8`, which adds the figures by
-  address. The live context gains 98 segments, one for each figure, and stays in six chunks.
+  address. Both Python readers do so, `plan_inputs` and `scenario._read`, and
+  `facts.scenario_inputs`, which turns a saved scenario into plan inputs, carries the figures
+  since task cp5-h7-a.
+- The live context gains 98 segments, one for each figure, and stays in six chunks.
   An edit of a figure therefore makes saved results out of date.
 
-`test_new_fields_inactive` and `test_policy_h7_a` hold that no figure of a block moves a result.
+`test_new_fields_inactive` and `test_policy_h7_a` hold that no figure of a block without a rule moves a result.
 
 ### Product base transaction
 

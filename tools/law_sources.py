@@ -144,7 +144,9 @@ _BLOCKS = (
             Source('26 USC 223(b)(3)', 'additional HSA contribution from age 55', f'{CODE}26/223'),
             Source('26 USC 223(g)', 'cost-of-living adjustment of the HSA limits', f'{CODE}26/223'),
         ), '2026 and 2027', 'cp5-h4-1', (
-            'The Roth wage threshold of a year is compared with wages of the year before from the same employer.',
+            'Until a later version uses this table, no rule checks these limits. The table further up this sheet has 2026 limits too. '
+            'The Roth wage threshold of a column decides the catch-up of that year. It is compared with wages of the year before from '
+            'the same employer, and the notice names it by the year of those wages.',
             'An increase is rounded down to a multiple of its step; the HSA increase is rounded to the nearest. '
             'The HSA catch-up is not indexed.')),
     Block(
@@ -165,7 +167,9 @@ _BLOCKS = (
                    'https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles'),
             Source('42 USC 1395r(i)', 'reduction in premium subsidy based on income, paragraphs (3)(C) and (5)', f'{CODE}42/1395r'),
         ), '2026 and 2027 premiums', 'cp5-h5a', (
-            'The add-ons are dollars a person a month. Tiers 1 to 4 start above their floor; tier 5 starts at its floor.',
+            'The add-ons are dollars a person a month. Tiers 1 to 4 start above their floor; tier 5 starts at its floor. '
+            'Until a later version uses this table, the plan uses the 2026 table further up this sheet. Its tier 4 Part B amount, '
+            '446.40, is 0.10 too high.',
             'Floors 1 to 4 are rounded to the nearest multiple of the floor rounding. Floor 5 is not indexed before 2028.')),
     Block(
         'social_security_claim_factors', 'Social Security claim factors and full retirement ages', 473, ('Value',), (
@@ -179,7 +183,8 @@ _BLOCKS = (
             Source('20 CFR 404.409', 'full retirement age', f'{REGULATION}20/404.409'),
         ), 'all', 'cp5-h1-3', (
             'Factors are for a full retirement age of 67. The benefit falls 5/9 of 1% a month for the first 36 months early and '
-            '5/12 of 1% a month beyond, and rises 2/3 of 1% a month after it, to age 70.',)),
+            '5/12 of 1% a month beyond, and rises 2/3 of 1% a month after it, to age 70. '
+            'A birth year runs from 2 January of that year to 1 January of the next.',)),
     Block(
         'earnings_test_exempt', 'Social Security earnings test, monthly exempt amounts', 495, ('2027',), (
             Row('Monthly exempt amount, years before full retirement age', (2_130,), ('91 FR 67380',)),

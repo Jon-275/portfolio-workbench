@@ -127,7 +127,7 @@ Set the spending-cut rule and simulation assumptions here. Start the run from **
 
 Review the years and values used for federal, state, payroll, retirement-account and healthcare calculations. **Summary** and **Annual Detail** record the opening filing status, state and state tax rules version. In Florida and Texas scenarios, federal taxes apply and the estimate has zero state individual income tax and employee state payroll tax. Use **Find a rate or limit** to reach a table.
 
-The tables at the foot of the sheet marked **Not used yet** hold published figures for rules a later version will add. They change no result. If you change one, the results show as out of date until you calculate again.
+The tables at the foot of the sheet marked **Not used yet** hold published figures that the plan does not use yet. They change no result. The plan already adds Medicare income surcharges, but it takes them from the older 2026 table further up the sheet. In that table the tier 4 Part B amount, $446.40 a month, is $0.10 too high; a later version will correct it. If you change one, the results show as out of date until you calculate again.
 
 Future values may be estimates. Check the year and source before changing a value. Maintainers should follow the [annual tax review](annual-tax-review.md).
 
