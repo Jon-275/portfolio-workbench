@@ -27,6 +27,7 @@ class BlockReader(TestCase):
             'Mix': [[' Fund A '], *([[0.0]] * fields.MIX_FIXED_ROWS)],
             'OneOffs': [[None, None]],
             'Rules': [[False]] * fields.RULE_TOTAL,
+            'Sources': [[None] * fields.SOURCE_COLUMN_TOTAL] * fields.SOURCE_ROW_TOTAL,
             'Market': [[1.0] for _ in range(fields.MARKET_FIXED_ROWS)],
         }
         self.blocks['Plan'][7:10] = [[55.0], [56.0], [-0.0]]
@@ -85,6 +86,6 @@ class BlockReader(TestCase):
         self.blocks['Payroll'] = [[None] * len(fields.LAYOUT_PAYROLL)]
         with self.assertRaises(ValueError):
             compare_blocks(facts, self.observe('payroll'))
-        self.blocks = dict(list(self.blocks.items())[:5])
+        self.blocks = dict(list(self.blocks.items())[:6])
         base = self.observe('base')
         compare_blocks(base, base)

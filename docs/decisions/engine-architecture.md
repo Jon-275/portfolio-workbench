@@ -2027,11 +2027,11 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Formula cells | 28,569 | the authored workbook |
 | Formula cells allowed in `build` | 28,569 | `tests/workbook_budget.json` |
 | Sheet XML bytes allowed in `build` | 10,626,500 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,744,600 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,744,665 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
-Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets.
+Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`.
 
 What the gate holds equal to CP3:
 
