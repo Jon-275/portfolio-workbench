@@ -923,7 +923,7 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         # Each part of the start age notice.
         'start age after the law': {'Inputs': {'D67': 80}},
         'start age a year before the law': {'Inputs': {'D67': 74}},
-        'born in 1959': {'Inputs': {'D8': 1959}},
+        'born in 1959': {'Inputs': {'D8': 2026 - 1959}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
