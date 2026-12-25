@@ -521,7 +521,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _select_top(root, 'A1')
     elif name == APPENDIX:
         _columns(root, (3, 8, 7, 12, 12, 12, 12, 12, 12, 15, 3, 25))
-        _rows(root, 5, 18, {2: 37, 4: 40, 5: 30})
+        _rows(root, 5, 18, {2: 37, 4: 53, 5: 30})
         _merges(root, [f'B{row}:J{row}' for row in (2, 3, 4)])
         _stripe(root, 'B6:J131', '$B6', active_fill + 2)
         _link(root, {'L2': 'Summary!B3'})

@@ -434,7 +434,8 @@ def configure_policy_scope(put: Callable[[str, str, str, str], None], *,
         table = (f'IF({baseline},"{state_tax_table.BASELINE_CAPTION}",'
                  f'{state_tax_table.selected("Report tax tables, Annual Detail")})')
         put(APPENDIX, 'B4', f'=IF({FUTURE_VIEW},"Future dollars","Today’s dollars")'
-            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover."&{plan_notices.appended()}', 'report_caption')
+            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover. '
+            f'Required withdrawals pay spending first; only the rest is saved."&{plan_notices.appended()}', 'report_caption')
         risk_scope = f'"Opening year "&TEXT(Inputs!$B$130,"0")&" • "&{short_scope}'
         put(risk.SHEET, 'B9', risk.display(risk_scope), 'report_caption')
         return
