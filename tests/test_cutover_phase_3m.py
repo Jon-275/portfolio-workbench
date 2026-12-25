@@ -219,7 +219,7 @@ class Built(unittest.TestCase):
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
                          {HOME: 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
-                         {HOME: 35, 'Inputs': 59, 'Asset_Allocation': 4})
+                         {HOME: 35, 'Inputs': 64, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
                   for item in references(self.view.cell(sheet, address).formula, sheet, self.view)}
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})

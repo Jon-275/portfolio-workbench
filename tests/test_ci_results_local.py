@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 52671198b48007721938baaee50a43b539b0a28e probe '
+        result = ('K8a isolation a7ea570362f5c143bce6ee26d756294be2c8a898 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -224,7 +224,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '52671198', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'a7ea5703', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 165)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2296, 2229, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 166)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2328, 2261, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1644, 67], 'release_workbook': [19, 304, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1646, 67], 'release_workbook': [20, 334, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -462,9 +462,9 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': 'f9b522faf18201443cc991a2861d09cca7a6aaaab1271febda91dec58cb0a12c',
+            'release_workbook': 'd48988918773614822bcd031b6488123e620fdef698fb3673b3f23896e38488e',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'c17498f0abaf395f8999a5bc663d73c4072bc28a90dffc718232009eb41291ad',
+            'structure_and_reports': '307341643dbd68f96632fe2a1711163a3eb48b7b819b594d22a505675af1524a',
             'engine_base_calc': 'b838e657a0a7c23694998db5e662f6044864f2aca5ca1cedd318ba7ab8be2639',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

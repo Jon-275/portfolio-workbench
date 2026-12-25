@@ -657,7 +657,7 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (76, 12, 9))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (79, 12, 9))
         # Since task cp5-c1 Inputs!B125 is short enough to split without a guarded cut, with 25 helpers in place of 2.
         self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
@@ -784,8 +784,9 @@ class Built(unittest.TestCase):
         column = formula_split.HELPER_CELLS[HOME].rstrip('0123456789')
         free = f'{column}{len(parts) + 9}'
         self.assertNotIn(absolute(free), parts)
-        # A comparison whose left side stays and whose right side moves: B9+1>=B105 read as B9+(1>=B105).
-        compared = 'Inputs!$B$9+1>=Inputs!$B$105'
+        # A comparison whose left side stays and whose right side moves: B9+1>=start read as B9+(1>=start).
+        start = 'IF(Inputs!$B$101=1,Inputs!$B$105,65)'
+        compared = f'Inputs!$B$9+1>={start}'
         regrouped = next(helper for helper in found[HOME, 'AL5'] if compared in parts[helper])
         # Two helpers of one check that hold the same text: the second read replaced by the first.
         twice = next((first, second) for first in found[HOME, 'AL5'] for second in found[HOME, 'AL5']
@@ -801,7 +802,7 @@ class Built(unittest.TestCase):
 
         def regroup(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
             text(cells, regrouped).text = parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)
-            plant(root, free, '1>=Inputs!$B$105')
+            plant(root, free, f'1>={start}')
 
         def read_twice(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
             text(cells, reader).text = parts[reader].replace(twice[1], twice[0], 1)
@@ -844,7 +845,7 @@ class Built(unittest.TestCase):
                     self.assertIn(f'{HOME}!{refused}: expected the authored', str(caught.exception))
         # The tampered texts are the authored ones once every helper is put back blindly: only the place
         # of a helper tells them apart.
-        moved = dict(parts) | {absolute(free): '1>=Inputs!$B$105',
+        moved = dict(parts) | {absolute(free): f'1>={start}',
                                regrouped: parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)}
         self.assertEqual(blind(self.view.cell(HOME, owner[regrouped]).formula, moved), whole[owner[regrouped]])
         self.assertEqual(blind(parts[reader].replace(twice[1], twice[0], 1), parts), blind(parts[reader], parts))
