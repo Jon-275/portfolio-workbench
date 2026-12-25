@@ -88,7 +88,7 @@ def years(found: chain.Priced) -> range:
 
 
 def reference(values: Mapping[int, Any], found: Any, year: int) -> dict[str, float]:
-    """Return a simple year's HSA figures by the independent reference, on that year's costs, surcharge and opening balance."""
+    """Return a simple year's HSA figures by the independent reference, on that year's cost, surcharge and opening balance."""
     step = year - found.opening
     age, spouse = int(values[8]) + step, int(values[9]) + step
     single = values[137] == 'Single'
@@ -100,7 +100,8 @@ def reference(values: Mapping[int, Any], found: Any, year: int) -> dict[str, flo
         pairs = [(Fraction(values[row]), Fraction(values[share])) for row, share in ((42, BEFORE), (43, WITH_MEDICARE))]
         budget = hsa.budget_portion(LAW, [age] if single or survivor else [age, spouse], pairs[0], pairs[1],
                                     Fraction(values[57]) if survivor else None, index)
-        care = Fraction(found.ledger('healthcare.long_term_care', year)) * Fraction(values[CARE_SHARE])
+        needed = values[58] <= age < values[58] + values[60]  # the years of long-term care, by the primary's age
+        care = Fraction(values[59]) * index * Fraction(values[CARE_SHARE]) if needed else Fraction(0)
     owner = age if values[OWNER] == 1 or single or survivor else spouse
     # A working year's healthcare is inside its spending, so nothing of it is qualified.
     cost = hsa.qualified(LAW, Fraction(found.ledger(COST, year)), budget, care, Fraction(found.ledger(SURCHARGE, year)),
@@ -360,9 +361,9 @@ class Movement(chain.ChainTests):
         'readings': {'1': 2051, '2': 2056, '3': 2051},
         'checks': {'age/excess': None, 'control/nonqualified': None},
     }
-    CAUSES = (*(chain.Cause('households', name, year, 'The account pays only qualified care', figures)
+    CAUSES = (*(chain.Cause('households', name, 'The account pays only qualified care', year, figures)
                 for name, (year, figures) in PAYS_LESS.items()),
-              *(chain.Cause('households', name, year, 'Only the amount shown as qualified falls',
+              *(chain.Cause('households', name, 'Only the amount shown as qualified falls', year,
                             {QUALIFIED: SURCHARGED.get(name, 0), PAID: 0, BALANCE: 0, BUDGET_PART: 0, CARE_PART: 0})
                 for year, names in SHOWN_ONLY.items() for name in names))
     FACTS = frozenset({'qualified_medical', 'surcharge_qualifies'})
