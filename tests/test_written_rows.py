@@ -740,6 +740,13 @@ Private Sub ExercisePlan()
     formulaIn(2, 1) = "=3*5"
     rawIn(3, 1) = 15#
     formulaIn(3, 1) = "15"
+    ' The reader refuses a table without its life-expectancy divisors.
+    For r = 99 To 131
+        rawIn(r, 2) = 20#
+        formulaIn(r, 2) = "20"
+        If r <= 113 Then rawIn(r, 8) = 20#
+        If r <= 113 Then formulaIn(r, 8) = "20"
+    Next r
     ReadLiterals rawIn, formulaIn
     If EngineInputs_Kind(2, 1, 1) <> 0 Or EngineInputs_Kind(2, 2, 1) <> 0 Then Refuse "Loaded a label or formula."
     If EngineInputs_Number(2, 3, 1) <> 15# Then Refuse "Missing literal."
