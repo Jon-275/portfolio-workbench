@@ -71,7 +71,7 @@ def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
 
     With yearly budgets v1.7.0 asked for no past return and tested an income of 0. This release needs the returns when someone
     is on Medicare in the first two plan years, so there such a plan says the same with a confirmed 0 (task cp5-h5b). The
-    status of the returns is that of the household's profile.
+    status of the returns is that of the household's profile. A return that holds an entry is an error: a 0 never replaces it.
     """
     entered = dict(overrides.get(input_order.SHEET, {}))
 
@@ -82,6 +82,10 @@ def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
 
     column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
     returns = zero_returns(column, joint=held(f'{column}{PROFILE_ROW}') == 'Joint', opening=int(held('B130')))
+    unknown = {f'{column}{entry.magi}' for entry in HISTORY}
+    for address in returns:
+        if held(address) not in ((None, '', -1) if address in unknown else (None, '')):
+            raise ValueError(f'Inputs!{address} already holds {held(address)!r}; a confirmed 0 would replace it.')
     entered.update({input_order.V1_ENTRIES[address]: value for address, value in returns.items()})
     return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
 

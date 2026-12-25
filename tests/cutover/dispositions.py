@@ -1829,7 +1829,7 @@ CP5_H5A = TaskCount('cp5-h5a', added=24, gone=2, modules=('test_policy_h5a',), r
         _tests('test_engine_written_view.FormulaBranchTests', 'round_is_half_away_from_zero',
                'irmaa_tier_is_strictly_above_each_bound')),
 ))
-CP5_H5B = TaskCount('cp5-h5b', added=29, modules=('test_policy_h5b',), tests=(
+CP5_H5B = TaskCount('cp5-h5b', added=32, modules=('test_policy_h5b',), tests=(
     'test_audit_cases.Record.test_the_refused_cases_are_those_this_release_refuses',
     'test_audit_cases.Schema.test_a_refusal_names_its_unit_its_words_and_whole_returns_of_0'))
 

@@ -472,7 +472,9 @@ Since task cp5-h5b both modes also share the return that a year tests, which is 
 test the entered returns of `Inputs` rows 122, 138, 140 and 123, 139, 141. From year 3 on it is the settled plan year two back:
 its adjusted gross income plus tax-exempt interest, never an income tried while a draw is searched for, and its filing status.
 With yearly budgets everyone alive of 65 or more in a retired year is covered. When someone is covered in year 1 or 2 and that
-return has no income or no status, both engines and the plan status refuse the plan and name the cell. A 0 that was entered is
+return has no income or no status, both engines and the plan status refuse the plan and name the cell. They differ on a return
+that only the market run's longest lives need, which happens only when the plan ends at most one year after the opening age:
+Python refuses the whole plan, and the workbook calculates the base plan and stops only the market run. A 0 that was entered is
 an income of 0. `Projection` holds the income tested and says where it is from: `Entered return`, `Plan year` or `Not covered`.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
