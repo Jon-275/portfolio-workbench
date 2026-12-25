@@ -1643,7 +1643,7 @@ What a later task does:
    counts in the [CP4 gate record](../docs/decisions/engine-architecture.md#the-cp4-gate-record).
 6. Pair the visible labels with their inputs: the gate accepts a declared label as it is, so two new
    labels swapped on `Plan Inputs` pass it. `test_ordered_inputs` must hold each label to its row.
-6. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
+7. Fill the task's own `TaskCount` record in `tests/cutover/dispositions.py` with the tests it adds
    and retires, and change no other record.
 
 What the gate does not hold:
@@ -1655,7 +1655,7 @@ What the gate does not hold:
 - Any figure of the 55 recorded plans under a staged value: their saved records have no cell for one.
   The gate tries staged values in the example only, and the market run only at each entry's last value.
   `test_new_inputs_inactive` enters the last value of every staged input in five of those plans.
-- The visible labels against their inputs (step 5 above).
+- The visible labels against their inputs (step 6 above).
 - How `Plan Inputs`, `Inputs` and `Engine_State` look: their formats, validations, conditional
   formats, protection, widths and links are new work with tests of their own.
 - The workbook-wide settings: calculation mode, opening view and theme.
