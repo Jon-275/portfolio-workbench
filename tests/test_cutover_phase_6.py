@@ -1008,10 +1008,10 @@ class Corpus(unittest.TestCase):
         # helper of the tax check that reads it before anything else (Inputs!L194): 35 on Inputs, where 34.
         # With cp4-l1a1 Inputs!B142 names lower rows of Plan Inputs, is 27 characters shorter and needs one helper
         # fewer, one that held an error in those states: 34 on Inputs again.
-        # Task cp5-h7-a added the five helpers of the start age notice, which is blank in these states, and moved a cut
-        # of Inputs!B71: 40 on Inputs with a wrong selector, and 15 where 10 with a text as the current age.
-        selector = {'Inputs': 40, 'Engine_State': 28}
-        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 15, 'Engine_State': 10},
+        # The start age notice (task cp5-h7-a) is blank in these states, and seven of its eight helpers hold an error. The
+        # task also moved a cut of Inputs!B71: 42 on Inputs with a wrong selector, 17 where 10 with a text as the current age.
+        selector = {'Inputs': 42, 'Engine_State': 28}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 17, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:
