@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import stat
 from tempfile import TemporaryDirectory
+from types import MappingProxyType
 from typing import Any
 import unittest
 from unittest.mock import patch
@@ -21,6 +22,7 @@ import market_full as full
 import market_matrix as matrix
 import market_thousand as runs
 import python_baseline_model
+from base_population import CORRECTED_LAW
 from package_macro import verify_engine_candidate
 from reader_refusal_census_cases import moved_entries
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -203,6 +205,8 @@ def candidate_setting() -> export.DrawSetting:
     tracked = python_baseline_model.entered(edits)
     actual = load_plan_inputs(path, overrides={
         **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)})
+    # This release corrects one figure of the older surcharge table and two of its headings (cp5-h5a).
+    tracked = replace(tracked, law=MappingProxyType({**tracked.law, **CORRECTED_LAW}))
     # The digest names the layout too, and the v1.7.0 file has no release rows. Every value it covers is compared here.
     if not pilot.same_input(actual, replace(tracked, digest=actual.digest)):
         raise ValueError('Candidate inputs differ from the tracked Kansas household.')
