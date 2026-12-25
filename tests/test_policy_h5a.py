@@ -12,6 +12,7 @@ fills, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -24,6 +25,7 @@ from openpyxl import load_workbook
 
 import audit_cases
 import cp4_gate as gate
+import engine_candidate_workbook
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_year_opening as opening
@@ -31,6 +33,8 @@ import law_sources
 import policy_moves as chain
 import python_baseline as baseline
 import python_baseline_model
+import reader_refusal_census_cases as reader
+import reader_refusal_census_live as live
 import test_policy_c1 as c1
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
@@ -50,6 +54,17 @@ FILLED = frozenset((*TIERS, *SINGLE, *JOINT, *AMOUNTS, BASE_YEAR))
 CENT = 0.005
 # A price index of 2028 that puts floor 1 exactly halfway between 112,000 and 113,000, and one that does so once it is in cents.
 TIE, NEAR_TIE = 500 / 112_000, 499.996 / 112_000
+# Figures no surcharge can be worked out from, and what both engines then say after the name of the cell.
+MISSING, NOT_POSITIVE, NEGATIVE = ('needs a number.', 'needs a number above 0.', 'needs a number of 0 or more.')
+UNUSABLE: tuple[tuple[str, float | None, str], ...] = (
+    *((cell, None, MISSING) for cell in (*(f'C{row}' for row in (*range(441, 446), *range(451, 461))), *(f'B{row}' for row in range(461, 466)))),
+    ('C441', 0, NOT_POSITIVE), ('C441', -1, NOT_POSITIVE), ('C442', 112_000, 'needs a number above Tax_Tables!C441.'),
+    ('C443', 140_999, 'needs a number above Tax_Tables!C442.'), ('C444', 0, 'needs a number above Tax_Tables!C443.'),
+    ('C445', 212_000, 'needs a number above Tax_Tables!C444.'), ('C451', -0.01, NEGATIVE), ('C460', -1, NEGATIVE),
+    ('B461', 0, NOT_POSITIVE), ('B464', -1, NOT_POSITIVE), ('B465', 0, NOT_POSITIVE), ('B465', -1_000, NOT_POSITIVE))
+# Those entered in the workbook in LibreOffice: a blank and a wrong figure of each kind, at the ends of each list of cells.
+ENTERED = (('C441', None), ('C442', 112_000), ('C445', 212_000), ('C451', -0.01), ('C460', None), ('B461', 0), ('B464', None), ('B465', 0))
+KERNEL_REASON = 'Medicare surcharge figures on Tax_Tables need rising floors, amounts of 0 or more, and minimum floors and a rounding above 0.'
 
 
 def insured(first: float, second: float = 0, inflation: float = 0.025, **changes: Any) -> PlanInputs:
@@ -291,15 +306,17 @@ class Table(unittest.TestCase):
         for row in (87, 181):
             self.assertIn('not used by the plan', str(sheet[f'A{row}'].value))
 
-    def test_a_missing_figure_is_refused(self) -> None:
-        """A blank figure of the 2027 table, of the minimum floors or of the rounding stops the plan and names the cell."""
+    def test_a_figure_that_cannot_be_used_is_refused(self) -> None:
+        """A blank or senseless figure of the 2027 table, the minimum floors or the rounding stops the plan and names its cell."""
         held = insured(0)
-        for cell in ('C441', 'C445', 'C451', 'C460', 'B461', 'B464', 'B465'):
-            with self.subTest(cell=cell), self.assertRaisesRegex(ValueError, f'Tax_Tables!{cell}'):
-                c1.model(replace(held, sources=MappingProxyType({**held.sources, cell: None})))
-        for step in (0, -1_000):
-            with self.subTest(step=step), self.assertRaisesRegex(ValueError, 'Tax_Tables!B465'):
-                c1.model(replace(held, sources=MappingProxyType({**held.sources, 'B465': step})))
+        for cell, figure, said in UNUSABLE:
+            with self.subTest(cell=cell, figure=figure), self.assertRaisesRegex(ValueError, f'^{re.escape(f"Tax_Tables!{cell} {said}")}$'):
+                c1.model(replace(held, sources=MappingProxyType({**held.sources, cell: figure})))
+        with self.assertRaisesRegex(ValueError, r'^Tax_Tables!C451 needs a number\.$'):
+            c1.model(replace(held, sources=MappingProxyType({**held.sources, 'C451': '81.20'})))
+        # An amount of 0 is a figure: the tier then costs nothing.
+        free = plan(replace(insured(120_000), sources=MappingProxyType({**held.sources, 'C451': 0, 'C456': 0})))
+        self.assertEqual((free.ledger(TIERS[0], 2027), free.ledger(SURCHARGE, 2027)), (1, 0))
 
     def test_the_reference_figures_change_nothing(self) -> None:
         """The 2026 column, the published Joint floors and the older table may be blank or wrong: no year's ledger moves."""
@@ -311,6 +328,8 @@ class Table(unittest.TestCase):
         older = {f'{column}{row}': 1.0 for column in 'BCDE' for row in range(89, 95)}
         changed = replace(held, law=MappingProxyType({**held.law, **{cell: value for cell, value in older.items() if cell in held.law}}))
         self.assertNotEqual(changed.law, held.law)
+        # The older floors may be blank. Its amounts may not: the law cells still hold their yearly sum, which no rule reads.
+        changed = replace(changed, law=MappingProxyType({cell: value for cell, value in changed.law.items() if cell not in ('B93', 'B184')}))
         self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
 
 
@@ -372,10 +391,22 @@ class InCalc(written_rows.LedgerInCalc):
                 self.assertEqual({field for number, field in numbers.items() if number not in {key[3] for key in found}}, set())
 
     def test_a_missing_figure_is_refused(self) -> None:
-        """VBA stops, too, on a blank figure of the 2027 table and on a rounding of 0. No ledger is written."""
+        """The workbook's reader stops on a figure that cannot be used, names its cell in Python's words, and takes an amount of 0."""
+        said = {(cell, figure): f'Tax_Tables!{cell} {reason}' for cell, figure, reason in UNUSABLE}
+        probes = [reader.Probe(f'{cell}-{figure}', 'Tax_Tables', {cell: figure}, said[cell, figure], said[cell, figure])
+                  for cell, figure in ENTERED]
+        probes.append(reader.Probe('text', 'Tax_Tables', {'C456': '14.50'}, '', 'Expected a number at Tax_Tables!C456'))
+        probes.append(reader.Probe('free', 'Tax_Tables', {'C451': 0}, reader.VALID, reader.VALID))
+        live.exercise(engine_candidate_workbook.candidate(), self.folder.parent / 'refused', cases=probes)
+        print(f'The reader named the cell of {len(probes) - 1} figures.')
+
+    def test_the_kernel_refuses_the_same_figures(self) -> None:
+        """Given such a figure without the reader, the kernel stops too, in words that name no cell, and writes no ledger."""
         held = insured(0)
         base = opening.run_household('h5a-refused', held)
-        for cell, figure, reason in (('C441', None, ''), ('B465', None, ''), ('B465', 0.0, 'Tax_Tables!B465 needs a number above 0.')):
+        blank = 'A law cell that must be a number is not one.'
+        for cell, figure, reason in (('C441', None, blank), ('B465', None, blank), ('C441', 0.0, KERNEL_REASON), ('C445', 212_000.0, KERNEL_REASON),
+                                     ('C460', -1.0, KERNEL_REASON), ('B464', 0.0, KERNEL_REASON), ('B465', 0.0, KERNEL_REASON)):
             with self.subTest(cell=cell, figure=figure):
                 changed = replace(held, sources=MappingProxyType({**held.sources, cell: figure}))
                 opening.write_supplied(self.folder, replace(base, inputs=changed), (None,))
@@ -385,7 +416,6 @@ class InCalc(written_rows.LedgerInCalc):
                     (self.folder / name).unlink(missing_ok=True)
                 result = parity.run_macro(self.profile, 'Standard.ParityFunding.ParityFunding_Run', {parity.FOLDER_VARIABLE: str(self.folder)},
                                           done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=600)
-                print(f'{cell} {figure}: {result.status}, {result.detail}')
                 self.assertEqual(result.status, 'failed', result)
                 self.assertIn(reason, result.detail)
                 self.assertFalse((self.folder / 'actual_ledger.txt').exists())
@@ -444,6 +474,7 @@ class Movement(chain.ChainTests):
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
             'EnginePolicy': ('(declarations)', '(order)', 'EnginePolicy_Build', 'EnginePolicy_Surcharge', 'EnginePolicy_SurchargeAmount',
                              'EnginePolicy_SurchargeTier', 'ReadSurcharge', 'RoundedFloor', 'SurchargeTable'),
+            'EngineSheetRead': ('(order)', 'CheckSurchargeFigures', 'ReadBaseArea'),
             'EngineYear': ('(declarations)', '(order)', 'BisectRight', 'EngineYear_OpenRates', 'EngineYear_Opened', 'SurchargeThreshold',
                            'SurchargeTier', 'YearSurcharge')},
     }
