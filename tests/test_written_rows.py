@@ -255,8 +255,11 @@ class ReportContract(unittest.TestCase):
         self.assertIn('EngineLedger_Base', parity.loader_sources()['EngineLedger'])
 
 
-class WrittenInCalc(unittest.TestCase):
-    """Send only the plan and tape. Compare the entire returned key set before inspecting bits."""
+class LedgerInCalc(unittest.TestCase):
+    """Send only a plan and its tapes to the VBA engine. Compare the entire returned key set before inspecting bits."""
+
+    profile: Path
+    folder: Path
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -310,6 +313,10 @@ class WrittenInCalc(unittest.TestCase):
             self.fail(f'{report.summary()} {differences[:10]}')
         print(f'{name}: {report.compared} written values matched.', flush=True)
         return actual
+
+
+class WrittenInCalc(LedgerInCalc):
+    """The written ledger of every household, the audited paths, the reviews and the readers, in LibreOffice."""
 
     def test_audit_path_inputs(self) -> None:
         """Baseline on every household, plus supplied rates, variable prices and a repeat on three."""

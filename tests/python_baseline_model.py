@@ -14,6 +14,8 @@ would be another household's and could not match. This needs no LibreOffice.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
+from types import MappingProxyType
 from typing import Any
 
 import saved_ledger
@@ -22,14 +24,27 @@ from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
 
 
-def inputs(record: Mapping[str, Any]) -> PlanInputs:
-    """Return the inputs a stored household has in this release."""
-    return saved_ledger.plan_inputs(record)
+START_AGE_ROW = 67
+# The start age of required withdrawals v1.7.0 filled in for everyone.
+OLD_START_AGE = 75
 
 
-def model(record: Mapping[str, Any]) -> NativeAnnualModel:
-    """Return the base-plan model of a stored household, from its entered inputs."""
-    entered = inputs(record)
+def inputs(record: Mapping[str, Any], *, as_recorded: bool = False) -> PlanInputs:
+    """Return the inputs a stored household has in this release.
+
+    v1.7.0 filled in 75 as the start age of required withdrawals. A stored 75 is that default, not a person's choice,
+    so it is read as blank and the law sets the age (task cp5-h7-a). ``as_recorded`` keeps it, for a household that
+    typed it and for a comparison with a v1.7.0 figure.
+    """
+    entered = saved_ledger.plan_inputs(record)
+    if as_recorded or entered.values[START_AGE_ROW] != OLD_START_AGE:
+        return entered
+    return replace(entered, values=MappingProxyType({**entered.values, START_AGE_ROW: None}))
+
+
+def model(record: Mapping[str, Any], *, as_recorded: bool = False) -> NativeAnnualModel:
+    """Return the base-plan model of a stored household, from its entered inputs. See ``inputs`` for ``as_recorded``."""
+    entered = inputs(record, as_recorded=as_recorded)
     built = NativeAnnualModel.from_facts(entered, plan_facts(entered))
     assert isinstance(built, NativeAnnualModel)
     return built

@@ -24,6 +24,7 @@ from typing import Any
 
 import python_baseline as baseline
 import input_order
+import law_sources
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
@@ -38,19 +39,23 @@ Record = Mapping[str, Any]
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
 SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
+# The law figures of this release, for a plan recorded in a layout that has no place for them. Only the test side
+# supplies them: the engine refuses such a layout.
+LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 
 
 _LOADED: dict[str, PlanInputs] = {}
 
 
 def plan_inputs(record: Record) -> PlanInputs:
-    """Load a recorded household's entered inputs from the tracked workbook, never recalculated.
+    """Load a recorded household's entered inputs from the tracked workbook, never recalculated, with ``LAW_FIGURES``.
 
     Each household is read from the file once in a test run; the inputs cannot be changed.
     """
     name = record['household']
     if name not in _LOADED:
-        _LOADED[name] = load_plan_inputs(baseline.WORKBOOK, overrides=record['entered']['overrides'])
+        _LOADED[name] = replace(load_plan_inputs(baseline.WORKBOOK, overrides=record['entered']['overrides']),
+                                sources=LAW_FIGURES)
     return _LOADED[name]
 
 
@@ -60,10 +65,11 @@ def forget_inputs() -> None:
 
 
 def scenario(record: Record) -> Scenario:
-    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read."""
+    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``."""
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
-    return replace(baseline.scenario_from(record), one_offs=MappingProxyType(one_offs), **stored['conventions'])
+    return replace(baseline.scenario_from(record), one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES,
+                   **stored['conventions'])
 
 
 def load(workbook: Path) -> Scenario:
@@ -92,6 +98,7 @@ class SavedModel(NativeAnnualModel):
         self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
         self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
         self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
+        # v1.7.0 held the divisor of age 72 in its code.
         self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
                              *(tax[f'H{row}'] for row in range(99, 114)))
         wages = {row.year: (_number(row.projection['BT']), _number(row.projection['BU'])) for row in scenario.years}

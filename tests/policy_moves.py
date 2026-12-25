@@ -89,20 +89,21 @@ SHOWN = 12
 _COHORT = {12: 0, 13: 0, 14: 0, 25: 0, 26: 1000000, 27: 0, 30: 0, 31: 0, 32: 0, 33: 0, 34: 0, 35: 0, 37: 42000, 42: 0, 43: 0,
            44: 0, 51: 0, 52: 60000, 53: 80, 67: 75, 136: 'TX', 137: 'Single'}
 OPENING_YEAR = 2026
+TYPED = 'x-tx-single-cohort1954-typed75'
 
 
-def _born(year: int, **changes: Any) -> dict[int, Any]:
+def born(year: int, **changes: Any) -> dict[int, Any]:
     """Return the cohort household for a birth year, retired from the opening year."""
     age = OPENING_YEAR - year
     return {**_COHORT, 8: age, 9: age, 10: age, **{int(row[1:]): value for row, value in changes.items()}}
 
 
 ADDED: dict[str, dict[int, Any]] = {
-    **{f'x-tx-single-cohort{year}': _born(year) for year in (1950, 1953, 1958, 1959, 1960)},
+    **{f'x-tx-single-cohort{year}': born(year) for year in (1950, 1953, 1958, 1959, 1960)},
     # The start age 75 as a person's own entry, not the default an older workbook held.
-    'x-tx-single-cohort1954-typed75': _born(1954),
+    TYPED: born(1954),
     # The spouse, born in 1956, owns the traditional account.
-    'x-mo-joint-cohort1956-spouse-owner': _born(1954, r9=70, r97=2, r136='MO', r137='Joint'),
+    'x-mo-joint-cohort1956-spouse-owner': born(1954, r9=70, r97=2, r136='MO', r137='Joint'),
 }
 
 Cells = dict[str, dict[str, Any]]
@@ -182,8 +183,13 @@ def cells_of_texts(texts: Mapping[str, str]) -> Cells:
 
 
 def added_record(name: str) -> Record:
-    """Give an added household as a stored one: its entries laid over the tracked workbook, on its own layout."""
-    entered = {'Inputs': {f'D{row}': value for row, value in ADDED[name].items()}}
+    """Give an added household as a stored one."""
+    return record_of(name, ADDED[name])
+
+
+def record_of(name: str, entries: Mapping[int, Any]) -> Record:
+    """Give entries by Inputs row as a stored household: laid over the tracked workbook, on its own layout."""
+    entered = {'Inputs': {f'D{row}': value for row, value in entries.items()}}
     return {'household': name, 'entered': {'overrides': input_order.route_entries(
         entered, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=input_order.V1_VERSION)}}
 
@@ -213,7 +219,13 @@ def priced(population: str, name: str) -> Priced:
     if population == 'older_plans':
         model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
     else:
-        model = python_baseline_model.model(added_record(name) if population == 'added' else baseline.read(name))
+        model = python_baseline_model.model(added_record(name) if population == 'added' else baseline.read(name),
+                                            as_recorded=name == TYPED)
+    return price(model)
+
+
+def price(model: NativeAnnualModel) -> Priced:
+    """Run a base plan and keep its figures and its written view."""
     stored, funding = baseline.computed(model)
     return Priced(model, {'ledger': stored, 'funding': funding},
                   ledger_view.written_view(model, model.run(model.baseline_returns, audit=True).years))
