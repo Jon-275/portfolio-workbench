@@ -17,12 +17,12 @@ from dataclasses import dataclass
 
 import input_order
 import law_sources
+from input_order import START_AGE_ROW
+from input_validation import OLDEST_START_AGE as OLDEST, YOUNGEST_START_AGE as YOUNGEST
 
-START_AGE_ROW = 67
 START_AGE_NOTICE = 155
 # The rows of Inputs that hold a notice, in the order a person reads them.
 ROWS = (START_AGE_NOTICE,)
-YOUNGEST, OLDEST = 72, 120
 LAW, PROVISIONAL, HYPOTHETICAL = 'Law', 'Provisional', 'Hypothetical'
 _COHORTS = law_sources.BLOCKS['rmd_start_age'].first + 3
 _STATUS = f'Tax_Tables!$B${_COHORTS + 4}'
@@ -116,20 +116,24 @@ def formula() -> str:
 
 
 def cells() -> dict[str, str]:
-    """Return the cells of ``Inputs`` that hold the notices, with the facts each of them reads."""
+    """Return the cells of ``Inputs`` that hold the notices, with the facts each of them reads.
+
+    A fact is empty while an input it needs is not valid, and the notice with it. Each input is tested before it is
+    used, so no formula needs to turn an error into an empty text.
+    """
     owner_age = 'IF(B97=1,B8,B9)'
     ages = f'INDEX(Tax_Tables!$D${_COHORTS}:$D${_COHORTS + 3},1+({_BIRTH}>Tax_Tables!$C${_COHORTS})' \
            f'+({_BIRTH}>Tax_Tables!$C${_COHORTS + 1})+({_BIRTH}>Tax_Tables!$C${_COHORTS + 2}))'
-    whole = f'IF(ISNUMBER(B{START_AGE_ROW}),AND(B{START_AGE_ROW}=INT(B{START_AGE_ROW}),B{START_AGE_ROW}>={YOUNGEST},' \
-            f'B{START_AGE_ROW}<={OLDEST}),FALSE)'
+    entry = f'B{START_AGE_ROW}'
+    whole = f'AND({entry}=INT({entry}),{entry}>={YOUNGEST},{entry}<={OLDEST})'
     unsettled = f'AND({_BIRTH}>Tax_Tables!$C${_COHORTS + 1},{_BIRTH}<=Tax_Tables!$C${_COHORTS + 2},{_STATUS}=1)'
     row = START_AGE_NOTICE
     return {
         f'A{row}': 'Notice: required withdrawal start age',
-        f'D{row}': f'=IFERROR(IF(AND(OR(B97=1,B97=2),COUNT(B8,B53,B130,{owner_age})=4),B130-{owner_age},""),"")',
-        f'E{row}': f'=IFERROR(IF({_BIRTH}="","",{ages}),"")',
-        f'F{row}': f'=IFERROR(IF({_LAW}="","",IF(B{START_AGE_ROW}="",{_LAW},IF({whole},B{START_AGE_ROW},""))),"")',
-        f'G{row}': f'=IFERROR(IF({_USED}="","",IF({_USED}<>{_LAW},"{HYPOTHETICAL}",IF({unsettled},"{PROVISIONAL}","{LAW}"))),"")',
+        f'D{row}': f'=IF(ISNUMBER(B97),IF(AND(OR(B97=1,B97=2),COUNT(B8,B53,B130,{owner_age})=4),B130-{owner_age},""),"")',
+        f'E{row}': f'=IF({_BIRTH}="","",{ages})',
+        f'F{row}': f'=IF({_LAW}="","",IF(ISNUMBER({entry}),IF({whole},{entry},""),IF(ISTEXT({entry}),IF({entry}="",{_LAW},""),"")))',
+        f'G{row}': f'=IF({_USED}="","",IF({_USED}<>{_LAW},"{HYPOTHETICAL}",IF({unsettled},"{PROVISIONAL}","{LAW}")))',
         f'B{row}': formula(),
         f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",1,0)',
     }

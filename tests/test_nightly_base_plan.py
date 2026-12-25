@@ -94,7 +94,7 @@ class BaseNightly(unittest.TestCase):
     def test_checked_cells_come_from_live_files_and_both_saves_are_required(self) -> None:
         """Fake only host output and the saved files. Use the real recorded plan and Python price."""
         name = 'ks-single'
-        inputs = base.saved_ledger.plan_inputs(base.baseline.read(name))
+        inputs = base.python_baseline_model.inputs(base.baseline.read(name))
         view, _ = base.price(inputs)
         comparison = base.comparison_for(inputs)
         base.fixture.write_blocks(self.root / 'loaded.txt', base.fixture.base_blocks(inputs))
@@ -110,7 +110,7 @@ class BaseNightly(unittest.TestCase):
         financial = self.enterContext(patch.object(base, 'financial_checks', wraps=base.financial_checks))
         found = nightly.Measured()
         report = adapter._measure(found, self.root, self.book, name, 'call CalculatePlan -> done|ok')
-        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (2369, 60228, 1210))
+        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (3401, 60228, 1210))
         self.assertEqual((found.compared, found.differing), (61438, 0))
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         saved.assert_called_once()
@@ -162,7 +162,7 @@ class BaseNightly(unittest.TestCase):
             """Stand in for already exercised comparisons to test aggregation independently."""
             found.compared += 61438
             found.compared_by_field[name] = 61438
-            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=60228, loaded=2369,
+            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=60228, loaded=3401,
                         comparison_cells=1210, differing=0, negative_zeros=0, comparison_save_changes=[],
                         types={'b': 60228},
                         by_sheet={s: 126 * len(c) for s, c in base.candidate_layout.headers().items()})

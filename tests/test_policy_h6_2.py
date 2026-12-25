@@ -135,7 +135,9 @@ class Mutants(unittest.TestCase):
         self.assertEqual({task: held[task] for task, least in MUTANTS.items() if held[task] < least}, {})
         self.assertLessEqual({item['task'] for item in mutants}, set(MUTANTS))
         print(f'\nmutants registered: {len(mutants)}, pending: {len(mutation_cp5.pending(mutants))}')
-        first = mutants[0]
+        # An entry as it stands before its unit lands.
+        first = {key: value for key, value in mutants[0].items() if key not in mutation_cp5.READY}
+        first['status'] = f'pending: {first["task"]}'
         for change in ({'status': 'pending'}, {'status': 'pending: cp5-m1'}, {'status': 'unreachable: '}, {'status': 'ready'},
                        {'case': 'no.such.case'}, {'case': None}, {'engine': 'excel'}, {'mistake': ' '}, {'extra': 'x'}):
             with self.subTest(change=change):

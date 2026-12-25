@@ -20,8 +20,8 @@ import engine_fixture as fixture
 import engine_parity as parity
 import input_order
 import market_transaction as market
+import python_baseline_model
 from risk_engine import conversion
-from risk_engine.plan_inputs import load_plan_inputs
 from xlsx_values import write_values
 
 POSITIVE = 'active-positive'
@@ -50,7 +50,7 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict:
 
 def reference(name: str, request: cv.Request | None = None) -> Answer:
     """Use the recorded inputs independently of the candidate and of any cached formula results."""
-    inputs = load_plan_inputs(population.baseline.WORKBOOK, overrides=cases(input_order.V1_VERSION)[name])
+    inputs = python_baseline_model.entered(cases(input_order.V1_VERSION)[name])
     model = cv.AnnualModel.from_facts(inputs, cv.plan_facts(inputs))
     view, _ = population.price(inputs)
     age = int(max(inputs.values[8] + 1, inputs.values[10]) if not request or not request[0] else request[0])

@@ -72,6 +72,19 @@ def scenario(record: Record) -> Scenario:
                    **stored['conventions'])
 
 
+def with_law_figures(older: Scenario) -> Scenario:
+    """Return the scenario of a workbook built before v1.8.0 with ``LAW_FIGURES``, so this release's engine can run it.
+
+    The file is not changed. A workbook that has the source blocks keeps its own figures.
+    """
+    return older if older.sources else replace(older, sources=LAW_FIGURES)
+
+
+def live(workbook: Path) -> Scenario:
+    """Read a recalculated workbook of either release for this release's engine (see ``with_law_figures``)."""
+    return with_law_figures(load(workbook))
+
+
 def load(workbook: Path) -> Scenario:
     """Read a recalculated workbook's saved cells; a file whose cells do not fit its inputs is refused."""
     return load_state_runtime_scenario(workbook)

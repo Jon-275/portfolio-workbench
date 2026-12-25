@@ -12,6 +12,7 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
         Err.Raise ENGINE_ERROR, "EngineLedger", "No priced state policy for this year."
     End If
     grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
+    grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
     For j = 1 To POLICY_TOTAL
         grid(k, YEAR_POLICY_FEDERAL_DEDUCTION + j - 1) = EnginePolicy_Value(k, j)
     Next j
@@ -48,6 +49,7 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     kinds(r, PROJECTION_PHASE) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_FILING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_HOUSEHOLD_PROFILE) = ENGINE_CELL_TEXT
+    kinds(r, PROJECTION_RMD_START_AGE_BASIS) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_FUNDING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_RECONCILIATION) = ENGINE_CELL_TEXT
     kinds(r, CARE_AT + HEALTHCARE_PRIMARY_COVERAGE) = ENGINE_CELL_TEXT
@@ -192,8 +194,15 @@ End Function
 Private Sub SharedRow(ByVal r As Long, ByRef grid() As Double)
     Dim j As Long
     Dim cent As Double
+    Dim lawAge As Double
+    Dim usedAge As Double
+    Dim basis As Double
     grid(r, PROJECTION_FI_TARGET) = ReportRatio(PyMax(0, InputValue(37) - InputValue(38)) + InputValue(42), _
             InputValue(41), grid(r, PROJECTION_INFLATION_INDEX), False)
+    EngineFacts_StartAge lawAge, usedAge, basis
+    grid(r, PROJECTION_RMD_START_AGE_STATUTORY) = lawAge
+    grid(r, PROJECTION_RMD_START_AGE_USED) = usedAge
+    grid(r, PROJECTION_RMD_START_AGE_BASIS) = basis
     cent = 1
     cent = cent / 100
     grid(r, PROJECTION_DEFERRED_TAX_ON_TRADITIONAL) = grid(r, PROJECTION_TRADITIONAL_BALANCE) * InputValue(61)
@@ -654,6 +663,10 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
             End If
         Next j
+        If EngineKernel_Policy(k, YEAR_POLICY_RMD_DIVISOR, value) Then
+            grid(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = value
+            kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER
+        End If
         kinds(r, POLICY_AT + YEAR_POLICY_STATE_KIND) = ENGINE_CELL_TEXT
     End If
     For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL

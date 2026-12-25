@@ -101,7 +101,7 @@ FIELDS: dict[str, dict[str, Money | NotMoney]] = {
         'opening_cash': _CALCULATED, 'opening_health': _CALCULATED, 'opening_roth': _CALCULATED, 'years': _CALCULATED,
         'digest': _TEXT, 'workbook_sha256': _TEXT, 'retained_investment_basis': _TEXT, 'state_policy': _TEXT,
         'state_pilot': _TEXT, 'state_filing': _TEXT, 'brokerage_ownership': Money(), 'missouri_at_par': Money(),
-        'one_offs': _EXPENSES, 'real_wage_growth': _TEXT, 'benefit_floor': _TEXT,
+        'one_offs': _EXPENSES, 'real_wage_growth': _TEXT, 'benefit_floor': _TEXT, 'sources': _LAW,
     },
 }
 

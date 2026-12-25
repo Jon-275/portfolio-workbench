@@ -43,12 +43,11 @@ class RankPersistence(TestCase):
     """A valid save can change both the ending cents and which tied trial sorts first."""
 
     def test_raw_selection_survives_a_real_half_cent_crossing(self) -> None:
-        import python_baseline
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
         from risk_engine.report import ending_cents
         from v170_precision import saved_precision
 
-        plan = load_plan_inputs(python_baseline.WORKBOOK, overrides={
+        plan = python_baseline_model.entered({
             'Plan Inputs': {'D15': 36}, 'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06}})
         numbers, labels = full._expected(plan)
         endings = [numbers[1, i, 0, 6] for i in (1, 2)]

@@ -60,7 +60,7 @@ def arm(part: str) -> str:
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
     if part.startswith('reader-'):
-        return raw + f'Reader group {part[-1]}: {14 if part[-1] in "012" else 13} edits and restores verified.\n'
+        return raw + f'Reader group {part[-1]}: 14 edits and restores verified.\n'
     if part.startswith('grid-'):
         n = int(part[-1])
         return ''.join(f'Partial worker {n}/4, limit {value}, households {list(range(n + 1, 14, 4))}.\n'
@@ -158,7 +158,7 @@ class Results(unittest.TestCase):
                     self.engine(part, bad)
         for part, before, after in [('grid-3', '0.49', '0.4'), ('grid-0', '[1, 5, 9, 13]', '[5, 9, 13]'),
                                     ('reader-0', '14 edits', '13 edits'), ('reader-1', '14 edits', '13 edits'),
-                                    ('reader-2', '14 edits', '13 edits'), ('reader-3', '13 edits', '12 edits'),
+                                    ('reader-2', '14 edits', '13 edits'), ('reader-3', '14 edits', '13 edits'),
                                     ('recovery', EXCEL, 'partial'),
                                     ('recovery', 'Reader mapping only', 'Nothing')]:
             with self.assertRaises(ValueError):
@@ -523,17 +523,17 @@ class Results(unittest.TestCase):
         import test_product_reader_groups as reader
 
         groups = []
-        for i, size in enumerate((14, 14, 14, 13)):
+        for i, size in enumerate((14, 14, 14, 14)):
             group = [probe.name for probe in reader.probes(str(i))]
             self.assertEqual(len(group), size)
             groups.append(group)
             self.assertEqual(grid.matrix.owners(*grid.worker(str(i))), list(range(i + 1, 14, 4)))
             self.assertEqual(self.engine(f'reader-{i}', arm(f'reader-{i}'))['witnesses'],
                              [f'Reader group {i}: {size} edits and restores verified.'])
-        self.assertEqual(len({name for group in groups for name in group}), 55)
-        self.assertEqual([group[-1] for group in groups], ['staged', 'staged-formula', 'source', 'reference-zero'])
+        self.assertEqual(len({name for group in groups for name in group}), 56)
+        self.assertEqual([group[-1] for group in groups], ['start-age', 'staged', 'staged-formula', 'source'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(digest, '40f97be98a11876cb016c76a3261be5732e743fab715f50da027648783eb6582')
+        self.assertEqual(digest, 'ac8b277fa3d2fd080477f829da65397d83aa8cebc3b15910f3c948c253570054')
 
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""

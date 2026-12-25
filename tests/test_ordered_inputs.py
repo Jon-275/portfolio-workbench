@@ -45,6 +45,7 @@ import cp4_gate
 import engine_context
 import engine_denominators
 import input_order
+import plan_notices
 from model_acceptance import check_release_package
 import python_baseline as baseline
 import saved_ledger
@@ -417,9 +418,10 @@ class Editor(TestCase):
     def test_rules_formats_and_links_are_the_tracked_workbooks(self) -> None:
         """Each older input has the rule and format it had, and each section link lands on its heading.
 
-        Three things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
+        Four things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
         year; the safe withdrawal rate must be above 0; the Marketplace income reference must be when the plan shows
-        a retired year. The engine build asks for the last two, and the tracked workbook was built without them.
+        a retired year; the start age of required withdrawals is from 72 to 120 or blank. The engine build asks for the
+        third and fourth, and the tracked workbook was built without them.
         """
         was = editor(*editor_of(baseline.WORKBOOK), V1)
         root, styles = editor_of(cp4_gate.authored())
@@ -432,7 +434,7 @@ class Editor(TestCase):
         rules = {source for kind, source in was if kind == 'rule'}
         self.assertEqual(len(rules), 311)
         self.assertEqual(set(input_order.V1_ENTRIES) - rules, {'D7', 'E7', 'F7', *(f'A{row}' for row in range(75, 83))}, 'texts')
-        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 62)), *(('format', source) for source in BIRTH_YEARS)}
+        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 62, 67)), *(('format', source) for source in BIRTH_YEARS)}
         self.assertEqual(moved(root), named)
         found = {what: landed for (kind, what), landed in editor(root, styles, V2).items() if kind == 'link'}
         first = input_order.SECTIONS[0][0]
@@ -493,7 +495,7 @@ class Build(TestCase):
     """The staged rows, and the pairing of each visible label with the input its row feeds."""
 
     def test_rows_are_placed(self) -> None:
-        """Each staged row has its label, unit, note, links and active cell, and rows 155 to 160 are empty."""
+        """Each staged row has its label, unit, note, links and active cell; row 155 is the start-age notice and rows 156 to 160 are empty."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
         for staged in input_order.STAGED:
@@ -510,8 +512,8 @@ class Build(TestCase):
         self.assertEqual([text_of(texts['Inputs'], f'G{row}') for row in (150, 151)], [month, f'Joint only. {month}'])
         # Rows 8 and 9 hold the age reached in the opening year, which the birth year gives.
         self.assertEqual([text for cell, text in texts['Inputs'].items() if 'start of the opening year' in text], [])
-        for cells in (texts['Inputs'], formulas['Inputs']):
-            self.assertEqual([address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)], [])
+        for cells, notice in ((texts['Inputs'], {'A155'}), (formulas['Inputs'], {f'{column}155' for column in 'BCDEFG'})):
+            self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
         """Read through the links alone, every visible label is the one its input has always had."""
@@ -555,12 +557,13 @@ class Build(TestCase):
 
     def test_messages_name_current_rows(self) -> None:
         """Every visible row a message names is where the layout map puts that entry."""
-        rate, reference = input_order.ROWS[41], input_order.ROWS[62]
+        rate, reference, start = input_order.ROWS[41], input_order.ROWS[62], input_order.ROWS[67]
         source = READER.read_text(encoding='utf-8')
-        named = re.findall(r'(safe withdrawal rate|Marketplace income reference) on Plan Inputs row (\d+)',
+        named = re.findall(r'(safe withdrawal rate|Marketplace income reference|whole age from 72 to 120) on Plan Inputs row (\d+)',
                            ' '.join((source, engine_denominators._RATE, engine_denominators._REFERENCE)))
         self.assertEqual({(what, int(row)) for what, row in named},
-                         {('safe withdrawal rate', rate), ('Marketplace income reference', reference)})
+                         {('safe withdrawal rate', rate), ('Marketplace income reference', reference),
+                          ('whole age from 72 to 120', start)})
         self.assertEqual(len(named), len(re.findall(r'Plan Inputs row \d+', source)) + 2)
         # The driver of the Excel checks finds two entries by their place in Engine_State. No check in Calc runs it.
         driver = Path(__file__).with_name('engine_state_mac.applescript').read_text(encoding='utf-8')
@@ -580,7 +583,7 @@ class Reader(TestCase):
         self.assertEqual({engine_context.PLAN_ROW_TOTAL, fact_fields.PLAN_ROW_TOTAL, STAGED_ROWS[-1]}, {153})
         self.assertEqual(engine_context.block_areas()['Plan'], 'Inputs!$B$1:$B$153')
         blank = [row for row in STAGED_ROWS if None in VALUES[row][0]]
-        self.assertEqual(input_order.OPTIONAL_BLANKS, (122, 123, 138, 139, 140, 141, *blank))
+        self.assertEqual(input_order.OPTIONAL_BLANKS, (67, 122, 123, 138, 139, 140, 141, *blank))
         mapping = engine_context.reader_mapping()
         self.assertIn(mapping, READER.read_text(encoding='ascii'))
         self.assertIn(f"        Case {', '.join(map(str, input_order.OPTIONAL_BLANKS))}\n            PlanBlank = True\n", mapping)
@@ -638,7 +641,7 @@ class Chain(TestCase):
         shown = build['sheets'][input_order.SHEET]['A3']
         named = re.findall(r'Inputs!B(\d+)<>"OK"', shown)
         self.assertEqual(named, ['71', '129', '133', '84', '99', '125'])
-        self.assertTrue(shown.startswith('IF(Inputs!B70>0,"Ready to review",'))
+        self.assertTrue(shown.startswith(f'IF(Inputs!B70>0,{plan_notices.ready()},'))
         self.assertTrue(shown.endswith('IF(Inputs!B125<>"OK",Inputs!B125,Inputs!B154)' + ')' * 6))
         for text in (whole['B154'], shown, *(whole[f'I{row}'] for row in STAGED_ROWS)):
             self.assertLessEqual(len(text), 500)
@@ -654,7 +657,7 @@ class Status(TestCase):
     """I12: the status column beside each input, and the section index after it."""
 
     def test_status_column(self) -> None:
-        """Column H has a heading, room for a sentence of 200 characters and no formula; the index is in column J."""
+        """Column H has a heading, room for a sentence of 200 characters and one formula, the start-age notice; the index is in column J."""
         build = cp4_gate.found_build()
         texts = {cell: text.strip('"') for cell, text in build['literals'][input_order.SHEET].items()}
         with ZipFile(cp4_gate.authored()) as archive:
@@ -666,7 +669,7 @@ class Status(TestCase):
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
                           **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS}})
-        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], [])
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
         for cell, title in index.items():

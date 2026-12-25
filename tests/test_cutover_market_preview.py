@@ -20,6 +20,7 @@ import market_b3_pilot as pilot
 import market_full as full
 import market_matrix as matrix
 import market_thousand as runs
+import python_baseline_model
 from package_macro import verify_engine_candidate
 from reader_refusal_census_cases import moved_entries
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -37,7 +38,7 @@ class PreviewControls(unittest.TestCase):
     def setUpClass(cls) -> None:
         """Generate a short independent plan without requiring a downloaded candidate."""
         edits = pilot.baseline.read(CASE)['entered']['overrides']
-        cls.raw = load_plan_inputs(pilot.baseline.WORKBOOK, overrides=edits)
+        cls.raw = python_baseline_model.entered(edits)
         cls.plan = export.run_inputs(cls.raw, pairs=5, seed=2026, vary=True)
         cls.cache = TemporaryDirectory()
         cls.addClassCleanup(cls.cache.cleanup)
@@ -70,8 +71,7 @@ class PreviewControls(unittest.TestCase):
         with (patch.dict(os.environ, {'ENGINE_CANDIDATE': ''}),
               patch.object(candidate, 'candidate', return_value=path) as locate,
               patch(__name__ + '.verify_engine_candidate') as verify,
-              patch(__name__ + '.load_plan_inputs', side_effect=[self.raw, self.raw, self.raw,
-                                                                 replace(self.raw, values={})]) as read):
+              patch(__name__ + '.load_plan_inputs', side_effect=[self.raw, replace(self.raw, values={})]) as read):
             with self.assertRaises(ValueError):
                 candidate_setting()
             locate.assert_not_called()
@@ -79,7 +79,7 @@ class PreviewControls(unittest.TestCase):
             self.assertTrue(pilot.same_input(candidate_setting().inputs, self.plan))
             locate.assert_called_once_with(build=False)
             verify.assert_called_once_with(path)
-            self.assertEqual({call.args[0] for call in read.call_args_list}, {path, pilot.baseline.WORKBOOK})
+            self.assertEqual({call.args[0] for call in read.call_args_list}, {path})
             with self.assertRaisesRegex(ValueError, 'inputs'):
                 candidate_setting()
 
@@ -200,7 +200,7 @@ def candidate_setting() -> export.DrawSetting:
     path = candidate.candidate(build=False)
     verify_engine_candidate(path)
     edits = pilot.baseline.read(CASE)['entered']['overrides']
-    tracked = load_plan_inputs(pilot.baseline.WORKBOOK, overrides=edits)
+    tracked = python_baseline_model.entered(edits)
     actual = load_plan_inputs(path, overrides={
         **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)})
     if not pilot.same_input(actual, tracked):

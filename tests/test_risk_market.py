@@ -48,7 +48,7 @@ from v170_price_path import price_path
 from risk_engine.native_paths import NativeReturnModel
 from risk_engine.paths import Guardrail, RiskInputs
 from risk_engine.plan_inputs import Conventions, PlanInputs, RiskSettings
-from risk_engine.scenario import Scenario, load_state_runtime_scenario
+from risk_engine.scenario import Scenario
 from xlsx_read import Workbook
 
 
@@ -186,14 +186,14 @@ def assumptions(scenario: Scenario) -> Assumptions:
 @cache
 def example() -> tuple[Scenario, PlanInputs, Assumptions]:
     """Load the shipped example once, with its run settings from ``Risk_Settings``."""
-    scenario = load_state_runtime_scenario(WORKBOOK)
+    scenario = saved_ledger.live(WORKBOOK)
     with Workbook(WORKBOOK) as book:
         pairs, seed, volatility, vary, deviation, persistence, lower, upper = (
             book['Risk_Settings'][f'B{row}'].value for row in range(29, 37))
     stand_in = plan_inputs(scenario)
     risk = replace(stand_in.risk, pairs=int(pairs), seed=int(seed), volatility=volatility, vary_inflation=bool(vary),
                    inflation_sd=deviation, persistence=persistence, inflation_lower=lower, inflation_upper=upper)
-    return scenario, replace(stand_in, risk=risk), assumptions(scenario)
+    return scenario, replace(stand_in, risk=risk, sources=scenario.sources), assumptions(scenario)
 
 
 @cache

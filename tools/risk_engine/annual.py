@@ -320,8 +320,6 @@ class AnnualModel:
         self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
         self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
         self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
-        self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
-                             *(tax[f'H{row}'] for row in range(99, 114)))
         self.plan_inputs = inputs
         self._opening = facts.opening
         self._bind(tuple(self._period_of(year) for year in facts.years),

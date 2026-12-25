@@ -8,7 +8,7 @@ Option Explicit
 ' Zero is never a code. A constant is a value's place in its group, from 1. Its index in the
 ' facts field list of the parity harness is the group's FACTS_BASE constant plus its own.
 '
-' The input blocks load in this order: Plan, Law, Mix, OneOffs, Rules, Market, View, Samples.
+' The input blocks load in this order: Plan, Law, Mix, OneOffs, Rules, Sources, Market, View, Samples.
 ' A plan with confirmed payroll has one more after them: Payroll.
 
 ' Codes: household
@@ -41,15 +41,19 @@ Public Const CODE_COVERAGE_NOT_COVERED As Long = 8
 Public Const PLAN_ROW_TOTAL As Long = 153
 Public Const LAW_ROW_TOTAL As Long = 265
 Public Const LAW_COLUMN_TOTAL As Long = 8
+Public Const SOURCE_FIRST_ROW As Long = 410
+Public Const SOURCE_ROW_TOTAL As Long = 129
+Public Const SOURCE_COLUMN_TOTAL As Long = 8
 Public Const BLOCK_PLAN As Long = 1
 Public Const BLOCK_LAW As Long = 2
 Public Const BLOCK_MIX As Long = 3
 Public Const BLOCK_ONEOFFS As Long = 4
 Public Const BLOCK_RULES As Long = 5
-Public Const BLOCK_MARKET As Long = 6
-Public Const BLOCK_VIEW As Long = 7
-Public Const BLOCK_SAMPLES As Long = 8
-Public Const BLOCK_PAYROLL As Long = 9
+Public Const BLOCK_SOURCES As Long = 6
+Public Const BLOCK_MARKET As Long = 7
+Public Const BLOCK_VIEW As Long = 8
+Public Const BLOCK_SAMPLES As Long = 9
+Public Const BLOCK_PAYROLL As Long = 10
 Public Const MIX_ROW_ASSET_NAMES As Long = 1
 Public Const MIX_ROW_MEANS As Long = 2
 Public Const MIX_ROW_VOLATILITIES As Long = 3

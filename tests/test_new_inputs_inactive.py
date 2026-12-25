@@ -36,7 +36,7 @@ import input_order
 import law_sources
 from openpyxl import load_workbook
 import python_baseline as baseline
-import saved_ledger
+import python_baseline_model
 import shared_state_baseline
 from risk_engine import scenario as reader
 from risk_engine.facts import plan_facts
@@ -75,6 +75,9 @@ def household(name: str, values: Mapping[int, Any]) -> PlanInputs:
     found = next(item for item in baseline.households() if item.name == name)
     if found.kind == 'state':
         cells = next(case for case in shared_state_baseline.CASES if case.name == found.key).overrides(input_order.NATIVE_VERSION)
+        filled_in = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}']
+        if cells[input_order.SHEET].get(filled_in) == python_baseline_model.OLD_START_AGE:
+            cells[input_order.SHEET][filled_in] = None  # as python_baseline_model.inputs reads it
     else:
         cells = input_order.route_entries({'Inputs': dict(baseline.CONSTRUCTED[found.key])}, ordered=True,
                                           held=input_order.EXAMPLE_ENTRIES)
@@ -203,6 +206,9 @@ class Wired(TestCase):
         self.assertEqual(list(newer.pop('sources')), list(law_sources.FIGURES))
         carried = {entry.key: None if entry.optional else float(entry.carry) for entry in input_order.STAGED}
         self.assertEqual(newer.pop('staged'), carried)
+        # The start age of required withdrawals is blank in a new build, and v1.7.0 filled in 75 (cp5-h7-a).
+        before, after = older.pop('inputs'), newer.pop('inputs')
+        self.assertEqual({row: (before[row], after[row]) for row in before if before[row] != after[row]}, {67: (75.0, None)})
         self.assertEqual({**newer, 'schema': 'risk-scenario-v6'}, older)
 
     def test_blank_is_not_zero(self) -> None:
@@ -249,14 +255,15 @@ class Wired(TestCase):
 
     def test_a_row_added_to_the_blanks_is_blank_in_both_engines(self) -> None:
         """The one list serves the rows in use too: a blank in a listed row is ``None``, and VBA's list has the row."""
-        for blank in (None, ''):
-            with self.subTest(blank=blank), self.assertRaises(ScenarioError):
-                staged(JOINT, {67: blank})
-        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (67, *input_order.OPTIONAL_BLANKS)):
-            read_blank = [staged(JOINT, {67: blank}) for blank in (None, '')]
-            self.assertIn('        Case 67, 122, ', engine_context.reader_mapping())
-            entered = [staged(JOINT, {67: value}).digest for value in (0, 75)]
-        self.assertEqual([inputs.values[67] for inputs in read_blank], [None, None])
+        self.assertEqual(input_order.OPTIONAL_BLANKS[0], 67)
+        self.assertIsNotNone(staged(JOINT, {121: None}).values[121])
+        with self.assertRaises(ScenarioError):
+            staged(JOINT, {121: ''})
+        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (121, *input_order.OPTIONAL_BLANKS)):
+            read_blank = [staged(JOINT, {121: blank}) for blank in (None, '')]
+            self.assertIn('        Case 121, 67, 122, ', engine_context.reader_mapping())
+            entered = [staged(JOINT, {121: value}).digest for value in (1, 2)]
+        self.assertEqual([inputs.values[121] for inputs in read_blank], [None, None])
         self.assertEqual(len({*entered, *(inputs.digest for inputs in read_blank)}), 3)
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
@@ -265,7 +272,7 @@ class Wired(TestCase):
               closing(load_workbook(baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
-                cells = {'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, **{f'B{row}': value for row, value in active.items()}}
+                cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, **{f'B{row}': value for row, value in active.items()}}
                 scenario = reader._read(_Book(entries, {input_order.SHEET: dict(entered)}), _Book(saved, {'Inputs': cells}),
                                         '0' * 64, native_state_runtime=True)
                 return dict(scenario.inputs)
@@ -319,8 +326,8 @@ class Wired(TestCase):
 
 
 def python_inputs(name: str) -> PlanInputs:
-    """A recorded household's inputs, read from the tracked workbook."""
-    return saved_ledger.plan_inputs(baseline.read(name))
+    """A recorded household's inputs, read from the tracked workbook as this release enters them."""
+    return python_baseline_model.inputs(baseline.read(name))
 
 
 class Controls(TestCase):

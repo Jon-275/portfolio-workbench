@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 ROLES = ('base', 'controls', 'reader', 'market', 'comparison', 'view')
 SHARDS = len(ROLES)
-PINS = dict(cases=98, checkpoints=94, reader_probes=55, sessions=12, read=38008, changed_on_read=1, compared=236)
+PINS = dict(cases=98, checkpoints=94, reader_probes=56, sessions=12, read=54520, changed_on_read=1, compared=238)
 READ_CHANGES = ('context Plan!R38C1: n 1 0 0 0 -> n 0 0 0 0',)
 NATIVE = ('logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-entry-makes-context-error',
           'pasted-17-digit-input-is-invalid', 'save-and-reopen-stays-current', 'second-workbook-open-and-active')
@@ -64,7 +64,7 @@ PROBES = ('logical guard-text stress-years guard-fraction stress-text stress-ord
           'history history-income history-year end pay fraction inflation outside roth taxable single cap '
           'extra-expense missing-year expense-year expense-text expense asset-text duplicate return order '
           'asymmetric diagonal profile weights matched-labels withdrawal-zero reference-zero '
-          'staged staged-formula source').split()
+          'start-age staged staged-formula source').split()
 TRANSACTIONS = ('market', 'comparison', 'view')
 SESSIONS = {'base': ['base'], 'controls': ['faults', 'context', 'review', 'shown'],
             'reader': [f'group-{i}' for i in range(4)], **{role: [role] for role in TRANSACTIONS}}
@@ -93,12 +93,12 @@ def fields(role: str) -> dict[str, int]:
 
 
 def expected(role: str) -> dict[str, int]:
-    """Each fresh session dumps the five base blocks. Three also dump Market, with a fourth dump on ViewPath."""
+    """Each fresh session dumps the six base blocks. Three also dump Market, with a fourth dump on ViewPath."""
     sessions = len(SESSIONS[role])
     market_reads = {'market': 1, 'comparison': 1, 'view': 2}.get(role, 0)
     return dict(cases=len(cases(role)), checkpoints=len(TAGS.get(role, '').split()),
-                reader_probes=55 if role == 'reader' else 0, sessions=sessions,
-                read=2369 * sessions + 2395 * market_reads, changed_on_read=int(role == 'controls'),
+                reader_probes=56 if role == 'reader' else 0, sessions=sessions,
+                read=3401 * sessions + 3427 * market_reads, changed_on_read=int(role == 'controls'),
                 compared=len(fields(role)))
 
 
@@ -116,7 +116,7 @@ def inventory() -> None:
     methods.extend('test_' + name.replace('-', '_') for name in NATIVE)
     if contract.NATIVE != NATIVE or sorted(methods) != unittest.TestLoader().getTestCaseNames(contract.ProductState):
         raise ValueError('ProductState membership changed.')
-    if (len(live.PROBES) != 55 or set(refusals('python')) != set(PROBES) - {'matched-labels'} or refusals('python') != refusals('vba')
+    if (len(live.PROBES) != 56 or set(refusals('python')) != set(PROBES) - {'matched-labels'} or refusals('python') != refusals('vba')
             or sum((Counter(expected(role)) for role in ROLES), Counter()) != PINS):
         raise ValueError('Product state coverage changed.')
 
@@ -291,7 +291,7 @@ def witnesses(found: Measured, role: str, book: Path, deadline: float) -> Iterat
 
 
 def reader_groups(book: Path, root: Path) -> None:
-    """Run all 55 real edits and restorations. A mapping-only census cannot satisfy this lane."""
+    """Run all 56 real edits and restorations. A mapping-only census cannot satisfy this lane."""
     import product_state_receipts as proof
     import reader_refusal_census_live as live
     import test_product_reader_groups as groups

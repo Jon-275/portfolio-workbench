@@ -108,7 +108,7 @@ Rows 86–89 set how much outside income is available as cash and when other tax
 - **Survivor (Joint only).** Enter your age at the first death in row 54, or **999** to keep a two-person plan. Survivor assumptions start the following year. Set shares of combined Social Security, spending and healthcare in rows 55–57. Column B shows the resulting annual Social Security amount.
 - **Long-term care:** enter start age, annual cost and duration in rows 58–60. Use **999** as the start age to leave it out. The model adds one period of care and adjusts its cost for inflation.
 - **Traditional account tax estimate:** row 61 sets the rate used for after-tax net worth.
-- **Required withdrawals:** row 67 sets the start age.
+- **Required withdrawals:** leave row 67 blank for the start age the law sets for the account owner's birth year: 72 if born in 1950 or earlier, 73 if born from 1951 to 1959, and 75 if born in 1960 or later. The age for people born in 1959 is an estimate until the IRS rules are final. Enter a whole age from 72 to 120 only to test another start age; the workbook then says how it differs from the law.
 - **Fixed early withdrawals:** rows 68–69 set the 72(t)/SEPP option and rate. Review the [model's withdrawal rules](model-methods.md#withdrawals-and-taxes) before using it.
 
 ### One-time expenses

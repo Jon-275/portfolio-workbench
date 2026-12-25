@@ -18,15 +18,23 @@ from dataclasses import replace
 from types import MappingProxyType
 from typing import Any
 
+import python_baseline as baseline
 import saved_ledger
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.plan_inputs import PlanInputs
+from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 
 
 START_AGE_ROW = 67
 # The start age of required withdrawals v1.7.0 filled in for everyone.
 OLD_START_AGE = 75
+
+
+def _as_entered(found: PlanInputs, as_recorded: bool) -> PlanInputs:
+    """Return a v1.7.0 plan's inputs with a filled-in start age of 75 read as blank, unless ``as_recorded``."""
+    if as_recorded or found.values[START_AGE_ROW] != OLD_START_AGE:
+        return found
+    return replace(found, values=MappingProxyType({**found.values, START_AGE_ROW: None}))
 
 
 def inputs(record: Mapping[str, Any], *, as_recorded: bool = False) -> PlanInputs:
@@ -36,10 +44,13 @@ def inputs(record: Mapping[str, Any], *, as_recorded: bool = False) -> PlanInput
     so it is read as blank and the law sets the age (task cp5-h7-a). ``as_recorded`` keeps it, for a household that
     typed it and for a comparison with a v1.7.0 figure.
     """
-    entered = saved_ledger.plan_inputs(record)
-    if as_recorded or entered.values[START_AGE_ROW] != OLD_START_AGE:
-        return entered
-    return replace(entered, values=MappingProxyType({**entered.values, START_AGE_ROW: None}))
+    return _as_entered(saved_ledger.plan_inputs(record), as_recorded)
+
+
+def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInputs:
+    """Return the tracked workbook's inputs with ``overrides`` laid over them, as ``inputs`` returns a stored household's."""
+    found = replace(load_plan_inputs(baseline.WORKBOOK, overrides=overrides), sources=saved_ledger.LAW_FIGURES)
+    return _as_entered(found, False)
 
 
 def model(record: Mapping[str, Any], *, as_recorded: bool = False) -> NativeAnnualModel:

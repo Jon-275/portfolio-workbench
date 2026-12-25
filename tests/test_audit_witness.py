@@ -1,7 +1,8 @@
 """Reproduce the v1.8 pre-policy gaps without treating them as acceptable results.
 
 The legacy comparison stops at a yielding sale. Its omitted rows remain in scope.
-Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the four red expectations directly.
+Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the three red expectations directly.
+The fourth, H7 (the start age of required withdrawals), is corrected since cp5-h7-a and always checked.
 Current Python is the subject of the tests. The expected side uses only the
 fictional scenario, the frozen audit record and independently stated arithmetic.
 """
@@ -144,7 +145,9 @@ class PolicyWitnesses(unittest.TestCase):
         pair = first("cohort/cohort73")["Projection"]
         self.assertEqual((pair[ledger.PROJECTION_RMD_REQUIRED.column],
                           pair[ledger.PROJECTION_TRADITIONAL_WITHDRAWAL.column]), (expected, expected))
-        self.assert_open("H7", first(key)["Projection"][ledger.PROJECTION_RMD_REQUIRED.column], 0, expected)
+        found = first(key)["Projection"]
+        self.assertEqual((found[ledger.PROJECTION_RMD_REQUIRED.column],
+                          found[ledger.PROJECTION_TRADITIONAL_WITHDRAWAL.column]), (expected, expected))
 
     def test_h4_employee_limits_in_the_self_only_fixture(self) -> None:
         """Provisional 2027 annual caps in dollars, assuming confirmed self-only coverage."""

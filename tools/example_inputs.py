@@ -9,7 +9,7 @@ BASE_SCENARIO = {
     42: 12_000, 43: 8_000, 44: 40_000, 45: 67, 46: 0, 47: 0,
     48: 1, 49: 0, 50: 74, 51: 15_000, 52: 0, 53: 95, 54: 999,
     55: 0.6, 56: 0.7, 57: 0.6, 58: 999, 59: 0, 60: 0,
-    61: 0.2, 62: 84_600, 67: 75, 68: 0, 69: 0.045,
+    61: 0.2, 62: 84_600, 67: '', 68: 0, 69: 0.045,
     86: 1, 87: 0, 88: 125, 89: 1, 90: 0.5, 91: 0.5,
     92: 2022, 93: 0, 94: 0, 95: 126, 96: 126, 97: 1, 98: 1,
     101: 0, 102: 0, 103: 0, 104: 65, 105: 65, 106: 0, 107: 0,
@@ -32,6 +32,11 @@ def example_cells():
     inputs.update({f'{column}{row}': '' for row in range(75, 83) for column in 'ABC'})
     inputs.update({'B83': '', 'C83': ''})
     return inputs
+
+
+def older_example_cells() -> dict[str, object]:
+    """Return the example as the tracked files built before v1.8.0 hold it: with 75 filled in as the start age of required withdrawals."""
+    return example_cells() | {f'{column}67': 75 for column in 'DEF'}
 
 
 EXAMPLE_NOTICE = 'Save a private copy before entering your figures. The example uses fictional data.'

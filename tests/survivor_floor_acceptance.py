@@ -10,6 +10,7 @@ from native_capture_acceptance import prepare_trial_copy
 from risk_engine.facts import scenario_inputs
 from risk_engine.market import PathSpec, path_model
 from risk_engine.scenario import load_scenario
+import saved_ledger
 from workbook_recalc import recalculate
 from xlsx_acceptance import joint_fixture_selection, prepare_xlsx
 from xlsx_read import Workbook
@@ -40,7 +41,7 @@ def verify(source: Path, office: str) -> None:
             prepared = folder / ('test' + source.suffix)
             prepare_xlsx(clean, prepared, changes, compact=True)
             calculated = recalculate(prepared, output, folder / 'profile', office, 600)
-            scenario = load_scenario(calculated)
+            scenario = saved_ledger.with_law_figures(load_scenario(calculated))
             period = path_model(scenario_inputs(scenario), PathSpec(2206, (), (0., 0.), 68, 18_000., False))
             years = period.run(period.baseline_returns, audit=True).years
             equal('Python annual survivor benefit in dollars', scenario.inputs[55], ssa)

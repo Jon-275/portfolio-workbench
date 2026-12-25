@@ -75,7 +75,17 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 28, 'Healthcare': 2, 'Year_Policy': 34}
+STAGED_WIDTHS = {'Projection': 25, 'Healthcare': 2, 'Year_Policy': 33}
+# The fields that were staged at CP4 and that a task has written since, in the registry's order.
+WRITTEN = {
+    'cp5-h7-a': (
+        'projection.rmd_start_age_statutory projection.rmd_start_age_used projection.rmd_start_age_basis '
+        'year_policy.rmd_divisor'
+    ),
+}
+WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
+# The last column the grey rule for old results covers: the last one that is written.
+GREYED_TO = {'Projection': 'DE', 'Healthcare': 'AF', 'Year_Policy': 'FR'}
 # Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
@@ -111,10 +121,6 @@ WRITTEN_BY_TASK = {
         'year_policy.surcharge_amount_4 year_policy.surcharge_amount_5 year_policy.surcharge_base_year'
     ),
     'cp5-h5b': 'projection.surcharge_magi_used projection.surcharge_lookback_status',
-    'cp5-h7-a': (
-        'projection.rmd_start_age_statutory projection.rmd_start_age_used projection.rmd_start_age_basis '
-        'year_policy.rmd_divisor'
-    ),
     'cp5-m1': (
         'projection.senior_deduction year_policy.senior_deduction_per_person year_policy.senior_phaseout_start_single '
         'year_policy.senior_phaseout_start_joint year_policy.senior_phaseout_rate '
@@ -124,6 +130,7 @@ WRITTEN_BY_TASK = {
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
+USED = {'rmd_start_age': 'cp5-h7-a', 'uniform_lifetime': 'cp5-h7-a'}  # The blocks a rule uses, with its task.
 # The blocks in their order, with the count of figures of each, held apart from the registry.
 FIGURES = {'contribution_limits': 20, 'medicare_surcharge': 45, 'social_security_claim_factors': 13, 'earnings_test_exempt': 2,
            'senior_deduction': 6, 'rmd_start_age': 11, 'uniform_lifetime': 1}
@@ -153,8 +160,8 @@ def wrong_tasks(staged: Mapping[str, str]) -> list[str]:
 
 
 def cp3_digest(fields: list[Field]) -> str:
-    """Hash the name, sheet and column of each field that is not staged."""
-    named = ledger_fields.staged()
+    """Hash the name, sheet and column of each field that CP3 had."""
+    named = ledger_fields.staged().keys() | WRITTEN_NAMES
     lines = [f'{field.name}\t{field.sheet}\t{field.column}' for field in fields if field.name not in named]
     return sha256('\n'.join(lines).encode('ascii')).hexdigest()
 
@@ -255,18 +262,22 @@ class Registry(TestCase):
     """The registry's staged map and the fields that were there before it."""
 
     def test_schema_and_staged_map(self) -> None:
-        """F1: 64 staged fields after the last CP3 column of three sheets, each with a task that will write it."""
+        """F1: 60 staged fields after the last CP3 column of three sheets, each with a task that will write it."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
-        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (64, STAGED_WIDTHS))
+        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (60, STAGED_WIDTHS))
+        written = [field for field in ledger_fields.load() if field.name in WRITTEN_NAMES]
+        self.assertEqual([field.name for field in written], ' '.join(WRITTEN.values()).split())
         for sheet, width in STAGED_WIDTHS.items():
             first = CP3_WIDTHS[sheet] + 1
-            self.assertEqual([field.index for field in fields if field.sheet == sheet], list(range(first, first + width)))
+            later = sorted(field.index for field in (*fields, *written) if field.sheet == sheet)
+            self.assertEqual(later, list(range(first, first + len(later))))
+            self.assertEqual(len(later), width + sum(field.sheet == sheet for field in written))
         self.assertEqual({field.v170_column for field in fields}, {''})
         self.assertEqual({field.sheet for field in fields if field.type == 'text'}, {'Projection'})
-        self.assertEqual(sum(field.type == 'text' for field in fields), 7)
+        self.assertEqual(sum(field.type == 'text' for field in fields), 6)
         tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
         self.assertLessEqual(set(staged.values()), tasks)
         self.assertEqual({task.split('-')[0] for task in staged.values()}, {'cp5'})
@@ -302,7 +313,8 @@ class Registry(TestCase):
     def test_cp3_fields_do_not_move(self) -> None:
         """F2: the 414 fields of CP3 keep their name, sheet and column."""
         fields = list(ledger_fields.load())
-        self.assertEqual(dict(Counter(field.sheet for field in fields if field.name not in ledger_fields.staged())), CP3_WIDTHS)
+        self.assertEqual(dict(Counter(field.sheet for field in fields
+                                      if field.name not in ledger_fields.staged() and field.name not in WRITTEN_NAMES)), CP3_WIDTHS)
         self.assertEqual(cp3_digest(fields), CP3_FIELDS)
 
     def test_constants_are_fresh(self) -> None:
@@ -320,9 +332,9 @@ class View(TestCase):
     """The Python view of the staged fields."""
 
     def test_staged_fields_are_blank_everywhere(self) -> None:
-        """F3 in Python: 64 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
+        """F3 in Python: 60 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
         places = [(field.sheet, field.column) for field in staged_fields()]
-        self.assertEqual(len(places), 64)
+        self.assertEqual(len(places), 60)
         plans = [*gate.plan_views(), *((f'example {name}', gate.example(name).view) for name in gate.READINGS)]
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
@@ -349,10 +361,10 @@ class Vba(TestCase):
     """The VBA engine's side, read from its text; the Calc parity checks run it."""
 
     def test_staged_kinds_are_blank(self) -> None:
-        """F3 in VBA: the generated list is the 30 staged places of the release sheets, applied after the number loop."""
+        """F3 in VBA: the generated list is the 27 staged places of the release sheets, applied after the number loop."""
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
         self.assertEqual(blank_positions(source), staged_positions())
-        self.assertEqual(staged_positions(), [*range(87, 115), 196, 197])
+        self.assertEqual(staged_positions(), [*range(87, 107), *range(110, 115), 196, 197])
         rows = (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii').split('Private Sub RowKinds(', 1)[1].split('End Sub', 1)[0]
         numbers = '    For j = 1 To POLICY_AT\n        kinds(r, j) = ENGINE_CELL_NUMBER\n    Next j\n'
         self.assertIn(numbers + '    EngineLedgerFields_BlankStaged r, kinds\n', rows)
@@ -360,7 +372,7 @@ class Vba(TestCase):
         # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
         held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
         every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
-        self.assertEqual(len(every), 64)
+        self.assertEqual(len(every), 60)
         self.assertEqual(ledger_rows.count(numbers), 1)
         written = written_kinds(ledger_rows.replace(numbers, ''), held)
         self.assertGreater(len(written), 145 + 47)
@@ -432,7 +444,7 @@ class Build(TestCase):
             self.assertEqual(places, sorted(places))
         greyed = [node.getparent().get('sqref') for node in root.iter(f'{X}cfRule')
                   if 'Engine_BaseStatus<>"current"' in (node.findtext(f'{X}formula') or '')]
-        self.assertEqual(greyed, [f'A5:{column_letter(CP3_WIDTHS[sheet])}130'])
+        self.assertEqual(greyed, [f'A5:{GREYED_TO[sheet]}130'])
 
     def test_no_formula_reads_a_staged_column(self) -> None:
         """F5: no cell, name, conditional format, validation or chart of the workbook reads a staged column."""
@@ -494,7 +506,8 @@ class Tables(TestCase):
         blocks = law_sources.BLOCKS
         self.assertEqual(registry_problems(blocks), [])
         self.assertEqual({key: len(block.figures) for key, block in blocks.items()}, FIGURES)
-        self.assertEqual({block.status for block in blocks.values()}, {MARKER})
+        self.assertEqual({key: block.unit for key, block in blocks.items() if block.status != MARKER}, USED)
+        self.assertEqual({blocks[key].status for key in USED}, {'Used by the plan'})
         due = {f'{column}{number}': value for block in blocks.values() for number, cells in enumerate(block.rows, block.first)
                for column, value in zip(law_sources.COLUMNS, cells, strict=True) if value is not None}
         with FormulaView(gate.authored()) as view:
@@ -563,23 +576,38 @@ class Tables(TestCase):
         # The one known error of the old table. Task cp5-h5a corrects it with the rule, because it moves a result.
         self.assertEqual(differs, {'C93': (446.4, 446.3)})
 
-    def test_no_rule_reads_a_block(self) -> None:
-        """T4: only the context and the range name read a block, and in both engines only the readers name the registry."""
+    def test_only_the_named_rules_read_a_block(self) -> None:
+        """T4: beside the context and the range name, only the two age lines read a block, and one engine module each.
+
+        The two lines show the law's start age and its basis from ``rmd_start_age``, a used block (task cp5-h7-a).
+        """
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
+        lines = {line.split(':', 1)[0]: line for line in found if line.startswith('Inputs ')}
+        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155'])
+        used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
+        self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
+                             {f'${place[0]}${place[1:]}' for place in used})
         # One segment of the live context (column L) and one error check (column M) for each figure, and the range VBA reads.
         self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
-                         {'Engine_State L': len(FIGURE_CELLS), 'Engine_State M': len(FIGURE_CELLS), f'{view.sheetnames[0]} name Engine_In_Sources': 1})
+                         {'Engine_State L': len(FIGURE_CELLS), 'Engine_State M': len(FIGURE_CELLS), 'Inputs E': 1, 'Inputs G': 1,
+                          f'{view.sheetnames[0]} name Engine_In_Sources': 1})
         self.assertGreater(count, 28_000)
         paths = [*sorted((ROOT / 'tools' / 'risk_engine').glob('*.py')), *sorted(ENGINE.glob('*.bas'))]
         self.assertGreater(len(paths), 60)
-        words = (*law_sources.BLOCKS, 'law_sources', 'source_entries', 'CheckSources')
+        words = (*law_sources.BLOCKS, 'law_sources', 'source_entries', 'LoadSources')
         text = {path.name: path.read_text(encoding='utf-8') for path in paths}
         named = [f'{name}: {word}' for name in text for word in words if re.search(rf'\b{word}\b', text[name])]
         # The ledger column of the senior deduction (cp4-l2a) has the name of the block; it is no reader of it.
-        self.assertEqual(named, ['ledger.py: senior_deduction', 'plan_inputs.py: source_entries', 'scenario.py: law_sources',
-                                 'scenario.py: source_entries', 'EngineSheetRead.bas: law_sources', 'EngineSheetRead.bas: CheckSources'])
-        self.assertEqual([name for name in text if re.search(r'\.sources\b', text[name])], [])
+        self.assertEqual([line for line in named if ': rmd_start_age' not in line and ': uniform_lifetime' not in line],
+                         ['ledger.py: senior_deduction', 'plan_inputs.py: source_entries', 'scenario.py: law_sources', 'scenario.py: source_entries',
+                          'EnginePlan.bas: LoadSources', 'EngineSheetRead.bas: law_sources', 'EngineSheetRead.bas: LoadSources'])
+        # The headers of the rule and of the sheet reader, which checks its entries, name the two used blocks. The rule
+        # itself reads them in one module of each engine.
+        self.assertEqual({line.split(':')[0] for line in named if line.split(': ')[1] in USED},
+                         {'EngineFacts.bas', 'EngineSheetRead.bas'})
+        self.assertEqual([name for name in text if name.endswith('.py') and re.search(r'\.sources\b', text[name])], ['facts.py'])
+        self.assertEqual([name for name in text if re.search(r'\bEnginePlan_Source\(', text[name])], ['EngineFacts.bas', 'EnginePlan.bas'])
 
     def test_both_engines_read_and_ignore(self) -> None:
         """T4: both readers take every figure of the registry, keep a blank blank, and refuse anything else."""
@@ -593,12 +621,12 @@ class Tables(TestCase):
                 with self.subTest(place=place, entered=entered), self.assertRaisesRegex(ScenarioError, rf'^Tax_Tables!{place}: '):
                     with_sources({place: entered})
         reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
-        check = reader.split('Private Sub CheckSources(', 1)[1].split('End Sub', 1)[0]
+        check = reader.split('Private Sub LoadSources(', 1)[1].split('End Sub', 1)[0]
         self.assertEqual(re.findall(r'\b[B-H]\d{3}\b', check), list(FIGURE_CELLS))
         self.assertIn(f'    ReadBaseArea "Sources", "Tax_Tables", "{law_sources.AREA}", jurisdiction\n', reader)
 
     def test_a_source_value_moves_the_fingerprint_only(self) -> None:
-        """T5: each figure has its place in the digest and its segment; changed figures change no result."""
+        """T5: each figure has its place in the digest and its segment; changed figures of the blocks no rule uses change no result."""
         payload = payload_of(lambda: with_sources({}))
         self.assertEqual((payload['schema'], payload['sources']),
                          ('risk-scenario-v8', {place: float(value) for place, value in FIGURE_CELLS.items()}))
@@ -607,7 +635,9 @@ class Tables(TestCase):
             place = next(iter(block.figures))
             with self.subTest(place=place):
                 self.assertEqual(len({plain.digest, *(with_sources({place: value}).digest for value in (None, 0, 1))}), 4)
-        changed = with_sources(dict.fromkeys(FIGURE_CELLS, 1))
+        unused = [place for key, block in law_sources.BLOCKS.items() if key not in USED for place in block.figures]
+        self.assertEqual(len(unused), 86)
+        changed = with_sources(dict.fromkeys(unused, 1))
         self.assertEqual(figures(changed), figures(plain))
         state = gate.found_build()['literals'][engine_context.STATE_SHEET]
         context = [text.strip('"') for cell, text in state.items() if cell.startswith(engine_context.SEGMENT_SOURCE_COLUMN)]
@@ -684,8 +714,8 @@ class Controls(TestCase):
         fields = list(ledger_fields.load())
         moved = [replace(field, column='J', index=10) if field.name == 'projection.gross_wages' else field for field in fields]
         self.assertNotEqual(cp3_digest(moved), CP3_FIELDS)
-        self.assertEqual(wrong_tasks(ledger_fields.staged() | {'year_policy.rmd_divisor': 'cp5-m1'}),
-                         ['year_policy.rmd_divisor: cp5-m1, listed cp5-h7-a'])
+        self.assertEqual(wrong_tasks(ledger_fields.staged() | {'projection.senior_deduction': 'cp5-h5b'}),
+                         ['projection.senior_deduction: cp5-h5b, listed cp5-m1'])
         self.assertNotEqual(ledger_fields.emit_vba(moved), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         shorter = {sheet: columns[:-1] if sheet == 'Year_Policy' else columns for sheet, columns in ledger.COLUMNS.items()}
         with patch.object(ledger, 'COLUMNS', shorter):

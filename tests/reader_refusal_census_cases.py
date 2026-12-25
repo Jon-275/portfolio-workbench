@@ -22,6 +22,8 @@ INVALID = 'Check the active plan inputs.'
 RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {input_order.ROWS[41]}.'
 REFERENCE = ('Enter a positive legacy Marketplace income reference on '
              f'Plan Inputs row {input_order.ROWS[62]} for retirement.')
+START_AGE = (f'Enter a whole age from 72 to 120 on Plan Inputs row {input_order.ROWS[input_order.START_AGE_ROW]}, '
+             'or leave it blank.')
 STAGED = input_order.STAGED[0].refusal
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
@@ -57,7 +59,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, STAGED) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, STAGED) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -140,6 +142,8 @@ PROBES = (
     plan('withdrawal-zero', {'D41': 0}, 'Inputs!B41: enter a positive safe withdrawal rate.', RATE),
     plan('reference-zero', {'D62': 0}, 'Inputs!B62: enter a positive legacy Marketplace income reference for retirement.',
          REFERENCE),
+    plan('start-age', {'D67': 71},
+         'Plan Inputs!D92: enter a whole age from 72 to 120, or leave it blank for the age the law sets.', START_AGE),
     # The status of the inputs no rule uses yet zeros B70, and VBA stops with its text.
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',

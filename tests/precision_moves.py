@@ -953,9 +953,9 @@ def at_stage(population: str, name: str, stage: str) -> Parts:
 
 
 def computed(population: str, name: str) -> Parts:
-    """Run one plan's base plan on the engine as it is now and return its figures in stored form."""
+    """Run one plan's base plan, with its inputs as v1.7.0 stored them, on the engine as it is now; return its figures."""
     if population == 'households':
-        model = python_baseline_model.model(baseline.read(name))
+        model = python_baseline_model.model(baseline.read(name), as_recorded=True)
     else:
         model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
     ledger, funding = baseline.computed(model)

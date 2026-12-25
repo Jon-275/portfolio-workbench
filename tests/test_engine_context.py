@@ -227,8 +227,8 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertFalse(all(PLAIN.fullmatch(f) or CHOICE.fullmatch(f) for f in mutant.values()))
 
     def test_blocks_follow_the_registry(self) -> None:
-        """The blocks are read in the registry's order, then the law sources, and Rules are the four build constants."""
-        self.assertEqual(tuple(block_areas()), (*ec.BASE_BLOCKS, ec.SOURCES))
+        """The blocks are read in the registry's order, and Rules are the four build constants."""
+        self.assertEqual(tuple(block_areas()), ec.BASE_BLOCKS)
         self.assertEqual(ec.registry_blocks()[:len(ec.BASE_BLOCKS)], ec.BASE_BLOCKS)
         self.assertEqual(RULES, (('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True),
                                  ('dated_history', True)))

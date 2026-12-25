@@ -1000,7 +1000,7 @@ class MarketNightly(TestCase):
     def test_market_carries_plan_identity_and_counts_only_after_verification(self):
         import engine_year_opening as opening
         import python_baseline as baseline
-        from risk_engine import plan_inputs
+        import python_baseline_model
 
         @dataclass
         class Risk:
@@ -1039,8 +1039,7 @@ class MarketNightly(TestCase):
 
         fake = SimpleNamespace(sources=lambda: {'EngineMarketRows': 'source'}, write_request=write, read_answer=read)
 
-        def load(book, *, overrides):
-            self.assertEqual(book, baseline.WORKBOOK)
+        def load(overrides):
             index = nightly.MARKET_CASES.index(overrides['name'])
             return Plan(Risk(100 + index, bool(index % 2)))
 
@@ -1051,7 +1050,7 @@ class MarketNightly(TestCase):
                 patch.object(parity, 'SOFFICE', 'stand-in'), patch.object(parity, 'create_profile', return_value=ok), \
                 patch.object(parity, 'install_profile') as install, patch.object(parity, 'run_macro', run), \
                 patch.object(opening, 'run_household', lambda name, plan: (name, plan)), \
-                patch.object(baseline, 'read', recorded), patch.object(plan_inputs, 'load_plan_inputs', load):
+                patch.object(baseline, 'read', recorded), patch.object(python_baseline_model, 'entered', load):
             fault = ''
             receipts = [nightly.run_shard(self.suite, i, Path(tmp), named=NAMED, on=ON) for i in range(1, 14)]
             self.assertEqual(nightly.suite_state(self.suite, receipts), ('pass', []))

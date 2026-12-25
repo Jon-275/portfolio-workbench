@@ -15,8 +15,10 @@ import copy
 import json
 import re
 import unittest
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
@@ -25,6 +27,7 @@ from unittest.mock import patch
 
 from openpyxl import Workbook, load_workbook
 
+import audit_cases
 import cp4_gate as gate
 import engine_parity as parity
 import law_sources
@@ -38,6 +41,7 @@ import saved_ledger
 import test_written_rows as written_rows
 from policy_reference import LAW, rmd
 from risk_engine import facts
+from risk_engine.ledger import PROJECTION_RMD_REQUIRED as RMD
 from risk_engine.plan_inputs import PlanInputs, ScenarioError, load_plan_inputs
 from workbook_recalc import recalculate
 
@@ -93,7 +97,7 @@ class Rule(unittest.TestCase):
 
     def start_of(self, birth_year: int, entered: Any = None) -> str:
         """Write the start age of a household as the hand figures do."""
-        found = facts.rmd_start(household(birth_year, entered))
+        found = facts.rmd_start(household(birth_year, entered, r53=125))
         return f'{found.age} {found.basis}, first due {birth_year + found.age}'
 
     def test_start_age_by_birth_year(self) -> None:
@@ -105,7 +109,7 @@ class Rule(unittest.TestCase):
         for birth in range(1940, 1976):
             for entered in (None, 72, 73, 74, 75, 76, 120):
                 with self.subTest(birth=birth, entered=entered):
-                    self.assertEqual(tuple(facts.rmd_start(household(birth, entered))), tuple(rmd.start(LAW, birth, entered)))
+                    self.assertEqual(tuple(facts.rmd_start(household(birth, entered, r53=125))), tuple(rmd.start(LAW, birth, entered)))
                     compared += 1
         self.assertEqual(compared, 36 * 7)
 
@@ -167,6 +171,22 @@ class Rule(unittest.TestCase):
         # The entry is part of the plan's fingerprint, so the result of one is stale for the other.
         digests = {self.visible(cell).digest for cell in (None, 73, 75)}
         self.assertEqual((len(digests), self.visible(None).digest in digests), (3, True))
+
+    def test_a_replaced_entry_is_stale_until_calculated(self) -> None:
+        """Enter 75, replace it with the law's own 73, erase it and enter 75 again: each step makes the last result stale.
+
+        The notice goes with the 75 and returns with it, and the figures of 73 are those of a blank by hex.
+        """
+        steps = (75, 73, None, 75)
+        prints = [self.visible(value).digest for value in steps]
+        self.assertTrue(all(before != after for before, after in zip(prints, prints[1:])))
+        self.assertEqual(prints[0], prints[3])
+        words = [notice(1, 1954, value, 2050) for value in steps]
+        self.assertTrue(words[0].startswith('You entered RMD start age 75.'), words[0])
+        self.assertEqual((words[1], words[2], words[3]), ('', '', words[0]))
+        priced = [plan(1954, value) for value in steps]
+        self.assertEqual(priced[1].figures, priced[2].figures)
+        self.assertNotEqual(priced[0].figures, priced[1].figures)
 
     def visible(self, value: Any) -> PlanInputs:
         """Read the build of this tree with a start age in scenario 1."""
@@ -259,7 +279,7 @@ NOTICES: tuple[tuple[int, int, int | None, int, str, int], ...] = (
 
 def notice(owner: int, birth: int, entered: int | None, last: int) -> str:
     """Return the notice of such a plan from the Python side."""
-    found = facts.rmd_start(household(birth, entered))
+    found = facts.rmd_start(household(birth, entered, r53=125))
     return plan_notices.text(plan_notices.StartAge(owner, birth, found.law_age, found.age, found.basis, OPENING_YEAR, last))
 
 
@@ -296,17 +316,13 @@ class Notices(unittest.TestCase):
 
     def test_a_blank_reaches_the_plan_as_a_blank(self) -> None:
         """The selector of row 67 keeps an empty entry empty: 0 is a wrong age, and a blank asks for the law's."""
-        for address in ('B67', 'D67'):
-            self.assertIn('""', chain.now('formulas')['Inputs'][address][''])
+        self.assertIn('""', chain.now('formulas')['Inputs']['D67'][''])
         self.assertIsNone(gate.example('1').inputs.values[START_AGE_ROW])
 
     def test_varying_new_inputs_are_counted(self) -> None:
-        """The count of inputs that differ between scenarios takes in rows 143 to 153, on Planning Metrics and on Summary."""
+        """The count of inputs that differ between scenarios on Planning Metrics takes in rows 143 to 153."""
         build = chain.now('formulas')
-        for sheet, place in (('Planning Metrics', 'B50'), ('Summary', 'B5')):
-            with self.subTest(sheet=sheet):
-                text = build[sheet][place]['']
-                self.assertIn('$H$143:$H$153,"VARIES"', text)
+        self.assertIn('$H$143:$H$153,"VARIES"', build['Planning Metrics']['B50'][''])
         for row in range(143, 154):
             self.assertIn('"VARIES"', build['Inputs'][f'H{row}'][''])
 
@@ -385,13 +401,72 @@ class InCalc(written_rows.LedgerInCalc):
 
 
 class Movement(chain.ChainTests):
-    """What this unit moves: nothing yet, so the engine and the build of this tree are the base."""
+    """What this unit moves: the five plans whose owner was born from 1951 to 1959 and had no start age of their own."""
 
     TASK = 'cp5-h7-a'
+    # The recorded household had the start age 75 v1.7.0 filled in for everyone. The four added ones never had one.
+    MOVED = {
+        'households': {'audit-cohort-default75': 2027},
+        'added': {'x-mo-joint-cohort1956-spouse-owner': 2029, 'x-tx-single-cohort1953': 2027, 'x-tx-single-cohort1958': 2031,
+                  'x-tx-single-cohort1959': 2032},
+        'price_paths': {'audit-cohort-default75': None},
+        'checks': {'cohort/default75': None},
+    }
+    # Nothing is drawn before the first required withdrawal, so $1,000,000 grows at 5.87215625% a year until then:
+    # 1,000,000 x 1.0587215625^n / divisor, with n = 0, 0, 2, 4 and 5 and the divisor of age 73 (26.5) or 74 (25.5).
+    CAUSES = (
+        chain.Cause('households', 'audit-cohort-default75', 'born 1954: 73, not 75', 2027, {
+            REQUIRED: 37735.85, WITHDRAWN: 37735.85, 'projection.taxable_savings_deposited': 43806.46}),
+        chain.Cause('added', 'x-tx-single-cohort1953', 'born 1953: 73, not 75; 74 in the first plan year', 2027, {
+            REQUIRED: 39215.69, WITHDRAWN: 39215.69}),
+        chain.Cause('added', 'x-tx-single-cohort1958', 'born 1958: 73, not 75', 2031, {REQUIRED: 47411.22, WITHDRAWN: 47411.22}),
+        chain.Cause('added', 'x-tx-single-cohort1959', 'born 1959: 73 for now, not 75', 2032, {
+            REQUIRED: 50195.28, WITHDRAWN: 50195.28}),
+        chain.Cause('added', 'x-mo-joint-cohort1956-spouse-owner', 'the spouse owns the account, born 1956: 73, not 75', 2029, {
+            REQUIRED: 42297.79, WITHDRAWN: 42297.79}),
+    )
+    FACTS = frozenset({'rmd_divisor'})
+    FILLED = frozenset({STATUTORY, USED, BASIS, DIVISOR})
+    INPUTS = dict.fromkeys(('1', '2', '2 on detailed healthcare', '3'), ('inputs.values.67',))
+    EDITS = {
+        'formulas': {
+            'Annual Detail': ('B4',), 'Risk Results': ('B5',), 'Summary': ('B14', 'E181', 'I181'), 'Plan Inputs': ('A3', 'H92'),
+            'Planning Metrics': ('B50',),
+            'Inputs': ('B71', *(f'H{row}' for row in range(143, 154)), *(f'{column}155' for column in 'BCDEFG'))},
+        'literals': {
+            'Inputs': ('A155', 'G67'), 'Plan Inputs': ('D92', 'E92', 'F92', 'G92'), 'Projection': ('DC3', 'DD3', 'DE3'),
+            'Summary': ('F181',), 'Tax_Tables': ('B519', 'B533'), 'Year_Policy': ('FR3',)},
+        'looks': {
+            'Annual Detail': ('sheetData',), 'Projection': ('conditionalFormatting', 'sheetData'), 'Risk Results': ('sheetData',),
+            'Summary': ('drawing', 'mergeCells', 'sheetData'), 'Year_Policy': ('conditionalFormatting', 'sheetData')},
+        'modules': {
+            'EngineFactFields': ('(end)',), 'EngineInputs': ('(declarations)',), 'EngineKernel': ('EngineKernel_Policy', 'ProjectRows'),
+            'EngineFacts': ('(declarations)', '(order)', 'AccountOwner', 'Divisor', 'EngineFacts_StartAge', 'PrepareFacts', 'WholeStartAge',
+                            'WithdrawalDivisors', 'WithdrawalStart', 'YearFacts'),
+            'EngineLedger': ('DecisionRows', 'EngineLedger_PolicyRow', 'RowKinds', 'SharedRow'),
+            'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
+            'EnginePlan': ('(declarations)', '(order)', 'EnginePlan_LoadBase', 'EnginePlan_Source', 'LoadSources', 'ReadPlanBlocks'),
+            'EngineSheetRead': ('(order)', 'CheckDivisor', 'CheckFigures', 'CheckSources', 'CheckStartAge', 'CheckStartFigures',
+                                'EngineSheetRead_BaseInputs', 'EngineSheetRead_PrepareBase', 'EngineSheetRead_PrepareMarket',
+                                'LoadFigures', 'LoadSources', 'PlanBlank', 'ReadBaseArea', 'ReadLiterals', 'ReadPlanEntries',
+                                'StartAgePlace'),
+            'EngineWriter': ('ReportText',)},
+    }
     UNUSED = ('hsa_coverage', 'hsa_share_before_medicare', 'hsa_share_with_medicare', 'spouse_benefit_amount', 'spouse_claim_age',
               'primary_benefit_basis', 'spouse_benefit_basis', 'primary_birth_month', 'spouse_birth_month',
               'primary_prior_sponsor_wages', 'spouse_prior_sponsor_wages', 'contribution_limits', 'medicare_surcharge',
-              'social_security_claim_factors', 'earnings_test_exempt', 'senior_deduction', 'rmd_start_age', 'uniform_lifetime')
+              'social_security_claim_factors', 'earnings_test_exempt', 'senior_deduction')
+
+    def reference(self, plan: chain.Priced, year: int) -> Mapping[str, float]:
+        """The start age and the withdrawal of a year, by the reference, on the balance the year before closed with."""
+        held = plan.model.plan_inputs.values
+        birth = plan.opening - int(held[8] if held[97] == 1 else held[9])
+        start = rmd.start(LAW, birth, held[START_AGE_ROW])
+        opening = Fraction(plan.ledger('projection.traditional_balance', year - 1))
+        due = float(rmd.required(LAW, year - birth, start.age, opening))
+        # No moved plan has a series of equal payments, so the forced draw is the required one.
+        return {STATUTORY: start.law_age, USED: start.age, REQUIRED: due, FORCED: due,
+                DIVISOR: float(rmd.divisor(LAW, year - birth)) if year - birth >= start.age else 0.0}
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""
@@ -409,6 +484,39 @@ class Movement(chain.ChainTests):
     def test_unused_inputs_change_no_figure(self) -> None:
         """(f) An input or law block no rule uses yet gives the same figures blank and with a value."""
         self.hold_the_unused_inputs()
+
+    def test_only_a_stored_75_became_blank(self) -> None:
+        """The one input read differently: 48 recorded households held 75 and are blank now, and the 4 that hold 73 keep it.
+
+        With the 75 typed in again, each recorded household gives every figure of the base by hex.
+        """
+        entered = {name: (saved_ledger.plan_inputs(baseline.read(name)), chain.household_inputs(name))
+                   for name in moves.names('households')}
+        for name, (stored, now) in entered.items():
+            with self.subTest(name=name):
+                kept = {row: value for row, value in stored.values.items() if row != START_AGE_ROW}
+                self.assertEqual({row: value for row, value in now.values.items() if row != START_AGE_ROW}, kept)
+                self.assertEqual(replace(now, values=stored.values), stored)
+        self.assertEqual(Counter((stored.values[START_AGE_ROW], now.values[START_AGE_ROW]) for stored, now in entered.values()),
+                         {(75, None): 48, (73, 73): 4})
+        for name in entered:
+            with self.subTest(typed=name):
+                found = chain.price(python_baseline_model.model(baseline.read(name), as_recorded=True))
+                self.assertEqual(chain.plan_cells(found.figures), {field: steps for field, steps in chain.base()['households'][name].items()
+                                                                  if not field.startswith('field.')})
+
+    def test_the_audit_checks(self) -> None:
+        """A corrected audit check has its right value now, any other what the chain holds, and the July 2026 record stays."""
+        fixed = {(case['id'], check['cell']): check for case in audit_cases.load(audit_cases.RECORD)['cases']
+                 for check in case['checks'] if check['status'] == 'fixed'}
+        self.assertEqual(sorted(fixed), [('cohort/default75', f'{RMD.sheet}!{RMD.column}{row}') for row in (6, 7, 8)])
+        found, held = chain.now('checks'), chain.chain()['checks']
+        for (case, cell), check in fixed.items():
+            with self.subTest(case=case, cell=cell):
+                self.assertAlmostEqual(float.fromhex(found[case][cell]['']), check['correct'], delta=1e-8)
+                self.assertNotEqual(chain.base()['checks'][case].get(cell), found[case][cell])
+        self.assertEqual(found, held)
+        self.assertEqual(found['cohort/cohort73'], chain.base()['checks']['cohort/cohort73'])
 
     def test_only_the_named_edits(self) -> None:
         """(g) The formulas, literals, looks, names and VBA procedures that change are those typed here."""

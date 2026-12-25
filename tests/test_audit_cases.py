@@ -22,6 +22,7 @@ import input_order
 import precision_moves
 import python_baseline as baseline
 import s2_record
+import saved_ledger
 from risk_engine.annual import first_yielding_sale
 
 # The evidence kit's ``cases`` dictionaries, keyed by legacy Inputs row (scenario column D).
@@ -655,7 +656,7 @@ class EngineReceiptConcurrency(TestCase):
             start.wait()
             audit.engine_receipt(Path(name))
 
-        with patch.object(audit, 'load_state_runtime_scenario', lambda file: str(file)), \
+        with patch.object(saved_ledger, 'live', lambda file: str(file)), \
                 patch.object(audit, 'NativeAnnualModel', Model), patch.object(audit, 'reconcile', figures), \
                 patch.object(h2_undone, 'undone', undone), patch.object(audit, 'priced_before_or1', lambda file: False):
             threads = [Thread(target=receipt, args=(name,)) for name in ('a', 'b')]

@@ -208,9 +208,10 @@ class Priced:
         return int(self.figures['ledger']['years'][0]['year']) - 1
 
     def ledger(self, field: str, year: int) -> Any:
-        """Return a ledger field's value in a calendar year; the opening year is the opening row."""
+        """Return a ledger field's value in a calendar year; the opening year is the opening row, which two sheets lack."""
         held = ledger.BY_NAME[field]
-        return self.view.values[held.sheet, ledger.FIRST_ROW + year - self.opening, held.column]
+        row = year - self.opening - (held.sheet in ('Year_Policy', 'Funding_Detail'))
+        return self.view.values[held.sheet, ledger.FIRST_ROW + row, held.column] if row >= 0 else None
 
 
 @cache

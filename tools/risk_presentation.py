@@ -2,6 +2,8 @@
 
 import re
 
+import plan_notices
+
 SHEET = 'Risk Results'
 DATA_SHEET = 'Risk_Data'
 STATUS = f'{DATA_SHEET}!$Z$1'
@@ -132,7 +134,7 @@ def configure(put, display_dollars, price_index_at, future_view):
         f'IF({future_view},"Future dollars","Today’s dollars")&" from Summary. Balances are before estimated tax on traditional savings."',
         '"Choose Run market risk on Summary after reviewing your inputs."',
     ), 'report_caption')
-    cell('B5', display(volatility_notice()), 'report_caption')
+    cell('B5', display(f'{volatility_notice()}&{plan_notices.appended()}'), 'report_caption')
     cell('K2', 'Back to Summary', 'report_link')
     cell('K3', 'Market risk settings', 'report_link')
     cell('K4', 'Open saved risk data', 'report_link')

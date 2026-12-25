@@ -29,10 +29,10 @@ from unittest import TestCase, skipUnless
 
 import audit_cases
 import precision_moves as moves
+import saved_ledger
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine.annual import reconcile
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.scenario import load_state_runtime_scenario
 
 # The audit cases whose base plan stage S3 moves.
 MOVED = ('edge/oregon', 'other/oregon', 'control/smaller')
@@ -57,7 +57,7 @@ def household(case: str) -> str:
 
 def run(file: Path, side: str) -> tuple[dict[str, Any], dict[str, str]]:
     """Run a calculated workbook's base plan at S3 or S2; return its reconcile receipt and its audited values by hex."""
-    model = NativeAnnualModel(load_state_runtime_scenario(file))
+    model = NativeAnnualModel(saved_ledger.live(file))
     with moves.ENGINE[side]():  # since OR-1 each stage engine also has v1.7.0's Oregon amounts, as the workbook
         plan = model.run(model.baseline_returns, audit=True)
         receipt = reconcile(model, plan)

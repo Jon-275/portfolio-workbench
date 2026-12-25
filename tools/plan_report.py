@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from openpyxl.utils.cell import absolute_coordinate
 
+import plan_notices
 import risk_presentation as risk
 import state_tax_table
 from filing_profile import PROFILE_ROW
@@ -194,6 +195,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     ), 'report_caption')
     restricted = display_dollars(f'{METRICS_REF}$B$6', end_cpi)
     summary('B13', f'=IF(N({METRICS_REF}$B$6)>0,TEXT({restricted},{dollars})&" in unavailable workplace Roth","")', 'report_caption')
+    summary('B14', f'={plan_notices.joined()}', 'report_caption')
     summary('B29', f'=IF({FUTURE_VIEW},"Future dollars use each year’s prices.","Today’s dollars use opening-year prices.")&" Balances are before estimated tax on traditional savings."', 'report_caption')
     summary('B30', risk.display(
         '"The band shows the middle 80% at each age. Its edges can come from different paths."'
@@ -432,7 +434,7 @@ def configure_policy_scope(put: Callable[[str, str, str, str], None], *,
         table = (f'IF({baseline},"{state_tax_table.BASELINE_CAPTION}",'
                  f'{state_tax_table.selected("Report tax tables, Annual Detail")})')
         put(APPENDIX, 'B4', f'=IF({FUTURE_VIEW},"Future dollars","Today’s dollars")'
-            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover."', 'report_caption')
+            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover."&{plan_notices.appended()}', 'report_caption')
         risk_scope = f'"Opening year "&TEXT(Inputs!$B$130,"0")&" • "&{short_scope}'
         put(risk.SHEET, 'B9', risk.display(risk_scope), 'report_caption')
         return

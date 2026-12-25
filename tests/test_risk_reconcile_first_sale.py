@@ -47,6 +47,7 @@ import audit_cases
 import h2_undone
 import precision_moves
 import python_baseline
+import saved_ledger
 from risk_engine.annual import SHORTFALL, first_yielding_sale, held_to_workbook, reconcile, reconciled_line
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.report import run_analysis
@@ -269,7 +270,7 @@ class ShippedExampleTests(TestCase):
         to the results shown (the whole-dollar walk) the same 24 years reconcile and 614 later
         values differ.
         """
-        model = NativeAnnualModel(load_scenario(SHIPPED))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
         shown = reconcile(model, model.run(model.baseline_returns, audit=True))
         with cent_run():
             found = reconcile(model, model.run(model.baseline_returns, audit=True))
@@ -291,7 +292,7 @@ class ShippedExampleTests(TestCase):
         ``h2_undone`` is the whole engine of stage S1c, so it also puts back the state arithmetic
         before S3 and the funding search before S4: the run is then the cent run itself.
         """
-        model = NativeAnnualModel(load_scenario(SHIPPED))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
         with h2_undone.undone():
             found = reconcile(model, model.run(model.baseline_returns, audit=True))
         largest = max(found['max_difference'], found['known_h2_max_difference'])
@@ -303,7 +304,7 @@ class ShippedExampleTests(TestCase):
 
     def test_the_risk_report_states_the_engine_run(self) -> None:
         """One base plan identity, independent of the release comparisons, reaches JSON, CLI and Overview."""
-        scenario = load_scenario(SHIPPED)
+        scenario = saved_ledger.with_law_figures(load_scenario(SHIPPED))
         lines: list[str] = []
         report = run_analysis(scenario, trials=1, seed=1, volatility=1, source_sha256=scenario.workbook_sha256,
                               workbook_calculation='Test', progress=lines.append)

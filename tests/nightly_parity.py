@@ -452,13 +452,13 @@ def market_full_batch(shard: int, of: int, limit: float) -> Measured:
     import engine_year_opening as opening
     import market_full
     import python_baseline as baseline
-    from risk_engine.plan_inputs import load_plan_inputs
+    import python_baseline_model
 
     if of != len(MARKET_CASES) or not 1 <= shard <= of:
         raise ValueError('Each market shard requires exactly one recorded household.')
     name = MARKET_CASES[shard - 1]
     entered = baseline.read(name)['entered']['overrides']
-    inputs = load_plan_inputs(baseline.WORKBOOK, overrides=entered)
+    inputs = python_baseline_model.entered(entered)
     plan = replace(inputs, risk=replace(inputs.risk, pairs=5))
     with TemporaryDirectory(prefix='nightly-market-') as scratch:
         profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
@@ -856,7 +856,7 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
     Suite('facts', 'cp3-k3', 'the facts of every fixture household, every value, and the refusal cases', 'transport',
-          run=facts, pins={'compared': 656_842, 'households': 71, 'refusal_cases': 38}, limit_s=3600.0),
+          run=facts, pins={'compared': 656_842, 'households': 71, 'refusal_cases': 50}, limit_s=3600.0),
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),

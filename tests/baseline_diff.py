@@ -20,13 +20,13 @@ from operator import eq
 from pathlib import Path
 
 import ledger_fields
+import python_baseline_model
 import shared_state_baseline as baseline
 from risk_engine.market_batch import planned_openings
 from risk_engine.annual import SHORTFALL
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, run_path
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.plan_inputs import load_plan_inputs
 
 
 ROOT = baseline.ROOT
@@ -368,7 +368,7 @@ def texas_record() -> dict[str, object]:
     so a last-digit difference between machines' math libraries does not read as a move.
     """
     workbook = ROOT / 'workbook' / 'retirement-model.xlsm'
-    inputs = load_plan_inputs(workbook)
+    inputs = python_baseline_model.entered()
     pairs, seed = inputs.risk.pairs, inputs.risk.seed
     if inputs.risk.vary_inflation:
         raise ValueError('The recorded example holds inflation fixed.')

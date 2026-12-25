@@ -1,6 +1,6 @@
 """The base context of the engine candidate: which cells drive a base result, and the cells that say so.
 
-A base result is current only for the inputs it was computed from. The reader loads five
+A base result is current only for the inputs it was computed from. The reader loads six
 blocks (``BASE_BLOCKS``, the registry's order in ``contracts/engine_facts.json``); this
 module finds every cell those blocks depend on and writes, on the ``Engine_State`` sheet,
 one context segment for each cell a person can edit, the chunks the segments are joined
@@ -92,8 +92,8 @@ SEGMENT_ERROR, SEGMENT_END = 'NA()', '|'
 FORMULA_MARK, LITERAL_MARK = 'f', 'v'
 
 # The base blocks, by the registry's block order, and where each is read on the candidate.
-BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules')
-# The law source blocks. Both readers read and check them last, and no rule uses them, so the registry has no such block.
+BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources')
+# The law source blocks, which both readers read last.
 SOURCES = 'Sources'
 PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
 LAW_COLUMNS = 'ABCDEFGH'
@@ -382,7 +382,7 @@ def rules_area() -> str:
 
 
 def block_areas() -> dict[str, str]:
-    """Each base block's range on the candidate, by block name, in the registry's order, then the law sources."""
+    """Each base block's range on the candidate, by block name, in the registry's order."""
     return {
         'Plan': f'{PLAN_SHEET}!$B$1:$B${PLAN_ROW_TOTAL}',
         'Law': f'{LAW_SHEET}!$A$1:$H${TAX_TABLE_LAST_ROW}',
@@ -663,7 +663,15 @@ def reader_mapping() -> str:
         for c, col in enumerate('BC', 1):
             expression = input_order.relay(f'{col}{74 + r}').replace('"', '""')
             lines.extend((f'        Case {2 * r + c}', f'            ExpenseLink = "{expression}"'))
+    row = input_order.START_AGE_ROW
+    columns, places = zip(*((column, input_order.ENTRIES[f'{column}{row}'][1:]) for column in 'DEF'), strict=True)
+    if len(set(places)) != 1:
+        raise ValueError(f'The start ages of Inputs row {row} do not share one row of {input_order.SHEET}.')
     lines.extend(('    End Select', 'End Function', '',
+                  "' The cell where a person enters the start age of required withdrawals for the selected scenario.",
+                  'Private Function StartAgePlace(ByVal scenario As Double) As String',
+                  f'    StartAgePlace = "{input_order.SHEET}!" & Mid$("{"".join(columns)}", CLng(scenario), 1) & "{places[0]}"',
+                  'End Function', '',
                   "' Locate the editable source independently of the resolved input block.",
                   'Private Function ExpenseSource() As Range',
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('
@@ -675,11 +683,12 @@ def reader_mapping() -> str:
         sheet, address = area.split('!')
         lines.append(f'    ReadBaseArea "{label}", "{sheet}", "{address}", jurisdiction')
     lines.extend(('End Sub', '',
-                  "' Check each figure of the law sources (law_sources.FIGURES).",
-                  "' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.",
-                  "' Source: record:law-figures-that-no-rule-uses-yet",
-                  'Private Sub CheckSources(ByRef held As Variant)'))
+                  "' Load each figure of the law sources (law_sources.FIGURES). Any other cell of the area stays blank.",
+                  "' Rule: a law figure is a number or a blank, and anything else stops the calculation.",
+                  "' Source: record:law-figures-of-the-source-blocks",
+                  'Private Sub LoadSources(ByRef held As Variant)', '    Dim b As Long',
+                  f'    b = EngineInputs_AddBlock("{SOURCES}", SOURCE_ROW_TOTAL, SOURCE_COLUMN_TOTAL)'))
     places = tuple(law_sources.FIGURES)
     for start in range(0, len(places), 20):
-        lines.append(f'    CheckFigures held, {law_sources.FIRST_ROW}, "{" ".join(places[start:start + 20])}"')
+        lines.append(f'    LoadFigures b, held, "{" ".join(places[start:start + 20])}"')
     return '\n'.join([*lines, 'End Sub', ''])

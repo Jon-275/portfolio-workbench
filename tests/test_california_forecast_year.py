@@ -5,8 +5,8 @@ from math import ceil
 import unittest
 
 import python_baseline as baseline
+import python_baseline_model
 from risk_engine import ledger
-from risk_engine.plan_inputs import load_plan_inputs
 import test_written_rows as rows
 
 
@@ -22,7 +22,7 @@ class CaliforniaForecastYear(unittest.TestCase):
         for opening, steps in ((2525, 6059525), (2697, 423587739), (2698, 434177432)):
             with self.subTest(opening=opening):
                 entered = {**inputs, 'B8': opening, 'F14': 36, 'F15': 36}
-                plan = load_plan_inputs(baseline.WORKBOOK, overrides={'Plan Inputs': entered})
+                plan = python_baseline_model.entered({'Plan Inputs': entered})
                 actual = driver.compare(f'ca-single-{opening}', plan, (None,))
 
                 def read(name: str, offset: int = 0, kind: int = 1) -> float:

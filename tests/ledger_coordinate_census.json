@@ -33,6 +33,10 @@
   "tests/test_six_state_release_matrix.py": 1
  },
  "raised": {
+  "tests/golden/expected_moves/cp5-h7-a.json": {
+   "count": 3,
+   "reason": "New in v1.8.0 (task cp5-h7-a). The record names the three audit checks of case cohort/default75 that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
   "tools/risk_engine/facts.py": {
    "count": 6,
    "reason": "New in v1.8.0. The facts unit names, in docstrings and refusal messages, the saved v1.7.0 cell each computed fact replaces; they name where a formula lives, and no saved cell is read or rounded to."

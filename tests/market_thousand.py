@@ -27,9 +27,9 @@ import engine_parity as parity
 import engine_year_opening as opening
 import market_full
 import python_baseline as baseline
+import python_baseline_model
 from market_order_probes import order
 from parity_fields import RECORD_FIELDS, TRIAL_FIELDS, fields_digest
-from risk_engine.plan_inputs import load_plan_inputs
 from test_market_path_run import scenario_audit
 from test_written_rows import AUDIT
 
@@ -142,7 +142,7 @@ class HostStopped(RuntimeError):
 
 def texas():
     """Use the recorded overrides as entered. Never reduce the pair count or shorten the calendar."""
-    return load_plan_inputs(baseline.WORKBOOK, overrides=baseline.read(HOUSEHOLD)['entered']['overrides'])
+    return python_baseline_model.entered(baseline.read(HOUSEHOLD)['entered']['overrides'])
 
 
 def require_plan(plan: Any) -> None:

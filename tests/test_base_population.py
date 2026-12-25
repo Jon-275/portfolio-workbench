@@ -17,7 +17,7 @@ class Population(unittest.TestCase):
     def test_checks_detect_missing_cases_and_bad_cells(self) -> None:
         """A complete run covers every ledger and loaded field, including the opening."""
         reports = [dict(name=name, cells=60228, years={'ks': 4, 'or': 36}.get(name[:2], 60),
-                        loaded=2369, comparison_cells=1210 if population.compares() else 0,
+                        loaded=3401, comparison_cells=1210 if population.compares() else 0,
                         by_sheet={s: 126 * len(c) for s, c in population.candidate_layout.headers().items()},
                         types={'n': 60228}, differing=0) for name in population.cases()]
         population.require_full(reports)
@@ -30,7 +30,7 @@ class Population(unittest.TestCase):
 
     def test_published_returns_and_funding_identity(self) -> None:
         """Check actual amounts independently of the rectangle test, including false blanks and reasons."""
-        inputs = population.saved_ledger.plan_inputs(population.baseline.read('texas-example'))
+        inputs = population.python_baseline_model.inputs(population.baseline.read('texas-example'))
         view, path = population.price(inputs)
         receipt = population.financial_checks(view.cells, path)
         self.assertEqual(receipt['blank_returns'], 1)

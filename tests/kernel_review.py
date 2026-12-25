@@ -10,11 +10,11 @@ import engine_parity as parity
 import engine_year_opening as opening
 from parity_fields import LEDGER_FIELDS, fields_digest
 import python_baseline as baseline
+import python_baseline_model
 import review_seam
 from risk_engine import ledger_view
 from risk_engine.annual import AnnualModel, YearNeedsReview
 from risk_engine.facts import plan_facts
-from risk_engine.plan_inputs import load_plan_inputs
 import test_written_rows as rows
 
 
@@ -22,7 +22,7 @@ def prepare(folder: Path) -> dict[fixture.Key, float]:
     """Read the physical workbook inputs. Supply only the household, rates and schema to VBA."""
     inputs = dict(baseline.read('ca-single')['entered']['overrides']['Plan Inputs'])
     inputs.update(B8=2150, F12=60, F14=61, F15=62, F23=6000000, B121=2152, C121=15000000)
-    plan = load_plan_inputs(baseline.WORKBOOK, overrides={'Plan Inputs': inputs})
+    plan = python_baseline_model.entered({'Plan Inputs': inputs})
     model = AnnualModel.from_facts(plan, plan_facts(plan))
     base = opening.run_household('ca-single', plan)
     if len(model.periods) != 2 or len(base.opened) != 2:

@@ -31,16 +31,17 @@ Private mSavedCells() As Double
 ' Refused here and in Python with one reason each: an entered inflation rate or a rate of
 ' the Samples path that is not finite or not above -100%; a Samples path that is not one
 ' rate a plan year; an opening year before 2026; an account owner (Inputs row 97) that is
-' not 1 or 2; and an entered coverage choice that is not a whole number from 0 to 4. One
+' not 1 or 2; an entered start age of required withdrawals (Inputs row 67) that is not a whole
+' number from 72 to 120; and an entered coverage choice that is not a whole number from 0 to 4. One
 ' plus such a rate is positive. Each compounded price must also remain a normal Double.
 '
 ' Refused in both, but worded differently: a blank, a text or a logical value where a number
 ' is read. Python names the Inputs row or the Tax_Tables cell; the kernel turns no number
 ' into text (port rule 16), so EnginePlan gives one reason for any row and one for any law
-' cell. Known differences: a plan whose selected life-expectancy divisor is blank is refused
-' here as a law cell and in Python as "The distribution period"; an unselected divisor cell or
-' a direct Roth contribution cell that is blank is not refused here, where Python's table
-' lookup stops with a KeyError.
+' cell. The same holds for a start age or a life-expectancy divisor of the law that makes no
+' sense; the sheet reader names the cell before the kernel runs. Known difference: a direct Roth
+' contribution cell that is blank is not refused here, where Python's table lookup stops with a
+' KeyError.
 '
 ' Confirmed payroll (the last section) ports tools/risk_engine/annual_payroll.py and the
 ' binding of AnnualModel._bind: a plan with a Payroll block must confirm every working year
@@ -58,9 +59,23 @@ Private Const PROFILE_ROW As Long = 137
 Private Const HISTORY_FIRST_STATUS_ROW As Long = 138
 Private Const HISTORY_SECOND_STATUS_ROW As Long = 139
 Private Const NEVER_ENROLLED As Long = 126
+' The start age of required withdrawals: its Inputs row and range, and its rows on Tax_Tables (facts.START_AGE_COHORTS).
+Private Const START_AGE_ROW As Long = 67
+Private Const YOUNGEST_START As Long = 72
+Private Const OLDEST_START As Long = 120
+Private Const FIRST_COHORT_ROW As Long = 521
+Private Const UNSETTLED_COHORT_ROW As Long = 523
+Private Const LAST_COHORT_ROW As Long = 524
+Private Const START_STATUS_ROW As Long = 525
+Private Const DIVISOR_72_ROW As Long = 535
+' The codes of the start age's basis, in the order the report writes them.
+Private Const START_BASIS_LAW As Long = 1
+Private Const START_BASIS_PROVISIONAL As Long = 2
+Private Const START_BASIS_HYPOTHETICAL As Long = 3
 Private Const COLUMN_A As Long = 1
 Private Const COLUMN_B As Long = 2
 Private Const COLUMN_C As Long = 3
+Private Const COLUMN_D As Long = 4
 Private Const COLUMN_H As Long = 8
 
 ' One plan year's cells, as facts._year_cells and facts._health name them by sheet and column.
@@ -121,6 +136,10 @@ Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
 Private mCell(1 To 35) As Double
+Private mStartAge As Double
+Private mStartLaw As Double
+Private mStartBasis As Double
+Private mDivisor(72 To 120) As Double
 Private mBudgetHeld As Boolean
 Private mPayHeld() As Boolean
 Private mPay() As Double
@@ -870,21 +889,95 @@ Private Function OlderSingle(ByVal stepAt As Long, ByVal covered As Boolean) As 
     End If
 End Function
 
-' The life-expectancy divisor at a place of facts._year_facts' table: 27.4, then B99 to B131,
-' then H99 to H113.
-Private Function Divisor(ByVal place As Double) As Double
-    Dim tenths As Double
-    Dim ten As Double
-    If place = 0 Then
-        tenths = 274
-        ten = 10
-        Divisor = tenths / ten
-    ElseIf place <= 33 Then
-        Divisor = EnginePlan_Law(EnginePlan_Count(98 + place), COLUMN_B)
+' Rule: the age of the account's owner decides the withdrawal, so another owner code is refused.
+' Source: table:rmd_start_age
+' Python: risk_engine.facts:_owner
+Private Function AccountOwner() As Long
+    Dim owner As Double
+    owner = Entered(97)
+    If owner = 1 Then
+        AccountOwner = 1
+    ElseIf owner = 2 Then
+        AccountOwner = 2
     Else
-        Divisor = EnginePlan_Law(EnginePlan_Count(65 + place), COLUMN_H)
+        Refuse "The account owner must be the primary or the spouse."
     End If
 End Function
+
+' Rule: a start age is a whole number from 72 to 120.
+' Source: table:rmd_start_age
+' Python: risk_engine.facts:_start_age
+Private Function WholeStartAge(ByVal value As Double, ByVal reason As String) As Double
+    If Not (value >= YOUNGEST_START And value <= OLDEST_START) Then Refuse reason
+    If EnginePlan_Whole(value) <> value Then Refuse reason
+    WholeStartAge = value
+End Function
+
+' Rule: required withdrawals start at the age the law gives the owner's birth year; an entered age replaces it.
+' Source: table:rmd_start_age
+' Python: risk_engine.facts:rmd_start
+Private Sub WithdrawalStart()
+    Dim birth As Double
+    Dim openedIn As Double
+    Dim age As Double
+    Dim status As Double
+    Dim found As Long
+    Dim r As Long
+    Dim after As Boolean
+    Dim before As Boolean
+    openedIn = BASE_YEAR
+    If EnginePlan_Has(130) Then openedIn = EnginePlan_Whole(Entered(130))
+    birth = openedIn - EnginePlan_Whole(Entered(7 + AccountOwner()))
+    found = 0
+    For r = FIRST_COHORT_ROW To LAST_COHORT_ROW
+        after = True
+        If r > FIRST_COHORT_ROW Then after = (birth >= EnginePlan_Source(r, COLUMN_B))
+        before = True
+        If r < LAST_COHORT_ROW Then before = (birth <= EnginePlan_Source(r, COLUMN_C))
+        age = WholeStartAge(EnginePlan_Source(r, COLUMN_D), "A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.")
+        If after And before And found = 0 Then
+            found = r
+            mStartLaw = age
+        End If
+    Next r
+    status = EnginePlan_Source(START_STATUS_ROW, COLUMN_B)
+    If status <> 0 And status <> 1 Then Refuse "Tax_Tables!B525 needs 0 for law or 1 for provisional."
+    If found = 0 Then Refuse "Tax_Tables!B521:D524 needs a start age for every birth year."
+    mStartAge = mStartLaw
+    If EnginePlan_Has(START_AGE_ROW) Then
+        mStartAge = WholeStartAge(Entered(START_AGE_ROW), "Inputs row 67 needs a whole age from 72 to 120.")
+    End If
+    mStartBasis = START_BASIS_LAW
+    If found = UNSETTLED_COHORT_ROW And status = 1 Then mStartBasis = START_BASIS_PROVISIONAL
+    If mStartAge <> mStartLaw Then mStartBasis = START_BASIS_HYPOTHETICAL
+End Sub
+
+' Rule: the Uniform Lifetime divisors for ages 72 to 120: B535, then B99 to B131, then H99 to H113, each above 0.
+' Source: table:uniform_lifetime
+' Python: risk_engine.facts:rmd_divisors
+Private Sub WithdrawalDivisors()
+    Dim age As Long
+    mDivisor(YOUNGEST_START) = EnginePlan_Source(DIVISOR_72_ROW, COLUMN_B)
+    For age = 73 To 105
+        mDivisor(age) = EnginePlan_Law(26 + age, COLUMN_B)
+    Next age
+    For age = 106 To OLDEST_START
+        mDivisor(age) = EnginePlan_Law(age - 7, COLUMN_H)
+    Next age
+    For age = YOUNGEST_START To OLDEST_START
+        If Not (mDivisor(age) > 0) Then Refuse "A life-expectancy divisor on Tax_Tables must be a number above 0."
+    Next age
+End Sub
+
+' Rule: every plan row shows the age used, the age the law gives, and how the two relate.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_start_cells
+Public Sub EngineFacts_StartAge(ByRef lawAge As Double, ByRef usedAge As Double, ByRef basis As Double)
+    If Not mPrepared Then Refuse "Rebuild projection inputs."
+    lawAge = mStartLaw
+    usedAge = mStartAge
+    basis = mStartBasis
+End Sub
 
 ' Port of facts._year_facts: one plan year's facts from its cells, with the arithmetic of the
 ' v1.7.0 engine's period, into row k of the facts grid.
@@ -924,14 +1017,9 @@ Private Sub YearFacts(ByVal k As Long)
     Dim account As Long
     age = mCell(P_AGE)
     spouseAge = mCell(P_SPOUSE_AGE)
-    owner = Entered(97)
-    If owner = 1 Then
-        ownerAge = age
-    ElseIf owner = 2 Then
-        ownerAge = spouseAge
-    Else
-        Refuse "The account owner must be the primary or the spouse."
-    End If
+    owner = AccountOwner()
+    ownerAge = age
+    If owner = 2 Then ownerAge = spouseAge
     working = (mCell(P_PHASE) = CODE_PHASE_WORKING)
     singleFiler = (mCell(P_FILING) = CODE_FILING_STATUS_SINGLE)
     primaryOnly = EnginePlan_IsText(PROFILE_ROW, "Single")
@@ -1024,7 +1112,7 @@ Private Sub YearFacts(ByVal k As Long)
         End If
     End If
     divisorValue = 0
-    If ownerAge >= MaxOf(72, Entered(67)) Then divisorValue = Divisor(MinOf(ownerAge, 120) - 72)
+    If ownerAge >= mStartAge Then divisorValue = mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))
     seppOwnerAge = EnginePlan_Whole(Entered(7 + owner)) + _
         MaxOf(1, EnginePlan_Whole(Entered(10)) - EnginePlan_Whole(Entered(8)))
     sepp = False
@@ -1146,6 +1234,8 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
     Calendar onSamples, customPath, lastAge, prices
     InputRows
     Assumptions
+    WithdrawalStart
+    WithdrawalDivisors
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
     ReDim mSavedCells(0 To mYearTotal, 1 To H_SPOUSE_MEDICARE)

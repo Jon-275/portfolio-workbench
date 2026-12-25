@@ -10,6 +10,7 @@ between 501 and 800 characters is touched.
 - L1. No cell formula, defined name, conditional format or validation is over 800 characters.
 - L2. The split is a substitution: putting each helper's text back where it is read gives the text of
   before, character for character.
+  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``.
 - L3. The texts of before are frozen: ``FROZEN`` holds the length and SHA-256 of each of the 17 as the build
   of unit K9-5 held them, and the texts put back are held to those.
 - L4. An argument moves only where a reference to a cell that holds its value reads as the value
@@ -93,14 +94,16 @@ LIMIT = engine_context.MAX_FORMULA
 # The 17 formulas over the limit in the build of unit K9-5: the length and the SHA-256 of each text.
 # The four that name cells or rows of Plan Inputs (Inputs!B71 and B142, Engine_State!AL5 and AL6) follow the layout
 # of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
-# opening year and the two birth years where it named the two ages.
+# opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
+# the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 FROZEN = {
-    ('Inputs', 'B71'): (5694, '80f56a5b5a6f6742d14e2dc5dff0f4050ea6aab3d4960a931ab4171df3473378'),
+    ('Inputs', 'B71'): (5857, '6cab07cb1a832f36ffbc4128887ede6951532816fdce0928313c12ba008bf064'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
     ('Inputs', 'B142'): (3560, 'b2d68fbcf972336061d197afecd8adfc703d0601a564613423bd6b0214073ec1'),
+    ('Inputs', 'B155'): (1052, 'e2666b9ab8086cabe07bfc2e5e2bfa7036631d70fbbcd73efe2e8c306bfd90f0'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
@@ -118,7 +121,7 @@ FROZEN = {
 PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk Results', 'B3')})
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
-SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): '', ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
@@ -128,8 +131,8 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Summary', 'B9'): 'Based on the assumpt
 IDENTITY = '2964c3131d0ad08ff2cfa99e7e4303b95c5f3455eed2074a5e0ac142a7556c65'
 CONTEXT = 'a5dac1fa3a5976fb236e8cebf5f9d619fa57f85d622102cd9aaeddf615b5debf'
 # The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
-# and cp4-l1a2 took 154.
-KEPT_ROWS = (155, 160)
+# cp4-l1a2 took 154 and cp5-h7-a took 155.
+KEPT_ROWS = (156, 160)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 

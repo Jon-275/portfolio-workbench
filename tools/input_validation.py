@@ -3,7 +3,7 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED, StagedInput
+from input_order import SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED, START_AGE_ROW, StagedInput
 from irmaa_history import HISTORY
 import state_catalog
 import state_tax_table
@@ -37,11 +37,16 @@ def _rows(*rows):
 
 
 _PHASE_ROWS = (12, 36, 37)
+# The ages a person may enter as the start of required withdrawals.
+YOUNGEST_START_AGE, OLDEST_START_AGE = 72, 120
 
 
 _INPUT_RULES = (
     _between('B4', 1, 3, 'Choose scenario 1, 2 or 3.', whole=True),
-    _ages('D8:F10 ' + _rows(45, 50, 53, 67, 87, 88)),
+    _ages('D8:F10 ' + _rows(45, 50, 53, 87, 88)),
+    _between(_rows(START_AGE_ROW), YOUNGEST_START_AGE, OLDEST_START_AGE,
+             f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE}, or leave blank for the age the law sets.',
+             whole=True, optional=True),
     _between(_rows(11, 28, 48, 97, 121), 1, 2, 'Enter 1 or 2 as shown in the row note.', whole=True),
     _minimum('D13:F13', -1, 'Enter wage growth of at least −100%.'),
     _minimum('D14:F14', -1, 'Enter inflation above −100%.', strict=True),
@@ -235,8 +240,9 @@ def core_input_checks(*, single_profile: str | None = None):
                 if last is not None:
                     conditions.append(f'{ref}<={last}')
                 expression = 'AND(' + ','.join(conditions) + ')'
-            if row in _PHASE_ROWS:
-                # The selected phase requires pay and spending only in years that use them.
+            if row in (*_PHASE_ROWS, START_AGE_ROW):
+                # The selected phase requires pay and spending only in years that use them, and a blank start age
+                # asks for the law's.
                 # Check the input itself: a reference to an empty scenario cell may display as zero.
                 expression = f'OR(ISBLANK(INDEX(D{row}:F{row},1,B4)),{expression})'
             if single_profile is not None and row in (9, 11, 54, 55, 56, 57):
@@ -247,7 +253,10 @@ def core_input_checks(*, single_profile: str | None = None):
             # Each IFERROR isolates bad pasted text or Excel errors to the relevant inputs.
             failing = 'NOT(IFERROR(AND(' + ','.join(expressions) + '),FALSE()))'
             first_row = rows[0]
-            if len(rows) == 1:
+            if rows == [START_AGE_ROW]:
+                issue = (f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE} on Inputs row {START_AGE_ROW}, '
+                         'or leave it blank')
+            elif len(rows) == 1:
                 issue = f'Check Inputs row {first_row}'
             else:
                 issue = _GROUP_MESSAGES.get(first_row, f'Check Inputs rows {first_row}–{rows[-1]}')
@@ -256,7 +265,7 @@ def core_input_checks(*, single_profile: str | None = None):
 
 
 _GROUP_MESSAGES = {
-    8: 'Check both ages, Social Security, the conversion end age and the plan horizon',
+    8: 'Check both birth years, Social Security, the conversion end age and the plan horizon',
     11: 'Check the number of earners, Roth account type and withdrawal order on Inputs',
     12: 'Check for text or a negative amount in pay, savings, spending and income on Inputs',
     29: 'Check the first Roth tax year on Inputs',

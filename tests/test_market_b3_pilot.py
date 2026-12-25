@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import market_b3_pilot as pilot
+import python_baseline_model
 
 
 def kansas_invariants(raw: bytes) -> str:
@@ -66,7 +67,7 @@ class PilotControls(unittest.TestCase):
         from math import floor, nextafter
         from v170_precision import saved_precision
 
-        plan = pilot.load_plan_inputs(pilot.baseline.WORKBOOK, overrides={
+        plan = python_baseline_model.entered({
             'Plan Inputs': {'D15': 36},
             'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06, 'B32': 0}})
         numbers, _ = pilot.full._expected(plan)

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     import nightly_parity
 
 # The live output total includes the conversion block. B7 inputs are a separate count.
-PINS = {'plans': 13, 'years': 620, 'read': 30797, 'cells': 782964, 'comparison_cells': 15730, 'compared': 798694}
+PINS = {'plans': 13, 'years': 620, 'read': 44213, 'cells': 782964, 'comparison_cells': 15730, 'compared': 798694}
 
 
 def _loaded(found: nightly_parity.Measured, name: str, file: Path, blocks: dict[str, Any]) -> int:
@@ -97,7 +97,7 @@ def _measure(found: nightly_parity.Measured, folder: Path, plan: Path, name: str
     import base_population as base
     from ledger_fields import comparison_fields
 
-    recorded = base.saved_ledger.plan_inputs(base.baseline.read(name))
+    recorded = base.python_baseline_model.inputs(base.baseline.read(name))
     inputs = base.load_plan_inputs(plan)
     blocks = base.fixture.base_blocks(recorded)
     base.fixture.write_blocks(folder / 'want.txt', blocks)

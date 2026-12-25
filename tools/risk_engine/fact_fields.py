@@ -17,20 +17,24 @@ CODES: dict[str, dict[str, int]] = {
     'phase': {'Start': 1, 'Working': 2, 'Bridge': 3, 'Pre-Medicare': 4, 'Medicare': 5},
     'coverage': {'None': 1, 'Marketplace': 2, 'Other': 3, 'COBRA': 4, 'Medicare': 5, 'Legacy budget': 6, 'Working budget': 7, 'Not covered': 8},
 }
-BLOCKS: tuple[str, ...] = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Market', 'View', 'Samples')
+BLOCKS: tuple[str, ...] = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources', 'Market', 'View', 'Samples')
 OPTIONAL_BLOCKS: tuple[str, ...] = ('Payroll',)
 PLAN_ROW_TOTAL = 153
 LAW_ROW_TOTAL = 265
 LAW_COLUMN_TOTAL = 8
+SOURCE_FIRST_ROW = 410
+SOURCE_ROW_TOTAL = 129
+SOURCE_COLUMN_TOTAL = 8
 BLOCK_PLAN = 1
 BLOCK_LAW = 2
 BLOCK_MIX = 3
 BLOCK_ONEOFFS = 4
 BLOCK_RULES = 5
-BLOCK_MARKET = 6
-BLOCK_VIEW = 7
-BLOCK_SAMPLES = 8
-BLOCK_PAYROLL = 9
+BLOCK_SOURCES = 6
+BLOCK_MARKET = 7
+BLOCK_VIEW = 8
+BLOCK_SAMPLES = 9
+BLOCK_PAYROLL = 10
 MIX_ROW_ASSET_NAMES = 1
 MIX_ROW_MEANS = 2
 MIX_ROW_VOLATILITIES = 3

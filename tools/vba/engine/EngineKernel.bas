@@ -371,7 +371,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
             Err.Raise ENGINE_ERROR, "EngineKernel", "The state policy does not price the year."
         End If
     Next k
-    ReDim mPolicies(0 To years, 1 To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR)
+    ReDim mPolicies(0 To years, 1 To YEAR_POLICY_RMD_DIVISOR)
     ReDim mExtras(0 To years, 1 To 24)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
@@ -545,14 +545,17 @@ Public Sub EngineKernel_Invalidate()
     mReview = False
 End Sub
 
-' Rule: California-only years are absent outside that jurisdiction. State code zero is present.
+' Rule: California-only years are absent outside that jurisdiction, and a staged field no rule writes yet is absent
+' everywhere. State code zero is present, and so is the divisor of a year with no required withdrawal, zero.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_policy_row
 Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_RMD_DIVISOR Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid policy entry."
     End If
-    If j >= YEAR_POLICY_CA_DEDUCTION_BASE_YEAR And mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
+    If j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And j <> YEAR_POLICY_RMD_DIVISOR Then Exit Function
+    If j >= YEAR_POLICY_CA_DEDUCTION_BASE_YEAR And j <= YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And _
+            mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
     value = mPolicies(k, j)
     EngineKernel_Policy = True
 End Function

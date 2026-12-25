@@ -94,7 +94,6 @@ import input_order
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine.annual import reconcile
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.scenario import load_state_runtime_scenario
 from workbook_cent_requests import cent_run
 from workbook_recalc import clear_formula_results, recalculate
 from xlsx_read import Workbook
@@ -499,8 +498,13 @@ def engine_receipt(file: Path, cells: Iterable[str] = ()) -> dict[str, Any]:
 
 
 def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
-    """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``."""
-    model = NativeAnnualModel(load_state_runtime_scenario(file))
+    """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``.
+
+    A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
+    """
+    import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
+
+    model = NativeAnnualModel(saved_ledger.live(file))
     plan = model.run(model.baseline_returns, audit=True)
     rows = {source.row: position for position, source in enumerate(model.scenario.years)}
     shown: dict[str, Value] = {}

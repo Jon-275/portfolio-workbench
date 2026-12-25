@@ -6,12 +6,13 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import input_order
+import python_baseline_model
 from python_baseline import WORKBOOK
 from risk_engine import scenario
 from risk_engine.ledger import HEALTHCARE_MEDICARE_INCOME_SURCHARGE as SURCHARGE
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, priced_model
-from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
+from risk_engine.plan_inputs import PlanInputs
 from risk_engine.scenario import Cell, ScenarioError
 from state_filing import MAX_STRESS_END_AGE
 
@@ -20,7 +21,7 @@ def household(end: int, **more: Cell) -> PlanInputs:
     """The active Single plan with known 2025 and 2026 returns, one year before Medicare."""
     edits = {'D8': 64, 'D53': end, 'D101': 1, 'D104': 65, 'D25': 1000000, 'D51': 1000000,
              'D138': 'Single', 'D122': 0, 'D140': 2025, 'D139': 'Single', 'D123': 500000, 'D141': 2026}
-    return load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': input_order.fixture_entries(edits | more, input_order.V1_VERSION)})
+    return python_baseline_model.entered({'Plan Inputs': input_order.fixture_entries(edits | more, input_order.V1_VERSION)})
 
 
 class LongevityHistory(TestCase):
@@ -82,7 +83,7 @@ class LongevityHistory(TestCase):
         import market_history as proof
 
         for age, years in ((65, 1), (66, 2)):
-            inputs = load_plan_inputs(WORKBOOK, overrides={'Plan Inputs': proof.edits(age, version=input_order.V1_VERSION)['Plan Inputs']})
+            inputs = python_baseline_model.entered({'Plan Inputs': proof.edits(age, version=input_order.V1_VERSION)['Plan Inputs']})
             self.assertEqual(inputs.values[108], 3000)
             self.assertEqual(len(plan_facts(inputs).years), years)
             self.assertEqual(proof.display(inputs), {

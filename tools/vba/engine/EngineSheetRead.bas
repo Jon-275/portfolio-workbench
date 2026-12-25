@@ -296,7 +296,7 @@ End Function
 ' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).
 Private Function PlanBlank(ByVal r As Long) As Boolean
     Select Case r
-        Case 122, 123, 138, 139, 140, 141, 143, 148, 149, 150, 151, 152, 153
+        Case 67, 122, 123, 138, 139, 140, 141, 143, 148, 149, 150, 151, 152, 153
             PlanBlank = True
     End Select
 End Function
@@ -370,6 +370,11 @@ Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String
     End Select
 End Function
 
+' The cell where a person enters the start age of required withdrawals for the selected scenario.
+Private Function StartAgePlace(ByVal scenario As Double) As String
+    StartAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "92"
+End Function
+
 ' Locate the editable source independently of the resolved input block.
 Private Function ExpenseSource() As Range
     Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
@@ -385,15 +390,17 @@ Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Sources", "Tax_Tables", "$A$410:$H$538", jurisdiction
 End Sub
 
-' Check each figure of the law sources (law_sources.FIGURES).
-' Rule: a law figure is a number or a blank. No rule uses these yet, so none is loaded.
-' Source: record:law-figures-that-no-rule-uses-yet
-Private Sub CheckSources(ByRef held As Variant)
-    CheckFigures held, 410, "B413 C413 B414 C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424"
-    CheckFigures held, 410, "B441 C441 B442 C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450"
-    CheckFigures held, 410, "B451 C451 B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460"
-    CheckFigures held, 410, "B461 B462 B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499"
-    CheckFigures held, 410, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
+' Load each figure of the law sources (law_sources.FIGURES). Any other cell of the area stays blank.
+' Rule: a law figure is a number or a blank, and anything else stops the calculation.
+' Source: record:law-figures-of-the-source-blocks
+Private Sub LoadSources(ByRef held As Variant)
+    Dim b As Long
+    b = EngineInputs_AddBlock("Sources", SOURCE_ROW_TOTAL, SOURCE_COLUMN_TOTAL)
+    LoadFigures b, held, "B413 C413 B414 C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424"
+    LoadFigures b, held, "B441 C441 B442 C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450"
+    LoadFigures b, held, "B451 C451 B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460"
+    LoadFigures b, held, "B461 B462 B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499"
+    LoadFigures b, held, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
 End Sub
 
 ' Rule: coverage selects each lookback return for the requested horizon.
@@ -422,6 +429,17 @@ Private Sub CheckReportDivisors(ByVal rate As Double, ByVal referenceAmount As D
     End If
 End Sub
 
+' Rule: an entered start age of required withdrawals is a whole number from 72 to 120.
+' Source: table:rmd_start_age
+' Python: risk_engine.scenario:check_start_age
+Private Sub CheckStartAge(ByVal entry As Variant, ByVal place As String)
+    Dim valid As Boolean
+    If VarType(entry) = vbDouble Then
+        If Fix(entry) = entry Then valid = (entry >= 72 And entry <= 120)
+    End If
+    If Not valid Then Refuse place & ": enter a whole age from 72 to 120, or leave it blank for the age the law sets."
+End Sub
+
 ' Rule: keep the resolved survivor amount. Default only an unentered medical rate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
@@ -441,6 +459,8 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
             If IsError(held(r, 1)) Then Refuse "Calculation error at " & place
             If PlanBlank(r) And ExpenseBlank(held(r, 1)) Then
                 held(r, 1) = Empty
+            ElseIf r = 67 Then
+                CheckStartAge held(r, 1), StartAgePlace(held(4, 1))
             Else
                 Select Case r
                     Case 7, 136, 137
@@ -511,6 +531,7 @@ Private Sub ReadLiterals(ByRef held As Variant, ByRef expressions As Variant)
             place = "Tax_Tables!" & Chr$(64 + c) & CStr(r)
             If IsError(held(r, c)) Then Refuse "Calculation error at " & place
             If FormulaEntry(expressions(r, c)) Then GoTo NextLawCell
+            If r >= 99 And r <= 131 And (c = 2 Or (c = 8 And r <= 113)) Then CheckDivisor held(r, c), place
             If VarType(held(r, c)) = vbBoolean Then Refuse "Expected a law literal at " & place
             If VarType(held(r, c)) = vbDouble Then
                 LoadCell b, r, c, held(r, c)
@@ -612,18 +633,54 @@ Invalid:
     Refuse location
 End Sub
 
-' Check some cells of an area that starts in column A at a given row. CheckEntries has refused a formula before.
+' Load some figures of the law source blocks into block b. CheckEntries has refused a formula before.
 ' Rule: a law figure is a number or a blank, and anything else stops the calculation.
-' Source: record:law-figures-that-no-rule-uses-yet
-Private Sub CheckFigures(ByRef held As Variant, ByVal firstRow As Long, ByVal places As String)
+' Source: record:law-figures-of-the-source-blocks
+Private Sub LoadFigures(ByVal b As Long, ByRef held As Variant, ByVal places As String)
     Dim addresses() As String
     Dim i As Long
-    Dim value As Variant
+    Dim r As Long
+    Dim c As Long
     addresses = Split(places, " ")
     For i = 0 To UBound(addresses)
-        value = held(CLng(Mid$(addresses(i), 2)) - firstRow + 1, Asc(Mid$(addresses(i), 1, 1)) - 64)
-        If Not ExpenseBlank(value) And VarType(value) <> vbDouble Then Refuse "Expected a number at Tax_Tables!" & addresses(i)
+        r = CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1
+        c = Asc(Mid$(addresses(i), 1, 1)) - 64
+        If Not ExpenseBlank(held(r, c)) Then
+            If VarType(held(r, c)) <> vbDouble Then Refuse "Expected a number at Tax_Tables!" & addresses(i)
+            LoadCell b, r, c, held(r, c)
+        End If
     Next i
+End Sub
+
+' Rule: a life-expectancy divisor is a number above 0.
+' Source: table:uniform_lifetime
+' Python: risk_engine.facts:rmd_divisors
+Private Sub CheckDivisor(ByVal value As Variant, ByVal place As String)
+    If VarType(value) <> vbDouble Then Refuse place & " needs a number."
+    If value <= 0 Then Refuse place & " needs a number above 0."
+End Sub
+
+' Name the cell of a start-age figure no plan can use. The kernel checks the same figures without a cell's name.
+' Rule: every bound, start age and status is there, and an age is a whole number from 72 to 120.
+' Source: table:rmd_start_age, table:uniform_lifetime
+' Python: risk_engine.facts:rmd_start
+Private Sub CheckStartFigures(ByRef held As Variant)
+    Dim addresses() As String
+    Dim i As Long
+    Dim place As String
+    Dim value As Variant
+    addresses = Split("C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525", " ")
+    For i = 0 To UBound(addresses)
+        place = "Tax_Tables!" & addresses(i)
+        value = held(CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        If VarType(value) <> vbDouble Then Refuse place & " needs a number."
+        If Mid$(addresses(i), 1, 1) = "D" Then
+            If Fix(value) <> value Or value < 72 Or value > 120 Then Refuse place & " needs a whole age from 72 to 120."
+        ElseIf addresses(i) = "B525" Then
+            If value <> 0 And value <> 1 Then Refuse place & " needs 0 for law or 1 for provisional."
+        End If
+    Next i
+    CheckDivisor held(535 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B535"
 End Sub
 
 ' Gather one area only after checking its workbook, sheet and full address.
@@ -655,7 +712,8 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             ValidateExpenseLinks held, expressions, literalValues, literalExpressions
             LoadExpenses held
         Case "Sources"
-            CheckSources held
+            LoadSources held
+            CheckStartFigures held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)
@@ -677,7 +735,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     End Select
 End Sub
 
-' Return the selected jurisdiction only after a complete load of all five typed blocks and a check of the law sources.
+' Return the selected jurisdiction only after a complete load of all six typed blocks.
 Public Function EngineSheetRead_BaseInputs() As String
     Dim jurisdiction As String
     Dim reason As String
@@ -983,7 +1041,8 @@ Public Function EngineSheetRead_PrepareBase() As Long
         If VarType(ready) = vbString Then
             Select Case ready
                 Case "Enter a positive safe withdrawal rate on Plan Inputs row 62.", _
-                     "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement."
+                     "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement.", _
+                     "Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank."
                     Refuse ready
             End Select
         End If
@@ -1278,7 +1337,7 @@ Private Sub ReadMarketValues(ByRef valuesIn() As Double)
     Next k
 End Sub
 
-' Prepare the five validated plan blocks first. The sixth contains real market inputs only.
+' Prepare the six validated plan blocks first. The seventh contains real market inputs only.
 Public Function EngineSheetRead_PrepareMarket(ByRef baseKey As Variant, ByRef marketKey As String, _
         ByRef pairs As Long, ByRef seed As Double, ByRef marketValues() As Double) As Long
     Dim years As Long

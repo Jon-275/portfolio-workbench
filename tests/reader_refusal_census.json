@@ -490,6 +490,12 @@
    "case": "age",
    "reason": "Plan Inputs!D12 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:check_start_age:_invalid:enter a whole age from {} to {},": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "start-age",
+   "reason": "Plan Inputs!D92 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
   "scenario:staged_entries:_invalid:formula error or expected a literal value": {
    "count": 1,
    "mapping": "vba",
