@@ -187,9 +187,9 @@ class SeamTests(TestCase):
         self.assertGreater(len(expected.years), 0)
         self.assertEqual(len(questions), len(expected.years))
         self.assertEqual([q[2] for q in questions], [a[0] for a in answers])
-        for q, (_, result), posted in zip(questions, answers, expected.years, strict=True):
+        for q, answer, posted in zip(questions, answers, expected.years, strict=True):
             direct, record = solve_funding_recorded(*q[:3], exact=q[3])
-            self.assertEqual(result, direct)
+            self.assertEqual(answer.result, direct)
             self.assertEqual(posted.ledger['funding'], record)
         original_run = annual.AnnualModel.run
 

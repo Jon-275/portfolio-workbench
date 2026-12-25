@@ -1,6 +1,6 @@
 """Python's own ledgers held to the posting identities the VBA kernel will check (design K-5, section 3.4; test 8).
 
-Unit K-5d. The VBA kernel (unit K-5f) checks S1 to S9 and S11 after every posting, as a fault, with a gap of at most
+Unit K-5d. The VBA kernel (unit K-5f) checks S1 to S9, S11 and S12 after every posting, as a fault, with a gap of at most
 ``E``: 4 units in the last place of the year's largest operand (the largest of the opening taxable, traditional and
 Roth amounts, the capacity, the cash income, the required spending, the cash available and the tax due). ``E`` is
 chosen, not derived, and Python has no such check, so these identities are held first on Python's own ledgers: a
@@ -31,6 +31,12 @@ Each identity reads a year's audited ledger (``YearResult.audit``) with the fund
 - S11 status and shortfall: the shortfall equals tax carried plus unpaid spending by hex; a Funded year's shortfall is
   at most 1e-9 plus ``E``; an Unfunded year's shortfall is the negative of its posted margin within ``E``. Unfunded
   years short by less than a cent are counted and named.
+- S12 the forced withdrawal ``M`` is counted once (task cp5-h7-b), with ``W`` the traditional draw and ``C`` the
+  conversion: (a) ``W`` is at least ``M``; (b) a request posted as 0 draws ``M`` and nothing more; (c) ``C`` is at most
+  the opening traditional balance less ``W``; (d) ordinary income before Social Security is the year's other ordinary
+  income and interest plus ``W`` and ``C``; (e) the cash available is the cash income plus the three draws; (f) the room
+  below the conversion target subtracts ``M`` once, and with the second account order ``C`` and the draw above ``M`` fit
+  in it; (g) what is left of the cash income, ``M`` and the other draws after tax and spending is saved once.
 
     PYTHONPATH=tools:tests python tests/engine_identities.py
 """
@@ -42,7 +48,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import patch
 
 from ledger_fields import Field
@@ -92,13 +98,24 @@ from risk_engine.ledger import (
 from risk_engine.allocation import allocation_facts
 from risk_engine.annual import roth_layer_draws
 
-IDENTITIES = ('S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S11')
+IDENTITIES = ('S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S11', 'S12')
 POPULATIONS = ('recorded', 'constructed', 'paths', 'stress')
 SHORT = 0.01
 # The counts every report names, zero or not.
 NAMED = ('negative-cash years', 'Unfunded years short by less than a cent', 'HSA clamps not checkable from the ledger',
          'Roth clamps of a first year not checked')
 PAYING = 1e-9
+
+
+class Asked(NamedTuple):
+    """One year's funding question and answer: the cash and income asked with, the conversion target in that year's
+    dollars plus the deduction, and the income that takes up room under it before any withdrawal."""
+
+    cash: Any
+    result: Any
+    income: Any
+    ceiling: float
+    counted_income: float
 
 
 @dataclass
@@ -178,9 +195,9 @@ def closing_roth(row: Any) -> tuple[float, float, float, float]:
             cell(row, ROTH_ACCESS_PRIMARY_WORKPLACE_ROTH_CLOSING), cell(row, ROTH_ACCESS_SPOUSE_WORKPLACE_ROTH_CLOSING))
 
 
-def check_year(report: Report, name: str, cash: Any, result: Any, row: Any, opening_roth: Sequence[float] | None
-               ) -> None:
-    """Hold one year's identities S2 to S9 and S11."""
+def check_year(report: Report, name: str, asked: Asked, row: Any, opening_roth: Sequence[float] | None) -> None:
+    """Hold one year's identities S2 to S9, S11 and S12."""
+    cash, result = asked.cash, asked.result
     opening_tax_payable = cell(row, CASH_FLOW_OPENING_TAX_PAYABLE)
     current_tax = cell(row, CASH_FLOW_CURRENT_TAX)
     cash_income = cell(row, CASH_FLOW_CASH_INCOME)
@@ -299,20 +316,45 @@ def check_year(report: Report, name: str, cash: Any, result: Any, row: Any, open
         year.near('S11', shortfall, -float(result.margin), 'an Unfunded year\'s shortfall is not its margin')
         if 0 < shortfall < SHORT:
             report.named['Unfunded years short by less than a cent'] += 1
+    # S12 the forced withdrawal is counted once.
+    forced, income = forced_distributions, asked.income
+    year.at_least('S12', traditional, forced, 'a: the traditional draw is below the forced withdrawal')
+    if result.requested_draw == 0:
+        year.near('S12', taxable + traditional + roth_draw, forced, 'b: a request of 0 draws more than the forced withdrawal')
+    year.at_least('S12', cash.opening_traditional - traditional, roth_conversion, 'c: the conversion passes what the draw left')
+    year.near('S12', result.tax.ordinary_before_ss,
+              income.ordinary_income + traditional + roth_conversion + taxable_account_interest,
+              'd: ordinary income does not hold the draw and the conversion once')
+    year.near('S12', cash_before_payments, cash_income + taxable + traditional + roth_draw, 'e: cash does not hold the draws once')
+    year.near('S12', cash.headroom, max(0.0, asked.ceiling - (forced + asked.counted_income)),
+              'f: the conversion room does not subtract the forced withdrawal once')
+    if cash.order == 2:
+        year.at_least('S12', max(0.0, cash.headroom - (traditional - forced)), roth_conversion, 'f: the conversion passes the room')
+    year.near('S12', taxable_deposit + roth_contribution,
+              max(0.0, cash_income + forced + (taxable + (traditional - forced) + roth_draw) - paid_tax - spending_paid),
+              'g: what is left is not saved once')
 
 
-def _questions(run: Callable[[], Any]) -> list[tuple[Any, Any]]:
-    """Run plans with the engine's funding solver watched; return each (question's cash, answer), in order."""
-    asked: list[tuple[Any, Any]] = []
-    original = annual.solve_funding_recorded
+def _questions(run: Callable[[], Any]) -> list[Asked]:
+    """Run plans with the engine's funding solver watched; return each year's question and answer, in order."""
+    asked: list[Asked] = []
+    room: list[float] = [0.0, 0.0]
+    original, advance = annual.solve_funding_recorded, annual.AnnualModel._advance
+
+    def opened(model: Any, state: Any, period: Any, *rest: Any) -> Any:
+        """Keep the year's conversion target and the income that counts against it, from the plan's own facts."""
+        interest = state.taxable * model.inputs[65 if period.working else 66]
+        room[:] = (model.inputs[49] * period.cpi + period.year_tax.federal_deduction,
+                   period.other_income + interest + 0.85 * period.social_security)
+        return advance(model, state, period, *rest)
 
     def watched(year_tax: Any, income: Any, cash: Any, **options: Any) -> Any:
-        """Keep the cash question and the answer."""
+        """Keep the question and the answer."""
         found = original(year_tax, income, cash, **options)
-        asked.append((cash, found[0]))
+        asked.append(Asked(cash, found[0], income, room[0], room[1]))
         return found
 
-    with patch.object(annual, 'solve_funding_recorded', watched):
+    with patch.object(annual, 'solve_funding_recorded', watched), patch.object(annual.AnnualModel, '_advance', opened):
         run()
     if not asked:
         raise ValueError('No funding calls recorded for this run.')
@@ -335,8 +377,8 @@ def check_path(report: Report, population: str, name: str, run: Callable[[], Any
         report.first.append(f'S1 {name}: {len(asked)} funding answers for {len(found)} years')
         return
     opening: Sequence[float] | None = None
-    for (cash, result), row in zip(asked, found, strict=True):
-        check_year(report, f'{name} {row.year}', cash, result, row, opening)
+    for question, row in zip(asked, found, strict=True):
+        check_year(report, f'{name} {row.year}', question, row, opening)
         opening = closing_roth(row)
 
 
@@ -426,9 +468,8 @@ def _check_runs(report: Report, population: str) -> None:
         for label, path in found:
             opening: Sequence[float] | None = None
             for row in path.years:
-                cash, result = asked[at]
+                check_year(report, f'{label} {row.year}', asked[at], row, opening)
                 at += 1
-                check_year(report, f'{label} {row.year}', cash, result, row, opening)
                 opening = closing_roth(row)
 
 
