@@ -860,14 +860,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 378, 'plan_inputs.py': 147}, {'facts.py': 366, 'plan_inputs.py': 127}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 378, 'plan_inputs.py': 150}, {'facts.py': 366, 'plan_inputs.py': 130}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (422, 24), 'plan_inputs.py': (152, 55)})
+        self.assertEqual(by_file, {'facts.py': (422, 24), 'plan_inputs.py': (154, 55)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -889,18 +889,18 @@ NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 128),),
     'the reader refuses a dated Medicare return that is not valid': (('plan_inputs.py', 150), ('plan_inputs.py', 151)),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 168),),
-    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 177),),
-    'the reader refuses a blank scenario name': (('plan_inputs.py', 191),),
+    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 178),),
+    'the reader refuses a blank scenario name': (('plan_inputs.py', 192),),
     'an unused blank entry reads as zero: no recorded scenario leaves an entry blank': (
-        ('plan_inputs.py', 193), ('plan_inputs.py', 195)),
-    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 200),),
-    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 208),),
+        ('plan_inputs.py', 196), ('plan_inputs.py', 198)),
+    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 203),),
+    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 211),),
     'test_risk_report_denominators separately exercises the report divisor refusals': (
-        ('plan_inputs.py', 214), ('plan_inputs.py', 216)),
+        ('plan_inputs.py', 217), ('plan_inputs.py', 219)),
     'the reader refuses a workbook of another layout': (
-        ('plan_inputs.py', 255), ('plan_inputs.py', 264), ('plan_inputs.py', 267), ('plan_inputs.py', 271)),
+        ('plan_inputs.py', 258), ('plan_inputs.py', 267), ('plan_inputs.py', 270), ('plan_inputs.py', 274)),
     'the reader turns a failed read into one refusal': (
-        ('plan_inputs.py', 305), ('plan_inputs.py', 306), ('plan_inputs.py', 307), ('plan_inputs.py', 308)),
+        ('plan_inputs.py', 308), ('plan_inputs.py', 309), ('plan_inputs.py', 310), ('plan_inputs.py', 311)),
 }
 # The branch arms no household runs, by rule: (file, line, arms not run). A rule of facts.py
 # names a condition a VBA port must still get right without a fixture year to show it.
@@ -916,7 +916,7 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
         ('facts.py', 294, 1), ('facts.py', 297, 1)),
     'facts: the surcharge tier and the refusals of its figures, as above': (
         ('facts.py', 327, 2), ('facts.py', 328, 2), ('facts.py', 340, 1), ('facts.py', 347, 1), ('facts.py', 353, 1)),
-    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 287, 1),),
+    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 290, 1),),
     'facts: saved_rows is never called': (('facts.py', 715, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
@@ -924,16 +924,16 @@ NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 110, 1),),
     'plan_inputs: a refusal of a sheet, a dated return, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 127, 1), ('plan_inputs.py', 149, 1), ('plan_inputs.py', 150, 2), ('plan_inputs.py', 167, 3),
-        ('plan_inputs.py', 176, 1), ('plan_inputs.py', 190, 2), ('plan_inputs.py', 199, 2), ('plan_inputs.py', 207, 3),
-        ('plan_inputs.py', 254, 2), ('plan_inputs.py', 256, 2), ('plan_inputs.py', 263, 1), ('plan_inputs.py', 266, 1),
-        ('plan_inputs.py', 269, 2), ('plan_inputs.py', 270, 2), ('plan_inputs.py', 305, 2), ('plan_inputs.py', 307, 2)),
+        ('plan_inputs.py', 177, 1), ('plan_inputs.py', 191, 2), ('plan_inputs.py', 202, 2), ('plan_inputs.py', 210, 3),
+        ('plan_inputs.py', 257, 2), ('plan_inputs.py', 259, 2), ('plan_inputs.py', 266, 1), ('plan_inputs.py', 269, 1),
+        ('plan_inputs.py', 272, 2), ('plan_inputs.py', 273, 2), ('plan_inputs.py', 308, 2), ('plan_inputs.py', 310, 2)),
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
-        ('plan_inputs.py', 213, 1), ('plan_inputs.py', 215, 2)),
+        ('plan_inputs.py', 216, 1), ('plan_inputs.py', 218, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 175, 1), ('plan_inputs.py', 192, 3), ('plan_inputs.py', 193, 10), ('plan_inputs.py', 196, 3),
-        ('plan_inputs.py', 198, 2), ('plan_inputs.py', 202, 1)),
+        ('plan_inputs.py', 176, 1), ('plan_inputs.py', 195, 3), ('plan_inputs.py', 196, 10), ('plan_inputs.py', 199, 3),
+        ('plan_inputs.py', 201, 2), ('plan_inputs.py', 205, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
-        ('plan_inputs.py', 223, 1),),
+        ('plan_inputs.py', 226, 1),),
 }
 
 

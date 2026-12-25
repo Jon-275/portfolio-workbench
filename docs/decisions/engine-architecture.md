@@ -2035,14 +2035,14 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 28,572 | the authored workbook |
-| Formula cells allowed in `build` | 28,572 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,626,500 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,745,086 | `tests/workbook_budget.json` |
+| Formula cells | 28,576 | the authored workbook |
+| Formula cells allowed in `build` | 28,576 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,626,664 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,746,108 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
-Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate. Task cp5-c1 adds no formula. The healthcare test in `Income_Targeting!B31` is 45 characters longer, for the third status it accepts, and `build` is 960 bytes smaller.
+Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate. Task cp5-c1 adds 4 formulas: the checks of the HSA's owner and of its share of long-term care, and the notice of HSA money the plan does not use, with the cell of `Plan Inputs` that shows it. The healthcare test in `Income_Targeting!B31` is 45 characters longer, for the third status it accepts, and `build` is 796 bytes smaller.
 
 What the gate holds equal to CP3:
 
@@ -2262,6 +2262,10 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   that may be blank, and the VBA list is generated from it.
 - Both engines refuse what `Inputs!B154` refuses, with its text. VBA reads that cell when the
   plan is not ready. Python checks the same ranges and names the cell on `Plan Inputs`.
+- Two older rows have the same kind of check since task cp5-c1 (`input_order.HSA_CHECKS`), in both
+  healthcare modes: the HSA's owner in a Joint plan (row 121) and the HSA's share of long-term care
+  (row 124). `Inputs!B125` leaves both to it. A blank owner reads as 1, and is accepted only while the
+  balance and the contribution of the HSA are 0.
 - A Single plan holds fixed values in the spouse rows and does not use what is typed there, so
   a value there moves neither a figure nor the digest. The live context still has those cells,
   so an edit shows the results as out of date. VBA still refuses a formula, an error or a

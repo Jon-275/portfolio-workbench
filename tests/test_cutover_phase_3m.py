@@ -217,7 +217,7 @@ class Built(unittest.TestCase):
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
                    for reference in engine_candidate.formula_parts(self.view, sheet)}
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+                         {HOME: 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 59, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME

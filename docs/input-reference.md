@@ -146,9 +146,9 @@ Keep row 101 at **0** to use household budgets in rows 42–43. Set it to **1** 
 | 112–115 | Out-of-pocket costs after insurance, split into costs eligible for HSA reimbursement and other costs. Keep premiums in the premium rows. |
 | 116–117 | **1** after confirming Marketplace-credit eligibility, **0** otherwise. Check employer and government coverage, including Medicaid and Medicare. |
 | 118–120 | Annual second-lowest-cost silver-plan quotes for both eligible people, you only and your spouse only. |
-| 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. |
+| 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. A `Joint` plan accepts a blank only when it has no HSA balance or contribution. |
 | 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Use **-1** if unknown or **0** if it was zero. |
-| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Use **0%** if unsure. |
+| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Enter **0%** to **100%**. At **0%** the HSA pays none of this care. |
 | 72 | Your spouse's age in the first year their Marketplace credit applies, for example after employer coverage ends. Leave blank or **0** to start it at retirement. Row 117 must still be **1**. |
 
 | Coverage code | Meaning |

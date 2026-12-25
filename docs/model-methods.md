@@ -72,7 +72,7 @@ With yearly household budgets, the eligible amount has three parts:
 - **Long-term care.** The year's care cost times the HSA-qualified share of long-term care.
 - **Medicare income surcharges**, in full, from the year the HSA owner turns 65.
 
-**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
+**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. A note beside the shares and on the reports tells you when your plan has HSA money and all three are 0%. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
 
 If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The model assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
 
