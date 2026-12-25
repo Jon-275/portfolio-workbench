@@ -617,6 +617,25 @@ class Chain(unittest.TestCase):
         self.assertNotEqual(gate.stored_view(gate.read_example(gate.authored(), '1', {cell: 1}).view),
                             gate.stored_view(gate.example('1').view))
 
+    def test_a_later_unit_does_not_silence_an_older_one(self) -> None:
+        """A wrong typed figure and a wrong reference of a unit that is not the newest still fail, on what its own file holds."""
+        unit = Movement()
+        self.assertNotEqual(chain.UNITS[-1], unit.TASK)
+        unit.hold_each_cause()
+        unit.hold_the_reference()
+        cause = unit.CAUSES[0]
+        self.assertEqual(cause.figures[REQUIRED], 37735.85)
+        wrong = replace(cause, figures={**cause.figures, REQUIRED: 99999.99})
+        with patch.object(unit, 'CAUSES', (wrong, *unit.CAUSES[1:])), self.assertRaises(AssertionError):
+            unit.hold_each_cause()
+        right = unit.reference
+        with patch.object(unit, 'reference', lambda plan, year: {**right(plan, year), REQUIRED: 2 * right(plan, year)[REQUIRED]}), \
+                self.assertRaises(AssertionError):
+            unit.hold_the_reference()
+        # A later unit may move the same figure of the engine. The typed figures of this one meet its own file, not the engine.
+        with patch.object(chain, 'priced', side_effect=ValueError('The engine of this tree was asked.')):
+            unit.hold_each_cause()
+
     def test_only_the_right_checkout_may_write_a_file(self) -> None:
         """Another unit, tree or machine, a changed file and a file that exists each stop the writer, and nothing changes."""
         trees, machine = (chain.CP4_TOOLS, chain.CP4_CONTRACTS), baseline.read(EXAMPLE)['market']['machine']
