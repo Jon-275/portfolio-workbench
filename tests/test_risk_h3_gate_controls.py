@@ -97,7 +97,7 @@ def year(name: str, filing: str, ages: tuple[int, int], ordinary: float, benefit
          traditional: float, marketplace: tuple[float, float, float] = (0.0, 0.0, 0.0)
          ) -> tuple[YearTax, TaxInputs, FundingInputs]:
     """Return one control year: ordinary income and benefits, bills, and a traditional balance as the only draw."""
-    household = SharedHousehold(wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+    household = SharedHousehold(wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                                 other_income=ordinary, account_owner=1, marketplace=marketplace)
     income = TaxInputs(ordinary, social_security=benefits, household=household)
     cash = FundingInputs(cash_income=ordinary + benefits, required_spending=bills, hsa_paid=0, opening_tax_payable=0,

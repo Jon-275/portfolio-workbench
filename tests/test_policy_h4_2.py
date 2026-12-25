@@ -89,9 +89,9 @@ class Rule(unittest.TestCase):
             with self.subTest(growth=growth):
                 expected = [float(figure) for figure in h41.HAND[f'h41.limits_at_{growth}'].split()[:3]]
                 years = facts.plan_facts(held, (0.0, float(growth) - 1, 0.0, 0.0)).years
-                self.assertEqual([list(year.contribution_limits) for year in years], [[25_500, 8_500, 11_750], *[expected] * 3])
+                self.assertEqual([list(year.contribution_limits[:3]) for year in years], [[25_500, 8_500, 11_750], *[expected] * 3])
         fallen = facts.plan_facts(held, (0.0, 0.1, 0.9 / 1.1 - 1, 0.0)).years
-        self.assertEqual(' '.join(f'{figure:g}' for figure in fallen[-1].contribution_limits),
+        self.assertEqual(' '.join(f'{figure:g}' for figure in fallen[-1].contribution_limits[:3]),
                          ' '.join(h41.HAND['h41.no_limit_falls'].split()[:3]))
 
     def test_excess_is_taxed_pay(self) -> None:

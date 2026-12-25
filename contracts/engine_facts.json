@@ -91,7 +91,8 @@
         {"name": "sepp_window", "kind": "flag", "unit": "flag"},
         {"name": "dating_rate", "kind": "number", "unit": "rate"},
         {"name": "deferral_by_owner", "kind": "number", "unit": "usd_nominal", "parts": [ "primary", "spouse" ]},
-        {"name": "contribution_limits", "kind": "number", "unit": "usd_nominal", "parts": [ "deferral", "catch_up", "catch_up_60_63" ]}
+        {"name": "primary_hsa_contribution", "kind": "number", "unit": "usd_nominal"},
+        {"name": "contribution_limits", "kind": "number", "unit": "usd_nominal", "parts": [ "deferral", "catch_up", "catch_up_60_63", "annual_additions" ]}
       ]
     },
     {

@@ -142,7 +142,8 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('sepp_window', 'flag', 'flag', (), False, ''),
         ('dating_rate', 'number', 'rate', (), False, ''),
         ('deferral_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
-        ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63'), False, ''),
+        ('primary_hsa_contribution', 'number', 'usd_nominal', (), False, ''),
+        ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions'), False, ''),
     ),
     'policy': (
         ('federal_deduction', 'number', 'usd_nominal', (), False, ''),
@@ -312,9 +313,11 @@ VALUES: dict[str, tuple[str, ...]] = {
         'dating_rate',
         'deferral_by_owner_primary',
         'deferral_by_owner_spouse',
+        'primary_hsa_contribution',
         'contribution_limits_deferral',
         'contribution_limits_catch_up',
         'contribution_limits_catch_up_60_63',
+        'contribution_limits_annual_additions',
     ),
     'policy': (
         'federal_deduction',
@@ -475,7 +478,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 56, 'opening': 110, 'assumptions': 132, 'law': 145, 'payroll': 189}
+BASES: dict[str, int] = {'year': 0, 'policy': 58, 'opening': 112, 'assumptions': 134, 'law': 147, 'payroll': 191}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -531,9 +534,11 @@ KINDS: dict[str, str] = {
     'Year!dating_rate': 'number',
     'Year!deferral_by_owner_primary': 'number',
     'Year!deferral_by_owner_spouse': 'number',
+    'Year!primary_hsa_contribution': 'number',
     'Year!contribution_limits_deferral': 'number',
     'Year!contribution_limits_catch_up': 'number',
     'Year!contribution_limits_catch_up_60_63': 'number',
+    'Year!contribution_limits_annual_additions': 'number',
     'Policy!federal_deduction': 'number',
     'Policy!loss_limit': 'number',
     'Policy!ss_low': 'number',
@@ -737,10 +742,12 @@ FACT_SEPP_WINDOW = 50
 FACT_DATING_RATE = 51
 FACT_DEFERRAL_BY_OWNER_PRIMARY = 52
 FACT_DEFERRAL_BY_OWNER_SPOUSE = 53
-FACT_CONTRIBUTION_LIMITS_DEFERRAL = 54
-FACT_CONTRIBUTION_LIMITS_CATCH_UP = 55
-FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 56
-FACT_TOTAL = 56
+FACT_PRIMARY_HSA_CONTRIBUTION = 54
+FACT_CONTRIBUTION_LIMITS_DEFERRAL = 55
+FACT_CONTRIBUTION_LIMITS_CATCH_UP = 56
+FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 57
+FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 58
+FACT_TOTAL = 58
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1

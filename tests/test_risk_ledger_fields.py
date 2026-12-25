@@ -155,7 +155,7 @@ class RegistryTests(TestCase):
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 13 new and written, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 15 new and written, and 226 engine fields, in sheet and column order."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
         self.assertEqual((len(self.fields), len(self.every)), (222, 478))
         self.assertEqual(ledger_fields.problems(self.every), [])
@@ -168,7 +168,7 @@ class RegistryTests(TestCase):
                          | {f'healthcare.hsa_qualified_{name}_portion' for name in ('budget', 'ltc')}
                          | {f'projection.surcharge_tier_{name}' for name in ('primary', 'spouse')}
                          | {'projection.surcharge_magi_used', 'projection.surcharge_lookback_status'}
-                         | {f'projection.{name}_{person}' for name in ('deferral_excess', 'contribution_status')
+                         | {f'projection.{name}_{person}' for name in ('deferral_excess', 'employer_unmade', 'contribution_status')
                             for person in ('primary', 'spouse')})
         order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.every]
         self.assertEqual(order, sorted(order))

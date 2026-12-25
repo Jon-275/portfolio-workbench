@@ -64,7 +64,8 @@ CHAINED: dict[str, tuple[str, str]] = {
     'ACA_FPL': ('fact', 'aca_guideline'),
     'HAS_HOUSEHOLD': ('household', ''),
     'HH_WAGES': ('household', 'wages'), 'HH_PRIMARY_WAGES': ('household', 'primary_wages'),
-    'HH_DEFERRAL': ('household', 'deferral'), 'HH_HSA': ('household', 'hsa_contribution'),
+    'HH_PRIMARY_DEFERRAL': ('household', 'deferral_by_owner_primary'),
+    'HH_PRIMARY_HSA': ('household', 'primary_hsa_contribution'),
     'HH_OTHER_INCOME': ('household', 'other_income'), 'HH_ACTUAL': ('household', 'aca_actual'),
     'HH_BENCHMARK': ('household', 'aca_benchmark'), 'HH_FPL': ('household', 'aca_guideline'),
 }

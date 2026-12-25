@@ -72,10 +72,12 @@ Private Const START_STATUS_ROW As Long = 525
 Private Const DIVISOR_72_ROW As Long = 535
 ' The yearly limits on saving, in their block on Tax_Tables: how many are in use, the row of each amount of 2027 and the
 ' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid.
-Private Const LIMIT_TOTAL As Long = 3
+Private Const LIMIT_TOTAL As Long = 4
+Private Const ADDITIONS_LIMIT As Long = 4
 Public Const LIMITS_BASE_YEAR As Long = 2027
 Private Const DEFERRAL_LIMIT_ROW As Long = 413
 Private Const DEFERRAL_STEP_ROW As Long = 421
+Private Const ADDITIONS_STEP_ROW As Long = 422
 Private Const CATCH_UP_AGE As Long = 50
 Private Const LARGER_CATCH_UP_AGE As Long = 60
 Private Const LARGER_CATCH_UP_END As Long = 64
@@ -135,9 +137,11 @@ Private Const P_EXCESS_PRIMARY As Long = 37
 Private Const P_EXCESS_SPOUSE As Long = 38
 Private Const P_SAVING_PRIMARY As Long = 39
 Private Const P_SAVING_SPOUSE As Long = 40
+Private Const P_UNMADE_PRIMARY As Long = 41
+Private Const P_UNMADE_SPOUSE As Long = 42
 ' The cells to here are kept for the report. The simple budget after them is not one of its columns.
-Private Const SAVED_TOTAL As Long = 40
-Private Const H_BUDGET As Long = 41
+Private Const SAVED_TOTAL As Long = 42
+Private Const H_BUDGET As Long = 43
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -158,11 +162,13 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 41) As Double
+Private mCell(1 To 43) As Double
 Private mLimit() As Double
 ' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
 Private mSaved(1 To 2) As Double
 Private mExcess(1 To 2) As Double
+' What the employer is asked to add for each person in that year but may not.
+Private mUnmade(1 To 2) As Double
 Private mStartAge As Double
 Private mStartLaw As Double
 Private mStartBasis As Double
@@ -801,14 +807,19 @@ Private Sub ContributionLimits()
     Dim before(1 To LIMIT_TOTAL) As Double
     Dim factor As Double
     Dim steps As Double
+    Dim stepRow As Long
     Dim k As Long
     Dim j As Long
     For j = 1 To LIMIT_TOTAL
         published(j) = EnginePlan_Source(DEFERRAL_LIMIT_ROW + j - 1, COLUMN_C)
         If Not published(j) > 0 Then Refuse LIMIT_REFUSAL
-        size(j) = EnginePlan_Source(DEFERRAL_STEP_ROW, COLUMN_B)
-        If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
         before(j) = published(j)
+    Next j
+    For j = 1 To LIMIT_TOTAL
+        stepRow = DEFERRAL_STEP_ROW
+        If j = ADDITIONS_LIMIT Then stepRow = ADDITIONS_STEP_ROW
+        size(j) = EnginePlan_Source(stepRow, COLUMN_B)
+        If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
     Next j
     If mYearTotal < 1 Then Exit Sub
     ReDim mLimit(1 To mYearTotal, 1 To LIMIT_TOTAL)
@@ -851,6 +862,16 @@ Private Sub OwnerSaving(ByVal owner As Long, ByVal k As Long, ByVal age As Doubl
     mExcess(owner) = MinOf(MaxOf(0, wages), asked) - mSaved(owner)
 End Sub
 
+' Rule: two earners split an amount as they split pay. One earner, and a survivor, has all of it.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_first_share
+Private Function FirstShare(ByVal joint As Boolean, ByVal total As Double) As Double
+    FirstShare = total
+    If joint Then
+        If Entered(11) <> 1 Then FirstShare = total * Entered(126)
+    End If
+End Function
+
 ' Rule: each person has a limit of their own. Two earners split the request as they split pay; one earner, and a survivor, has all.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_savings
@@ -862,12 +883,34 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     Erase mExcess
     If Not working Then Exit Sub
     asked = Entered(32) * mCpi(k)
-    first = asked
-    If joint Then
-        If Entered(11) <> 1 Then first = asked * Entered(126)
-    End If
+    first = FirstShare(joint, asked)
     OwnerSaving 1, k, mAge(k), primary, first
     OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
+End Sub
+
+' Rule: a person's saving and the employer's money share one limit, or pay if that is less. A catch-up takes none of it.
+' What the employer may not add is never pay.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_unmade
+Private Function OwnerUnmade(ByVal owner As Long, ByVal k As Long, ByVal wages As Double, ByVal asked As Double) As Double
+    Dim room As Double
+    room = MaxOf(0, MinOf(mLimit(k, ADDITIONS_LIMIT), wages) - MinOf(mSaved(owner), mLimit(k, 1)))
+    OwnerUnmade = asked - MinOf(asked, room)
+End Function
+
+' Rule: the employer adds for each person. Two earners split what is asked for as they split pay.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_employer_unmade
+Private Sub EmployerUnmade(ByVal k As Long, ByVal working As Boolean, ByVal joint As Boolean, ByVal primary As Double, _
+                           ByVal partner As Double)
+    Dim asked As Double
+    Dim first As Double
+    Erase mUnmade
+    If Not working Then Exit Sub
+    asked = Entered(33) * mCpi(k)
+    first = FirstShare(joint, asked)
+    mUnmade(1) = OwnerUnmade(1, k, primary, first)
+    mUnmade(2) = OwnerUnmade(2, k, partner, asked - first)
 End Sub
 
 ' Rule: a person's saving is above the limit, within it, or there is none.
@@ -909,6 +952,7 @@ Private Sub YearCells(ByVal k As Long)
         primary = wages * Entered(126)
     End If
     OwnerSavings k, working, joint, primary, wages - primary
+    EmployerUnmade k, working, joint, primary, wages - primary
     ' The household's saving is its request less what is above the limits: the request bit for bit where no limit binds.
     deferral = 0
     If working Then deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi) - (mExcess(1) + mExcess(2))
@@ -960,7 +1004,7 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_HSA) = 0
     If working And maySave Then mCell(P_HSA) = MinOf(MaxOf(0, wages - deferral), Entered(34) * cpi)
     mCell(P_MATCH) = 0
-    If working Then mCell(P_MATCH) = Entered(33) * cpi
+    If working Then mCell(P_MATCH) = Entered(33) * cpi - (mUnmade(1) + mUnmade(2))
     mCell(P_SOCIAL_SECURITY) = 0
     If mAge(k) >= Entered(45) Then
         If survivor Then
@@ -984,6 +1028,8 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_EXCESS_SPOUSE) = mExcess(2)
     mCell(P_SAVING_PRIMARY) = SavingStatus(1)
     mCell(P_SAVING_SPOUSE) = SavingStatus(2)
+    mCell(P_UNMADE_PRIMARY) = mUnmade(1)
+    mCell(P_UNMADE_SPOUSE) = mUnmade(2)
     HealthCells k, careCost
 End Sub
 
@@ -1357,6 +1403,8 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_DATING_RATE) = mDatingRate(k)
     mFact(k, FACT_DEFERRAL_BY_OWNER_PRIMARY) = mSaved(1)
     mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
+    mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = mCell(P_HSA)
+    If Entered(121) = 2 And hasSpouse Then mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = 0
     For j = 1 To LIMIT_TOTAL
         mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j - 1) = mLimit(k, j)
     Next j

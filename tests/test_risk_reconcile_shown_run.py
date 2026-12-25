@@ -671,7 +671,7 @@ class EndedRuleTests(TestCase):
         self.assertEqual(blocks, {row: f'cent rule ended in {year}: {reason} ({THIS}, '
                                        'test_the_three_plans_at_the_money_cap_whose_cent_run_ends_are_pinned)'
                                   for row, (year, _) in ended.items()})
-        self.assertEqual((tuple(stopped), len(finished), refused), (capped.FUNDING_STOPS, 31, [30]))
+        self.assertEqual((tuple(stopped), len(finished), refused), (capped.FUNDING_STOPS, 32, [30]))
         REPORT.append(f'at the $1e12 cap on the Example, one money row at a time: {len(stopped)} rows stop in the walk '
                       f'(rows {", ".join(map(str, stopped))}), {len(refused)} is refused at load (row 30), '
                       f'{len(finished)} finish under both rules, and {len(ended)} run with the walk while the cent rule '

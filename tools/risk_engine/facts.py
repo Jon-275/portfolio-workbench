@@ -70,7 +70,7 @@ SURCHARGE_BASE_YEAR = 2027
 
 # The yearly limits on workplace and health saving, in their block on Tax_Tables: for each figure of ``SavingLimits`` the cell
 # of its 2027 amount and that of the step its increases are rounded down to.
-LIMIT_CELLS = (('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'))
+LIMIT_CELLS = (('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'), ('C416', 'B422'))
 LIMITS_BASE_YEAR = 2027
 # From the first age on a person may save a catch-up above the limit on deferrals. From the second to before the third it is larger.
 CATCH_UP_AGE, LARGER_CATCH_UP_AGE, LARGER_CATCH_UP_END = 50, 60, 64
@@ -116,12 +116,14 @@ class OpeningFacts:
 class SavingLimits(NamedTuple):
     """What the law lets one person save in a year, with the catch-up from 50 on and the one of ages 60 to 63.
 
-    After 2027 it is an estimate that follows prices.
+    ``annual_additions`` limits that saving without catch-ups and the employer's money together. After 2027 each is an
+    estimate that follows prices.
     """
 
     deferral: float
     catch_up: float
     catch_up_60_63: float
+    annual_additions: float
 
 
 class OwnerSaving(NamedTuple):
@@ -146,7 +148,8 @@ class YearFacts:
     ``dating_rate`` is the inflation rate that dates the published tax amounts: an amount
     published for 2027 is priced at ``tax_index / (1 + dating_rate)``. It is the entered rate,
     or the first rate of the price path when the plan opens in 2026, as in v1.7.0.
-    ``deferral_by_owner`` is what the primary and the spouse save of ``deferral``.
+    ``deferral_by_owner`` is what the primary and the spouse save of ``deferral``. ``primary_hsa_contribution`` is
+    ``hsa_contribution`` when the primary owns that account, and 0 when a living spouse does.
     """
 
     year: int
@@ -193,6 +196,7 @@ class YearFacts:
     sepp_window: bool
     dating_rate: float
     deferral_by_owner: tuple[float, float]
+    primary_hsa_contribution: float
     contribution_limits: SavingLimits
 
 
@@ -408,8 +412,9 @@ def _raised(published: float, step: float, factor: float, before: float, year: i
 
 def saving_limits(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[SavingLimits, ...]:
     """Return the limits of each plan year in order: the published ones of 2027, then a forecast that follows prices."""
-    published = tuple((float(_positive(inputs, figure)), _positive(inputs, step)) for figure, step in LIMIT_CELLS)
-    limits, found = tuple(figure for figure, _ in published), []
+    # Every limit is checked before the first step, as the sheet reader of the workbook does.
+    limits: tuple[float, ...] = tuple(float(_positive(inputs, figure)) for figure, _ in LIMIT_CELLS)
+    published, found = tuple(zip(limits, [_positive(inputs, step) for _, step in LIMIT_CELLS], strict=True)), []
     for row in rows:
         factor = row.tax_index / (1 + row.dating_rate)
         limits = tuple(_raised(figure, step, factor, before, row.year)
@@ -723,15 +728,38 @@ def _owner_saving(age: int, wages: float, asked: float, limits: SavingLimits) ->
     return OwnerSaving(saved, min(max(0.0, wages), asked) - saved)
 
 
+def _unmade(saved: float, wages: float, asked: float, limits: SavingLimits) -> float:
+    """Return what an employer is asked to add for a person but may not. It is never pay.
+
+    The person's own saving and the employer's money share one limit, or pay if that is less. A catch-up takes none of it.
+    """
+    room = max(0.0, min(limits.annual_additions, wages) - min(saved, limits.deferral))
+    return asked - min(asked, room)
+
+
+def _first_share(inputs: PlanInputs, joint: bool, total: float) -> float:
+    """Return the primary's part of an amount that two earners split as they split pay. One earner, or a survivor, has it all."""
+    return total * _number(inputs, 126) if joint and _number(inputs, 11) != 1 else total
+
+
 def _savings(inputs: PlanInputs, working: bool, joint: bool, ages: tuple[int, int], wages: tuple[float, float], cpi: float,
              limits: SavingLimits) -> tuple[OwnerSaving, OwnerSaving]:
     """Return the 401(k) saving of the primary and the spouse in a year. Two earners split the request as they split pay."""
     if not working:
         return OwnerSaving(0.0, 0.0), OwnerSaving(0.0, 0.0)
     asked = _number(inputs, 32) * cpi
-    two_earners = joint and _number(inputs, 11) != 1
-    first = asked * _number(inputs, 126) if two_earners else asked
+    first = _first_share(inputs, joint, asked)
     return _owner_saving(ages[0], wages[0], first, limits), _owner_saving(ages[1], wages[1], asked - first, limits)
+
+
+def _employer_unmade(inputs: PlanInputs, working: bool, joint: bool, savings: tuple[OwnerSaving, OwnerSaving],
+                     wages: tuple[float, float], cpi: float, limits: SavingLimits) -> tuple[float, float]:
+    """Return what the employer is asked to add in a year but may not, for the primary and the spouse."""
+    if not working:
+        return 0.0, 0.0
+    asked = _number(inputs, 33) * cpi
+    first = _first_share(inputs, joint, asked)
+    return _unmade(savings[0].saved, wages[0], first, limits), _unmade(savings[1].saved, wages[1], asked - first, limits)
 
 
 def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
@@ -744,6 +772,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
     wages = entered(12) * row.wage_index * compound(1 + entered(13), row.step) if working else 0
     primary = wages if row.filing == 'Single' or entered(11) == 1 else wages * entered(126)
     first, second = _savings(inputs, working, joint, (row.age, row.spouse_age), (primary, wages - primary), row.cpi, limits)
+    unmade = _employer_unmade(inputs, working, joint, (first, second), (primary, wages - primary), row.cpi, limits)
     # The household's saving is its request less what is above the limits, so it is the request bit for bit where no limit binds.
     deferral = min(max(0, wages), entered(32) * row.cpi) - (first.excess + second.excess) if working else 0
     owner_first = entered(121) == 1
@@ -759,7 +788,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
         ('Projection', 'G'): row.cpi, ('Projection', 'H'): row.tax_index, ('Projection', 'I'): wages,
         ('Projection', 'J'): deferral,
         ('Projection', 'K'): min(max(0, wages - deferral), entered(34) * row.cpi) if working and may_save else 0,
-        ('Projection', 'L'): entered(33) * row.cpi if working else 0,
+        ('Projection', 'L'): entered(33) * row.cpi - (unmade[0] + unmade[1]) if working else 0,
         ('Projection', 'N'): ((entered(55) if survivor else entered(44)) * row.benefit_index
                               if row.age >= entered(45) else 0),
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,
@@ -768,6 +797,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
         ('Projection', 'BT'): primary, ('Projection', 'BU'): wages - primary,
         ('Projection', 'CH'): row.household,
         ('Projection', 'CI'): first.excess, ('Projection', 'CJ'): second.excess,
+        ('Projection', 'CL'): unmade[0], ('Projection', 'CM'): unmade[1],
         ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status,
     }
     return cells | _health(inputs, row, care)
@@ -849,7 +879,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
     ss, other, exempt = (p(c) for c in ('N', 'O', 'AG'))
     cash_income = wages - deferral - hsa_contribution + ss + other * entered(86) + exempt * entered(89)
     # When a spouse who owned the health savings account dies, it is the survivor's from the next year (26 USC 223(f)(8)(A)).
-    hsa_owner_age = spouse_age if entered(121) == 2 and has_spouse else age
+    spouse_owns_hsa = entered(121) == 2 and has_spouse
+    hsa_owner_age = spouse_age if spouse_owns_hsa else age
     surcharge_qualifies = not working and hsa_owner_age >= 65
     qualified: float = 0
     if entered(101) == 1:
@@ -896,7 +927,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         savings_capacity=(limit + (catchup if age >= 50 else 0),
                           limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0),
         roth_phaseout=roth_phaseout, savings_share=entered(91) if has_spouse else 1, rmd_divisor=divisor,
-        sepp_window=sepp, dating_rate=dating_rate, deferral_by_owner=(first.saved, second.saved), contribution_limits=saving)
+        sepp_window=sepp, dating_rate=dating_rate, deferral_by_owner=(first.saved, second.saved),
+        primary_hsa_contribution=0.0 if spouse_owns_hsa else hsa_contribution, contribution_limits=saving)
 
 
 def _check_returns(inputs: PlanInputs, years: Sequence[YearFacts]) -> None:

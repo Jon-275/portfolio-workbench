@@ -112,12 +112,12 @@ Public Const PAYROLL_COLUMN_TOTAL As Long = 35
 
 ' Where each group starts in the facts field list
 Public Const FACTS_BASE_YEAR As Long = 0
-Public Const FACTS_BASE_POLICY As Long = 56
-Public Const FACTS_BASE_OPENING As Long = 110
-Public Const FACTS_BASE_ASSUMPTIONS As Long = 132
-Public Const FACTS_BASE_LAW As Long = 145
-Public Const FACTS_BASE_PAYROLL As Long = 189
-Public Const FACTS_FIELD_TOTAL As Long = 203
+Public Const FACTS_BASE_POLICY As Long = 58
+Public Const FACTS_BASE_OPENING As Long = 112
+Public Const FACTS_BASE_ASSUMPTIONS As Long = 134
+Public Const FACTS_BASE_LAW As Long = 147
+Public Const FACTS_BASE_PAYROLL As Long = 191
+Public Const FACTS_FIELD_TOTAL As Long = 205
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -173,10 +173,12 @@ Public Const FACT_SEPP_WINDOW As Long = 50
 Public Const FACT_DATING_RATE As Long = 51
 Public Const FACT_DEFERRAL_BY_OWNER_PRIMARY As Long = 52
 Public Const FACT_DEFERRAL_BY_OWNER_SPOUSE As Long = 53
-Public Const FACT_CONTRIBUTION_LIMITS_DEFERRAL As Long = 54
-Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP As Long = 55
-Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 As Long = 56
-Public Const FACT_TOTAL As Long = 56
+Public Const FACT_PRIMARY_HSA_CONTRIBUTION As Long = 54
+Public Const FACT_CONTRIBUTION_LIMITS_DEFERRAL As Long = 55
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP As Long = 56
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 As Long = 57
+Public Const FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS As Long = 58
+Public Const FACT_TOTAL As Long = 58
 
 ' Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 Public Const POLICY_FEDERAL_DEDUCTION As Long = 1

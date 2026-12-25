@@ -67,9 +67,10 @@ DIGITS = 989
 # integration's Oregon units OR-1 (the 2026 Department of Revenue figures, with the 1e-9 index guard) and OR-2 (the
 # chart rounding) moved it. K-5b1 adds one fact, PAYING (place 112 of the facts vector, design K-5 section 0), to every
 # year's facts: the digest moved from b2fb82b2... to 612458a6...; with PAYING left out of the facts the branch gives
-# b2fb82b2... again, so no other output moved.
+# b2fb82b2... again, so no other output moved. Task cp5-h4-3 gives places 55 and 56 the primary's own saving in place of the
+# household's: 29 years of mo-joint hold half of the figure they held, and every request and every answer is the same.
 POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = '612458a66a3e13cd41be438c76dd9442abbf993d9445eb6566c9edac25f18e6e'
+POPULATION_DIGEST = '62e2902eddce0c09671399d8c3e0b5e3da3dfc3286979b02c990de4580941822'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],

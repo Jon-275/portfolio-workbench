@@ -85,6 +85,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: b
             'G9': 'Joint only. Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
             'G11': 'Use 1 for Single. For Joint, enter how many people earn wages.',
             'G32': 'Enter total annual pre-tax 401(k) contributions for the plan. Each person saves up to the yearly limit. The rest stays in taxed pay.',
+            'G33': 'Enter what employers add each year for the plan. One yearly limit covers this and each person’s own saving. What is above it is not added.',
             'G35': 'Enter the annual Roth IRA savings goal for the plan.',
             'G44': 'Enter total yearly benefits for the claim age in row 45.',
             'G54': 'Joint only. Enter your age at first death, or 999 to keep both people.',

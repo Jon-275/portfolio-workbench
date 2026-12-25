@@ -404,8 +404,8 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
         v(QF_HAS_HOUSEHOLD) = 1
         v(QF_HH_WAGES) = EngineFacts_Year(k, FACT_WAGES)
         v(QF_HH_PRIMARY_WAGES) = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
-        v(QF_HH_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL)
-        v(QF_HH_HSA) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+        v(QF_HH_PRIMARY_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL_BY_OWNER_PRIMARY)
+        v(QF_HH_PRIMARY_HSA) = EngineFacts_Year(k, FACT_PRIMARY_HSA_CONTRIBUTION)
         v(QF_HH_OTHER_INCOME) = EngineFacts_Year(k, FACT_OTHER_INCOME)
         v(QF_HH_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
         v(QF_HH_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
@@ -496,8 +496,6 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Dim preTaxCash As Double
     Dim payroll As Double
     Dim sdi As Double
-    Dim deferral As Double
-    Dim hsa As Double
     Dim addback As Double
     Dim seppStart As Double
     Dim kind As Double
@@ -583,17 +581,13 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
                      + EngineFacts_Year(k, FACT_OTHER_INCOME) * Row(86) + EngineFacts_Year(k, FACT_EXEMPT) * Row(89)
         payroll = EngineFacts_Pay(k, PAY_FEDERAL_PAYROLL_TAX)
         sdi = EngineFacts_Pay(k, PAY_SDI)
-        deferral = EngineFacts_Pay(k, PAY_TRADITIONAL_DEFERRAL)
-        hsa = EngineFacts_Pay(k, PAY_HSA_DEPOSIT)
         addback = EngineFacts_Pay(k, PAY_CALIFORNIA_ADDBACK)
     Else
         taxableWages = EngineFacts_Year(k, FACT_WAGES) - EngineFacts_Year(k, FACT_DEFERRAL) _
                        - EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
         preTaxCash = EngineFacts_Year(k, FACT_CASH_INCOME)
         PayrollTaxes k, payroll, sdi
-        deferral = EngineFacts_Year(k, FACT_DEFERRAL)
-        hsa = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
-        addback = hsa
+        addback = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
     End If
     ReDim v(1 To QF_TOTAL)
     For j = 1 To TRANSPORTED
@@ -610,8 +604,6 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_OPENING_CA_LOSS) = mState(YS_CA_LOSS)
     kind = v(QF_STATE_KIND)
     If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
-        v(QF_HH_DEFERRAL) = deferral
-        v(QF_HH_HSA) = hsa
         v(QF_HH_ACCOUNT_OWNER) = EnginePlan_Whole(Row(97))
     End If
     v(QF_CASH_INCOME) = preTaxCash
