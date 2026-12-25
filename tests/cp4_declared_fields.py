@@ -41,13 +41,13 @@ LITERALS: tuple[Cells, ...] = (
     # The source blocks of Tax_Tables, an entry each: titles, labels, figures, notes and sources.
     Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A410:A436', 'B411:B424', 'C412:C420', 'D412:D424'), kind='added',
           count=63, before=None,
-          after='1853ea5a8c5165411d53f96b6beea4ccdf7963a5f8c8d2a00f7191f2c10bbd55'),
+          after='b70d5f2a6ab75ed49857248a78be8b5bd6eac48a39b5a8cfdd1d3a3f7aa87f5d'),
     Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A438:A471', 'B439:B465', 'C440:C460', 'D440:D465'), kind='added',
           count=108, before=None,
-          after='1864245e6baf199e3264e27e3ccc6d585198000cc9552a37aee86d21a41cb32c'),
+          after='873d5d4be4275259d2af56f686cabc5bb0db41af125a8f57ef12cdccbf750216'),
     Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A473:A493', 'B474:B488', 'C475:C488'), kind='added', count=50,
           before=None,
-          after='9350c2b2c188b5418b1176dc00a6e439a32cd34a8b78798a4764913a7de3f303'),
+          after='1dc21e270b170e7a71db84f5c39ca3c1f14b639a1c663c1fb01c8035622259d9'),
     Cells(task='cp4-l2b', sheet='Tax_Tables', cells=('A495:A502', 'B496:B499', 'C497:C499'), kind='added', count=15,
           before=None,
           after='e445981d063cd708e84cd93879499cde4668ff44f5eb012dc86676e05693a15b'),
@@ -78,7 +78,7 @@ LOOKS: tuple[Look, ...] = (
     # The source blocks: their rows, merged notes and the used range.
     Look(task='cp4-l2b', sheet='Tax_Tables', parts=('dimension', 'mergeCells', 'sheetData'),
          before='195c5fcebf57d957127d776f0c04c6410f15ecfca617071dc5c0110880b33fa2',
-         after='9c48edebb6cdc85bdd11a06c08a13cc8d0af8dd841f2412d6675499f77feb714'),
+         after='3d1dd4172176d513f99f195c8cf8bb61b1afc5a8d25e23f3bb8e26f8fcb4fb99'),
 )
 # Defined names that are new, gone or changed.
 # The three output areas end at the last staged column.
