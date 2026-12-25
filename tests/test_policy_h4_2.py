@@ -35,6 +35,8 @@ from risk_engine.plan_inputs import PlanInputs
 CATCH_UPS = ('year_policy.catch_up_limit', 'year_policy.catch_up_60_63_limit')
 FILLED = frozenset(CATCH_UPS)
 FIGURES = ('C414', 'C415')
+# The order in which the figures are checked, in both engines and in the sheet reader.
+ORDER = (h41.FIGURE, *FIGURES, h41.STEP)
 EDGES = (49, 50, 59, 60, 63, 64)
 
 
@@ -149,6 +151,13 @@ class Table(unittest.TestCase):
                 with self.subTest(cell=cell, figure=figure), self.assertRaisesRegex(ValueError, f'^{re.escape(f"Tax_Tables!{cell} {said}")}$'):
                     c1.model(h41.with_sources(held, {cell: figure}))
 
+    def test_the_limits_are_checked_before_the_step(self) -> None:
+        """With several figures wrong the first in the order C413, C414, C415, B421 is named."""
+        held = h41.earner(61, 98_325, 30_750)
+        for number, cell in enumerate(ORDER):
+            with self.subTest(first=cell), self.assertRaisesRegex(ValueError, f'^Tax_Tables!{cell} needs a number above 0'):
+                c1.model(h41.with_sources(held, dict.fromkeys(ORDER[number:], 0)))
+
     def test_the_reference_figures_change_nothing(self) -> None:
         """No year reads the 2026 column, and it may be blank."""
         held = h41.earner(61, 98_325, 60_000, 0.025)
@@ -167,6 +176,17 @@ class Written(unittest.TestCase):
             self.assertEqual([limits_of(found, year) for year in range(2027, 2031)], ['25500 8500 11750'] * 4)
             self.assertEqual([found.ledger(field, 2026) for field in CATCH_UPS], [None, None])
         self.assertEqual(limits_of(h41.plan(h41.earner(36, 98_325, 30_750, 0.1)), 2028), ' '.join(h41.HAND['h41.limits_at_1.1'].split()[:3]))
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_capped_year_with_a_catch_up_is_read(self) -> None:
+        """A saved engine run of someone of 61 in 2027 who asks for more than the larger limit is read, to the end of their work."""
+        found, read = h41.read_back({8: 1966, 10: 65, h41.SALARY: 150_000, h41.REQUEST: 60_000})
+        self.assertEqual([year.projection['J'] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
+        # 61, 62 and 63 have the larger catch-up and 64 the other one, each year's limits raised with prices of 2.5%.
+        self.assertEqual([year.projection['J'] for year in read.years[:5]], [37_250, 38_000, 39_000, 36_000, 0])
 
 
 def cases() -> dict[str, PlanInputs]:
@@ -198,6 +218,8 @@ class InCalc(written_rows.LedgerInCalc):
         """The workbook's reader stops on a figure that cannot be used, in Python's words, and names a text as any other cell."""
         probes = [reader.Probe(f'{cell}-{figure}', 'Tax_Tables', {cell: figure}, f'Tax_Tables!{cell} {said}', f'Tax_Tables!{cell} {said}')
                   for cell, figure, said in UNUSABLE if not isinstance(figure, str)]
+        probes += [reader.Probe(f'from-{cell}', 'Tax_Tables', dict.fromkeys(ORDER[number:], 0), '', f'Tax_Tables!{cell} {h41.NOT_POSITIVE}')
+                   for number, cell in enumerate(ORDER)]
         probes += [reader.Probe(f'text-{cell}', 'Tax_Tables', {cell: '8500'}, '', f'Expected a number at Tax_Tables!{cell}') for cell in FIGURES]
         live.exercise(engine_candidate_workbook.candidate(), self.folder.parent / 'refused', cases=probes)
 
