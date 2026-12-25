@@ -113,6 +113,11 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
     return cells, [*active, *vector]
 
 
+def supplied(name: str) -> opening.Household:
+    """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a)."""
+    return opening.run_household(name, controls.household(name).plan_inputs)
+
+
 def examples(name: str, model: Any) -> list[Request]:
     """Default and active comparison, matrix endpoints and a named input boundary set."""
     base = cv.opening_of(model)
@@ -287,7 +292,6 @@ def i9f(test: TestCase, actual: Ledger, active: dict[str, int]) -> dict[str, str
 def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
         deadline: float | None = None) -> tuple[Ledger, dict[str, str]]:
     """Compare fixed openings built by K5 and prices from each selected opening against Python."""
-    tables = opening.opening_households()
     ledger: Ledger = {}
     apart = set()
     active: dict[str, int] = {}
@@ -299,7 +303,7 @@ def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
         if len(a.active.walk) != 1 or a.cash.conversion_allowed != (not a.working and a.sepp == 0):
             apart.add(name)
         path = folder / str(pos)
-        plan = opening.run_household(name, tables[name])
+        plan = supplied(name)
         opening.write_supplied(path, replace(plan, name='record'), (None,))
         requests = examples(name, model)
         data = [len(requests)]
