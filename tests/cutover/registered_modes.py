@@ -19,7 +19,7 @@ import parity_fields as fields
 # Moved with task cp4-l2a: the base-plan suite reads 64 more ledger columns of each plan.
 # And with cp4-l1b: three suites read 12 more input rows of each plan, and the reader has two more probes.
 # And with cp4-l2b: the reader has one more probe.
-REGISTRY = '6d6017c99dd17b5c38e6e87af8fdac66fd61c32a84f1bdc9bfa272cc97ea4c81'
+REGISTRY = '0bb0a6e7276b3ea43295c34e678f615caf6e6baa8696a24da0811fa4aec7e588'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
