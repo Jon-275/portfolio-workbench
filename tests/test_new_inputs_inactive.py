@@ -124,9 +124,13 @@ def named_by_python(text: str) -> set[object]:
     for node in ast.walk(ast.parse(text)):
         if isinstance(node, ast.Constant) and node.value in keys:
             found.add(node.value)
+        elif isinstance(node, ast.ImportFrom) and node.module == 'input_order':
+            # The registry of ledger fields has a STAGED of its own, so those two names count with their module.
+            found |= {name.name for name in node.names} & {'STAGED', 'CARRY'}
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == 'input_order':
+            found |= {node.attr} & {'STAGED', 'CARRY', 'staged_values'}
         elif isinstance(node, (ast.Name, ast.Attribute)):
-            name = node.id if isinstance(node, ast.Name) else node.attr
-            found |= {name} & {'STAGED', 'CARRY', 'staged_values', 'staged_entries', 'staged_part'}
+            found |= {node.id if isinstance(node, ast.Name) else node.attr} & {'staged_values', 'staged_entries', 'staged_part'}
         places = [node.slice] if isinstance(node, ast.Subscript) else node.args[:2] if isinstance(node, ast.Call) else []
         found |= {place.value for place in places
                   if isinstance(place, ast.Constant) and type(place.value) is int and place.value in STAGED}
@@ -298,9 +302,10 @@ class Controls(TestCase):
 
     def test_a_rule_that_names_a_row_is_seen(self) -> None:
         """The scans find a staged key, a row as an index or an argument, and pass a row of a tax table."""
-        for text in ('inputs.values[146]', '_number(inputs, 152)', "staged['hsa_coverage']", 'input_order.STAGED'):
+        for text in ('inputs.values[146]', '_number(inputs, 152)', "staged['hsa_coverage']", 'input_order.STAGED',
+                     'from input_order import STAGED', 'reader.staged_entries(sheet)'):
             self.assertTrue(named_by_python(text), text)
-        self.assertEqual(named_by_python('rows = (144, 7)'), set())
+        self.assertEqual(named_by_python('rows = (144, 7)\nledger.STAGED'), set())
         self.assertEqual(named_by_vba("x = EnginePlan_Number(146) ' EnginePlan_Has(150)"), {'146'})
         self.assertEqual(named_by_vba('RowFor(singleFiler, 144, 6)'), set())
 
