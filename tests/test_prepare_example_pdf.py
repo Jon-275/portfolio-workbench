@@ -7,14 +7,17 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from lxml import etree
 from pypdf import PdfWriter
 
 from prepare_example_pdf import attach, data_table, element, kids, verify_age_axis
+import prepare_report_print
 from prepare_report_print import CHART, DRAWING, sparse_age_labels, verify_report_source
 
 
+MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 AGES = ('35', '50', '65', '80', '95')
 
 
@@ -77,6 +80,62 @@ class ExamplePdfTests(unittest.TestCase):
                     self.assertEqual([label.text for label in labels if label.text.strip()], ['62', '77', '92', '95'])
                     values = series.findall(f'.//{CHART}numLit/{CHART}pt/{CHART}v')
                     self.assertEqual([int(value.text) for value in values], list(range(500, 534)))
+
+    def excel_chart(self, *, run: bool = True) -> etree._Element:
+        """Read the chart part Excel for Mac wrote for an engine workbook, cut to six ages with fictional balances."""
+        names = ('RiskFloor', 'RiskBand', 'PortfolioBalance', 'RiskMedian')
+        ages, balances = (''.join(f'<c:pt idx="{index}"><c:v>{start + index}</c:v></c:pt>' for index in range(6))
+                          for start in (90, 500))
+        series = [
+            f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/><c:cat><c:numRef><c:f>Report_Data!RMChartPortfolioAge'
+            f'</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="6"/>{ages}</c:numCache></c:numRef></c:cat>'
+            f'<c:val><c:numRef><c:f>Report_Data!RMChart{name}</c:f><c:numCache><c:formatCode>General</c:formatCode>'
+            f'<c:ptCount val="6"/>{balances if run or name == "PortfolioBalance" else ""}</c:numCache></c:numRef></c:val>'
+            '</c:ser>' for index, name in enumerate(names)]
+        return etree.fromstring(
+            f'<c:chartSpace xmlns:c="{CHART[1:-1]}" xmlns:a="{DRAWING[1:-1]}"><c:chart><c:plotArea><c:areaChart>'
+            f'{series[0]}{series[1]}</c:areaChart><c:lineChart>{series[2]}{series[3]}</c:lineChart><c:catAx>'
+            '<c:txPr><a:bodyPr rot="0" anchorCtr="1"/></c:txPr><c:tickLblSkip val="15"/></c:catAx></c:plotArea>'
+            '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend></c:chart></c:chartSpace>')
+
+    def test_the_chart_of_an_engine_save_prints_its_numeric_ages(self) -> None:
+        """The engine route turns the numeric axis on. Without it the same chart is refused."""
+        with TemporaryDirectory() as folder:
+            source, reference = Path(folder) / 'save.xlsm', Path(folder) / 'run.xlsx'
+            for engine in (True, False):
+                printed = Path(folder) / f'print-{engine}.xlsx'
+                with ZipFile(source, 'w') as saved:
+                    for name, text in {
+                        'xl/workbook.xml': f'<workbook xmlns="{MAIN}"><sheets><sheet name="Summary"/></sheets></workbook>',
+                        'xl/_rels/workbook.xml.rels': '<Relationships/>', '[Content_Types].xml': '<Types/>',
+                        'xl/worksheets/sheet1.xml': f'<worksheet xmlns="{MAIN}"><pageSetup/></worksheet>',
+                        prepare_report_print.PORTFOLIO_CHART: etree.tostring(self.excel_chart()),
+                    }.items():
+                        saved.writestr(name, text)
+                with (patch.object(prepare_report_print, 'verify_report_source', return_value='Texas scope'),
+                      patch.object(prepare_report_print, 'engine_parts', return_value=['Engine_State'] * engine),
+                      patch.object(prepare_report_print, 'without_excel_metadata', side_effect=lambda path, _: path),
+                      patch.object(prepare_report_print, 'sheet_parts',
+                                   return_value={'Summary': 'xl/worksheets/sheet1.xml'})):
+                    options = dict(calc_export=True, state_catalog_desktop=reference)
+                    arguments = source, printed, 'Summary', 'letter', None, False
+                    if not engine:
+                        with self.assertRaisesRegex(ValueError, 'unexpected age category references'):
+                            prepare_report_print.project(*arguments, **options)
+                        continue
+                    prepare_report_print.project(*arguments, **options)
+                with ZipFile(printed) as copy:
+                    chart = etree.fromstring(copy.read(prepare_report_print.PORTFOLIO_CHART))
+                for series in chart.iter(CHART + 'ser'):
+                    labels = [node.text for node in series.findall(f'.//{CHART}strLit/{CHART}pt/{CHART}v')]
+                    self.assertEqual((labels[0], labels[-1], ''.join(labels[1:-1]).strip()), ('90', '95', ''))
+                    values = [node.text for node in series.findall(f'.//{CHART}numLit/{CHART}pt/{CHART}v')]
+                    self.assertEqual(values, [str(value) for value in range(500, 506)])
+
+    def test_a_save_without_a_market_run_has_no_chart_to_print(self) -> None:
+        """Excel leaves three of the four series empty until the market has run."""
+        with self.assertRaisesRegex(ValueError, 'saved chart values are incomplete'):
+            sparse_age_labels(self.excel_chart(run=False), numeric_age=True, horizontal_ages=True)
 
     def test_single_report_rejects_unqualified_bytes(self) -> None:
         """Keep the Single option bound to the audited workbook and reference."""
