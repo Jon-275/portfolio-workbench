@@ -1,7 +1,7 @@
 """The Social Security functions of both engines against the independent reference, and against each other.
 
-``risk_engine.social_security`` and ``EngineSocialSecurity.bas`` are pure: law figures arrive as arguments. No plan
-calls them yet; tasks cp5-h1-2 to cp5-h1-4 do that. Here:
+``risk_engine.social_security`` and ``EngineSocialSecurity.bas`` are pure: law figures arrive as arguments. A plan
+takes its gross benefits from them; tasks cp5-h1-3 and cp5-h1-4 wire the rest. Here:
 
 - ``Law`` holds the tables of ``Tax_Tables`` to the rule of the reference, and both modules to no law figure of their own.
 - ``Rule`` prices the worked cases of cp5-h1-2, h1-3 and h1-4 that these functions can hold, and wider grids.

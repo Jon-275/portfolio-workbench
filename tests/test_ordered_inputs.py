@@ -63,7 +63,8 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
-USED_ROWS = (144, 145, 152, 153)  # The HSA shares have a rule since cp5-c1, and last year's wages since cp5-h4-4.
+# The HSA shares have a rule since cp5-c1, last year's wages since cp5-h4-4 and the spouse's benefit since cp5-h1-2.
+USED_ROWS = (144, 145, 146, 147, 152, 153)
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -197,12 +198,14 @@ class Maps(TestCase):
         self.assertEqual(found, input_order.V1_ENTRIES)
 
     def test_existing_entries_keep_their_logical_cells(self) -> None:
-        """Every v1 entry keeps its Inputs cell, label and unit. Only these rows go to another section."""
+        """Every v1 entry keeps its Inputs cell, label and unit but for two. Only these rows go to another section."""
         self.assertEqual(set(input_order.ENTRIES) - set(input_order.V1_ENTRIES), set(input_order.CARRY))
         self.assertLess(set(input_order.V1_ENTRIES), set(input_order.ENTRIES))
         was, now = (build['literals']['Inputs'] for build in (cp4_gate.recorded_build(), cp4_gate.found_build()))
         for row in input_order.ROWS.keys() - set(STAGED_ROWS):
             for column in 'AC':
+                if f'{column}{row}' in ('A44', 'C55'):
+                    continue  # The primary's own benefit, and a share in place of dollars (cp5-h1-2).
                 self.assertEqual(now.get(f'{column}{row}'), was.get(f'{column}{row}'), row)
         section = {row: name for name, rows in input_order.SECTIONS for row in rows}
         self.assertEqual({section[row] for row in (138, 139, 140, 141, 122, 123)}, {'Spending and healthcare'})
@@ -523,7 +526,7 @@ class Build(TestCase):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
-        """Read through the links alone, every visible label is the one its input has always had."""
+        """Read through the links alone, every visible label is the one its input has always had, but for the primary's own benefit."""
         build = cp4_gate.found_build()
         visible = {**build['literals'][input_order.SHEET], **build['sheets'][input_order.SHEET]}
         logical = {**build['literals']['Inputs'], **build['sheets']['Inputs']}
@@ -541,6 +544,8 @@ class Build(TestCase):
                     self.assertEqual(label, staged[row])
                 elif row in (8, 9):
                     self.assertEqual(label, {8: 'Your birth year', 9: 'Spouse birth year (Joint only)'}[row])
+                elif row == 44:
+                    self.assertEqual((label, text_of(logical, 'A44')), ('Your Social Security, annual benefit',) * 2)
                 else:
                     self.assertEqual(label, text_of(older, f'A{input_order.V1_ENTRIES[source][1:]}'))
                     self.assertIn(label, (text_of(logical, f'A{row}'), input_order.LABELS.get(row)))

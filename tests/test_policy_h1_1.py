@@ -129,10 +129,6 @@ class Rule(unittest.TestCase):
                 self.assertNotEqual(refusal(couple(67, value)), '')
         self.assertEqual([refusal(couple(67, age)) for age in (62, 70)], ['', ''])
 
-    def test_no_rule_uses_the_spouse_age_yet(self) -> None:
-        """Until each person has a stream of their own (cp5-h1-2) every lawful age of the spouse gives the same plan."""
-        self.assertEqual(facts.plan_facts(couple(67, 62)), facts.plan_facts(couple(67, 70)))
-
 
 class Entries(unittest.TestCase):
     """What is said of a claim age on Plan Inputs."""
