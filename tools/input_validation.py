@@ -3,8 +3,8 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import (CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED,
-                         START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
+from input_order import (CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, HSA_CHECKS, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS,
+                         SHEET, STAGED, START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
 from irmaa_history import HISTORY
 import state_catalog
 import state_tax_table
@@ -116,7 +116,7 @@ RULES = {
 
 
 def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
-    """The entry rule of an input row that no rule of the plan uses yet, for the cells a person fills."""
+    """The entry rule of an input row with its own check, for the cells a person fills."""
     message = f'{staged.ask}, or leave it blank.' if staged.optional else staged.ask + (staged.more or '.')
     return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
 
@@ -129,7 +129,11 @@ def staged_check(staged: StagedInput) -> str:
     """
     cell, profile = f'B{staged.row}', f'B{WORKBOOK_HOUSEHOLD_PROFILE_ROW}'
     whole = f',{cell}=INT({cell})' if staged.whole else ''
-    blank = f'IF(ISTEXT({cell}),{cell}="",FALSE)' if staged.optional else 'FALSE'
+    empty = f'{cell}=""'
+    if staged.needed_with:
+        unused = '+'.join(f'COUNTIF(B{row},">0")' for row in staged.needed_with)
+        empty = f'AND({empty},{unused}=0)'
+    blank = f'IF(ISTEXT({cell}),{empty},FALSE)' if staged.optional or staged.needed_with else 'FALSE'
     message = f'"{staged.refusal}"'
     if staged.joint_only:
         message = f'IF(ISTEXT({profile}),IF(EXACT({profile},"Joint"),{message},"OK"),"OK")'
@@ -139,7 +143,7 @@ def staged_check(staged: StagedInput) -> str:
 def staged_status() -> str:
     """The first of those checks that is not OK, in the order of the rows."""
     status = '"OK"'
-    for staged in reversed(STAGED):
+    for staged in reversed((*HSA_CHECKS, *STAGED)):
         status = f'IF(I{staged.row}<>"OK",I{staged.row},{status})'
     return f'={status}'
 

@@ -10,7 +10,7 @@ health savings account, what is saved there. Before, both were split by the shar
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Written`` the three ledger
-fields the unit fills, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
+fields the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import unittest
 from collections.abc import Mapping
 from fractions import Fraction
 from typing import Any
+from unittest import mock
 
 import engine_candidate_workbook
 import law_sources
@@ -32,10 +33,12 @@ import test_policy_c1 as c1
 import test_policy_h4_1 as h41
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
+import workbook_guide
 from contribution_policy import published_limits
 from policy_reference import LAW, contributions
-from risk_engine import facts, ledger, missouri_shared_quote, missouri_tax
+from risk_engine import annual, facts, ledger, missouri_shared_quote, missouri_tax
 from risk_engine.plan_inputs import PlanInputs
+from risk_engine.scenario import ScenarioError
 
 MATCH, HSA, HSA_OWNER = 33, 34, 121
 MADE = 'projection.employer_match'
@@ -47,6 +50,8 @@ STATE_TAX, STATE_TAXABLE, STATE_AGI = 'projection.state_income_tax', 'projection
 
 # The split between two owners can leave dust such as 3.6e-12: an amount not made counts from half a cent on.
 HALF_CENT = 0.005
+# Two people of 40 with pay and saving of 20,000, inflation of 2.5% and a share of 0.35: no room for an employer.
+NO_ROOM = (40, 40, 20_000, 20_000, 0.025, 0.35)
 # The figures of a year that money paid as cash would change.
 CASH = (h41.TAX, *(f'projection.{name}' for name in ('gross_wages', 'deferrals_401k', 'federal_agi', 'current_year_tax', 'payroll_tax',
                                                      'taxable_withdrawal', 'taxable_savings_deposited', 'taxable_balance')))
@@ -97,9 +102,12 @@ def missouri(share: float, request: float, hsa: float, owner: int, **changes: An
 
 
 def own_amounts(held: PlanInputs) -> tuple[float, float]:
-    """Return the pay less own savings of each spouse in 2027, as the engine hands them to the Missouri return."""
-    year = facts.plan_facts(held).years[0]
-    primary = year.primary_wages - year.deferral_by_owner[0] - year.primary_hsa_contribution
+    """Return the pay less own savings of each spouse in 2027. The primary's is read from what the engine hands to the return."""
+    year, build = facts.plan_facts(held).years[0], annual.SharedHousehold
+    with mock.patch.object(annual, 'SharedHousehold', side_effect=build) as handed:
+        h41.plan(held)
+    given = build(**handed.call_args_list[0].kwargs)
+    primary = given.primary_wages - given.primary_deferral - given.primary_hsa
     return primary, year.wages - year.deferral - year.hsa_contribution - primary
 
 
@@ -138,6 +146,12 @@ class Rule(unittest.TestCase):
         self.assertEqual(unmade(h41.couple(40, 40, 200_000, 0, r11=1, r33=100_000)), (25_000, 0))
         held = h41.couple(40, 40, 200_000, 0, share=0.25, r33=100_000, r54=41)
         self.assertEqual([unmade(held, year) for year in (2028, 2029)], [(0, 0), (25_000, 0)])
+
+    def test_match_is_never_below_zero(self) -> None:
+        """Two earners who save all their pay leave no room. The last bits of the split make no negative match."""
+        found = h41.plan(h41.couple(*NO_ROOM, r33=50_000))
+        self.assertEqual({found.ledger(MADE, year) for year in c1.years(found)}, {0})
+        self.assertGreater(min(unmade(h41.couple(*NO_ROOM, r33=50_000))), 0)
 
     def test_catch_up_outside_room(self) -> None:
         """Saving above the limit on deferrals is a catch-up and leaves the employer's room as it is."""
@@ -213,6 +227,8 @@ class Rule(unittest.TestCase):
             # The spouse's income is in the lower Missouri bands, so whose the health account is moves the tax.
             'low pay, the primary owns the HSA': (missouri(0.96, 20_000, 4_500, 1), (168_300, 7_200)),
             'low pay, the spouse owns the HSA': (missouri(0.96, 20_000, 4_500, 2), (172_800, 2_700)),
+            # The primary asks for 48,000 and saves 25,500. Without an HSA only whose 401(k) saving it is moves the tax.
+            'low pay, only the primary is limited': (missouri(0.96, 50_000, 0, 1), (166_500, 6_000)),
             'one earner': (missouri(0.7, 20_000, 4_000, 1, r11=1), (176_000, 0)),
             'one earner, the spouse owns the HSA': (missouri(0.7, 20_000, 4_000, 2, r11=1), (180_000, -4_000)),
             'no pay of the primary': (missouri(0, 20_000, 4_000, 1), (-4_000, 180_000)),
@@ -228,13 +244,17 @@ class Rule(unittest.TestCase):
         # The older split by the share of pay gave both of these the same tax.
         low = [h41.plan(cases[f'low pay, the {owner} owns the HSA'][0]).ledger(STATE_TAX, 2027) for owner in ('primary', 'spouse')]
         self.assertEqual([round(tax, 2) for tax in low], [6_342.42, 6_397.30])
+        # That split gave 6,202.857 here.
+        limited = h41.plan(cases['low pay, only the primary is limited'][0])
+        self.assertAlmostEqual(limited.ledger(STATE_TAX, 2027), 6_227.228, places=3)
 
     def test_missouri_survivor(self) -> None:
-        """A survivor files alone: neither the share of pay nor the owner of the health account changes a figure."""
-        plans = [h41.plan(missouri(share, 20_000, 4_000, owner, r54=39)) for share, owner in ((0.7, 1), (0.7, 2), (0.2, 2))]
-        self.assertEqual({found.ledger('projection.household_profile', 2027) for found in plans}, {'Survivor'})
-        for field in (STATE_TAX, STATE_TAXABLE, STATE_AGI):
-            self.assertEqual(len({tuple(found.ledger(field, year) for year in c1.years(found)) for found in plans}), 1, field)
+        """A survivor files alone, so the share of pay changes no figure. Nothing is saved to an account of the spouse (task cp5-h4-5)."""
+        for asked in (((0.7, 4_000, 1), (0.2, 4_000, 1)), ((0.7, 4_000, 2), (0.2, 4_000, 2), (0.7, 0, 1))):
+            plans = [h41.plan(missouri(share, 20_000, hsa, owner, r54=39)) for share, hsa, owner in asked]
+            self.assertEqual({found.ledger('projection.household_profile', 2027) for found in plans}, {'Survivor'})
+            for field in (STATE_TAX, STATE_TAXABLE, STATE_AGI):
+                self.assertEqual(len({tuple(found.ledger(field, year) for year in c1.years(found)) for found in plans}), 1, field)
 
     def test_missouri_equal_shares(self) -> None:
         """With equal pay and no HSA saving the amounts are the older split bit for bit. Another share moves the recorded plan."""
@@ -314,6 +334,29 @@ class Written(unittest.TestCase):
                          [[0, 0, 0], [79_500, 40_500, 0], [79_500, 40_500, 0], [0, 0, 0], [0, 0, 0]])
         self.assertEqual([found.ledger(LIMIT, year) for year in range(2026, 2031)], [None, *[75_000] * 4])
 
+    def test_the_workbook_says_where_the_amount_shows(self) -> None:
+        """The two headings say what was not made, and the note of row 33 names the sheet."""
+        self.assertEqual([ledger.BY_NAME[field].header for field in UNMADE], ['Match not made, primary', 'Match not made, spouse'])
+        notes: dict[tuple[str, str], Any] = {}
+        workbook_guide.configure(lambda sheet, cell, value, *_: notes.update({(sheet, cell): value}), with_state_filing=True)
+        self.assertIn('Projection shows', notes['Inputs', 'G33'])
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_with_a_limited_match_is_read(self) -> None:
+        """A saved engine run whose match is limited is read. A saved match that is the entry, or a dollar off, is refused."""
+        column = ledger.BY_NAME[MADE].column
+        entries = {h41.SALARY: 200_000, h41.REQUEST: 40_000, MATCH: 60_000}
+        found, read = h41.read_back(entries)
+        self.assertEqual([year.projection[column] for year in read.years], [found.ledger(MADE, year) for year in c1.years(found)])
+        self.assertEqual(read.years[0].projection[column], 49_500)
+        entered = 60_000 * read.years[0].projection[ledger.BY_NAME['projection.inflation_index'].column]
+        for figure in (entered, 49_501):
+            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+                h41.read_back(entries, {'Projection': {f'{column}6': figure}})
+
 
 def cases() -> dict[str, PlanInputs]:
     """Return the plans both engines price: each worked case, the index, the split, a survivor and Missouri couples."""
@@ -321,6 +364,7 @@ def cases() -> dict[str, PlanInputs]:
         'h43-over': h41.earner(36, 200_000, 25_500, r33=60_000), 'h43-low-pay': h41.earner(36, 40_000, 25_500, r33=60_000),
         'h43-no-pay': h41.earner(36, 0, 0, r33=5_000), 'h43-catch-up': h41.earner(55, 200_000, 34_000, 0.025, r33=60_000),
         'h43-joint': h41.couple(40, 57, 240_000.37, 70_000.11, 0.0196, 0.35, r33=150_000.33),
+        'h43-no-room': h41.couple(*NO_ROOM, r33=50_000), 'h43-missouri-low-pay': missouri(0.96, 50_000, 0, 1),
         'h43-one-earner': h41.couple(40, 60, 200_000, 60_000, 0.02, r11=1, r33=70_000),
         'h43-survivor': h41.couple(40, 40, 200_000, 60_000, 0.1, 0.25, r54=41, r33=100_000),
         'h43-prices-fall': h41.earner(36, 200_000, 25_500, -0.1, r33=90_000), 'h43-retires': h41.earner(47, 98_325, 20_000, 0.03, r10=49, r33=80_000),
@@ -360,7 +404,7 @@ class Movement(chain.ChainTests):
     FACTS = frozenset(('contribution_limits', 'primary_hsa_contribution'))
     FILLED = FILLED
     EDITS = {
-        'literals': {'Inputs': ('G33',), 'Plan Inputs': ('G33',), 'Projection': ('CL3', 'CM3'), 'Tax_Tables': ('A426',), 'Year_Policy': ('ES3',)},
+        'literals': {'Inputs': ('G33',), 'Plan Inputs': ('G33',), 'Projection': ('CL3', 'CL4', 'CM3', 'CM4'), 'Tax_Tables': ('A426',), 'Year_Policy': ('ES3',)},
         'looks': {'Projection': ('sheetData',), 'Year_Policy': ('sheetData',)},
         'modules': {
             'EngineFactFields': ('(end)',),

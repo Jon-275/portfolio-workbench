@@ -266,14 +266,14 @@ class Wired(TestCase):
     def test_a_row_added_to_the_blanks_is_blank_in_both_engines(self) -> None:
         """The one list serves the rows in use too: a blank in a listed row is ``None``, and VBA's list has the row."""
         self.assertEqual(input_order.OPTIONAL_BLANKS[0], 67)
-        self.assertIsNotNone(staged(JOINT, {121: None}).values[121])
+        self.assertIsNotNone(staged(JOINT, {102: None}).values[102])
         with self.assertRaises(ScenarioError):
-            staged(JOINT, {121: ''})
-        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (121, *input_order.OPTIONAL_BLANKS)):
-            read_blank = [staged(JOINT, {121: blank}) for blank in (None, '')]
-            self.assertIn('        Case 121, 67, 122, ', engine_context.reader_mapping())
-            entered = [staged(JOINT, {121: value}).digest for value in (1, 2)]
-        self.assertEqual([inputs.values[121] for inputs in read_blank], [None, None])
+            staged(JOINT, {102: ''})
+        with mock.patch.object(input_order, 'OPTIONAL_BLANKS', (102, *input_order.OPTIONAL_BLANKS)):
+            read_blank = [staged(JOINT, {102: blank}) for blank in (None, '')]
+            self.assertIn('        Case 102, 67, 122, ', engine_context.reader_mapping())
+            entered = [staged(JOINT, {102: value}).digest for value in (1, 2)]
+        self.assertEqual([inputs.values[102] for inputs in read_blank], [None, None])
         self.assertEqual(len({*entered, *(inputs.digest for inputs in read_blank)}), 3)
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
@@ -310,17 +310,17 @@ class Wired(TestCase):
 
     def test_no_rule_reads_a_staged_input(self) -> None:
         """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA. The facts name the
-        four rows in use."""
+        five rows in use."""
         python = {path.name: named_by_python(path.read_text(encoding='utf-8'))
                   for path in sorted((TOOLS / 'risk_engine').glob('*.py'))}
         vba = {module.name: named_by_vba(module.path.read_text(encoding='ascii')) for module in ENGINE}
         print(f'scanned {len(python)} Python and {len(vba)} VBA modules')
-        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [144, 145, 152, 153])
-        self.assertEqual(python.pop('facts.py'), {144, 145, 152, 153})
+        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [143, 144, 145, 152, 153])
+        self.assertEqual(python.pop('facts.py'), {143, 144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
         # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
         self.assertEqual({name: found for name, found in vba.items() if found}, {
-            'EngineFacts': {'144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
+            'EngineFacts': {'143', '144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
 
     def test_replaced_caches_load_the_same(self) -> None:
         """A saved value of a formula cell is never read: the draft, which has none, loads the same with one in each."""

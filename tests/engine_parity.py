@@ -101,7 +101,7 @@ FIRST_DIFFERENCES = 20
 # ruling of 2026-12-18 (option (a), extending the 2026-12-17 23:30 ruling that no shipped or compared value may be
 # subnormal): this household is the one named exception.
 SUBNORMAL_HOUSEHOLDS: tuple[str, ...] = ('constructed-signed-zero',)
-# Its subnormal expected facts by field, as the ruling records them: 84 of the fixture's 705,962 compared facts.
+# Its subnormal expected facts by field, as the ruling records them: 84 of the fixture's 724,382 compared facts.
 # A test recounts them from the exported fixture (test_engine_facts_export).
 SUBNORMAL_FACTS: tuple[tuple[str, int], ...] = (
     ('Year!exempt', 72), ('Year!cash_income', 8), ('Year!one_off', 2), ('Opening!basis', 2))

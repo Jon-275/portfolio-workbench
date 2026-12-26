@@ -800,6 +800,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_policy_h4_2.py'
           python -m unittest discover -s tests -p 'test_policy_h4_3.py'
           python -m unittest discover -s tests -p 'test_policy_h4_4.py'
+          python -m unittest discover -s tests -p 'test_policy_h4_5.py'
           python -m unittest discover -s tests -p 'test_policy_h1_1.py'
       - name: Check the six states' recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'

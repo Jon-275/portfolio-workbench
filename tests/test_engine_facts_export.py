@@ -94,19 +94,20 @@ HOUSEHOLDS, RECORDED, OLDER, CONSTRUCTED, PAYROLL = 71, 52, 3, 12, 4
 YEARS = 3070
 CONFIRMED_YEARS = 33       # 24, 5, 1 and 3 working years of the four payroll households
 CELLS = 247_617
-FACT_VALUES = 373_478      # 2 paths x (3,070 years x 59 + 71 households x 79)
+FACT_VALUES = 391_898      # 2 paths x (3,070 years x 62 + 71 households x 79)
 POLICY_VALUES = 331_560    # 2 paths x 3,070 years x 54
 PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
-VALUES = 705_962
+VALUES = 724_382
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
 REFUSALS, REFUSED, WORDED_DIFFERENTLY = 59, 49, 15
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
-HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
+HOUSEHOLD_COUNTS_DIGEST = '3f683a57a91a7ed29e9364d63931825202087f3798ed2d47f32925c059c7adb8'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
-UNCONFIRMED_COUNTS_DIGEST = '84126d43c979044a082c926a95aa36da64cae2e8b3fddc5b2e3efd1db1d80017'
+UNCONFIRMED_COUNTS_DIGEST = '29ea79d87971b21de819b01b00b125b47f8c4b06129940be7aaae6cd73e6539e'
 # Fields that hold one number in every fixture, and why. Any other field must vary.
 CONSTANT_FIELDS: dict[str, str] = {
+    'Year!contribution_limits_hsa_catch_up': 'the law does not index the HSA catch-up, and every plan has the same law figures',
     'Policy!ordinary_floor_1': 'a bracket table starts at zero',
     'Policy!gains_floor_1': 'a bracket table starts at zero',
     'Opening!conversions_primary': 'the engine opens every plan with no Roth conversion layer',
@@ -299,13 +300,13 @@ class Registry(TestCase):
         for group, owner in (('year', facts.YearFacts), ('opening', facts.OpeningFacts), ('assumptions', facts.Assumptions)):
             self.assertEqual([field.name for field in registry.group(group).fields], [field.name for field in fields(owner)])
         self.assertEqual({group.name: (len(group.fields), len(group.values())) for group in registry.groups},
-                         {'year': (46, 59), 'policy': (28, 54), 'opening': (14, 22), 'assumptions': (5, 13), 'law': (44, 44),
+                         {'year': (46, 62), 'policy': (28, 54), 'opening': (14, 22), 'assumptions': (5, 13), 'law': (44, 44),
                           'payroll': (11, 14)})
-        self.assertEqual(Counter(registry.kinds().values()), {'number': 182, 'whole': 14, 'flag': 8, 'code': 2})
-        self.assertEqual(len(registry.field_list()), 206)
+        self.assertEqual(Counter(registry.kinds().values()), {'number': 185, 'whole': 14, 'flag': 8, 'code': 2})
+        self.assertEqual(len(registry.field_list()), 209)
         # The payroll group is last, so no older value moved in the field list.
-        self.assertEqual(registry.bases(), {'year': 0, 'policy': 59, 'opening': 113, 'assumptions': 135, 'law': 148,
-                                            'payroll': 192})
+        self.assertEqual(registry.bases(), {'year': 0, 'policy': 62, 'opening': 116, 'assumptions': 138, 'law': 151,
+                                            'payroll': 195})
         self.assertEqual([name for name, kind in registry.kinds().items() if kind == 'code'],
                          ['Year!household', 'Year!filing_status'])
         self.assertEqual([name for name, kind in registry.kinds().items() if kind == 'flag'],
@@ -402,7 +403,7 @@ class Registry(TestCase):
                  for text, code in names.items()}
         bases = {f'FACTS_BASE_{group.upper()}': base for group, base in fact_fields.BASES.items()}
         self.assertEqual(constants, {**python, **codes, **bases, 'FACTS_FIELD_TOTAL': len(fact_fields.FIELDS)})
-        self.assertEqual(len(constants), 308)
+        self.assertEqual(len(constants), 311)
         # A constant is a value's place in its group, and the base of the group finds it in the harness list.
         for group, prefix in (('year', 'FACT'), ('policy', 'POLICY'), ('opening', 'OPENING'), ('assumptions', 'ASSUME'),
                               ('law', 'LAW'), ('payroll', 'PAY')):
@@ -453,7 +454,7 @@ class Export(TestCase):
             'households': HOUSEHOLDS, 'years': YEARS, 'cells': CELLS, 'fact_values': FACT_VALUES,
             'policy_values': POLICY_VALUES, 'payroll_values': PAYROLL_VALUES, 'values': VALUES, 'refusals': REFUSALS})
         self.assertEqual((FACT_VALUES, POLICY_VALUES, PAYROLL_VALUES, FACT_VALUES + POLICY_VALUES + PAYROLL_VALUES),
-                         (2 * (YEARS * 59 + HOUSEHOLDS * 79), 2 * YEARS * 54, 2 * CONFIRMED_YEARS * 14, VALUES))
+                         (2 * (YEARS * 62 + HOUSEHOLDS * 79), 2 * YEARS * 54, 2 * CONFIRMED_YEARS * 14, VALUES))
         self.assertEqual(fixture.read_manifest(Fixture.folder, parity_fields.FACT_FIELDS), Fixture.manifest)
         self.assertEqual((Fixture.folder / 'households.txt').read_text(encoding='ascii').splitlines(), names)
         table = []
@@ -463,7 +464,7 @@ class Export(TestCase):
             counts = fixture.value_counts(inputs, fixture.price_path(name, inputs), confirmed)
             # The exporter's count, the file's count and the count the plan's length gives are one number.
             self.assertEqual((counts['years'], sum(counts[key] for key in counts if key != 'years'), len(Fixture.rows[name])),
-                             (years, 2 * (years * 113 + 79 + confirmed * 14), 2 * (years * 113 + 79 + confirmed * 14)), name)
+                             (years, 2 * (years * 116 + 79 + confirmed * 14), 2 * (years * 116 + 79 + confirmed * 14)), name)
             self.assertEqual(confirmed > 0, name in fixture.PAYROLL, name)
             self.assertEqual(sorted(path.name for path in (Fixture.folder / name).iterdir()),
                              ['expected_facts.txt', 'identity.txt', 'inputs.txt'])
@@ -568,7 +569,7 @@ class Export(TestCase):
         self.assertEqual(sorted(seen), list(range(1, len(parity_fields.FACT_FIELDS) + 1)))
         constant = [parity_fields.FACT_FIELDS[index - 1] for index, values in sorted(seen.items()) if len(values) == 1]
         self.assertEqual(constant, list(CONSTANT_FIELDS))
-        self.assertEqual((len(constant), len(seen) - len(constant)), (10, 196))
+        self.assertEqual((len(constant), len(seen) - len(constant)), (11, 198))
         self.assertTrue(all(len(reason) > 20 for reason in CONSTANT_FIELDS.values()))
         # Without the constructed household 76 more fields would hold one number: one tax table serves every record.
         others: dict[int, set[int]] = {}
@@ -576,8 +577,8 @@ class Export(TestCase):
             if name != fixture.OTHER_LAW:
                 for key, value in rows.items():
                     others.setdefault(key[3], set()).add(fixture.bits(value))
-        self.assertEqual(sum(len(values) == 1 for values in others.values()), 86)
-        print(f'\nfacts fixture: 188 of 198 fields vary; 10 are constant and named: {", ".join(CONSTANT_FIELDS)}')
+        self.assertEqual(sum(len(values) == 1 for values in others.values()), 87)
+        print(f'\nfacts fixture: {len(seen) - len(constant)} of {len(seen)} fields vary; {len(constant)} are constant and named: {", ".join(CONSTANT_FIELDS)}')
 
     def test_each_kind_holds_its_python_type(self) -> None:
         types: dict[str, set[type]] = {}
@@ -792,11 +793,11 @@ class Export(TestCase):
         self.assertEqual({name: dict(counts) for name, counts in found.items() if counts},
                          {fixture.SIGNED_ZERO: dict(parity.SUBNORMAL_FACTS)})
         self.assertEqual((parity.SUBNORMAL_HOUSEHOLDS, sum(count for _, count in parity.SUBNORMAL_FACTS), VALUES),
-                         ((fixture.SIGNED_ZERO,), 84, 705_962))
+                         ((fixture.SIGNED_ZERO,), 84, 724_382))
         by_field = ', '.join(f'`{name}` {count}' for name, count in parity.SUBNORMAL_FACTS)
         for document in ('docs/development/excel-digits.md', 'docs/decisions/engine-architecture.md'):
             text = ' '.join((ROOT / document).read_text(encoding='utf-8').split())
-            self.assertIn(f'84 of the 705,962 compared facts ({by_field})', text, document)
+            self.assertIn(f'84 of the 724,382 compared facts ({by_field})', text, document)
             self.assertIn('lead ruling of 2026-12-18', text, document)
             self.assertNotIn('for the lead to rule on', text, document)
         # The comparison: every household compared with itself passes, the edge household's subnormal facts counted
@@ -882,14 +883,14 @@ class Export(TestCase):
         missed = tracer.missed()
         self.assertEqual(missed, sorted((file, line) for lines in NOT_RUN.values() for file, line in lines))
         ran = {file: total[file] - sum(1 for one, _ in missed if one == file) for file in total}
-        self.assertEqual((dict(total), ran), ({'facts.py': 370, 'plan_inputs.py': 133}, {'facts.py': 358, 'plan_inputs.py': 117}))
+        self.assertEqual((dict(total), ran), ({'facts.py': 465, 'plan_inputs.py': 136}, {'facts.py': 444, 'plan_inputs.py': 120}))
         arms = tracer.arms()
         not_taken = tracer.missed_arms()
         self.assertEqual(not_taken, sorted(arm for arms_of in NOT_TAKEN.values() for arm in arms_of))
         by_file = {file: (sum(1 for key in arms if key[0] == file), sum(1 for key, ran in arms.items()
                                                                        if key[0] == file and not ran))
                    for file in ('facts.py', 'plan_inputs.py')}
-        self.assertEqual(by_file, {'facts.py': (414, 23), 'plan_inputs.py': (140, 51)})
+        self.assertEqual(by_file, {'facts.py': (496, 35), 'plan_inputs.py': (142, 51)})
         print(f'\ncoverage over the fixture set (sys.monitoring; coverage.py is not installed): lines facts.py '
               f'{ran["facts.py"]} of {total["facts.py"]}, plan_inputs.py {ran["plan_inputs.py"]} of '
               f'{total["plan_inputs.py"]}; branch arms facts.py {by_file["facts.py"][0] - by_file["facts.py"][1]} of '
@@ -902,62 +903,72 @@ class Export(TestCase):
 # wrong price path, an entered rate, a coverage choice and an account owner.
 NOT_RUN: dict[str, tuple[tuple[str, int], ...]] = {
     'scenario_inputs refuses an older layout with falling prices, or with an HSA return of its own and no row 134; '
-    'no older plan has either': (('facts.py', 206), ('facts.py', 209)),
-    'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 489),),
+    'no older plan has either': (('facts.py', 298), ('facts.py', 301)),
+    'test_risk_calendar_indexes separately exercises invalid price indexes': (('facts.py', 629),),
     'saved_rows, the v1.7.0 saved-cell view, and the start-age cells it adds are no fact and the fixture never calls '
-    'them': (('facts.py', 545), ('facts.py', 694), ('facts.py', 695), ('facts.py', 696)),
-    'the surcharge tier follows an income, which only a run of the plan has, and the refusal of a rounding of 0 or less '
-    '(test_policy_h5a runs both)': (('facts.py', 327), ('facts.py', 328), ('facts.py', 335)),
+    'them': (('facts.py', 685), ('facts.py', 941), ('facts.py', 942), ('facts.py', 943)),
+    'entry_rows, the yearly cells the reader of a saved workbook takes from the entries, and the refusals of a contribution limit '
+    '(test_policy_h4_1 runs them)': (
+        ('facts.py', 951), ('facts.py', 952), ('facts.py', 953), ('facts.py', 954), ('facts.py', 955),
+        ('facts.py', 473), ('facts.py', 481)),
+    'the surcharge tier follows an income, which only a run of the plan has, and the refusals of a surcharge figure '
+    '(test_policy_h5a runs both)': (('facts.py', 419), ('facts.py', 420), ('facts.py', 433), ('facts.py', 440), ('facts.py', 446)),
     'the reader refuses an override on a sheet the workbook does not have': (('plan_inputs.py', 127),),
     'the reader refuses a workbook without the opening year and the dated returns': (('plan_inputs.py', 149),),
-    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 158),),
-    'the reader refuses a blank scenario name': (('plan_inputs.py', 172),),
+    'a last age before the retirement age: every fixture retires before its last age': (('plan_inputs.py', 159),),
+    'the reader refuses a blank scenario name': (('plan_inputs.py', 173),),
     'an unused blank entry reads as zero: no recorded scenario leaves an entry blank': (
-        ('plan_inputs.py', 174), ('plan_inputs.py', 176)),
-    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 181),),
-    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 189),),
+        ('plan_inputs.py', 177), ('plan_inputs.py', 179)),
+    'the reader refuses a survivor spending share outside zero to one': (('plan_inputs.py', 184),),
+    'the reader refuses a fee or a healthcare inflation rate out of range': (('plan_inputs.py', 192),),
     'test_risk_report_denominators separately exercises the report divisor refusals': (
-        ('plan_inputs.py', 195), ('plan_inputs.py', 197)),
+        ('plan_inputs.py', 198), ('plan_inputs.py', 200)),
     'the reader refuses a workbook of another layout': (
-        ('plan_inputs.py', 236), ('plan_inputs.py', 245), ('plan_inputs.py', 248), ('plan_inputs.py', 252)),
+        ('plan_inputs.py', 239), ('plan_inputs.py', 248), ('plan_inputs.py', 251), ('plan_inputs.py', 255)),
     'the reader turns a failed read into one refusal': (
-        ('plan_inputs.py', 288), ('plan_inputs.py', 289)),
+        ('plan_inputs.py', 291), ('plan_inputs.py', 292)),
     'the facts refuse a plan whose Medicare surcharge tests a past return without an income or a status; the reader refuses it '
-    'first (test_policy_h5b runs it in both engines)': (('facts.py', 817), ('facts.py', 818)),
+    'first (test_policy_h5b runs it in both engines)': (('facts.py', 1081), ('facts.py', 1082)),
 }
 # The branch arms no household runs, by rule: (file, line, arms not run). A rule of facts.py
 # names a condition a VBA port must still get right without a fixture year to show it.
 NOT_TAKEN: dict[str, tuple[tuple[str, int, int], ...]] = {
     'facts: a refusal of an older layout, and of a logical value where a number belongs (no file holds one)': (
-        ('facts.py', 205, 3), ('facts.py', 208, 3), ('facts.py', 224, 1)),
+        ('facts.py', 297, 3), ('facts.py', 300, 3), ('facts.py', 316, 1)),
     'facts: projection_age receives numeric inputs through the reader, never a boolean override': (
-        ('facts.py', 481, 1),),
+        ('facts.py', 621, 1),),
     'facts: all parity fixture indexes fall within the normal range': (
-        ('facts.py', 488, 2),),
+        ('facts.py', 628, 2),),
     'facts: no household of the fixture was born in 1959, whose age is provisional (test_policy_h7_a prices one in both '
     'engines)': (
-        ('facts.py', 294, 1), ('facts.py', 297, 1)),
-    'facts: the surcharge tier and the refusal of its rounding, as above': (
-        ('facts.py', 327, 2), ('facts.py', 328, 2), ('facts.py', 334, 1)),
-    'facts: no household lacks a past return its surcharge tests, as above': (('facts.py', 815, 1),),
-    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 268, 1),),
-    'facts: saved_rows is never called': (('facts.py', 696, 2),),
+        ('facts.py', 386, 1), ('facts.py', 389, 1)),
+    'facts: no household of the fixture enters last year\'s wages from this employer or has a catch-up that must be Roth '
+    '(test_policy_h4_4 prices both in both engines)': (('facts.py', 164, 1), ('facts.py', 834, 1)),
+    'facts: no household of the fixture enters its health plan coverage, so each saves to an HSA on an assumed one '
+    '(test_policy_h4_5 prices an entered one in both engines)': (('facts.py', 192, 1), ('facts.py', 875, 1)),
+    'facts: the surcharge tier and the refusals of its figures, as above': (
+        ('facts.py', 419, 2), ('facts.py', 420, 2), ('facts.py', 432, 1), ('facts.py', 439, 1), ('facts.py', 445, 1)),
+    'facts: the refusals of a contribution limit, and entry_rows, as above': (
+        ('facts.py', 472, 1), ('facts.py', 480, 1), ('facts.py', 953, 2), ('facts.py', 954, 2)),
+    'facts: no household lacks a past return its surcharge tests, as above': (('facts.py', 1079, 1),),
+    'plan_inputs: no recorded workbook has the law source blocks': (('plan_inputs.py', 271, 1),),
+    'facts: saved_rows is never called': (('facts.py', 943, 2),),
     'facts: no end_age override; no empty price path, which only a plan with no years would have (the reader '
     'refuses one); every plan year has a step of 1 or more, so step > 0 never fails': (
-        ('facts.py', 503, 1), ('facts.py', 520, 1), ('facts.py', 749, 1)),
+        ('facts.py', 643, 1), ('facts.py', 660, 1), ('facts.py', 1010, 1)),
     'plan_inputs: an override read through the cell lookup': (('plan_inputs.py', 109, 1),),
     'plan_inputs: a refusal of a sheet, a workbook layout, a share or a rate, or a failed read': (
         ('plan_inputs.py', 126, 1), ('plan_inputs.py', 148, 3),
-        ('plan_inputs.py', 157, 1), ('plan_inputs.py', 171, 2), ('plan_inputs.py', 180, 2), ('plan_inputs.py', 188, 3),
-        ('plan_inputs.py', 235, 2), ('plan_inputs.py', 237, 2), ('plan_inputs.py', 244, 1), ('plan_inputs.py', 247, 1),
-        ('plan_inputs.py', 250, 2), ('plan_inputs.py', 251, 2), ('plan_inputs.py', 286, 1), ('plan_inputs.py', 288, 2)),
+        ('plan_inputs.py', 158, 1), ('plan_inputs.py', 172, 2), ('plan_inputs.py', 183, 2), ('plan_inputs.py', 191, 3),
+        ('plan_inputs.py', 238, 2), ('plan_inputs.py', 240, 2), ('plan_inputs.py', 247, 1), ('plan_inputs.py', 250, 1),
+        ('plan_inputs.py', 253, 2), ('plan_inputs.py', 254, 2), ('plan_inputs.py', 289, 1), ('plan_inputs.py', 291, 2)),
     'plan_inputs: all report denominators used by the parity fixtures are positive': (
-        ('plan_inputs.py', 194, 1), ('plan_inputs.py', 196, 2)),
+        ('plan_inputs.py', 197, 1), ('plan_inputs.py', 199, 2)),
     'plan_inputs: a blank entry, a last age at the opening age, a survivor share entered as text or blank': (
-        ('plan_inputs.py', 156, 1), ('plan_inputs.py', 173, 3), ('plan_inputs.py', 174, 10), ('plan_inputs.py', 177, 3),
-        ('plan_inputs.py', 179, 2), ('plan_inputs.py', 183, 1)),
+        ('plan_inputs.py', 157, 1), ('plan_inputs.py', 176, 3), ('plan_inputs.py', 177, 10), ('plan_inputs.py', 180, 3),
+        ('plan_inputs.py', 182, 2), ('plan_inputs.py', 186, 1)),
     'plan_inputs: a tax table without the direct Roth contribution table, read from a workbook': (
-        ('plan_inputs.py', 204, 1),),
+        ('plan_inputs.py', 207, 1),),
 }
 
 
