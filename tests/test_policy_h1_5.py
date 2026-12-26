@@ -7,11 +7,13 @@ or older. "Received" is after the earnings test, never the gross benefit. Before
 
 ``Rule`` holds that in the Python engine against ``reference/social_security.py`` and the hand figures ``h15.*`` and ``cx6.*`` of
 ``reference/worked_cases.json``. ``EveryPlace`` holds that each quote of a run has the split of its own year. ``InCalc`` holds the VBA
-engine, ``Movement`` what moves and ``Reversal`` that each registered mistake is seen.
+engine, ``Movement`` what moves and ``Reversal`` that each registered mistake is seen. ``NoIncome`` holds that a search
+may pass a draw that leaves a couple no income to share: before, a rounding below zero there stopped the run.
 """
 from __future__ import annotations
 
 import itertools
+import random
 import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
@@ -274,6 +276,54 @@ class EveryPlace(unittest.TestCase):
                     model, years, returns = stressed(held, stress)
                     self.seen(held, lambda: model.run(returns, audit=False), years)
                     self.assertEqual(off(model, years, ledger_view.written_view(model, model.run(returns, audit=True).years)), [])
+
+
+# Seven couples whose run stopped at the year in front, on the prices and returns that the seed at the end draws. The search for that year's
+# draw passes an amount at which the loss of a sale is as large as the couple's other income, and the sum of the two is a rounding below
+# zero. The draw it settles on is larger. Each is (year, ages, benefits, claims, wages, the primary's share of them, entries, seed).
+STOPPED: tuple[tuple[int, tuple[int, int], tuple[int, int], tuple[int, int], float, float, dict[str, Any], float], ...] = (
+    (2040, (58, 58), (0, 0), (65, 63), 150_000, 0, {'r14': 0.031, 'r48': 1, 'r97': 1, 'r53': 75, 'r26': 1_405_625, 'r25': 82_229,
+                                                   'r27': 2_106, 'r37': 43_920, 'r10': 63, 'r32': 8_000}, 0.5597869634325655),
+    (2033, (62, 65), (0, 0), (63, 64), 40_000, 0, {'r14': 0.06, 'r48': 1, 'r97': 2, 'r53': 90, 'r26': 618_864, 'r25': 325_913,
+                                                  'r27': 192_867, 'r37': 70_307, 'r10': 62}, 0.8904004460355311),
+    (2034, (69, 59), (0, 0), (66, 68), 90_000, 0.3, {'alive': 79, 'r14': 0.031, 'r48': 1, 'r97': 2, 'r53': 95, 'r26': 444_436, 'r25': 492_127,
+                                                    'r27': 185_156, 'r37': 78_616, 'r10': 69, 'r32': 8_000}, 0.15108519841367052),
+    (2028, (71, 73), (3_768, 49_616), (65, 68), 150_000, 1, {'alive': 74, 'r14': 0.06, 'r48': 2, 'r97': 1, 'r53': 82, 'r26': 430_716,
+                                                            'r25': 5_701, 'r27': 280_072, 'r37': 98_728, 'r10': 71, 'r32': 8_000},
+     0.8146614995113722),
+    (2035, (55, 69), (53_312, 3_427), (69, 64), 0, 1, {'alive': 66, 'r14': 0.06, 'r48': 2, 'r97': 1, 'r53': 65, 'r26': 1_036_389,
+                                                      'r25': 402_878, 'r27': 109_874, 'r37': 88_333, 'r10': 68}, 0.8536179478317771),
+    (2030, (56, 66), (24_354, 51_909), (65, 69), 0, 0.3, {'r48': 2, 'r47': 60_000, 'r97': 1, 'r53': 67, 'r26': 528_434, 'r25': 20_025,
+                                                         'r27': 258_112, 'r37': 34_230, 'r10': 66}, 0.8239449500899282),
+    (2034, (68, 58), (25_433, 16_541), (68, 64), 0, 1, {'r48': 1, 'r97': 2, 'r53': 85, 'r26': 993_499, 'r25': 401_394, 'r27': 182_048,
+                                                       'r37': 85_870, 'r10': 68, 'r32': 8_000}, 0.2492338612139856))
+
+
+class NoIncome(unittest.TestCase):
+    """A joint Missouri return with no income above zero has no taxable income to share, and owes nothing."""
+
+    def test_the_couples_that_stopped_are_priced(self) -> None:
+        """Each run asks for a draw with a rounding below zero of income, in the year that stopped, and every year's return is the reference's."""
+        own, asked = state_schedules._Ops.share_lookup, set()
+
+        def kept(ops: Any, sch: Any, first: Any, other: Any, income: Any) -> Any:
+            """Keep whether the income to share is a rounding below zero, and split it as the engine does."""
+            asked.add(-1e-9 < income[0] < 0)
+            return own(ops, sch, first, other, income)
+
+        self.enterContext(patch.object(state_schedules._Ops, 'share_lookup', kept))
+        for stopped, ages, amounts, claims, wages, share, entries, seed in STOPPED:
+            held = couple(ages, amounts, wages, 0, share, claims, **{'alive': NEVER, 'r14': 0, 'r52': 0, 'r47': 0, 'r87': 0, **entries})
+            draws, count = random.Random(seed), len(h12.years(held))
+            path = tuple(draws.choice((-0.01, 0, 0.02, 0.05, 0.09)) for _ in range(count))
+            returns = tuple((draws.uniform(-0.2, 0.25), draws.uniform(-0.1, 0.1), 0.03, 0.02) for _ in range(count))
+            model = path_model(held, PathSpec('x', returns, path, held.values[53], 0, False))
+            with self.subTest(ages=ages, year=stopped):
+                asked.clear()
+                found = model.run(returns, audit=True).years
+                self.assertIn(True, asked)
+                self.assertIn(stopped, [year.year for year in found])
+                self.assertEqual(off(model, h12.years(held, path), ledger_view.written_view(model, found)), [])
 
 
 def cases() -> dict[str, PlanInputs]:
