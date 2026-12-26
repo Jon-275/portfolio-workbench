@@ -16,10 +16,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+from cutover.generator_headers import resolve_header, resolve_market_header
 from vba_declarations import QUALNAME, header_findings
 import vba_modules
 
 REGISTER = ROOT / 'contracts' / 'engine_steps.json'
+# Two deleted modules that 31 headers still name, and the lookup of the functions that replaced theirs.
+KEPT_NAMES = {'native_random': resolve_header, 'native_bootstrap': resolve_market_header}
 
 
 def registered_steps() -> dict[str, str]:
@@ -31,6 +34,12 @@ def registered_steps() -> dict[str, str]:
 def names_a_function(dotted: str) -> bool:
     """Say whether ``module:qualname`` is a function or method that can be imported. A class or a field is not one."""
     module, _, qualname = dotted.partition(':')
+    if module in KEPT_NAMES:
+        try:
+            KEPT_NAMES[module](dotted)
+        except ValueError:
+            return False
+        return True
     try:
         found: object = import_module(module)
     except ModuleNotFoundError:
@@ -68,10 +77,12 @@ class StepNameTests(unittest.TestCase):
     def test_only_a_function_or_a_method_counts(self) -> None:
         for name in ('risk_engine.facts:plan_facts', 'risk_engine.tax:TaxTables.for_year', 'math:fsum',
                      'risk_engine.facts:OwnerSaving.status', 'risk_engine.funding_direct:_Pass.rising',
-                     'risk_engine.paths:ReturnModel._log_parameters'):
+                     'risk_engine.paths:ReturnModel._log_parameters', 'native_random:next_word',
+                     'native_bootstrap:build_captures'):
             self.assertTrue(names_a_function(name), name)
         for name in ('no_such_module:run', 'risk_engine.facts:no_such_function', 'risk_engine.tax:TaxTables.for_years',
-                     'risk_engine.facts:SurchargeTable', 'risk_engine.quote:QuoteFacts.conversion', 'risk_engine.tax:'):
+                     'risk_engine.facts:SurchargeTable', 'risk_engine.quote:QuoteFacts.conversion', 'risk_engine.tax:',
+                     'native_random:last_word', 'native_bootstrap:bootstrap'):
             self.assertFalse(names_a_function(name), name)
 
 

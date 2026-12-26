@@ -30,7 +30,7 @@ import vba_modules
 
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
-WAITING_MOST = 559
+WAITING_MOST = 528
 # Each module, then its procedures.
 WAITING = """
 EngineInputs: CellAt EngineInputs_AddBlock EngineInputs_BlockLabel EngineInputs_BlockTotal EngineInputs_Clear
@@ -55,9 +55,8 @@ EngineStatePolicy: AddRow BeginRows CaAmount CaliforniaPolicy CaliforniaRows Cha
     EngineStatePolicy_Select EngineStatePolicy_SetLaw EngineStatePolicy_Status EngineStatePolicy_Value Fault
     FloorMultiple FromSlopes IsClose IsFiniteNumber KansasRows KansasYear LawCell MaxOf MinOf MissouriRows
     NearestDollar OregonFloor OregonRows Refuse RowFor ScheduleTotal SharedState WholeDollars YearState
-EngineKernel: CaptureTrial EngineKernel_BatchLeg EngineKernel_FillLedger EngineKernel_Pair EngineKernel_PathTotal
-    EngineKernel_Planned EngineKernel_RankedAudit EngineKernel_RunPath EngineKernel_Seed EngineKernel_Trial
-    EngineKernel_ViewPath PrepareScenario RankedRows WholeInput
+EngineKernel: EngineKernel_FillLedger EngineKernel_PathTotal EngineKernel_RunPath EngineKernel_Seed
+    EngineKernel_ViewPath WholeInput
 EngineSchedule: ChoosePiece EngineSchedule_Big EngineSchedule_ChangeDistance EngineSchedule_ChangeJump
     EngineSchedule_ChangeOwner EngineSchedule_ChangeRule EngineSchedule_ChangeTotal EngineSchedule_ClearSchedules
     EngineSchedule_FirstRootAfter EngineSchedule_IsNear EngineSchedule_Nearest EngineSchedule_Plain
@@ -84,12 +83,6 @@ EngineLegal: EngineLegal_Add EngineLegal_Below EngineLegal_CentOf EngineLegal_Ed
 EngineWalk: EngineWalk_RepriceThreshold EngineWalk_YearScale
 EngineFunding: EngineFunding_Settle Finite FiniteBound NonNegative
 EngineYear: EngineYear_PolicyPlaces EngineYear_SetState Row
-EngineLedger: EngineLedger_AuditPath
-EngineRandom: EngineRandom_CheckYears EngineRandom_NextWord EngineRandom_NormalYear EngineRandom_SeedState FinalMix
-EngineMarket: AuditRank EngineMarket_Advance EngineMarket_Begin EngineMarket_Code EngineMarket_Next
-    EngineMarket_RequireCurrent EngineMarket_Start PreflightPlan RecordPath
-EngineMarketRows: BatchCaption CheckTrial EngineMarketRows_Build EngineMarketRows_ValidateView FundingBlocks
-    MarketMetadata TrialBlocks ViewIdentity
 EngineSheetRead: AddExpense ApplySingleDefaults BlockTitle CatalogPolicy CheckEntries CheckEntryPrecision
     CheckInputErrors CheckMarketTargets ClaimAgePlace EngineSheetRead_Alone EngineSheetRead_Area
     EngineSheetRead_BaseInputs EngineSheetRead_CheckMarket EngineSheetRead_DirectArea EngineSheetRead_IsFixture
