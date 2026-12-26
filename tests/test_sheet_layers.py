@@ -60,6 +60,7 @@ class Built(NamedTuple):
     properties: dict[str, dict[str, dict[str, str]]]
     links: dict[str, dict[str, tuple[str, str]]]
     cells: dict[str, dict[str, Any]]
+    calculation: dict[str, str]
 
 
 @cache
@@ -78,7 +79,8 @@ def built() -> Built:
              for sheet, root in roots.items()},
             links,
             {sheet: {address: cell.formula or cell.value for address, cell in view.sheet(sheet).items()
-                     if cell.formula is not None or cell.value not in (None, '')} for sheet in view.sheetnames})
+                     if cell.formula is not None or cell.value not in (None, '')} for sheet in view.sheetnames},
+            dict(book.find(X + 'calcPr').attrib))
 
 
 class Tabs(TestCase):
@@ -98,6 +100,11 @@ class Tabs(TestCase):
         """``test_cp6_scope`` lets this part of every sheet change for the colour, so what else it holds is typed here."""
         others = {sheet: {name: held for name, held in own.items() if name != 'tabColor'} for sheet, own in built().properties.items()}
         self.assertEqual({sheet: own for sheet, own in others.items() if own}, PROPERTIES)
+
+
+    def test_the_workbook_calculates_as_before(self) -> None:
+        """The build record holds no calculation mode. A manual one would leave each banner and check as it was saved."""
+        self.assertEqual(built().calculation, {'calcId': '191029', 'calcMode': 'auto', 'fullCalcOnLoad': '1', 'iterateDelta': '1E-4'})
 
 
 class Map(TestCase):
@@ -139,8 +146,13 @@ class Texts(TestCase):
         # The example: retirement at 60 in the first scenario, and no market results.
         row = next(address[1:] for address, text in entries.items() if text == 'Retirement age' and address[0] == 'A')
         self.assertEqual((entries['B4'], entries['D11'], entries[f'D{row}']), (1, 'Example plan', 60))
-        self.assertIn('retirement at 60', page['B8'])
+        # The first result is kept before the plan is calculated again.
+        self.assertIn('Save a copy first. Open Summary and note the result for retirement at 60.', page['B8'])
         self.assertIn('change only Retirement age in Example plan to 65', page['B11'])
+        self.assertIn('On Summary, choose Calculate plan, on the right.', page['B11'])
+        self.assertIn('The number of paths is on Risk_Settings', page['B15'])
+        settings = built().cells['Risk_Settings']
+        self.assertEqual((settings['A29'], settings['B29']), ('Paired market paths', 1000))
         self.assertIn('The download has no market results.', page['B15'])
         # After the edit the banner says what the page says it does.
         self.assertIn('"Results are out of date. Calculate."', built().cells['Engine_State']['B3'])

@@ -9,8 +9,13 @@ Three statements, held for every task of L07:
 - S3. Each VBA module, its comments left out, has the code of the close of L06 (``CODE``).
 
 Together they say that no figure moved: S1 for the Python engine, S3 for the VBA engine and S2 for the cells both read. They
-start no spreadsheet program. The looks of ``Plan Inputs``, ``Inputs`` and ``Engine_State`` are not in the chain;
-``test_ordered_inputs`` holds the first.
+start no spreadsheet program.
+
+S1 is for the recorded plans; the rule tests hold the rest. There is no digest of the Python engine.
+
+S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
+which the chain does not hold. ``test_ordered_inputs`` holds the looks of the first. ``test_engine_cutover`` holds the highlights of the
+entries, and ``test_cutover_phase_6`` the protection of every sheet.
 
 A task changes its own rows of ``DISPLAY`` and ``LOOKS`` or its own line of ``CODE``, and gives the reason in its change note.
 
@@ -106,7 +111,9 @@ class Scope(TestCase):
         """S3: no module's code changed, and no comment hides a line of it."""
         plain = code_digest('x = 1\ny = 2\n')
         self.assertEqual(code_digest("' why\nx = 1  ' one\n\ny = 2\n"), plain)
-        for hidden in ("' why _\nx = 1\ny = 2\n", "x = 1 ' one _\ny = 2\n", 'Rem why _\nx = 1\ny = 2\n'):
+        # An underscore after a space or a tab continues a comment, also with blanks after it.
+        for hidden in ("' why _\nx = 1\ny = 2\n", "x = 1 ' one _\ny = 2\n", 'Rem why _\nx = 1\ny = 2\n',
+                       "' why\t_\nx = 1\ny = 2\n", "x = 1 ' one _ \t\ny = 2\n", 'Rem why\t_ \nx = 1\ny = 2\n'):
             self.assertNotEqual(code_digest(hidden), plain)
         self.assertNotEqual(code_digest('x = "a"'), code_digest('x = "b"'))
         self.assertNotEqual(code_digest("x = 1 + _\n' why\n2"), code_digest('x = 1 + _\n2'))
