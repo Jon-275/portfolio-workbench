@@ -520,7 +520,8 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'max_tie_second': {fixture.SIGNED_ZERO: ['Year!deferral']},
     'dental_spouse_row': {name: ['Year!medical', 'Year!qualified_medical']
                           for name in (KS_SURVIVOR, 'older-joint-survivor', 'older-single-profile', CARE)},
-    'legacy_spouse_dropped': {fixture.ABSENT_ROWS: ['Year!legacy_irmaa_count']},
+    # Since cp5-h5b one line counts the people of every plan with yearly budgets, whether or not the plan has row 130.
+    'legacy_spouse_dropped': {name: ['Year!legacy_irmaa_count'] for name in (fixture.ABSENT_ROWS, fixture.UNPUBLISHED_JOINT)},
     'guideline_year_lt': {fixture.LATE_MARKETPLACE: ['Year!aca_guideline']},
     'older_single_step': {'older-joint-survivor': ['Year!irmaa_single']},
     'projected_single_step': {KS_SURVIVOR: ['Year!irmaa_single'], CARE: ['Year!irmaa_single']},

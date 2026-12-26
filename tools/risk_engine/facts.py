@@ -51,7 +51,7 @@ PLAN_ROWS = 70
 BALANCE_ROWS = (25, 26, 27, 31)
 # Each federal and California bracket table: first row and length. Column D holds the rate steps.
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
-SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads.
+SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads. A blank amount in it still stops the plan.
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
@@ -389,13 +389,31 @@ class SurchargeTable(NamedTuple):
 
 
 def surcharge_law(inputs: PlanInputs) -> SurchargeLaw:
-    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months."""
-    step = _source(inputs, SURCHARGE_STEP)
-    if not step > 0:
-        raise ValueError(f'Tax_Tables!{SURCHARGE_STEP} needs a number above 0.')
-    return SurchargeLaw(tuple(_source(inputs, f'C{row}') for row in SURCHARGE_FLOORS),
-                        tuple(_source(inputs, f'B{row}') for row in SURCHARGE_MINIMA), step,
-                        tuple((_source(inputs, f'C{row}') + _source(inputs, f'C{row + 5}')) * 12 for row in SURCHARGE_PART_B))
+    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months.
+
+    A figure no plan can use is refused by the name of its cell: a blank, a floor that is not above 0 and the floor before
+    it, an amount below 0, and a minimum floor or a rounding that is not above 0.
+    """
+    def positive(cell: str) -> float:
+        """Return a figure that is above 0."""
+        value = _source(inputs, cell)
+        if not value > 0:
+            raise ValueError(f'Tax_Tables!{cell} needs a number above 0.')
+        return value
+
+    floors = [positive(f'C{SURCHARGE_FLOORS[0]}')]
+    for row in SURCHARGE_FLOORS[1:]:
+        value = _source(inputs, f'C{row}')
+        if not value > floors[-1]:
+            raise ValueError(f'Tax_Tables!C{row} needs a number above Tax_Tables!C{row - 1}.')
+        floors.append(value)
+    amounts = {}
+    for row in range(SURCHARGE_PART_B.start, SURCHARGE_PART_B.stop + 5):
+        amounts[row] = _source(inputs, f'C{row}')
+        if amounts[row] < 0:
+            raise ValueError(f'Tax_Tables!C{row} needs a number of 0 or more.')
+    return SurchargeLaw(tuple(floors), tuple(positive(f'B{row}') for row in SURCHARGE_MINIMA), positive(SURCHARGE_STEP),
+                        tuple((amounts[row] + amounts[row + 5]) * 12 for row in SURCHARGE_PART_B))
 
 
 def surcharge_table(law: SurchargeLaw, factor: float) -> SurchargeTable:
@@ -514,8 +532,9 @@ def assumptions(inputs: PlanInputs) -> Assumptions:
 def law_cells(inputs: PlanInputs) -> dict[str, Cell]:
     """Return the tax table the engine prices from: the law literals and its 44 formula cells.
 
-    The formula cells are each bracket table's rate steps (column D) and the six annual
-    Medicare surcharges (column E); they are computed here from the literals beside them.
+    The formula cells are each bracket table's rate steps (column D) and the six yearly sums of the
+    older 2026 Medicare surcharge table (column E); they are computed here from the literals beside
+    them. No rule reads those sums, but a blank among their literals still stops the plan.
     """
     cells: dict[str, Cell] = dict(inputs.law)
     for start, length in BRACKET_TABLES:
@@ -832,7 +851,8 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
         ('Projection', 'G'): row.cpi, ('Projection', 'H'): row.tax_index, ('Projection', 'I'): wages,
         ('Projection', 'J'): deferral,
         ('Projection', 'K'): min(max(0, wages - deferral), entered(34) * row.cpi) if working and may_save else 0,
-        ('Projection', 'L'): entered(33) * row.cpi - (unmade[0] + unmade[1]) if working else 0,
+        # The last bits of the split can put the two amounts above the entry.
+        ('Projection', 'L'): max(entered(33) * row.cpi - (unmade[0] + unmade[1]), 0.0) if working else 0,
         ('Projection', 'N'): ((entered(55) if survivor else entered(44)) * row.benefit_index
                               if row.age >= entered(45) else 0),
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,
@@ -871,6 +891,18 @@ def saved_rows(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     first, *rows = _calendar(inputs, inflation, end_age)
     start = _start_cells(rmd_start(inputs))
     return _opening_cells(inputs, first) | start, tuple(cells | start for *_, cells in _plan_years(inputs, rows))
+
+
+def entry_rows(inputs: PlanInputs) -> tuple[Cells, ...]:
+    """Compute the annual cells that follow from the entries, one row for each plan year, without the start age of withdrawals.
+
+    The reader of a saved workbook uses it, so a figure that cannot be used is refused as an error of the workbook.
+    """
+    _, *rows = _calendar(inputs, None, None)
+    try:
+        return tuple(cells for *_, cells in _plan_years(inputs, rows))
+    except ValueError as error:
+        raise ScenarioError(str(error)) from error
 
 
 def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:

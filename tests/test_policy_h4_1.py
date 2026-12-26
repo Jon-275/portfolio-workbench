@@ -8,7 +8,7 @@ Owners of 50 and over have a larger limit, which task cp5-h4-2 adds. Until then 
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Written`` the ledger
-fields the unit fills, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
+fields the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
 """
 from __future__ import annotations
 
@@ -17,16 +17,21 @@ import json
 import re
 import unittest
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from openpyxl import load_workbook
+
+import cp4_gate as gate
 import engine_candidate_workbook
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_year_opening as opening
+import input_order
 import law_sources
 import policy_moves as chain
 import python_baseline as baseline
@@ -39,8 +44,8 @@ import test_written_rows as written_rows
 from contribution_policy import published_limits
 from parity_fields import LEDGER_FIELDS, fields_digest
 from policy_reference import LAW, contributions
-from risk_engine import facts, ledger
-from risk_engine.plan_inputs import PlanInputs, ScenarioError
+from risk_engine import facts, ledger, scenario
+from risk_engine.plan_inputs import PlanInputs, ScenarioError, _Book, load_plan_inputs
 
 HAND = json.loads((Path(__file__).parent / 'reference' / 'worked_cases.json').read_text(encoding='utf-8'))
 SAVED, TAX = 'projection.deferrals_401k', 'projection.federal_ordinary_tax'
@@ -49,6 +54,7 @@ STATUS = ('projection.contribution_status_primary', 'projection.contribution_sta
 SALE = 'projection.taxable_withdrawal'
 LIMIT, BASE_YEAR = 'year_policy.deferral_limit', 'year_policy.contribution_limits_base_year'
 FILLED = frozenset((*EXCESS, *STATUS, LIMIT, BASE_YEAR))
+ROOT = Path(__file__).resolve().parents[1]
 NOT_SAVING, WITHIN, ABOVE = 'Not saving', 'Within limits', 'Above the limit'
 # Since cp5-h4-4 a catch-up of someone with high wages in the year before must be Roth, and a blank for those wages is estimated.
 ROTH, ESTIMATED = 'Catch-up must be Roth', ' (wages estimated)'
@@ -217,6 +223,13 @@ class Rule(unittest.TestCase):
         found = plan(held)
         self.assertEqual([[found.ledger(field, year) for field in STATUS] for year in (2028, 2029)], [[WITHIN, ABOVE], [ABOVE, NOT_SAVING]])
 
+    def test_dust_is_not_above_the_limit(self) -> None:
+        """What the split of a request leaves in the last bits is no excess. A cent above the limit is one."""
+        found = plan(couple(40, 40, 150_000, 37_500, share=0.68))
+        self.assertTrue(0 < found.ledger(EXCESS[0], 2027) < 1e-9)
+        self.assertEqual([found.ledger(field, 2027) for field in STATUS], [WITHIN, WITHIN])
+        self.assertEqual(plan(earner(40, 150_000, 25_500.01)).ledger(STATUS[0], 2027), ABOVE)
+
     def test_excess_is_taxed_pay(self) -> None:
         """A request above the limit gives the very plan of a request at the limit: the rest is pay, taxed, spent or saved."""
         found = plan(earner(36, 98_325, 30_750))
@@ -269,6 +282,19 @@ UNUSABLE: tuple[tuple[str, Any, str], ...] = tuple(
     (cell, value, said) for cell in (FIGURE, STEP) for value, said in ((None, MISSING), ('25500', MISSING), (0, NOT_POSITIVE), (-500, NOT_POSITIVE)))
 
 
+# Entries of a couple with two earners that are out of their range, with what the Python reader says. Without a wrong entry the
+# workbook takes the couple.
+EARNING_COUPLE: Mapping[str, Any] = {'D137': 'Joint', f'D{EARNERS}': 2, f'D{SHARE}': 1}
+ENTRY_PROBES = (
+    reader.plan('couple', {**EARNING_COUPLE}, '', reader.VALID),
+    reader.plan('earners-3', {**EARNING_COUPLE, f'D{EARNERS}': 3}, f'Inputs!B{EARNERS}: {reader.INTEGER}'),
+    reader.plan('earners-0', {**EARNING_COUPLE, f'D{EARNERS}': 0}, f'Inputs!B{EARNERS}: {reader.INTEGER}'),
+    reader.plan('request-below-0', {**EARNING_COUPLE, f'D{REQUEST}': -1}, f'Inputs!B{REQUEST}: expected a nonnegative amount.'),
+    reader.plan('share-above-1', {**EARNING_COUPLE, f'D{SHARE}': 1.01}, f'Inputs!B{SHARE}: {reader.RANGE}'),
+    reader.plan('share-below-0', {**EARNING_COUPLE, f'D{SHARE}': -0.01}, f'Inputs!B{SHARE}: {reader.RANGE}'),
+)
+
+
 class Table(unittest.TestCase):
     """The figures on ``Tax_Tables`` and what is said of an entry that cannot be used."""
 
@@ -309,6 +335,25 @@ class Table(unittest.TestCase):
                 with self.subTest(row=row, value=value), self.assertRaises(ScenarioError) as refused:
                     h5b.entered({**couple_entries, row: value})
                 self.assertRegex(str(refused.exception), rf'{re.escape(h5b.place(row))}\b|Inputs![BD]{row}\b')
+        for probe in ENTRY_PROBES:
+            with self.subTest(probe=probe.name):
+                try:
+                    load_plan_inputs(gate.authored(), overrides={input_order.SHEET: {'B4': 1, **probe.edits}})
+                    said = ''
+                except ScenarioError as refusal:
+                    said = str(refusal)
+                self.assertEqual(said, probe.python)
+
+    def test_one_earner_is_the_primary(self) -> None:
+        """With one earner the plan takes the primary, and the entry that is advised for a spouse who alone works gives the spouse's limit."""
+        said = ('With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary '
+                'share of 0%.')
+        for name in ('docs/model-methods.md', 'docs/input-reference.md', 'changes/cp5-h4-1.changed.md'):
+            with self.subTest(file=name):
+                self.assertEqual((ROOT / name).read_text(encoding='utf-8').count(said), 1)
+        self.assertIn(said, gate.found_build()['literals'][input_order.SHEET][f'G{input_order.ROWS[EARNERS]}'])
+        self.assertEqual(by_owner(couple(45, 61, 200_000, 60_000, r11=1)), '25500 / 34500, 0 / 0')
+        self.assertEqual(by_owner(couple(61, 45, 200_000, 60_000, share=0)), '0 / 0, 25500 / 34500')
 
 
 class Written(unittest.TestCase):
@@ -326,6 +371,77 @@ class Written(unittest.TestCase):
         self.assertEqual({(idle.ledger(EXCESS[0], year), idle.ledger(STATUS[0], year)) for year in range(2026, 2031)}, {(0, NOT_SAVING)})
 
 
+# The five sheets of an annual plan that the reader of a saved workbook checks.
+SAVED_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
+SAVED_COLUMN = ledger.BY_NAME[SAVED].column
+
+
+def as_saved(found: chain.Priced) -> dict[str, dict[str, Any]]:
+    """Lay a priced plan out as the values an engine run leaves on those sheets."""
+    sheets: dict[str, dict[str, Any]] = {name: {} for name in SAVED_SHEETS}
+    for (sheet, row, column), value in found.view.values.items():
+        if sheet in sheets:
+            sheets[sheet][f'{column}{row}'] = value
+    return sheets
+
+
+def read_back(entries: Mapping[int, Any], changes: Mapping[str, Mapping[str, Any]] = MappingProxyType({}),
+              figures: Mapping[str, Any] = MappingProxyType({})) -> tuple[chain.Priced, scenario.Scenario]:
+    """Price the example with some entries, save it as the engine does and read that workbook.
+
+    ``changes`` replaces saved cells by sheet, and ``figures`` replaces cells of ``Tax_Tables`` after the run.
+    """
+    held = h5b.entered(entries)
+    found = plan(held)
+    active = {f'B{row}': '' if value is None else value for row, value in held.values.items()} | {'B70': len(c1.years(found)) + 1}
+    laid = {'B4': 1}
+    for row, value in entries.items():
+        cell = gate.entry_cell(row, 1)
+        assert cell is not None
+        laid[cell[1]] = value
+    saved = {name: {**cells, **changes.get(name, {})} for name, cells in as_saved(found).items()}
+    with (closing(load_workbook(gate.authored(), read_only=True)) as raw,
+          closing(load_workbook(baseline.WORKBOOK, read_only=True, data_only=True)) as cached):
+        return found, scenario._read(_Book(raw, {input_order.SHEET: laid, law_sources.SHEET: figures}),
+                                     _Book(cached, {'Inputs': active, **saved}), '0' * 64, native_state_runtime=True)
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook, which works the first cells of each year out again."""
+
+    def test_a_capped_year_is_read(self) -> None:
+        """A saved engine run with a request above the limit is read, and a saved figure that is not the plan's is refused."""
+        entries = {REQUEST: 60_000}
+        found, read = read_back(entries)
+        self.assertEqual([year.projection[SAVED_COLUMN] for year in read.years], [found.ledger(SAVED, year) for year in c1.years(found)])
+        self.assertEqual(read.years[0].projection[SAVED_COLUMN], 25_500)
+        for figure in (61_500, 25_501):
+            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, f'^Projection!{SAVED_COLUMN}6: saved calculation differs'):
+                read_back(entries, {'Projection': {f'{SAVED_COLUMN}6': figure}})
+
+    def test_an_older_layout_keeps_its_rule(self) -> None:
+        """A year of a v1.7.0 workbook is held to the request, with no limit, and a year of the engine is not."""
+        held = h5b.entered({REQUEST: 60_000})
+        free, capped = (as_saved(plan(each)) for each in (with_sources(held, {FIGURE: NO_LIMIT}), held))
+        inputs = {**held.values}
+
+        def check(saved: Mapping[str, Mapping[str, Any]]) -> None:
+            """Check the first plan year of the saved sheets as a layout with no engine."""
+            rows = [{ledger_cell.rstrip('6'): value for ledger_cell, value in saved[name].items() if re.fullmatch('[A-Z]+6', ledger_cell)}
+                    for name in SAVED_SHEETS]
+            scenario._validate_year(6, *rows, inputs, held.one_offs, held.conventions.real_wage_growth)
+
+        self.assertAlmostEqual(free['Projection'][f'{SAVED_COLUMN}6'], 61_500, 6)
+        check(free)
+        with self.assertRaisesRegex(ScenarioError, 'saved calculation differs'):
+            check(capped)
+
+    def test_a_limit_that_cannot_be_used_is_named(self) -> None:
+        """A saved engine workbook whose limit is blank is refused by the cell of the limit, not as a workbook to recalculate."""
+        with self.assertRaisesRegex(ScenarioError, r'^Tax_Tables!C413 needs a number\.$'):
+            read_back({}, figures={FIGURE: None})
+
+
 def cases() -> dict[str, PlanInputs]:
     """Return the plans both engines price: each worked case, the index, the split, a survivor, sales and the recorded plans that move."""
     return {
@@ -333,7 +449,8 @@ def cases() -> dict[str, PlanInputs]:
         'h41-low-pay': earner(36, 20_000, 25_000), 'h41-joint': couple(40, 40, 300_000, 60_000),
         'h41-joint-share': couple(44, 39, 180_000.37, 70_000.11, 0.0196, 0.35), 'h41-one-earner': couple(40, 60, 200_000, 60_000, 0.02, r11=1),
         'h41-survivor': couple(40, 40, 200_000, 60_000, 0.1, 0.25, r54=41), 'h41-prices-fall': earner(36, 200_000, 60_000, -0.1),
-        'h41-idle': earner(36, 98_325, 0, 0.025), 'h41-retires': earner(47, 98_325, 40_000, 0.03, r10=49),
+        'h41-idle': earner(36, 98_325, 0, 0.025), 'h41-dust': couple(40, 40, 150_000, 37_500, share=0.68),
+        'h41-cent': earner(40, 150_000, 25_500.01), 'h41-retires': earner(47, 98_325, 40_000, 0.03, r10=49),
         'h41-sells': earner(36, 98_325, 60_000, 0.025, r36=95_000, r25=400_000, r51=100_000),
         **{name: python_baseline_model.inputs(baseline.read(name)) for name in ('audit-age-excess', 'audit-edge-pay', 'texas-example')},
     }
@@ -358,14 +475,20 @@ class InCalc(written_rows.LedgerInCalc):
         probes.append(reader.Probe('text', 'Tax_Tables', {FIGURE: '25500'}, '', f'Expected a number at Tax_Tables!{FIGURE}'))
         live.exercise(engine_candidate_workbook.candidate(), self.folder.parent / 'refused', cases=probes)
 
+    def test_the_workbook_refuses_entries_out_of_range(self) -> None:
+        """The workbook stops on each wrong entry of a couple's earners, request and share, and takes the same couple without it."""
+        live.exercise(engine_candidate_workbook.candidate(), self.folder.parent / 'entries', cases=ENTRY_PROBES)
+
     def test_the_kernel_refuses_the_same_figures(self) -> None:
         """Given such a figure without the reader, the kernel stops too, in words that name no cell, and writes no ledger."""
         held = earner(36, 98_325, 30_750)
         base = opening.run_household('h41-refused', held)
         blank = 'A law cell that must be a number is not one.'
-        for cell, figure, reason in ((FIGURE, None, blank), (STEP, None, blank), (FIGURE, 0.0, KERNEL_REASON), (STEP, -500.0, KERNEL_REASON)):
-            with self.subTest(cell=cell, figure=figure):
-                opening.write_supplied(self.folder, replace(base, inputs=with_sources(held, {cell: figure})), (None,))
+        # The last one has a limit and the step wrong. Every limit is checked before the step.
+        for figures, reason in (({FIGURE: None}, blank), ({STEP: None}, blank), ({FIGURE: 0.0}, KERNEL_REASON), ({STEP: -500.0}, KERNEL_REASON),
+                                ({'C415': 0.0, STEP: None}, KERNEL_REASON)):
+            with self.subTest(figures=figures):
+                opening.write_supplied(self.folder, replace(base, inputs=with_sources(held, figures)), (None,))
                 fixture.write_manifest(self.folder, fixture.Manifest(
                     'ledger', fields_digest(LEDGER_FIELDS), {'households': 1, 'years': len(base.opened)}))
                 for name in ('actual_ledger.txt', 'answered.txt'):
