@@ -44,6 +44,7 @@ Public Function EngineMath_LargestDouble() As Double
     EngineMath_LargestDouble = top * (2 - UnitRoundoff())
 End Function
 
+' Whether a number is finite.
 ' Rule: a posting with a nonfinite balance may never advance a path.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineMath_Finite(ByVal value As Double) As Boolean

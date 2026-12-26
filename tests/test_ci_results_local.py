@@ -54,8 +54,8 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 710da8dc73435e3426ae729645bc4a83b173e148 probe '
-                  '0571e35bd3d7b0eedd0ec903783daa353072f59d905f312ba769aaa60c945bf2 census (241, 212). '
+        result = ('K8a isolation eb08cac52e8389a61c6947d5e22e4b51b215f794 probe '
+                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (241, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
@@ -224,7 +224,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('241, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '710da8dc', '0571e35b',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'eb08cac5', '6c0aeedb',
                          '241, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': 'af17422e7834b3c6f6ff4d647c8cd2ce53372ca7ebad684518d31a12638357ab',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'ddc2a850da0f12360456fce206f2b9df4c0a06a2801e2041928b4ffa68f67b50',
+            'structure_and_reports': '197629591f8fb87f42fb4dc165ed843cb6b8f3dfa4b314697a3a1b017baf3889',
             'engine_base_calc': '7a88aa8ca68b699ff8d9e49252e293657925b8d89e140289ff9ecf7c34ea97d9',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

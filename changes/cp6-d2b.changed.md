@@ -1,0 +1,1 @@
+For maintainers: the comment above a VBA procedure now says what the procedure does, which rule it follows and where that rule is written. `test_vba_declarations` holds every procedure to this, with no exception. It also refuses a comment that does not first say what the procedure does. Only comments changed in the VBA code. No result changes.

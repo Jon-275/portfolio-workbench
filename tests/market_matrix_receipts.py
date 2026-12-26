@@ -27,10 +27,10 @@ import market_thousand as runs
 COMMIT = '9ea09f8705f933f14727cde54ccea8fe9ef22cc6'
 TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding)
-# and with cp4-l1b (EngineFactFields and EnginePlan).
+# and with cp4-l1b (EngineFactFields and EnginePlan). Task cp6-d2b changed their comments only: the headers of the procedures.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = 'b2f86258c169e8b8e18aa77b9aa8d1d7b780ae48bc395ed1422556a673e14861'
-OBSERVER = 'd3afd7610a60c02b203f46ed280c35df79fbebf169985bff7e0f08a1bf822346'
+LOADER = '5171da09b3d22d098fbc9e91fc74248df954cc66bc9efdc8de61c316a3735bed'
+OBSERVER = '7f1887da6937f4063bd09e28da29e4d9743bc6052aa6103a8163dbe5a0450576'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

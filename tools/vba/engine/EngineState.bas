@@ -46,24 +46,33 @@ Private mHasTaxableNote As Boolean
 Private mHasCreditNote As Boolean
 
 ' Remember how many state schedules the year loaded; they are schedules 1 to total.
+' Rule: the state schedules come first in the store, in the order the year loads them.
+' Source: record:s3-one-state-form
 Public Sub EngineState_Bind(ByVal total As Long)
     mScheduleCount = total
 End Sub
 
 ' Whether a number is finite: infinity and not-a-number fail x - x = 0.
+' Rule: a measure that is not finite is refused, so each one is tested.
+' Source: record:s3-one-state-form
 Private Function IsFiniteNumber(ByVal x As Double) As Boolean
     IsFiniteNumber = (x - x = 0)
 End Function
 
 ' The year's state is a shared quote (Kansas, Oregon or Missouri).
+' Rule: Kansas, Oregon and Missouri price a household's shared facts; California has its own form.
+' Source: record:s3-one-state-form
 Private Function IsShared() As Boolean
     Dim kind As Long
     kind = EngineQuote_StateKind()
     IsShared = (kind = STATE_KANSAS Or kind = STATE_OREGON Or kind = STATE_MISSOURI)
 End Function
 
-' The employee state payroll charge, which does not depend on the draw. Python: quote_local._state_payroll
+' The employee state payroll charge, which does not depend on the draw. In Python: quote_local._state_payroll
 ' and the payroll of price_state.
+' Rule: California lists its disability insurance rate; Florida and Texas charge no payroll tax.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
+' Python: risk_engine.quote_local:_state_payroll
 Public Function EngineState_PayrollCharge() As Double
     Dim kind As Long
     kind = EngineQuote_StateKind()
@@ -74,17 +83,24 @@ Public Function EngineState_PayrollCharge() As Double
     End If
 End Function
 
-' The part of a sale-zero income amount that what stays invested earns. Python: state_schedules._kept.
+' The part of a sale-zero income amount that what stays invested earns.
+' Rule: retained interest and dividends are the share kept times the amount.
+' Source: record:s3-one-state-form, record:h2-brokerage-income-on-what-a-sale-leaves-invested
+' Python: risk_engine.state_schedules:_kept
 Private Function KeptSlot(ByVal amount As Double) As Long
     KeptSlot = LScale(amount, mSlotShare)
 End Function
 
 ' A local value of zero.
+' Rule: a floor at zero is a max of two values, so it registers its own switch point.
+' Source: record:schedule-format
 Private Function ZeroSlot() As Long
     ZeroSlot = LConst(0)
 End Function
 
 ' Keep one line of the return; the value at the point is the slot's value.
+' Rule: the posted year reads the same lines the quote made, so a quote equals its posting.
+' Source: record:s3-one-state-form
 Private Sub NoteLine(ByVal lineName As String, ByVal a As Long)
     Select Case lineName
         Case "state_agi"
@@ -102,7 +118,10 @@ Private Sub NoteLine(ByVal lineName As String, ByVal a As Long)
     End Select
 End Sub
 
-' A California formula exemption credit at one AGI, by the return's formula. Python: _formula_credit.
+' A California formula exemption credit at one AGI, by the return's formula.
+' Rule: the credit falls by a step for each started interval of rounded AGI above the threshold.
+' Source: doc:docs/development/model-contracts.md#california-exemption-credit-steps, record:s3-one-state-form
+' Python: risk_engine.state_schedules:_formula_credit
 Private Function FormulaCredit(ByVal federalAgi As Double) As Double
     Dim reduction As Double
     Dim excess As Double
@@ -119,7 +138,10 @@ Private Function FormulaCredit(ByVal federalAgi As Double) As Double
         EngineQuote_Fact(QF_CA_CREDIT_REDUCTION) * steps)
 End Function
 
-' California (state_plain.py:52-66): its own loss limit, chart, surcharge and credit. Python: _california.
+' California (state_plain.py:52-66): its own loss limit, chart, surcharge and credit.
+' Rule: gains count as ordinary income, Social Security is left out, and HSA savings are added back.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
+' Python: risk_engine.state_schedules:_california
 Private Function PriceCalifornia() As Long
     Dim capital As Long
     Dim beforeSs As Long
@@ -165,7 +187,10 @@ Private Function PriceCalifornia() As Long
     PriceCalifornia = Max2(RULE_CALIFORNIA_CREDIT_FLOOR, ZeroSlot(), LSub(before, credit))
 End Function
 
-' Kansas (kansas_tax.py:158-171) for the shared quote: Kansas AGI on one chart. Python: _kansas.
+' Kansas (kansas_tax.py:158-171) for the shared quote: Kansas AGI on one chart.
+' Rule: Kansas leaves out all taxable Social Security.
+' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
+' Python: risk_engine.state_schedules:_kansas
 Private Function PriceKansas() As Long
     Dim agi As Long
     agi = LSub(mSlotAgi, mSlotTaxableSs)
@@ -173,7 +198,10 @@ Private Function PriceKansas() As Long
     PriceKansas = Lookup(1, agi)
 End Function
 
-' Oregon (oregon_shared_quote.py:89-97): capped federal-tax subtraction, chart, credit. Python: _oregon.
+' Oregon (oregon_shared_quote.py:89-97): capped federal-tax subtraction, chart, credit.
+' Rule: the federal tax subtraction is capped by AGI tier, and a credit ends at an AGI limit.
+' Source: record:jump-sources, law:or.exemption_credit.federal_agi_limit_per_filer, law:or.federal_tax_subtraction.first_step_per_filer
+' Python: risk_engine.state_schedules:_oregon
 Private Function PriceOregon() As Long
     Dim eligible As Long
     Dim tier As Long
@@ -197,7 +225,9 @@ Private Function PriceOregon() As Long
 End Function
 
 ' One owner's federal AGI, floored at zero and capped at the return's, less the owner's share of
-' the gain subtraction. Python: the owners comprehension of _missouri.
+' the gain subtraction. In Python: the owners comprehension of _missouri.
+' Rule: each owner has their own Missouri income, because a joint return taxes each on it.
+' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
 Private Function MissouriOwner(ByVal owner As Long, ByVal gain As Long, ByVal portion As Double) As Long
     Dim inner As Long
     Dim capped As Long
@@ -208,12 +238,17 @@ Private Function MissouriOwner(ByVal owner As Long, ByVal gain As Long, ByVal po
     MissouriOwner = LSub(outer, LScale(portion, gain))
 End Function
 
-' One owner's Missouri tax: the 2027 chart on amount / scale, times scale. Python: owner_tax in _missouri.
+' One owner's Missouri tax: the 2027 chart on amount / scale, times scale. In Python: owner_tax in _missouri.
+' Rule: the 2027 chart is read on income divided by the year's scale, and the tax is times the scale.
+' Source: record:s3-one-state-form
 Private Function OwnerTax(ByVal chart As Long, ByVal amount As Long, ByVal factor As Double) As Long
     OwnerTax = LScale(factor, Lookup(chart, LDiv(amount, factor)))
 End Function
 
-' Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner. Python: _missouri.
+' Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner.
+' Rule: each spouse is taxed on their own income; benefits are free from age 62.
+' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
+' Python: risk_engine.state_schedules:_missouri
 Private Function PriceMissouri() As Long
     Dim gain As Long
     Dim joint As Boolean
@@ -306,7 +341,10 @@ Private Function PriceMissouri() As Long
     PriceMissouri = LAdd(primaryTax, spouseTax)
 End Function
 
-' The year's state income tax on the current mode's arithmetic. Python: state_schedules._state.
+' The year's state income tax on the current mode's arithmetic.
+' Rule: the quote and the posted year read this one composition.
+' Source: record:s3-one-state-form
+' Python: risk_engine.state_schedules:_state
 Private Function Compose() As Long
     mHasTaxableNote = False
     mHasCreditNote = False
@@ -329,7 +367,10 @@ Private Function Compose() As Long
     End Select
 End Function
 
-' Refuse a request that is not a legal state request. Python: state_schedules.refuse_request.
+' Refuse a request that is not a legal state request.
+' Rule: a measure that is not finite, and a negative draw, conversion or benefit, is refused.
+' Source: record:s3-one-state-form
+' Python: risk_engine.state_schedules:refuse_request
 Private Sub RefuseRequest(ByVal agi As Double, ByVal taxableSs As Double, ByVal traditional As Double, _
                           ByVal conversion As Double, ByVal realized As Double, ByVal capital As Double, _
                           ByVal eligible As Double, ByVal share As Double)
@@ -356,7 +397,10 @@ Private Sub RefuseRequest(ByVal agi As Double, ByVal taxableSs As Double, ByVal 
 End Sub
 
 ' Price one request's state income tax and payroll at one point, keeping the return's lines.
-' Python: state_schedules.price_state. The arguments are the request's measures (request_measures).
+' The arguments are the request's measures.
+' Rule: the tax at a point equals the traced schedule at that point, bit for bit.
+' Source: record:s3-one-state-form
+' Python: risk_engine.state_schedules:price_state
 Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double, ByVal traditional As Double, _
                                   ByVal conversion As Double, ByVal realized As Double, ByVal capital As Double, _
                                   ByVal eligible As Double, ByVal share As Double)
@@ -405,44 +449,60 @@ Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double
     End If
 End Sub
 
-' The state income tax of the last point. Python: StateQuoteResult.income_tax.
+' The state income tax of the last point. In Python: StateQuoteResult.income_tax.
+' Rule: the posted year takes the tax that the quote priced.
+' Source: record:s3-one-state-form
 Public Function EngineState_IncomeTax() As Double
     EngineState_IncomeTax = mPlainTax
 End Function
 
-' The state payroll of the last point. Python: StateQuoteResult.payroll.
+' The state payroll of the last point. In Python: StateQuoteResult.payroll.
+' Rule: the posted year takes the state payroll charge that the quote priced.
+' Source: record:s3-one-state-form
 Public Function EngineState_Payroll() As Double
     EngineState_Payroll = mPlainPayroll
 End Function
 
-' The state AGI of the last point. Python: StateQuoteResult.state_agi.
+' The state AGI of the last point. In Python: StateQuoteResult.state_agi.
+' Rule: the posted year takes the state AGI that the quote priced.
+' Source: record:s3-one-state-form
 Public Function EngineState_Agi() As Double
     EngineState_Agi = mPlainAgi
 End Function
 
-' The state taxable income of the last point. Python: StateQuoteResult.taxable.
+' The state taxable income of the last point. In Python: StateQuoteResult.taxable.
+' Rule: the posted year takes the taxable income that the quote priced.
+' Source: record:s3-one-state-form
 Public Function EngineState_Taxable() As Double
     EngineState_Taxable = mPlainTaxable
 End Function
 
-' The exemption credit of the last point. Python: StateQuoteResult.exemption_credit.
+' The exemption credit of the last point. In Python: StateQuoteResult.exemption_credit.
+' Rule: the posted year takes the credit that the quote priced.
+' Source: record:s3-one-state-form
 Public Function EngineState_Credit() As Double
     EngineState_Credit = mPlainCredit
 End Function
 
-' California's capital income of the last point, zero elsewhere. Python: StateQuoteResult.capital_income.
+' California's capital income of the last point, zero elsewhere. In Python: StateQuoteResult.capital_income.
+' Rule: California's own loss carryforward applies only to California.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Public Function EngineState_Capital() As Double
     EngineState_Capital = mPlainCapital
 End Function
 
-' California's closing loss carry of the last point, zero elsewhere. Python: price_state with detail.
+' California's closing loss carry of the last point, zero elsewhere. In Python: price_state with detail.
+' Rule: California's own loss carryforward applies only to California.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Public Function EngineState_ClosingLoss(ByVal realized As Double) As Double
     If Not mHasCapital Then Exit Function
     EngineState_ClosingLoss = ClosingLoss(realized, EngineQuote_Fact(QF_OPENING_CA_LOSS), mPlainCapital, mPlainAgi, _
                                           EngineQuote_Fact(QF_CA_DEDUCTION))
 End Function
 
-' Hand over the local measures the federal steps filled. Python: the measures quote_local passes to state_local.
+' Hand over the local measures the federal steps filled. In Python: the measures quote_local passes to state_local.
+' Rule: state tax reads the measures of the same proposed withdrawal as federal tax.
+' Source: doc:docs/development/model-contracts.md#oregon-candidate-tax-and-wages
 Public Sub EngineState_Measures(ByVal agi As Long, ByVal taxableSs As Long, ByVal traditional As Long, _
                                 ByVal conversion As Long, ByVal realized As Long, ByVal capital As Long, _
                                 ByVal eligible As Long, ByVal share As Long)
@@ -457,11 +517,16 @@ Public Sub EngineState_Measures(ByVal agi As Long, ByVal taxableSs As Long, ByVa
 End Sub
 
 ' Whether every part of a slot is finite.
+' Rule: a measure that is not finite is refused, in its value, slope and curvature.
+' Source: record:s3-one-state-form
 Private Function SlotFinite(ByVal a As Long) As Boolean
     SlotFinite = IsFiniteNumber(LV(a)) And IsFiniteNumber(LS(a)) And IsFiniteNumber(LQ(a))
 End Function
 
-' The state income tax near the position as a slot. Python: state_schedules.state_local.
+' The state income tax near the position as a slot.
+' Rule: the traced schedule and the price at a point use one composition.
+' Source: record:s3-one-state-form
+' Python: risk_engine.state_schedules:state_local
 Public Function EngineState_Local() As Long
     If Not (SlotFinite(mSlotAgi) And SlotFinite(mSlotTaxableSs) And SlotFinite(mSlotTraditional) And SlotFinite(mSlotConversion) _
             And SlotFinite(mSlotRealized) And SlotFinite(mSlotCapital) And SlotFinite(mSlotEligible) And SlotFinite(mSlotShare)) Then

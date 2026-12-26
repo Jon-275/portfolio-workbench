@@ -511,6 +511,7 @@ Private Function RunWords(ByVal folderName As String, ByVal expected As Long) As
     RunWords = expected
 End Function
 
+' Run one pair of paths and write both results.
 ' Rule: export the two captured legs in request order only after both succeed.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Long, ByVal f As Integer, ByVal fAudit As Integer)
@@ -549,6 +550,7 @@ Private Sub RecordPair(ByVal code As Long, ByRef vec() As Double, ByVal h As Lon
     mPairLeg = 0
 End Sub
 
+' Run every listed path and write its record.
 ' Rule: only completed paths produce a trial and an audit, with no padding for missing values.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, ByVal first As Long) As Long
@@ -607,6 +609,7 @@ Private Function RunRecords(ByVal folderName As String, ByVal expected As Long, 
     EngineStatePolicy_Select SP_NONE
 End Function
 
+' Write every filled cell of one output block.
 ' Rule: visit all slots, leaving only Empty cells out of both streams.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub FullBlock(ByVal slot As Long, ByVal block As Variant, ByVal rows As Long, ByVal cols As Long, _
@@ -631,6 +634,7 @@ Private Sub FullBlock(ByVal slot As Long, ByVal block As Variant, ByVal rows As 
     Next i
 End Sub
 
+' Run a whole batch in one of three ways and write its output blocks.
 ' Rule: the three execution choices must agree on every field of all six output blocks and on the stored identity.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunFull(ByVal folderName As String, ByVal pairs As Long, ByVal strategy As Long) As Long
@@ -686,6 +690,7 @@ Private Function RunFull(ByVal folderName As String, ByVal pairs As Long, ByVal 
     RunFull = pairs
 End Function
 
+' Delete the answers of an earlier run.
 ' Rule: remove prior or incomplete answers only in the disposable fixture folder.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearRecords(ByVal folderName As String)

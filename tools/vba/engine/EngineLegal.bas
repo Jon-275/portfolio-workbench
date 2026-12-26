@@ -200,7 +200,7 @@ End Sub
 ' in [low, high] and the knot is within near of k / 100 exactly; found is False for Python's None.
 ' Rule: a knot within the reprice threshold of a whole cent k/100, compared exactly, is on it (I13).
 ' Source: record:the-walk-as-built-p-5, record:exact-cents-in-vba
-' Python: funding_direct.cent_of.
+' Python: risk_engine.funding_direct:cent_of
 Public Function EngineLegal_CentOf(ByVal at As Double, ByVal near As Double, ByVal low As Double, _
                                    ByVal high As Double, ByRef found As Boolean) As Double
     Dim p As Double
@@ -278,7 +278,7 @@ End Function
 ' below and above the knot. Each is one correctly rounded division of a whole Double by 100, as Python's int / int.
 ' Rule: the two listed cents are the last cent before the jump and the first after it (I13).
 ' Source: record:the-walk-as-built-p-5, record:exact-cents-in-vba
-' Python: funding_direct.edge_pair.
+' Python: risk_engine.funding_direct:edge_pair
 Public Sub EngineLegal_EdgePair(ByVal at As Double, ByVal leftOwns As Boolean, ByVal cent As Double, _
                                 ByVal hasCent As Boolean, ByRef below As Double, ByRef above As Double)
     Dim n As Double
@@ -305,7 +305,7 @@ End Sub
 ' is formed (no subnormal error term); at or above 2^47, 100 * C passes 2^53 and no product is formed (no overflow).
 ' Rule: a year whose capacity passes 2^53 cents is refused before anything is priced (DrawAboveCentLimit).
 ' Source: record:the-walk-as-built-p-5, record:exact-cents-in-vba
-' Python: funding_direct.refuse_large.
+' Python: risk_engine.funding_direct:refuse_large
 Public Function EngineLegal_RefuseLarge(ByVal capacity As Double) As Boolean
     Dim p As Double
     Dim e As Double
@@ -325,9 +325,9 @@ Public Function EngineLegal_RefuseLarge(ByVal capacity As Double) As Boolean
 End Function
 
 ' Start a pass's legal set: the forced distribution M, capacity C and no listed point.
+' In Python: funding_direct.Legal.
 ' Rule: the legal requests are M, whole dollars in (M, C] and the listed points (design 2.1).
 ' Source: record:legal-requests-and-the-selection-rule
-' Python: funding_direct.Legal.
 Public Sub EngineLegal_Reset(ByVal mandatory As Double, ByVal capacity As Double)
     Built
     If mandatory < 0 Then Fault "a forced distribution below 0."
@@ -391,7 +391,7 @@ End Function
 ' equal) keeps the first; a point outside [M, C] is not a request.
 ' Rule: the listed points are sorted, each once, the first of equal points kept (design 2.1a).
 ' Source: record:legal-requests-and-the-selection-rule
-' Python: funding_direct.Legal.add.
+' Python: risk_engine.funding_direct:Legal.add
 Public Sub EngineLegal_Add(ByVal point As Double)
     Dim index As Long
     Dim k As Long
@@ -429,7 +429,7 @@ End Function
 ' The first legal request at or above x; found is False above capacity.
 ' Rule: M below it; else the least of capacity, the next whole dollar and the next listed point (port rule 13 on ties).
 ' Source: record:legal-requests-and-the-selection-rule
-' Python: funding_direct.next_legal_request.
+' Python: risk_engine.funding_direct:next_legal_request
 Public Function EngineLegal_Next(ByVal x As Double, ByRef found As Boolean) As Double
     Dim best As Double
     Dim dollar As Double
@@ -456,7 +456,7 @@ End Function
 ' The largest legal request below r; found is False at or below M.
 ' Rule: the largest of M, the whole dollar below r and the last listed point below r (port rule 13 on ties).
 ' Source: record:legal-requests-and-the-selection-rule
-' Python: funding_direct.legal_below.
+' Python: risk_engine.funding_direct:legal_below
 Public Function EngineLegal_Below(ByVal r As Double, ByRef found As Boolean) As Double
     Dim best As Double
     Dim dollar As Double
@@ -544,7 +544,7 @@ End Function
 ' answers (the walk cannot reach it: RefuseLarge refuses a capacity of 2^47 or more first).
 ' Rule: every exhaustion point is a legal request at its exact amount (design 2.1).
 ' Source: record:legal-requests-and-the-selection-rule, record:exact-cents-in-vba
-' Python: allocation.exhaustion.
+' Python: risk_engine.allocation:exhaustion
 Public Function EngineLegal_Exhaustion(ByVal mandatory As Double, ByVal brokerLow As Double, _
                                        ByVal brokerHigh As Double, ByVal traditional As Double, _
                                        ByVal traditionalHigh As Double, ByVal capacity As Double, _

@@ -68,9 +68,9 @@ Private Sub Fault(ByVal code As Long, ByVal reason As String)
 End Sub
 
 ' The largest finite double, built once from exact steps; it makes no infinity, so Excel raises no overflow for it.
+' In Python: sys.float_info.max
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
-' Python: sys.float_info.max
 Private Function FiniteBound() As Double
     Dim k As Long
     Dim unit As Double
@@ -91,15 +91,14 @@ End Function
 ' Whether x is finite: NaN and both infinities lie outside the largest double.
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
-' Python: math.isfinite
 Private Function Finite(ByVal x As Double) As Boolean
     Finite = (x >= -FiniteBound() And x <= FiniteBound())
 End Function
 
 ' Whether x is finite and not below 0.
+' In Python: funding._check_inputs
 ' Rule: an amount that cannot be negative is refused when it is, or when it is not finite.
 ' Source: record:the-walk-in-vba
-' Python: funding._check_inputs
 Private Function NonNegative(ByVal x As Double) As Boolean
     NonNegative = (Finite(x) And x >= 0)
 End Function
@@ -252,7 +251,7 @@ End Sub
 ' Rule: the posted cash equals the plain quote that selected it, the request is legal, and the status is the paying
 ' rule applied to the posted margin (I7, R2, R6).
 ' Source: record:the-walk-in-vba, record:legal-requests-and-the-selection-rule
-' Python: risk_engine.funding:_settle, _legal and _posted
+' Python: risk_engine.funding:_settle
 Public Sub EngineFunding_Settle()
     Dim cash(1 To CASH_FIELDS) As Double
     Dim points() As Double
@@ -430,6 +429,7 @@ Public Function EngineFunding_Convert() As Boolean
     EngineFunding_Convert = mConvert
 End Function
 
+' Forget the last settlement and what it selected.
 ' Rule: only a completed settlement can supply the selected request and its counter history.
 ' Source: record:the-walk-in-vba
 Public Sub EngineFunding_ClearDetail()
@@ -438,6 +438,7 @@ Public Sub EngineFunding_ClearDetail()
     mKind = 0
 End Sub
 
+' The code of what kind of request the year selected.
 ' Rule: positive mandatory draw precedes whole dollars, then exhaustion, then another listed point.
 ' Owned accounts have no scalar VBA funding route. Never invent a fallback code.
 ' Source: record:legal-requests-and-the-selection-rule
@@ -466,6 +467,7 @@ Private Function LegalKindOf(ByVal request As Double, ByVal mandatory As Double,
     End If
 End Function
 
+' The code of what kind of request the settled year selected.
 ' Rule: name the selected draw before the mandatory distribution is posted as zero.
 ' Source: record:legal-requests-and-the-selection-rule
 ' Python: risk_engine.funding:legal_kind
@@ -474,18 +476,18 @@ Public Function EngineFunding_LegalKind() As Long
     EngineFunding_LegalKind = mKind
 End Function
 
+' One of the 15 search counters of the settled year.
 ' Rule: the first pass contributes to totals only when the year needed a second pass.
 ' Source: record:the-walk-in-vba
-' Python: risk_engine.ledger_view:_funding_row
 Public Function EngineFunding_Counter(ByVal j As Long, ByVal allPasses As Boolean) As Long
     If mSettlement = SETTLEMENT_NONE Or j < 1 Or j > 15 Then Fault FUNDING_SETTLEMENT, "No such funding counter."
     EngineFunding_Counter = mLast(j)
     If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)
 End Function
 
+' The draw the search selected for the settled year.
 ' Rule: keep the selected draw independent of the request that was actually posted.
 ' Source: record:the-walk-in-vba
-' Python: risk_engine.funding:solve_funding_recorded
 Public Function EngineFunding_Selected() As Double
     If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No selected draw."
     EngineFunding_Selected = mSelectedDraw

@@ -1,6 +1,7 @@
 Attribute VB_Name = "EngineLedger"
 Option Explicit
 
+' Fill one year's row of the tax policy sheet.
 ' Rule: each priced year keeps the policy its quote used. The first policy row is the first plan year.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_policy_row
@@ -44,6 +45,7 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     End If
 End Sub
 
+' One entered number, or 0 for a blank.
 ' Rule: blank numeric inputs read as zero in opening and display formulas.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_number
@@ -51,6 +53,7 @@ Private Function InputValue(ByVal place As Long) As Double
     If EnginePlan_Has(place) Then InputValue = EnginePlan_Number(place)
 End Function
 
+' Set what kind of cell each column of one row holds.
 ' Rule: the first five sheets have an opening row. Codes and numbers both have payloads, including zero.
 ' Source: record:the-year-opening-in-vba
 Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
@@ -79,6 +82,7 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     kinds(r, CHECKS_AT + CHECKS_RECONCILIATION) = ENGINE_CELL_TEXT
 End Sub
 
+' How much of a Roth IRA its owner can take out.
 ' Rule: an IRA uses the entered first year, with basis immediately available before qualification.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_opening
@@ -88,6 +92,7 @@ Private Function IraAccess(ByVal age As Double, ByVal first As Double, ByVal yr 
     If age >= 60 And first > 0 And yr >= first + 5 Then IraAccess = balance
 End Function
 
+' How much of a workplace Roth its owner can take out.
 ' Rule: workplace Roth requires both separation and seasoning.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_opening
@@ -96,6 +101,7 @@ Private Function PlanAccess(ByVal age As Double, ByVal first As Double, ByVal yr
     If age >= PyMax(60, separation) And separation < 126 And first > 0 And yr >= first + 5 Then PlanAccess = balance
 End Function
 
+' Add up the four Roth accounts of one row.
 ' Rule: total accessible amounts and closing balances in owner order.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_year_rows
@@ -108,6 +114,7 @@ Private Sub RothTotals(ByVal r As Long, ByRef grid() As Double)
             ROTH_ACCESS_PRIMARY_WORKPLACE_ROTH_CLOSING) + grid(r, ROTH_AT + ROTH_ACCESS_SPOUSE_WORKPLACE_ROTH_CLOSING)
 End Sub
 
+' Fill the opening row of the five sheets that have one.
 ' Rule: row five is the opening position, even for a plan with no subsequent years.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_opening
@@ -185,6 +192,7 @@ Private Sub OpeningRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r, PROJECTION_FILING_STATUS)
 End Sub
 
+' One amount as a share of another, or an error when that has no meaning.
 ' Rule: no arbitrary minimum rate. Reject a zero indexed divisor or an unrepresentable report value.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_report_ratio
@@ -213,6 +221,7 @@ Invalid:
             "Check Safe withdrawal rate and Inflation (CPI) in Plan Inputs."
 End Function
 
+' Fill the columns that the opening row and the plan years have in common.
 ' Rule: reconcile all flows to a cent and preserve the distinction between funding and balance checks.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_checks
@@ -263,6 +272,7 @@ Private Sub SharedRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, CHECKS_AT + CHECKS_TAXABLE_BASIS_RECONCILIATION) = grid(r, FLOW_AT + CASH_FLOW_TAXABLE_BASIS_RECONCILIATION)
 End Sub
 
+' Copy the year's facts and posted amounts into its row.
 ' Rule: the base and path exports use one mapping of the posted amounts and this path's saved facts.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_year_rows
@@ -426,6 +436,7 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
             CASH_FLOW_ROTH_CONTRIBUTION) - grid(r, FLOW_AT + CASH_FLOW_TAXABLE_DEPOSIT)
 End Sub
 
+' Fill the tax, payroll and state columns of one year.
 ' Rule: payroll and state-specific entries take precedence only when the posting actually supplied them.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_year_rows
@@ -482,6 +493,7 @@ Private Sub AnnualAmounts(ByVal r As Long, ByVal k As Long, ByRef grid() As Doub
     RothTotals r, grid
 End Sub
 
+' Fill the return and income ratio columns of one year.
 ' Rule: implied return is absent in the first year or without capital. Only a flat tape may suppress one ULP.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:implied_return
@@ -530,6 +542,7 @@ Private Sub InvestmentRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Doub
             PROJECTION_ROTH_WITHDRAWAL) + grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE))
 End Sub
 
+' Fill the cash flow columns of one year.
 ' Rule: preserve the audited left-to-right cash checks and the missing search width.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_year_rows
@@ -570,9 +583,10 @@ Private Sub CashRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, By
     grid(r, FLOW_AT + CASH_FLOW_OUTSIDE_CASH_INTEREST) = grid(r, PROJECTION_TAX_EXEMPT_INTEREST) * InputValue(89)
 End Sub
 
+' Show the income and the filing status that the Medicare surcharge tests.
 ' Rule: use entered history in years one and two, then the filing status and MAGI from two posted years ago.
-' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_irmaa_lookback
+' Source: record:the-year-opening-in-vba, law:medicare.surcharge.lookback_years
 Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long)
     If grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE) + grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE) = 0 Then
         kinds(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = ENGINE_CELL_BLANK
@@ -597,6 +611,7 @@ Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, B
     grid(r, CARE_AT + HEALTHCARE_IRMAA_PER_BENEFICIARY) = EnginePolicy_SurchargeAmount(k, EngineKernel_Extra(k, 25))
 End Sub
 
+' Show which return the Medicare surcharge tests, and its income.
 ' Rule: plan years 1 and 2 test a return a person entered (status 1) and later years the plan's own year two before (2). In a
 ' year when nobody has Medicare nothing is tested: the income is 0 and the status says so (3).
 ' Source: table:medicare_surcharge
@@ -609,6 +624,7 @@ Private Sub SurchargeReturn(ByVal r As Long, ByVal k As Long, ByRef grid() As Do
     If k <= 2 Then grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 1
 End Sub
 
+' Show each person's tier of the Medicare surcharge.
 ' Rule: a covered person has the year's surcharge tier, and one who is not has 0. With costs by person their Medicare is on
 ' Healthcare. With yearly budgets everyone alive of 65 or more is covered in a year in which somebody pays.
 ' Source: table:medicare_surcharge
@@ -625,6 +641,7 @@ Private Sub SurchargeTiers(ByVal r As Long, ByVal k As Long, ByVal joint As Bool
     End If
 End Sub
 
+' Show the year's deduction for people of 65 or over.
 ' Rule: each person of 65 or over has the year's amount less the rate on the adjusted gross income above the start for the
 ' filing status, and never less than 0. The figures are those the year was priced with.
 ' Source: table:senior_deduction
@@ -645,9 +662,10 @@ Private Sub SeniorDeduction(ByVal r As Long, ByVal k As Long, ByRef grid() As Do
     grid(r, PROJECTION_SENIOR_DEDUCTION) = people * PyMax(0, amount - rate * PyMax(0, grid(r, PROJECTION_FEDERAL_AGI) - start))
 End Sub
 
+' Add up the premiums that the HSA may pay.
 ' Rule: with costs by person an HSA may pay COBRA premiums and, from its owner's 65, Medicare premiums. A survivor is the owner.
-' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_qualified_premiums
+' Source: record:the-year-opening-in-vba, law:hsa.medicare_premium_age
 Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef grid() As Double)
     Dim ownerAge As Double
     Dim parts As Double
@@ -671,6 +689,7 @@ Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef gri
     grid(r, CARE_AT + HEALTHCARE_QUALIFIED_INSURANCE_PREMIUMS) = total
 End Sub
 
+' Fill the healthcare columns and notices of one year.
 ' Rule: report coverage, credit eligibility and the first missing health input in the formula's priority order. Then, while
 ' the account holds money, the notice that a survivor has the HSA of the spouse who died, in both healthcare modes.
 ' Source: record:the-year-opening-in-vba
@@ -728,6 +747,7 @@ Private Sub HealthRow(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, 
     End If
 End Sub
 
+' Fill the policy and funding columns of one year.
 ' Rule: policy and funding start one row before the annual balances. Conditional columns stay absent.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:written_view
@@ -784,6 +804,7 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
     Next j
 End Sub
 
+' Build every ledger row of the base plan.
 ' Rule: a review leaves balances through the last posted year and only the next decision row.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:written_view
@@ -822,6 +843,7 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
     If n < EngineFacts_YearTotal() Then DecisionRows LEDGER_FIRST_ROW + n, n + 1, grid, kinds
 End Sub
 
+' Copy out what the yearly audit of a path needs.
 ' Rule: copy only written years, and carry the exact selection flag including an unpaid sub-cent amount.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double, ByRef amounts() As Double, _
@@ -853,6 +875,7 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Next k
 End Sub
 
+' Work out the 40 yearly audit figures of one path.
 ' Rule: path-local amounts only. No dependency on the previous path or any worksheet.
 ' Source: record:the-year-opening-in-vba
 ' Python: native_bootstrap:_funding_year

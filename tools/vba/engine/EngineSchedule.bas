@@ -108,11 +108,15 @@ Private mSealKnot() As Double
 Private mSealPiece() As Double
 
 ' Stop with an internal fault: a bound of this module was passed. Never a refusal of a request.
+' Rule: a bound of the kernel is a fault of the program, so it stops the run and changes no result.
+' Source: record:run-states-and-invariants
 Private Sub Fault(ByVal reason As String)
     Err.Raise SCHEDULE_FAULT, "EngineSchedule", reason
 End Sub
 
-' Set the four constants of the walk. Python: schedule.BIG, T0, JUMP and NEAR.
+' Set the four constants of the walk. In Python: schedule.BIG, T0, JUMP and NEAR.
+' Rule: the probe offset and the jump size are search tolerances, the same in both engines.
+' Source: record:search-tolerances
 Public Sub EngineSchedule_SetConstants(ByVal big As Double, ByVal t0 As Double, ByVal jump As Double, _
                                        ByVal near As Double)
     EngineFunding_RevokeAnnual
@@ -122,17 +126,23 @@ Public Sub EngineSchedule_SetConstants(ByVal big As Double, ByVal t0 As Double, 
     mNear = near
 End Sub
 
-' The probe offset T0. Python: schedule.T0.
+' The probe offset T0. In Python: schedule.T0.
+' Rule: "just after" a point means 1e-6 dollars of draw beyond it, and "just before" 1e-6 short of it.
+' Source: record:schedule-format
 Public Function EngineSchedule_T0() As Double
     EngineSchedule_T0 = mT0
 End Function
 
-' The distance that means no further change. Python: schedule.BIG.
+' The distance that means no further change. In Python: schedule.BIG.
+' Rule: "no further change" is a valid answer, given as a large finite number, never infinity.
+' Source: record:schedule-format, record:vba-port-rules
 Public Function EngineSchedule_Big() As Double
     EngineSchedule_Big = mBig
 End Function
 
 ' Forget every slot, the trace and the status, and choose the side. Called at the start of each quote.
+' Rule: a quote is a pure function, so nothing of the last quote is left.
+' Source: record:engine-modules
 Public Sub EngineSchedule_Reset(ByVal side As Long)
     mUsed = 0
     mChTotal = 0
@@ -143,31 +153,43 @@ Public Sub EngineSchedule_Reset(ByVal side As Long)
 End Sub
 
 ' Switch plain mode on or off: the value at one point, as state_schedules._Ops(None) computes it.
+' Rule: the price at one point and the traced schedule are the same arithmetic.
+' Source: record:s3-one-state-form
 Public Sub EngineSchedule_SetPlain(ByVal plain As Boolean)
     mPlain = plain
 End Sub
 
 ' True in plain mode.
+' Rule: the price at one point and the traced schedule are the same arithmetic.
+' Source: record:s3-one-state-form
 Public Function EngineSchedule_Plain() As Boolean
     EngineSchedule_Plain = mPlain
 End Function
 
 ' Keep the first reason a request is refused; a later one is ignored, as Python stops at the first.
+' Rule: the first reason stands, because Python stops at the first.
+' Source: record:parity-contract
 Public Sub EngineSchedule_Refuse(ByVal code As Long)
     If mStatus = QS_PRICED Then mStatus = code
 End Sub
 
 ' The status of the quote so far: QS_PRICED, or the first reason found.
+' Rule: a request a schedule cannot price is refused, never priced in another way.
+' Source: record:s3-one-state-form
 Public Function EngineSchedule_Status() As Long
     EngineSchedule_Status = mStatus
 End Function
 
 ' The side the trace describes: 1 after the position, -1 before it.
+' Rule: the piece just before a point and the piece just after it are read apart.
+' Source: record:schedule-format
 Public Function EngineSchedule_Side() As Long
     EngineSchedule_Side = mSide
 End Function
 
 ' A new slot holding v + s*t + q*t*t.
+' Rule: on each piece a value is a line, or a quadratic where a registered rule makes it so.
+' Source: record:schedule-format
 Public Function LNew(ByVal v As Double, ByVal s As Double, ByVal q As Double) As Long
     If mUsed >= SLOT_LIMIT Then Fault "A quote used more local slots than the kernel holds."
     mUsed = mUsed + 1
@@ -177,27 +199,39 @@ Public Function LNew(ByVal v As Double, ByVal s As Double, ByVal q As Double) As
     LNew = mUsed
 End Function
 
-' A local value that does not move with the draw. Python: _const.
+' A local value that does not move with the draw.
+' Rule: an amount that no draw changes has no slope and no curvature.
+' Source: record:schedule-format
+' Python: risk_engine.state_schedules:_const
 Public Function LConst(ByVal x As Double) As Long
     LConst = LNew(x, 0, 0)
 End Function
 
 ' The value part of a slot.
+' Rule: the first answer of a schedule is the value at the draw itself.
+' Source: record:schedule-format
 Public Function LV(ByVal a As Long) As Double
     LV = mV(a)
 End Function
 
 ' The slope part of a slot.
+' Rule: the second answer of a schedule is the slope of the piece just after the draw.
+' Source: record:schedule-format
 Public Function LS(ByVal a As Long) As Double
     LS = mS(a)
 End Function
 
 ' The curvature part of a slot.
+' Rule: a piece may be a quadratic, and then its curvature is not zero.
+' Source: record:schedule-format
 Public Function LQ(ByVal a As Long) As Double
     LQ = mQ(a)
 End Function
 
-' a + b, part by part. Python: schedule.add, or _Ops.add in plain mode.
+' a + b, part by part. In Python: schedule.add, or _Ops.add in plain mode.
+' Rule: a sum is linear in both values, so it adds no rule change.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:add
 Public Function LAdd(ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         LAdd = LConst(mV(a) + mV(b))
@@ -206,7 +240,10 @@ Public Function LAdd(ByVal a As Long, ByVal b As Long) As Long
     End If
 End Function
 
-' a - b, part by part. Python: schedule.sub, or _Ops.sub in plain mode.
+' a - b, part by part. In Python: schedule.sub, or _Ops.sub in plain mode.
+' Rule: a difference is linear in both values, so it adds no rule change.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:sub
 Public Function LSub(ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         LSub = LConst(mV(a) - mV(b))
@@ -215,7 +252,10 @@ Public Function LSub(ByVal a As Long, ByVal b As Long) As Long
     End If
 End Function
 
-' k * a, part by part. Python: schedule.scale, or _Ops.scale in plain mode.
+' k * a, part by part. In Python: schedule.scale, or _Ops.scale in plain mode.
+' Rule: an amount times a constant stays on the same piece.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:scale
 Public Function LScale(ByVal k As Double, ByVal a As Long) As Long
     If mPlain Then
         LScale = LConst(k * mV(a))
@@ -224,7 +264,9 @@ Public Function LScale(ByVal k As Double, ByVal a As Long) As Long
     End If
 End Function
 
-' a / k, each part divided. Python: _Ops.div. The caller guarantees k is not zero.
+' a / k, each part divided. In Python: _Ops.div. The caller guarantees k is not zero.
+' Rule: Missouri's chart is read on the amount divided by the year's scale.
+' Source: record:s3-one-state-form
 Public Function LDiv(ByVal a As Long, ByVal k As Double) As Long
     If mPlain Then
         LDiv = LConst(mV(a) / k)
@@ -233,7 +275,10 @@ Public Function LDiv(ByVal a As Long, ByVal k As Double) As Long
     End If
 End Function
 
-' The product of two local values. Python: schedule.mul; a term above degree two is refused.
+' The product of two local values. In Python: schedule.mul; a term above degree two is refused.
+' Rule: a product may reach degree two; anything higher needs review.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:mul
 Public Function LMul(ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         LMul = LConst(mV(a) * mV(b))
@@ -243,7 +288,10 @@ Public Function LMul(ByVal a As Long, ByVal b As Long) As Long
     LMul = LNew(mV(a) * mV(b), mV(a) * mS(b) + mS(a) * mV(b), mV(a) * mQ(b) + mS(a) * mS(b) + mQ(a) * mV(b))
 End Function
 
-' -1, 0 or 1 for a negative, zero or positive number. Python: schedule._sign.
+' -1, 0 or 1 for a negative, zero or positive number.
+' Rule: a zero is told apart from both signs, because a tie is decided just past the point.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:_sign
 Private Function SignOf(ByVal x As Double) As Long
     If x > 0 Then
         SignOf = 1
@@ -254,7 +302,10 @@ Private Function SignOf(ByVal x As Double) As Long
     End If
 End Function
 
-' Whether v + s*t + q*t*t is above (1) or below (-1) zero T0 past the position. Python: schedule._standing.
+' Whether v + s*t + q*t*t is above (1) or below (-1) zero T0 past the position.
+' Rule: "just after" and "just before" are read at the probe offset, not at the point itself.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:_standing
 Private Function Standing(ByVal v As Double, ByVal s As Double, ByVal q As Double) As Long
     Dim t As Double
     Dim found As Long
@@ -266,8 +317,11 @@ Private Function Standing(ByVal v As Double, ByVal s As Double, ByVal q As Doubl
 End Function
 
 ' The smallest t > after with v + s*t + q*t*t = 0. Sets found to False when there is none.
-' Python: schedule.first_root_after. A slope of zero with a curvature that is not zero would
-' take its root from the sign of that zero (copysign); VBA cannot read it, so it is refused.
+' A slope of zero with a curvature that is not zero would take its root from the sign of that zero (copysign);
+' VBA cannot read it, so it is refused.
+' Rule: a quadratic piece needs both of its roots.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:first_root_after
 Private Function FirstRootAfter(ByVal v As Double, ByVal s As Double, ByVal q As Double, ByVal after As Double, _
                                 ByRef found As Boolean) As Double
     Dim root As Double
@@ -317,7 +371,6 @@ End Function
 ' status is left as it was, so the walk's root calls are counted apart from the quote's.
 ' Rule: the first paying request of a piece comes from both roots (I5); a root VBA cannot sign is refused, named.
 ' Source: record:the-walk-in-vba
-' Python: schedule.first_root_after.
 Public Function EngineSchedule_FirstRootAfter(ByVal v As Double, ByVal s As Double, ByVal q As Double, _
                                               ByVal after As Double, ByRef found As Boolean, _
                                               ByRef signedZero As Boolean) As Double
@@ -349,7 +402,9 @@ Public Function EngineSchedule_StatusClass(ByVal status As Long) As Long
     End If
 End Function
 
-' note one change ahead in the trace.
+' Note one change ahead in the trace.
+' Rule: a schedule answers with the distance to its next rule change.
+' Source: record:schedule-format
 Private Sub NoteChange(ByVal distance As Double, ByVal rule As Long, ByVal jump As Boolean, ByVal owner As Long)
     If mChTotal >= CHANGE_LIMIT Then Fault "A quote noted more changes than the kernel holds."
     mChTotal = mChTotal + 1
@@ -359,7 +414,10 @@ Private Sub NoteChange(ByVal distance As Double, ByVal rule As Long, ByVal jump 
     mChOwner(mChTotal) = owner
 End Sub
 
-' a or b: the larger for want 1, the smaller for -1; note where they cross. Python: schedule._extreme.
+' a or b: the larger for want 1, the smaller for -1; note where they cross.
+' Rule: every min and max of two amounts that move with the draw registers its own switch point.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:_extreme
 Private Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, ByVal want As Long) As Long
     Dim v As Double
     Dim s As Double
@@ -384,7 +442,10 @@ Private Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, B
     End If
 End Function
 
-' The larger of two values. Python: schedule.max2, or max() of the values in plain mode (the first on a tie).
+' The larger of two values. In Python: schedule.max2, or max() of the values in plain mode (the first on a tie).
+' Rule: a max registers its own switch point; at one point the first argument wins a tie.
+' Source: record:schedule-format, record:vba-port-rules
+' Python: risk_engine.schedule:max2
 Public Function Max2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         If mV(b) > mV(a) Then
@@ -397,7 +458,10 @@ Public Function Max2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Lo
     End If
 End Function
 
-' The smaller of two values. Python: schedule.min2, or min() of the values in plain mode (the first on a tie).
+' The smaller of two values. In Python: schedule.min2, or min() of the values in plain mode (the first on a tie).
+' Rule: a min registers its own switch point; at one point the first argument wins a tie.
+' Source: record:schedule-format, record:vba-port-rules
+' Python: risk_engine.schedule:min2
 Public Function Min2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         If mV(b) < mV(a) Then
@@ -411,6 +475,8 @@ Public Function Min2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Lo
 End Function
 
 ' Forget every schedule. Called once a year, before its schedules are built.
+' Rule: law is indexed to each year, so each year has schedules of its own.
+' Source: record:engine-modules
 Public Sub EngineSchedule_ClearSchedules()
     EngineFunding_RevokeAnnual
     ' No sealed quote owns the store while the next set of schedules is being constructed.
@@ -421,6 +487,8 @@ Public Sub EngineSchedule_ClearSchedules()
 End Sub
 
 ' Start a schedule of knotCount knots for the rule; its knots, pieces and anchors are set next.
+' Rule: a schedule has one piece more than it has knots.
+' Source: record:schedule-format
 Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anchored As Boolean) As Long
     Dim needed As Long
     Dim j As Long
@@ -452,6 +520,8 @@ Public Function SchBegin(ByVal rule As Long, ByVal knotCount As Long, ByVal anch
 End Function
 
 ' Set knot k (1-based) of a schedule and the piece that owns it.
+' Rule: each knot says whether the value exactly at it belongs to the left or the right piece.
+' Source: record:schedule-format
 Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal owner As Long)
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mKnot(mSchKnotFirst(sch) + k - 1) = x
@@ -459,6 +529,8 @@ Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal 
 End Sub
 
 ' Set piece p (0-based, as in Python) of a schedule: a + b * (measure - anchor).
+' Rule: on each piece the rule is a line of its measure.
+' Source: record:schedule-format
 Public Sub SchPiece(ByVal sch As Long, ByVal p As Long, ByVal a As Double, ByVal b As Double)
     ' Even a sign change at zero can alter a later quote while comparing equal.
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
@@ -467,6 +539,8 @@ Public Sub SchPiece(ByVal sch As Long, ByVal p As Long, ByVal a As Double, ByVal
 End Sub
 
 ' Set the anchor of piece p (0-based) of an anchored schedule.
+' Rule: a chart band is read from its floor, never as an intercept plus a slope.
+' Source: record:s3-one-state-form
 Public Sub SchAnchor(ByVal sch As Long, ByVal p As Long, ByVal x As Double)
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mAnchor(mSchPieceFirst(sch) + p) = x
@@ -520,12 +594,16 @@ Public Sub EngineSchedule_CaLoad(ByRef values() As Double, ByVal at As Long)
 End Sub
 
 ' The number of knots of a schedule.
+' Rule: the knots are the values of the measure where the rule changes.
+' Source: record:schedule-format
 Public Function SchKnotCount(ByVal sch As Long) As Double
     SchKnotCount = mSchKnotCount(sch)
     If mCa(sch, 1) > 0 Then SchKnotCount = mCa(sch, 1)
 End Function
 
 ' Knot k (1-based) of a schedule.
+' Rule: knot k of the California credit is at the threshold plus k - 1 intervals plus 0.50 dollars.
+' Source: record:jump-sources
 Public Function SchKnotAt(ByVal sch As Long, ByVal k As Double) As Double
     If mCa(sch, 1) > 0 Then
         SchKnotAt = mCa(sch, 2) + (k - 1) * mCa(sch, 3) + 0.5
@@ -535,11 +613,16 @@ Public Function SchKnotAt(ByVal sch As Long, ByVal k As Double) As Double
 End Function
 
 ' The rule code of a schedule.
+' Rule: each knot has its own rule name, so two knots at one place stay apart.
+' Source: record:jump-sources
 Public Function SchRule(ByVal sch As Long) As Long
     SchRule = mSchRule(sch)
 End Function
 
-' Piece p (0-based) of a schedule at the measure x. Python: Schedule.piece_value.
+' Piece p (0-based) of a schedule at the measure x.
+' Rule: a chart band is read from its floor, as base + rate * (amount - floor).
+' Source: record:s3-one-state-form
+' Python: risk_engine.schedule:Schedule.piece_value
 Public Function SchPieceValue(ByVal sch As Long, ByVal p As Double, ByVal x As Double) As Double
     Dim at As Long
     Dim amount As Double
@@ -557,8 +640,11 @@ Public Function SchPieceValue(ByVal sch As Long, ByVal p As Double, ByVal x As D
     End If
 End Function
 
-' The index of the piece that owns the measure x. Python: Schedule.piece_at (bisect_left, then the
+' The index of the piece that owns the measure x. In Python: Schedule.piece_at (bisect_left, then the
 ' knots equal to x that the piece above owns).
+' Rule: the inclusive side of a knot decides which piece owns the value exactly at it.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:Schedule.piece_at
 Public Function SchPieceAt(ByVal sch As Long, ByVal x As Double) As Double
     Dim index As Long
     Dim first As Long
@@ -581,12 +667,18 @@ Public Function SchPieceAt(ByVal sch As Long, ByVal x As Double) As Double
     SchPieceAt = index
 End Function
 
-' The rule's value at the measure x. Python: Schedule.value_at.
+' The rule's value at the measure x.
+' Rule: the value at a point is that of the piece that owns the point.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:Schedule.value_at
 Public Function SchValueAt(ByVal sch As Long, ByVal x As Double) As Double
     SchValueAt = SchPieceValue(sch, SchPieceAt(sch, x), x)
 End Function
 
-' Whether the value jumps at knot k (1-based) by more than JUMP. Python: Schedule.jumps.
+' Whether the value jumps at knot k (1-based) by more than JUMP.
+' Rule: a knot is a jump where its two pieces differ by more than 1e-6.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:Schedule.jumps
 Private Function SchJumps(ByVal sch As Long, ByVal k As Double) As Boolean
     Dim knot As Double
     knot = SchKnotAt(sch, k)
@@ -644,7 +736,10 @@ Private Sub CaChanges(ByVal sch As Long, ByVal slot As Long, ByVal knot As Doubl
     Loop
 End Sub
 
-' Choose the piece for the ratio num / den and note the knots on either side of it. Python: schedule._piece.
+' Choose the piece for the ratio num / den and note the knots on either side of it.
+' Rule: a knot is mapped into draw space only on the piece the walk is standing on.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:_piece
 Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As Long) As Long
     Dim index As Long
     Dim k As Long
@@ -689,8 +784,11 @@ Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As 
     ChoosePiece = index
 End Function
 
-' The schedule's value on the local measure x, noting its next knot. Python: schedule.lookup,
+' The schedule's value on the local measure x, noting its next knot. In Python: schedule.lookup,
 ' or Schedule.value_at in plain mode.
+' Rule: the answer is the piece just past the draw, and the distance to its next knot is noted.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:lookup
 Public Function Lookup(ByVal sch As Long, ByVal x As Long) As Long
     Dim index As Long
     Dim piece As Double
@@ -721,7 +819,10 @@ Public Function AboveZero(ByVal den As Long) As Boolean
     AboveZero = Not (mV(den) < 0 Or mV(den) + mS(den) * t + (mQ(den) * t) * t <= 0)
 End Function
 
-' The schedule on the ratio num / den; a crossing is a root of num - knot * den. Python: schedule.ratio_lookup.
+' The schedule on the ratio num / den; a crossing is a root of num - knot * den.
+' Rule: a rule on a ratio changes where the numerator meets a knot times the denominator.
+' Source: record:schedule-format
+' Python: risk_engine.schedule:ratio_lookup
 Public Function RatioLookup(ByVal sch As Long, ByVal num As Long, ByVal den As Long) As Long
     Dim index As Long
     Dim a As Double
@@ -751,18 +852,24 @@ Public Function RatioLookup(ByVal sch As Long, ByVal num As Long, ByVal den As L
     RatioLookup = LNew(SchPieceValue(sch, index, mV(num) / mV(den)), b * (mS(num) / mV(den)), b * (mQ(num) / mV(den)))
 End Function
 
-' Mark the quote's piece as quadratic or not. Python: Trace.quadratic.
+' Mark the quote's piece as quadratic or not. In Python: Trace.quadratic.
+' Rule: a piece is quadratic only where a registered rule makes it so.
+' Source: record:schedule-format
 Public Sub EngineSchedule_SetQuadratic(ByVal quadratic As Boolean)
     mQuadratic = quadratic
 End Sub
 
 ' The quadratic flag of the quote.
+' Rule: a quadratic piece is solved with both roots, so the walk must know of it.
+' Source: record:schedule-format
 Public Function EngineSchedule_Quadratic() As Boolean
     EngineSchedule_Quadratic = mQuadratic
 End Function
 
 ' Keep a copy of the schedule store as the year's load left it (invariant I6: a quote reads the
 ' schedules and never writes them). EngineSchedule_Unchanged compares the store with it.
+' Rule: a quote is a pure function: it reads the year's schedules and never writes them.
+' Source: record:engine-modules
 Public Sub EngineSchedule_Seal()
     Dim k As Long
     Dim j As Long
@@ -798,6 +905,8 @@ End Sub
 
 ' Whether the schedule store still equals the copy EngineSchedule_Seal kept: every count, rule,
 ' knot, owner, piece and anchor. Compared with =, so a zero whose sign changed is not seen.
+' Rule: a quote is a pure function: it reads the year's schedules and never writes them.
+' Source: record:engine-modules
 Public Function EngineSchedule_Unchanged() As Boolean
     Dim k As Long
     Dim j As Long
@@ -821,7 +930,9 @@ Public Function EngineSchedule_Unchanged() As Boolean
     EngineSchedule_Unchanged = True
 End Function
 
-' The distance to the nearest change, BIG when there is none. Python: Trace.nearest (first part).
+' The distance to the nearest change, BIG when there is none. In Python: Trace.nearest (first part).
+' Rule: with no change ahead the distance is a large finite number, a valid answer.
+' Source: record:schedule-format
 Public Function EngineSchedule_Nearest() As Double
     Dim k As Long
     Dim distance As Double
@@ -836,32 +947,44 @@ Public Function EngineSchedule_Nearest() As Double
     EngineSchedule_Nearest = distance
 End Function
 
-' Whether change k is within NEAR of the nearest. Python: Trace.nearest (second part).
+' Whether change k is within NEAR of the nearest. In Python: Trace.nearest (second part).
+' Rule: two rule changes at one place are both kept, each under its own rule name.
+' Source: record:jump-sources
 Public Function EngineSchedule_IsNear(ByVal k As Long, ByVal nearest As Double) As Boolean
     EngineSchedule_IsNear = (mChDistance(k) - nearest <= mNear)
 End Function
 
 ' The number of changes noted.
+' Rule: a schedule in the draw lists every rule change it saw ahead.
+' Source: record:schedule-format
 Public Function EngineSchedule_ChangeTotal() As Long
     EngineSchedule_ChangeTotal = mChTotal
 End Function
 
 ' The distance of change k.
+' Rule: the distance to a rule change is in draw space.
+' Source: record:schedule-format
 Public Function EngineSchedule_ChangeDistance(ByVal k As Long) As Double
     EngineSchedule_ChangeDistance = mChDistance(k)
 End Function
 
 ' The rule code of change k.
+' Rule: two rule changes at one place each keep their own rule name.
+' Source: record:jump-sources
 Public Function EngineSchedule_ChangeRule(ByVal k As Long) As Long
     EngineSchedule_ChangeRule = mChRule(k)
 End Function
 
 ' Whether change k is a jump.
+' Rule: only the cents beside a jump become legal requests of their own.
+' Source: record:schedule-format
 Public Function EngineSchedule_ChangeJump(ByVal k As Long) As Boolean
     EngineSchedule_ChangeJump = mChJump(k)
 End Function
 
 ' The owner code of change k.
+' Rule: the inclusive side of a knot goes with the change, so the walk knows which cent belongs.
+' Source: record:schedule-format
 Public Function EngineSchedule_ChangeOwner(ByVal k As Long) As Long
     EngineSchedule_ChangeOwner = mChOwner(k)
 End Function
