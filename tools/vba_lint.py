@@ -150,6 +150,8 @@ VBA_SUPPORT = re.compile(r'\bOption\s+VBASupport\b', re.IGNORECASE)
 COMMENT_WORD = re.compile(r'\s*Rem(?:\s|$)', re.IGNORECASE)
 # A comment goes on in the next line when it ends in an underscore after a space or a tab. Blanks may follow the underscore.
 CONTINUED = re.compile(r'[ \t]_[ \t]*$')
+# A line-end `_` that touches the text before it (rule 26). Excel does not read it as a continuation.
+UNSPACED_CONTINUATION = re.compile(r'[^ \t]_[ \t]*$')
 
 
 class Token(Protocol):
@@ -584,7 +586,7 @@ def _logical_lines(lines: Sequence[_Line]) -> list[tuple[int, str]]:
 
 
 def _text_findings(module: VbaModule, source: str) -> Iterator[Finding]:
-    """The raw-text rules 10, 11, 18 and 21, and the whole-number product and sum of rule 5.
+    """The raw-text rules 10, 11, 18, 21 and 26, and the whole-number product and sum of rule 5.
 
     The tokenizer drops comments, rewrites hex literals and drops the `#` of `65536#`,
     so these rules read the text.
@@ -596,6 +598,8 @@ def _text_findings(module: VbaModule, source: str) -> Iterator[Finding]:
         if not text.isascii():
             yield Finding(module.name, number, '18', 'The source must be ASCII.')
     for line in lines:
+        if line.comment is None and UNSPACED_CONTINUATION.search(line.code):
+            yield Finding(module.name, line.number, '26', 'A line-end _ needs a space before it: Excel refuses the module.')
         if VBA_SUPPORT.search(line.code):
             yield Finding(module.name, line.number, '18', 'Option VBASupport is added by the CI installer only.')
         if RADIX.search(line.code):
@@ -838,7 +842,8 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
     casings anywhere in the project: Excel keeps one casing for the whole project and
     rewrites the other on save, which breaks the exact comparison of a module with its
     source. Each module that takes part gets its own finding. The fault seam is checked
-    here too, because its caller can sit in any module. Text the tokenizer cannot read is
+    here too, because its caller can sit in any module, and so is rule 25: who writes a
+    Public variable. Text the tokenizer cannot read is
     a finding, because no check sees it.
     """
     findings: list[Finding] = []
@@ -861,6 +866,13 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
                     seen = spellings.setdefault(_name(token), {}).setdefault(module, {})
                     seen.setdefault(token.text.rstrip(SUFFIXES), token.line)
         findings.extend(_seam_findings(module, statements, takers, modules))
+    procedures = {_name(statement[start]): _changeable(statement, start) for statements in parsed.values()
+                  for statement in statements for shape, start in [_statement_shape(statement)]
+                  if shape == 'procedure' and start < len(statement)}
+    for module, statements in parsed.items():
+        storage = {name: f'{owner}.{declared.token.text}' for name, by_name in public.items()
+                   for owner, declared in by_name.items() if declared.kind == 'variable' and owner != module}
+        findings.extend(_storage_findings(module, statements, storage, procedures))
     for by_name in public.values():
         if len(by_name) > 1:
             for module, declared in by_name.items():
@@ -875,6 +887,127 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
                                         f'Identifier is spelled with {len(forms)} casings in the project: '
                                         f'{", ".join(forms)}.'))
     return sorted(set(findings))
+
+
+@dataclass(frozen=True)
+class _Changeable:
+    """The parameters of one procedure, and which of them can change the caller's variable."""
+
+    names: tuple[str, ...]
+    by_reference: tuple[bool, ...]
+
+
+def _changeable(statement: Sequence[Token], start: int) -> _Changeable:
+    """Read the parameters of the procedure named at `start`. Without `ByVal` a parameter is by reference."""
+    rest = statement[start + 1:]
+    inside = _group(rest, 0)[0] if rest and _is_op(rest[0], '(') else []
+    parts = _split_top_level(inside) if inside else []
+    return _Changeable(tuple(_parameters(statement, start)),
+                       tuple(all(token.lower != 'byval' for token in part) for part in parts))
+
+
+def _storage_at(tokens: Sequence[Token], index: int, storage: Mapping[str, str]) -> str | None:
+    """Return the `Module.name` of the Public variable that starts at `index`, or None.
+
+    It is written with its module in front, or its own name starts with the module's (`EngineSettle_FaultYear`).
+    """
+    part = tokens[index:index + 3]
+    if not part or part[0].kind != 'ident':
+        return None
+    if len(part) == 3 and _is_op(part[1], '.') and part[2].kind == 'ident':
+        label = storage.get(_name(part[2]))
+        return label if label is not None and label.partition('.')[0].lower() == part[0].lower else None
+    label = storage.get(_name(part[0]))
+    return label if label is not None and _names_its_module(label) else None
+
+
+def _names_its_module(label: str) -> bool:
+    """Say whether a variable's own name starts with its module's, so that it is clear without the module in front."""
+    owner, _, name = label.partition('.')
+    return name.startswith(f'{owner}_')
+
+
+def _written(clause: Sequence[Token], storage: Mapping[str, str]) -> list[str]:
+    """Return the storage one clause writes: by an assignment, a For, a ReDim or an Erase."""
+    words = [token.lower if token.kind == 'ident' else '' for token in clause]
+    if words[0] in ('redim', 'erase'):
+        items = _split_top_level(clause[2 if words[1:2] == ['preserve'] else 1:])
+        found = [_storage_at(item, 0, storage) for item in items]
+    elif _assignment(clause) is not None:
+        found = [_storage_at(clause, 1 if words[0] in ASSIGNING_WORDS else 0, storage)]
+    else:
+        found = []
+    return [label for label in found if label is not None]
+
+
+def _given(clause: Sequence[Token], index: int) -> list[list[Token]]:
+    """Return the arguments of the call at `index`.
+
+    In a call statement without `Call`, a bracket belongs to the first argument and passes it by value.
+    """
+    if index == 0 or (index == 2 and _is_op(clause[1], '.')):
+        return _split_top_level(clause[index + 1:])
+    if index + 1 < len(clause) and _is_op(clause[index + 1], '('):
+        return _split_top_level(_group(clause, index + 1)[0])
+    return []
+
+
+def _lent(clause: Sequence[Token], storage: Mapping[str, str],
+          procedures: Mapping[str, _Changeable]) -> Iterator[tuple[str, str]]:
+    """Yield each storage a clause gives to a parameter that can change it, with the procedure's name.
+
+    Only the variable itself, or one element of it, is passed by reference; an expression is a copy.
+    """
+    for index, token in enumerate(clause):
+        takes = procedures.get(_name(token)) if token.kind == 'ident' else None
+        if takes is None or _assignment(clause) == index + 1:
+            continue
+        for position, argument in enumerate(_given(clause, index)):
+            if len(argument) > 2 and _is_op(argument[1], ':='):
+                position = takes.names.index(_name(argument[0]))
+                argument = argument[2:]
+            label = _storage_at(argument, 0, storage)
+            after = 3 if len(argument) > 1 and _is_op(argument[1], '.') else 1
+            if after < len(argument) and _is_op(argument[after], '('):
+                _, after = _group(argument, after)
+            if (label is not None and after == len(argument)
+                    and position < len(takes.by_reference) and takes.by_reference[position]):
+                yield label, token.text
+
+
+def _storage_findings(module: str, statements: Sequence[Sequence[Token]], storage: Mapping[str, str],
+                      procedures: Mapping[str, _Changeable]) -> Iterator[Finding]:
+    """Rule 25: a Public variable is written by its own module only, and named elsewhere with the module in front.
+
+    `storage` holds the Public variables of the other modules. A name that the module, or the
+    procedure it is used in, declares itself is its own.
+    """
+    top: set[str] = set()
+    local: set[str] = set()
+    inside = False
+    bare: list[tuple[Token, frozenset[str]]] = []
+    for statement in statements:
+        words = [token.lower for token in statement if token.kind == 'ident']
+        if len(words) == 2 and words[0] == 'end' and words[1] in PROCEDURES:
+            inside = False
+            continue
+        if _statement_shape(statement)[0] == 'procedure':
+            inside, local = True, set()
+        (local if inside else top).update(_declared_here(statement))
+        if not inside:
+            continue
+        bare.extend((token, frozenset(local)) for before, token in zip([None, *statement], statement)
+                    if token.kind == 'ident' and _name(token) in storage and (before is None or not _is_op(before, '.')))
+        for clause in _clauses(statement):
+            for label in _written(clause, storage):
+                yield Finding(module, clause[0].line, '25',
+                              f'{label} is written here, and only {label.partition(".")[0]} may write it.')
+            for label, procedure in _lent(clause, storage, procedures):
+                yield Finding(module, clause[0].line, '25',
+                              f'{label} can be changed through a parameter of {procedure} that is not ByVal.')
+    for token, declared in bare:
+        if _name(token) not in top | declared and not _names_its_module(storage[_name(token)]):
+            yield Finding(module, token.line, '25', f'{token.text} needs its module in front: {storage[_name(token)]}.')
 
 
 def _declared_here(statement: Sequence[Token]) -> list[str]:
