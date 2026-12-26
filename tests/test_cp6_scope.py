@@ -69,7 +69,7 @@ DISPLAY: dict[str, tuple[str, ...]] = {
 TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
-    # cp6-look-fixes: the size of the chart's age title, which test_sheet_layers holds.
+    # cp6-look-fixes: the size of the chart's age title.
     'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing'),
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
