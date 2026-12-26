@@ -12,7 +12,7 @@ CONTENT = {
     'B12': (START_HERE['B12'], 'report_link'),
     'B14': ('Calculate, run market risk or print', 'report_section'),
     'B15': ('The download has no market results. The buttons are on the right of Summary. Calculate plan updates the plan. '
-            'Run market risk needs a current plan. The number of paths is on Risk_Settings: 100 to explore or 1,000 for a larger sample. '
+            'Run market risk needs a current plan. The number of paths is on Risk_Settings: 100 paired paths to explore or 1,000 for a larger sample. '
             'Both need macros, so follow your macro policy. Print Summary when the plan is current. '
             'It says whether market risk is current too.', 'report_body'),
     'B16': ('Open Summary', 'report_link'),
