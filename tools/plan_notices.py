@@ -88,7 +88,7 @@ class Pay:
         share = self.share if self.joint and self.earners != 1 else 1.0
         first, second = self.salary * share, self.salary - self.salary * share
         primary = saves and self.entered[0] is None and age >= CATCH_UP_AGE and (share > 0 or not couple)
-        spouse = saves and self.entered[1] is None and self.ages[1] + 1 >= CATCH_UP_AGE and couple and share < 1
+        spouse = saves and couple and self.entered[1] is None and self.ages[1] + 1 >= CATCH_UP_AGE and share < 1
         return first if primary else None, second if spouse else None
 
 
@@ -204,6 +204,7 @@ def _wages_cells() -> dict[str, str]:
     """Return the cells of the notice of last year's wages: each person's estimate and sentence, both together and the count.
 
     An estimate is empty while an input it needs is not a number, whatever the check of that input says.
+    The spouse's rows of a Single plan are not used, so nothing in them may reach a formula: AND evaluates every part and IF does not.
     """
     row = WAGES_NOTICE
     share = 'IF(B137="Joint",IF(B11=1,1,B126),1)'
@@ -211,7 +212,7 @@ def _wages_cells() -> dict[str, str]:
     numbers = 'COUNT(B8,B10,B12,B13,B32,B53,B130)=7,IF(B137="Joint",COUNT(B9,B11,B54,B126)=4,TRUE)'
     saves = 'B8+1<B10,B8+1<=B53,B12>0,B13>-1,B32>0'
     people = (('D', 'F', 152, f'B8+1>={CATCH_UP_AGE},OR({share}>0,NOT({couple}))', f'B12*{share}'),
-              ('E', 'G', 153, f'B9+1>={CATCH_UP_AGE},{couple},{share}<1', f'B12-B12*{share}'))
+              ('E', 'G', 153, f'IF({couple},B9+1>={CATCH_UP_AGE},FALSE),{share}<1', f'B12-B12*{share}'))
     found = {f'A{row}': "Notice: last year's wages"}
     for (amount, sentence, entry, counts, estimate), (whose, who) in zip(people, OWNERS, strict=True):
         values = {'whose': f'"{whose}"', 'who': f'"{who}"', 'opening': 'B130', 'first': '(B130+1)',
