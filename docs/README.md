@@ -11,7 +11,7 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 | 3. Build a plan from your own figures | Set up the household, then enter income, savings and costs in a private copy. [Set up a plan](model-guide.md#inputs) |
 | 4. Test market risk and save a report | Run market scenarios and compare the results. [Explore market risk](risk-analysis.md#run-the-analysis) · [Save a report](model-guide.md#print-your-plan) |
 
-[Get help](getting-started.md#if-something-does-not-work) with blocked macros, input messages, out-of-date risk or printing.
+[Get help](getting-started.md#if-something-does-not-work) with macros, input messages, results that are out of date or printing.
 
 ## Follow the workbook
 
@@ -19,7 +19,7 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 | --- | --- |
 | Start Here | [Save a workbook copy](getting-started.md#start-here-save-a-copy) |
 | Plan Inputs | [Find an input by section](input-reference.md) |
-| Summary | [Read the six-page report](model-guide.md#summary) |
+| Summary | [Read the six-page report](model-guide.md#summary) · [Use the buttons](model-guide.md#start-here) |
 | Planning Metrics | [Review the supporting figures](model-guide.md#planning-metrics) |
 | Asset_Allocation | [Review investment assumptions](model-guide.md#asset_allocation) |
 | Income_Targeting | [Compare Roth conversions](model-guide.md#income_targeting) |

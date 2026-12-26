@@ -8,9 +8,26 @@ Check the [state and filing choices](#state-choices) before entering figures. Fo
 
 ## Start Here
 
-Save a private copy in the workbook's original Excel format. Open it in desktop Excel for Mac and keep calculation set to **Automatic**. Choose **Open Plan Inputs**.
+1. Open the workbook in desktop Excel for Mac and choose **Enable Macros**. Windows is unverified.
+2. Save a private copy in the workbook's original Excel format.
+3. Choose **Open Plan Inputs** and make your entries.
+4. On **Summary**, choose **Calculate plan**. Do this after every change. [The four buttons](macro-runner.md)
 
-**Run market risk** needs macros in desktop Excel. You can review the base plan with macros off. The download has no market results, so run market risk in desktop Excel first. Excel for the web can then show the results you saved. Windows is unverified.
+With macros off you can read saved results, but the buttons do not run. [Macros are off](getting-started.md#macros-are-off)
+
+### Sheets and tab colors
+
+The color of a tab says what the sheet is for. **Appendix** repeats this list and links to the detailed sheets.
+
+| Tab color | What the sheet is for | Sheets |
+| --- | --- | --- |
+| Blue | Your entries | **Plan Inputs**, **Asset_Allocation**, **Income_Targeting**, **Risk_Settings** |
+| Navy | Results | **Summary**, **Planning Metrics**, **Annual Detail**, **Risk Results** |
+| Brown | Tax rules | **Tax_Tables** |
+| Slate | Year by year | **Cash_Flow**, **Projection**, **Roth_Access**, **Healthcare**, **Checks**, **Year_Policy**, **Funding_Detail** |
+| Gray | Supporting data | **Conversion Detail**, **Report_Data**, **Risk_Data**, **Funding_Paths**, **Funding_Path_Data**, **Risk_Trials**, **Engine_State**, **Path_Ledger** |
+
+**Start Here** and **Appendix** have colors of their own.
 
 <a id="enter-income-spending-and-savings"></a>
 <a id="enter-retirement-account-details"></a>
@@ -43,24 +60,46 @@ If you plan to retire before age 60, check [when traditional savings become avai
 
 ### Plan Inputs
 
-Scenario 1 holds the fictional example plan. Enter your own figures in any scenario on **Plan Inputs** and give it a **Scenario name**. Check the active scenario before comparing results. Fields marked **Shared** apply to every scenario. Use **Section index** to find any group.
+Scenario 1 holds the fictional example plan. Enter your own figures in any scenario on **Plan Inputs** and give it a **Scenario name**. The number in **Scenario to view or edit (1–3)** decides which scenario is calculated. A note that ends in **Shared by all scenarios** marks an entry for every scenario. Use **Section index** to find any group.
 
-1. In **Household and plan dates**, set the opening year and ages. The forecast starts the next year. In the active scenario's column, choose **State tax jurisdiction** and **Household filing profile** from their dropdowns.
+1. In **Household and plan dates**, set the opening year, birth years and retirement age. The forecast starts the next year. In the active scenario's column, choose **State tax jurisdiction** and **Household filing profile** from their dropdowns.
 2. Work through **Pay and retirement income**, **Savings and contributions**, and **Spending and healthcare**. Use annual amounts at opening-year prices unless the field says otherwise.
-3. At **Review your plan**, resolve any input message. Review advanced assumptions if they apply. Enter **One-time expenses** in the final section.
-4. Open **Summary**. Confirm the state, starting filing status and ages.
+3. Read the message at the top of the sheet. **Ready to review** means that the sheet found nothing missing. If it says that an estimate is in use, read the note beside the input. Review advanced assumptions if they apply. Enter **One-time expenses** in the final section.
+4. Open **Summary** and choose **Calculate plan**. Confirm the state, starting filing status and ages.
+
+Where a note says **See the Model guide**, read [detailed healthcare](input-reference.md#detailed-healthcare). It has the coverage codes and says what each cost includes.
 
 Choose **Single** for one filer or **Joint** for Married Filing Jointly. For a joint plan, include both people and review the survivor settings. [Plan Inputs reference](input-reference.md#plan-inputs)
 
 ### Compare one choice
 
-Save the first **Summary** and change one input in the same scenario. Compare retirement age, spending or savings. For market comparisons, run market risk for each set of inputs. **View input decisions** opens the account and spending assumptions used in the report.
+1. Save the first **Summary** as a report.
+2. Change one input in the same scenario, such as retirement age, spending or savings.
+3. Choose **Calculate plan** and compare.
+
+To compare market results, run market risk for each set of inputs. **Input decisions** in the list beside the report opens the assumptions it used.
 
 <a id="read-the-results"></a>
 
 ## Summary
 
-Read the report in page order:
+### Is the result up to date?
+
+Read the line under the title first. It is printed with the page.
+
+| The line says | What it means | What to do |
+| --- | --- | --- |
+| **Up to date with the inputs.** | The results belong to the entries you see. | Read the report. |
+| **Not calculated yet. Choose Calculate plan.** | The workbook has no results for this plan. | Choose **Calculate plan**. |
+| **Out of date. Choose Calculate plan.** | An entry changed after the last calculation. | Choose **Calculate plan**. |
+| **Needs review from** and a year | The plan could not confirm its own result for that year. | [Read what a review means](#needs-review). |
+| **An entry needs attention. Choose Calculate plan to see which one.** | An entry is missing or not accepted. | Read the message and correct the entry. |
+
+In every state but the first, the results on **Summary** are blank. On the year-by-year sheets the last figures stay and turn gray when they are out of date. Do not use them.
+
+A change in a scenario you are not viewing also makes the results out of date. A change of **Dollar view** does not.
+
+### Read the report in page order
 
 | Page | What to review |
 | --- | --- |
@@ -75,9 +114,23 @@ Market results are separate from the base projection. Read them only when the st
 
 ### First shortfall
 
-A **shortfall** means at least one cent of spending or tax was unpaid when due. Read the first shortfall age and year on Summary, then open **Annual Detail** to compare income, savings used and unpaid costs in that year. Summary also lists workplace Roth savings that remain unavailable at the end.
+A shortfall means that any amount of spending or tax was unpaid when due. The **first shortfall** is the first year this happens. **Summary** gives its age and year, and the amount. Below one cent it says **Less than $0.01**.
 
-In a separate fictional test, $100 of spending first goes unpaid at age 55 in 2027. Later cash repays it, and the plan ends with $1,300. The first shortfall records when a cost went unpaid. The ending portfolio records what was left at the end of the plan.
+Open **Annual Detail** to compare income, savings used and unpaid costs in that year. Summary also lists workplace Roth savings that remain unavailable at the end.
+
+A later year can repay the cost. The first shortfall stays. In a separate fictional plan, $100 of spending goes unpaid at age 55 in 2027. Income of $2,000 comes the next year and repays it. The plan ends with $1,912, and its first shortfall is still at age 55.
+
+A plan can also show unpaid spending while money is left in the health savings account (HSA). The plan never takes a taxed HSA withdrawal to cover a shortfall.
+
+### Needs review
+
+**Needs review** is not a shortfall. It means that the plan could not confirm the withdrawal of one year, so it stopped there. It does not mean that your money runs out.
+
+- The year-by-year sheets keep the years before it. Later years are not shown.
+- The Roth conversion comparison and market risk do not run.
+- **Funding_Detail** names the year and the check that failed.
+
+Do not change your inputs only to make the message go away. That result would be for another plan. [What to report](model-methods.md#how-a-withdrawal-is-found)
 
 ### Print your plan
 
@@ -86,11 +139,11 @@ Choose a **Dollar view** on Summary:
 - **Today's dollars:** amounts at opening-year prices, for comparison with your current budget.
 - **Future dollars:** amounts at each projected year's prices.
 
-Check the scenario, opening year, dollar view and risk status. If the plan has a base projection, you can print it while market results need updating. Include simulated results after **Risk results are current** appears.
+Print when the line under the title says **Up to date with the inputs.** Otherwise the results are blank. Check the scenario, opening year, dollar view and risk status. You can print the base plan while market results need updating. Include simulated results after **Risk results are current** appears.
 
 Select only **Summary**, then choose **File → Print → Active Sheets**. Check all six pages before printing or saving a PDF. Print **Annual Detail** separately for the full timeline. The input decision pages keep their original opening-year amounts in either dollar view.
 
-To compare plans, save a report before changing an input. Run market risk for each scenario if you want to compare simulated results. Each completed run replaces the previous one.
+To compare plans, save a report before changing an input. Choose **Calculate plan** for each scenario, and run market risk if you want to compare simulated results. Each completed run replaces the previous one.
 
 ## Planning Metrics
 
@@ -100,7 +153,7 @@ Use this sheet for more detail on the result: savings benchmarks, balances avail
 
 ## Asset_Allocation
 
-Review the investment profiles from **Investment and cost assumptions** on **Plan Inputs** or **Inputs** rows **15–16** in v1.3.0. On **Asset_Allocation**, edit the blue cells for each account's mix of stocks, bonds, cash and real assets. Each account column must total **100%**.
+Choose the investment profiles under **Investment and cost assumptions** on **Plan Inputs**. On **Asset_Allocation**, edit the blue cells for each account's mix of stocks, bonds, cash and real assets. Each account column must total **100%**.
 
 Use **On this sheet** to jump between returns, account mixes, profile checks and the returns used by the plan. The same index on the other working tabs links to their main sections and back to Summary.
 
@@ -113,9 +166,10 @@ Check the expected returns, annual fee, volatility and correlations. Volatility 
 Use this sheet to compare a Roth conversion in one retirement year.
 
 1. Choose the retirement age to compare. Enter **0** for the first retirement year.
-2. Compare a zero conversion with the **Conversion to test**, entered in that year's dollars.
-3. Review funded costs, withdrawals, taxes and healthcare together. Choose **Open conversion detail** to see the range of tested amounts.
-4. Enter a planned conversion on the input sheet to see its effect over the full plan, including later Medicare costs.
+2. In **2. Roth conversion to test**, enter an amount in that year's dollars.
+3. On **Summary**, choose **Calculate plan**. It updates the plan and this comparison. The download has the plan but not the comparison.
+4. Review funded costs, withdrawals, taxes and healthcare together. Choose **Open conversion detail** to see the range of tested amounts.
+5. To see a conversion over the full plan, including later Medicare costs, enter it under **Annual Roth conversion once retired** on **Plan Inputs** and calculate again.
 
 The display limit controls the range shown in Conversion Detail and the charts below the comparison. Choose **View conversion charts** to see them.
 
@@ -125,15 +179,15 @@ Set the spending-cut rule and simulation assumptions here. Start the run from **
 
 ## Tax_Tables
 
-Review the years and values used for federal, state, payroll, retirement-account and healthcare calculations. **Summary** and **Annual Detail** record the opening filing status, state and state tax rules version. In Florida and Texas scenarios, federal taxes apply and the estimate has zero state individual income tax and employee state payroll tax. Use **Find a rate or limit** to reach a table.
+Review the years and values used for federal, state, payroll, retirement-account and healthcare calculations. **Summary** and **Annual Detail** record the opening filing status, state and state tax rules version. In Florida and Texas scenarios, federal taxes apply and the estimate has zero state individual income tax and employee state payroll tax. Use the links under **On this sheet** to reach a table.
 
-The tables at the foot of the sheet marked **Not used yet** hold published figures that the plan does not use yet. They change no result. Medicare income surcharges come from the 2027 column of **Medicare income-related monthly adjustment amounts**. The 2026 figures, there and in the older table further up the sheet, are for reference. If you change a figure in one of these tables, the results show as out of date until you calculate again.
+Medicare income surcharges come from the 2027 column of **Medicare income-related monthly adjustment amounts**. The 2026 figures, there and in the older table further up the sheet, are for reference. If you change a figure the plan uses, the results show as out of date until you calculate again. **Year_Policy** shows the figure used in each year.
 
 Future values may be estimates. Check the year and source before changing a value. Maintainers should follow the [annual tax review](annual-tax-review.md).
 
 ## Appendix
 
-Use this divider to open the supporting sheets in workbook order. Start with **Annual Detail** for the yearly plan or **Risk Results** for market outcomes. Use **Cash_Flow** to investigate a shortfall and **Checks** to investigate a calculation message.
+This page explains the tab colors and links to every sheet after it. Start with **Annual Detail** for the yearly plan or **Risk Results** for market outcomes. Use **Cash_Flow** to investigate a shortfall and **Checks** to investigate a calculation message.
 
 The [calculation-sheet guide](workbook-schedules.md) explains every tab after Appendix and links to the calculation rules, including [how the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works). Select a formula cell to read its calculation. To change a formula in your own copy, choose **Review → Unprotect Sheet**; no password is needed.
 
@@ -152,6 +206,8 @@ See [how the model calculates the plan](model-methods.md) for withdrawal order, 
 
 The workbook leaves the following items for you to estimate separately.
 
+- **Shortfalls and the HSA.** The plan never takes a taxed HSA withdrawal to cover a shortfall. A withdrawal that is not for eligible care would be taxed, and often carries an added tax. [What an HSA pays](model-methods.md#what-an-hsa-pays)
+- **Social Security.** A spousal addition to a low own benefit, and the credit at full retirement age for benefits withheld because of wages. [Social Security for two people](model-methods.md#social-security-for-two-people)
 - **Survivor planning.** Life insurance, pension survivor choices, the joint tax return for the year of death, changes to cost basis at death and the transfer of a health savings account after its owner dies.
 - **Other filing statuses.** Married Filing Separately, Head of Household and Qualifying Surviving Spouse require calculations outside this workbook.
 - **Federal taxes.** Qualified charitable distributions and medical-expense deductions.
@@ -161,8 +217,6 @@ Also make separate estimates for mixed opening Roth IRA and workplace Roth balan
 
 For the calculation rules and tax assumptions, see [how the model works](model-methods.md). When sharing the workbook, use a fresh copy with fictional figures and include the [license](../LICENSE). Your working file contains all three scenarios and saved market results.
 
-## Earlier v1.3.0 workbook
+## Plans from an earlier version
 
-On **Inputs**, choose a scenario in **B4** and edit its blue cells. Column D holds the example, E shows later retirement and F shows 10% less retirement spending. Column B shows the active values. The opening year is in **B130**.
-
-Choose **Jump to → Tax and shared settings**. In your scenario column, select `CA` or `FL` under **State tax jurisdiction** in row **136**. Choose `Joint` for a couple filing jointly or `Single` for one person under **Household filing profile** in row **137**. Check the active values in column B. [v1.3.0 input reference](input-reference.md#earlier-v130-workbook)
+There is no import. Enter an earlier plan again by hand. [What to enter differently](input-reference.md#move-a-plan-from-an-earlier-version)

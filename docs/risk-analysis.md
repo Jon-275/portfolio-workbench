@@ -1,6 +1,6 @@
 # Market risk
 
-Use market risk to test whether the plan pays its bills when returns change. Market risk works the same way for all [six states](model-guide.md#state-choices). Complete **Plan Inputs** for the active scenario and read the base result on **Summary**.
+Use market risk to test whether the plan pays its bills when returns change. Market risk works the same way for all [six states](model-guide.md#state-choices). Complete **Plan Inputs** for the active scenario, choose **Calculate plan** and read the base result on **Summary**.
 
 [Workbook guide](model-guide.md) · [How the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works) · [Return assumptions](model-methods.md#market-returns-and-inflation)
 
@@ -30,33 +30,32 @@ Use a cut you could sustain. Read the number of paths and years needing cuts alo
 
 The download has no market results. Summary and Risk Results show **Market risk has not been run** until you run it.
 
-1. Keep Excel calculation set to **Automatic**. In the active scenario, resolve any input and calculation messages.
-2. Use desktop Excel for Mac and close other workbooks. Enable macros if you trust the workbook. On **Summary**, choose **Run market risk**.
-3. Watch the status bar. Wait for **Risk results are current** before reading or printing the results.
+1. Use desktop Excel for Mac with macros on. Close other workbooks.
+2. On **Summary**, choose **Calculate plan**. Wait until the line under the title says **Up to date with the inputs.** The plan needs at least one year after the opening year.
+3. Choose **Run market risk** and watch the status bar. The page does not redraw until the run ends.
+4. Wait for **Risk results are current.** before reading or printing the results.
 
-On Excel for Mac 16.115.2, **Summary** can go blank while a run is active. Watch the status bar and let the run finish.
+If a run stops, a message says why. Read it before you close it, because the workbook does not store it. A run that you cancel, or that stops before it writes, keeps the market results you had. A risk setting that is not accepted is also named under **Last run status** on **Risk_Settings**. [What the messages mean](macro-runner.md#what-the-messages-mean)
 
-If a run fails, read **Risk_Settings A44**, correct the issue and rerun. Editing plan assumptions makes old results out of date. A failed, cancelled or incomplete run does not provide current results. Changing the dollar view does not require a new run.
+**Risk results are out of date. Run market risk to update them.** means that you changed the plan or the risk settings after the run. Calculate the plan first if it is out of date too. Changing the dollar view does not require a new run.
 
 ## Measured runtime
 
-The **Example plan** scenario took about 18 minutes for its 1,000-pair run in Excel for Mac. This measurement ends before saving.
-
-Runtime depends on your Mac, plan and number of pairs.
+The time a run takes depends on your Mac, your plan and the number of pairs. Try **100** pairs first.
 
 ## Read the Summary
 
-Start with the base result on page 1 if your plan has one. When the saved run is current, read market results on pages 1, 3 and 4 together.
+Start with the base result on page 1. When the saved run is current, read market results on pages 1, 3 and 4 together.
 
 | Result | Meaning |
 | --- | --- |
-| Success rate | Read the count with the percentage. The example report shows 996 of 1,000 random fixed-spending paths paying every bill and tax on time through age 95 under the example assumptions. Even one cent unpaid counts as a shortfall. Flexible spending and the separate stresses have their own results. |
+| Success rate | Read the count with the percentage. The example report shows 996 of 1,000 random fixed-spending paths paying every bill and tax on time through age 95 under the example assumptions. Any unpaid amount counts as a shortfall. Flexible spending and the separate stresses have their own results. |
 | Middle 80% of balances | At each age, about 10% of balances fall below the chart band and 10% above it. Different paths can set its edges at different ages. The solid line is the simulated median. The dashed line is the base projection. Balances are before estimated tax on traditional savings. |
 | Low, median and high paths | Three complete fixed-spending paths near the 10th, 50th and 90th percentiles of ending balances in today's dollars. Their identities stay the same in either dollar view. |
 | First shortfall | The age and unpaid amount in the first year bills or taxes were not paid on time. A positive ending portfolio can still have an earlier shortfall. |
 | Fixed and flexible spending | Results under the same markets, with and without the spending-cut rule. In the example report, 483 of 1,000 flexible paths needed cuts. Across all 1,000 paths, the median was zero years because most paths needed no cuts. |
 
-The example report's chart shows a simulated median of **$2,458,646** at age 95. The representative middle path on page 3 ends at **$2,463,935**. The chart takes the median across paths at a given age. Page 3 follows one complete path selected by its ending balance. For chart values by age in your workbook, open **Risk Results** and find **Fixed-spending balances by age**.
+The example report's chart shows a simulated median of **$2,459,178** at age 95. The representative middle path on page 3 ends at **$2,463,967**. The chart takes the median across paths at a given age. Page 3 follows one complete path selected by its ending balance. For chart values by age in your workbook, open **Risk Results** and find **Fixed-spending balances by age**.
 
 More paths reduce sampling variation. The results still depend on the plan's assumptions. To repeat a run, keep the workbook version, inputs, settings, path count and seed the same.
 
