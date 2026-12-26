@@ -309,10 +309,10 @@ End Function
 ' Rule: a Social Security claim age is a whole number from 62 to 70.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_claim_age
-Private Function ClaimAge(ByVal value As Double, ByVal reason As String) As Double
+Private Function CheckedClaimAge(ByVal value As Double, ByVal reason As String) As Double
     If Not (value >= YOUNGEST_CLAIM And value <= OLDEST_CLAIM) Then Refuse reason
     If EnginePlan_Whole(value) <> value Then Refuse reason
-    ClaimAge = value
+    CheckedClaimAge = value
 End Function
 
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
@@ -371,10 +371,10 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
-    firstClaim = ClaimAge(Entered(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
+    firstClaim = CheckedClaimAge(Entered(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
     firstClaim = MaxOf(0, firstClaim - openingAge)
     If Not singleProfile Then
-        spouseClaim = ClaimAge(Entered(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
+        spouseClaim = CheckedClaimAge(Entered(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
     End If
     If customPath Then
         If years < 1 Then Refuse "The last age must be later than the opening age."

@@ -659,7 +659,7 @@ class Tables(TestCase):
             'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
         vba = {path.stem: path.read_text(encoding='ascii') for path in sorted(ENGINE.glob('*.bas'))}
-        self.assertEqual(len(vba), 31)
+        self.assertEqual(len(vba), 32)
         self.assertEqual({name for name, text in vba.items() if block_words(text) or sheet_words(text)}, {'EngineFacts', 'EnginePlan', 'EnginePolicy', 'EngineSheetRead', 'EngineLedger', 'EngineYear'})
         # These two only cite the block, for what they do with a year's tier. EngineFacts cites it for who is covered.
         for name in ('EngineLedger', 'EngineYear'):

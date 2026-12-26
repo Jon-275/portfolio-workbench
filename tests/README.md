@@ -570,6 +570,8 @@ cent-level comparison still runs.
   from the opening year on. `limits` and `exempt` never fall only if they are given last year's result as `previous`.
   `tests/law_block_check.py` compares the source blocks of `Tax_Tables` with `law.json`, so two people have read each
   figure; its `LAYOUT` names the rows and columns of each block.
+  `tests/test_social_security.py` holds the Social Security functions of both engines to the reference. No plan calls
+  them until cp5-h1-2. `tests/social_security_calc.bas` is its LibreOffice driver.
 - `tests/mutants_cp5.json` registers the mistakes each policy unit must catch, and
   `python tests/mutation_cp5.py --task cp5-h7-a` plants the ready ones in throwaway copies. The unit that
   adds a mutant registers it. An entry waits as `pending: <task>` until its unit gives the file, the text
@@ -883,13 +885,13 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 677 sites in the 39 modules today (592 in the thirty-one engine
+  lists each place a reviewer must read: 688 sites in the 40 modules today (603 in the thirty-two engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
   checked by review until plan unit D-2a adds their check (see the record's
   [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
-- **Not written yet: 0 modules.** All thirty-one engine modules and all eight harness modules have a file.
+- **Not written yet: 0 modules.** All thirty-two engine modules and all eight harness modules have a file.
 - **Excluded: no module.** The old market runner was the one excluded module. It was deleted with the
   trial model in cutover unit K9-4.
 

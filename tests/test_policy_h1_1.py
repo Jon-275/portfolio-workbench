@@ -284,7 +284,7 @@ class Movement(chain.ChainTests):
         'formulas': {'Inputs': ('B71', 'I147')},
         'literals': {'Inputs': ('G147', 'G45'), 'Plan Inputs': ('G22', 'G24')},
         'modules': {
-            'EngineFacts': ('(declarations)', '(order)', 'Calendar', 'ClaimAge'),
+            'EngineFacts': ('(declarations)', '(order)', 'Calendar', 'CheckedClaimAge'),
             'EngineSheetRead': ('(order)', 'CheckClaimAge', 'ClaimAgePlace', 'EngineSheetRead_PrepareBase', 'ReadPlanEntries')}}
     UNUSED = h44.Movement.UNUSED
 

@@ -72,6 +72,7 @@ MODULE_FILES = {
     'EngineMarketRows': 'tools/vba/engine/EngineMarketRows.bas',
     'EngineMarketNotice': 'tools/vba/engine/EngineMarketNotice.bas',
     'EngineConversion': 'tools/vba/engine/EngineConversion.bas',
+    'EngineSocialSecurity': 'tools/vba/engine/EngineSocialSecurity.bas',
     'EngineViewRead': 'tools/vba/engine/EngineViewRead.bas',
     'EngineCompare': 'tools/vba/engine/EngineCompare.bas',
     'EngineSheetRead': 'tools/vba/engine/EngineSheetRead.bas', 'EngineRunner': 'tools/vba/engine/EngineRunner.bas',
@@ -438,9 +439,9 @@ class Receipt(TestCase):
             ('an engine module changed by the save', {'modules_differing_after_excel_save': ['EngineRunner']},
              ["Excel's save changed 1 modules: EngineRunner."]),
             ('every module changed by the save', {'modules_differing_after_excel_save': sorted(MODULE_FILES)},
-             ["Excel's save changed 39 modules: EngineCompare, EngineConversion, EngineDecimal, EngineFactFields, EngineFacts, "
+             ["Excel's save changed 40 modules: EngineCompare, EngineConversion, EngineDecimal, EngineFactFields, EngineFacts, "
               'EngineFunding, EngineInputs, EngineKernel, EngineLedger, EngineLedgerFields, EngineLegal, EngineMarket, EngineMarketNotice, EngineMarketRows, EngineMath, EnginePaths, EnginePlan, EnginePolicy, '
-              'EngineQuote, EngineRandom, EngineRunner, EngineSchedule, EngineSettle, EngineSheetRead, EngineState, EngineStatePolicy, '
+              'EngineQuote, EngineRandom, EngineRunner, EngineSchedule, EngineSettle, EngineSheetRead, EngineSocialSecurity, EngineState, EngineStatePolicy, '
               'EngineTypes, EngineViewRead, EngineWalk, EngineWriter, EngineYear, ParityCodec, ParityConversion, ParityFacts, ParityFunding, ParityHarness, ParityLoader, '
               'ParityMarket, ParityQuote.']),
             ('no list of changed modules', {'modules_differing_after_excel_save': None},
