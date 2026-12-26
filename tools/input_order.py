@@ -86,6 +86,12 @@ _SPOUSE_HELP = (f'If your spouse has claimed, enter the age then. If they claime
                 f'and have not, enter {OLDEST_CLAIM}. {_NO_BENEFIT}')
 _CLAIM_AGE_NOTE = (f'Claimed after {OLDEST_CLAIM}, or over {OLDEST_CLAIM} and not claimed: {OLDEST_CLAIM}. '
                    'No benefit: 0 for the benefit and any of these ages.')
+# Which age a benefit amount is for: the claim age, or full retirement age, where the plan applies the claim factor.
+BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
+AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE = 1, 2
+_BASIS_HELP = ' if there is no benefit.'
+_BASIS_NOTE = ('1 = the amount at the claim age. 2 = the amount at full retirement age, then adjusted for the claim age. '
+               'If benefits have started: 1. Blank = no benefit.')
 STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
                 '1 = self-only. 2 = family. It sets how much you can save to an HSA each year. Blank uses family for Joint, '
@@ -97,17 +103,17 @@ STAGED = (
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
     StagedInput('spouse_benefit_amount', SPOUSE_BENEFIT_ROW, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit at the claim age below, before the January increase. None: 0.', 0, *_AMOUNT, 'money',
+                'Joint only. Enter the yearly benefit before the next January increase. The basis row below says which age it is for. '
+                'None: 0.', 0, *_AMOUNT, 'money',
                 joint_only=True, used=True),
     StagedInput('spouse_claim_age', SPOUSE_CLAIM_AGE_ROW, 'Spouse Social Security claim age', 'years',
                 f'Joint only. Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If your spouse has claimed, the age then. {_CLAIM_AGE_NOTE}', 67,
                 YOUNGEST_CLAIM, OLDEST_CLAIM, CLAIM_AGE_ASK, joint_only=True, more=f'. {_SPOUSE_HELP}', used=True),
-    StagedInput('primary_benefit_basis', 148, 'Primary Social Security benefit basis', '1 or 2',
-                'Needed when there is a benefit amount. 1 = quoted at the claim age. '
-                '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE),
-    StagedInput('spouse_benefit_basis', 149, 'Spouse Social Security benefit basis', '1 or 2',
-                'Joint only. Needed when there is a benefit amount. 1 = quoted at the claim age. '
-                '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE, joint_only=True),
+    StagedInput('primary_benefit_basis', BASIS_ROW, 'Primary Social Security benefit basis', '1 or 2', _BASIS_NOTE, '', *_CHOICE,
+                used=True, more=_BASIS_HELP, needed_with=(BENEFIT_ROW,)),
+    StagedInput('spouse_benefit_basis', SPOUSE_BASIS_ROW, 'Spouse Social Security benefit basis', '1 or 2',
+                f'Joint only. {_BASIS_NOTE}', '', *_CHOICE, joint_only=True, used=True, more=_BASIS_HELP,
+                needed_with=(SPOUSE_BENEFIT_ROW,)),
     StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
                 'Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH),
     StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
@@ -142,6 +148,31 @@ START_AGE_ROW = 67
 # staged rows.
 OPTIONAL_BLANKS = (START_AGE_ROW, 122, 123, 138, 139, 140, 141, *(staged.row for staged in STAGED if staged.optional))
 CARRY = {f'{column}{staged.row}': staged.carry for staged in STAGED for column in 'DEF'}
+# What the example of a new build enters there: its one benefit is the amount at the claim age.
+EXAMPLE_STAGED = {**CARRY, **{f'{column}{BASIS_ROW}': AT_CLAIM_AGE for column in 'DEF'}}
+
+
+@dataclass(frozen=True)
+class Benefit:
+    """The ``Inputs`` rows of one person's Social Security: the yearly amount, the claim age, which age the amount is for, and
+    the person's age in the opening year."""
+
+    amount: int
+    claim_age: int
+    basis: int
+    age: int
+
+    @property
+    def started(self) -> str:
+        """What the plan status and the reader say of an amount at full retirement age when the claim age is reached by the opening year.
+
+        Such a benefit need not be paid yet: the claim can be later in that year, or not made by someone over 70.
+        """
+        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount paid now, or the amount at the '
+                'claim age if nothing is paid yet. The claim age is reached by the opening year.')
+
+
+BENEFITS = (Benefit(BENEFIT_ROW, CLAIM_AGE_ROW, BASIS_ROW, 8), Benefit(SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SPOUSE_BASIS_ROW, 9))
 
 
 def staged_values(entered: Mapping[int, object], *, joint: bool) -> dict[int, object]:
@@ -178,7 +209,8 @@ NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
-    BENEFIT_ROW: 'Enter your own yearly benefit at the claim age below. A spouse’s benefit has its own row.',
+    BENEFIT_ROW: ('Enter your own yearly benefit before the next January increase. The basis row below says which age it is for. '
+                  'No benefit: 0. A spouse’s benefit has its own row.'),
     CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE} '
                     'In a Joint plan it still sets when a survivor’s benefit starts.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',

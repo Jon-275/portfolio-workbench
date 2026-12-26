@@ -188,7 +188,7 @@ _BLOCKS = (
         ), 'all', 'cp5-h1-3', (
             'Factors are for a full retirement age of 67. The benefit falls 5/9 of 1% a month for the first 36 months early and '
             '5/12 of 1% a month beyond, and rises 2/3 of 1% a month after it, to age 70. '
-            'A birth year runs from 2 January of that year to 1 January of the next.',)),
+            'A birth year runs from 2 January of that year to 1 January of the next.',), USED),
     Block(
         'earnings_test_exempt', 'Social Security earnings test, monthly exempt amounts', 495, ('2027',), (
             Row('Monthly exempt amount, years before full retirement age', (2_130,), ('91 FR 67380',)),

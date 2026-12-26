@@ -509,7 +509,7 @@ def verify(book: Path, root: Path, reader: Path | None = None) -> dict[str, int]
     for group in groups:
         check_driver(group / 'profile', 'reader')
     checked = readers.collect(book, groups)
-    if checked['unmatched'] or checked['probes'] != 60:
+    if checked['unmatched'] or checked['probes'] != 61:
         raise ValueError('Incomplete reader evidence.')
     calc_sessions(book, root)
     additional = comparison_sessions(book, root)

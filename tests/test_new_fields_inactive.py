@@ -135,7 +135,8 @@ WRITTEN_BY_TASK = {
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
-USED = {'contribution_limits': 'cp5-h4-1', 'medicare_surcharge': 'cp5-h5a', 'rmd_start_age': 'cp5-h7-a', 'uniform_lifetime': 'cp5-h7-a'}  # The blocks a rule uses, with its task.
+USED = {'contribution_limits': 'cp5-h4-1', 'medicare_surcharge': 'cp5-h5a', 'social_security_claim_factors': 'cp5-h1-3', 'rmd_start_age': 'cp5-h7-a',
+        'uniform_lifetime': 'cp5-h7-a'}  # The blocks a rule uses, with its task.
 # The blocks in their order, with the count of figures of each, held apart from the registry.
 FIGURES = {'contribution_limits': 20, 'medicare_surcharge': 45, 'social_security_claim_factors': 13, 'earnings_test_exempt': 2,
            'senior_deduction': 6, 'rmd_start_age': 11, 'uniform_lifetime': 1}
@@ -517,8 +518,8 @@ def sheet_words(source: str) -> list[str]:
 
 def saved_scenario() -> Scenario:
     """Read the example of this tree's build as a saved workbook, with the calculated cells of the tracked one."""
-    # The tracked file still holds 75 as the start age; the build leaves it blank.
-    active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional} | {'B67': None}
+    # The tracked file still holds 75 as the start age; the build leaves it blank. It has no row for the basis of the benefit.
+    active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional} | {'B67': None, 'B148': 1}
     with (closing(load_workbook(gate.authored(), read_only=True)) as entries,
           closing(load_workbook(python_baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
         return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
@@ -649,12 +650,14 @@ class Tables(TestCase):
         # The ledger column of the senior deduction (cp4-l2a) has the name of the block, and the packager has sources of VBA.
         # The start age and its notice read their two blocks (cp5-h7-a), each by the address of its cells. The surcharge has one
         # such address, that of its rounding, and corrects a cell above the blocks (cp5-h5a). The limits have the address of each
-        # one and of its step, and a field of a year's facts has the name of their block (cp5-h4-1).
+        # one and of its step, and a field of a year's facts has the name of their block (cp5-h4-1). The claim factors and the full
+        # retirement ages have the first and last address of each list, in their refusal (cp5-h1-3).
         self.assertEqual({name: words for name, words in python.items() if words}, {
             'engine_context.py': ['law_sources', 'LoadSources'], 'plan_notices.py': ['rmd_start_age', 'law_sources'],
             'risk_engine/annual.py': ['contribution_limits'], 'risk_engine/fact_fields.py': ['contribution_limits'],
             'risk_engine/ledger_view.py': ['contribution_limits'],
-            'risk_engine/facts.py': ['contribution_limits', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414', 'C415', 'C416', 'B422', 'C417', 'B423', 'C418', 'B424', 'C419', 'C420'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
+            'risk_engine/facts.py': ['contribution_limits', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414', 'C415', 'C416', 'B422', 'C417', 'B423', 'C418', 'B424', 'C419', 'C420',
+                                     'B476', 'B484', 'B485', 'B488'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
             'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
             'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
@@ -664,7 +667,8 @@ class Tables(TestCase):
         # These two only cite the block, for what they do with a year's tier. EngineFacts cites it for who is covered.
         for name in ('EngineLedger', 'EngineYear'):
             self.assertEqual((block_words(vba[name]), sheet_words(vba[name])), (['medicare_surcharge'], []))
-        self.assertEqual(block_words(vba['EngineFacts']), ['contribution_limits', 'medicare_surcharge', 'rmd_start_age', 'uniform_lifetime', 'D521', 'D524', 'B525', 'B535'])
+        self.assertEqual(block_words(vba['EngineFacts']), ['contribution_limits', 'medicare_surcharge', 'social_security_claim_factors', 'rmd_start_age',
+                                                            'uniform_lifetime', 'B476', 'B484', 'B485', 'B488', 'D521', 'D524', 'B525', 'B535'])
         self.assertEqual(block_words(vba['EnginePolicy']), ['medicare_surcharge'])
         self.assertEqual((block_words(vba['EnginePlan']), sheet_words(vba['EnginePlan'])), (['LoadSources', '.sources'], []))
         # Each rule reads its figures in one module of each engine.
@@ -711,7 +715,7 @@ class Tables(TestCase):
             with self.subTest(place=place):
                 self.assertEqual(len({plain.digest, *(with_sources({place: value}).digest for value in (None, 0, 1))}), 4)
         unused = [place for key, block in law_sources.BLOCKS.items() if key not in USED for place in block.figures]
-        self.assertEqual(len(unused), 21)
+        self.assertEqual(len(unused), 8)
         changed = with_sources(dict.fromkeys(unused, 1))
         self.assertEqual(figures(changed), figures(plain))
         state = gate.found_build()['literals'][engine_context.STATE_SHEET]

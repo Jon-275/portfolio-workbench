@@ -352,7 +352,7 @@ class Entries(unittest.TestCase):
     def test_the_rows_say_what_they_do(self) -> None:
         """The two rows are in use and say what 0% means; the rows no rule uses yet still say so."""
         literals = chain.now('literals')[input_order.SHEET]
-        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None), (148, '"Not used yet"')):
+        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None), (150, '"Not used yet"')):
             with self.subTest(row=row):
                 self.assertEqual(literals.get(f'H{input_order.ROWS[row]}', {}).get(''), status)
         for row, what in ((BEFORE, 'this budget'), (WITH_MEDICARE, 'this budget'), (CARE_SHARE, 'this care')):
@@ -406,8 +406,8 @@ class Written(unittest.TestCase):
 
 
 # Valid entries, none of them a default, for the rows that no rule used before this unit.
-STAGED_ENTRIES: Mapping[int, Any] = {143: 2, 148: 2, 150: 11, 152: 91_000}
-JOINT_ENTRIES: Mapping[int, Any] = {146: 21_000, 147: 64, 149: 1, 151: 4, 153: 47_000}
+STAGED_ENTRIES: Mapping[int, Any] = {143: 2, 150: 11, 152: 91_000}
+JOINT_ENTRIES: Mapping[int, Any] = {146: 21_000, 147: 64, 151: 4, 153: 47_000}
 
 
 class InCalc(written_rows.LedgerInCalc):

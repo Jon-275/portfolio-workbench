@@ -63,8 +63,9 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
-# HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4 and the spouse's benefit since cp5-h1-2.
-USED_ROWS = (143, 144, 145, 146, 147, 152, 153)
+# HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4, the spouse's benefit since cp5-h1-2
+# and the basis of each benefit since cp5-h1-3.
+USED_ROWS = (143, 144, 145, 146, 147, 148, 149, 152, 153)
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -91,7 +92,10 @@ ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'E
 
 # What it adds after the place, for a claim that is made or late and for no benefit (cp5-h1-1).
 ADDED = {147: '. If your spouse has claimed, enter the age then. If they claimed after 70, or are over 70 and have not, enter 70. '
-              'With no benefit, enter 0 for it and any of these ages.'}
+              'With no benefit, enter 0 for it and any of these ages.',
+         **dict.fromkeys((148, 149), ' if there is no benefit.')}
+# The rows the check of a basis reads: the amount, the person's age and their claim age. Then the rows it names on Plan Inputs.
+BASIS = {148: (44, 8, 45, 25, 21), 149: (146, 9, 147, 26, 23)}
 
 
 def said_of(row: int) -> str:
@@ -390,9 +394,11 @@ class Carry(TestCase):
         self.assertEqual(input_order.staged_values(given, joint=False), given | {146: 0, 147: 67, 149: '', 151: '', 153: ''})
 
     def test_the_build_holds_the_carry_values(self) -> None:
-        """Every scenario of a new build starts from them, so the example is the one the older workbook held."""
+        """Every scenario of a new build starts from them, so the example is the one the older workbook held. Its benefit is at the claim age."""
+        example = {**input_order.CARRY, 'D148': 1, 'E148': 1, 'F148': 1}
+        self.assertEqual(input_order.EXAMPLE_STAGED, example)
         with FormulaView(cp4_gate.authored()) as view:
-            for source, value in input_order.CARRY.items():
+            for source, value in example.items():
                 found = view.cell(input_order.SHEET, input_order.ENTRIES[source]).value
                 self.assertEqual('' if found is None else found, value, source)
 
@@ -566,9 +572,9 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {19, 22, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
+        self.assertEqual(tall, {19, 21, 22, 23, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
         # Four lines, or five.
-        taller = {**dict.fromkeys((19, 24, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
+        taller = {**dict.fromkeys((19, 21, 24, 25, 26, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
 
@@ -635,11 +641,20 @@ class Validation(TestCase):
             cell = f'B{row}'
             whole = f',{cell}=INT({cell})' if typed.whole else ''
             blank = f'IF(ISTEXT({cell}),{cell}="",FALSE)' if typed.blank else 'FALSE'
-            message = f'"{asked}"'
-            if row in JOINT_ONLY:
-                message = f'IF(ISTEXT(B137),IF(EXACT(B137,"Joint"),{message},"OK"),"OK")'
-            self.assertEqual(checks[f'I{row}'], f'IF(IF(ISNUMBER({cell}),AND({cell}>={typed.low:.0f},{cell}<={typed.high:.0f}{whole}),{blank}),'
-                             f'"OK",{message})')
+            message, right = f'"{asked}"', f'IF(ISNUMBER({cell}),AND({cell}>={typed.low:.0f},{cell}<={typed.high:.0f}{whole}),{blank})'
+            if row in BASIS:
+                amount, age, claim, basis_shown, amount_shown = BASIS[row]
+                right = right.replace(blank, f'IF(ISTEXT({cell}),AND({cell}="",COUNTIF(B{amount},">0")=0),FALSE)')
+                expected = (f'IF({right},IF(IF(COUNT(B{age},B{claim})=2,AND({cell}=2,COUNTIF(B{amount},">0"),B{age}>=B{claim}),FALSE),'
+                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount paid now, '
+                            f'or the amount at the claim age if nothing is paid yet. The claim age is reached by the opening year.","OK"),{message})')
+                if row in JOINT_ONLY:
+                    expected = f'IF(IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE),{expected},"OK")'
+            else:
+                if row in JOINT_ONLY:
+                    message = f'IF(ISTEXT(B137),IF(EXACT(B137,"Joint"),{message},"OK"),"OK")'
+                expected = f'IF({right},"OK",{message})'
+            self.assertEqual(checks[f'I{row}'], expected)
             # A share is shown as the one for long-term care is, an amount as an opening balance, the rest as whole numbers.
             like = {144: 124, 145: 124, 146: 25, 152: 25, 153: 25}.get(row)
             code = '1' if like is None else formats[styles[f'D{input_order.ROWS[like]}']].get('numFmtId')
@@ -720,7 +735,7 @@ class Notes(TestCase):
         """Each note says what to enter, and what a blank means where one is accepted. It promises no rule."""
         for staged in input_order.STAGED:
             with self.subTest(staged.key):
-                self.assertEqual(re.search('Blank (= not|uses) ', staged.note) is not None, None in VALUES[staged.row][0])
+                self.assertEqual(re.search('Blank (= no|uses)', staged.note) is not None, None in VALUES[staged.row][0])
                 self.assertEqual(staged.note.startswith('Joint only. '), staged.row in JOINT_ONLY)
                 self.assertNotRegex(staged.note, '(?i)not used|the plan|the model|will ')
 

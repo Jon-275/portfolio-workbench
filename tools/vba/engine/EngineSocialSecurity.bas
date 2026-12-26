@@ -5,8 +5,8 @@ Option Explicit
 ' functions as risk_engine.social_security, with the same order of arithmetic. No sheet, no file, no text: a kernel
 ' module.
 '
-' EngineFacts takes the gross benefit of each person and of a survivor from here. Task cp5-h1-3 wires the full
-' retirement ages and claim factors, and cp5-h1-4 the exempt amounts and what is withheld.
+' EngineFacts takes the gross benefit of each person and of a survivor from here, with the claim factor of an amount
+' at full retirement age. Task cp5-h1-4 wires the exempt amounts and what is withheld.
 '
 ' Every law figure is an argument that the caller takes from the source blocks of the tax tables. months() is
 ' indexed by birth year, its last row for that year and later. numerators() is indexed by claim age, and holds
@@ -14,7 +14,9 @@ Option Explicit
 ' fault: the caller refuses it by name before it comes here.
 
 Public Const SOCIAL_FAULT As Long = 20735
-' The claim factors are printed times this number, so that each is whole.
+' The claim factors are printed times this number, so that each is whole. The rates a month are 5/9 of 1% for the first
+' 36 months before full retirement age, 5/12 of 1% beyond (20 CFR 404.410) and 2/3 of 1% after it (20 CFR 404.313):
+' 20, 15 and 24 parts of 3,600.
 Private Const FACTOR_SCALE As Long = 3600
 
 ' Stop with an internal fault that names the rule broken.

@@ -101,7 +101,7 @@ def audit_fixture(workbook, *, state_filing_candidate=False):
         if not state_filing_candidate:
             raise ValueError('The ordered workbook needs the approved native layout.')
         expected_inputs['D11'] = 1
-        expected_inputs.update({address: value for address, value in input_order.CARRY.items()
+        expected_inputs.update({address: value for address, value in input_order.EXAMPLE_STAGED.items()
                                 if address in input_order.LAYOUTS[layout['version']]})
         expected_inputs = input_order.entered(expected_inputs, layout['version'])
     groups = {}

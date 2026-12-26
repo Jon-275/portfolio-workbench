@@ -39,7 +39,7 @@ class AuditChain(TestCase):
         self.assertEqual([p['after'] for p in pairs[:-1]], [p['before'] for p in pairs[1:]])
         self.assertEqual(pairs[-1]['after'], 'python_ls')
         self.assertEqual(result['engine']['machine'], 'darwin-arm64')
-        self.assertEqual(result['engine']['test'], 'test_policy_h1_2.Movement.test_chain_is_the_engine_now')
+        self.assertEqual(result['engine']['test'], 'test_policy_h1_3.Movement.test_chain_is_the_engine_now')
         for item in [*pairs, result['engine']]:
             with self.subTest(item=item['stage']), self.assertRaisesRegex(ValueError, item['stage']):
                 audit_chain(ROOT, self.ids - {item['test']})

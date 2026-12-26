@@ -1,7 +1,7 @@
 """Hold that both engines read the inputs no rule uses yet, and that they change nothing but the fingerprint.
 
-The two HSA shares of the healthcare budget (rows 144 and 145) have a rule since cp5-c1. They keep their reader, their
-check and their part of the digest here; ``test_policy_c1`` holds what they do.
+A row with a rule keeps its reader, its check and its part of the digest here; ``test_policy_c1`` holds what the HSA shares do,
+``test_policy_h4_4`` last year's wages, and ``test_policy_h1_2`` and ``test_policy_h1_3`` the benefits.
 
 ``test_policy_h7_a.Movement`` holds this on the example: a value of each input in a Single and a Joint plan, and every
 figure of the base plan. ``test_ordered_inputs.Status`` holds that the workbook
@@ -15,7 +15,7 @@ says so beside each one. Here is the rest:
   entry cell. A workbook of the v1.7.0 layout keeps its v6 digest.
 - W6. No rule module names a staged input or its row, but for the facts of both engines, which name the two shares.
 - W7. Every recorded kind of household keeps every figure under values in the rows no rule uses.
-- N2. The Social Security benefit a person already enters keeps its meaning: no basis converts it.
+- N2. The Social Security benefit a person already enters is read as entered. The engine applies the claim factor (cp5-h1-3).
 """
 
 from __future__ import annotations
@@ -168,7 +168,7 @@ class Placed(TestCase):
 
     def test_an_existing_benefit_is_not_converted(self) -> None:
         """The household benefit is read as it is entered, whatever the basis rows and the spouse rows say."""
-        for basis in (None, 1, 2):
+        for basis in (1, 2):
             with self.subTest(basis=basis):
                 self.assertEqual(staged(JOINT, {44: 31000, 148: basis, 149: basis, 146: 9000}).values[44], 31000)
 
@@ -213,7 +213,8 @@ class Wired(TestCase):
         # The law figures (cp4-l2b); test_new_fields_inactive holds their values.
         self.assertEqual(list(newer.pop('sources')), list(law_sources.FIGURES))
         carried = {entry.key: None if entry.optional else float(entry.carry) for entry in input_order.STAGED}
-        self.assertEqual(newer.pop('staged'), carried)
+        # The example's benefit is an amount at the claim age, and the older workbook has no cell that says so (cp5-h1-3).
+        self.assertEqual(newer.pop('staged'), carried | {'primary_benefit_basis': 1.0})
         # The start age of required withdrawals is blank in a new build, and v1.7.0 filled in 75 (cp5-h7-a).
         before, after = older.pop('inputs'), newer.pop('inputs')
         self.assertEqual({row: (before[row], after[row]) for row in before if before[row] != after[row]}, {67: (75.0, None)})
@@ -226,12 +227,12 @@ class Wired(TestCase):
         optional = [row for row in STAGED if STAGED[row].optional]
         self.assertEqual(optional, [row for row, (valid, _) in VALUES.items() if None in valid])
         for entered, value in ((None, None), ('', None)):
-            inputs = staged(JOINT, dict.fromkeys(optional, entered))
+            inputs = staged(JOINT, {44: 0, **dict.fromkeys(optional, entered)})  # A benefit needs its basis.
             self.assertEqual([inputs.values[row] for row in optional], [value] * 7)
         blocks = fixture.plan_blocks(staged(JOINT, {152: 0}), (0.03,))
         self.assertEqual([blocks['Plan'][row - 1][0] for row in (143, 144, 147, 152, 153)], [None, 0.0, 67.0, 0.0, None])
         back = fixture.load_blocks(blocks)[0].values
-        self.assertEqual([back[row] for row in STAGED], [None, 0, 0, 0, 67, None, None, None, None, 0, None])
+        self.assertEqual([back[row] for row in STAGED], [None, 0, 0, 0, 67, 1, None, None, None, 0, None])
         taken = re.search(r'If PlanBlank\(r\) And ExpenseBlank\(held\(r, 1\)\) Then\n +held\(r, 1\) = Empty\n',
                           source_of('EngineSheetRead'))
         self.assertIsNotNone(taken)
@@ -241,9 +242,11 @@ class Wired(TestCase):
         chain = cp4_gate.whole_formulas(cp4_gate.found_build()['sheets'], 'Inputs')
         for row, (valid, refused) in VALUES.items():
             self.assertIn(f'"{said_of(row)}"', chain[f'I{row}'])
+            # A blank basis goes with an amount of 0, and an amount with a basis. test_policy_h1_3 holds the other pairs.
+            none = {148: {44: 0}, 146: {149: 1}}.get(row, {})
             for value in valid:
                 with self.subTest(row=row, value=value):
-                    self.assertEqual(staged(JOINT, {row: value}).values[row], value)
+                    self.assertEqual(staged(JOINT, {**none, row: value}).values[row], value)
             for value in (*refused, True):
                 with self.subTest(row=row, value=value), self.assertRaises(ScenarioError) as stopped:
                     staged(JOINT, {row: value})
@@ -282,7 +285,7 @@ class Wired(TestCase):
               closing(load_workbook(baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
-                cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, **{f'B{row}': value for row, value in active.items()}}
+                cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, 'B148': 1, **{f'B{row}': value for row, value in active.items()}}
                 scenario = reader._read(_Book(entries, {input_order.SHEET: dict(entered)}), _Book(saved, {'Inputs': cells}),
                                         '0' * 64, native_state_runtime=True)
                 return dict(scenario.inputs)
@@ -310,12 +313,12 @@ class Wired(TestCase):
 
     def test_no_rule_reads_a_staged_input(self) -> None:
         """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA. The facts name the
-        seven rows in use, two of them by the names of ``input_order``."""
+        nine rows in use, four of them by the names of ``input_order``."""
         python = {path.name: named_by_python(path.read_text(encoding='utf-8'))
                   for path in sorted((TOOLS / 'risk_engine').glob('*.py'))}
         vba = {module.name: named_by_vba(module.path.read_text(encoding='ascii')) for module in ENGINE}
         print(f'scanned {len(python)} Python and {len(vba)} VBA modules')
-        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [143, 144, 145, 146, 147, 152, 153])
+        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [143, 144, 145, 146, 147, 148, 149, 152, 153])
         self.assertEqual(python.pop('facts.py'), {143, 144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
         # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
@@ -347,13 +350,13 @@ class Controls(TestCase):
     """The checks above can fail."""
 
     def test_a_value_that_reaches_a_rule_is_seen(self) -> None:
-        """A reader that adds the basis of a benefit to its amount moves a figure."""
+        """A reader that adds an input no rule uses to a benefit moves a figure."""
         entries = reader.staged_entries
 
         def leaking(sheet: Any, column: str, profile: object) -> dict[int, Any]:
-            """Read the staged rows and, planted, the benefit with its basis in it."""
+            """Read the staged rows and, planted, the benefit with the birth month in it."""
             found = entries(sheet, column, profile)
-            return {**found, 44: sheet[f'{column}44'].value + (found[148] or 0)}
+            return {**found, 44: sheet[f'{column}44'].value + (found[150] or 0)}
 
         with mock.patch.object(reader, 'staged_entries', leaking):
             self.assertTrue(moved(HOUSEHOLDS[0]))

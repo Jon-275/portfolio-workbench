@@ -3,7 +3,7 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import (CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, HSA_CHECKS, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS,
+from input_order import (BENEFITS, CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, HSA_CHECKS, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS,
                          SHEET, STAGED, START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
 from irmaa_history import HISTORY
 import state_catalog
@@ -117,7 +117,8 @@ RULES = {
 
 def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
     """The entry rule of an input row with its own check, for the cells a person fills."""
-    message = f'{staged.ask}, or leave it blank.' if staged.optional else staged.ask + (staged.more or '.')
+    more = staged.more or '.'
+    message = f'{staged.ask}, or leave it blank{more}' if staged.optional else f'{staged.ask}{more}'
     return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
 
 
@@ -134,10 +135,18 @@ def staged_check(staged: StagedInput) -> str:
         unused = '+'.join(f'COUNTIF(B{row},">0")' for row in staged.needed_with)
         empty = f'AND({empty},{unused}=0)'
     blank = f'IF(ISTEXT({cell}),{empty},FALSE)' if staged.optional or staged.needed_with else 'FALSE'
+    accepted = f'IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank})'
     message = f'"{staged.refusal}"'
+    for benefit in BENEFITS:
+        if benefit.basis == staged.row:
+            # An amount at full retirement age is no use once the claim age is reached. COUNT and COUNTIF pass over an error.
+            started = (f'IF(COUNT(B{benefit.age},B{benefit.claim_age})=2,'
+                       f'AND({cell}=2,COUNTIF(B{benefit.amount},">0"),B{benefit.age}>=B{benefit.claim_age}),FALSE)')
+            check = f'IF({accepted},IF({started},"{benefit.started}","OK"),{message})'
+            return f'=IF(IF(ISTEXT({profile}),EXACT({profile},"Joint"),FALSE),{check},"OK")' if staged.joint_only else f'={check}'
     if staged.joint_only:
         message = f'IF(ISTEXT({profile}),IF(EXACT({profile},"Joint"),{message},"OK"),"OK")'
-    return f'=IF(IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank}),"OK",{message})'
+    return f'=IF({accepted},"OK",{message})'
 
 
 def staged_status() -> str:

@@ -314,7 +314,8 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h4-5 added ten: the notice of the HSA coverage and its parts, what the report pages show of all notices, and a cell of Plan Inputs.
         # Task cp5-h1-1 added one helper: the core checks, Inputs!B71, also ask for a claim age from 62 to 70.
         # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2)
+        # Task cp5-h1-3 added one formula, the label of the primary's benefit on Summary (B145), and no helper.
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {

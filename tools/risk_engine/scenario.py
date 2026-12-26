@@ -867,6 +867,22 @@ def claim_age_allowed(value: object) -> bool:
             and input_order.YOUNGEST_CLAIM <= value <= input_order.OLDEST_CLAIM and value % 1 == 0)
 
 
+def _above_zero(sheet: Any, address: str) -> bool:
+    """Whether an entry is a number above 0. What else is wrong with it is said where it is read."""
+    value = sheet[address].value
+    return type(value) in (int, float) and value > 0
+
+
+def _check_started(sheet: Any, column: str, basis: int, place: str) -> None:
+    """Refuse an amount at full retirement age when the claim age is reached by the opening year. Other rows pass."""
+    for benefit in input_order.BENEFITS:
+        if benefit.basis != basis or sheet[f'{column}{basis}'].value != input_order.AT_FULL_RETIREMENT_AGE:
+            continue
+        age, claim = (sheet[f'{column}{row}'].value for row in (benefit.age, benefit.claim_age))
+        if _above_zero(sheet, f'{column}{benefit.amount}') and type(age) in (int, float) and claim_age_allowed(claim) and age >= claim:
+            _invalid(place, benefit.started.removesuffix('.'))
+
+
 def _accepted(staged: input_order.StagedInput, cell: Any, place: str, said: str, *, blank: bool) -> Cell:
     """Return what a row with its own entry check holds. Refuse what the check of ``Inputs`` refuses, by the visible cell."""
     if cell.data_type in ('e', 'f'):
@@ -909,7 +925,8 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
     """Read those rows of the selected scenario by ``Inputs`` row. Refuse what ``Inputs!B154`` refuses, in its words.
 
     A blank stays ``None``: it is neither 0 nor the value an earlier workbook stands for. A layout without the rows gives
-    that value, and so does a spouse row of a Single plan, whatever its cell holds.
+    that value, and so does a spouse row of a Single plan, whatever its cell holds. A row that goes with an amount is blank only
+    while the amount is 0. A layout without the rows has no basis for its benefit, so the engine refuses one above 0.
     """
     joint = profile == 'Joint'
     entered: dict[int, object] = {}
@@ -917,7 +934,9 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
         if staged.joint_only and not joint:
             continue
         place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
-        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal.removesuffix('.'), blank=staged.optional)
+        blank = staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
+        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal.removesuffix('.'), blank=blank)
+        _check_started(sheet, column, staged.row, place)
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
 
@@ -1340,7 +1359,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
                                             and (medicare_age == 126 or owner_age < medicare_age))
         asked = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
         hsa = computed['Projection', 'K'] if computed else asked
-        # The engine pays each person's own benefit from their own claim age. v1.7.0 had one benefit for the household.
+        # The engine pays each person from their own claim age, with their own claim factor. v1.7.0 had one benefit, as entered.
         benefit = inputs[input_order.BENEFIT_ROW] * (inputs[input_order.SURVIVOR_SHARE_ROW] if survivor else 1)
         social_security = computed['Projection', 'N'] if computed else benefit * benefit_index if age >= inputs[45] else 0
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0

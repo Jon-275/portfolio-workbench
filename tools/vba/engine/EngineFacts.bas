@@ -70,9 +70,18 @@ Private Const SPOUSE_CLAIM_AGE_ROW As Long = 147
 Private Const BENEFIT_ROW As Long = 44
 Private Const SPOUSE_BENEFIT_ROW As Long = 146
 Private Const SURVIVOR_SHARE_ROW As Long = 55
-' No rule reads the two basis rows yet, so every amount is one at the claim age, with a claim factor of 1.
+' Which age each amount is for: the claim age, or full retirement age, where the plan applies the claim factor.
+Private Const BASIS_ROW As Long = 148
+Private Const SPOUSE_BASIS_ROW As Long = 149
 Private Const AT_CLAIM_AGE As Long = 1
-Private Const WHOLE_FACTOR As Double = 3600
+Private Const AT_FULL_RETIREMENT_AGE As Long = 2
+' The claim factors, times 3,600, by claim age, and the full retirement age in months by birth year (facts.CLAIM_FACTOR_CELLS).
+Private Const FIRST_FACTOR_ROW As Long = 476
+Private Const FIRST_MONTHS_ROW As Long = 485
+Private Const FIRST_BIRTH_YEAR As Long = 1957
+Private Const LAST_BIRTH_YEAR As Long = 1960
+Private Const FACTOR_REFUSAL As String = "The claim factors in Tax_Tables!B476:B484 must be numbers above 0, and the full " & _
+    "retirement ages in Tax_Tables!B485:B488 at most 12 months below the last of them."
 Private Const YOUNGEST_CLAIM As Double = 62
 Private Const OLDEST_CLAIM As Double = 70
 Private Const YOUNGEST_START As Long = 72
@@ -189,6 +198,10 @@ Private mTaxIndex() As Double
 Private mPriorTaxIndex() As Double
 Private mMedicalIndex() As Double
 Private mBenefitIndex() As Double
+' Each person's yearly benefit as entered, which age it is for, and the claim factor times 3,600, or 0 where none applies.
+Private mQuoteAmount(1 To 2) As Double
+Private mQuoteBasis(1 To 2) As Long
+Private mQuoteNumerator(1 To 2) As Double
 Private mWageIndex() As Double
 Private mDatingRate() As Double
 Private mReturn(1 To 2, 1 To 4) As Double
@@ -358,6 +371,69 @@ Private Sub CheckBenefits(ByVal singleProfile As Boolean)
     End If
 End Sub
 
+' Rule: the claim factor follows the birth year and the claim age. A figure of the block that cannot be used is refused.
+' Source: table:social_security_claim_factors
+' Python: risk_engine.facts:_claim_factor
+Private Function ClaimFactor(ByVal birthYear As Double, ByVal claimAge As Double) As Double
+    Dim numerators(62 To 70) As Double
+    Dim months(FIRST_BIRTH_YEAR To LAST_BIRTH_YEAR) As Double
+    Dim last As Double
+    Dim own As Double
+    Dim k As Long
+    For k = 62 To 70
+        numerators(k) = EnginePlan_Source(FIRST_FACTOR_ROW + k - 62, COLUMN_B)
+    Next k
+    For k = FIRST_BIRTH_YEAR To LAST_BIRTH_YEAR
+        months(k) = EnginePlan_Source(FIRST_MONTHS_ROW + k - FIRST_BIRTH_YEAR, COLUMN_B)
+    Next k
+    last = months(LAST_BIRTH_YEAR)
+    For k = 62 To 70
+        If Not numerators(k) > 0 Then Refuse FACTOR_REFUSAL
+    Next k
+    For k = FIRST_BIRTH_YEAR To LAST_BIRTH_YEAR
+        If Not (months(k) > 0 And last - months(k) >= 0 And last - months(k) <= 12) Then Refuse FACTOR_REFUSAL
+    Next k
+    own = EngineSocialSecurity_FullRetirementMonths(EnginePlan_Count(birthYear), months)
+    ClaimFactor = EngineSocialSecurity_ClaimNumerator(EnginePlan_Count(claimAge), own, last, numerators)
+End Function
+
+' Rule: an amount needs its basis, and nothing is assumed for a blank. An amount at full retirement age is refused when the
+' claim age is reached by the opening year, so a birth year that needs a factor is never before 1957, the first of the table.
+' Source: table:social_security_claim_factors
+' Python: risk_engine.facts:_quote
+Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal claimAge As Double)
+    Dim amountRow As Long
+    Dim basisRow As Long
+    Dim basis As Double
+    Dim unstated As Boolean
+    Dim reason As String
+    amountRow = BENEFIT_ROW
+    basisRow = BASIS_ROW
+    reason = "Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age."
+    If owner = 2 Then
+        amountRow = SPOUSE_BENEFIT_ROW
+        basisRow = SPOUSE_BASIS_ROW
+        reason = "Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age."
+    End If
+    mQuoteAmount(owner) = Entered(amountRow)
+    mQuoteBasis(owner) = AT_CLAIM_AGE
+    mQuoteNumerator(owner) = 0
+    unstated = Not EnginePlan_Has(basisRow)
+    If unstated And mQuoteAmount(owner) = 0 Then Exit Sub
+    If Not unstated Then basis = Entered(basisRow)
+    If Not (basis >= AT_CLAIM_AGE And basis <= AT_FULL_RETIREMENT_AGE) Then Refuse reason
+    If EnginePlan_Whole(basis) <> basis Then Refuse reason
+    If mQuoteAmount(owner) = 0 Or basis = AT_CLAIM_AGE Then Exit Sub
+    If openingAge >= claimAge Then
+        reason = "Inputs row 148 needs 1, and row 44 "
+        If owner = 2 Then reason = "Inputs row 149 needs 1, and row 146 "
+        Refuse reason & "the yearly amount paid now, or the amount at the claim age if nothing is paid yet: " & _
+            "the claim age is reached by the opening year."
+    End If
+    mQuoteBasis(owner) = AT_FULL_RETIREMENT_AGE
+    mQuoteNumerator(owner) = ClaimFactor(mYearOf(0) - openingAge, claimAge)
+End Sub
+
 ' Rule: a benefit index is the highest price index from the person's claim year to now, or 0 while they have no benefit.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_benefit_index
@@ -366,25 +442,23 @@ Private Function BenefitIndex(ByVal before As Double, ByVal cpi As Double, ByVal
     If started Then BenefitIndex = MaxOf(before, cpi)
 End Function
 
-' Rule: each person's own amount on their own index. A survivor has the share of both amounts on the primary's index,
-' and the spouse's benefit ends.
+' Rule: each person's own amount, times their own claim factor, on their own index. A survivor has the share of both amounts,
+' each with its own factor, on the primary's index, and the spouse's benefit ends.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_benefits
 Private Sub BenefitCells(ByVal k As Long)
-    Dim amount As Double
     mCell(P_BENEFIT_INDEX_PRIMARY) = mBenefitIndex(k, 1)
     mCell(P_BENEFIT_INDEX_SPOUSE) = mBenefitIndex(k, 2)
     mCell(P_BENEFIT_SPOUSE) = 0
-    amount = Entered(BENEFIT_ROW)
     If mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
-        mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_SurvivorGross(Entered(SURVIVOR_SHARE_ROW), amount, _
-            Entered(SPOUSE_BENEFIT_ROW), mBenefitIndex(k, 1))
+        mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_SurvivorGross(Entered(SURVIVOR_SHARE_ROW), _
+            EngineSocialSecurity_ClaimAmount(mQuoteAmount(1), mQuoteBasis(1), mQuoteNumerator(1)), _
+            EngineSocialSecurity_ClaimAmount(mQuoteAmount(2), mQuoteBasis(2), mQuoteNumerator(2)), mBenefitIndex(k, 1))
         Exit Sub
     End If
-    mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_Gross(amount, AT_CLAIM_AGE, WHOLE_FACTOR, mBenefitIndex(k, 1))
+    mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_Gross(mQuoteAmount(1), mQuoteBasis(1), mQuoteNumerator(1), mBenefitIndex(k, 1))
     If mHousehold(k) = CODE_HOUSEHOLD_JOINT Then
-        mCell(P_BENEFIT_SPOUSE) = EngineSocialSecurity_Gross(Entered(SPOUSE_BENEFIT_ROW), AT_CLAIM_AGE, WHOLE_FACTOR, _
-            mBenefitIndex(k, 2))
+        mCell(P_BENEFIT_SPOUSE) = EngineSocialSecurity_Gross(mQuoteAmount(2), mQuoteBasis(2), mQuoteNumerator(2), mBenefitIndex(k, 2))
     End If
 End Sub
 
@@ -501,6 +575,8 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         mSpouseAge(0) = EnginePlan_Whole(Entered(9))
         mHousehold(0) = CODE_HOUSEHOLD_JOINT
     End If
+    QuoteBenefit 1, mAge(0), firstClaim
+    If Not singleProfile Then QuoteBenefit 2, mSpouseAge(0), spouseClaim
     mPhase(0) = CODE_PHASE_START
     mCpi(0) = 1
     mTaxIndex(0) = openingIndex

@@ -20,7 +20,8 @@ import parity_fields as fields
 # And with cp4-l1b: three suites read 12 more input rows of each plan, and the reader has two more probes.
 # And with cp4-l2b: the reader has one more probe.
 # And with cp5-h7-a: one more probe, 12 more refusals of the facts, and the source figures in what each plan reads.
-REGISTRY = '15184298986a2f8d0549582795d1ce937a116dbe29a9e107c9de7ad8f9a16ea3'
+# And with cp5-h1-3: 8 more refusals of the facts, and one more probe.
+REGISTRY = 'f9f14c3f92a48543837de66a6835b7deed9ab3372c5516dc9db16b7010c8dd31'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')

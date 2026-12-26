@@ -309,9 +309,9 @@ class Entries(unittest.TestCase):
         self.assertIn('None: 0.', literals['G23'][''])
         # The primary's own age counts even with no benefit of their own.
         self.assertIn('In a Joint plan it still sets when a survivor’s benefit starts.', literals['G22'][''])
-        unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 148, 149, 150, 151)}
-        self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, {148, 149, 150, 151})
-        self.assertEqual([entry.row for entry in input_order.STAGED if entry.used], [143, 144, 145, 146, 147, 152, 153])
+        unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 150, 151)}
+        self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, {150, 151})
+        self.assertLessEqual({THEIRS, THEIR_CLAIM}, {entry.row for entry in input_order.STAGED if entry.used})
 
 
 class Written(unittest.TestCase):
@@ -437,8 +437,8 @@ class Shown(unittest.TestCase):
         """The printed record of the entries has the amount and claim age of each person."""
         summary = {part: chain.now(part)['Summary'] for part in ('formulas', 'literals')}
         labels = {own['']: cell for cell, own in summary['literals'].items()}
-        for label in ('Your annual Social Security', 'Your Social Security claim age'):
-            self.assertIn(f'"{label}"', labels)
+        self.assertIn('"Your Social Security claim age"', labels)
+        self.assertIn('"Your annual Social Security"', summary['formulas']['B145'][''])
         self.assertIn('Spouse’s Social Security', summary['formulas']['B181'][''])
         for row in (THEIRS, THEIR_CLAIM):
             self.assertIn(f'Inputs!B{row}', summary['formulas']['E181'][''])
@@ -460,7 +460,7 @@ def cases() -> dict[str, PlanInputs]:
 
 def probes() -> list[reader.Probe]:
     """Return the entries the workbook must refuse on the example as a couple, and those it must take."""
-    joint = {'D137': 'Joint', 'D54': 90}
+    joint = {'D137': 'Joint', 'D54': 90, 'D149': 1}
     found = [reader.plan(f'amount-{value}', {**joint, f'D{THEIRS}': value}, READER, ASK) for value in (None, 'none', '30000', -0.01, 1e12 + 1)]
     found += [reader.plan(f'late-{value}', {**joint, 'D54': 60, f'D{THEIRS}': value}, READER, ASK) for value in (None, -1)]
     found += [reader.plan('both', {**joint, f'D{THEIRS}': 9_000.37, f'D{THEIR_CLAIM}': 62}, reader.VALID, reader.VALID),

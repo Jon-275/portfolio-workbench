@@ -24,6 +24,10 @@ START_AGE_LINE = SECOND_HEADERS + 13
 _BIRTH, _START, _BASIS = (f'{column}{plan_notices.START_AGE_NOTICE}' for column in 'DFG')
 STARTS = (f'IF({_START}="","",IF(B130-{_BIRTH}>={_START},"Already started","Age "&{_START}'
           f'&IF({_BASIS}="{plan_notices.PROVISIONAL}"," (estimate)",IF({_BASIS}="{plan_notices.HYPOTHETICAL}"," (entered)",""))))')
+# A benefit is printed as it is entered, so its label says when it is the one for full retirement age. COUNTIF passes
+# over an error in the row.
+YOUR_BENEFIT = '=IF(COUNTIF(B148,2)=1,"Your full retirement benefit","Your annual Social Security")'
+SPOUSE_BENEFIT = '=IF(COUNTIF(B149,2)=1,"Spouse’s full retirement benefit","Spouse’s Social Security")'
 EACH_PAGE = (
     (FIRST_HEADERS, 'Timeline and income', 'Savings and investments', (
         ('Current age', 8, 'row', 'Taxable account balance', 25, 'money'),
@@ -34,7 +38,7 @@ EACH_PAGE = (
         ('Annual household pay', 12, 'money', 'Annual employer contributions', 33, 'money'),
         ('Annual pay increase¹', 13, 'percent', 'Annual health savings contribution', 34, 'money'),
         ('Annual inflation', 14, 'percent', 'Annual Roth IRA savings goal', 35, 'money'),
-        ('Your annual Social Security', 44, 'money', 'Working-years investment profile', 15, 'row'),
+        (YOUR_BENEFIT, 44, 'money', 'Working-years investment profile', 15, 'row'),
         ('Your Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
         ('Other taxable income', 52, 'money', 'Annual investment fee²', 131, 'percent'),
         ('Tax-exempt interest', 46, 'money', 'Savings benchmark withdrawal rate', 41, 'percent'),
@@ -52,7 +56,7 @@ EACH_PAGE = (
         ('Spouse’s Medicare start age', 'IF(B101=1,IF(B105=126,"None",B105),"")', 'row', 'Traditional balance tax estimate', 61, 'percent'),
         ('Long-term care start age', 'IF(B58=999,"",B58)', 'row', 'Survivor’s Social Security share', 'IF(B54=999,"",INDEX(D55:F55,1,B4))', 'percent'),
         ('Annual long-term care cost', 'IF(B58=999,"",B59)', 'money', 'Age at first death', 'IF(B54=999,"",B54)', 'row'),
-        ('Spouse’s Social Security', 'IF(B146=0,"None",TEXT(B146,"$#,##0")&" at age "&B147)', 'body', 'Required withdrawals start', STARTS, 'body'),
+        (SPOUSE_BENEFIT, 'IF(B146=0,"None",TEXT(B146,"$#,##0")&IF(B149=2,", from age "," at age ")&B147)', 'body', 'Required withdrawals start', STARTS, 'body'),
     )),
 )
 
@@ -80,9 +84,12 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     def display_field(label_col: str, value_col: str, row: int, label: str, source: str, style: str) -> None:
         """Write a decision record entry and omit joint-plan fields for Single."""
         address = f'{value_col}{row}'
+        worded = label[1:] if label.startswith('=') else f'"{label}"'
+        if label.startswith('='):
+            label = _on_inputs(worded)
         if with_single_filing_profile or with_state_filing:
             if address in JOINT_PROFILE_VALUES:
-                label = _on_inputs(f'IF({valid},IF({SINGLE_FILING},"","{label}"),"{label}")')
+                label = _on_inputs(f'IF({valid},IF({SINGLE_FILING},"",{worded}),{worded})')
                 source = f'IF({SINGLE_FILING},"",{source})'
             elif label == 'Traditional account owner':
                 source = 'IF(B97=1,"You",IF(' + SINGLE_FILING + ',"","Spouse"))'

@@ -273,7 +273,7 @@ def said(values: Mapping[int, Any]) -> str:
 # A retired Single of 67 and a retired couple of 67 and 67 in 2027, both complete, by Inputs row. Rows 8 and 9 hold birth years.
 PERSON: Mapping[int, Any] = {8: 1960, RETIRES: 60, 53: 95, 67: 73, HOUSEHOLD: 'Single', MODE: 0, FIRST_STATUS: 'Single', FIRST_YEAR: 2025,
                              FIRST_INCOME: 140_500, SECOND_STATUS: 'Single', SECOND_YEAR: 2026, SECOND_INCOME: 90_000}
-PAIR: Mapping[int, Any] = {**PERSON, 9: 1960, 54: 90, HOUSEHOLD: 'Joint', FIRST_STATUS: 'MFJ', SECOND_STATUS: 'MFJ'}
+PAIR: Mapping[int, Any] = {**PERSON, 9: 1960, 54: 90, 149: 1, HOUSEHOLD: 'Joint', FIRST_STATUS: 'MFJ', SECOND_STATUS: 'MFJ'}
 STATUS_ASKED, JOINT_ASKED = 'Enter MFJ (married filing jointly) or Single', 'Two covered people need joint return information'
 INCOME_ASKED, YEAR_ASKED = 'Enter Medicare income', 'Enter the matching tax year'
 BEFORE, OPENING = 'return before the opening year', 'opening-year return'

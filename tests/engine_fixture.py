@@ -393,11 +393,12 @@ def export_fixture(workbook: Path, out: Path, *, trials: Sequence[int]) -> Manif
 Block = list[list[CellValue]]
 LAW_COLUMNS = 'ABCDEFGH'
 HISTORY_ENTRY_ROWS = (138, 139, 140, 141)   # irmaa_history.HISTORY_ENTRY_ROWS; a test holds the two equal
-# The rows no rule uses yet that may be blank (input_order.STAGED), and one of those rows that never is.
+# The rows new in this release that may be blank (input_order.STAGED), and one of those rows that never is.
 STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
 # Every layout has this row, and a blank in it asks for the start age the law sets.
 START_AGE_ROW = 67
 BENEFIT_ROW, CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, SPOUSE_BENEFIT_ROW = 44, 45, 55, 146
+BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -1538,6 +1539,10 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     *_on(PLAN_BLOCK, SPOUSE_BENEFIT_ROW, (('spouse-benefit-minus-1', -1.0), ('spouse-benefit-0', 0.0)), samples=False),
     *_on(PLAN_BLOCK, SURVIVOR_SHARE_ROW, (('survivor-share-minus-0.5', -0.5), ('survivor-share-1.5', 1.5), ('survivor-share-nan', math.nan),
                                           ('survivor-share-0', 0.0), ('survivor-share-1', 1.0)), samples=False),
+    # Which age a benefit is for (rows 148 and 149): 1 or 2, also for a spouse with none. 2 needs the claim factors.
+    *_on(PLAN_BLOCK, BASIS_ROW, (('basis-0', 0.0), ('basis-3', 3.0), ('basis-1.5', 1.5), ('basis-nan', math.nan), ('basis-1', 1.0),
+                                 ('basis-2', 2.0)), samples=False),
+    *_on(PLAN_BLOCK, SPOUSE_BASIS_ROW, (('spouse-basis-3', 3.0), ('spouse-basis-2', 2.0)), samples=False),
     *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
         'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
         'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),
