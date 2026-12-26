@@ -444,12 +444,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         For j = QO_ORDINARY_BEFORE_SS To QO_CALIFORNIA_EXEMPTION_CREDIT
             mExtras(k, j - QO_ORDINARY_BEFORE_SS + 1) = EngineQuote.mOut(j)
         Next j
-        For j = 1 To ANNUAL_TOTAL
-            If EngineSettle_Read(k, j, value) Then
-                mEntries(k, j) = value
-                mPresent(k, j) = True
-            End If
-        Next j
+        EngineSettle_CopyYear k, mEntries, mPresent
         For j = 1 To YS_TOTAL
             mCloses(k, j) = EngineYear.mState(j)
         Next j
@@ -463,6 +458,21 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
     mBaseline = Not supplied And EngineFacts_BasePrices()
     mAvailable = True
 End Function
+
+' Copy the first amounts of years 1 to n, all of which must be present.
+' Rule: a missing amount stops the run; nothing is filled in for it.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineKernel_CopyAmounts(ByVal n As Long, ByVal last As Long, ByRef amounts() As Double)
+    Dim k As Long
+    Dim j As Long
+    If n > EngineKernel_Posted() Or last > ANNUAL_TOTAL Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid projection entry."
+    For k = 1 To n
+        For j = 1 To last
+            If Not mPresent(k, j) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Missing annual amount."
+            amounts(k, j) = mEntries(k, j)
+        Next j
+    Next k
+End Sub
 
 ' How many years the last projection posted.
 ' Rule: read only the posted prefix of a complete or review path.
@@ -533,10 +543,7 @@ Private Sub CaptureDetail(ByVal k As Long)
         mDetail(k, 14) = 2
         If EngineFunding_Counter(6, False) > 0 Then mDetail(k, 14) = 1
     End If
-    For j = 1 To 15
-        mDetail(k, 14 + j) = EngineFunding_Counter(j, True)
-        mDetail(k, 29 + j) = EngineFunding_Counter(j, False)
-    Next j
+    EngineFunding_CopyCounters k, mDetail
 End Sub
 
 ' Read one funding detail of a year; False when it has none.

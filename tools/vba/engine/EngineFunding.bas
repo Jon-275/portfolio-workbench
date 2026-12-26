@@ -71,28 +71,26 @@ End Sub
 ' In Python: sys.float_info.max
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
-Private Function FiniteBound() As Double
+Private Sub SetLargest()
     Dim k As Long
     Dim unit As Double
-    If mLargest = 0 Then
-        mLargest = 1
-        For k = 1 To 1023
-            mLargest = mLargest * 2
-        Next k
-        unit = 1
-        For k = 1 To 52
-            unit = unit / 2
-        Next k
-        mLargest = mLargest * (2 - unit)
-    End If
-    FiniteBound = mLargest
-End Function
+    mLargest = 1
+    For k = 1 To 1023
+        mLargest = mLargest * 2
+    Next k
+    unit = 1
+    For k = 1 To 52
+        unit = unit / 2
+    Next k
+    mLargest = mLargest * (2 - unit)
+End Sub
 
 ' Whether x is finite: NaN and both infinities lie outside the largest double.
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
 Private Function Finite(ByVal x As Double) As Boolean
-    Finite = (x >= -FiniteBound() And x <= FiniteBound())
+    If mLargest = 0 Then SetLargest
+    Finite = (Abs(x) <= mLargest)
 End Function
 
 ' Whether x is finite and not below 0.
@@ -100,7 +98,8 @@ End Function
 ' Rule: an amount that cannot be negative is refused when it is, or when it is not finite.
 ' Source: record:the-walk-in-vba
 Private Function NonNegative(ByVal x As Double) As Boolean
-    NonNegative = (Finite(x) And x >= 0)
+    If mLargest = 0 Then SetLargest
+    NonNegative = (x >= 0 And x <= mLargest)
 End Function
 
 ' Check a year's facts vector values(1 To QF_TOTAL) before it is loaded; returns 0 when the facts are valid and the
@@ -475,6 +474,18 @@ Public Function EngineFunding_LegalKind() As Long
     If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     EngineFunding_LegalKind = mKind
 End Function
+
+' Copy the 15 counters of the year into row k of the funding detail: all passes from column 15, the last pass from 30.
+' Rule: the counters exist only after a settlement.
+' Source: record:the-walk-in-vba
+Public Sub EngineFunding_CopyCounters(ByVal k As Long, ByRef detail() As Double)
+    Dim j As Long
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No such funding counter."
+    For j = 1 To 15
+        detail(k, 14 + j) = mLast(j) + mEarlier(j)
+        detail(k, 29 + j) = mLast(j)
+    Next j
+End Sub
 
 ' One of the 15 search counters of the settled year.
 ' Rule: the first pass contributes to totals only when the year needed a second pass.

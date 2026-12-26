@@ -777,27 +777,44 @@ End Function
 ' Python: risk_engine.allocation:plain_draws
 Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef taxable As Double, _
                        ByRef traditional As Double, ByRef roth As Double, ByRef conversion As Double)
+    Dim room As Double
+    Dim forced As Double
     If draw >= mBrokerHigh Then
         taxable = mTaxable
     Else
-        taxable = PyMin(mTaxable, PyMax(0, draw - mBrokerLow))
+        taxable = 0
+        If draw - mBrokerLow > taxable Then taxable = draw - mBrokerLow
+        If Not taxable < mTaxable Then taxable = mTaxable
     End If
     If draw >= mTraditionalHigh Then
         traditional = mTraditional
     ElseIf draw <= mBrokerHigh Then
-        traditional = PyMin(PyMax(draw, mMandatory), mBrokerLow)
+        traditional = draw
+        If mMandatory > traditional Then traditional = mMandatory
+        If mBrokerLow < traditional Then traditional = mBrokerLow
     Else
-        traditional = PyMin(mTraditional, PyMax(mBrokerLow, draw - mTaxable))
+        traditional = mBrokerLow
+        If draw - mTaxable > traditional Then traditional = draw - mTaxable
+        If Not traditional < mTraditional Then traditional = mTraditional
     End If
     If draw >= mCapacity Then
         roth = mRoth
     Else
-        roth = PyMin(mRoth, PyMax(0, draw - mTraditionalHigh))
+        roth = 0
+        If draw - mTraditionalHigh > roth Then roth = draw - mTraditionalHigh
+        If Not roth < mRoth Then roth = mRoth
     End If
     conversion = 0
     If convert Then
-        conversion = PyMin(PyMax(0, mOpeningTraditional - traditional), mRequested)
-        If mOrder = 2 Then conversion = PyMin(conversion, PyMax(0, mHeadroom - PyMax(0, traditional - mMandatory)))
+        If mOpeningTraditional - traditional > conversion Then conversion = mOpeningTraditional - traditional
+        If mRequested < conversion Then conversion = mRequested
+        If mOrder = 2 Then
+            forced = 0
+            If traditional - mMandatory > forced Then forced = traditional - mMandatory
+            room = 0
+            If mHeadroom - forced > room Then room = mHeadroom - forced
+            If room < conversion Then conversion = room
+        End If
     End If
 End Sub
 
@@ -814,14 +831,15 @@ Private Sub PooledSale(ByVal value As Double, ByVal basis As Double, ByVal basis
         EngineSchedule_Refuse QS_SALE_RANGE
         Exit Sub
     End If
-    retained = PyMax(0, value - sale)
+    If value - sale > 0 Then retained = value - sale
     If value > 0 Then
         share = retained / value
     Else
         share = 1
     End If
     If retained <> 0 Then
-        basisSold = PyMin(basis, sale * basisRatio)
+        basisSold = basis
+        If sale * basisRatio < basisSold Then basisSold = sale * basisRatio
     Else
         basisSold = basis
     End If
@@ -866,8 +884,11 @@ End Function
 ' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits, record:engine-modules
 ' Python: risk_engine.tax:YearTax._amt_rates
 Private Function AmtRates(ByVal amount As Double) As Double
-    AmtRates = mF(QF_AMT_RATE) * PyMin(amount, mF(QF_AMT_THRESHOLD)) + _
-        mF(QF_AMT_UPPER_RATE) * PyMax(0, amount - mF(QF_AMT_THRESHOLD))
+    If amount > mF(QF_AMT_THRESHOLD) Then
+        AmtRates = mF(QF_AMT_RATE) * mF(QF_AMT_THRESHOLD) + mF(QF_AMT_UPPER_RATE) * (amount - mF(QF_AMT_THRESHOLD))
+    Else
+        AmtRates = mF(QF_AMT_RATE) * amount + mF(QF_AMT_UPPER_RATE) * 0
+    End If
 End Function
 
 ' The ACA premium credit, inclusive at 100% and 400% of the poverty line.
@@ -908,10 +929,13 @@ End Function
 Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, ByVal capitalIncome As Double, _
                             ByVal agi As Double, ByVal deduction As Double) As Double
     Dim claimed As Double
+    Dim room As Double
     Dim used As Double
-    claimed = PyMax(0, -capitalIncome)
-    used = PyMin(claimed, PyMax(0, (agi - deduction) + claimed))
-    ClosingLoss = PyMax(0, (opening - realized) - used)
+    If -capitalIncome > claimed Then claimed = -capitalIncome
+    If (agi - deduction) + claimed > room Then room = (agi - deduction) + claimed
+    used = claimed
+    If room < used Then used = room
+    If (opening - realized) - used > 0 Then ClosingLoss = (opening - realized) - used
 End Function
 
 ' Price one candidate year's taxes on scalars, writing the tax result into EngineQuote_Out.
@@ -945,57 +969,86 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     Dim credit As Double
     Dim stateTax As Double
     Dim statePayroll As Double
+    Dim x As Double
+    Dim over As Double
     social = mF(QF_SOCIAL_SECURITY)
     exempt = mF(QF_TAX_EXEMPT_INTEREST)
     beforeSs = ((mF(QF_ORDINARY_INCOME) + traditionalDraw) + conversion) + interest
-    fedCap = PyMax(-mF(QF_LOSS_LIMIT), realizedGain - mF(QF_OPENING_FEDERAL_LOSS))
+    fedCap = -mF(QF_LOSS_LIMIT)
+    x = realizedGain - mF(QF_OPENING_FEDERAL_LOSS)
+    If x > fedCap Then fedCap = x
     provisional = (((beforeSs + fedCap) + dividends) + exempt) + 0.5 * social
     If social <> 0 Then
-        taxableSs = PyMin(mF(QF_SS_HIGH_RATE) * social, _
-            PyMin(mF(QF_SS_LOW_RATE) * PyMin(PyMax(0, provisional - mF(QF_SS_LOW)), mF(QF_SS_HIGH) - mF(QF_SS_LOW)), _
-                  mF(QF_SS_LOW_RATE) * social) + mF(QF_SS_HIGH_RATE) * PyMax(0, provisional - mF(QF_SS_HIGH)))
+        ' The low band, at most the plateau; then the high band; then the cap.
+        x = provisional - mF(QF_SS_LOW)
+        If Not x > 0 Then x = 0
+        If mF(QF_SS_HIGH) - mF(QF_SS_LOW) < x Then x = mF(QF_SS_HIGH) - mF(QF_SS_LOW)
+        x = mF(QF_SS_LOW_RATE) * x
+        If mF(QF_SS_LOW_RATE) * social < x Then x = mF(QF_SS_LOW_RATE) * social
+        over = provisional - mF(QF_SS_HIGH)
+        If Not over > 0 Then over = 0
+        x = x + mF(QF_SS_HIGH_RATE) * over
+        taxableSs = mF(QF_SS_HIGH_RATE) * social
+        If x < taxableSs Then taxableSs = x
     Else
         taxableSs = 0
     End If
-    positiveGains = PyMax(0, fedCap)
-    ordinary = (beforeSs + taxableSs) + PyMin(0, fedCap)
+    x = 0
+    If fedCap < 0 Then x = fedCap
+    If fedCap > 0 Then positiveGains = fedCap
+    ordinary = (beforeSs + taxableSs) + x
     agi = (ordinary + positiveGains) + dividends
     deduction = mF(QF_FEDERAL_DEDUCTION)
     ' For each person aged 65 or over, the amount less the rate on the income above the start (Python: SeniorDeduction.at).
     If mF(QF_SENIOR_PEOPLE) <> 0 Then
-        deduction = deduction + mF(QF_SENIOR_PEOPLE) * PyMax(0, mF(QF_SENIOR_AMOUNT) _
-            - mF(QF_SENIOR_PHASEOUT_RATE) * PyMax(0, agi - mF(QF_SENIOR_PHASEOUT_START)))
+        over = agi - mF(QF_SENIOR_PHASEOUT_START)
+        If Not over > 0 Then over = 0
+        x = mF(QF_SENIOR_AMOUNT) - mF(QF_SENIOR_PHASEOUT_RATE) * over
+        If Not x > 0 Then x = 0
+        deduction = deduction + mF(QF_SENIOR_PEOPLE) * x
     End If
-    ordinaryTaxable = PyMax(0, ordinary - deduction)
+    If ordinary - deduction > 0 Then ordinaryTaxable = ordinary - deduction
     If ordinaryTaxable <> 0 Then
         federalOrdinary = OrdinaryChartTax(ordinaryTaxable)
     Else
         federalOrdinary = 0
     End If
-    taxable = PyMax(0, agi - deduction)
-    gainTaxable = PyMax(0, (agi - deduction) - ordinaryTaxable)
+    If agi - deduction > 0 Then taxable = agi - deduction
+    If (agi - deduction) - ordinaryTaxable > 0 Then gainTaxable = (agi - deduction) - ordinaryTaxable
     federalGains = 0
     If gainTaxable <> 0 Then
         stacked = GainsChartTax(ordinaryTaxable + gainTaxable) - GainsChartTax(ordinaryTaxable)
-        federalGains = PyMax(0, PyMin(stacked, OrdinaryChartTax(taxable) - federalOrdinary))
+        x = OrdinaryChartTax(taxable) - federalOrdinary
+        If x < stacked Then stacked = x
+        If stacked > 0 Then federalGains = stacked
     End If
     If agi > mF(QF_NIIT_THRESHOLD) Then
-        niit = mF(QF_NIIT_RATE) * PyMin(PyMax(0, (interest + dividends) + fedCap), PyMax(0, agi - mF(QF_NIIT_THRESHOLD)))
+        x = (interest + dividends) + fedCap
+        If Not x > 0 Then x = 0
+        over = agi - mF(QF_NIIT_THRESHOLD)
+        If Not over > 0 Then over = 0
+        If over < x Then x = over
+        niit = mF(QF_NIIT_RATE) * x
     Else
         niit = 0
     End If
-    amtTaxable = PyMax(0, agi - PyMax(0, mF(QF_AMT_EXEMPTION) - mF(QF_AMT_PHASEOUT_RATE) * _
-        PyMax(0, agi - mF(QF_AMT_PHASEOUT))))
-    amtPreferential = PyMin(amtTaxable, positiveGains + dividends)
+    over = agi - mF(QF_AMT_PHASEOUT)
+    If Not over > 0 Then over = 0
+    x = mF(QF_AMT_EXEMPTION) - mF(QF_AMT_PHASEOUT_RATE) * over
+    If Not x > 0 Then x = 0
+    If agi - x > 0 Then amtTaxable = agi - x
+    amtPreferential = amtTaxable
+    If positiveGains + dividends < amtPreferential Then amtPreferential = positiveGains + dividends
     tentative = 0
     If amtTaxable <> 0 Then
         tentative = AmtRates(amtTaxable)
         If amtPreferential <> 0 Then
             stacked = GainsChartTax(ordinaryTaxable + amtPreferential) - GainsChartTax(ordinaryTaxable)
-            tentative = PyMin(tentative, AmtRates(amtTaxable - amtPreferential) + stacked)
+            x = AmtRates(amtTaxable - amtPreferential) + stacked
+            If x < tentative Then tentative = x
         End If
     End If
-    amt = PyMax(0, (tentative - federalOrdinary) - federalGains)
+    If (tentative - federalOrdinary) - federalGains > 0 Then amt = (tentative - federalOrdinary) - federalGains
     magi = ((agi + social) - taxableSs) + exempt
     If mF(QF_HAS_HOUSEHOLD) <> 0 Then
         credit = PremiumCredit(magi, mF(QF_HH_ACTUAL), mF(QF_HH_BENCHMARK), mF(QF_HH_FPL))

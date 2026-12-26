@@ -858,13 +858,10 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     ReDim savedFacts(0 To n, 1 To 56)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
+    EngineKernel_CopyAmounts n, 96, amounts
     For k = 1 To n
         For j = 1 To 56
             savedFacts(k, j) = EngineFacts.mSavedCells(k, j)
-        Next j
-        For j = 1 To 96
-            If Not EngineKernel_Entry(k, j, value) Then Err.Raise ENGINE_ERROR, "EngineLedger", "Missing annual amount."
-            amounts(k, j) = value
         Next j
         If Not EngineKernel_Detail(k, FUNDING_DETAIL_SHORT, value) Then
             Err.Raise ENGINE_ERROR, "EngineLedger", "Missing shortfall flag."
