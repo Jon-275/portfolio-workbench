@@ -28,6 +28,8 @@ def configure(m: ModuleType) -> None:
     put=lambda a,v,s='money':m.put(DATA_SHEET,a,v,s)
     put(f'A{TITLE_ROW}','Complete low, median and high funding paths','detail_title')
     put(f'A{TITLE_ROW+1}','The runner captures the full annual ledger for three ranked fixed-spending paths. Read Funding_Paths for a compact table.','report_caption')
+    # The stored rows stay when the plan changes, so the sheet says of which batch they are, in the words of Risk Results.
+    put(f'A{TITLE_ROW+2}',"='Risk Results'!$B$3",'report_caption')
     put(f'A{HEADER_ROW}','Trial','header')
     put(f'B{HEADER_ROW}','Assumptions used','header')
     put(f'C{HEADER_ROW}','Calculation valid','header')
@@ -48,7 +50,9 @@ def _presentation(m: ModuleType) -> None:
     """Show the three saved paths in the Summary's dollar view."""
     put=lambda a,v,s='report_money':m.put(SHEET,a,v,s)
     put('A1','Funding in three complete market paths','detail_title')
-    put('A2','=IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. Each path keeps its own annual prices.","Run market risk on Summary to update this detail.")','report_caption')
+    # While the batch is not current, the line says what Risk Results says of it or of the plan.
+    put('A2','=IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. '
+        "Each path keeps its own annual prices.\",'Risk Results'!$B$3)",'report_caption')
     put('A3','Low, median and high are actual fixed-spending paths ranked by ending balance. Opening balances have no annual income or costs.','report_caption')
     put('AS1','Back to Summary','report_link')
     put('AS2','Open the saved market trials','report_link')

@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 190)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2803, 2736, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 191)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2806, 2739, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [105, 1691, 67], 'release_workbook': [39, 763, 0],
+        self.assertEqual(totals, {'structure_and_reports': [105, 1691, 67], 'release_workbook': [40, 766, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -462,7 +462,7 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': 'af17422e7834b3c6f6ff4d647c8cd2ce53372ca7ebad684518d31a12638357ab',
+            'release_workbook': 'c280043bfb64dc1ac27f88529faf69ceb368c74a3cd810ead7690f502194d96e',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
             'structure_and_reports': '31b3335643cf28e7f80e4cac2eda0b1989d2676dfcaea0ec43eaf3f08c6cbb23',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
