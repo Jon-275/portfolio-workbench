@@ -2136,8 +2136,8 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 28,616 | the authored workbook |
-| Formula cells allowed in `build` | 28,616 | `tests/workbook_budget.json` |
+| Formula cells | 28,617 | the authored workbook |
+| Formula cells allowed in `build` | 28,617 | `tests/workbook_budget.json` |
 | Sheet XML bytes allowed in `build` | 10,737,516 | `tests/workbook_budget.json` |
 | Sheet XML bytes allowed in `engine_candidate` | 9,759,690 | `tests/workbook_budget.json` |
 
