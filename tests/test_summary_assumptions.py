@@ -98,6 +98,7 @@ TRANSLATED = (
     # Left alone: a visible cell or row, a row of the hidden sheet, two cells, a range, and a cell that holds no link.
     (1, 'Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank.', None),
     (1, 'Remove the formula at Plan Inputs!D12', None),
+    (1, 'Remove the formula at Plan Inputs!D8', None),    # Inputs!D8 holds a link, and this is not that cell
     (1, 'Inputs row 148 needs 1 or 2, for a benefit in row 44.', None),
     (1, 'Check taxable basis at Inputs!B25/B51.', None),
     (1, 'Expected Inputs!B75:C83.', None),
