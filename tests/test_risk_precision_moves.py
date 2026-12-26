@@ -592,7 +592,8 @@ class EngineTests(TestCase):
         """
         recorded_on = baseline.read(baseline.EXAMPLE)['market']['machine']
         if baseline.machine() != recorded_on:
-            self.skipTest(f'the Oregon price paths were recorded on {recorded_on}, not measured on {baseline.machine()}')
+            self.skipTest(f'the outcomes of 312 price paths at each of 2 Oregon stages (OR1, OR2) not compared: they were '
+                          f'recorded on {recorded_on}, not measured on {baseline.machine()}')
         for stage, endings in (('OR1', 8), ('OR2', OR2_ENDINGS_MOVED)):
             with self.subTest(stage=stage):
                 self.oregon_outcomes(stage, endings)
