@@ -247,7 +247,7 @@ class Wired(TestCase):
             for value in (*refused, True):
                 with self.subTest(row=row, value=value), self.assertRaises(ScenarioError) as stopped:
                     staged(JOINT, {row: value})
-                self.assertEqual(str(stopped.exception), f'Plan Inputs!E{input_order.ROWS[row]}: {said_of(row)}.')
+                self.assertEqual(str(stopped.exception), f'Plan Inputs!E{input_order.ROWS[row]}: {said_of(row).removesuffix(".")}.')
         # VBA has no check of its own: it stops with the text of the status cell, before its general message.
         body = source_of('EngineSheetRead').split('Public Function EngineSheetRead_PrepareBase(', 1)[1].split('End Function', 1)[0]
         stop = body.split('If ready = 0 Then', 1)[1].split('If ready < 1', 1)[0]

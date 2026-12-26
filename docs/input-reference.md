@@ -38,16 +38,16 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 
 ### Social Security claim age
 
-**Social Security claim age** must be a whole number from **62 to 70**. Nobody can claim before 62, and waiting past 70 adds nothing.
+**Social Security claim age** must be a whole number from **62 to 70**. Retirement benefits cannot start before 62, and waiting past 70 adds nothing. This row does not cover disability or survivor benefits that start earlier.
 
 | Your situation | What to enter |
 | --- | --- |
 | You have not claimed | The age at which you plan to claim. |
-| You already receive benefits | The age when you claimed. |
+| You already receive benefits | The age when you claimed, or **70** if you claimed after 70. |
 | You are over 70 and have not claimed | **70**. |
-| You will have no benefit | **0** for the benefit, and any age from 62 to 70. The age then changes nothing. |
+| You will have no benefit | **0** for the benefit, and any age from 62 to 70. The age then changes nothing. An age such as 99 no longer means "never". |
 
-With any other entry the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never picks an age for you. In a **Joint** plan the spouse's claim age has the same limits.
+With any other entry the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never picks an age for you. In a **Joint** plan the spouse's claim age has the same limits, and **0** in the spouse's benefit row means no benefit.
 
 ### Each person's benefit
 

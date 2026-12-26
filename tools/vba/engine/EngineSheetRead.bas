@@ -511,8 +511,8 @@ Private Sub CheckClaimAge(ByVal entry As Variant, ByVal place As String)
         If Fix(entry) = entry Then valid = (entry >= 62 And entry <= 70)
     End If
     If Not valid Then
-        Refuse place & ": enter a whole Social Security claim age from 62 to 70. If benefits have started, enter the age " & _
-               "when you claimed. If you are over 70 and have not claimed, enter 70."
+        Refuse place & ": enter a whole Social Security claim age from 62 to 70. If you have claimed, enter your age then. " & _
+               "If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these ages."
     End If
 End Sub
 
@@ -1136,8 +1136,8 @@ Public Function EngineSheetRead_PrepareBase() As Long
                 Case "Enter a positive safe withdrawal rate on Plan Inputs row 62.", _
                      "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement.", _
                      "Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank.", _
-                     "Enter a whole Social Security claim age from 62 to 70 on Plan Inputs row 22. If benefits have started, " & _
-                     "enter the age when you claimed. If you are over 70 and have not claimed, enter 70."
+                     "Enter a whole Social Security claim age from 62 to 70 on Plan Inputs row 22. If you have claimed, enter your age then. " & _
+                     "If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these ages."
                     Refuse ready
             End Select
         End If
