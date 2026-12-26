@@ -545,7 +545,7 @@ gain-stack taxable amounts. AGI, the Medicare and Marketplace incomes, income fo
 state stay. Oregon and Missouri deduct the federal tax, so their tax rises when it falls. The schedule has two more points, `SeniorPhaseOut` and
 `SeniorDeductionGone`, codes 66 and 67, after the state rules, so no older code or saved trace changes. The loss carried forward uses the standard
 deduction only (26 USC 1212(b)(2)(B)(ii)). The draft 2026 Schedule D worksheet has no line for the new deduction and gives another figure in one case, 5,000
-against 3,700: the statute is kept, and the final worksheet is to be checked. The ceiling of a conversion that fills a bracket stays the standard deduction,
+against 3,700: the statute is kept, and the final worksheet is to be checked. The ceiling of a withdrawal or conversion that fills a bracket (withdrawal order 2) stays the standard deduction,
 so it can stop up to the deduction short of the bracket. The private copies in the Missouri quote are gone. The replay of a v1.7.0
 workbook has no such deduction (`saved_ledger.without_senior_deduction`).
 The five-path check uses the written ledger. The old path hint remains a refusal control.

@@ -2,7 +2,7 @@
 
 **Only the federal income tax changes directly.** Marketplace credits, Medicare surcharges and the alternative minimum tax use income before this deduction. Oregon and Missouri let you deduct federal tax, so your tax there can rise a little.
 
-**A withdrawal or Roth conversion that takes your income above the limit costs more.** It takes away part of the deduction. A conversion that fills a tax bracket does not count the deduction, so it can stop short of the bracket's end.
+**A withdrawal or Roth conversion that takes your income above the limit costs more.** It takes away part of the deduction. With withdrawal order 2, a withdrawal or conversion that fills a tax bracket does not count the deduction, so it can stop short of the bracket's end.
 
 The plan assumes a valid Social Security number for each person who has the deduction. A loss carried forward follows the statute. The draft 2026 Schedule D worksheet gives another figure in one case: it keeps $5,000 of a loss where the plan keeps $3,700. We will check the final worksheet.
 
