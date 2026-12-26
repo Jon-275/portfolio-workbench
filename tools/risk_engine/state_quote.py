@@ -38,13 +38,13 @@ class KansasFacts:
 class SharedHousehold:
     """The household amounts the shared rows read besides the federal return.
 
-    Wages are the household's, which no rule reads now, and the primary earner's; ``primary_deferral`` and
-    ``primary_hsa`` are the primary's own pre-tax savings. ``account_owner`` owns the
+    ``primary_benefit_share`` is the primary's part, 0 to 1, of the Social Security the household receives.
+    ``primary_deferral`` and ``primary_hsa`` are the primary's own pre-tax savings. ``account_owner`` owns the
     traditional account (1 primary, 2 spouse). ``marketplace`` is the year's actual
     premium, benchmark premium and poverty line, which price the premium tax credit.
     """
 
-    wages: float
+    primary_benefit_share: float
     primary_wages: float
     primary_deferral: float
     primary_hsa: float
@@ -53,11 +53,12 @@ class SharedHousehold:
     marketplace: tuple[float, float, float]
 
     def __post_init__(self) -> None:
-        """Refuse an unknown account owner and non-finite amounts."""
+        """Refuse an unknown account owner, a share outside 0 to 1 and non-finite amounts."""
         if self.account_owner not in (1, 2):
             raise ValueError('The traditional account owner is 1 (primary) or 2 (spouse).')
-        amounts = (self.wages, self.primary_wages, self.primary_deferral, self.primary_hsa, self.other_income,
-                   *self.marketplace)
+        if not 0 <= self.primary_benefit_share <= 1:
+            raise ValueError("The primary's share of Social Security is from 0 to 1.")
+        amounts = (self.primary_wages, self.primary_deferral, self.primary_hsa, self.other_income, *self.marketplace)
         if len(self.marketplace) != 3 or not all(isfinite(value) for value in amounts):
             raise ValueError('Shared state household amounts must be finite.')
 

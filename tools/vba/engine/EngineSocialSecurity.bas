@@ -1,12 +1,12 @@
 Attribute VB_Name = "EngineSocialSecurity"
 Option Explicit
 
-' Social Security for one person and one year: claim factors, the gross benefit and the earnings test. The same
-' functions as risk_engine.social_security, with the same order of arithmetic. No sheet, no file, no text: a kernel
-' module.
+' Social Security for one person and one year: claim factors, the gross benefit and the earnings test, and the split
+' of what a couple receives. The same functions as risk_engine.social_security, with the same order of arithmetic. No
+' sheet, no file, no text: a kernel module.
 '
 ' EngineFacts takes the gross benefit of each person and of a survivor from here, with the claim factor of an amount
-' at full retirement age, the exempt amounts and what is withheld.
+' at full retirement age, the exempt amounts and what is withheld. EngineYear takes the primary's part for Missouri.
 '
 ' Every law figure is an argument that the caller takes from the source blocks of the tax tables. months() is
 ' indexed by birth year, its last row for that year and later. numerators() is indexed by claim age, and holds
@@ -144,6 +144,15 @@ End Function
 ' Python: risk_engine.social_security:received
 Public Function EngineSocialSecurity_Received(ByVal gross As Double, ByVal taken As Double) As Double
     EngineSocialSecurity_Received = gross - taken
+End Function
+
+' The primary's part, from 0 to 1, of the benefits a couple receives. The spouse has the rest.
+' Rule: taxable benefits are split between spouses by what each receives; one who receives all has exactly 1.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.social_security:primary_share
+Public Function EngineSocialSecurity_PrimaryShare(ByVal primary As Double, ByVal spouse As Double) As Double
+    EngineSocialSecurity_PrimaryShare = 0
+    If primary + spouse <> 0 Then EngineSocialSecurity_PrimaryShare = primary / (primary + spouse)
 End Function
 
 ' The excess earnings: the wages above the exempt amount over the rate, rounded down to a whole dollar.

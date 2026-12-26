@@ -31,6 +31,7 @@ from .scenario import Scenario, YearSnapshot
 from roth_contributions import reduced_limit
 
 from .shared_state_quote import SharedStateQuote
+from .social_security import primary_share
 from .state_quote import SharedHousehold
 from .state_schedules import check_annual_forecast
 from .tax import TaxInputs, TaxResult, TaxTables, YearTax
@@ -126,6 +127,7 @@ class Period:
     earnings_test_exempt: EarningsExempt
     primary_deferral: float
     primary_hsa: float
+    primary_benefit_share: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,7 +354,8 @@ class AnnualModel:
             year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
             year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
             surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits,
-            year.earnings_test_exempt, year.deferral_by_owner[0], year.primary_hsa_contribution)
+            year.earnings_test_exempt, year.deferral_by_owner[0], year.primary_hsa_contribution,
+            primary_share(*year.benefit_by_owner))
 
     def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""
@@ -583,7 +586,8 @@ class AnnualModel:
             hsa_contribution=ca_addback, payroll_tax=payroll, sdi=sdi,
             opening_federal_loss=state.federal_loss, opening_ca_loss=state.ca_loss,
             household=SharedHousehold(
-                wages=p.wages, primary_wages=p.primary_wages, primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
+                primary_benefit_share=p.primary_benefit_share, primary_wages=p.primary_wages,
+                primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
                 other_income=p.other_income, account_owner=self.owner + 1, marketplace=p.aca,
             ) if isinstance(p.year_tax.state, SharedStateQuote) else None,
         )

@@ -706,6 +706,7 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_4.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_5.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1857,12 +1858,13 @@ CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 
 ))
 CP5_H1_3 = TaskCount('cp5-h1-3', added=36, modules=('test_policy_h1_3',))
 CP5_H1_4 = TaskCount('cp5-h1-4', added=44, modules=('test_policy_h1_4',))
+CP5_H1_5 = TaskCount('cp5-h1-5', added=20, modules=('test_policy_h1_5',), tests=('test_social_security.Rule.test_h1_5_split',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5)
 
 
 def tests_now() -> int:

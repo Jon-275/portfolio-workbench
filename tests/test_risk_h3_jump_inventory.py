@@ -90,8 +90,10 @@ NO_STEP_BY_HOUSEHOLD = {
 # OregonChart lines and moves the same 14 OregonCapTier piece ends again in their last digits (the walked pieces
 # price the rounded chart), no count: the list was 7e89e0b82228... after OR-1, and the old digest is 8f298e4436fa... on
 # OR-2's chart, with the OregonChart lines left out as well.
-NO_STEP_DIGEST = '1cb47eab82cd7a7cd4209deb4538e7dcb003d0da8bd2c5c942cb92cb109d1cbb'
-NO_STEP_DIGEST_BEFORE = '8f298e4436fa3f01cd8906f4f536f8326cf9fe2df3be6daf11e39027045b3f86'
+# Counted move (cp5-h1-5): each Missouri spouse's benefits are added last. No count moves; 223 piece ends of the three Missouri couples
+# move, by less than a millionth of a dollar. Both digests change: they were 1cb47eab82cd... and 8f298e4436fa...
+NO_STEP_DIGEST = '2140a8d8b45f74af459eef5eb9a39a63d1bdd608748e921653e7a8e3e958c0b1'
+NO_STEP_DIGEST_BEFORE = '6a5fa8d7ce1245722900f71779a9dae814536a1b29d814c94baab48071e6b194'
 NO_STEP_ADDED = (('audit-control-smaller 2027 convert=False', 'OregonExemptionCutoff', '0x1.7700000000000p+9'),)
 # Pinned: owner-share jumps declared where the return's AGI is within a dollar of zero, so the share is undefined.
 # Counted moves: 8 on the H3-1 branch's opening states, 7 on stage S3's, 9 on stage S4's (mo-joint ends).

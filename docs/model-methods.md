@@ -71,6 +71,20 @@ The plan rounds the amount down to a whole dollar and never withholds more than 
 
 A `Single` plan has one benefit and reads no spouse row.
 
+<a id="missouri-and-benefits"></a>
+
+### Missouri and a couple's benefits
+
+A joint Missouri return works out each spouse's tax on that person's own income. The plan splits the taxable part of your Social Security by what each of you receives that year, after any reduction for wages.
+
+For example, you receive $5,000 and your spouse $15,000, and $11,100 of it is taxable. You have a quarter of it, $2,775, and your spouse has $8,325.
+
+- **Age 62.** Missouri does not tax the benefits of a person of 62 or older. Each person's part follows that person's own age.
+- **One benefit.** If only one of you receives a benefit, all of the taxable part is that person's.
+- **After a first death.** The survivor files alone and has all of it.
+
+Your other shared income, such as interest and dividends, is still split in half. The other states tax a couple's income together, so nothing is split there. California, Kansas and Oregon leave out all taxable Social Security, and Florida and Texas have no income tax.
+
 ## Tax rates and healthcare credits
 
 **Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65. See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.
@@ -111,7 +125,7 @@ With two wage earners each person has a limit of their own, by their own age. **
 
 **Projection** shows what each person asked for above the limit and whether their saving is within it. A person who earns less than the amount asked for saves no more than their pay, and the difference does not count as above the limit.
 
-Missouri taxes each spouse of a joint return on their own income. The plan starts from each person's own pay, less their own 401(k) saving. Health savings account contributions come off the pay of the account's owner.
+Missouri taxes each spouse of a joint return on their own income. The plan starts from each person's own pay, less their own 401(k) saving. Health savings account contributions come off the pay of the account's owner. Taxable Social Security belongs to the person who receives it: see [Missouri and a couple's benefits](#missouri-and-benefits).
 
 #### Catch-ups that must be Roth
 

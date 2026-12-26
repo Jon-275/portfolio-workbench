@@ -402,7 +402,8 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
     kind = EngineStatePolicy_Value(k, SPV_STATE_KIND)
     If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
         v(QF_HAS_HOUSEHOLD) = 1
-        v(QF_HH_WAGES) = EngineFacts_Year(k, FACT_WAGES)
+        v(QF_HH_PRIMARY_BENEFIT_SHARE) = EngineSocialSecurity_PrimaryShare( _
+            EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_SPOUSE))
         v(QF_HH_PRIMARY_WAGES) = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
         v(QF_HH_PRIMARY_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL_BY_OWNER_PRIMARY)
         v(QF_HH_PRIMARY_HSA) = EngineFacts_Year(k, FACT_PRIMARY_HSA_CONTRIBUTION)
@@ -412,7 +413,7 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
         v(QF_HH_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
     Else
         v(QF_HAS_HOUSEHOLD) = 0
-        For j = QF_HH_WAGES To QF_HH_FPL
+        For j = QF_HH_PRIMARY_BENEFIT_SHARE To QF_HH_FPL
             If j <> QF_HH_ACCOUNT_OWNER Then v(j) = 0
         Next j
     End If
