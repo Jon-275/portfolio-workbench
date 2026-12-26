@@ -70,7 +70,8 @@ SINGLE_FILING = 'EXACT(Inputs!$B$137,"Single")'
 _AGES = 'Projection!$C$5:$C$130'
 # Report_Data holds two ages of the primary: the first year that pays anyone a benefit (0 when none does), and the year after the
 # last one without a benefit. The second is past the end age when the last year pays none. The two differ when wages withhold all
-# of the benefit in a later year, or when benefits stop after a first death. The next two cells count the years of each.
+# of the benefit in a later year, or when benefits stop after a first death. The next two cells count the years that wages
+# withhold in full, before the first paid year too, and the later years after a death.
 FIRST_BENEFIT_AGE, LASTING_BENEFIT_AGE = 'Report_Data!$Q$7', 'Report_Data!$Q$8'
 WITHHELD_YEARS, YEARS_AFTER_A_DEATH = 'Report_Data!$Q$9', 'Report_Data!$Q$10'
 SINGLE_FILING_SUFFIX = f'&IF({SINGLE_FILING},"   •   Single filer (diagnostic)","")'
@@ -215,13 +216,15 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
     summary('B33', f'="2 / Retirement cash flow   •   "&{scenario}', 'report_kicker')
     summary('B34', 'How you’ll pay for retirement', 'report_title')
+    # Wages can withhold the first years, later ones or every one. The words hold for each, and when the plan ends in those years.
     summary('B36', f'=IF(AND({ok},{FIRST_BENEFIT_AGE}>0),"Social Security is included from age "&{FIRST_BENEFIT_AGE}'
-            f'&IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE}," in this projection.",IF({WITHHELD_YEARS}>0,'
-            f'". "&IF({YEARS_AFTER_A_DEATH}>0,"A death and wages leave ","Wages withhold all of it in ")&IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,'
-            f'"some later years"&IF({YEARS_AFTER_A_DEATH}>0," without it.","."),'
-            f'"years before age "&{LASTING_BENEFIT_AGE}&IF({YEARS_AFTER_A_DEATH}>0," without it.",".")),IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,'
+            f'&IF({WITHHELD_YEARS}>0,". "&IF({YEARS_AFTER_A_DEATH}>0,"A death and wages leave ","Wages withhold all of it in ")'
+            f'&IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,"some other years",IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE},"earlier years",'
+            f'"years before age "&{LASTING_BENEFIT_AGE}))&IF({YEARS_AFTER_A_DEATH}>0," without it.","."),'
+            f'IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE}," in this projection.",IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,'
             '", stops after the first death and is not paid again.",'
-            f'", stops after the first death and starts again at age "&{LASTING_BENEFIT_AGE}&"."))),"")', 'report_caption')
+            f'", stops after the first death and starts again at age "&{LASTING_BENEFIT_AGE}&"."))),'
+            f'IF(AND({ok},{WITHHELD_YEARS}>0),"Wages withhold all Social Security in this projection.",""))', 'report_caption')
     summary('B38', f'=IF(Report_Data!$Q$4>0,"Income and savings used to pay bills around retirement.",IF({ok},"This projection ends before the first modeled retirement year.","Cash flow is available after you resolve the item on page 1."))')
     summary('B39', f'=IF({FUTURE_VIEW},"Future dollars show what you expect to pay or receive in each year.","Today’s dollars show opening-year purchasing power. The forecast includes inflation.")', 'report_caption')
     for column, label in zip('BCDEFGHI', CASH_HEADERS):

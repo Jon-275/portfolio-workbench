@@ -47,6 +47,8 @@ Each person has their own benefit. It starts in the year that person reaches the
 - **Wages before 67.** Wages can reduce a benefit that starts before 67. See [Wages before full retirement age](#wages-before-full-retirement-age).
 - **What the plan leaves out.** It adds no spousal benefit to a low own benefit, and it does not apply Social Security's own rules and limits for a surviving spouse. If the person would receive a spousal benefit, enter the total they expect. [Benefits for a spouse](https://www.ssa.gov/oact/quickcalc/spouse.html)
 
+A `Single` plan has one benefit and reads no spouse row.
+
 <a id="wages-before-full-retirement-age"></a>
 
 ### Wages before full retirement age
@@ -67,9 +69,7 @@ The plan rounds the amount down to a whole dollar and never withholds more than 
 - **In the year of 67.** The plan spreads the year's wages and benefit evenly over twelve months. A person born on the first of a month reaches an age the month before, which is left out here too.
 - **What the plan leaves out.** Benefits withheld are not credited back at full retirement age in this model, so the later benefit is a low estimate. The rule for a first year of retirement, which looks at each month on its own, is also left out.
 
-[How work affects your benefits](https://www.ssa.gov/pubs/EN-05-10077.pdf)
-
-A `Single` plan has one benefit and reads no spouse row.
+[How work affects your benefits](https://www.ssa.gov/pubs/EN-05-10069.pdf)
 
 ## Tax rates and healthcare credits
 

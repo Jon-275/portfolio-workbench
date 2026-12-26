@@ -49,7 +49,7 @@ With any other entry the plan has no result, and the message at the top of **Pla
 
 ### Each person's benefit
 
-Enter one yearly amount for each person, before tax and in opening-year prices, then say [which age it is for](#which-age-the-amount-is-for). Use the figure before the next January increase. If benefits have started, enter the amount paid now.
+Enter one yearly amount for each person, before tax and in opening-year prices, then say [which age it is for](#which-age-the-amount-is-for). Use the figure before the next January increase. If benefits have started, enter the amount before anything is withheld for wages. The plan works out what wages withhold, so an amount already reduced for them would count them twice.
 
 - **Joint:** enter the spouse's own benefit in **Spouse Social Security benefit in opening-year dollars**. If the spouse has none, enter **0** there and any age from 62 to 70. Both rows need a number.
 - **Single:** the plan does not read the spouse rows.
@@ -65,7 +65,7 @@ A Social Security statement gives an amount for each claim age. Say in **Social 
 | --- | --- |
 | The amount at your claim age | **1**. The plan uses it as it is. |
 | The amount at your [full retirement age](glossary.md#fra) | **2**. The plan lowers it for an earlier claim and raises it for a later one. |
-| You reach your claim age by the opening year | **1**, with the yearly amount paid now, or the amount at your claim age if nothing is paid yet. The plan does not accept **2** here. |
+| You reach your claim age by the opening year | **1**, with the yearly amount before anything is withheld for wages, or the amount at your claim age if you have not claimed yet. The plan does not accept **2** here. |
 | No benefit | Leave the row blank, with **0** as the amount. **1** and **2** are also accepted. |
 
 With an amount and a blank here the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes which age an amount is for. A new workbook starts with **1** in your row, for the example's own benefit. Check it when you enter yours. [How the amount changes with the claim age](model-methods.md#social-security-for-two-people).
@@ -80,7 +80,7 @@ Enter a whole month from **1** to **12** in **Your birth month** or **Spouse bir
 - has a benefit
 - has wages in the year they reach 67. After a first death all wages are the primary's.
 
-Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
+Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A test to a later age on **Risk Results** can reach the year of 67 when the plan itself ends before it. The plan then keeps its result, and only the market run stops and asks for the month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
 
 ### Account access, withdrawals and taxes
 

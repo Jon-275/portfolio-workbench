@@ -73,10 +73,10 @@ STATUS = {MONTH: 'Enter a whole month from 1 to 12 on Plan Inputs row 13, or lea
                        'before 67 and has wages in the year they reach 67.'}
 CELL = {MONTH: 'Plan Inputs!D13', THEIR_MONTH: 'Plan Inputs!D15'}
 ENGINE_SAYS = {
-    MONTH: 'Inputs row 150 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages in '
-           'the year they reach it.',
-    THEIR_MONTH: 'Inputs row 151 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has '
-                 'wages in the year they reach it.'}
+    MONTH: 'Enter a birth month from 1 to 12 on Plan Inputs row 13. This run has wages in the year this person reaches 67, and they claim '
+           'Social Security before it.',
+    THEIR_MONTH: 'Enter a birth month from 1 to 12 on Plan Inputs row 15. This run has wages in the year this person reaches 67, and they '
+                 'claim Social Security before it.'}
 TOLD = ('Wages can reduce Social Security claimed before 67. Benefits withheld are not credited back at full retirement age in this model.')
 EXEMPT_REFUSAL = 'An exempt amount of the earnings test on Tax_Tables must be a number above 0.'
 WRONG: tuple[Any, ...] = (0, 13, 6.5, -1, '7', 'July', True)
@@ -321,6 +321,17 @@ class Rule(unittest.TestCase):
         path = 0.01, 0.06, -0.02, 0.04, 0.0, 0.02, 0.03, 0.01, 0.02
         self.assertEqual(off(held, path), [])
         self.assertNotEqual([year.social_security for year in h12.years(held, path)], [year.social_security for year in h12.years(held)])
+
+    def test_a_stress_alone_reaches_the_year_of_67(self) -> None:
+        """A plan that ends at 66 has its result without a month. A stress to a later age asks for it by the visible row, and runs with one."""
+        for asked, held in ((MONTH, worker(60, r10=70, r53=66)), (THEIR_MONTH, workers((60, 60), (70, 62), share=0.5, r10=70, r53=66))):
+            with self.subTest(row=asked):
+                self.assertEqual(refusal(held), '')
+                count = len(plan_ages(held, 100))
+                spec = PathSpec(5, ((0.01, 0.02, 0.03, 0.02),) * count, (0.0,) * count, 100, 0, False)
+                with self.assertRaisesRegex(ValueError, re.escape(ENGINE_SAYS[asked])):
+                    path_model(held, spec).run(spec.returns, audit=False)
+                path_model(h5b.changed(held, {asked: 7}), spec).run(spec.returns, audit=False)
 
     def test_a_replay_of_v170_has_no_earnings_test(self) -> None:
         """The inputs that replay a v1.7.0 workbook or its records receive the whole benefit, as that release paid it."""
@@ -739,10 +750,10 @@ class Movement(chain.ChainTests):
     FILLED = FILLED | {h5b.TESTED, h5b.TIERS[0]}
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
         'formulas': {
-            'Annual Detail': ('B4',), 'Inputs': ('B159', 'D159', 'E159', 'I150', 'I151'), 'Plan Inputs': ('A3', 'H22'), 'Report_Data': ('Q10', 'Q9'),
-            'Risk Results': ('B5',), 'Summary': ('B14', 'B36')},
+            'Annual Detail': ('B4',), 'Inputs': ('B159', 'D159', 'E159', 'I148', 'I149', 'I150', 'I151'), 'Plan Inputs': ('A3', 'H22'),
+            'Report_Data': ('Q10', 'Q9'), 'Risk Results': ('B5',), 'Summary': ('B14', 'B36')},
         'literals': {
-            'Inputs': ('A159', 'G150', 'G151'), 'Plan Inputs': ('G13', 'G15', 'H13', 'H15'),
+            'Inputs': ('A159', 'G146', 'G150', 'G151'), 'Plan Inputs': ('G13', 'G15', 'G21', 'G23', 'H13', 'H15'),
             'Projection': ('CU3', 'CV3', 'CW3', 'CX3', 'CZ3', 'DA3', 'DB3'), 'Report_Data': ('P10', 'P9'), 'Tax_Tables': ('A501', 'B496'),
             'Year_Policy': ('FO3', 'FP3', 'FQ3')},
         'looks': {'Projection': ('sheetData',), 'Report_Data': ('conditionalFormatting', 'sheetData'), 'Tax_Tables': ('sheetData',),
@@ -750,7 +761,7 @@ class Movement(chain.ChainTests):
         'modules': {
             'EngineFactFields': ('(end)',),
             'EngineFacts': ('(declarations)', '(order)', 'BenefitCells', 'BenefitTiming', 'Calendar', 'EarningsExempt', 'MonthOfBirth', 'OwnerWithheld',
-                            'PrepareFacts', 'ReceivedCells', 'YearCells', 'YearFacts'),
+                            'PrepareFacts', 'QuoteBenefit', 'ReceivedCells', 'YearCells', 'YearFacts'),
             'EngineKernel': ('EngineKernel_Policy',),
             'EngineLedger': ('DecisionRows', 'EngineLedger_PathInputs', 'EngineLedger_PolicyRow', 'OpeningRow', 'PostedAmounts', 'RowKinds'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',), 'EngineSheetRead': ('ReadBaseArea',),

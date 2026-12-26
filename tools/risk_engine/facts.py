@@ -34,7 +34,7 @@ from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
 from input_order import (AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE, BENEFIT_ROW, BENEFITS, BIRTH_MONTH_ROWS, CLAIM_AGE_ROW, FULL_RETIREMENT_AGE,
-                         OLDEST_CLAIM, SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, YOUNGEST_CLAIM, Benefit)
+                         OLDEST_CLAIM, ROWS, SHEET, SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, YOUNGEST_CLAIM, Benefit)
 from irmaa_history import HISTORY, MEDICARE_AGE, older_return_status, projected_return_status, record_error
 from roth_contributions import annual_limits
 
@@ -675,8 +675,8 @@ def _quote(inputs: PlanInputs, benefit: Benefit, opening_age: int, claim_age: in
     if not amount or basis == AT_CLAIM_AGE:
         return BenefitQuote(amount, AT_CLAIM_AGE, 0)
     if opening_age >= claim_age:
-        raise ValueError(f'Inputs row {benefit.basis} needs 1, and row {benefit.amount} the yearly amount paid now, or the '
-                         'amount at the claim age if nothing is paid yet: the claim age is reached by the opening year.')
+        raise ValueError(f'Inputs row {benefit.basis} needs 1, and row {benefit.amount} the yearly amount before anything is '
+                         'withheld for wages, or the amount at the claim age if it is not claimed yet: the claim age is reached by the opening year.')
     return BenefitQuote(amount, AT_FULL_RETIREMENT_AGE, _claim_factor(inputs, _opening_year(inputs) - opening_age, claim_age))
 
 
@@ -700,11 +700,14 @@ def _benefits(inputs: PlanInputs, row: _Row) -> tuple[float, float]:
 
 
 def _birth_month(inputs: PlanInputs, row: int) -> int:
-    """Return a birth month the earnings test needs. Nothing is assumed for a blank."""
+    """Return a birth month the earnings test needs. Nothing is assumed for a blank.
+
+    A longevity stress can reach the year that needs it when the plan as entered does not, so the message speaks of the run.
+    """
     month = 0 if inputs.values.get(row) is None else _number(inputs, row)
     if month not in range(1, 13):
-        raise ValueError(f'Inputs row {row} needs a birth month from 1 to 12: this person claims Social Security before full retirement '
-                         'age and has wages in the year they reach it.')
+        raise ValueError(f'Enter a birth month from 1 to 12 on {SHEET} row {ROWS[row]}. This run has wages in the year this person '
+                         f'reaches {FULL_RETIREMENT_AGE}, and they claim Social Security before it.')
     return int(month)
 
 

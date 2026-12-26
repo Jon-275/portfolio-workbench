@@ -581,7 +581,7 @@ class Build(TestCase):
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
         self.assertEqual(tall, {13, 15, 21, 22, 23, 24, 25, 26, 32, 33, 38, 39, *range(47, 53), 120})
         # Four lines, or five.
-        taller = {**dict.fromkeys((15, 21, 24, 25, 26, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
+        taller = {**dict.fromkeys((15, 23, 24, 25, 26, 47, 48, 50, 51), 58.), **dict.fromkeys((21, 22, 49, 52), 72.)}
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
 
@@ -653,8 +653,8 @@ class Validation(TestCase):
                 amount, age, claim, basis_shown, amount_shown = BASIS[row]
                 right = right.replace(blank, f'IF(ISTEXT({cell}),AND({cell}="",COUNTIF(B{amount},">0")=0),FALSE)')
                 expected = (f'IF({right},IF(IF(COUNT(B{age},B{claim})=2,AND({cell}=2,COUNTIF(B{amount},">0"),B{age}>=B{claim}),FALSE),'
-                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount paid now, '
-                            f'or the amount at the claim age if nothing is paid yet. The claim age is reached by the opening year.","OK"),{message})')
+                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount before any is withheld '
+                            f'for wages, or at claim age if not claimed yet. That age is reached by the opening year.","OK"),{message})')
                 if row in JOINT_ONLY:
                     expected = f'IF(IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE),{expected},"OK")'
             else:

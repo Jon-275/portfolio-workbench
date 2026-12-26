@@ -89,9 +89,9 @@ Private Const FACTOR_REFUSAL As String = "The claim factors in Tax_Tables!B476:B
 Private Const BIRTH_MONTH_ROW As Long = 150
 Private Const SPOUSE_BIRTH_MONTH_ROW As Long = 151
 Private Const MONTH_REFUSAL As String = _
-    "Inputs row 150 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages in the year they reach it."
+    "Enter a birth month from 1 to 12 on Plan Inputs row 13. This run has wages in the year this person reaches 67, and they claim Social Security before it."
 Private Const SPOUSE_MONTH_REFUSAL As String = _
-    "Inputs row 151 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages in the year they reach it."
+    "Enter a birth month from 1 to 12 on Plan Inputs row 15. This run has wages in the year this person reaches 67, and they claim Social Security before it."
 Private Const FULL_RETIREMENT_AGE As Long = 67
 Private Const EXEMPT_BEFORE_ROW As Long = 498
 Private Const EXEMPT_DURING_ROW As Long = 499
@@ -443,7 +443,7 @@ Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal 
     If openingAge >= claimAge Then
         reason = "Inputs row 148 needs 1, and row 44 "
         If owner = 2 Then reason = "Inputs row 149 needs 1, and row 146 "
-        Refuse reason & "the yearly amount paid now, or the amount at the claim age if nothing is paid yet: " & _
+        Refuse reason & "the yearly amount before anything is withheld for wages, or the amount at the claim age if it is not claimed yet: " & _
             "the claim age is reached by the opening year."
     End If
     mQuoteBasis(owner) = AT_FULL_RETIREMENT_AGE
@@ -479,6 +479,7 @@ Private Sub BenefitCells(ByVal k As Long)
 End Sub
 
 ' Rule: the earnings test needs the birth month in the year of full retirement age. Nothing is assumed for a blank.
+' A longevity stress can reach that year when the plan as entered does not, so the message speaks of the run.
 ' Source: table:earnings_test_exempt
 ' Python: risk_engine.facts:_birth_month
 Private Function MonthOfBirth(ByVal owner As Long) As Long

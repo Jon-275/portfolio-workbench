@@ -1112,10 +1112,10 @@ class Refusals(TestCase):
             'Inputs row 55 needs a survivor share of Social Security from 0 to 1.': 3,
             'Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age.': 4,
             'Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age.': 1,
-            'Inputs row 150 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages '
-            'in the year they reach it.': 4,
-            'Inputs row 151 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages '
-            'in the year they reach it.': 2,
+            'Enter a birth month from 1 to 12 on Plan Inputs row 13. This run has wages in the year this person reaches 67, and they claim '
+            'Social Security before it.': 4,
+            'Enter a birth month from 1 to 12 on Plan Inputs row 15. This run has wages in the year this person reaches 67, and they claim '
+            'Social Security before it.': 2,
             'Inputs row 67 needs a whole age from 72 to 120.': 4, 'Tax_Tables!D522 needs a number.': 1,
             'Tax_Tables!D522 needs a whole age from 72 to 120.': 1,
             'Tax_Tables!B524 needs the year after Tax_Tables!C523.': 1, 'Tax_Tables!B522 needs the year after Tax_Tables!C521.': 1,
