@@ -2446,7 +2446,7 @@ result still contained the two-unit difference. Status alone can miss an
 edit beyond digit 15 until Calculate. Validate each entry in the generated
 precedent closure on every product calculation, using a native round trip
 through 15 significant digits. Reject a mismatch with its address. Never
-apply this check to a calculated amount such as Inputs!B55. Keep each
+apply this check to a calculated amount. Keep each
 sheet's input values in a rectangular snapshot for this check.
 The ledger gate covers all 71 opening households and 3,070 years, preserving
 every populated number, code and blank. It separately counts negative zeros,

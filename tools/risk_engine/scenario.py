@@ -1448,7 +1448,8 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             sources: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     if staged is None:
-        # A workbook built before v1.8.0 keeps its digest, which held the survivor's benefit in dollars.
+        # The digest of a workbook built before v1.8.0 holds the survivor's benefit in dollars. A workbook with an opening year
+        # keeps its digest. In the oldest layout the share is dollars divided, so the product can differ in the last digit.
         share = input_order.SURVIVOR_SHARE_ROW
         inputs = {**inputs, share: inputs[share] * inputs[input_order.BENEFIT_ROW]}
     payload = {

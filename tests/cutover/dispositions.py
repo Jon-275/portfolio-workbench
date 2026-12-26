@@ -1846,7 +1846,7 @@ CP5_H4_3 = TaskCount('cp5-h4-3', added=23, modules=('test_policy_h4_3',))
 CP5_H4_4 = TaskCount('cp5-h4-4', added=33, modules=('test_policy_h4_4',))
 CP5_H1_1 = TaskCount('cp5-h1-1', added=25, modules=('test_policy_h1_1',), tests=(
     'test_audit_cases.Schema.test_a_refused_claim_age_has_its_words_and_no_twin',))
-CP5_H1_2 = TaskCount('cp5-h1-2', added=43, gone=1, modules=('test_policy_h1_2', 'test_social_security'), retired=(
+CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 'test_social_security'), retired=(
     RetiredTests(
         'It held that no rule uses the claim age of a spouse yet. The spouse has a benefit from that age on now, and an amount of 0 '
         'still moves nothing.',

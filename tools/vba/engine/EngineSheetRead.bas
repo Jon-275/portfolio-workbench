@@ -516,7 +516,7 @@ Private Sub CheckClaimAge(ByVal entry As Variant, ByVal place As String)
     End If
 End Sub
 
-' Rule: keep the resolved survivor amount. Default only an unentered medical rate.
+' Rule: keep the survivor's share as entered. Default only an unentered medical rate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
 Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)

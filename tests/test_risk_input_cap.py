@@ -11,8 +11,8 @@ Invariants:
    the cap. Text, a blank and a truth value are not numbers and are left to the other checks.
 2. Every field of ``PlanInputs`` and ``Scenario``, read from their type annotations, is
    classified as money or not, with the reason. Each money field refuses a planted value
-   through its constructor and names itself; so does each money row of a row mapping, and the
-   survivor's benefit in row 55, which the reader stores in dollars (share times row 44).
+   through its constructor and names itself; so does each money row of a row mapping. The
+   survivor's share in row 55 is no money: it is held from 0 to 1.
 3. The money rows are the ``Inputs`` rows the workbook shows in dollars, plus the named
    healthcare amounts, Marketplace benchmarks, dated Medicare incomes and loss carryforwards.
 4. A one-time expense is capped cell by cell. The constructors hold yearly totals and bound

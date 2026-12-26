@@ -165,7 +165,8 @@ NOTES = {
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
     BENEFIT_ROW: 'Enter your own yearly benefit at the claim age below. A spouse’s benefit has its own row.',
-    CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE}'),
+    CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE} '
+                    'In a Joint plan it still sets when a survivor’s benefit starts.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',
     48: 'Use 1 for taxable first or 2 to use traditional savings up to the income ceiling.',
     52: 'Enter yearly taxable income apart from wages. Set its cash share and ages below.',
