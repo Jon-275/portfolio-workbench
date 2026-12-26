@@ -41,7 +41,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
         '484871ba4ed9b3d755f927f69b216afb8301d682afc01d539e4c57ab40234576',
         (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41, 23, 30, 36, 46, 20, 38, 6,
-         10, 13, 9, 3, 15, 12, 16),
+         10, 13, 9, 4, 15, 12, 16),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),

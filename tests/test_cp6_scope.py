@@ -13,6 +13,9 @@ start no spreadsheet program.
 
 S1 is for the recorded plans; the rule tests hold the rest. There is no digest of the Python engine.
 
+The Python reader keeps the texts of ``Tax_Tables`` beside its figures, and the final record holds them. A note that ``DISPLAY`` names on
+that sheet is no figure, so S1 leaves out its text and nothing else: each named note must differ in every reading, from one text to another.
+
 S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
 which the chain does not hold. ``test_ordered_inputs`` and ``test_plan_inputs_layout`` hold the looks of the first. ``test_engine_cutover`` holds the highlights of the
 entries, and ``test_cutover_phase_6`` the protection of every sheet.
@@ -24,7 +27,7 @@ A task changes its own rows of ``DISPLAY`` and ``LOOKS`` or its own line of ``CO
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from hashlib import sha256
 from typing import Any
 from unittest import TestCase, main
@@ -140,6 +143,17 @@ def not_named(moved: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str,
                    for sheet, entry in own.items() if sheet not in TEXT_SHEETS} for part, own in moved.items()}
 
 
+def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
+    """Return what S1 finds: each move that is not a named note of ``Tax_Tables``, and each named note that did not change its text."""
+    due = {(plan, f'inputs.law.{cell}.text') for plan in readings for cell in gate.addresses(DISPLAY.get('Tax_Tables', ()))}
+    noted = {(plan, field) for plan, entry in moved.get('readings', {}).items() for field, steps in entry['fields'].items()
+             if (plan, field) in due and list(steps) == [''] and all(isinstance(text, str) and text.strip() for text in steps[''])}
+    rest = {population: {plan: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items()
+                                                    if population != 'readings' or (plan, field) not in noted}}
+                         for plan, entry in own.items()} for population, own in moved.items()}
+    return [*chain.findings(rest), *(f'readings {plan} {field}: no new text' for plan, field in sorted(due - noted))]
+
+
 class Scope(TestCase):
     """What L07 may not move."""
 
@@ -148,7 +162,32 @@ class Scope(TestCase):
         import test_audit_closure as closure    # the two other tests need nothing of it
 
         moved = chain.moves_between(closure.final(), closure.measured(), by_hex=chain.by_hex_here())
-        self.assertEqual(chain.findings(moved), [])
+        self.assertEqual(beside_the_notes(moved, closure.final()['readings']), [])
+
+    def test_only_the_named_notes_are_left_out(self) -> None:
+        """S1 leaves out the new texts of ``Tax_Tables!D68`` and ``D76`` in the four readings, and is red for anything beside them."""
+        def moves(**changed: list[Any] | None) -> dict[str, dict[str, dict[str, Any]]]:
+            """Give both notes a new text in each reading, then change or take out fields of the last one."""
+            readings = {plan: {'fields': {f'inputs.law.{cell}.text': {'': ['old', 'new']} for cell in ('D68', 'D76')}} for plan in plans}
+            for name, pair in changed.items():
+                field = 'inputs.law.' + name.replace('_', '.')
+                readings[plans[-1]]['fields'].pop(field, None)
+                if pair is not None:
+                    readings[plans[-1]]['fields'][field] = {'': pair}
+            return {'readings': readings}
+
+        plans = ('1', '2', '2 on detailed healthcare', '3')
+        self.assertEqual(gate.addresses(DISPLAY['Tax_Tables']), ['D68', 'D76'])
+        self.assertEqual(beside_the_notes(moves(), plans), [])
+        self.assertEqual(len(beside_the_notes({}, plans)), 8)
+        for case, wrong in (('a number beside the note', moves(B68=[62600, 62601])), ('a third text', moves(D74_text=['old', 'new'])),
+                            ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D68_text=['old', ' '])),
+                            ('a note that is gone', moves(D68_text=['old', None])),
+                            ('a number in the place of a note', moves(D68_text=['old', None], D68=[None, 4]))):
+            with self.subTest(case=case):
+                self.assertNotEqual(beside_the_notes(wrong, plans), [])
+        # The same field of another population is no note.
+        self.assertNotEqual(beside_the_notes({**moves(), 'refusals': moves()['readings']}, plans), [])
 
     def test_only_display_cells_changed(self) -> None:
         """S2: every formula, literal, look and name that differs from the end of L06 is a named one, and a page of text has no formula."""
