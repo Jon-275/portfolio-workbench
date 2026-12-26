@@ -13,7 +13,7 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     End If
     grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
     grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
-    For j = 0 To YEAR_POLICY_CATCH_UP_60_63_LIMIT - YEAR_POLICY_DEFERRAL_LIMIT
+    For j = 0 To YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT - YEAR_POLICY_DEFERRAL_LIMIT
         grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts_Year(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
     Next j
     grid(k, YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = LIMITS_BASE_YEAR
@@ -296,6 +296,8 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
     grid(r, PROJECTION_DEFERRAL_EXCESS_SPOUSE) = savedFacts(k, 38)
     grid(r, PROJECTION_CONTRIBUTION_STATUS_PRIMARY) = savedFacts(k, 39)
     grid(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = savedFacts(k, 40)
+    grid(r, PROJECTION_EMPLOYER_UNMADE_PRIMARY) = savedFacts(k, 41)
+    grid(r, PROJECTION_EMPLOYER_UNMADE_SPOUSE) = savedFacts(k, 42)
     grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) = amounts(k, 1)
     grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE) = amounts(k, 2)
     grid(r, PROJECTION_SEPP_72T_PAYMENT) = amounts(k, 3)
@@ -693,7 +695,7 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
             End If
         Next j
-        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_CATCH_UP_60_63_LIMIT
+        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT
             If EngineKernel_Policy(k, j, value) Then
                 grid(r, POLICY_AT + j) = value
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
@@ -775,11 +777,11 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Erase amounts
     Erase selections
     If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
-    ReDim savedFacts(0 To n, 1 To 40)
+    ReDim savedFacts(0 To n, 1 To 42)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
-        For j = 1 To 40
+        For j = 1 To 42
             savedFacts(k, j) = EngineFacts_Saved(k, j)
         Next j
         For j = 1 To 96

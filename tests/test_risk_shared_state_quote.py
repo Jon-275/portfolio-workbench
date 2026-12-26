@@ -21,7 +21,7 @@ MARKETPLACE = (14_000.0, 12_000.0, 26_000.0)
 
 def household(*, marketplace: tuple[float, float, float] = MARKETPLACE) -> SharedHousehold:
     """A retired Joint household whose traditional account belongs to the spouse."""
-    return SharedHousehold(wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+    return SharedHousehold(wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                            other_income=6_000.0, account_owner=2, marketplace=marketplace)
 
 
@@ -104,7 +104,7 @@ class SharedStateQuoteTests(unittest.TestCase):
         twin = missouri_shared_quote.price(missouri_shared_quote.MissouriYearFacts(
             year=2028, joint=True, primary_age=64, spouse_age=66, tax_index=(1 + INFLATION) ** 2,
             inflation=INFLATION, federal_agi=result.agi, federal_capital_income=result.federal_capital_income,
-            taxable_social_security=result.taxable_ss, wages=0.0, primary_wages=0.0, deferrals=0.0, hsa=0.0,
+            taxable_social_security=result.taxable_ss, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
             account_owner=2, traditional_draw=30_000.0, conversion=10_000.0, other_income=6_000.0,
             interest=2_000.0, dividends=3_000.0,
             federal_income_tax=result.federal_ordinary + result.federal_gains + result.amt,

@@ -123,6 +123,8 @@ class Period:
     dating_rate: float
     surcharge: SurchargeTable
     contribution_limits: SavingLimits
+    primary_deferral: float
+    primary_hsa: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,7 +350,8 @@ class AnnualModel:
             year.qualified_medical, year.medicare_count, year.surcharge_qualifies, year.legacy_irmaa_count,
             year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
             year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
-            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits)
+            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits,
+            year.deferral_by_owner[0], year.primary_hsa_contribution)
 
     def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""
@@ -579,7 +582,7 @@ class AnnualModel:
             hsa_contribution=ca_addback, payroll_tax=payroll, sdi=sdi,
             opening_federal_loss=state.federal_loss, opening_ca_loss=state.ca_loss,
             household=SharedHousehold(
-                wages=p.wages, primary_wages=p.primary_wages, deferral=deferral, hsa_contribution=hsa,
+                wages=p.wages, primary_wages=p.primary_wages, primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
                 other_income=p.other_income, account_owner=self.owner + 1, marketplace=p.aca,
             ) if isinstance(p.year_tax.state, SharedStateQuote) else None,
         )

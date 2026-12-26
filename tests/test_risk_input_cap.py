@@ -91,12 +91,13 @@ NOT_SHOWN_IN_DOLLARS = {**dict.fromkeys(range(106, 112), 'premium'), **dict.from
                         127: 'carryforward', 128: 'carryforward'}
 # Measured on the Example: at the cap, these money rows stop the base plan in the funding walk
 # (DrawAboveCentLimit), and row 30 is refused because the accessible Roth basis then exceeds the Roth balance.
-FUNDING_STOPS = (12, 33, 44, 46, 52)
+# Since cp5-h4-3 row 33 runs: the employer adds no more than the yearly limit.
+FUNDING_STOPS = (12, 44, 46, 52)
 # Measured on the Example: of the rows that run at the cap, these move a balance, shortfall or cut;
 # row 49 moves only the audited workings (the income ceiling's headroom in Projection column U); the
 # rest leave the run unchanged, as the Example does not use them. Likely reasons, not each checked:
 # detailed healthcare and long-term care are off, the withdrawal order is 1, and the plan is not in California.
-MOVE_THE_RESULT = (25, 26, 27, 31, 32, 34, 35, 36, 37, 38, 42, 43, 47, 51, 127)
+MOVE_THE_RESULT = (25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 42, 43, 47, 51, 127)
 MOVE_ONLY_THE_WORKINGS = (49,)
 NOT_USED_BY_THE_EXAMPLE = (59, 62, *range(106, 116), 118, 119, 120, 122, 123, 128)
 # The largest capacity whose whole cents doubles tell apart: 2**53 cents.

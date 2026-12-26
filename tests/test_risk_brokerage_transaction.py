@@ -556,7 +556,7 @@ class CentSearchTests(TestCase):
 
         def year(market: tuple[float, float, float]) -> tuple[TaxInputs, FundingInputs]:
             """Return the year's income and cash with one Marketplace record."""
-            household = SharedHousehold(wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+            household = SharedHousehold(wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                                         other_income=70_000.0, account_owner=1, marketplace=market)
             return (TaxInputs(70_000.0, qualified_dividends=150.0, investment_interest=200.0, household=household),
                     FundingInputs(

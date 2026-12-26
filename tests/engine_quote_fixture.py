@@ -84,7 +84,7 @@ QUOTE_FACT_FIELDS: tuple[str, ...] = (
     *(f'ACA_{band}_{part}' for band in range(1, 7) for part in ('START', 'END', 'LOW', 'HIGH')),
     'ORDINARY_INCOME', 'QUALIFIED_DIVIDENDS', 'INVESTMENT_INTEREST', 'TAX_EXEMPT_INTEREST', 'SOCIAL_SECURITY',
     'HSA_CONTRIBUTION', 'PAYROLL_TAX', 'SDI', 'OPENING_FEDERAL_LOSS', 'OPENING_CA_LOSS',
-    'HAS_HOUSEHOLD', 'HH_WAGES', 'HH_PRIMARY_WAGES', 'HH_DEFERRAL', 'HH_HSA', 'HH_OTHER_INCOME', 'HH_ACCOUNT_OWNER',
+    'HAS_HOUSEHOLD', 'HH_WAGES', 'HH_PRIMARY_WAGES', 'HH_PRIMARY_DEFERRAL', 'HH_PRIMARY_HSA', 'HH_OTHER_INCOME', 'HH_ACCOUNT_OWNER',
     'HH_ACTUAL', 'HH_BENCHMARK', 'HH_FPL',
     'CASH_INCOME', 'REQUIRED_SPENDING', 'HSA_PAID', 'OPENING_TAX_PAYABLE', 'TAXABLE_AVAILABLE',
     'TRADITIONAL_AVAILABLE', 'ROTH_AVAILABLE', 'MANDATORY', 'HEADROOM', 'OPENING_TRADITIONAL', 'BASIS_RATIO',
@@ -443,7 +443,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
     household = income.household
     if household is not None:
         place.update(HAS_HOUSEHOLD=1.0, HH_WAGES=household.wages, HH_PRIMARY_WAGES=household.primary_wages,
-                     HH_DEFERRAL=household.deferral, HH_HSA=household.hsa_contribution,
+                     HH_PRIMARY_DEFERRAL=household.primary_deferral, HH_PRIMARY_HSA=household.primary_hsa,
                      HH_OTHER_INCOME=household.other_income, HH_ACCOUNT_OWNER=float(household.account_owner),
                      HH_ACTUAL=household.marketplace[0], HH_BENCHMARK=household.marketplace[1],
                      HH_FPL=household.marketplace[2])
@@ -957,12 +957,12 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
         accounts = {'taxable_available': 0.0, 'opening_brokerage_basis': None, 'traditional_available': 200000.0,
                     'opening_traditional': 200000.0, 'roth_available': 0.0, 'requested_conversion': 0.0}
         tie = _year(joint, 'missouri-percent-tie', income=flat,
-                    household={'wages': owner, 'primary_wages': owner, 'deferral': 0.0, 'hsa_contribution': 0.0,
+                    household={'wages': owner, 'primary_wages': owner, 'primary_deferral': 0.0, 'primary_hsa': 0.0,
                                'other_income': 0.0, 'account_owner': 2}, cash=accounts, conversion=False)
         made.append(replace(tie, extra=(total,)))
         made.append(_year(joint, 'missouri-owner-above-agi', income=flat,
-                          household={'wages': 80000.0, 'primary_wages': 80000.0, 'deferral': 0.0,
-                                     'hsa_contribution': 0.0, 'other_income': 0.0, 'account_owner': 2},
+                          household={'wages': 80000.0, 'primary_wages': 80000.0, 'primary_deferral': 0.0,
+                                     'primary_hsa': 0.0, 'other_income': 0.0, 'account_owner': 2},
                           cash=accounts, conversion=False))
     aged = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2058')
     if aged is not None:

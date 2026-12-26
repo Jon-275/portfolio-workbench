@@ -217,7 +217,6 @@ End Function
 Private Function PriceMissouri() As Long
     Dim gain As Long
     Dim joint As Boolean
-    Dim wageShare As Double
     Dim sharedHalf As Long
     Dim first As Long
     Dim owner1 As Long
@@ -245,16 +244,11 @@ Private Function PriceMissouri() As Long
     gain = Max2(RULE_MISSOURI_GAIN_SUBTRACTION, ZeroSlot(), mSlotCapital)
     joint = (EngineQuote_Fact(QF_STATE_JOINT) <> 0)
     If joint Then
-        If EngineQuote_Fact(QF_HH_WAGES) > 0 Then
-            wageShare = EngineQuote_Fact(QF_HH_PRIMARY_WAGES) / EngineQuote_Fact(QF_HH_WAGES)
-        Else
-            wageShare = 0
-        End If
         sharedHalf = LScale(0.5, LAdd(LAdd(LAdd(LAdd(LConst(EngineQuote_Fact(QF_HH_OTHER_INCOME)), _
             KeptSlot(EngineQuote_Fact(QF_INVESTMENT_INTEREST))), KeptSlot(EngineQuote_Fact(QF_QUALIFIED_DIVIDENDS))), _
             mSlotTaxableSs), mSlotCapital))
-        first = LConst(EngineQuote_Fact(QF_HH_PRIMARY_WAGES) - (EngineQuote_Fact(QF_HH_DEFERRAL) + _
-            EngineQuote_Fact(QF_HH_HSA)) * wageShare)
+        first = LConst(EngineQuote_Fact(QF_HH_PRIMARY_WAGES) - EngineQuote_Fact(QF_HH_PRIMARY_DEFERRAL) _
+            - EngineQuote_Fact(QF_HH_PRIMARY_HSA))
         If EngineQuote_Fact(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, LAdd(mSlotTraditional, mSlotConversion))
         first = LAdd(first, sharedHalf)
         owner2 = LSub(mSlotAgi, first)

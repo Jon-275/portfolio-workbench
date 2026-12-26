@@ -76,7 +76,7 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
-                   'CI', 'CJ', 'CN', 'CO', 'DC', 'DD', 'DE'),
+                   'CI', 'CJ', 'CL', 'CM', 'CN', 'CO', 'DC', 'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',

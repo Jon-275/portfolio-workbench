@@ -276,7 +276,7 @@ def constructed_cases() -> dict[str, tuple[YearTax, TaxInputs, dict[str, float]]
             tax, income, {'federal_agi': 40_000.0, 'traditional_draw': 30_000.0, 'eligible_federal_tax': 80_000.0})
     _, tax, income, _ = first_year('mo-joint')
     household = cast(SharedHousehold, income.household)
-    unequal = replace(household, wages=60_000.0, primary_wages=54_000.0, deferral=6_000.0, hsa_contribution=2_000.0)
+    unequal = replace(household, wages=60_000.0, primary_wages=54_000.0, primary_deferral=5_400.0, primary_hsa=1_800.0)
     cases['mo-joint unequal wages, low-bracket owner'] = (
         tax, replace(income, household=unequal), {'federal_agi': 52_000.0})
     cases['mo-joint owner AGI above the return'] = (
@@ -445,7 +445,7 @@ class MissouriShareTieTests(TestCase):
         _, tax, income, _ = first_year('mo-joint')
         household = cast(SharedHousehold, income.household)
         draw_only = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0, other_income=0.0,
+            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         for primary, agi in ((7_109.19, 43_086.0), (79_237.34, 80_444.0)):
             points = [{**ZERO, 'federal_agi': agi, 'traditional_draw': primary + step} for step in (0.0, 0.01, -0.01)]
@@ -600,7 +600,7 @@ class JumpSideTests(TestCase):
         household = income.household
         assert household is not None
         income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0, other_income=0.0,
+            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         share = year_schedules(tax)[1]
         agi = 200.0 * round((tax.federal_deduction + 7_000.0) / 200)
@@ -725,7 +725,7 @@ class ReturnArithmeticTests(TestCase):
             if state.joint:
                 household = cast(SharedHousehold, income.household)
                 income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-                    household, wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0, other_income=0.0,
+                    household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
                     account_owner=1))
             for bound in _BOUNDS:
                 for share in ((0.37, 0.63) if state.joint else (1.0,)):
@@ -759,7 +759,7 @@ class ReturnArithmeticTests(TestCase):
             if state.joint:
                 household_amounts = cast(SharedHousehold, income.household)
                 income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-                    household_amounts, wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+                    household_amounts, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                     other_income=0.0, account_owner=1))
             for past, pension in ((-0.01, 6_000.0), (0.0, 6_000.0), (0.01, 5_999.99), (6_000.0, 0.0), (5_000.0, 1_000.0)):
                 agi = limit + 20_000.0 + past
@@ -831,7 +831,7 @@ class LocalValueTests(TestCase):
         household = income.household
         assert household is not None
         income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0, other_income=0.0,
+            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         agi = 200.0 * round((tax.federal_deduction + 7_000.0) / 200)
         measures = {**ZERO, 'federal_agi': agi, 'traditional_draw': 0.125 * agi - 10.0}

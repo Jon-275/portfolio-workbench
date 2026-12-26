@@ -39,6 +39,7 @@ from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from risk_engine.scenario import Cell, Scenario, ScenarioError, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
 from roth_contributions import annual_limits
 from shared_state_baseline import zero_returns
+from v170_price_path import primary_saving
 
 Record = Mapping[str, Any]
 Plan = TypeVar('Plan', PlanInputs, Scenario)
@@ -50,9 +51,9 @@ SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
 # supplies them: the engine refuses such a layout.
 LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 DETAILED_ROW = 101
-# v1.7.0 had no limit on what a person saves: one that no request reaches stands for that.
+# v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
-NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0)
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
@@ -156,8 +157,11 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
 
 
 def no_limits(inputs: Plan) -> Plan:
-    """Return a plan, or the scenario of its workbook, whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
-    return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT}))
+    """Return a plan, or the scenario of its workbook, whose yearly limits on 401(k) saving and an employer's money never bind.
+
+    v1.7.0 had neither.
+    """
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:
@@ -285,7 +289,7 @@ class SavedModel(NativeAnnualModel):
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
             v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
-            NO_LIMITS,
+            NO_LIMITS, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0,
         )
 
 

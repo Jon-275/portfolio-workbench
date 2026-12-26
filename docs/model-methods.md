@@ -66,11 +66,15 @@ Payroll taxes use wages by earner. Confirm **Primary share of combined wages** u
 
 If you ask to save $30,750, a person of 40 saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
 
-With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits both the pay and the amount you ask to save. With one wage earner, and for a survivor, all of it belongs to one person. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.
+With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits the pay, the amount you ask to save and the employer match. With one wage earner, and for a survivor, all of it belongs to one person. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.
 
-**From 2028 the limits are an estimate.** The plan raises the 2027 limit and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
+**A second limit covers your saving and the employer match together.** It is $75,000 for each person in 2027, or the person's pay if that is less. A catch-up does not count toward it. If you save $25,500 and enter a match of $60,000, the employer adds $49,500. The other $10,500 is not made: it does not become pay or cash, and **Projection** shows it for each person.
+
+**From 2028 the limits are an estimate.** The plan raises the 2027 limits and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, or $1,000 for the second limit, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
 
 **Projection** shows what each person asked for above the limit and whether their saving is within it. A person who earns less than the amount asked for saves no more than their pay, and the difference does not count as above the limit.
+
+Missouri taxes each spouse of a joint return on their own income. The plan starts from each person's own pay, less their own 401(k) saving. Health savings account contributions come off the pay of the account's owner.
 
 ### Medicare income surcharges
 

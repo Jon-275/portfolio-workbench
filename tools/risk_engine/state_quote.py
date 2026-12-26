@@ -38,16 +38,16 @@ class KansasFacts:
 class SharedHousehold:
     """The household amounts the shared rows read besides the federal return.
 
-    Wages are the household's and the primary earner's; ``deferral`` and
-    ``hsa_contribution`` are the household's pre-tax savings. ``account_owner`` owns the
+    Wages are the household's, which no rule reads now, and the primary earner's; ``primary_deferral`` and
+    ``primary_hsa`` are the primary's own pre-tax savings. ``account_owner`` owns the
     traditional account (1 primary, 2 spouse). ``marketplace`` is the year's actual
     premium, benchmark premium and poverty line, which price the premium tax credit.
     """
 
     wages: float
     primary_wages: float
-    deferral: float
-    hsa_contribution: float
+    primary_deferral: float
+    primary_hsa: float
     other_income: float
     account_owner: int
     marketplace: tuple[float, float, float]
@@ -56,7 +56,7 @@ class SharedHousehold:
         """Refuse an unknown account owner and non-finite amounts."""
         if self.account_owner not in (1, 2):
             raise ValueError('The traditional account owner is 1 (primary) or 2 (spouse).')
-        amounts = (self.wages, self.primary_wages, self.deferral, self.hsa_contribution, self.other_income,
+        amounts = (self.wages, self.primary_wages, self.primary_deferral, self.primary_hsa, self.other_income,
                    *self.marketplace)
         if len(self.marketplace) != 3 or not all(isfinite(value) for value in amounts):
             raise ValueError('Shared state household amounts must be finite.')

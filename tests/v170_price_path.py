@@ -13,7 +13,7 @@ saved rounding put back still equals the v1.7.0 records by hex. Nothing under ``
 imports this module, and ``test_risk_precision_moves`` holds that.
 
 ``price_path``, ``_amount`` and ``_before_medicare`` are the engine's last copies, unchanged
-but for the last sentences of ``price_path``'s docstring; ``plan_model`` and ``priced_model``
+but for the last sentences of ``price_path``'s docstring and the primary's saving, which Missouri reads since cp5-h4-3; ``plan_model`` and ``priced_model``
 are the deleted route of ``market.path_model`` (its ``_plan_model`` and pricing call).
 """
 
@@ -37,6 +37,11 @@ def _amount(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError('The plan needs a number where an entered row or a fact of a year holds none.')
     return value
+
+
+def primary_saving(primary_wages: float, wages: float, saving: float) -> float:
+    """Return the primary's part of a household's saving as v1.7.0 split it for Missouri: by the share of pay."""
+    return saving * (primary_wages / wages if wages > 0 else 0.0)
 
 
 def _before_medicare(age: int, medicare_age: float) -> bool:
@@ -134,7 +139,8 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
             aca=(aca_actual*med_ratio,benchmark*med_ratio,fpl),roth_target=entered(35)*cpi if period.working else 0,
             savings_capacity=(limit+(catchup if period.age>=50 else 0),
                               limit+(catchup if period.spouse_age>=50 else 0) if period.has_spouse else 0),
-            roth_phaseout=phaseout,dating_rate=i[14])
+            roth_phaseout=phaseout,dating_rate=i[14],
+            primary_deferral=primary_saving(period.primary_wages,period.wages,deferral+hsa),primary_hsa=0.0)
         periods.append(repriced)
     result.periods=tuple(periods)
     v170_surcharge.put_back(result)

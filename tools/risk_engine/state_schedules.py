@@ -495,12 +495,11 @@ def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: M
     capital, draw = _need(measures, 'federal_capital'), _need(measures, 'traditional_draw')
     gain = ops.max2('MissouriGainSubtraction', zero, capital)
     if state.joint:
-        wage_share = household.primary_wages / household.wages if household.wages > 0 else 0.0
         # The plain order (missouri_shared_quote.owners): the shared half, then the primary's own lines.
         shared = ops.scale(0.5, ops.add(ops.add(ops.add(ops.add(
             _const(household.other_income), _kept(ops, income.investment_interest, measures)),
             _kept(ops, income.qualified_dividends, measures)), benefits), capital))
-        first = _const(household.primary_wages - (household.deferral + household.hsa_contribution) * wage_share)
+        first = _const(household.primary_wages - household.primary_deferral - household.primary_hsa)
         if household.account_owner == 1:
             first = ops.add(first, ops.add(draw, _need(measures, 'conversion')))
         first = ops.add(first, shared)
