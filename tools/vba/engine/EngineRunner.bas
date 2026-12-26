@@ -37,12 +37,16 @@ Private mStatusText As Variant
 Private mCursor As Long
 
 ' Stop with the engine's error number and a plain reason.
+' Rule: a run that stops before the write begins changes no cell.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineRunner", reason
 End Sub
 
 ' Take the run for one request. While a run is in progress the request is refused as busy,
 ' and the request of the running calculation is left as it is.
+' Rule: one run at a time: a request made while a run is in progress is refused as busy.
+' Source: record:run-states-and-invariants
 Private Function Claim(ByVal runKind As Long) As Boolean
     If mRunning Then
         mOutcome = ENGINE_OUTCOME_BUSY
@@ -55,30 +59,40 @@ Private Function Claim(ByVal runKind As Long) As Boolean
 End Function
 
 ' Calculate the base plan. The Calculate button runs this.
+' Rule: the base plan is calculated only on request; editing an input starts no run.
+' Source: record:recalculation-trigger-decision-a11
 Public Sub CalculatePlan()
     If Claim(ENGINE_RUN_BASE) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
 ' Calculate the market batch for the current base plan.
+' Rule: the batch can be current only while the base result is current with the same fingerprint.
+' Source: record:run-states-and-invariants
 Public Sub CalculateMarket()
     If Claim(ENGINE_RUN_MARKET) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
 ' Show one market path of the current batch in the path ledger.
+' Rule: viewing a path writes only to Path_Ledger.
+' Source: record:run-states-and-invariants
 Public Sub ViewPath()
     If Claim(ENGINE_RUN_VIEW) Then RunEngine 0, 0, 0, 0
     Announce
 End Sub
 
-' Ask the running calculation to stop. It stops between two market paths.
+' Ask the running calculation to stop. It stops at its next check for a cancel.
+' Rule: a cancel is never seen inside a path or once the write has begun.
+' Source: record:the-write-is-not-atomic
 Public Sub CancelCalculate()
     If mRunning Then mCancelRequested = True
 End Sub
 
-' Test entry point: run with a fault at one stage, and show no dialog. The stage is a
-' fault stage of EngineTypes, plus 100 for a market run or 200 for a path view.
+' Test entry point: run with a fault at one stage, and show no dialog. The stage is a fault stage of
+' EngineTypes, plus 100 for a market run, 200 for a path view or 300 for the comparison.
+' Rule: only this procedure may pass a fault to a run, and no code calls it.
+' Source: record:the-engine-skeleton
 Public Sub EngineTest_Run(ByVal stage As Long, ByVal faultCount As Long)
     If stage < 0 Then Refuse "Unknown test stage."
     Select Case stage \ ENGINE_FAULT_RUN_STEP
@@ -94,11 +108,15 @@ Public Sub EngineTest_Run(ByVal stage As Long, ByVal faultCount As Long)
 End Sub
 
 ' How the last run ended: the outcome, a bar, and the message for the user.
+' Rule: a run keeps its message as it was raised; only the dialog puts it in words.
+' Source: record:what-the-dialog-says
 Public Function EngineRunner_LastOutcome() As String
     EngineRunner_LastOutcome = mOutcome & "|" & mMessage
 End Function
 
 ' Tell the user how the run ended, unless it finished with nothing to report.
+' Rule: only the dialog puts the message of a run in words.
+' Source: record:what-the-dialog-says
 Private Sub Announce()
     If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "Retirement Planner"
 End Sub
@@ -185,17 +203,23 @@ End Function
 
 ' Test seam: a second request arrives while this run is in progress. It must be refused
 ' as busy, and this run goes on as it was requested.
+' Rule: a second request must be refused as busy, and the run goes on.
+' Source: record:the-engine-skeleton
 Private Sub SecondRequest()
     If Claim(ENGINE_RUN_VIEW) Then Refuse "Injected fault: a second request was not refused while a run was in progress."
     If mOutcome <> ENGINE_OUTCOME_BUSY Then Refuse "Injected fault: a second request was not reported as busy."
 End Sub
 
 ' Stop the run when Cancel was requested.
+' Rule: a run that is cancelled before the write begins changes no cell.
+' Source: record:run-states-and-invariants
 Private Sub CheckCancelled()
     If mCancelRequested Then Err.Raise ENGINE_CANCELLED, "EngineRunner", "Calculation cancelled."
 End Sub
 
 ' Remember the Excel settings a run changes.
+' Rule: Excel's settings are saved and given back on every exit.
+' Source: record:the-engine-skeleton
 Private Sub SaveExcelState()
     mModeChanged = False
     mCalculation = Application.Calculation
@@ -208,6 +232,8 @@ Private Sub SaveExcelState()
 End Sub
 
 ' Give Excel its settings back. Returns how many could not be restored.
+' Rule: Excel's settings are saved and given back on every exit.
+' Source: record:the-engine-skeleton
 Private Function RestoreExcelState() As Long
     Dim lost As Long
     On Error Resume Next
@@ -255,7 +281,9 @@ Private Function RestoreExcelState() As Long
     RestoreExcelState = lost
 End Function
 
-' A market batch needs a current base plan, and a path view needs a current batch.
+' Refuse a market batch without a current base plan, and a path view without a current batch.
+' Rule: a batch is current only if the base result is current with the same fingerprint.
+' Source: record:run-states-and-invariants
 Private Sub RequireReady()
     If mRequest = ENGINE_RUN_MARKET Then
         If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then
@@ -269,6 +297,8 @@ Private Sub RequireReady()
 End Sub
 
 ' Copy a typed grid into a block the Writer can assign in one step.
+' Rule: the kernel computes on arrays, and the writer writes once per sheet.
+' Source: record:engine-modules
 Private Function AsBlock(ByRef grid() As Double, ByVal rowTotal As Long, ByVal columnTotal As Long) As Variant
     Dim block() As Variant
     Dim r As Long
@@ -282,7 +312,9 @@ Private Function AsBlock(ByRef grid() As Double, ByVal rowTotal As Long, ByVal c
     AsBlock = block
 End Function
 
-' Compute every base ledger in memory.
+' Compute every base ledger of the test fixture in memory.
+' Rule: the kernel computes on arrays and does not touch the worksheet.
+' Source: record:engine-modules
 Private Sub ComputeFixture(ByRef ledgers() As Variant, ByVal faultStage As Long)
     Dim k As Long
     Dim grid() As Double
@@ -297,8 +329,10 @@ Private Sub ComputeFixture(ByRef ledgers() As Variant, ByVal faultStage As Long)
     Next k
 End Sub
 
-' Compute the market batch in memory, one path at a time. Returns how many paths need
+' Compute the market batch of the test fixture in memory, one path at a time. Returns how many paths need
 ' review. Every path is run and counted, so none drops out of the denominator.
+' Rule: a path that needs review makes the batch incomplete, and the prior batch stays.
+' Source: record:run-states-and-invariants
 Private Function ComputeMarket(ByRef ledgers() As Variant, ByVal faultStage As Long, ByVal faultCount As Long) As Long
     Dim capacity As Long
     Dim pathTotal As Long
@@ -358,7 +392,9 @@ Private Function ComputeMarket(ByRef ledgers() As Variant, ByVal faultStage As L
     ComputeMarket = review
 End Function
 
-' Compute the one path the inputs ask to view.
+' Compute the one path of the test fixture that the inputs ask to view.
+' Rule: viewing a path writes only to Path_Ledger.
+' Source: record:run-states-and-invariants
 Private Sub ComputeView(ByRef ledgers() As Variant)
     Dim pathIndex As Long
     Dim grid() As Double
@@ -372,6 +408,8 @@ End Sub
 ' Run the request that Claim took. A fault stage other than zero comes only from the test
 ' entry point. Sets the outcome and the message, shows no dialog, and always gives the
 ' run back, so the next request can be claimed.
+' Rule: a run that stops before the write begins changes no cell, and Excel's settings come back on every exit.
+' Source: record:run-states-and-invariants, record:the-engine-skeleton
 Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long, ByVal faultCompare As Long, ByVal faultRows As Long)
     Dim ledgers(1 To 11) As Variant
     Dim context As Variant
@@ -512,17 +550,25 @@ CleanExit:
     On Error GoTo 0
 End Sub
 
+' How many times the last market run let Excel handle its events.
 ' Last market run only. Measure time in DoEvents separately from the calculation.
+' Rule: cancel is seen only between paths, where the run yields to Excel.
+' Source: record:the-write-is-not-atomic
 Public Function EngineRunner_MarketYields() As Long
     EngineRunner_MarketYields = mMarketYields
 End Function
 
 ' Return elapsed seconds spent pumping events, including a midnight rollover.
+' Rule: the last market run yields to Excel only between paths.
+' Source: record:the-write-is-not-atomic
 Public Function EngineRunner_YieldSeconds() As Double
     EngineRunner_YieldSeconds = mYieldSeconds
 End Function
 
+' Show the progress of the market run and let Excel handle its events, when it is time or at the end.
 ' A final yield is mandatory. No event handler may interrupt the subsequent publication.
+' Rule: cancel is seen only between paths, where the run yields to Excel.
+' Source: record:the-write-is-not-atomic
 Private Sub YieldMarket(ByRef tick As Double, ByVal posted As Long, ByVal total As Long, ByVal last As Boolean)
     Dim started As Double
     Dim elapsed As Double
@@ -537,7 +583,10 @@ Private Sub YieldMarket(ByRef tick As Double, ByVal posted As Long, ByVal total 
     mYieldSeconds = mYieldSeconds + elapsed
 End Sub
 
+' Run the market batch of the product workbook and write it when it is complete.
 ' A request owns its original settings. Publish only after the final yield and a fresh comparison.
+' Rule: the earlier batch stays until the workbook accepts the complete new one.
+' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run, record:run-states-and-invariants
 Private Sub RunProductMarket(ByVal faultStage As Long, ByVal faultCount As Long)
     Dim baseKey As Variant
     Dim marketKey As String
@@ -607,7 +656,10 @@ Private Sub RunProductMarket(ByVal faultStage As Long, ByVal faultCount As Long)
     mOutcome = ENGINE_OUTCOME_DONE
 End Sub
 
+' Set Excel to manual calculation for the write, when this is the only open workbook.
 ' Enter manual mode only after the final yield, when no other workbook can be disturbed.
+' Rule: Excel's calculation setting comes back when the run ends.
+' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run
 Private Sub HoldCalculation()
     If EngineSheetRead_Alone() And mCalculation <> xlCalculationManual Then
         mModeChanged = True
@@ -619,17 +671,25 @@ Private Sub HoldCalculation()
     End If
 End Sub
 
+' How the base plan and the comparison of the last plan run ended, as one text.
 ' The most recent base claim owns two independently reportable results.
+' Rule: a comparison that stops leaves the result of the plan as it is.
+' Source: record:run-states-and-invariants
 Public Function EngineRunner_LastPhases() As String
     EngineRunner_LastPhases = "base=" & mBasePhase & ";compare=" & mComparePhase
 End Function
 
 ' Grid prices completed during the last plan calculation, separate from the custom price.
+' Rule: the Runner owns the state of a run, and only a finished row counts.
+' Source: record:engine-modules
 Public Function EngineRunner_ComparisonRows() As Long
     EngineRunner_ComparisonRows = mGridRows
 End Function
 
+' Count one finished comparison row, let Excel handle its events when it is time, and stop on a cancel.
 ' A comparison has no sheet writes between rows. Any pending cancellation ends the phase.
+' Rule: a comparison that is cancelled before its write changes no cell.
+' Source: record:run-states-and-invariants
 Public Sub EngineRunner_CompareCheckpoint(ByVal rowNumber As Long)
     If Not mComparing Or rowNumber <> mGridRows + 1 Or rowNumber > 51 Then Refuse "Unexpected comparison row."
     mGridRows = rowNumber
@@ -642,7 +702,10 @@ Public Sub EngineRunner_CompareCheckpoint(ByVal rowNumber As Long)
     CheckCancelled
 End Sub
 
+' Price the conversion comparison after a base run and write it.
 ' Compare only against the in-memory projection just calculated from this base context.
+' Rule: a comparison that stops before its write changes no cell; an input that changed stops it.
+' Source: record:run-states-and-invariants, record:the-run-state-cases
 Private Sub RunComparison(ByVal baseContext As Variant, ByVal faultStage As Long, ByVal faultCount As Long)
     Dim ledgers(1 To 11) As Variant
     Dim context As Variant
@@ -701,7 +764,10 @@ Failed:
     mMessage = Trim$(priorNote & " The base plan was retained. " & reason)
 End Sub
 
+' Calculate the selected market path again and show it on the path sheet.
 ' Reopen the selected market record, reprice the path once and recheck every source after the last yield.
+' Rule: a path is shown only when its recalculation matches the saved trial.
+' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run
 Private Sub RunProductView(ByVal faultStage As Long, ByVal faultCount As Long)
     Dim baseKey As Variant
     Dim marketKey As String

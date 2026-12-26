@@ -37,14 +37,9 @@ RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 # The file that holds the lists and numbers below.
 LISTS = Path(__file__)
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
-WAITING_MOST = 44
+WAITING_MOST = 15
 # Each module, then its procedures.
 WAITING = """
-EngineRunner: Announce AsBlock CalculateMarket CalculatePlan CancelCalculate CheckCancelled Claim ComputeFixture
-    ComputeMarket ComputeView EngineRunner_CompareCheckpoint EngineRunner_ComparisonRows EngineRunner_LastOutcome
-    EngineRunner_LastPhases EngineRunner_MarketYields EngineRunner_YieldSeconds EngineTest_Run HoldCalculation Refuse
-    RequireReady RestoreExcelState RunComparison RunEngine RunProductMarket RunProductView SaveExcelState
-    SecondRequest ViewPath YieldMarket
 ParityCodec: ParityCodec_Begin ParityCodec_Decode ParityCodec_Encode ParityCodec_End ParityCodec_FromTokens
     ParityCodec_LedgerLine ParityCodec_PieceLines ParityCodec_Quote ParityCodec_ReadLines ParityCodec_ReadValues
     ParityCodec_Unquote ParityCodec_Whole Prepare Refuse TopBits
