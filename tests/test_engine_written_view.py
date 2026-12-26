@@ -160,7 +160,7 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '9c69527b8979955b0cc85b271b84ba0fafea8ddb97f9a49acb0decd08c55f609')
+                         'd9e9fed8479382e31f2a43effa88a3f6d45a57d90faabd9861b4dc48fb7e2258')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""

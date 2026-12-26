@@ -63,9 +63,9 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
-# HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4, the spouse's benefit since cp5-h1-2
-# and the basis of each benefit since cp5-h1-3.
-USED_ROWS = (143, 144, 145, 146, 147, 148, 149, 152, 153)
+# HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4, the spouse's benefit since cp5-h1-2,
+# the basis of each benefit since cp5-h1-3 and the birth months since cp5-h1-4.
+USED_ROWS = tuple(range(143, 154))
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -90,12 +90,20 @@ ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'E
          150: 'Enter a whole month from 1 to 12', 151: 'Enter a whole month from 1 to 12',
          152: 'Enter an amount from 0 to 1 trillion', 153: 'Enter an amount from 0 to 1 trillion'}
 
-# What it adds after the place, for a claim that is made or late and for no benefit (cp5-h1-1).
+# What it adds after the place, for a claim that is made or late, for no benefit (cp5-h1-1) and for a month that is not needed (cp5-h1-4).
 ADDED = {147: '. If your spouse has claimed, enter the age then. If they claimed after 70, or are over 70 and have not, enter 70. '
               'With no benefit, enter 0 for it and any of these ages.',
+         150: ' unless you claim Social Security before 67 and have wages in the year you reach 67.',
+         151: ' unless your spouse claims Social Security before 67 and has wages in the year they reach 67.',
          **dict.fromkeys((148, 149), ' if there is no benefit.')}
 # The rows the check of a basis reads: the amount, the person's age and their claim age. Then the rows it names on Plan Inputs.
 BASIS = {148: (44, 8, 45, 25, 21), 149: (146, 9, 147, 26, 23)}
+# When a birth month may not be blank: the person claims before 67 and has wages and a benefit in the year they reach it (cp5-h1-4).
+NEEDED = {
+    150: 'IF(COUNT(B8,B10,B12,B13,B44,B45,B53)=7,AND(B8<67,B45<67,B10>67,B53>=67,B12>0,B13>-1,IF(COUNTIF(B137,"Joint"),IF(COUNT(B11,B54,B55,B126,'
+         'B146)=5,IF(B54<67,B55*(B44+B146)>0,AND(B44>0,OR(B11=1,B126>0))),FALSE),B44>0)),FALSE)',
+    151: 'IF(COUNT(B8,B9,B10,B11,B12,B13,B53,B54,B126,B146,B147)=11,AND(B9<67,B147<67,B146>0,B12>0,B13>-1,B11<>1,B126<1,B8+67-B9<B10,'
+         'B8+67-B9<=B53,B8+67-B9<=B54),FALSE)'}
 
 
 def said_of(row: int) -> str:
@@ -511,7 +519,7 @@ class Build(TestCase):
     """The staged rows, and the pairing of each visible label with the input its row feeds."""
 
     def test_rows_are_placed(self) -> None:
-        """Each staged row has its label, unit, note, links and active cell. Rows 155 to 158 are notices, 159 is empty and 160 is what reports show."""
+        """Each staged row has its label, unit, note, links and active cell. Rows 155 to 159 are notices, and 160 is what reports show."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
         for staged in input_order.STAGED:
@@ -524,12 +532,13 @@ class Build(TestCase):
                 self.assertEqual(formulas[input_order.SHEET][f'B{visible}'], f'Inputs!B{row}')
                 for column in 'DEF':
                     self.assertEqual(formulas['Inputs'][f'{column}{row}'], input_order.relay(f'{column}{row}')[1:])
-        month = 'Enter 1 to 12, the month you were born. Blank = not given.'
+        month = ('1 to 12. Needed for a claim before 67 with wages in the year of age 67: the earnings test counts the months before this one. '
+                 'Blank = not needed.')
         self.assertEqual([text_of(texts['Inputs'], f'G{row}') for row in (150, 151)], [month, f'Joint only. {month}'])
         # Rows 8 and 9 hold the age reached in the opening year, which the birth year gives.
         self.assertEqual([text for cell, text in texts['Inputs'].items() if 'start of the opening year' in text], [])
-        notices = ({'A155', 'A156', 'A157', 'A158', 'A160'},
-                   {'B158', *(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG'), *(f'{column}156' for column in 'BCDE'),
+        notices = ({'A155', 'A156', 'A157', 'A158', 'A159', 'A160'},
+                   {'B158', 'B159', 'D159', 'E159', *(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG'), *(f'{column}156' for column in 'BCDE'),
                     *(f'{column}160' for column in 'BCDEF')})
         for cells, notice in zip((texts['Inputs'], formulas['Inputs']), notices, strict=True):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
@@ -572,9 +581,9 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {19, 21, 22, 23, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
+        self.assertEqual(tall, {13, 15, 19, 21, 22, 23, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
         # Four lines, or five.
-        taller = {**dict.fromkeys((19, 21, 24, 25, 26, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
+        taller = {**dict.fromkeys((15, 19, 23, 24, 25, 26, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((21, 22, 49, 52), 72.)}
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
 
@@ -646,11 +655,13 @@ class Validation(TestCase):
                 amount, age, claim, basis_shown, amount_shown = BASIS[row]
                 right = right.replace(blank, f'IF(ISTEXT({cell}),AND({cell}="",COUNTIF(B{amount},">0")=0),FALSE)')
                 expected = (f'IF({right},IF(IF(COUNT(B{age},B{claim})=2,AND({cell}=2,COUNTIF(B{amount},">0"),B{age}>=B{claim}),FALSE),'
-                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount paid now, '
-                            f'or the amount at the claim age if nothing is paid yet. The claim age is reached by the opening year.","OK"),{message})')
+                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount before any is withheld '
+                            f'for wages, or at claim age if not claimed yet. That age is reached by the opening year.","OK"),{message})')
                 if row in JOINT_ONLY:
                     expected = f'IF(IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE),{expected},"OK")'
             else:
+                if row in NEEDED:
+                    right = right.replace(f'{cell}="",FALSE)', f'IF({cell}="",NOT({NEEDED[row]}),FALSE),FALSE)')
                 if row in JOINT_ONLY:
                     message = f'IF(ISTEXT(B137),IF(EXACT(B137,"Joint"),{message},"OK"),"OK")'
                 expected = f'IF({right},"OK",{message})'
@@ -705,7 +716,7 @@ class Status(TestCase):
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
                           **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS if row not in USED_ROWS}})
-        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H37', 'H38', 'H39', 'H45', 'H92'])
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H22', 'H37', 'H38', 'H39', 'H45', 'H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
         for cell, title in index.items():

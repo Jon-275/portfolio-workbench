@@ -112,12 +112,12 @@ Public Const PAYROLL_COLUMN_TOTAL As Long = 35
 
 ' Where each group starts in the facts field list
 Public Const FACTS_BASE_YEAR As Long = 0
-Public Const FACTS_BASE_POLICY As Long = 64
-Public Const FACTS_BASE_OPENING As Long = 118
-Public Const FACTS_BASE_ASSUMPTIONS As Long = 140
-Public Const FACTS_BASE_LAW As Long = 153
-Public Const FACTS_BASE_PAYROLL As Long = 197
-Public Const FACTS_FIELD_TOTAL As Long = 211
+Public Const FACTS_BASE_POLICY As Long = 66
+Public Const FACTS_BASE_OPENING As Long = 120
+Public Const FACTS_BASE_ASSUMPTIONS As Long = 142
+Public Const FACTS_BASE_LAW As Long = 155
+Public Const FACTS_BASE_PAYROLL As Long = 199
+Public Const FACTS_FIELD_TOTAL As Long = 213
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -184,7 +184,9 @@ Public Const FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD As Long = 61
 Public Const FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY As Long = 62
 Public Const FACT_CONTRIBUTION_LIMITS_HSA_FAMILY As Long = 63
 Public Const FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP As Long = 64
-Public Const FACT_TOTAL As Long = 64
+Public Const FACT_EARNINGS_TEST_EXEMPT_BEFORE As Long = 65
+Public Const FACT_EARNINGS_TEST_EXEMPT_DURING As Long = 66
+Public Const FACT_TOTAL As Long = 66
 
 ' Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 Public Const POLICY_FEDERAL_DEDUCTION As Long = 1

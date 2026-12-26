@@ -340,17 +340,17 @@ PAGES: Mapping[str, tuple[str, str, str, str]] = {
 
 
 # The row of Plan Inputs that each note stands beside, by its row of Inputs, and which notes are estimates.
-SEEN_ON = {67: 92, 143: 37, 144: 45, PRIMARY_PRIOR: 38, SPOUSE_PRIOR: 39}
+SEEN_ON = {45: 22, 67: 92, 143: 37, 144: 45, PRIMARY_PRIOR: 38, SPOUSE_PRIOR: 39}
 ESTIMATES = frozenset((143, PRIMARY_PRIOR, SPOUSE_PRIOR))
 
 
 def longest_notes() -> dict[int, str]:
-    """Return the longest text of each note: a spouse's start age as entered, an HSA by estimate, and both wages at the largest salary."""
+    """Return the longest text of each note: a spouse's start age as entered, an HSA by estimate, both wages at the largest salary, and withheld benefits."""
     ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
     coverage = [plan_notices.coverage_text(plan_notices.Coverage(2026, 30, 30, 70, 90, 90, True, owns, 126, 1e12, 0, 1, None)) for owns in (False, True)]
     yours, theirs = plan_notices.wages_sentences(pay_of({**PAY, 12: 1e12, 126: 0.5}))
     return {67: max(map(plan_notices.text, ages), key=len), 143: max(coverage, key=len), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs,
-            144: plan_notices.HSA_TEXT}
+            144: plan_notices.HSA_TEXT, 45: plan_notices.WITHHELD}
 
 
 def combinations() -> Iterator[tuple[dict[int, str], int, str]]:
@@ -424,7 +424,7 @@ class Notice(unittest.TestCase):
         for notes, used, expected in combinations():
             self.assertEqual(plan_notices.report_text(notes, used), expected)
             shown.append(expected)
-        self.assertEqual((len(shown), sum(text.endswith('.') and 'notes apply' in text for text in shown)), (32, 26))
+        self.assertEqual((len(shown), sum(text.endswith('.') and 'notes apply' in text for text in shown)), (64, 57))
         # Two ordinary notes are both shown.
         pair_of = {143: 'HSA coverage type is not entered. This plan assumes self-only coverage for your HSA, 2027-2035.', PRIMARY_PRIOR: YOURS.format('80,000')}
         shown.append(plan_notices.report_text(pair_of, 2))

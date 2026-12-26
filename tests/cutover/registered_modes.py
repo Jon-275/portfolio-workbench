@@ -21,7 +21,8 @@ import parity_fields as fields
 # And with cp4-l2b: the reader has one more probe.
 # And with cp5-h7-a: one more probe, 12 more refusals of the facts, and the source figures in what each plan reads.
 # And with cp5-h1-3: 8 more refusals of the facts, and one more probe.
-REGISTRY = 'f9f14c3f92a48543837de66a6835b7deed9ab3372c5516dc9db16b7010c8dd31'
+# And with cp5-h1-4: 11 more refusals of the facts, and the two exempt amounts of each year.
+REGISTRY = 'c534c2d20d3fa2dc2f370fb7c165a2123f413dafec56c46661cb2458031cb994'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
@@ -37,7 +38,7 @@ def _kernel(root: Path) -> dict[str, Any]:
     expected = {
         KERNEL[0]: "self.checked_base('base')",
         KERNEL[1]: "counts = self.checked_base('audit')",
-        KERNEL[2]: 'self.assertEqual(compared, 5321)',
+        KERNEL[2]: 'self.assertEqual(compared, 5446)',
         LEGACY: "self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')",
     }
     if owner.decorator_list or nightly.LEDGER_TESTS != KERNEL:

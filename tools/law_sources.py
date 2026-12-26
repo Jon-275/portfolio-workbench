@@ -196,7 +196,9 @@ _BLOCKS = (
         ), (
             Source('91 FR 67380', 'Cost-of-Living Increase and Other Determinations for 2027',
                    'https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21796.htm'),
-        ), '2027', 'cp5-h1-4', ('Each monthly amount is rounded to the nearest $10. The yearly amount is twelve times it.',)),
+        ), '2027', 'cp5-h1-4', (
+            'Each monthly amount is rounded to the nearest $10. The yearly amount is twelve times it. After 2027 the plan estimates both from '
+            'its own prices. The law follows national average wages.',), USED),
     Block(
         'senior_deduction', 'Deduction for people aged 65 or over', 504, ('Value',), (
             Row('Amount per person', (6_000,), ('26 USC 151(d)(5)(C)',)),

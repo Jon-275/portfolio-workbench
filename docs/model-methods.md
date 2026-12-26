@@ -44,9 +44,32 @@ Each person has their own benefit. It starts in the year that person reaches the
 - **An amount at full retirement age.** If you say that an amount is for full retirement age, the plan changes it once for the claim age. It falls by 5/9 of 1% for each of the first 36 months before full retirement age and by 5/12 of 1% for each month before those. It rises by 2/3 of 1% for each month after, up to age 70. For someone born in 1960 or later, $40,000 at 67 is $28,000 from 62 and $49,600 from 70. An amount at the claim age is used as entered. [Early and late retirement](https://www.ssa.gov/oact/quickcalc/early_late.html)
 - **Full retirement age.** It is 66 and 6 months for births in 1957, 66 and 8 months in 1958, 66 and 10 months in 1959, and 67 from 1960. Someone born earlier is 70 or over in the first year of any plan, so they enter the amount at their claim age. The plan counts whole years from the birth year. It takes the claim to be in the month of the birthday. Two details of the law are left out: a person born on January 1 counts with the year before, and a person born on the first of a month reaches an age the month before.
 - **After a first death.** From the next year the survivor has the entered share of both benefits together, from the year the primary reaches their claim age. The spouse's benefit ends, so no benefit is paid in the years between. The share also counts a spouse's benefit that they had not claimed yet. Each benefit counts with the change for its own claim age. With benefits of $30,000 and $10,000 and a share of 60%, the survivor has $24,000 a year in opening-year prices.
+- **Wages before 67.** Wages can reduce a benefit that starts before 67. See [Wages before full retirement age](#wages-before-full-retirement-age).
 - **What the plan leaves out.** It adds no spousal benefit to a low own benefit, and it does not apply Social Security's own rules and limits for a surviving spouse. If the person would receive a spousal benefit, enter the total they expect. [Benefits for a spouse](https://www.ssa.gov/oact/quickcalc/spouse.html)
 
 A `Single` plan has one benefit and reads no spouse row.
+
+<a id="wages-before-full-retirement-age"></a>
+
+### Wages before full retirement age
+
+If you work while you receive a benefit that you claimed before 67, Social Security withholds part of it. The plan tests each person's own wages against their own benefit. It uses the wages before 401(k) and HSA savings.
+
+| Year | What is withheld |
+| --- | --- |
+| From the claim year to the year before 67 | $1 for each $2 of wages above **$25,560** in 2027 |
+| The year of 67 | $1 for each $3 above **$67,920** in 2027. Only the months before the birthday month count, for the wages, the benefit and the limit on what is withheld. |
+| After that, or with a claim at 67 or later | Nothing |
+
+The plan rounds the amount down to a whole dollar and never withholds more than the benefit. For example, someone of 62 with a benefit of $40,000 and wages of $95,000 in 2027 has $34,720 withheld and receives $5,280.
+
+- **What the plan uses.** Cash, taxes, Marketplace credits, the Medicare surcharge and the market tests all use the benefit received. **Projection** shows the benefit, the amount withheld and the amount received for each person.
+- **Later years.** The two amounts follow the plan's own inflation from 2027, rounded to the nearest $10 a month, and never fall. The law follows national average wages, so later amounts are estimates.
+- **After a first death.** The survivor's benefit is tested on all the wages of the household, as the wages are then the primary's.
+- **In the year of 67.** The plan spreads the year's wages and benefit evenly over twelve months. A person born on the first of a month reaches an age the month before, which is left out here too.
+- **What the plan leaves out.** Benefits withheld are not credited back at full retirement age in this model, so the later benefit is a low estimate. The rule for a first year of retirement, which looks at each month on its own, is also left out.
+
+[How work affects your benefits](https://www.ssa.gov/pubs/EN-05-10069.pdf)
 
 ## Tax rates and healthcare credits
 

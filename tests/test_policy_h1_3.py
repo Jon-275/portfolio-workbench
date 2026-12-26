@@ -58,19 +58,19 @@ CLAIMS = range(62, 71)
 STATUS = {BASIS: 'Enter 1 or 2 on Plan Inputs row 25, or leave it blank if there is no benefit.',
           THEIR_BASIS: 'Enter 1 or 2 on Plan Inputs row 26, or leave it blank if there is no benefit.'}
 STARTED = {
-    BASIS: 'Enter 1 on Plan Inputs row 25, and on row 21 the yearly amount paid now, or the amount at the claim age if nothing is paid '
-           'yet. The claim age is reached by the opening year.',
-    THEIR_BASIS: 'Enter 1 on Plan Inputs row 26, and on row 23 the yearly amount paid now, or the amount at the claim age if nothing is '
-                 'paid yet. The claim age is reached by the opening year.'}
+    BASIS: 'Enter 1 on Plan Inputs row 25, and on row 21 the yearly amount before any is withheld for wages, or at claim age if not '
+           'claimed yet. That age is reached by the opening year.',
+    THEIR_BASIS: 'Enter 1 on Plan Inputs row 26, and on row 23 the yearly amount before any is withheld for wages, or at claim age if not '
+                 'claimed yet. That age is reached by the opening year.'}
 CELL = {BASIS: 'Plan Inputs!D25', THEIR_BASIS: 'Plan Inputs!D26'}
 ENGINE_SAYS = {
     BASIS: 'Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age.',
     THEIR_BASIS: 'Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age.'}
 ENGINE_STARTED = {
-    BASIS: 'Inputs row 148 needs 1, and row 44 the yearly amount paid now, or the amount at the claim age if nothing is paid yet: '
-           'the claim age is reached by the opening year.',
-    THEIR_BASIS: 'Inputs row 149 needs 1, and row 146 the yearly amount paid now, or the amount at the claim age if nothing is paid '
-                 'yet: the claim age is reached by the opening year.'}
+    BASIS: 'Inputs row 148 needs 1, and row 44 the yearly amount before anything is withheld for wages, or the amount at the claim age if '
+           'it is not claimed yet: the claim age is reached by the opening year.',
+    THEIR_BASIS: 'Inputs row 149 needs 1, and row 146 the yearly amount before anything is withheld for wages, or the amount at the claim '
+                 'age if it is not claimed yet: the claim age is reached by the opening year.'}
 FACTORS = ('The claim factors in Tax_Tables!B476:B484 must be numbers above 0, and the full retirement ages in Tax_Tables!B485:B488 '
            'at most 12 months below the last of them.')
 BLANK: tuple[Any, ...] = (None, '')
@@ -393,7 +393,7 @@ class Entries(unittest.TestCase):
             for text in ('1 = the amount at the claim age', '2 = the amount at full retirement age', 'If benefits have started: 1.'):
                 self.assertIn(text, literals[f'G{row}'][''])
             self.assertNotIn(f'H{row}', literals)
-        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [150, 151])
+        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [])
 
     def test_a_v170_workbook_has_no_basis(self) -> None:
         """The product reads a workbook of the older layout with a blank basis, and the engine then refuses its benefit. The test side says 1."""

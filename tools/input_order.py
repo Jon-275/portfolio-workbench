@@ -32,7 +32,8 @@ class StagedInput:
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
     carry value is blank. A row with ``needed_with`` accepts a blank too, while each of those amounts is 0: a blank then
-    stands for the carry value. ``ask`` says so to the person, and ``more`` is what else the refusal tells them.
+    stands for the carry value. A birth month accepts one only while the earnings test does not need it. ``ask`` says what
+    to enter, and ``more`` is what else the refusal tells the person.
     """
 
     key: str
@@ -89,6 +90,11 @@ _CLAIM_AGE_NOTE = (f'Claimed after {OLDEST_CLAIM}, or over {OLDEST_CLAIM} and no
 # Which age a benefit amount is for: the claim age, or full retirement age, where the plan applies the claim factor.
 BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
 AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE = 1, 2
+# The birth month of each person. The earnings test needs it in the year a person reaches full retirement age. That is 67 for everyone
+# born in 1960 or later (20 CFR 404.409), and people born earlier reached theirs before the first year of any plan.
+BIRTH_MONTH_ROWS, FULL_RETIREMENT_AGE = (150, 151), 67
+_MONTH_NOTE = (f'1 to 12. Needed for a claim before {FULL_RETIREMENT_AGE} with wages in the year of age {FULL_RETIREMENT_AGE}: '
+               'the earnings test counts the months before this one. Blank = not needed.')
 _BASIS_HELP = ' if there is no benefit.'
 _BASIS_NOTE = ('1 = the amount at the claim age. 2 = the amount at full retirement age, then adjusted for the claim age. '
                'If benefits have started: 1. Blank = no benefit.')
@@ -103,7 +109,8 @@ STAGED = (
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
     StagedInput('spouse_benefit_amount', SPOUSE_BENEFIT_ROW, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit before the next January increase. The basis row below says which age it is for. '
+                'Joint only. Enter the yearly benefit before the next January increase, and before anything is withheld for wages. '
+                'The basis row below says which age it is for. '
                 'None: 0.', 0, *_AMOUNT, 'money',
                 joint_only=True, used=True),
     StagedInput('spouse_claim_age', SPOUSE_CLAIM_AGE_ROW, 'Spouse Social Security claim age', 'years',
@@ -114,10 +121,13 @@ STAGED = (
     StagedInput('spouse_benefit_basis', SPOUSE_BASIS_ROW, 'Spouse Social Security benefit basis', '1 or 2',
                 f'Joint only. {_BASIS_NOTE}', '', *_CHOICE, joint_only=True, used=True, more=_BASIS_HELP,
                 needed_with=(SPOUSE_BENEFIT_ROW,)),
-    StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
-                'Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH),
-    StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
-                'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH, joint_only=True),
+    StagedInput('primary_birth_month', BIRTH_MONTH_ROWS[0], 'Your birth month', 'month', _MONTH_NOTE, '', *_MONTH, used=True,
+                more=f' unless you claim Social Security before {FULL_RETIREMENT_AGE} and have wages in the year you reach '
+                     f'{FULL_RETIREMENT_AGE}.'),
+    StagedInput('spouse_birth_month', BIRTH_MONTH_ROWS[1], 'Spouse birth month (Joint only)', 'month', f'Joint only. {_MONTH_NOTE}', '',
+                *_MONTH, joint_only=True, used=True,
+                more=f' unless your spouse claims Social Security before {FULL_RETIREMENT_AGE} and has wages in the year they reach '
+                     f'{FULL_RETIREMENT_AGE}.'),
     StagedInput('primary_prior_sponsor_wages', 152,
                 'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
                 'For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. '
@@ -168,8 +178,8 @@ class Benefit:
 
         Such a benefit need not be paid yet: the claim can be later in that year, or not made by someone over 70.
         """
-        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount paid now, or the amount at the '
-                'claim age if nothing is paid yet. The claim age is reached by the opening year.')
+        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount before any is withheld for wages, '
+                'or at claim age if not claimed yet. That age is reached by the opening year.')
 
 
 BENEFITS = (Benefit(BENEFIT_ROW, CLAIM_AGE_ROW, BASIS_ROW, 8), Benefit(SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SPOUSE_BASIS_ROW, 9))
@@ -209,8 +219,8 @@ NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
-    BENEFIT_ROW: ('Enter your own yearly benefit before the next January increase. The basis row below says which age it is for. '
-                  'No benefit: 0. A spouse’s benefit has its own row.'),
+    BENEFIT_ROW: ('Enter your own yearly benefit before the next January increase, and before anything is withheld for wages. '
+                  'The basis row below says which age it is for. No benefit: 0. A spouse’s benefit has its own row.'),
     CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE} '
                     'In a Joint plan it still sets when a survivor’s benefit starts.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',

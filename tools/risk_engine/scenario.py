@@ -873,6 +873,29 @@ def _above_zero(sheet: Any, address: str) -> bool:
     return type(value) in (int, float) and value > 0
 
 
+def _month_needed(sheet: Any, column: str, joint: bool, row: int) -> bool:
+    """Whether the earnings test needs the birth month of this row in some year of the plan, as ``Inputs`` works it out.
+
+    It does in the year a person with wages reaches full retirement age, if they claimed before it. An entry that is no number
+    gives ``False`` here and is refused where it is read.
+    """
+    full, primary = input_order.FULL_RETIREMENT_AGE, row == input_order.BIRTH_MONTH_ROWS[0]
+    rows = (8, 10, 12, 13, 53, 44, 45, *((11, 54, 55, 126, 146) if joint else ()), *(() if primary else (9, 147)))
+    held = {number: sheet[f'{column}{number}'].value for number in rows}
+    if any(type(value) not in (int, float) for value in held.values()):
+        return False
+    # The primary's age in the year this person reaches full retirement age, and whether the household has wages then.
+    reached = full if primary else held[8] + full - held[9]
+    paid = held[8] < reached < held[10] and reached <= held[53] and held[12] > 0 and held[13] > -1
+    if not primary:
+        return paid and held[147] < full and held[146] > 0 and held[11] != 1 and held[126] < 1 and reached <= held[54]
+    if not joint:
+        return paid and held[45] < full and held[44] > 0
+    if held[54] < full:  # a survivor has all the wages and the share of both benefits
+        return paid and held[45] < full and held[55] * (held[44] + held[146]) > 0
+    return paid and held[45] < full and held[44] > 0 and (held[11] == 1 or held[126] > 0)
+
+
 def _check_started(sheet: Any, column: str, basis: int, place: str) -> None:
     """Refuse an amount at full retirement age when the claim age is reached by the opening year. Other rows pass."""
     for benefit in input_order.BENEFITS:
@@ -926,7 +949,8 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
 
     A blank stays ``None``: it is neither 0 nor the value an earlier workbook stands for. A layout without the rows gives
     that value, and so does a spouse row of a Single plan, whatever its cell holds. A row that goes with an amount is blank only
-    while the amount is 0. A layout without the rows has no basis for its benefit, so the engine refuses one above 0.
+    while the amount is 0, and a birth month only while the earnings test does not need it. A layout without the rows has no
+    basis for its benefit, so the engine refuses one above 0.
     """
     joint = profile == 'Joint'
     entered: dict[int, object] = {}
@@ -934,7 +958,8 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
         if staged.joint_only and not joint:
             continue
         place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
-        blank = staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
+        blank = (staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
+                        and not (staged.row in input_order.BIRTH_MONTH_ROWS and _month_needed(sheet, column, joint, staged.row)))
         entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal.removesuffix('.'), blank=blank)
         _check_started(sheet, column, staged.row, place)
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}

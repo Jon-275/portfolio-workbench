@@ -379,8 +379,8 @@ class Notices(unittest.TestCase):
 
 
 # Valid entries, none of them a default, for the rows that no rule uses yet.
-STAGED_ENTRIES: Mapping[int, Any] = {143: 2, 144: 0.35, 145: 0.15, 150: 11, 152: 91_000}
-JOINT_ENTRIES: Mapping[int, Any] = {146: 21_000, 147: 64, 151: 4, 153: 47_000}
+STAGED_ENTRIES: Mapping[int, Any] = {143: 2, 144: 0.35, 145: 0.15, 152: 91_000}
+JOINT_ENTRIES: Mapping[int, Any] = {146: 21_000, 147: 64, 153: 47_000}
 
 
 class InCalc(written_rows.LedgerInCalc):

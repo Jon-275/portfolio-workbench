@@ -33,8 +33,8 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
-from input_order import (AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE, BENEFIT_ROW, BENEFITS, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_BENEFIT_ROW,
-                         SPOUSE_CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, YOUNGEST_CLAIM, Benefit)
+from input_order import (AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE, BENEFIT_ROW, BENEFITS, BIRTH_MONTH_ROWS, CLAIM_AGE_ROW, FULL_RETIREMENT_AGE,
+                         OLDEST_CLAIM, ROWS, SHEET, SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, YOUNGEST_CLAIM, Benefit)
 from irmaa_history import HISTORY, MEDICARE_AGE, older_return_status, projected_return_status, record_error
 from roth_contributions import annual_limits
 
@@ -42,7 +42,8 @@ from .paths import AccountReturns
 from .plan_inputs import Conventions, PlanInputs, RiskSettings
 from .scenario import (CACHED_INPUT_ROWS, HSA_RETURN_ROWS, OLDEST_START, START_AGE_ROW, YOUNGEST_START, Cell, Scenario,
                        ScenarioError, claim_age_allowed)
-from .social_security import claim_amount, claim_numerator, full_retirement_months, gross, survivor_gross
+from .social_security import (claim_amount, claim_numerator, full_retirement_months, gross, monthly_exempt, received, survivor_gross,
+                              tested, withheld)
 
 Cells = dict[tuple[str, str], Cell]
 
@@ -91,6 +92,15 @@ CLAIM_FACTOR_REFUSAL = ('The claim factors in Tax_Tables!B476:B484 must be numbe
 HSA_CATCH_UP_AGE, NEVER_ENROLLED = 55, 126
 WITHIN_LIMIT, COVERAGE_ASSUMED = 'Within limit', ' (coverage assumed)'
 AT_MEDICARE_AGE, AFTER_OWNER_DEATH = 'Stopped at Medicare age', "Stopped at the owner's death"
+# The Social Security earnings test (42 USC 403(b) and (f)), for wages while a benefit claimed before full retirement age is paid.
+# The monthly exempt amounts of 2027 are in their block on Tax_Tables: for the years before the year of full retirement age, and
+# for the months of that year before the birth month. Later ones follow the plan's prices and are rounded to the nearest step
+# (42 USC 403(f)(8)(B)). One dollar is withheld for each two above the first amount, or each three above the second (403(f)(3)).
+EXEMPT_CELLS, EXEMPT_BASE_YEAR, EXEMPT_STEP = ('B498', 'B499'), 2027, 10
+DOLLARS_BEFORE, DOLLARS_DURING = 2, 3
+# What the plan says of a person's benefit in a year.
+NOT_CLAIMED, PAID, REDUCED, WITHHELD_IN_FULL = 'Not claimed', 'Paid', 'Reduced by earnings', 'Withheld in full'
+ENDED, NO_BENEFIT = 'Ended', 'No benefit'
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +156,17 @@ class SavingLimits(NamedTuple):
     hsa_self_only: float
     hsa_family: float
     hsa_catch_up: float
+
+
+class EarningsExempt(NamedTuple):
+    """The wages of a year that take nothing from a Social Security benefit claimed before full retirement age.
+
+    ``before`` is for the years before the year of full retirement age, and ``during`` for that year. Each is twelve times a
+    monthly amount. After 2027 each is an estimate that follows prices.
+    """
+
+    before: float
+    during: float
 
 
 class PriorWages(NamedTuple):
@@ -213,8 +234,9 @@ class YearFacts:
     published for 2027 is priced at ``tax_index / (1 + dating_rate)``. It is the entered rate,
     or the first rate of the price path when the plan opens in 2026, as in v1.7.0.
     ``deferral_by_owner`` is what the primary and the spouse save of ``deferral``. ``primary_hsa_contribution`` is
-    ``hsa_contribution`` when the primary owns that account, and 0 when a living spouse does. ``benefit_by_owner`` is the
-    primary's and the spouse's part of ``social_security``. A survivor's benefit is the primary's part.
+    ``hsa_contribution`` when the primary owns that account, and 0 when a living spouse does. ``social_security`` is what
+    the household receives, after the earnings test, and ``benefit_by_owner`` is the primary's and the spouse's part of it. A
+    survivor's benefit is the primary's part.
     """
 
     year: int
@@ -264,6 +286,7 @@ class YearFacts:
     primary_hsa_contribution: float
     benefit_by_owner: tuple[float, float]
     contribution_limits: SavingLimits
+    earnings_test_exempt: EarningsExempt
 
 
 class RmdStart(NamedTuple):
@@ -507,6 +530,20 @@ def saving_limits(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[SavingLimit
     return tuple(found)
 
 
+def earnings_exempt(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[EarningsExempt, ...]:
+    """Return the exempt amounts of the earnings test for each plan year in order. They follow prices and never fall."""
+    published, found = tuple(float(_positive(inputs, cell)) for cell in EXEMPT_CELLS), []
+    monthly = published
+    for row in rows:
+        base_index = 1 + row.dating_rate
+        if not all(isfinite(12 * (figure * row.tax_index / base_index)) for figure in published):
+            raise ValueError(f'The exempt amounts of the earnings test cannot be represented in {row.year}.')
+        monthly = tuple(monthly_exempt(figure, row.tax_index, base_index, EXEMPT_STEP, before)
+                        for figure, before in zip(published, monthly, strict=True))
+        found.append(EarningsExempt(12.0 * monthly[0], 12.0 * monthly[1]))
+    return tuple(found)
+
+
 def compound(base: float, n: int) -> float:
     """Return ``base`` compounded ``n`` times: start at 1.0 and multiply by ``base`` n times, in order.
 
@@ -621,6 +658,7 @@ class _Row:
     wage_index: float
     dating_rate: float
     quotes: tuple[BenefitQuote, BenefitQuote]
+    claims: tuple[int, int]
 
     @property
     def working(self) -> bool:
@@ -688,8 +726,8 @@ def _quote(inputs: PlanInputs, benefit: Benefit, opening_age: int, claim_age: in
     if not amount or basis == AT_CLAIM_AGE:
         return BenefitQuote(amount, AT_CLAIM_AGE, 0)
     if opening_age >= claim_age:
-        raise ValueError(f'Inputs row {benefit.basis} needs 1, and row {benefit.amount} the yearly amount paid now, or the '
-                         'amount at the claim age if nothing is paid yet: the claim age is reached by the opening year.')
+        raise ValueError(f'Inputs row {benefit.basis} needs 1, and row {benefit.amount} the yearly amount before anything is '
+                         'withheld for wages, or the amount at the claim age if it is not claimed yet: the claim age is reached by the opening year.')
     return BenefitQuote(amount, AT_FULL_RETIREMENT_AGE, _claim_factor(inputs, _opening_year(inputs) - opening_age, claim_age))
 
 
@@ -699,7 +737,7 @@ def _benefit_index(before: float, cpi: float, started: bool) -> float:
 
 
 def _benefits(inputs: PlanInputs, row: _Row) -> tuple[float, float]:
-    """Return a year's benefit of the primary and of the spouse.
+    """Return a year's benefit of the primary and of the spouse, before the earnings test.
 
     Each person has their own amount, times their own claim factor, on their own index. A survivor has the entered share of
     both amounts together, each with its own factor, on the primary's index, and the spouse's benefit ends. The benefit is 0
@@ -710,6 +748,55 @@ def _benefits(inputs: PlanInputs, row: _Row) -> tuple[float, float]:
         share = _number(inputs, SURVIVOR_SHARE_ROW)
         return survivor_gross(share, claim_amount(*first), claim_amount(*second), yours) if yours else 0, 0
     return gross(*first, yours) if yours else 0, gross(*second, theirs) if theirs else 0
+
+
+def _birth_month(inputs: PlanInputs, row: int) -> int:
+    """Return a birth month the earnings test needs. Nothing is assumed for a blank.
+
+    A longevity stress can reach the year that needs it when the plan as entered does not, so the message speaks of the run.
+    """
+    month = 0 if inputs.values.get(row) is None else _number(inputs, row)
+    if month not in range(1, 13):
+        raise ValueError(f'Enter a birth month from 1 to 12 on {SHEET} row {ROWS[row]}. This run has wages in the year this person '
+                         f'reaches {FULL_RETIREMENT_AGE}, and they claim Social Security before it.')
+    return int(month)
+
+
+def _withheld(inputs: PlanInputs, row: _Row, benefits: tuple[float, float], wages: tuple[float, float],
+              exempt: EarningsExempt) -> tuple[float, float]:
+    """Return what each person's own wages, before any saving, take from their own benefit. A survivor's benefit is the primary's.
+
+    The birth month is looked at only in the year a person reaches full retirement age, and only when the test applies to them.
+    """
+    def of(person: int, age: int) -> float:
+        """Return what is withheld from one person."""
+        benefit, pay, claim = benefits[person], wages[person], row.claims[person]
+        if not tested(benefit, pay, age, claim, FULL_RETIREMENT_AGE):
+            return 0
+        month = _birth_month(inputs, BIRTH_MONTH_ROWS[person]) if age == FULL_RETIREMENT_AGE else 0
+        return withheld(benefit, pay, age, claim, FULL_RETIREMENT_AGE, month, *exempt, DOLLARS_BEFORE, DOLLARS_DURING)
+
+    return of(0, row.age), of(1, row.spouse_age)
+
+
+def _timing(entitled: float, claimed: bool, benefit: float, held: float) -> str:
+    """Say how a person's benefit of a year stands. ``entitled`` is what they claim, in any units, and 0 for no benefit."""
+    if not entitled:
+        return NO_BENEFIT
+    if not claimed:
+        return NOT_CLAIMED
+    if not held:
+        return PAID
+    return REDUCED if held < benefit else WITHHELD_IN_FULL
+
+
+def _timings(inputs: PlanInputs, row: _Row, benefits: tuple[float, float], held: tuple[float, float]) -> tuple[str, str]:
+    """Say how the benefits of the primary and the spouse stand in a year. A spouse's own benefit ends when they die."""
+    (first, second), (yours, theirs) = row.quotes, row.benefit_indexes
+    if row.household == 'Survivor':
+        entitled = _number(inputs, SURVIVOR_SHARE_ROW) * (first.amount + second.amount)
+        return _timing(entitled, yours > 0, benefits[0], held[0]), ENDED if second.amount else NO_BENEFIT
+    return _timing(first.amount, yours > 0, benefits[0], held[0]), _timing(second.amount, theirs > 0, benefits[1], held[1])
 
 
 def _index(value: float, field: str, year: int) -> float:
@@ -754,7 +841,7 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     # A benefit in payment at the opening rises from the opening prices.
     in_payment = (float(opening_ages[0] >= claims[0]), float(not single and opening_ages[1] >= claims[1]))
     rows = [_Row(0, opening_year, *opening_ages, 'Single' if single else 'Joint', 'Start', 1.0, opening_index, opening_index,
-                 1.0, in_payment, 1.0, base, quotes)]
+                 1.0, in_payment, 1.0, base, quotes, claims)]
     dating_rate = rates[0] if rates and opening_year == BASE_YEAR else base
     cpi = medical_index = 1.0
     for step, rate in enumerate(rates, 1):
@@ -775,7 +862,7 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
             _phase(age, _number(inputs, 10)), cpi, tax_index, rows[-1].tax_index, medical_index,
             (_benefit_index(before, cpi, age >= claims[0]),
              _benefit_index(their_before, cpi, household == 'Joint' and spouse_age >= claims[1])),
-            wage_index, dating_rate, quotes))
+            wage_index, dating_rate, quotes, claims))
     return rows
 
 
@@ -977,8 +1064,12 @@ def _hsa_saving(inputs: PlanInputs, row: _Row, pay_left: float, limits: SavingLi
     return HsaSaving(saved, max(asked - saved, 0.0), stopped, assumed)
 
 
-def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tuple[PriorWages, PriorWages]) -> Cells:
-    """Compute one plan year's cells, each in its workbook formula's order. ``prior`` has the wages of the year before."""
+def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, exempt: EarningsExempt,
+                prior: tuple[PriorWages, PriorWages]) -> Cells:
+    """Compute one plan year's cells, each in its workbook formula's order. ``prior`` has the wages of the year before.
+
+    The ``social_security`` cell is what the household receives: the benefits less what the earnings test withholds.
+    """
     def entered(number: int) -> float:
         """Return an entered number by row."""
         return _number(inputs, number)
@@ -995,6 +1086,9 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
     spending = (max(0, entered(36 if working else 37) - entered(38)) * row.cpi + fixed) * (entered(56) if survivor else 1)
     care = _care(inputs, row.age, row.medical_index)
     yours, theirs = _benefits(inputs, row)
+    held = _withheld(inputs, row, (yours, theirs), (primary, wages - primary), exempt)
+    paid = received(yours, held[0]), received(theirs, held[1])
+    timing = _timings(inputs, row, (yours, theirs), held)
     cells: Cells = {
         ('Projection', 'A'): row.step, ('Projection', 'B'): row.year, ('Projection', 'C'): row.age,
         ('Projection', 'D'): row.spouse_age, ('Projection', 'E'): row.phase, ('Projection', 'F'): row.filing,
@@ -1003,7 +1097,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
         ('Projection', 'K'): hsa.saved,
         # The last bits of the split can put the two amounts above the entry.
         ('Projection', 'L'): max(entered(33) * row.cpi - (unmade[0] + unmade[1]), 0.0) if working else 0,
-        ('Projection', 'N'): yours + theirs,
+        ('Projection', 'N'): paid[0] + paid[1],
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,
         ('Projection', 'AG'): entered(46) * row.cpi, ('Projection', 'AW'): spending,
         ('Projection', 'AX'): inputs.one_offs.get(row.year, 0) * row.cpi, ('Projection', 'AY'): care,
@@ -1014,19 +1108,23 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
         ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status, ('Projection', 'CP'): hsa.status,
         ('Projection', 'CQ'): row.benefit_indexes[0], ('Projection', 'CR'): row.benefit_indexes[1],
         ('Projection', 'CS'): yours, ('Projection', 'CT'): theirs, ('Projection', 'CY'): yours + theirs,
+        ('Projection', 'CU'): held[0], ('Projection', 'CV'): held[1], ('Projection', 'CZ'): held[0] + held[1],
+        ('Projection', 'CW'): paid[0], ('Projection', 'CX'): paid[1],
+        ('Projection', 'DA'): timing[0], ('Projection', 'DB'): timing[1],
     }
     return cells | _health(inputs, row, care)
 
 
-def _plan_years(inputs: PlanInputs, rows: Sequence[_Row]) -> Iterator[tuple[_Row, SavingLimits, tuple[PriorWages, PriorWages], Cells]]:
-    """Compute the cells of each plan year in order, with its limits and the wages of the year before that they follow from.
+def _plan_years(inputs: PlanInputs, rows: Sequence[_Row]
+                ) -> Iterator[tuple[_Row, SavingLimits, EarningsExempt, tuple[PriorWages, PriorWages], Cells]]:
+    """Compute the cells of each plan year in order, with its limits, its exempt amounts and the wages of the year before.
 
     From the second plan year on those wages are the plan's own, shared between the two people as in that year.
     """
     prior = first_year_prior_wages(inputs)
-    for row, limits in zip(rows, saving_limits(inputs, rows), strict=True):
-        cells = _year_cells(inputs, row, limits, prior)
-        yield row, limits, prior, cells
+    for row, limits, exempt in zip(rows, saving_limits(inputs, rows), earnings_exempt(inputs, rows), strict=True):
+        cells = _year_cells(inputs, row, limits, exempt, prior)
+        yield row, limits, exempt, prior, cells
         first, second = (PriorWages(_real(cells['Projection', column], f'Projection!{column}'), False) for column in ('BT', 'BU'))
         prior = first, second
 
@@ -1077,11 +1175,11 @@ def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
 
 def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], tax: Mapping[str, Cell],
                 medical_index: float, dating_rate: float, start_age: int, divisors: Sequence[float],
-                saving: SavingLimits, prior: tuple[PriorWages, PriorWages]) -> YearFacts:
+                saving: SavingLimits, exempt: EarningsExempt, prior: tuple[PriorWages, PriorWages]) -> YearFacts:
     """Build one year's facts from its cells, with the arithmetic of the v1.7.0 engine's period.
 
     From ``start_age`` on, the year's ``rmd_divisor`` is the one of the owner's age; before it, 0. ``saving`` holds the
-    limits on what each person saves, and ``prior`` their wages of the year before.
+    limits on what each person saves, ``exempt`` the amounts of the earnings test and ``prior`` their wages of the year before.
     """
     def p(column: str) -> float:
         """Return a numeric ``Projection`` cell."""
@@ -1115,8 +1213,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
     fixed = entered(38) * (1 if year < entered(39) else entered(40) / 12 if year == entered(39) else 0)
     fixed *= entered(56) if survivor else 1
     wages, deferral, hsa_contribution, match = (p(c) for c in ('I', 'J', 'K', 'L'))
-    ss, other, exempt = (p(c) for c in ('N', 'O', 'AG'))
-    cash_income = wages - deferral - hsa_contribution + ss + other * entered(86) + exempt * entered(89)
+    ss, other, exempt_interest = (p(c) for c in ('N', 'O', 'AG'))
+    cash_income = wages - deferral - hsa_contribution + ss + other * entered(86) + exempt_interest * entered(89)
     # When a spouse who owned the health savings account dies, it is the survivor's from the next year (26 USC 223(f)(8)(A)).
     spouse_owns_hsa = entered(121) == 2 and has_spouse
     hsa_owner_age = spouse_age if spouse_owns_hsa else age
@@ -1158,7 +1256,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         owner_age=owner_age, working=working, filing_status=filing_status, survivor=survivor, has_spouse=has_spouse,
         cpi=p('G'), tax_index=p('H'), medical_index=medical_index, baseline=baseline, wages=wages,
         primary_wages=p('BT'), spouse_wages=p('BU'), deferral=deferral, hsa_contribution=hsa_contribution,
-        match=match, social_security=ss, other_income=other, exempt=exempt, cash_income=cash_income,
+        match=match, social_security=ss, other_income=other, exempt=exempt_interest, cash_income=cash_income,
         core_spending=core, fixed_spending=core - flexible, flexible_base=flexible, one_off=p('AX'),
         medical=medical, qualified_medical=qualified, long_term_care=h('K'), medicare_count=medicare_count,
         surcharge_qualifies=surcharge_qualifies, legacy_irmaa_count=legacy_irmaa_count, irmaa_single=irmaa_single,
@@ -1168,7 +1266,7 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         roth_phaseout=roth_phaseout, savings_share=entered(91) if has_spouse else 1, rmd_divisor=divisor,
         sepp_window=sepp, dating_rate=dating_rate, deferral_by_owner=(first.saved, second.saved),
         primary_hsa_contribution=0.0 if spouse_owns_hsa else hsa_contribution,
-        benefit_by_owner=(p('CS'), p('CT')), contribution_limits=saving)
+        benefit_by_owner=(p('CW'), p('CX')), contribution_limits=saving, earnings_test_exempt=exempt)
 
 
 def _check_returns(inputs: PlanInputs, years: Sequence[YearFacts]) -> None:
@@ -1197,8 +1295,9 @@ def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     tax = law_cells(inputs)
     base = assumptions(inputs)
     start_age, divisors = rmd_start(inputs).age, rmd_divisors(inputs)
-    years = tuple(_year_facts(inputs, cells, rates, tax, row.medical_index, row.dating_rate, start_age, divisors, limits, prior)
-                  for row, limits, prior, cells in _plan_years(inputs, rows))
+    years = tuple(_year_facts(inputs, cells, rates, tax, row.medical_index, row.dating_rate, start_age, divisors, limits,
+                              exempt, prior)
+                  for row, limits, exempt, prior, cells in _plan_years(inputs, rows))
     _check_returns(inputs, years)
     return PlanFacts(
         Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired, len(rows)),

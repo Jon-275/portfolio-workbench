@@ -37,10 +37,12 @@ SAVING = {'Not saving': 1, 'Within limits': 2, 'Above the limit': 3, 'Catch-up m
 HSA_SAVING = {'Not saving': 1, 'Within limit': 2, 'Above the limit': 3, 'Within limit (coverage assumed)': 4,
               'Above the limit (coverage assumed)': 5, 'Stopped at Medicare age': 6, "Stopped at the owner's death": 7}
 TESTED = {'Entered return': 1, 'Plan year': 2, 'Not covered': 3, 'Opening balances': 4}
+TIMING = {'Not claimed': 1, 'Paid': 2, 'Reduced by earnings': 3, 'Withheld in full': 4, 'Ended': 5, 'No benefit': 6, 'Opening balances': 7}
 LABELS = {
     ('Projection', 'E'): CODES['phase'], ('Projection', 'F'): CODES['filing_status'],
     ('Projection', 'CH'): CODES['household'], ('Projection', 'DE'): BASIS, ('Projection', 'DG'): TESTED,
     ('Projection', 'CN'): SAVING, ('Projection', 'CO'): SAVING, ('Projection', 'CP'): HSA_SAVING,
+    ('Projection', 'DA'): TIMING, ('Projection', 'DB'): TIMING,
     ('Healthcare', 'Z'): CODES['filing_status'],
     ('Healthcare', 'D'): COVER, ('Healthcare', 'E'): COVER, ('Healthcare', 'T'): HEALTH,
     ('Cash_Flow', 'L'): STATUS, ('Cash_Flow', 'AM'): CHECK, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
@@ -246,14 +248,14 @@ class ReportContract(unittest.TestCase):
         self.assertIn('If exponentBits = 0 Then', writer)
         self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
         self.assertIn('If words.highPart < 0 Then', writer)
-        self.assertEqual(len(LABELS) + len(ledger.CODES), 22)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 24)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 244 opening values: the 8 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """Only 251 opening values: the 1 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 244)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 251)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)

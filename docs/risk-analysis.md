@@ -71,6 +71,8 @@ Page 4 shows separate tests, each starting from the base plan:
 | Higher inflation and weaker returns | Use 5% inflation, returns two percentage points lower and an end age of at least 105. |
 | Medical budget of $18,000 or $25,000 | Add a reserve when the household's annual retirement medical costs fall below that amount at opening-year prices. |
 
+A test to a later age can reach the year someone with wages turns 67 when the plan itself does not. If they claim Social Security before 67, the market run stops until you enter their birth month, and the message names the row. The plan keeps its result. [Birth month](input-reference.md#birth-month)
+
 Medical tests use the entered survivor share. Long-term care is outside the medical minimum. The extra reserve cannot be paid from the HSA in the model.
 
 Early-loss tests apply the listed stock return for the selected years from retirement. Other assets and later years keep the plan's assumptions. These tests do not assign probabilities to inflation, medical costs or lifespan. The end age is a planning horizon.

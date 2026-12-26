@@ -19,16 +19,16 @@ from math import floor
 
 import input_order
 import law_sources
-from input_order import START_AGE_ROW
+from input_order import CLAIM_AGE_ROW, FULL_RETIREMENT_AGE, START_AGE_ROW
 from input_validation import OLDEST_START_AGE as OLDEST, YOUNGEST_START_AGE as YOUNGEST
 
-START_AGE_NOTICE, COVERAGE_NOTICE, WAGES_NOTICE, HSA_NOTICE = 155, 156, 157, 158
+START_AGE_NOTICE, COVERAGE_NOTICE, WAGES_NOTICE, HSA_NOTICE, WITHHELD_NOTICE = 155, 156, 157, 158, 159
 # With yearly budgets the account pays by the shares of these rows of Inputs.
 _SHARES = (144, 145, 124)
 # Each note a person can be shown, in the order a report page gives them: the input it stands beside on Plan Inputs, as a row of
 # Inputs, and the column and row of Inputs that hold its text.
 NOTES = ((START_AGE_ROW, 'B', START_AGE_NOTICE), (143, 'B', COVERAGE_NOTICE), (152, 'F', WAGES_NOTICE), (153, 'G', WAGES_NOTICE),
-         (_SHARES[0], 'B', HSA_NOTICE))
+         (_SHARES[0], 'B', HSA_NOTICE), (CLAIM_AGE_ROW, 'B', WITHHELD_NOTICE))
 # The rows of Inputs that hold a notice, in the same order. Column B has the notes of a row in one text.
 ROWS = tuple(dict.fromkeys(row for _, _, row in NOTES))
 # The longest text of all notes together that the cell of each report page has room for.
@@ -141,6 +141,50 @@ class Pay:
 
 
 @dataclass(frozen=True)
+class Work:
+    """The facts of the notice of withheld benefits: each person's age in the opening year, claim age and yearly amount, and the pay.
+
+    ``survives`` is the last age of the primary at which the spouse is alive, ``share`` the primary's part of the pay and
+    ``survivor`` the part of both benefits that a survivor receives.
+    """
+
+    ages: tuple[int, int]
+    claims: tuple[int, int]
+    amounts: tuple[float, float]
+    retires: float
+    last_age: int
+    survives: int
+    joint: bool
+    earners: int
+    share: float
+    survivor: float
+    salary: float
+    growth: float
+
+    @property
+    def tested(self) -> tuple[bool, bool]:
+        """Whether the primary and the spouse have wages and a benefit in one plan year, from a claim before full retirement age.
+
+        The last such year is the one in which the person reaches that age. Whether the wages are above the exempt amount is not
+        looked at, so this holds in every plan that withholds a benefit, and in some that do not.
+        """
+        if not (self.salary > 0 and self.growth > -1):
+            return False, False
+        opening, end = self.ages[0] + 1, min(self.retires - 1, self.last_age)
+        first, last = max(opening, self.claims[0]), min(end, FULL_RETIREMENT_AGE)
+        primary = self.claims[0] < FULL_RETIREMENT_AGE
+        if not self.joint:
+            return primary and first <= last and self.amounts[0] > 0, False
+        primary = primary and (
+            (first <= min(last, self.survives) and self.amounts[0] > 0 and (self.earners == 1 or self.share > 0))
+            or (max(first, self.survives + 1) <= last and self.survivor * sum(self.amounts) > 0))
+        older = self.ages[0] - self.ages[1]
+        spouse = (self.claims[1] < FULL_RETIREMENT_AGE and self.amounts[1] > 0 and self.earners != 1 and self.share < 1
+                  and max(opening, self.claims[1] + older) <= min(end, self.survives, FULL_RETIREMENT_AGE + older))
+        return primary, spouse
+
+
+@dataclass(frozen=True)
 class Hsa:
     """The facts of the notice of unused HSA money: the healthcare mode, the money and the three shares the account can pay."""
 
@@ -205,6 +249,8 @@ START_AGE: tuple[tuple[str, str], ...] = (
 CATCH_UP_AGE = 50
 WAGES = ('{whose} {opening} wages from this employer are not entered. This plan uses {who} current salary, {amount}, to test '
          'catch-up contributions in {first} only.')
+WITHHELD = (f'Wages can reduce Social Security claimed before {FULL_RETIREMENT_AGE}. Benefits withheld are not credited back at full '
+            'retirement age in this model.')
 OWNERS = (('Your', 'your'), ("Your spouse's", "your spouse's"))
 # The Medicare age of a plan with yearly budgets, and the entry that means never, as the facts have them.
 MEDICARE_AGE, NEVER_ENROLLED = 65, 126
@@ -337,6 +383,32 @@ def _wages_cells() -> dict[str, str]:
     return {**found, f'B{row}': f'=TRIM(F{row}&" "&G{row})', f'C{row}': f'=COUNT(D{row}:E{row})'}
 
 
+def withheld_text(plan: Work) -> str:
+    """Return the notice of withheld benefits, or an empty text for a plan whose wages can withhold none."""
+    return WITHHELD if any(plan.tested) else ''
+
+
+def _withheld_cells() -> dict[str, str]:
+    """Return the cells of the notice of withheld benefits: 1 for each person it is about, or 0, and the sentence.
+
+    Both are 0 while an input they need is not a number. It names no estimate, so it has no count. As in the other notices a
+    Single plan evaluates no cell of a spouse.
+    """
+    row, full = WITHHELD_NOTICE, FULL_RETIREMENT_AGE
+    first, last = 'MAX(B8+1,B45)', f'MIN({full},B10-1,B53)'
+    pays = 'B12>0,B13>-1'
+    alive = f'AND({first}<=MIN({last},B54),B44>0,OR(B11=1,B126>0))'
+    survivor = f'AND(MAX({first},B54+1)<={last},B55*(B44+B146)>0)'
+    spouse = (f'AND({pays},B147<{full},B146>0,B11<>1,B126<1,MAX(B8+1,B147+B8-B9)<=MIN(B10-1,B53,B54,{full}+B8-B9))')
+    joint = 'IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE)'
+    return {
+        f'A{row}': 'Notice: Social Security withheld for wages',
+        f'D{row}': f'=IF(COUNT(B8,B10,B12,B13,B44,B45,B53)=7,IF(AND({pays},B45<{full}),IF({joint},IF(COUNT(B11,B54,B55,B126,B146)=5,'
+                   f'IF(OR({alive},{survivor}),1,0),0),IF(AND({first}<={last},B44>0),1,0)),0),0)',
+        f'E{row}': f'=IF({joint},IF(COUNT(B8,B9,B10,B11,B12,B13,B53,B54,B126,B146,B147)=11,IF({spouse},1,0),0),0)',
+        f'B{row}': f'=IF(D{row}+E{row}>0,"{WITHHELD}","")'}
+
+
 def cells() -> dict[str, str]:
     """Return the cells of ``Inputs`` that hold the notices, with the facts each of them reads.
 
@@ -361,6 +433,7 @@ def cells() -> dict[str, str]:
         **_wages_cells(),
         f'A{HSA_NOTICE}': 'Notice: HSA money the plan does not use',
         f'B{HSA_NOTICE}': f'=IF({HSA_UNUSED.excel},"{HSA_TEXT}","")',
+        **_withheld_cells(),
         **_report_cells(),
     }
 

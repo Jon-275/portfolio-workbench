@@ -39,7 +39,7 @@ Private mSavedCells() As Double
 ' is read. Python names the Inputs row or the Tax_Tables cell; the kernel turns no number
 ' into text (port rule 16), so EnginePlan gives one reason for any row and one for any law
 ' cell. The same holds for a start age or a life-expectancy divisor of the law that makes no
-' sense, and for a contribution limit or its step; the sheet reader names the cell before the kernel runs. Known difference: a direct Roth
+' sense, for a contribution limit or its step, and for an exempt amount of the earnings test; the sheet reader names the cell before the kernel runs. Known difference: a direct Roth
 ' contribution cell that is blank is not refused here, where Python's table lookup stops with a
 ' KeyError.
 '
@@ -82,6 +82,31 @@ Private Const FIRST_BIRTH_YEAR As Long = 1957
 Private Const LAST_BIRTH_YEAR As Long = 1960
 Private Const FACTOR_REFUSAL As String = "The claim factors in Tax_Tables!B476:B484 must be numbers above 0, and the full " & _
     "retirement ages in Tax_Tables!B485:B488 at most 12 months below the last of them."
+' The Social Security earnings test (42 USC 403(b) and (f)), for wages while a benefit claimed before full retirement age is paid:
+' the birth months, the full retirement age of everyone it still reaches (20 CFR 404.409), the rows of the monthly exempt amounts
+' of 2027 on Tax_Tables, for the years before that age and for the year of it, the step later ones are rounded to (42 USC
+' 403(f)(8)(B)), and the dollars of excess wages for each dollar withheld, before that year and in it (403(f)(3)).
+Private Const BIRTH_MONTH_ROW As Long = 150
+Private Const SPOUSE_BIRTH_MONTH_ROW As Long = 151
+Private Const MONTH_REFUSAL As String = _
+    "Enter a birth month from 1 to 12 on Plan Inputs row 13. This run has wages in the year this person reaches 67, and they claim Social Security before it."
+Private Const SPOUSE_MONTH_REFUSAL As String = _
+    "Enter a birth month from 1 to 12 on Plan Inputs row 15. This run has wages in the year this person reaches 67, and they claim Social Security before it."
+Private Const FULL_RETIREMENT_AGE As Long = 67
+Private Const EXEMPT_BEFORE_ROW As Long = 498
+Private Const EXEMPT_DURING_ROW As Long = 499
+Public Const EXEMPT_BASE_YEAR As Long = 2027
+Private Const EXEMPT_STEP As Double = 10
+Private Const DOLLARS_BEFORE As Double = 2
+Private Const DOLLARS_DURING As Double = 3
+Private Const EXEMPT_REFUSAL As String = "An exempt amount of the earnings test on Tax_Tables must be a number above 0."
+' The codes of how a person's benefit of a year stands, in the order the report writes them.
+Private Const TIMING_NOT_CLAIMED As Long = 1
+Private Const TIMING_PAID As Long = 2
+Private Const TIMING_REDUCED As Long = 3
+Private Const TIMING_WITHHELD As Long = 4
+Private Const TIMING_ENDED As Long = 5
+Private Const TIMING_NO_BENEFIT As Long = 6
 Private Const YOUNGEST_CLAIM As Double = 62
 Private Const OLDEST_CLAIM As Double = 70
 Private Const YOUNGEST_START As Long = 72
@@ -183,9 +208,16 @@ Private Const P_BENEFIT_INDEX_SPOUSE As Long = 46
 Private Const P_BENEFIT_PRIMARY As Long = 47
 Private Const P_BENEFIT_SPOUSE As Long = 48
 Private Const P_BENEFIT_TOTAL As Long = 49
+Private Const P_WITHHELD_PRIMARY As Long = 50
+Private Const P_WITHHELD_SPOUSE As Long = 51
+Private Const P_RECEIVED_PRIMARY As Long = 52
+Private Const P_RECEIVED_SPOUSE As Long = 53
+Private Const P_WITHHELD_TOTAL As Long = 54
+Private Const P_TIMING_PRIMARY As Long = 55
+Private Const P_TIMING_SPOUSE As Long = 56
 ' The cells to here are kept for the report. The simple budget after them is not one of its columns.
-Private Const SAVED_TOTAL As Long = 49
-Private Const H_BUDGET As Long = 50
+Private Const SAVED_TOTAL As Long = 56
+Private Const H_BUDGET As Long = 57
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -202,6 +234,7 @@ Private mBenefitIndex() As Double
 Private mQuoteAmount(1 To 2) As Double
 Private mQuoteBasis(1 To 2) As Long
 Private mQuoteNumerator(1 To 2) As Double
+Private mClaimAge(1 To 2) As Double
 Private mWageIndex() As Double
 Private mDatingRate() As Double
 Private mReturn(1 To 2, 1 To 4) As Double
@@ -210,8 +243,10 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 50) As Double
+Private mCell(1 To 57) As Double
 Private mLimit() As Double
+' The yearly exempt amounts of the earnings test by plan year: before the year of full retirement age, and in it.
+Private mExempt() As Double
 ' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
 Private mSaved(1 To 2) As Double
 Private mExcess(1 To 2) As Double
@@ -427,7 +462,7 @@ Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal 
     If openingAge >= claimAge Then
         reason = "Inputs row 148 needs 1, and row 44 "
         If owner = 2 Then reason = "Inputs row 149 needs 1, and row 146 "
-        Refuse reason & "the yearly amount paid now, or the amount at the claim age if nothing is paid yet: " & _
+        Refuse reason & "the yearly amount before anything is withheld for wages, or the amount at the claim age if it is not claimed yet: " & _
             "the claim age is reached by the opening year."
     End If
     mQuoteBasis(owner) = AT_FULL_RETIREMENT_AGE
@@ -443,7 +478,7 @@ Private Function BenefitIndex(ByVal before As Double, ByVal cpi As Double, ByVal
 End Function
 
 ' Rule: each person's own amount, times their own claim factor, on their own index. A survivor has the share of both amounts,
-' each with its own factor, on the primary's index, and the spouse's benefit ends.
+' each with its own factor, on the primary's index, and the spouse's benefit ends. This is before the earnings test.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_benefits
 Private Sub BenefitCells(ByVal k As Long)
@@ -460,6 +495,83 @@ Private Sub BenefitCells(ByVal k As Long)
     If mHousehold(k) = CODE_HOUSEHOLD_JOINT Then
         mCell(P_BENEFIT_SPOUSE) = EngineSocialSecurity_Gross(mQuoteAmount(2), mQuoteBasis(2), mQuoteNumerator(2), mBenefitIndex(k, 2))
     End If
+End Sub
+
+' Rule: the earnings test needs the birth month in the year of full retirement age. Nothing is assumed for a blank.
+' A longevity stress can reach that year when the plan as entered does not, so the message speaks of the run.
+' Source: table:earnings_test_exempt
+' Python: risk_engine.facts:_birth_month
+Private Function MonthOfBirth(ByVal owner As Long) As Long
+    Dim monthRow As Long
+    Dim born As Double
+    Dim reason As String
+    monthRow = BIRTH_MONTH_ROW
+    reason = MONTH_REFUSAL
+    If owner = 2 Then
+        monthRow = SPOUSE_BIRTH_MONTH_ROW
+        reason = SPOUSE_MONTH_REFUSAL
+    End If
+    If Not EnginePlan_Has(monthRow) Then Refuse reason
+    born = Entered(monthRow)
+    If Not (born >= 1 And born <= 12) Then Refuse reason
+    If EnginePlan_Whole(born) <> born Then Refuse reason
+    MonthOfBirth = EnginePlan_Count(born)
+End Function
+
+' Rule: a person's own wages, before any saving, take from their own benefit. A survivor's benefit is the primary's. The birth
+' month is looked at only in the year a person reaches full retirement age, and only when the test applies to them.
+' Source: table:earnings_test_exempt
+' Python: risk_engine.facts:_withheld
+Private Function OwnerWithheld(ByVal owner As Long, ByVal k As Long, ByVal age As Double, ByVal benefit As Double, _
+                               ByVal wages As Double) As Double
+    Dim years As Long
+    Dim claimedAt As Long
+    Dim born As Long
+    years = EnginePlan_Count(age)
+    claimedAt = EnginePlan_Count(mClaimAge(owner))
+    If Not EngineSocialSecurity_Tested(benefit, wages, years, claimedAt, FULL_RETIREMENT_AGE) Then Exit Function
+    If years = FULL_RETIREMENT_AGE Then born = MonthOfBirth(owner)
+    OwnerWithheld = EngineSocialSecurity_Withheld(benefit, wages, years, claimedAt, FULL_RETIREMENT_AGE, born, mExempt(k, 1), _
+                                                  mExempt(k, 2), DOLLARS_BEFORE, DOLLARS_DURING)
+End Function
+
+' Rule: a benefit is paid, reduced or withheld in full from the claim on. A person with no amount has no benefit.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_timing
+Private Function BenefitTiming(ByVal entitled As Double, ByVal claimed As Boolean, ByVal benefit As Double, _
+                               ByVal withheld As Double) As Double
+    If entitled = 0 Then
+        BenefitTiming = TIMING_NO_BENEFIT
+    ElseIf Not claimed Then
+        BenefitTiming = TIMING_NOT_CLAIMED
+    ElseIf withheld = 0 Then
+        BenefitTiming = TIMING_PAID
+    ElseIf withheld < benefit Then
+        BenefitTiming = TIMING_REDUCED
+    Else
+        BenefitTiming = TIMING_WITHHELD
+    End If
+End Function
+
+' Rule: the household receives each benefit less what the earnings test withholds from it. A spouse's own benefit ends when they die.
+' Source: table:earnings_test_exempt
+' Python: risk_engine.facts:_year_cells, risk_engine.facts:_timings
+Private Sub ReceivedCells(ByVal k As Long, ByVal primaryWages As Double, ByVal spouseWages As Double)
+    Dim entitled As Double
+    mCell(P_WITHHELD_PRIMARY) = OwnerWithheld(1, k, mAge(k), mCell(P_BENEFIT_PRIMARY), primaryWages)
+    mCell(P_WITHHELD_SPOUSE) = OwnerWithheld(2, k, mSpouseAge(k), mCell(P_BENEFIT_SPOUSE), spouseWages)
+    mCell(P_RECEIVED_PRIMARY) = EngineSocialSecurity_Received(mCell(P_BENEFIT_PRIMARY), mCell(P_WITHHELD_PRIMARY))
+    mCell(P_RECEIVED_SPOUSE) = EngineSocialSecurity_Received(mCell(P_BENEFIT_SPOUSE), mCell(P_WITHHELD_SPOUSE))
+    mCell(P_SOCIAL_SECURITY) = mCell(P_RECEIVED_PRIMARY) + mCell(P_RECEIVED_SPOUSE)
+    mCell(P_BENEFIT_TOTAL) = mCell(P_BENEFIT_PRIMARY) + mCell(P_BENEFIT_SPOUSE)
+    mCell(P_WITHHELD_TOTAL) = mCell(P_WITHHELD_PRIMARY) + mCell(P_WITHHELD_SPOUSE)
+    entitled = mQuoteAmount(1)
+    mCell(P_TIMING_SPOUSE) = BenefitTiming(mQuoteAmount(2), mBenefitIndex(k, 2) > 0, mCell(P_BENEFIT_SPOUSE), mCell(P_WITHHELD_SPOUSE))
+    If mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
+        entitled = Entered(SURVIVOR_SHARE_ROW) * (mQuoteAmount(1) + mQuoteAmount(2))
+        If mQuoteAmount(2) <> 0 Then mCell(P_TIMING_SPOUSE) = TIMING_ENDED
+    End If
+    mCell(P_TIMING_PRIMARY) = BenefitTiming(entitled, mBenefitIndex(k, 1) > 0, mCell(P_BENEFIT_PRIMARY), mCell(P_WITHHELD_PRIMARY))
 End Sub
 
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
@@ -575,6 +687,9 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         mSpouseAge(0) = EnginePlan_Whole(Entered(9))
         mHousehold(0) = CODE_HOUSEHOLD_JOINT
     End If
+    mClaimAge(1) = firstClaim
+    mClaimAge(2) = spouseClaim
+    mQuoteAmount(2) = 0
     QuoteBenefit 1, mAge(0), firstClaim
     If Not singleProfile Then QuoteBenefit 2, mSpouseAge(0), spouseClaim
     mPhase(0) = CODE_PHASE_START
@@ -1011,6 +1126,40 @@ InvalidLimit:
     Refuse "The contribution limits cannot be represented."
 End Sub
 
+' Rule: a monthly exempt amount of 2027 follows prices, is rounded to the nearest 10 dollars and never falls. A year has twelve.
+' Source: table:earnings_test_exempt
+' Python: risk_engine.facts:earnings_exempt
+Private Sub EarningsExempt()
+    Dim published(1 To 2) As Double
+    Dim monthly(1 To 2) As Double
+    Dim baseIndex As Double
+    Dim k As Long
+    Dim j As Long
+    published(1) = EnginePlan_Source(EXEMPT_BEFORE_ROW, COLUMN_B)
+    published(2) = EnginePlan_Source(EXEMPT_DURING_ROW, COLUMN_B)
+    For j = 1 To 2
+        If Not published(j) > 0 Then Refuse EXEMPT_REFUSAL
+        monthly(j) = published(j)
+    Next j
+    If mYearTotal < 1 Then Exit Sub
+    ReDim mExempt(1 To mYearTotal, 1 To 2)
+    For k = 1 To mYearTotal
+        On Error GoTo InvalidExempt
+        baseIndex = 1 + mDatingRate(k)
+        For j = 1 To 2
+            If Not 12 * (published(j) * mTaxIndex(k) / baseIndex) <= LargestNumber() Then GoTo InvalidExempt
+            monthly(j) = EngineSocialSecurity_MonthlyExempt(published(j), mTaxIndex(k), baseIndex, EXEMPT_STEP, monthly(j))
+            mExempt(k, j) = 12 * monthly(j)
+        Next j
+        On Error GoTo 0
+    Next k
+    Exit Sub
+InvalidExempt:
+    On Error GoTo 0
+    mIndexFailureYear = EnginePlan_Count(mYearOf(k))
+    Refuse "The exempt amounts of the earnings test cannot be represented."
+End Sub
+
 ' Rule: from 50 on a person may save more than the limit on deferrals, and the most in the years of 60 to 63.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_catch_up
@@ -1260,8 +1409,7 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_MATCH) = 0
     If working Then mCell(P_MATCH) = MaxOf(Entered(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
     BenefitCells k
-    mCell(P_SOCIAL_SECURITY) = mCell(P_BENEFIT_PRIMARY) + mCell(P_BENEFIT_SPOUSE)
-    mCell(P_BENEFIT_TOTAL) = mCell(P_SOCIAL_SECURITY)
+    ReceivedCells k, primary, wages - primary
     mCell(P_OTHER) = 0
     If Entered(87) <= mAge(k) Then
         If mAge(k) <= Entered(88) Then mCell(P_OTHER) = Entered(52) * cpi
@@ -1656,11 +1804,13 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
     mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = mCell(P_HSA)
     If Entered(121) = 2 And hasSpouse Then mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = 0
-    mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY) = mCell(P_BENEFIT_PRIMARY)
-    mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE) = mCell(P_BENEFIT_SPOUSE)
+    mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY) = mCell(P_RECEIVED_PRIMARY)
+    mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE) = mCell(P_RECEIVED_SPOUSE)
     For j = 1 To LIMIT_TOTAL
         mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j - 1) = mLimit(k, j)
     Next j
+    mFact(k, FACT_EARNINGS_TEST_EXEMPT_BEFORE) = mExempt(k, 1)
+    mFact(k, FACT_EARNINGS_TEST_EXEMPT_DURING) = mExempt(k, 2)
 End Sub
 
 ' Port of facts.plan_facts: every year's facts at full precision. With onSamples False every
@@ -1693,6 +1843,7 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
     WithdrawalStart
     WithdrawalDivisors
     ContributionLimits
+    EarningsExempt
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
     ReDim mSavedCells(0 To mYearTotal, 1 To SAVED_TOTAL)

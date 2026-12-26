@@ -350,9 +350,9 @@ class Entries(unittest.TestCase):
         self.assertIn('IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154)', build['Planning Metrics']['B25'][''])
 
     def test_the_rows_say_what_they_do(self) -> None:
-        """The two rows are in use and say what 0% means; the rows no rule uses yet still say so."""
+        """The two rows are in use and say what 0% means; the row no rule uses yet still says so."""
         literals = chain.now('literals')[input_order.SHEET]
-        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None), (150, '"Not used yet"')):
+        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None)):
             with self.subTest(row=row):
                 self.assertEqual(literals.get(f'H{input_order.ROWS[row]}', {}).get(''), status)
         for row, what in ((BEFORE, 'this budget'), (WITH_MEDICARE, 'this budget'), (CARE_SHARE, 'this care')):
@@ -384,12 +384,12 @@ class Notice(unittest.TestCase):
         build = chain.now('formulas')
         self.assertEqual(build['Plan Inputs'][f'H{input_order.ROWS[BEFORE]}'][''], 'Inputs!B158')
         # Row 160 of Inputs joins the notices for the pages. One notice alone has no space beside it.
-        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158)')
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158&" "&B159)')
         every = 'Inputs!$B$160'
         self.assertEqual(build['Summary']['B14'][''], every)
         for sheet, cell in (('Annual Detail', 'B4'), ('Risk Results', 'B5')):
             self.assertIn(f'IF({every}="",""," "&{every})', build[sheet][cell][''])
-        self.assertEqual(build['Inputs']['C160'][''], 'SUM(C155,C156,C157,C158)')
+        self.assertEqual(build['Inputs']['C160'][''], 'SUM(C155,C156,C157,C158,C159)')
         self.assertIn('IF(Inputs!C160=0,"Ready to review"', build['Plan Inputs']['A3'][''])
         self.assertNotIn('C158', {**build['Inputs'], **chain.now('literals')['Inputs']})
 

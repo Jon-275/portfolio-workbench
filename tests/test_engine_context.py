@@ -315,7 +315,8 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h1-1 added one helper: the core checks, Inputs!B71, also ask for a claim age from 62 to 70.
         # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
         # Task cp5-h1-3 added one formula, the label of the primary's benefit on Summary (B145), and no helper.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1)
+        # Task cp5-h1-4 added six: the notice of withheld benefits and its parts, its cell of Plan Inputs, and two counts on Report_Data.
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -326,7 +327,8 @@ class CandidateContextTest(unittest.TestCase):
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
-            'Engine_State': 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+            # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
+            'Engine_State': 1544, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):

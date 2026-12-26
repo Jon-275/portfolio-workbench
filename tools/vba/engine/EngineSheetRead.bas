@@ -840,6 +840,8 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             CheckPositive held(423 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B423"
             CheckPositive held(424 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B424"
             CheckSurchargeFigures held
+            CheckPositive held(498 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B498"
+            CheckPositive held(499 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B499"
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)

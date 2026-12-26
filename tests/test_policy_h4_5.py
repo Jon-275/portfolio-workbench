@@ -553,7 +553,7 @@ class Notice(unittest.TestCase):
         self.assertEqual(beside[f'H{input_order.ROWS[COVERAGE]}'][''], 'Inputs!B156')
         for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
             self.assertIn('Inputs!$B$160', build[sheet][cell][''])
-        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158)')
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158&" "&B159)')
         self.assertIn('Inputs!C160', beside['A3'][''])
         self.assertIn(',C156', build['Inputs']['C160'][''])
         for place, text in plan_notices.cells().items():

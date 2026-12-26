@@ -184,16 +184,17 @@ class Rule(unittest.TestCase):
         """Two equal benefits give, by hex, every result of one of twice the amount: in the base plan and in each stress of the market."""
         compared = 0
         for name in ('x-or-joint-o2-conv', 'x-mo-joint-o2-conv-aca', 'x-ks-joint-survivor-health', 'x-mo-joint-survivor-sales', 'ca-joint'):
-            base = python_baseline_model.inputs(baseline.read(name))
+            base = saved_ledger.without_earnings_test(python_baseline_model.inputs(baseline.read(name)))
             same_year = {CLAIM: 67, THEIR_CLAIM: min(70, max(62, 67 + base.values[9] - base.values[8]))}
             split, whole = (h5b.changed(base, {**same_year, AMOUNT: one, THEIRS: other}) for one, other in ((12_345.5, 12_345.5), (24_691.0, 0)))
             if first_paid(split, 0) != first_paid(split, 1):
                 same_year = {CLAIM: 70, THEIR_CLAIM: 70}
                 split, whole = (h5b.changed(held, same_year) for held in (split, whole))
+            own = FILLED | {field for field in ledger.BY_NAME if field.startswith(('projection.benefit_received_', 'projection.benefit_timing_'))}
             with self.subTest(plan=name):
                 pair = [chain.price(c1.model(held)) for held in (split, whole)]
                 self.assertEqual({place for place, value in pair[0].view.values.items() if value != pair[1].view.values[place]
-                                  and (place[0], place[2]) not in {(ledger.BY_NAME[field].sheet, ledger.BY_NAME[field].column) for field in FILLED}},
+                                  and (place[0], place[2]) not in {(ledger.BY_NAME[field].sheet, ledger.BY_NAME[field].column) for field in own}},
                                  set())
                 ages = plan_ages(split, split.values[53])
                 for stress in FIXED_STRESSES:
@@ -205,11 +206,11 @@ class Rule(unittest.TestCase):
         self.assertEqual(compared, 5 * len(FIXED_STRESSES))
 
     def test_every_recorded_plan_with_two_benefits(self) -> None:
-        """Each recorded couple, given a benefit of the spouse, has the reference's benefits in every year. Single plans have one."""
+        """With no earnings test each recorded couple, given a benefit of the spouse, has the reference's benefits in every year. Single plans have one."""
         couples = 0
         for population in ('households', 'added'):
             for name in chain.names(population):
-                held = chain.priced(population, name).model.plan_inputs
+                held = saved_ledger.without_earnings_test(chain.priced(population, name).model.plan_inputs)
                 joint = held.values[137] == 'Joint'
                 couples += joint
                 with self.subTest(plan=name):
@@ -303,14 +304,14 @@ class Entries(unittest.TestCase):
                 share('=B44*CHOOSE(B4,D55,E55,F55)', entry, modern=modern)
 
     def test_the_rows_say_whose_amount_they_hold(self) -> None:
-        """The notes ask for each person's own amount, neither row says that it is not used, and the rows of later units still do."""
+        """The notes ask for each person's own amount, and no row says that it is not used."""
         literals = chain.now('literals')[input_order.SHEET]
         self.assertIn('your own yearly benefit', literals['G21'][''])
         self.assertIn('None: 0.', literals['G23'][''])
         # The primary's own age counts even with no benefit of their own.
         self.assertIn('In a Joint plan it still sets when a survivor’s benefit starts.', literals['G22'][''])
-        unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 150, 151)}
-        self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, {150, 151})
+        unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 143)}
+        self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, set())
         self.assertLessEqual({THEIRS, THEIR_CLAIM}, {entry.row for entry in input_order.STAGED if entry.used})
 
 
@@ -360,16 +361,26 @@ class Written(unittest.TestCase):
 
 
 # What the report says of a plan retired at 65 that opens at 62 and ends at 90: the changes, the line of page 1 and that of the timing.
-# After a first death a benefit already in payment can stop until the primary's own claim age, or for good.
+# After a first death a benefit already in payment can stop until the primary's own claim age, or for good. Wages can withhold all
+# of a benefit claimed before 67 in a later year (cp5-h1-4), with both people alive or before a death that ends it.
 FROM = 'Social Security is included from age {} in this projection.'
 RESTARTS = 'Social Security is included from age {}, stops after the first death and starts again at age {}.'
 STOPS = 'Social Security is included from age {}, stops after the first death and is not paid again.'
 WAITS = 'Cash income and accessible savings must cover retirement costs until Social Security starts at age {}.'
+WORKS = 'Social Security is included from age {}. Wages withhold all of it in years before age {}.'
+WORKS_ON = 'Social Security is included from age {}. Wages withhold all of it in some other years.'
+WORKS_FIRST = 'Social Security is included from age {}. Wages withhold all of it in earlier years.'
+WORKS_ALWAYS = 'Wages withhold all Social Security in this projection.'
+BOTH = 'Social Security is included from age {}. A death and wages leave years before age {} without it.'
+BOTH_ON = 'Social Security is included from age {}. A death and wages leave some other years without it.'
 INCLUDED = 'Social Security is included from the first projected retirement year.'
 NEVER_PAID = 'No Social Security benefit is paid by the selected end age.'
 AGAIN = 'Social Security stops after the first death. Cash income and accessible savings must cover costs until it starts again at age {}.'
 NO_MORE = ('Social Security stops after the first death and is not paid again in this plan. '
            'Cash income and accessible savings must cover costs.')
+# Pay that rises by half each year withholds part of a benefit at the primary's 64 and all of it in the next two years.
+RISING: Mapping[str, Any] = {'r12': 36_000, 'r13': 0.5, 'r32': 0, 'month': 12, 'retires': 68}
+SHARED: Mapping[str, Any] = {**RISING, 'r11': 2, 'r126': 0.5, 'claims': (70, 62), 'alive': 66}
 SAID: tuple[tuple[Mapping[str, Any], str, str], ...] = (
     ({'joint': False}, FROM.format(67), WAITS.format(67)),
     ({'joint': False, 'claims': (64, 70)}, FROM.format(64), INCLUDED),
@@ -398,12 +409,31 @@ SAID: tuple[tuple[Mapping[str, Any], str, str], ...] = (
     ({'claims': (70, 62), 'alive': 66, 'last': 70}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
     ({'alive': 75, 'share': 0}, STOPS.format(67), NO_MORE + ' You claim at 67 and your spouse at 70.'),
     ({'alive': 66, 'share': 0}, '', NEVER_PAID),
+    # Wages alone, for one person and for two, and a plan that ends in the years they withhold.
+    ({**RISING, 'joint': False, 'claims': (64, 70)}, WORKS.format(64, 67), INCLUDED),
+    ({**RISING, 'claims': (64, 70)}, WORKS.format(64, 67), INCLUDED + ' You claim at 64 and your spouse at 70.'),
+    ({**RISING, 'joint': False, 'claims': (64, 70), 'last': 66}, WORKS_ON.format(64), 'The plan ends before a full retirement year.'),
+    # A benefit that wages withhold from the first year is included from the first year that pays some of it.
+    ({**RISING, 'joint': False, 'claims': (64, 70), 'r12': 200_000}, WORKS_FIRST.format(67), INCLUDED),
+    ({'joint': False, 'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67}, WORKS_FIRST.format(67), INCLUDED),
+    # The plan ends before any of it is paid. The spouse's claim is still said.
+    ({'joint': False, 'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67, 'last': 66}, WORKS_ALWAYS, NEVER_PAID),
+    ({'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67, 'last': 66}, WORKS_ALWAYS,
+     NEVER_PAID + ' You claim at 62 and your spouse at 70.'),
+    # Wages withhold a later year, and a death ends the benefit after it.
+    (SHARED, BOTH.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({**SHARED, 'last': 69}, BOTH_ON.format(64), NO_MORE + ' You claim at 70 and your spouse at 62.'),
+    # Wages withhold the first year, and a death ends the benefit after it is paid.
+    ({**SHARED, 'r12': 2_000_000, 'r13': -0.7}, BOTH.format(65, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({**SHARED, 'r12': 2_000_000, 'r13': -0.7, 'last': 69}, BOTH_ON.format(65), NO_MORE + ' You claim at 70 and your spouse at 62.'),
+    # The spouse is paid on, so a death alone ends the benefit although the primary has wages.
+    ({**SHARED, 'r126': 1}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
 )
 
 
-def told(joint: bool = True, last: int = 90, retires: int = 65, **changes: Any) -> PlanInputs:
-    """Return a plan of ``SAID``."""
-    held = couple(r10=retires, r53=last, **changes)
+def told(joint: bool = True, last: int = 90, retires: int = 65, month: int | None = None, **changes: Any) -> PlanInputs:
+    """Return a plan of ``SAID``. ``month`` is the birth month of each person."""
+    held = h5b.changed(couple(r10=retires, r53=last, **changes), {150: month, 151: month})
     return held if joint else h5b.changed(held, {137: 'Single', 11: 1})
 
 
@@ -508,19 +538,21 @@ class InCalc(written_rows.LedgerInCalc):
         for number, (changes, *_) in enumerate(SAID):
             held = told(**changes)
             entered, paid, sheet = (book.create_sheet(f'{name}{number}') for name in ('Entries', 'Paid', 'Said'))
+            retired = [year.age for year in years(held) if year.age >= held.values[10]]
             for row in (8, 9, 10, AMOUNT, CLAIM, 53, 54, THEIRS, THEIR_CLAIM, 137):
                 entered[f'B{row}'] = held.values[row]
             if held.values[137] == 'Single':
                 for row in (9, 54, THEIRS, THEIR_CLAIM):
                     entered[f'B{row}'] = '=NA()'  # A Single plan evaluates no cell of a spouse.
-            paid['C5'], paid['N5'] = held.values[8], 0
-            for row, year in enumerate(years(held), 6):
-                paid[f'C{row}'], paid[f'N{row}'] = year.age, year.social_security
-            for page_, cell in (('Report_Data', 'Q7'), ('Report_Data', 'Q8'), ('Summary', 'B36'), ('Summary', 'B58')):
+            paid['C5'], paid['N5'], paid['CY5'] = held.values[8], 0, 0
+            for row, own in enumerate(facts.entry_rows(held), 6):
+                for column in ('C', 'N', 'CY'):
+                    paid[f'{column}{row}'] = own['Projection', column]
+            for page_, cell in (*(('Report_Data', f'Q{row}') for row in range(7, 11)), ('Summary', 'B36'), ('Summary', 'B58')):
                 formula = build[page_][cell]['']
                 for old, new in (('Inputs!', f'Entries{number}!'), ('Projection!', f'Paid{number}!'), ('Engine_BaseStatus', '"current"'),
-                                 ('Report_Data!$Q$2', '1'), ('Report_Data!$Q$4', '1'),
-                                 ('Report_Data!$Q$7', 'Q7'), ('Report_Data!$Q$8', 'Q8'), ('Q2>0', 'TRUE()'), ('Engine_LastAge', f'Entries{number}!$B$53'),
+                                 ('Report_Data!$Q$2', '1'), ('Report_Data!$Q$4', '1' if retired else '0'),
+                                 *((f'Report_Data!$Q${row}', f'Q{row}') for row in range(7, 11)), ('Q2>0', 'TRUE()'), ('Engine_LastAge', f'Entries{number}!$B$53'),
                                  ('Engine_FirstAge', f'Entries{number}!$B$8')):
                     formula = formula.replace(old, new)
                 sheet[cell] = f'={formula}'
@@ -583,7 +615,7 @@ class Movement(chain.ChainTests):
         self.hold_the_named_edits()
 
     def test_the_new_fields_are_the_reference(self) -> None:
-        """In every year of every recorded plan each index and each benefit is the reference's, and their sum is what the record holds."""
+        """In every year of every recorded plan each index and each benefit is the reference's. Their sum is the cash and what wages withhold."""
         compared = 0
         for population in ('households', 'added'):
             for name in chain.names(population):
@@ -595,7 +627,8 @@ class Movement(chain.ChainTests):
                         for field, figure in zip((*INDEXES, *GROSS), expected, strict=True):
                             compared += 1
                             self.assertLessEqual(abs(found.ledger(field, year.year) - figure), 1e-12 * max(1.0, figure), (field, year.year))
-                        self.assertEqual(found.ledger(TOTAL, year.year), found.ledger(BENEFIT, year.year))
+                        paid = found.ledger(BENEFIT, year.year) + found.ledger('projection.benefit_withheld_total', year.year)
+                        self.assertEqual(found.ledger(TOTAL, year.year), paid)
         self.assertGreater(compared, 8_000)
 
     def test_the_example_keeps_every_result(self) -> None:

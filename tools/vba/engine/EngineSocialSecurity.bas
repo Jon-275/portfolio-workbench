@@ -6,7 +6,7 @@ Option Explicit
 ' module.
 '
 ' EngineFacts takes the gross benefit of each person and of a survivor from here, with the claim factor of an amount
-' at full retirement age. Task cp5-h1-4 wires the exempt amounts and what is withheld.
+' at full retirement age, the exempt amounts and what is withheld.
 '
 ' Every law figure is an argument that the caller takes from the source blocks of the tax tables. months() is
 ' indexed by birth year, its last row for that year and later. numerators() is indexed by claim age, and holds
@@ -105,7 +105,7 @@ Public Function EngineSocialSecurity_MonthlyExempt(ByVal baseAmount As Double, B
     End If
 End Function
 
-' Whether the earnings test applies this year. Then, and only then, the caller needs a birth month.
+' Whether the earnings test applies this year. In the year of full retirement age it then needs a birth month.
 ' Rule: wages count from the claim to the year of full retirement age, and not for a claim at that age or later.
 ' Source: law:ss.earnings_test.monthly_exempt, law:ss.full_retirement_months
 ' Python: risk_engine.social_security:tested

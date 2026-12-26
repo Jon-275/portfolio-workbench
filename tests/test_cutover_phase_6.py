@@ -141,9 +141,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # Task cp5-h1-3 put a 1 beside the example's own benefit (D25:F25 of Plan Inputs): three entries of the context, blank before.
 IDENTITY = 'e87656fcce8f92005503b816c7fb61ee69ba8a9d47baf81f38d1eaaa2cf00053'
 CONTEXT = 'a0d81146053945e302eb24061207af0e3eda89a4a1d833549b6821df29a4e65b'
-# The rows a later unit may use on Inputs: no helper lies there. Task cp4-l1a1 took 143 to 153
-# cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157 and cp5-h4-5 took 156 and 160.
-KEPT_ROWS = (159,)
+# The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
+# cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
+# took 159, so no row between them is left.
+LAST_PLACED_ROW = 160
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
@@ -595,7 +596,8 @@ class Built(unittest.TestCase):
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
         # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
-        self.assertEqual(len(middle), 1051 + 2 - 2)
+        # Task cp5-h1-4 added one: Summary B36 says why a year has no benefit, in 775 characters.
+        self.assertEqual(len(middle), 1051 + 2 - 2 + 1)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']
@@ -734,10 +736,9 @@ class Built(unittest.TestCase):
         workbook_protection.require_locked_default_format(styles)
         with ZipFile(self.book) as archive:
             workbook_protection_acceptance.check(archive)
-        # The rows kept for later inputs are empty, and the Inputs helpers lie below them.
-        self.assertEqual([address for address in self.view.sheet('Inputs')
-                          if address_of(address)[1] in KEPT_ROWS], [])
-        self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[-1])
+        # Each row up to the last one placed is in use, and the Inputs helpers lie below it.
+        self.assertLessEqual(set(range(143, LAST_PLACED_ROW + 1)), {address_of(address)[1] for address in self.view.sheet('Inputs')})
+        self.assertGreater(areas['Inputs'].min_row, LAST_PLACED_ROW)
         self.assertEqual(sorted(areas), sorted({sheet for sheet, _ in FROZEN}))
 
     def test_reader_reads_long_formulas_whole(self) -> None:

@@ -38,7 +38,7 @@ from cell_numbers import is_negative_zero, refuse_subnormal
 from healthcare import TRANSFERRED_HSA
 from . import ledger, policy_view
 from .annual import SHORTFALL
-from .facts import LIMITS_BASE_YEAR, NOT_SAVING, SURCHARGE_BASE_YEAR, SavingLimits, compound, saved_rows
+from .facts import EXEMPT_BASE_YEAR, LIMITS_BASE_YEAR, NOT_SAVING, SURCHARGE_BASE_YEAR, SavingLimits, compound, saved_rows
 from .funding import FundingRecord
 from .funding_direct import Counters
 from .tax import BASE_YEAR_FIELDS
@@ -76,11 +76,14 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
-                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'CQ', 'CR', 'CS', 'CT', 'CY', 'DC', 'DD', 'DE'),
+                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'CQ', 'CR', 'CS', 'CT', 'CU', 'CV', 'CW', 'CX', 'CY', 'CZ', 'DA', 'DB', 'DC',
+                   'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
 # The Year_Policy names of ``SavingLimits``, in its order. A limit says so in its name; the wage threshold is no limit.
 _SAVING_LIMITS = tuple(name if name.endswith('_threshold') else f'{name}_limit' for name in SavingLimits._fields)
+# The Year_Policy names of ``EarningsExempt``, in its order.
+_EXEMPT = 'earnings_test_exempt_below_fra', 'earnings_test_exempt_fra_year'
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
                    'edge_cent', 'exhaustion_point', 'passes', 'conversion_pass')
 
@@ -113,8 +116,8 @@ def field_source(name: str) -> str:
     if name in NOT_SOURCED:
         return 'not sourced'
     if sheet == 'Year_Policy':
-        if name in ('year_policy.rmd_divisor', 'year_policy.contribution_limits_base_year',
-                    *(f'year_policy.{name}' for name in _SAVING_LIMITS)):
+        if name in ('year_policy.rmd_divisor', 'year_policy.contribution_limits_base_year', 'year_policy.earnings_test_base_year',
+                    *(f'year_policy.{name}' for name in (*_SAVING_LIMITS, *_EXEMPT))):
             return 'facts'
         if name.startswith('year_policy.surcharge_'):
             return 'surcharge'
@@ -265,6 +268,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['CG'] = 1.0
     proj['CH'] = household
     proj['DG'] = 'Opening balances'
+    proj['DA'] = proj['DB'] = 'Opening balances'
     proj['CN'] = proj['CO'] = proj['CP'] = NOT_SAVING
     for column in ('DC', 'DD', 'DE'):
         proj[column] = plan.opening['Projection', column]
@@ -497,7 +501,8 @@ def _health_status(plan: _Plan, care: Mapping[str, Value], survivor: bool, prior
 
 
 def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
-    """Return one plan year's ``Year_Policy`` row: the ``YearTax`` its quote read, its RMD divisor, surcharge table and saving limits."""
+    """Return one plan year's ``Year_Policy`` row: the ``YearTax`` its quote read, its RMD divisor and surcharge table, and
+    the figures of the law its facts were worked out with."""
     tax = model.periods[position].year_tax
     row: dict[str, Value] = {'year': float(year), 'rmd_divisor': float(model.periods[position].rmd_divisor)}
     table = model.periods[position].surcharge
@@ -506,6 +511,8 @@ def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
     row['surcharge_base_year'] = float(SURCHARGE_BASE_YEAR)
     row.update(zip(_SAVING_LIMITS, model.periods[position].contribution_limits, strict=True))
     row['contribution_limits_base_year'] = float(LIMITS_BASE_YEAR)
+    row.update(zip(_EXEMPT, model.periods[position].earnings_test_exempt, strict=True))
+    row['earnings_test_base_year'] = float(EXEMPT_BASE_YEAR)
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)
     kind = int(state.pop('state_kind'))
