@@ -593,7 +593,8 @@ class Built(unittest.TestCase):
         middle = [(sheet, address) for sheet in self.view.sheetnames for address, cell in self.view.sheet(sheet).items()
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
-        self.assertEqual(len(middle), 1053)
+        # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
+        self.assertEqual(len(middle), 1051 + 2 - 2)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']

@@ -269,7 +269,7 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
+            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559 - 2})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -313,13 +313,14 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h4-4 added eight: the notice of last year's wages and its parts, and the two cells of Plan Inputs that show it.
         # Task cp5-h4-5 added ten: the notice of the HSA coverage and its parts, what the report pages show of all notices, and a cell of Plan Inputs.
         # Task cp5-h1-1 added one helper: the core checks, Inputs!B71, also ask for a claim age from 62 to 70.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10)
+        # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 91, 'Inputs': 73, 'Summary': 5, 'Asset_Allocation': 4})
+                         {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
-            'Risk_Data': [('Summary', 'O3'), ('Summary', 'O4'), ('Summary', 'O5')]})
+            'Risk_Data': [('Summary', 'O12'), ('Summary', 'O13'), ('Summary', 'O3')]})
         self.assertFalse(order.unresolved(graph, first + later))
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)

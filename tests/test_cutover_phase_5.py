@@ -97,7 +97,9 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp5-h4-4 added 8: the notice of last year's wages and its parts (B157:G157), and the two cells of Plan Inputs that show it.
 # Task cp5-h4-5 added 10: the notice of the HSA coverage and its parts (B156:E156), what the report pages show of all notices
 # (B160:F160), and the cell of Plan Inputs that shows the first.
-STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10
+# Task cp5-h1-2 added 3 and took out 2: the two ages of Report_Data at which benefits start and start again, and the label of the
+# spouse's benefit on Summary (B181). No entry is worked out from two others any more, so Engine_State has one row of checks less.
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -292,7 +294,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1055, 799))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1053, 799))
 
 
 class CompletedRun(unittest.TestCase):

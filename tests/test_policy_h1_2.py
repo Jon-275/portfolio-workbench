@@ -539,6 +539,8 @@ class Movement(chain.ChainTests):
     TASK = 'cp5-h1-2'
     FACTS = frozenset(('benefit_by_owner',))
     FILLED = FILLED
+    # The survivor's row of the Joint readings holds the share, not dollars. Its digest moves with it.
+    INPUTS = dict.fromkeys(('2', '2 on detailed healthcare', '3'), ('inputs.values.55',))
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
         'formulas': {
             # One checked amount less: no entry is worked out from two others any more, and the checks after it move up a row.
@@ -601,7 +603,8 @@ class Movement(chain.ChainTests):
         for name, entry in self._moved()['readings'].items():
             with self.subTest(reading=name):
                 self.assertEqual(entry['status'], 'words')
-                self.assertEqual({field.removeprefix('view.') for field in entry['fields']} - FILLED, set())
+                share = {'inputs.values.55', 'inputs.digest.text'} if name in self.INPUTS else set()
+                self.assertEqual({field.removeprefix('view.') for field in entry['fields']} - FILLED, share)
         self.assertEqual({population: list(self._moved().get(population, {})) for population in ('tapes', 'price_paths')},
                          {'tapes': [], 'price_paths': []})
 
