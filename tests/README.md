@@ -215,9 +215,9 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   decision that settles the rule but not the value is `decided_rule`: no number, and
   `computed_by` names the plan unit that will compute it, and must name a known one.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
-  the record's text. The replay reads the v1.7.0 workbook,
-  where every check must show its v1.7.0 value, or a later workbook named with `--current`,
-  where a fixed check must show its correct value. It prints which one it read. The engine
+  the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
+  refuses any other file. A v1.8.0 workbook cannot be replayed in LibreOffice, which does not run the VBA engine that
+  writes the yearly amounts. The engine
   leg reconciles each case only up to its first brokerage sale with a yield (see
   reconcile-to-first-sale below): `audit_cases.H2_PREFIX` pins each case's sale year and the
   years compared and not compared, and `test_audit_cases` derives the pins from the v1.7.0
@@ -229,8 +229,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   Python. The six H2 checks with a correct value stay
   open in the workbook and must show that value in the engine. Each case's output names the
   years its engine leg compared.
-  `PYTHONPATH=tools python tests/audit_cases.py [--current workbook.xlsm]` replays the cases in LibreOffice
-  Calc (about 15 minutes) and prints `reproduced / fixed / failed / skipped`. Each Calc process
+  `PYTHONPATH=tools python tests/audit_cases.py` replays the cases in LibreOffice
+  Calc (about 15 minutes) and prints `reproduced / failed / skipped`. Each Calc process
   needs about 5 GB of memory, so CI runs two at a time.
 - `tests/golden/shared_state_v170/` holds twelve state cases and `confirmation.json`, the
   receipt that they match the v1.7.0 tag. `tests/golden/texas_example_v170.json` records the
