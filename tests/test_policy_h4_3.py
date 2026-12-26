@@ -10,7 +10,7 @@ health savings account, what is saved there. Before, both were split by the shar
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Written`` the three ledger
-fields the unit fills, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
+fields the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and ``Movement`` what the unit moves.
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ from contribution_policy import published_limits
 from policy_reference import LAW, contributions
 from risk_engine import annual, facts, ledger, missouri_shared_quote, missouri_tax
 from risk_engine.plan_inputs import PlanInputs
+from risk_engine.scenario import ScenarioError
 
 MATCH, HSA, HSA_OWNER = 33, 34, 121
 MADE = 'projection.employer_match'
@@ -338,6 +339,22 @@ class Written(unittest.TestCase):
         notes: dict[tuple[str, str], Any] = {}
         workbook_guide.configure(lambda sheet, cell, value, *_: notes.update({(sheet, cell): value}), with_state_filing=True)
         self.assertIn('Projection shows', notes['Inputs', 'G33'])
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_with_a_limited_match_is_read(self) -> None:
+        """A saved engine run whose match is limited is read. A saved match that is the entry, or a dollar off, is refused."""
+        column = ledger.BY_NAME[MADE].column
+        entries = {h41.SALARY: 200_000, h41.REQUEST: 40_000, MATCH: 60_000}
+        found, read = h41.read_back(entries)
+        self.assertEqual([year.projection[column] for year in read.years], [found.ledger(MADE, year) for year in c1.years(found)])
+        self.assertEqual(read.years[0].projection[column], 49_500)
+        entered = 60_000 * read.years[0].projection[ledger.BY_NAME['projection.inflation_index'].column]
+        for figure in (entered, 49_501):
+            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+                h41.read_back(entries, {'Projection': {f'{column}6': figure}})
 
 
 def cases() -> dict[str, PlanInputs]:
