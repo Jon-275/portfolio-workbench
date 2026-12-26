@@ -27,7 +27,10 @@ def render() -> str:
     constants = (opening.export.CLOSENESS, *opening.transported())
     if len(law) != 90 or len(constants) != 8 or constants[1] != 2.**900:
         raise ValueError('The projection constant register changed.')
-    lines = [START, 'Private Function CatalogPolicy(ByVal jurisdiction As String) As Long',
+    lines = [START, "' Check the state catalog and return the code of the household's policy.",
+             "' Rule: a run accepts only the six-state catalog, with every marker and version unchanged.",
+             "' Source: record:written-rows-close-the-display-boundary",
+             'Private Function CatalogPolicy(ByVal jurisdiction As String) As Long',
              '    Dim version As String', '    Dim code As Long']
     for address, expected in catalog_entries():
         literal = f'{expected}#' if isinstance(expected, int) else f'"{expected}"'
@@ -37,7 +40,10 @@ def render() -> str:
     lines.extend(('    code = EngineStatePolicy_Resolve(jurisdiction, version)',
                   '    If Not EngineStatePolicy_Admitted(code) Then Refuse "Unsupported workbook policy."',
                   '    CatalogPolicy = code', 'End Function', '',
+                  "' Set the state law figures and the constants of the calculation.",
                   "' Every emitted value is checked against the test transport.",
+                  "' Rule: all 90 policy values are set before the facts are built.",
+                  "' Source: record:written-rows-close-the-display-boundary",
                   'Private Sub ProjectionConstants(ByRef law() As Double, ByRef settings() As Double)',
                   '    Dim k As Long'))
     for index, (label, value) in enumerate(law, 1):

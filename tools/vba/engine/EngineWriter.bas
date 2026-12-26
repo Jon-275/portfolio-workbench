@@ -63,11 +63,15 @@ Private mGuard(1 To 12, 0 To 14) As Boolean
 Private mSelection(1 To 12) As Long
 
 ' Stop with the engine's error number and a plain reason.
+' Rule: a refused write leaves the prior results in place, or the result marked as not current.
+' Source: record:run-states-and-invariants, record:the-write-is-not-atomic
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineWriter", reason
 End Sub
 
 ' The name of one ledger's result range.
+' Rule: each run writes only the result ranges of its own kind.
+' Source: record:the-run-state-cases
 Private Function LedgerLabel(ByVal ledgerIndex As Long) As String
     If mMarket Then
         LedgerLabel = MarketLabel(ledgerIndex)
@@ -102,16 +106,23 @@ Private Function LedgerLabel(ByVal ledgerIndex As Long) As String
 End Function
 
 ' The result range of one ledger.
+' Rule: the same range is used from the first write to the last check of a transaction.
+' Source: record:product-base-transaction
 Private Function LedgerArea(ByVal ledgerIndex As Long) As Range
     Set LedgerArea = mAreas(ledgerIndex)
 End Function
 
+' Whether the open write has a stored context.
 ' Only a fixture path view has no stored context.
+' Rule: the context is cleared first and written last, so the write must know if there is one.
+' Source: record:the-write-is-not-atomic
 Private Function HasContext() As Boolean
     HasContext = (mRunKind = ENGINE_RUN_BASE Or mRunKind = ENGINE_RUN_MARKET Or mCompare Or mView)
 End Function
 
 ' The stored context of the open write. Only this module names the committed keys.
+' Rule: only this module names a stored context, so nothing else can mark a result current.
+' Source: record:the-engine-skeleton
 Private Function NamedContext() As Range
     If mRunKind = ENGINE_RUN_BASE Then
         If mProduct Then RequireDirectContext
@@ -127,7 +138,10 @@ Private Function NamedContext() As Range
     End If
 End Function
 
+' Refuse the stored context's name unless it points straight at its cells.
 ' A formula alias can target the live row as soon as the stored row becomes empty.
+' Rule: a formula that moves the name when the row is cleared could make a failed write look current.
+' Source: record:host-and-recovery-invariants
 Private Sub RequireDirectContext()
     Dim expression As String
     Dim addressText As String
@@ -141,12 +155,18 @@ Private Sub RequireDirectContext()
     Refuse "The stored context must be a direct reference."
 End Sub
 
+' The range of the stored context, as found when the write was opened.
 ' Use the same destination even when a defined name moves with an earlier assignment.
+' Rule: the same range is used from the first write to the last check of a transaction.
+' Source: record:product-base-transaction
 Private Function ContextArea() As Range
     Set ContextArea = mStored
 End Function
 
+' Refuse when an output or the stored context of the open write has moved.
 ' Test the current name against the snapshot without replacing the saved output range.
+' Rule: the named ranges are checked again before publishing and after calculation.
+' Source: record:product-base-transaction
 Private Sub RequireDestinations()
     Dim k As Long
     Dim area As Range
@@ -191,6 +211,8 @@ Private Sub RequireDestinations()
 End Sub
 
 ' Empty the stored context of the open write, so its result cannot show as current.
+' Rule: the stored context is cleared before anything else, so the result cannot show as current.
+' Source: record:the-write-is-not-atomic
 Private Sub ClearContext()
     Dim stored As Range
     If Not HasContext() Then Exit Sub
@@ -199,6 +221,8 @@ Private Sub ClearContext()
 End Sub
 
 ' The sheet one protection slot stands for: a ledger's sheet, or the sheet of the context.
+' Rule: protection is taken off and put back for every sheet the write touches.
+' Source: record:sheet-protection
 Private Function SheetOf(ByVal slot As Long) As Worksheet
     If slot = SHEET_LIMIT Then
         Set SheetOf = ContextArea().Worksheet
@@ -208,11 +232,15 @@ Private Function SheetOf(ByVal slot As Long) As Worksheet
 End Function
 
 ' Read rectangular values in one operation, preserving their types for verification and rollback.
+' Rule: the prior values are kept in memory before the first cell changes.
+' Source: record:the-write-is-not-atomic
 Private Function ReportSnapshot(ByVal area As Range) As Variant
     ReportSnapshot = area.Value2
 End Function
 
 ' Refuse a result range that holds a formula: the Writer only ever replaces values.
+' Rule: a result range that holds a formula is refused before anything changes.
+' Source: record:the-run-state-cases
 Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
     Dim held As Variant
     Dim r As Long
@@ -241,6 +269,8 @@ Private Sub RequireValuesOnly(ByVal area As Range, ByVal areaLabel As String)
 End Sub
 
 ' Forget the open write.
+' Rule: nothing of a finished write is left for the next one.
+' Source: record:the-write-is-not-atomic
 Public Sub EngineWriter_Close()
     Dim k As Long
     For k = 1 To ENGINE_LEDGER_TOTAL
@@ -260,6 +290,8 @@ Public Sub EngineWriter_Close()
 End Sub
 
 ' Check each named state cell independently before touching the contiguous block.
+' Rule: each state name must belong to this workbook and stand in its own cell.
+' Source: record:product-base-transaction
 Private Sub RequireStateCell(ByVal label As String, ByVal r As Long)
     Dim area As Range
     Set area = EngineSheetRead_Area(label)
@@ -267,7 +299,10 @@ Private Sub RequireStateCell(ByVal label As String, ByVal r As Long)
     If area.Address <> "$B$" & CStr(r) Then Refuse "Wrong location for " & label
 End Sub
 
+' Check that each named state cell stands in its own place.
 ' The five stored summary values share the sheet protected with the context.
+' Rule: each state name must belong to this workbook and stand in its own cell.
+' Source: record:product-base-transaction
 Private Sub RequireStateNames()
     RequireStateCell "Engine_Version", 1
     RequireStateCell "Engine_BaseStatus", 2
@@ -280,12 +315,18 @@ Private Sub RequireStateNames()
     RequireStateCell "Engine_LastAge", 10
 End Sub
 
+' The five state cells that a base run writes.
 ' Metadata always belongs to the same rectangle, including during recovery.
+' Rule: the write also owns Engine_State!B6:B10, and restores it on a failure.
+' Source: record:product-base-transaction
 Private Function StateArea() As Range
     Set StateArea = ThisWorkbook.Worksheets("Engine_State").Range("B6:B10")
 End Function
 
+' The review year and rule, the row count and the first and last age of a base result.
 ' Funding Detail starts with decision one. Projection starts with opening balances.
+' Rule: a normal result clears the year and rule; a review records the next decision.
+' Source: record:product-base-transaction
 Private Function ReportMetadata(ByRef ledgers() As Variant) As Variant
     Dim countRows As Long
     Dim projected As Variant
@@ -308,6 +349,8 @@ Private Function ReportMetadata(ByRef ledgers() As Variant) As Variant
 End Function
 
 ' Find the ranges one run may write and keep their prior values. Changes nothing.
+' Rule: the prior values and the prior context are kept before the first cell changes.
+' Source: record:the-write-is-not-atomic
 Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
     Dim k As Long
     Dim held As Variant
@@ -383,6 +426,8 @@ Public Sub EngineWriter_Open(ByVal runKind As Long, ByVal product As Boolean)
 End Sub
 
 ' The rows of one result range of the open write.
+' Rule: a block that does not fit its result range is refused before the write.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineWriter_RowTotal(ByVal ledgerIndex As Long) As Long
     If Not mOpen Then Refuse "No write is open."
     If ledgerIndex < mFirst Then Refuse "The ledger is not part of this run."
@@ -391,6 +436,8 @@ Public Function EngineWriter_RowTotal(ByVal ledgerIndex As Long) As Long
 End Function
 
 ' The columns of one result range of the open write.
+' Rule: a block that does not fit its result range is refused before the write.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineWriter_ColumnTotal(ByVal ledgerIndex As Long) As Long
     If Not mOpen Then Refuse "No write is open."
     If ledgerIndex < mFirst Then Refuse "The ledger is not part of this run."
@@ -399,6 +446,8 @@ Public Function EngineWriter_ColumnTotal(ByVal ledgerIndex As Long) As Long
 End Function
 
 ' Read the detailed protection settings. False when the host has none to read.
+' Rule: LibreOffice has no detailed settings to read, and the Writer says so in its note.
+' Source: record:what-libreoffice-cannot-show
 Private Function ReadDetail(ByVal slot As Long, ByVal target As Worksheet) As Boolean
     On Error GoTo NoDetail
     mGuard(slot, 4) = target.Protection.AllowFormattingCells
@@ -421,6 +470,8 @@ Undetailed:
 End Function
 
 ' Protect one sheet with the settings it had.
+' Rule: a sheet gets back the protection it had, on success and on failure.
+' Source: record:sheet-protection
 Private Sub ApplyProtection(ByVal slot As Long, ByVal target As Worksheet, ByVal macrosOnly As Boolean)
     If mDetailed(slot) Then
         target.Protect Password:="", DrawingObjects:=mGuard(slot, 0), Contents:=mGuard(slot, 1), _
@@ -438,6 +489,8 @@ Private Sub ApplyProtection(ByVal slot As Long, ByVal target As Worksheet, ByVal
 End Sub
 
 ' Remember one sheet's protection and open it for the write.
+' Rule: a sheet is unprotected only for the write, and its own protection is kept.
+' Source: record:sheet-protection
 Private Sub PrepareSheet(ByVal slot As Long, ByVal target As Worksheet)
     mGuard(slot, 0) = target.ProtectDrawingObjects
     mGuard(slot, 1) = target.ProtectContents
@@ -452,6 +505,8 @@ Private Sub PrepareSheet(ByVal slot As Long, ByVal target As Worksheet)
 End Sub
 
 ' Open every sheet of the open write: each ledger's sheet, then the sheet of the context.
+' Rule: a sheet is unprotected only for the write, and its own protection is kept.
+' Source: record:sheet-protection
 Private Sub PrepareSheets()
     Dim k As Long
     For k = 1 To SHEET_LIMIT
@@ -465,6 +520,8 @@ End Sub
 
 ' Give every opened sheet its protection back, last opened first. Returns what failed,
 ' and how many sheets were protected again without their detailed settings.
+' Rule: protection comes back on every exit, on success and on failure.
+' Source: record:sheet-protection
 Private Function RestoreSheets() As String
     Dim k As Long
     Dim lost As Long
@@ -493,6 +550,8 @@ Private Function RestoreSheets() As String
 End Function
 
 ' True when two cell values are the same: both blank, or the same type and equal.
+' Rule: a blank, a number, a text and a logical value are four kinds, never equal to each other.
+' Source: record:the-context-marks-each-kind-of-cell
 Private Function SameCell(ByVal held As Variant, ByVal wanted As Variant) As Boolean
     If IsError(held) Or IsError(wanted) Then
         SameCell = (IsError(held) And IsError(wanted))
@@ -505,7 +564,10 @@ Private Function SameCell(ByVal held As Variant, ByVal wanted As Variant) As Boo
     End If
 End Function
 
+' Refuse unless a range holds exactly the written block.
 ' Include blank and text cells in readback, including the tail after a shorter plan.
+' Rule: every cell is read back, also the blank ones after a shorter plan.
+' Source: record:recovery-after-a-shorter-projection
 Private Sub RequireBlock(ByVal area As Range, ByVal wanted As Variant)
     Dim held As Variant
     Dim r As Long
@@ -520,6 +582,8 @@ Private Sub RequireBlock(ByVal area As Range, ByVal wanted As Variant)
 End Sub
 
 ' Refuse unless every cell of one result range holds its prior value again.
+' Rule: "restored" is said only when each cell holds what it held.
+' Source: record:the-engine-skeleton
 Private Sub RequirePrior(ByVal ledgerIndex As Long)
     Dim held As Variant
     Dim wanted As Variant
@@ -539,6 +603,8 @@ End Sub
 ' Put the prior values back, then the prior context, and read them back. If any of that
 ' fails the stored context is cleared again, so the result cannot show as current.
 ' Returns how the write was left.
+' Rule: the prior values come back first and the context last; if that fails, the context stays empty.
+' Source: record:the-write-is-not-atomic
 Private Function RestorePrior(ByVal faultStage As Long) As Long
     Dim k As Long
     Dim clearedStatus As String
@@ -619,7 +685,10 @@ Cleared:
     On Error GoTo 0
 End Function
 
+' The message that says how a failed write was left.
 ' Separate the product view from the fixture's unmarked demonstration ledger.
+' Rule: the message says whether the prior results came back, and warns when they did not.
+' Source: record:the-engine-skeleton, record:host-and-recovery-invariants
 Private Function WriteFailureText(ByVal ended As Long, ByVal stored As Boolean, ByVal viewRun As Boolean) As String
     If viewRun Then
         Select Case ended
@@ -648,6 +717,8 @@ End Function
 ' failure the prior results are back, or the result is marked not current. Returns a
 ' note when the results are written but a sheet's protection could not be restored, or
 ' was restored without its detailed settings. The run kind must be the one that was opened.
+' Rule: clear the context, write the ledgers, write the context last; on a failure restore them all.
+' Source: record:the-write-is-not-atomic
 Public Function EngineWriter_Commit(ByVal runKind As Long, ByRef ledgers() As Variant, ByVal context As Variant, _
                                     ByVal faultStage As Long, ByVal faultCount As Long) As String
     Dim k As Long
@@ -785,6 +856,9 @@ Recover:
 End Function
 
 ' Generated by tests/report_tables.py.
+' The text to show for a coded value in one report column.
+' Rule: a code outside the column's list, or a column that holds no text, is refused.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ReportText(ByVal position As Long, ByVal value As Double) As String
     Dim labels() As String
     Dim firstCode As Long
@@ -855,6 +929,8 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
 End Function
 
 ' Bind each report to the registry's exact sheet, output range and column order.
+' Rule: the seven registry sheets are written in order, each to its own range.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ReportArea(ByVal k As Long, ByRef sheetLabel As String, ByRef expected As String, _
                        ByRef offset As Long, ByRef width As Long)
     Select Case k
@@ -899,7 +975,10 @@ Private Sub ReportArea(ByVal k As Long, ByRef sheetLabel As String, ByRef expect
 End Sub
 ' End of generated report labels.
 
+' Check that one report range stands in its expected place.
 ' The report range must be owned by this workbook and retain the full projection horizon.
+' Rule: each report must belong to this workbook and keep its full range.
+' Source: record:product-base-transaction
 Private Sub RequireReportArea(ByVal k As Long, ByRef offset As Long, ByRef width As Long, ByRef sheetLabel As String)
     Dim expected As String
     Dim area As Range
@@ -909,21 +988,30 @@ Private Sub RequireReportArea(ByVal k As Long, ByRef offset As Long, ByRef width
     If area.Address <> expected Then Refuse "Expected " & sheetLabel & "!" & expected
 End Sub
 
+' The sheet and address of one report cell, as text.
 ' A report coordinate, without a worksheet call inside the cell loop.
+' Rule: a refused value is named with its sheet and address.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ReportPlace(ByVal sheetLabel As String, ByVal r As Long, ByVal c As Long) As String
     Dim letters As String
     If c > 26 Then letters = Chr$(64 + (c - 1) \ 26)
     ReportPlace = sheetLabel & "!" & letters & Chr$(65 + ((c - 1) Mod 26)) & CStr(r)
 End Function
 
+' Split a number into its two 32-bit halves.
 ' Copy exactly eight bytes in Excel. The layout check precedes every report.
+' Rule: the sign and exponent are read from two fixed-size types, with no API call or file.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ReportBits(ByVal value As Double, ByRef words As ReportWords)
     Dim raw As ReportDouble
     raw.amount = value
     LSet words = raw
 End Sub
 
+' Return a number that a cell can hold, with a negative zero counted and changed to zero.
 ' Inspect both 32-bit words of the number without coercing its sign or writing a temporary file.
+' Rule: a signed zero is counted and named; a value that is not finite or is subnormal is refused.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRef zeros As Long, _
                               ByRef zeroPlaces As String) As Double
     Dim words As ReportWords
@@ -946,7 +1034,10 @@ Private Function ReportNumber(ByVal value As Double, ByVal place As String, ByRe
     End If
 End Function
 
+' Build the cells of one report.
 ' Give each report its own array. Calc can clear an earlier result when the same local is redimensioned.
+' Rule: each report owns its storage, because Calc can clear an array that is reused.
+' Source: record:binary-word-control-on-the-calc-host
 Private Function ReportBlock(ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long, _
                              ByRef zeros As Long, ByRef zeroPlaces As String) As Variant
     Dim block() As Variant
@@ -978,7 +1069,10 @@ Private Function ReportBlock(ByVal k As Long, ByRef grid() As Double, ByRef kind
     ReportBlock = block
 End Function
 
+' Refuse a built report that differs from the calculated ledger.
 ' Reject a missing, relocated or aliased cell even when its own readback would appear consistent.
+' Rule: inconsistent dimensions and unknown codes are refused before the write.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub CheckReport(ByVal k As Long, ByVal block As Variant, ByRef grid() As Double, ByRef kinds() As Long)
     Dim c As Long
     Dim r As Long
@@ -1009,12 +1103,17 @@ Private Sub CheckReport(ByVal k As Long, ByVal block As Variant, ByRef grid() As
     Next r
 End Sub
 
+' The note that names each negative zero written as zero.
 ' Keep the complete list in the run outcome, including cells from different sheets.
+' Rule: each negative zero written as zero is named with its address in the run result.
+' Source: record:host-and-recovery-invariants
 Private Function ZeroNotice(ByVal zeros As Long, ByVal zeroPlaces As String) As String
     If zeros > 0 Then ZeroNotice = CStr(zeros) & " negative zeros written as zero at " & zeroPlaces & "."
 End Function
 
 ' Construct all seven blocks before the writer may clear or replace any prior value.
+' Rule: every cell is built in memory before any result is touched.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
     Dim grid() As Double
     Dim kinds() As Long
@@ -1034,7 +1133,10 @@ Public Function EngineWriter_BaseBlocks(ByRef ledgers() As Variant) As String
     EngineWriter_BaseBlocks = ZeroNotice(zeros, zeroPlaces)
 End Function
 
+' The name of one market output range.
 ' The six market blocks use local slots. The stored identity is always separate.
+' Rule: each run writes only the result ranges of its own kind.
+' Source: record:the-run-state-cases
 Private Function MarketLabel(ByVal slot As Long) As String
     Select Case slot
         Case 1
@@ -1054,7 +1156,10 @@ Private Function MarketLabel(ByVal slot As Long) As String
     End Select
 End Function
 
+' Refuse unless the written batch shows as current.
 ' The final status also checks all three ranked IDs and the completeness formula.
+' Rule: the batch is current only if the plan is current with the same context.
+' Source: record:run-states-and-invariants
 Private Sub RequireCurrentMarket(ByVal context As Variant)
     If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "The base plan changed."
     If Not EngineSheetRead_Matches(EngineSheetRead_MarketArea("Engine_LiveMarketContext").Value2, context) Then
@@ -1063,7 +1168,10 @@ Private Sub RequireCurrentMarket(ByVal context As Variant)
     If EngineSheetRead_MarketArea("Engine_MarketStatus").Value2 <> "current" Then Refuse "The batch is incomplete."
 End Sub
 
+' Refuse unless the stored market context is empty and the batch is not current.
 ' A failed restoration is safe only if the actual stored cell is empty and its status is no longer current.
+' Rule: if the restore fails, the context stays empty and the batch shows as not current.
+' Source: record:the-write-is-not-atomic
 Private Sub RequireMarketCleared()
     Dim status As String
     If Not IsEmpty(NamedContext().Value2) Then Refuse "The market context could not be cleared."
@@ -1071,7 +1179,10 @@ Private Sub RequireMarketCleared()
     If status <> "none" And status <> "missing" And status <> "stale" And status <> "invalid" Then Refuse "Unconfirmed market status."
 End Sub
 
+' The sheet of one market output.
 ' Ownership is checked for both the saved and freshly resolved references.
+' Rule: each output must belong to the sheet that the workbook gives it.
+' Source: record:product-base-transaction
 Private Function MarketSheet(ByVal k As Long) As String
     Select Case k
         Case 1, 2
@@ -1085,12 +1196,18 @@ Private Function MarketSheet(ByVal k As Long) As String
     End Select
 End Function
 
+' The sheet and address of one market cell, as text.
 ' Label exceptional numbers by their actual worksheet address, including columns past ZZ.
+' Rule: a refused value is named with its sheet and address.
+' Source: record:written-rows-close-the-display-boundary
 Private Function MarketPlace(ByVal k As Long, ByVal r As Long, ByVal c As Long) As String
     MarketPlace = MarketSheet(k) & "!" & LedgerArea(k).Cells(r, c).Address(False, False)
 End Function
 
+' Refuse when a ranked trial in the output is not the one that the batch chose.
 ' The context covers both the original selection and its three separately rerun funding ledgers.
+' Rule: the three ranked paths are run again, and each must match its saved record.
+' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run
 Private Sub RequireRankIDs(ByVal details As Variant, ByVal audits As Variant)
     Dim k As Long
     Dim rankID As Long
@@ -1101,7 +1218,10 @@ Private Sub RequireRankIDs(ByVal details As Variant, ByVal audits As Variant)
     Next k
 End Sub
 
+' Check the market blocks before the write.
 ' Before the write validate typed rectangles and remove the sign only from actual zeros.
+' Rule: every cell is checked in memory before any result is touched.
+' Source: record:written-rows-close-the-display-boundary
 Private Function EngineWriter_MarketBlocks(ByRef ledgers() As Variant) As String
     Dim exponentBits As Long
     Dim block As Variant
@@ -1146,7 +1266,10 @@ Private Function EngineWriter_MarketBlocks(ByRef ledgers() As Variant) As String
     EngineWriter_MarketBlocks = ZeroNotice(zeros, zeroPlaces)
 End Function
 
+' Return a number that a cell can hold, or refuse it.
 ' Use the same host number checks in the independent conversion report.
+' Rule: a signed zero is counted and named; a value that is not finite or is subnormal is refused.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineWriter_Number(ByVal value As Double, ByVal place As String, ByRef zeros As Long, _
                                     ByRef zeroPlaces As String) As Double
     Dim words As ReportWords
@@ -1155,14 +1278,20 @@ Public Function EngineWriter_Number(ByVal value As Double, ByVal place As String
     EngineWriter_Number = ReportNumber(value, place, zeros, zeroPlaces)
 End Function
 
+' Whether the stored base result is current for this context.
 ' A matching stored identity is required even when the formula reports a current base.
+' Rule: a result is current only when its stored context equals the live one.
+' Source: record:run-states-and-invariants
 Public Function EngineWriter_BaseCurrent(ByVal context As Variant) As Boolean
     If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Exit Function
     RequireDirectContext
     EngineWriter_BaseCurrent = EngineSheetRead_Matches(EngineSheetRead_Area("Engine_BaseContext").Value2, context)
 End Function
 
+' Refuse unless the stored path key is empty and the path is not current.
 ' An interrupted write is safe only if no key cell remains and the marker confirms the display is unusable.
+' Rule: if the restore fails, the key stays empty and the view shows as not current.
+' Source: record:the-write-is-not-atomic
 Private Sub RequireViewCleared()
     Dim held As Variant
     Dim status As String
@@ -1176,7 +1305,10 @@ Private Sub RequireViewCleared()
     If status <> "stale" And status <> "none" Then Refuse "Unconfirmed path status."
 End Sub
 
+' Refuse when the requested path or the batch changed during the write.
 ' A sheet calculation must not redirect the request or turn a changed batch into a current display.
+' Rule: an input that changes while the run computes stops the write.
+' Source: record:the-run-state-cases
 Private Sub RequireViewSelection(ByVal context As Variant)
     Dim area As Range
     Dim held As Variant
@@ -1193,7 +1325,10 @@ Private Sub RequireViewSelection(ByVal context As Variant)
     If Not SameCell(area.Value2, context(1, 2)) Then Refuse "The displayed market identity changed."
 End Sub
 
+' Check the rows and the key of a path view before the write.
 ' Validate the entire display, including the key, before any sheet is unprotected. Only signed zero is normalized.
+' Rule: every cell is checked in memory before any result is touched.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ViewBlock(ByRef ledgers() As Variant, ByRef context As Variant) As String
     Dim block As Variant
     Dim held As Variant

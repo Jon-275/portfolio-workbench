@@ -61,8 +61,48 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
     'Summary': ('dimension', 'sheetData', 'mergeCells'),
 }
-# The digest of each module's code at the close of L06. The merge of cp6-u3 records it (``--code``).
+# The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
+    'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
+    'EngineFactFields': 'b756ce33a1b75292c8f1b5781bacbe1026ce6f143f8a37ef6bbf58bda9400340',
+    'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
+    'EnginePlan': 'd0a49810416ee8f600e29735af07bff16d8a0074f06138ec721d4c2c0d543b7f',
+    'EngineFacts': '9a6b1dd4f63f81320f8df8e82d7c7717676deac49a3d7357c1a0b5f97529508c',
+    'EnginePolicy': 'a20778946c219e7078d32ba9f24bead5db4f0272b040fc2e950284b8e3e5f78c',
+    'EngineStatePolicy': 'a34d164d297259aafe93c19874189c1352dddaeb6235d758748fa1682003ce08',
+    'EngineKernel': 'd6faa90960c675b0f1328f9fb44e7af828bdfc1566edbf844d32cde85d5da314',
+    'EngineSchedule': '8a96f3a6bd1a22c36416e6a058684b7259a4fef4a8d682483f904e33cff6f43a',
+    'EngineDecimal': '42c2105e165dac676a51fa006c1e91dde6ea766b00ae3b53ffaac750e26677d9',
+    'EngineState': '4d8f1271341567ef822bf399827f60827bb81057e056b7bc69aab48a6511b518',
+    'EngineQuote': '4b09ec0bec5889c308ffc09501820e5fd91c190de22b43a95e485652e5bcdfe2',
+    'EngineMath': 'e5214d322918ca85b8d9002ef39baac68504a08d6239c05c77f2ef5dcb503647',
+    'EngineLegal': 'f57565a84a2b89fc50a0591ad306375eaf610c14e9b7a53f1c756016948673c0',
+    'EngineWalk': 'c0a7e84af49bd57cbec3e7d1d5305a70a48d7d12445849b1ee805164d3a5a821',
+    'EngineFunding': '58933cec74d6c91e95439c523d18a88a0d4ae65d10399b0ba1ca80c1dedc1391',
+    'EngineYear': '3779a84d3d05598e4ceb27f6fdac10c52f4da6bd93f9a998253fc1a1bf618753',
+    'EngineSettle': '90755811684d1b60bb08c4e7c5a0b480c2a8cb5d09d6567f9942906b259e0bc1',
+    'EngineLedgerFields': 'bf0bf822f117f99e3ca38dc2bbc92bb285611a1c2bb0e9989d7673e4ec14d5a8',
+    'EngineLedger': '62c611843c82c3810e4a57fcd624231e6799b89c7835e0b995fce72c142e3371',
+    'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
+    'EnginePaths': '20eed2e0f80178f7479fd00bb7cc510178a086bef3df2af6f52bd0ba80fa9f2c',
+    'EngineMarket': 'c6f5802df322e95fc7032e672061ef4bbccc242eba22de30957216eac13eea44',
+    'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
+    'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
+    'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
+    'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
+    'EngineSheetRead': '02f7a5218fafe823ea13004caa398631a1c5c57935dc679c36f2bb4d41c13237',  # cp6-u2: message text
+    'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
+    'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
+    'EngineRunner': '925c161d84c67e54ab5a6463e5de2370bf3893fdbeaccedbaf2f706aa6890b9e',  # cp6-u2: message text
+    'EngineWriter': 'eda5a5539199e1a9db796d63fce2887dad0031adb1d31ab97735ac409278a908',
+    'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
+    'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
+    'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
+    'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
+    'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
+    'ParityFunding': '6877ce5e63d67fe6f0db82c2e4535af3e40296cc39b6c38792e8270270b1b538',
+    'ParityMarket': '946bba12e2ccc13ce4047d92ef6352a7bb5095ad8aac3ee0599e05b677a5b5a4',
+    'ParityConversion': 'fd308d6b3fa875a44ff8598b8eee7ac76cfadd33adf14306416f27b8614cb315',
 }
 
 

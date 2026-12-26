@@ -18,6 +18,8 @@ Option Explicit
 Private Const PARITY_LOADER_REFUSED As Long = 20704
 
 ' One input cell from its token: b, l 0|1, t <quoted text> or n and four integers.
+' Rule: a number arrives in the exact transport, and no other cell becomes a number.
+' Source: record:parity-contract
 Private Sub LoadToken(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal token As String)
     Dim tokens() As String
     tokens = Split(token, " ")
@@ -37,6 +39,8 @@ Private Sub LoadToken(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long
 End Sub
 
 ' The token of one cell of the typed store.
+' Rule: a number leaves in the exact transport, and each cell keeps its kind.
+' Source: record:parity-contract
 Private Function StoreToken(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As String
     Select Case EngineInputs_Kind(blockIndex, r, c)
         Case ENGINE_CELL_BLANK
@@ -55,7 +59,9 @@ Private Function StoreToken(ByVal blockIndex As Long, ByVal r As Long, ByVal c A
 End Function
 
 ' Read a file of input blocks into the typed store of EngineInputs, replacing what it held.
-' Public for ParityFacts. It traps no error: its callers run under an entry point's trap.
+' Public because the other harness modules call it too.
+' Rule: this helper traps no error; its callers run under an entry point's trap.
+' Source: record:facts-results-k-3
 Public Sub ParityLoader_ReadBlocks(ByVal path As String)
     Dim lines() As String
     Dim total As Long
@@ -84,6 +90,8 @@ Public Sub ParityLoader_ReadBlocks(ByVal path As String)
 End Sub
 
 ' Mode loader: every block is read into the typed store, then written back from it.
+' Rule: what the typed store holds must be written back unchanged.
+' Source: record:parity-contract
 Private Sub RunLoader(ByVal folderName As String)
     Dim f As Integer
     Dim blockIndex As Long
@@ -105,6 +113,8 @@ Private Sub RunLoader(ByVal folderName As String)
 End Sub
 
 ' Run the loader in the given folder. Always leaves done.txt; error.txt names a failure.
+' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
+' Source: record:vba-port-rules
 Public Sub ParityLoader_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
@@ -131,6 +141,8 @@ Cleanup:
 End Sub
 
 ' Headless entry point: the folder comes from the environment.
+' Rule: the harness installs the modules in a throwaway profile and starts them by a macro URL.
+' Source: record:how-it-runs
 Public Sub ParityLoader_Run()
     ParityLoader_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub

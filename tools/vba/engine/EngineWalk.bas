@@ -168,7 +168,7 @@ End Sub
 ' The year's scale: the largest of capacity, cash income and required spending (the first kept on a tie).
 ' Rule: the reprice threshold scales with the year (design 4.8, port rule 13).
 ' Source: record:search-tolerances
-' Python: funding_direct.year_scale.
+' Python: risk_engine.funding_direct:year_scale
 Public Function EngineWalk_YearScale(ByVal capacity As Double, ByVal cashIncome As Double, _
                                      ByVal requiredSpending As Double) As Double
     EngineWalk_YearScale = PyMax(PyMax(capacity, Abs(cashIncome)), Abs(requiredSpending))
@@ -178,7 +178,7 @@ End Function
 ' the scale's size (Python's ulp of a negative number is the ulp of its size), for every finite scale.
 ' Rule: below 2^30, 8 ulp of the scale is at most 2^-20 < 1e-6, so REPRICE governs (design 4.8).
 ' Source: record:search-tolerances
-' Python: funding_direct.reprice_threshold.
+' Python: risk_engine.funding_direct:reprice_threshold
 Public Function EngineWalk_RepriceThreshold(ByVal yearSize As Double, ByVal reprice As Double) As Double
     Dim size As Double
     size = Abs(yearSize)
@@ -1211,6 +1211,7 @@ Public Function EngineWalk_Trace(ByVal k As Long, ByVal part As Long) As Double
     End If
 End Function
 
+' Whether the pass that ended in review made a conversion.
 ' Rule: report the conversion choice of the pass that stopped in review.
 ' Source: record:the-walk-in-vba
 Public Function EngineWalk_ReviewConvert() As Boolean

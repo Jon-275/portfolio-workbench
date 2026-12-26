@@ -600,6 +600,7 @@ Public Const FUNDING_DETAIL_REVIEW_DETAIL_CODE_BASE As Long = 1
 Public Const YEAR_POLICY_STATE_KIND_CODES As String = "none|California|Kansas|Oregon|Missouri|Kansas candidate"
 Public Const YEAR_POLICY_STATE_KIND_CODE_BASE As Long = 0
 
+' Mark every staged field of a row as blank.
 ' Rule: no rule writes a staged field yet, so its cell of a release sheet is blank, never zero.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_zeros

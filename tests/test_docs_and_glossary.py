@@ -268,7 +268,8 @@ class TestPortRule21Record(unittest.TestCase):
         row = re.search(r'^\| 21 \| .*$', text, re.M)
         assert row is not None
         for part in ('`Rule:`', '`Source:`', '`Python:`', '(#rule-21-headers)',
-                     'Raw-text scan for the comment line; review for the fields'):
+                     'Raw-text scan for the comment line. `test_vba_declarations` and `test_engine_step_names` '
+                     'for the fields'):
             self.assertIn(part, row.group(0))
 
     def test_the_section_names_the_four_source_kinds(self) -> None:
@@ -328,18 +329,17 @@ class TestPortRule21Record(unittest.TestCase):
     def test_the_section_names_every_open_gap(self) -> None:
         section = ' '.join(_rule_21_section().split())
         self.assertIn('not a comment-only line with text. A bare `\'` line, code with a comment after it and a '
-                      'blank line each count as no header. It does not read the fields yet.', section)
-        for gap in ("The lint's list of rules left to review does not name rule 21, although its fields are "
-                    'reviewed.',
+                      'blank line each count as no header. It does not read the fields.', section)
+        for gap in ("The lint's list of rules left to review does not name rule 21.",
                     'All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and '
                     '`uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), '
                     '`contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), '
                     '`earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1)',
-                    'No step register exists until D-2a, so no test checks that a `Python:` line names a step',
-                    'name the Python counterpart in free text, not as `module:qualname`.'):
+                    'A header whose first line is a field or is empty does not pass.',
+                    'the kept Excel receipt holds the text of `ParityCodec`'):
             self.assertIn(gap, section)
         record = ' '.join(RECORD.read_text(encoding='utf-8').split())
-        self.assertIn('The header fields of rule 21 are also left to review, and the list does not name them '
+        self.assertIn('Two tests check the header fields of rule 21, not the lint '
                       '(see [rule 21 headers](#rule-21-headers)).', record)
         guide = ' '.join((ROOT / 'tests/README.md').read_text(encoding='utf-8').split())
         self.assertIn('**Not in that list: the header fields of rule 21.**', guide)

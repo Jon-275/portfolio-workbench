@@ -52,12 +52,14 @@ Private mPending As Long
 Private mPlanned() As Double
 Private mRates() As Double
 
+' Refuse a number of path pairs that a batch cannot hold.
 ' Rule: check the pair count before any arithmetic on the caller's count or index.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub CheckPairs(ByVal pairs As Long)
     If pairs < 1 Or pairs > PATH_PAIRS_LIMIT Then Err.Raise ENGINE_ERROR, "EngineMarket", "Invalid pair count."
 End Sub
 
+' The code of the path that a batch runs at one place in its order.
 ' Rule: execute a fixed trial and its flexible leg together, then all three groups of stress cases.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -82,6 +84,7 @@ Public Function EngineMarket_Code(ByVal pairs As Long, ByVal ordinal As Long) As
     End If
 End Function
 
+' The row in which the batch stores one path.
 ' Rule: write separate fixed and flexible groups. Only codes in this batch have a stored position.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: risk_engine.market:path_specs
@@ -102,6 +105,7 @@ Public Function EngineMarket_Position(ByVal pairs As Long, ByVal code As Long) A
     End If
 End Function
 
+' Drop the fixed path that was waiting for its flexible one.
 ' Rule: the fixed tape is valid for at most one more advance. The opening vector belongs to one batch.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub RetirePair()
@@ -113,6 +117,7 @@ Private Sub RetirePair()
     End If
 End Sub
 
+' Drop the batch and everything kept for it.
 ' Rule: starting or abandoning a run retires all previously selected codes and diagnostics.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Reset()
@@ -136,6 +141,7 @@ Public Sub EngineMarket_Reset()
     mLength = 0
 End Sub
 
+' Mark the batch as unusable and stop with a reason.
 ' Rule: a caller protocol error makes a previously completed run unusable too.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub InvalidBatch(ByVal reason As String)
@@ -144,6 +150,7 @@ Private Sub InvalidBatch(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineMarket", reason
 End Sub
 
+' Start an empty batch of a given size.
 ' Rule: reserve all fixed, flexible and stress rows or reject the run before its first path.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -159,6 +166,7 @@ Private Sub EngineMarket_Begin(ByVal pairs As Long, ByVal capacity As Long)
     mBatch(MB_STAGE) = MB_PATHS
 End Sub
 
+' The code of the path to run or to check next, or 0.
 ' Rule: a positive code is a request for one execution or one independent audit. Zero requires a stage check.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -170,6 +178,7 @@ Public Function EngineMarket_Next() As Long
     End If
 End Function
 
+' Take the three ranked trials that are run again.
 ' Rule: the three fixed IDs are supplied only after the last clean stress. Repeat selections are executed again.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: risk_engine.report:_representative_trials
@@ -185,6 +194,7 @@ Private Sub EngineMarket_Ranks(ByRef codes() As Long)
     mBatch(MB_STAGE) = MB_AUDITS
 End Sub
 
+' Read one whole number of a review, checked against its range.
 ' Rule: verify a whole diagnostic before conversion, even for subsequent reviews.
 ' Source: record:the-walk-in-vba
 Private Function ReviewNumber(ByVal value As Double, ByVal lowest As Long, ByVal highest As Long) As Long
@@ -193,6 +203,7 @@ Private Function ReviewNumber(ByVal value As Double, ByVal lowest As Long, ByVal
     ReviewNumber = CLng(value)
 End Function
 
+' Keep the first path that needs review, and count the others.
 ' Rule: record exactly one first review. Every later review contributes to the count.
 ' Source: record:the-walk-in-vba
 Private Sub NoteReview(ByVal code As Long, ByVal calendarYear As Long, ByVal whyCode As Long, ByRef review() As Double)
@@ -224,6 +235,7 @@ Private Sub NoteReview(ByVal code As Long, ByVal calendarYear As Long, ByVal why
     mBatch(MB_REVIEWS) = mBatch(MB_REVIEWS) + 1
 End Sub
 
+' Record how the path just run ended, and move the batch on.
 ' Rule: record paths in execution order. A review allows counting further reviews but precludes publication.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal calendarYear As Long, _
@@ -285,6 +297,7 @@ Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal c
     mBatch(MB_STAGE) = stage
 End Sub
 
+' Stop the batch at the user's request.
 ' Rule: cancellation can still prevent publication after the last audit. Keep any earlier review.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Cancel()
@@ -298,6 +311,7 @@ Public Sub EngineMarket_Cancel()
     End Select
 End Sub
 
+' Hand over a copy of the batch's progress and its last failure text.
 ' Rule: expose a copy only. A consumer cannot change the next code, erase a stop or enable a write.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Snapshot(ByRef report() As Long, ByRef note As String)
@@ -309,6 +323,7 @@ Public Sub EngineMarket_Snapshot(ByRef report() As Long, ByRef note As String)
     note = mFailureText
 End Sub
 
+' Gather the settings, the asset mix and the returns that every path needs.
 ' Rule: read the one typed household, never a second portfolio or a supplied price path.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Settings(ByRef vec() As Double)
@@ -357,6 +372,7 @@ Public Sub EngineMarket_Settings(ByRef vec() As Double)
     If place <> UBound(vec) Then Err.Raise ENGINE_ERROR, "EngineMarket", "Wrong setting width."
 End Sub
 
+' Drop the batch when an input changes.
 ' Rule: a plan or jurisdiction change retires even a finished batch. Rebuilding computed law cells is internal.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineMarket_InputsChanged(Optional ByVal computedLaw As Boolean = False)
@@ -364,6 +380,7 @@ Public Sub EngineMarket_InputsChanged(Optional ByVal computedLaw As Boolean = Fa
     If mBatch(MB_STAGE) <> MB_IDLE Then EngineMarket_Reset
 End Sub
 
+' Set up a batch from the loaded plan and its market settings.
 ' Rule: freeze the one validated market vector and reserve only the active summaries and three ranked ledgers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -412,6 +429,7 @@ Failed:
     Err.Raise failure, "EngineMarket", reason
 End Sub
 
+' Refuse a batch that is not complete or not made from these inputs.
 ' Rule: only a complete batch with its original assumption record, pair count and seed can supply write blocks.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -428,6 +446,7 @@ Public Function EngineMarket_RequireCurrent(ByVal liveContext As String, ByVal p
     EngineMarket_RequireCurrent = mLength
 End Function
 
+' Copy one stored trial of the batch.
 ' Rule: only an uninterrupted run can read any output. Padded years stay absent from the trial mask.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub CopyRecord(ByVal at As Long, ByRef fields() As Double, ByRef present() As Boolean)
@@ -440,6 +459,7 @@ Private Sub CopyRecord(ByVal at As Long, ByRef fields() As Double, ByRef present
     Next j
 End Sub
 
+' Record a path that ended before its last year.
 ' Rule: preserve the incomplete year's diagnostics before retiring its facts and prices.
 ' Source: record:the-year-opening-in-vba
 Private Sub RecordStop(ByVal code As Long, ByVal ended As Long, ByVal activePeriod As Long, ByVal preflight As Boolean)
@@ -459,6 +479,7 @@ Private Sub RecordStop(ByVal code As Long, ByVal ended As Long, ByVal activePeri
     EngineMarket_Accept code, ended, badYear, whyCode, review, "", preflight
 End Sub
 
+' Run the plan at entered prices before the first path.
 ' Rule: a failed baseline stops before the first draw, with zero visits and its original diagnostic.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:planned_openings
@@ -489,9 +510,9 @@ Diagnosed:
     If mBatch(MB_STAGE) <> MB_PATHS Then RetirePair
 End Sub
 
+' Take the fixed result for the flexible path when no cut would apply.
 ' Rule: a reviewed fixed leg has no record to copy. An uncertain cut requires a new flexible projection.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.paths:Guardrail.reduction
 Private Function ReuseFixed(ByVal code As Long, ByRef fields() As Double, ByRef present() As Boolean) As Boolean
     If mPending < 1 Or mPending > mBatch(MB_PAIRS) Or code <> mPending + PATH_FLEXIBLE Then InvalidBatch "Wrong fixed leg."
     If Not EngineFacts_Ready() Or Not EngineStatePolicy_Ready() Then InvalidBatch "Missing fixed prices."
@@ -504,6 +525,7 @@ Private Function ReuseFixed(ByVal code As Long, ByRef fields() As Double, ByRef 
     ReuseFixed = True
 End Function
 
+' Run one path and keep its record.
 ' Rule: one accepted record or one diagnostic per advance, including a flexible leg that makes no cuts.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -536,6 +558,7 @@ Private Sub RecordPath(ByVal code As Long, ByRef activePeriod As Long, ByRef bad
     If mPaired And code <= mBatch(MB_PAIRS) And mBatch(MB_STAGE) = MB_PATHS Then mPending = code
 End Sub
 
+' Run one ranked trial again and keep its ledger.
 ' Rule: every selected position is freshly audited against its own fixed record, even for repeated IDs.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:_funding_row
@@ -565,6 +588,7 @@ Private Sub AuditRank(ByVal code As Long, ByRef badYear As Long)
     EngineMarket_Accept code, ended, badYear, whyCode, review
 End Sub
 
+' Run the next path of the batch, or the next check of a ranked trial.
 ' Rule: advance exactly one path between cancellation checks. Keep prices only until its matching flexible leg.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -619,6 +643,7 @@ RetirePath:
     EngineMarket_Advance = mBatch(MB_STAGE)
 End Function
 
+' Hand over one stored trial of a complete batch.
 ' Rule: an incomplete result has no readable rows. The caller receives its own copy, never engine storage.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Record(ByVal at As Long, ByRef fields() As Double, ByRef present() As Boolean)
@@ -630,6 +655,7 @@ Public Sub EngineMarket_Record(ByVal at As Long, ByRef fields() As Double, ByRef
     CopyRecord at, fields, present
 End Sub
 
+' The trial chosen for one of the three ranks.
 ' Rule: preserve the selected IDs before the audit reruns. Never rank saved balances a second time.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: risk_engine.report:_representative_trials
@@ -641,6 +667,7 @@ Public Function EngineMarket_RankedID(ByVal rankIndex As Long) As Long
     EngineMarket_RankedID = mRanked(rankIndex)
 End Function
 
+' Hand over the ledger of one ranked trial.
 ' Rule: an audit is one independent ranked rerun, including the opening row.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef results() As Double)
@@ -660,6 +687,7 @@ Public Sub EngineMarket_Audit(ByVal rankIndex As Long, ByRef code As Long, ByRef
     code = mAuditedCode(rankIndex)
 End Sub
 
+' Run one path again for the path view.
 ' Rule: reprice the selected path from current inputs without using or replacing any batch records.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: risk_engine.market:path_model

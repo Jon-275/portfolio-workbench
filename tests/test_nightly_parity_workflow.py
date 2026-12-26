@@ -1375,7 +1375,7 @@ class LedgerNightly(TestCase):
     def test_registry_and_bad_partitions(self) -> None:
         suite = next(s for s in nightly.REGISTRY if s.id == 'ledger')
         self.assertTrue(suite.built)
-        self.assertEqual(suite.pins['compared'], 1257544)
+        self.assertEqual(suite.pins['compared'], 1456189)
         self.assertEqual(suite.pins['years'], 3070)
         self.assertEqual(suite.pins['plans'], 71)
         self.assertEqual(suite.pins['negative_zeros'], 61)

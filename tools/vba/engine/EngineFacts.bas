@@ -273,30 +273,41 @@ Private mLargest As Double
 Private mLargestReady As Boolean
 
 ' Stop with the engine's error number and a plain reason.
-' Python: the ValueError facts raises.
+' In Python: the ValueError facts raises.
+' Rule: a plan the facts cannot use stops the run with its reason, and no result changes.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineFacts", reason
 End Sub
 
 ' Port of facts._number for one Inputs row.
+' Rule: an entry that must be a number is read as it is; a blank or a text is refused.
+' Source: record:inputs-that-v180-adds
+' Python: risk_engine.facts:_number
 Private Function Entered(ByVal r As Double) As Double
     Entered = EnginePlan_Number(r)
 End Function
 
 ' Port of Python's max(a, b): the first argument unless the second is strictly greater.
+' Rule: on a tie the first argument is kept, as Python's max does.
+' Source: record:vba-port-rules
 Private Function MaxOf(ByVal a As Double, ByVal b As Double) As Double
     MaxOf = a
     If b > a Then MaxOf = b
 End Function
 
 ' Port of Python's min(a, b): the first argument unless the second is strictly smaller.
+' Rule: on a tie the first argument is kept, as Python's min does.
+' Source: record:vba-port-rules
 Private Function MinOf(ByVal a As Double, ByVal b As Double) As Double
     MinOf = a
     If b < a Then MinOf = b
 End Function
 
 ' Twelve, the divisor of a monthly amount, built from a variable (port rule 10).
-' Python: the 12 of facts._year_cells.
+' In Python: the 12 of facts._year_cells.
+' Rule: a divisor is built from a variable, because LibreOffice folds constant expressions.
+' Source: record:vba-port-rules
 Private Function MonthsInYear() As Double
     Dim months As Double
     months = 12
@@ -304,13 +315,17 @@ Private Function MonthsInYear() As Double
 End Function
 
 ' A truth value as Python's int() of it: 1 or 0.
+' Rule: a truth value becomes a number by a test, so VBA's -1 for True never enters a sum.
+' Source: record:vba-port-rules
 Private Function OneIf(ByVal truth As Boolean) As Double
     OneIf = 0
     If truth Then OneIf = 1
 End Function
 
 ' The largest finite double, built once from exact steps and kept; it makes no infinity, so
-' Excel raises no overflow for it. Python: sys.float_info.max, the bound of math.isfinite.
+' Excel raises no overflow for it. In Python: sys.float_info.max, the bound of math.isfinite.
+' Rule: the bound is built from exact steps, and no step produces infinity.
+' Source: record:vba-port-rules
 Private Function LargestNumber() As Double
     Dim k As Long
     Dim unit As Double
@@ -329,8 +344,10 @@ Private Function LargestNumber() As Double
     LargestNumber = mLargest
 End Function
 
-' True for a finite number: not infinity and not NaN. Python: math.isfinite in facts._calendar.
+' True for a finite number: not infinity and not NaN. In Python: math.isfinite in facts._calendar.
 ' The test is two comparisons with the largest finite double. A NaN fails both comparisons.
+' Rule: a number is tested before it is used, because no step may produce infinity.
+' Source: record:vba-port-rules
 Private Function IsFiniteNumber(ByVal x As Double) As Boolean
     Dim bound As Double
     bound = LargestNumber()
@@ -338,6 +355,9 @@ Private Function IsFiniteNumber(ByVal x As Double) As Boolean
 End Function
 
 ' Port of facts.compound: start at 1 and multiply by the factor n times, left to right; n < 0 is refused.
+' Rule: a power is a repeated multiplication in the same order in both engines.
+' Source: record:parity-contract, record:vba-port-rules
+' Python: risk_engine.facts:compound
 Public Function EngineFacts_Compound(ByVal factor As Double, ByVal n As Double) As Double
     Dim k As Long
     Dim times As Long
@@ -352,6 +372,9 @@ Public Function EngineFacts_Compound(ByVal factor As Double, ByVal n As Double) 
 End Function
 
 ' Port of facts._phase: the code of a year's plan phase after the opening row.
+' Rule: both engines put a year in the same phase: working, bridge, before Medicare or Medicare.
+' Source: record:parity-contract
+' Python: risk_engine.facts:_phase
 Private Function Phase(ByVal age As Double, ByVal retirementAge As Double) As Long
     If age < retirementAge Then
         Phase = CODE_PHASE_WORKING
@@ -364,6 +387,7 @@ Private Function Phase(ByVal age As Double, ByVal retirementAge As Double) As Lo
     End If
 End Function
 
+' Whether an index can be used: at least the smallest normal double, and finite.
 ' Rule: normal binary64 indexes can be stored in Excel. Build the exact lower bound once.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_index
@@ -378,13 +402,14 @@ Private Function UsableIndex(ByVal value As Double) As Boolean
     UsableIndex = (value >= mSmallestIndex And value <= LargestNumber())
 End Function
 
+' The year of the first index that cannot be used, or 0 when there is none.
 ' Rule: report an unrepresentable index before retiring a failed calendar, even before year one.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.facts:_index
 Public Function EngineFacts_IndexFailureYear() As Long
     EngineFacts_IndexFailureYear = mIndexFailureYear
 End Function
 
+' Return a claim age, or refuse it with the given reason.
 ' Rule: a Social Security claim age is a whole number from 62 to 70.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_claim_age
@@ -394,6 +419,7 @@ Private Function CheckedClaimAge(ByVal value As Double, ByVal reason As String) 
     CheckedClaimAge = value
 End Function
 
+' Refuse a benefit amount or a survivor's share that is out of range.
 ' Rule: a yearly benefit is 0 or more and a survivor's share from 0 to 1. A Single plan reads no spouse row.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_check_benefits
@@ -406,6 +432,7 @@ Private Sub CheckBenefits(ByVal singleProfile As Boolean)
     End If
 End Sub
 
+' The factor, times 3,600, of one birth year and claim age.
 ' Rule: the claim factor follows the birth year and the claim age. A figure of the block that cannot be used is refused.
 ' Source: table:social_security_claim_factors
 ' Python: risk_engine.facts:_claim_factor
@@ -432,6 +459,7 @@ Private Function ClaimFactor(ByVal birthYear As Double, ByVal claimAge As Double
     ClaimFactor = EngineSocialSecurity_ClaimNumerator(EnginePlan_Count(claimAge), own, last, numerators)
 End Function
 
+' Read one person's yearly amount, its basis and the claim factor it needs.
 ' Rule: an amount needs its basis, and nothing is assumed for a blank. An amount at full retirement age is refused when the
 ' claim age is reached by the opening year, so a birth year that needs a factor is never before 1957, the first of the table.
 ' Source: table:social_security_claim_factors
@@ -469,6 +497,7 @@ Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal 
     mQuoteNumerator(owner) = ClaimFactor(mYearOf(0) - openingAge, claimAge)
 End Sub
 
+' The index of one person's benefit in a year.
 ' Rule: a benefit index is the highest price index from the person's claim year to now, or 0 while they have no benefit.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_benefit_index
@@ -477,6 +506,7 @@ Private Function BenefitIndex(ByVal before As Double, ByVal cpi As Double, ByVal
     If started Then BenefitIndex = MaxOf(before, cpi)
 End Function
 
+' Fill the year's two benefits before the earnings test, and their indexes.
 ' Rule: each person's own amount, times their own claim factor, on their own index. A survivor has the share of both amounts,
 ' each with its own factor, on the primary's index, and the spouse's benefit ends. This is before the earnings test.
 ' Source: record:the-year-opening-in-vba
@@ -497,6 +527,7 @@ Private Sub BenefitCells(ByVal k As Long)
     End If
 End Sub
 
+' Return one person's birth month, or refuse the plan when it is needed and missing.
 ' Rule: the earnings test needs the birth month in the year of full retirement age. Nothing is assumed for a blank.
 ' A longevity stress can reach that year when the plan as entered does not, so the message speaks of the run.
 ' Source: table:earnings_test_exempt
@@ -518,6 +549,7 @@ Private Function MonthOfBirth(ByVal owner As Long) As Long
     MonthOfBirth = EnginePlan_Count(born)
 End Function
 
+' What the earnings test withholds from one person's benefit in a year.
 ' Rule: a person's own wages, before any saving, take from their own benefit. A survivor's benefit is the primary's. The birth
 ' month is looked at only in the year a person reaches full retirement age, and only when the test applies to them.
 ' Source: table:earnings_test_exempt
@@ -535,6 +567,7 @@ Private Function OwnerWithheld(ByVal owner As Long, ByVal k As Long, ByVal age A
                                                   mExempt(k, 2), DOLLARS_BEFORE, DOLLARS_DURING)
 End Function
 
+' The code that says what happens to one person's benefit in a year.
 ' Rule: a benefit is paid, reduced or withheld in full from the claim on. A person with no amount has no benefit.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_timing
@@ -553,9 +586,9 @@ Private Function BenefitTiming(ByVal entitled As Double, ByVal claimed As Boolea
     End If
 End Function
 
+' Fill what is withheld and received of each benefit, the totals and the timing codes.
 ' Rule: the household receives each benefit less what the earnings test withholds from it. A spouse's own benefit ends when they die.
 ' Source: table:earnings_test_exempt
-' Python: risk_engine.facts:_year_cells, risk_engine.facts:_timings
 Private Sub ReceivedCells(ByVal k As Long, ByVal primaryWages As Double, ByVal spouseWages As Double)
     Dim entitled As Double
     mCell(P_WITHHELD_PRIMARY) = OwnerWithheld(1, k, mAge(k), mCell(P_BENEFIT_PRIMARY), primaryWages)
@@ -576,6 +609,9 @@ End Sub
 
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
+' Rule: the base plan uses the entered inflation rate for every year; a path brings its own.
+' Source: doc:docs/model-methods.md#market-returns-and-inflation
+' Python: risk_engine.facts:_calendar
 Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
                      ByRef prices() As Double)
     Dim openingAge As Double
@@ -779,6 +815,9 @@ InvalidIndex:
 End Sub
 
 ' Port of facts._sum_product: add the products in sheet order from zero, as SUMPRODUCT does.
+' Rule: the products are added from left to right, starting at 0, in both engines.
+' Source: record:parity-contract, record:vba-port-rules
+' Python: risk_engine.facts:_sum_product
 Private Function SumProduct(ByVal weightRow As Long, ByVal amountRow As Long) As Double
     Dim c As Long
     Dim total As Double
@@ -792,6 +831,9 @@ End Function
 ' Port of facts.input_rows: the account returns after the fee and the brokerage yields of
 ' each phase. The Mix block holds four working rows and then four retired rows, after the
 ' correlation rows; the first row of each phase is the taxable account.
+' Rule: an account earns by the investment profile of the year's phase, working or retired.
+' Source: doc:docs/model-methods.md#investment-mix-and-account-values
+' Python: risk_engine.facts:input_rows
 Private Sub InputRows()
     Dim fee As Double
     Dim phaseAt As Long
@@ -812,6 +854,8 @@ End Sub
 
 ' Port of facts._opening_cells and facts._opening_facts: the balances and carried amounts at
 ' the start of the first plan year.
+' Rule: the household starts from the plan's opening facts, before any year is posted.
+' Source: record:the-year-opening-in-vba
 Private Sub OpeningPosition()
     Dim singleProfile As Boolean
     Dim share As Double
@@ -859,6 +903,9 @@ Private Sub OpeningPosition()
 End Sub
 
 ' Port of facts.assumptions, with the plan length plan_facts gives it: the count of plan years.
+' Rule: working and retired years each have the returns and yields of their own investment profile.
+' Source: doc:docs/model-methods.md#investment-mix-and-account-values
+' Python: risk_engine.facts:assumptions
 Private Sub Assumptions()
     Dim account As Long
     For account = 1 To MIX_ACCOUNT_TOTAL
@@ -873,6 +920,9 @@ Private Sub Assumptions()
 End Sub
 
 ' Port of facts._budget: the simple healthcare budget of a retired year before any surcharge, or the part an HSA may pay.
+' Rule: a couple has the average of both people's budgets, and a survivor the entered survivor share.
+' Source: doc:docs/model-methods.md#what-an-hsa-pays
+' Python: risk_engine.facts:_budget
 Private Function Budget(ByVal k As Long, ByVal qualified As Boolean) As Double
     Dim mix As Double
     If mHousehold(k) = CODE_HOUSEHOLD_SINGLE Then
@@ -886,6 +936,8 @@ Private Function Budget(ByVal k As Long, ByVal qualified As Boolean) As Double
 End Function
 
 ' Port of person() inside facts._budget: the budget before age 65 or from it, times the qualified share of the same age.
+' Rule: the HSA may pay the share entered for the person's age, before 65 or from 65.
+' Source: doc:docs/model-methods.md#what-an-hsa-pays
 Private Function PersonBudget(ByVal years As Double, ByVal qualified As Boolean) As Double
     Dim budgetRow As Long
     Dim shareRow As Long
@@ -900,6 +952,9 @@ Private Function PersonBudget(ByVal years As Double, ByVal qualified As Boolean)
 End Function
 
 ' Port of facts._care: the long-term care cost of a year inside the care window.
+' Rule: one period of care is added, from the entered age, at the prices of the year.
+' Source: doc:docs/input-reference.md#survivor-care-and-withdrawal-settings
+' Python: risk_engine.facts:_care
 Private Function Care(ByVal k As Long) As Double
     Dim start As Double
     start = Entered(58)
@@ -910,6 +965,8 @@ Private Function Care(ByVal k As Long) As Double
 End Function
 
 ' Port of coverage() inside facts._health: the code of a person's coverage for the year.
+' Rule: the entered code counts only before Medicare, and an unknown code is refused.
+' Source: doc:docs/input-reference.md#healthcare-by-person
 Private Function Coverage(ByVal k As Long, ByVal detailed As Boolean, ByVal medicare As Double, _
                           ByVal choiceRow As Long) As Long
     Dim choice As Double
@@ -939,6 +996,8 @@ Private Function Coverage(ByVal k As Long, ByVal detailed As Boolean, ByVal medi
 End Function
 
 ' Port of premium() inside facts._health: the Medicare parts, or the entered quote unless uncovered.
+' Rule: on Medicare a person pays the two entered Medicare premiums, before it the entered premium.
+' Source: doc:docs/input-reference.md#healthcare-by-person
 Private Function Premium(ByVal k As Long, ByVal medicare As Double, ByVal partARow As Long, ByVal partBRow As Long, _
                          ByVal choiceRow As Long, ByVal quoteRow As Long) As Double
     Dim quote As Double
@@ -953,6 +1012,9 @@ End Function
 
 ' Port of facts._health: one year's Healthcare cells (coverage, premiums, Marketplace amounts,
 ' Medicare counts) and, with the simple budget, the budget and care cost (column P).
+' Rule: the HSA pays at most the qualified cost, and in a working year that cost is 0.
+' Source: record:kernel-base-audit-and-review-checks
+' Python: risk_engine.facts:_health
 Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     Dim detailed As Boolean
     Dim joint As Boolean
@@ -1080,6 +1142,7 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     End If
 End Sub
 
+' Fill each plan year's limits on saving.
 ' Rule: a limit is the amount of 2027 plus the whole steps prices since then give, and never below that of the year before.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:saving_limits
@@ -1126,6 +1189,7 @@ InvalidLimit:
     Refuse "The contribution limits cannot be represented."
 End Sub
 
+' Fill each plan year's two yearly exempt amounts of the earnings test.
 ' Rule: a monthly exempt amount of 2027 follows prices, is rounded to the nearest 10 dollars and never falls. A year has twelve.
 ' Source: table:earnings_test_exempt
 ' Python: risk_engine.facts:earnings_exempt
@@ -1160,6 +1224,7 @@ InvalidExempt:
     Refuse "The exempt amounts of the earnings test cannot be represented."
 End Sub
 
+' The catch-up one person may add in a year at their age.
 ' Rule: from 50 on a person may save more than the limit on deferrals, and the most in the years of 60 to 63.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_catch_up
@@ -1172,6 +1237,7 @@ Private Function OwnerCatchUp(ByVal k As Long, ByVal age As Double) As Double
     End If
 End Function
 
+' Work out what one person saves in a year, and what of the request is above the limit.
 ' Rule: a person saves the least of pay, request and limit with catch-up. What pay allows of a request above that is the excess.
 ' It stays in pay. The plan saves before tax only, so a catch-up that must be Roth, for wages above the threshold in the year
 ' before, is not made.
@@ -1188,6 +1254,7 @@ Private Sub OwnerSaving(ByVal owner As Long, ByVal k As Long, ByVal age As Doubl
     mExcess(owner) = MinOf(MaxOf(0, wages), asked) - mSaved(owner)
 End Sub
 
+' The primary's part of an amount that the household shares.
 ' Rule: two earners split an amount as they split pay. One earner, and a survivor, has all of it.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_first_share
@@ -1198,6 +1265,7 @@ Private Function FirstShare(ByVal joint As Boolean, ByVal total As Double) As Do
     End If
 End Function
 
+' One person's wages in the opening year.
 ' Rule: the wages of the opening year from this employer decide on the catch-up of the first plan year. A blank entry takes the
 ' person's part of this year's salary, as an estimate. An entered 0 is 0.
 ' Source: record:the-year-opening-in-vba
@@ -1217,6 +1285,7 @@ Private Function FirstYearPriorWages(ByVal owner As Long, ByRef estimate As Bool
     If owner = 2 Then FirstYearPriorWages = Entered(12) - first
 End Function
 
+' One person's wages in the year before plan year k.
 ' Rule: from the second plan year on the wages of the year before are the plan's own, shared as in that year.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_plan_years
@@ -1230,6 +1299,7 @@ Private Function PriorWages(ByVal owner As Long, ByVal k As Long, ByRef estimate
     End If
 End Function
 
+' Work out both people's saving in a year.
 ' Rule: each person has a limit of their own. Two earners split the request as they split pay; one earner, and a survivor, has all.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_savings
@@ -1248,6 +1318,7 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
 End Sub
 
+' What the employer may not add for one person.
 ' Rule: a person's saving and the employer's money share one limit, or pay if that is less. A catch-up takes none of it.
 ' What the employer may not add is never pay.
 ' Source: table:contribution_limits
@@ -1258,6 +1329,7 @@ Private Function OwnerUnmade(ByVal owner As Long, ByVal k As Long, ByVal wages A
     OwnerUnmade = asked - MinOf(asked, room)
 End Function
 
+' Work out what the employer may not add for each person in a year.
 ' Rule: the employer adds for each person. Two earners split what is asked for as they split pay.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_employer_unmade
@@ -1273,6 +1345,7 @@ Private Sub EmployerUnmade(ByVal k As Long, ByVal working As Boolean, ByVal join
     mUnmade(2) = OwnerUnmade(2, k, partner, asked - first)
 End Sub
 
+' The code that says how one person's saving stands to the limit.
 ' Rule: a person's saving is above the limit, by more than half a cent, within it, or there is none. Less than that is what the
 ' split of a request leaves in the last bits. The text says when the catch-up must be Roth, and when an estimate decided on it.
 ' Source: record:the-year-opening-in-vba
@@ -1287,6 +1360,7 @@ Private Function SavingStatus(ByVal owner As Long) As Double
     If mEstimated(owner) And SavingStatus <> SAVING_NONE Then SavingStatus = SavingStatus + SAVING_ESTIMATED
 End Function
 
+' Work out the year's HSA saving, and what of the request is above the limit.
 ' Rule: of the pay that 401(k) saving leaves, the owner of the health savings account saves at most the limit of the coverage, and
 ' more from 55 on. They save nothing in the year of Medicare age and after it. A survivor saves nothing to an account that came
 ' from the spouse. A blank coverage is an estimate: family while both live, self-only otherwise. An entered one is never changed.
@@ -1332,6 +1406,7 @@ Private Sub HsaSaving(ByVal k As Long, ByVal working As Boolean, ByVal joint As 
     mHsaExcess = MaxOf(asked - mHsaSaved, 0)
 End Sub
 
+' The code that says how the year's HSA saving stands to the limit.
 ' Rule: half a cent or less is no saving and no excess. The text says why nothing may be saved, or that the coverage is assumed.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:HsaSaving.status
@@ -1348,6 +1423,9 @@ Private Function HsaStatus() As Double
 End Function
 
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.
+' Rule: the year's facts depend on nothing that this year's withdrawal decides.
+' Source: record:engine-modules
+' Python: risk_engine.facts:_year_cells
 Private Sub YearCells(ByVal k As Long)
     Dim working As Boolean
     Dim survivor As Boolean
@@ -1435,6 +1513,8 @@ End Sub
 ' Port of irmaa_history.projected_return_status, as "== 'Single'": True when the lookback
 ' return two years before the premium year is a single return. The first two years read the
 ' dated returns (rows 138 and 139); a later year follows the household.
+' Rule: the surcharge tests the income and filing status of the return two years earlier.
+' Source: law:medicare.surcharge.lookback_years
 Private Function ProjectedSingle(ByVal stepAt As Long) As Boolean
     If stepAt < 1 Then Refuse "A plan year comes after the opening row."
     If stepAt = 1 Then
@@ -1450,6 +1530,8 @@ End Function
 
 ' Port of irmaa_history.older_return_status, as "== 'Single'": for a layout without the dated
 ' returns, no status in a year when nobody has Medicare, and otherwise the household's.
+' Rule: the surcharge tests the return two years earlier, so the household of that year sets the status.
+' Source: law:medicare.surcharge.lookback_years
 Private Function OlderSingle(ByVal stepAt As Long, ByVal covered As Boolean) As Boolean
     If Not covered Then
         OlderSingle = False
@@ -1460,6 +1542,7 @@ Private Function OlderSingle(ByVal stepAt As Long, ByVal covered As Boolean) As 
     End If
 End Function
 
+' Refuse a plan that lacks a return the Medicare surcharge has to test.
 ' Rule: with someone on Medicare in plan year 1 or 2, the return that year tests needs an income of 0 or more and a filing
 ' status, a joint one for two people. Nothing missing is estimated or read as 0.
 ' Source: table:medicare_surcharge
@@ -1479,6 +1562,7 @@ Private Sub CheckReturn(ByVal stepAt As Long, ByVal covered As Double)
         "the opening-year return (Inputs rows 123 and 139)."
 End Sub
 
+' Who owns the traditional account: 1 for the primary, 2 for the spouse.
 ' Rule: the age of the account's owner decides the withdrawal, so another owner code is refused.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:_owner
@@ -1494,6 +1578,7 @@ Private Function AccountOwner() As Long
     End If
 End Function
 
+' Return a start age, or refuse it with the given reason.
 ' Rule: a start age is a whole number from 72 to 120.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:_start_age
@@ -1503,6 +1588,7 @@ Private Function WholeStartAge(ByVal value As Double, ByVal reason As String) As
     WholeStartAge = value
 End Function
 
+' The last birth year of one row of the start-age table, checked against the row above it.
 ' Rule: each range of birth years is whole and starts the year after the one above it ends. The last one has no end.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:_last_birth_year
@@ -1522,6 +1608,7 @@ Private Function LastBirthYear(ByVal r As Long, ByVal before As Double) As Doubl
     LastBirthYear = last
 End Function
 
+' Find the age at which required withdrawals start, by law and as used.
 ' Rule: required withdrawals start at the age the law gives the owner's birth year; an entered age replaces it.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.facts:rmd_start
@@ -1559,6 +1646,7 @@ Private Sub WithdrawalStart()
     If mStartAge <> mStartLaw Then mStartBasis = START_BASIS_HYPOTHETICAL
 End Sub
 
+' Load the life-expectancy divisor of each age.
 ' Rule: the Uniform Lifetime divisors for ages 72 to 120: B535, then B99 to B131, then H99 to H113, each above 0.
 ' Source: table:uniform_lifetime
 ' Python: risk_engine.facts:rmd_divisors
@@ -1576,6 +1664,7 @@ Private Sub WithdrawalDivisors()
     Next age
 End Sub
 
+' Hand over the start age of required withdrawals: by law, as used, and how the two relate.
 ' Rule: every plan row shows the age used, the age the law gives, and how the two relate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_start_cells
@@ -1588,6 +1677,8 @@ End Sub
 
 ' Port of facts._year_facts: one plan year's facts from its cells, with the arithmetic of the
 ' v1.7.0 engine's period, into row k of the facts grid.
+' Rule: the year's facts come from its cells by the same arithmetic in both engines.
+' Source: record:parity-contract
 Private Sub YearFacts(ByVal k As Long)
     Dim working As Boolean
     Dim survivor As Boolean
@@ -1816,11 +1907,15 @@ End Sub
 ' Port of facts.plan_facts: every year's facts at full precision. With onSamples False every
 ' plan year has the entered inflation rate; with it True each has its rate in the Samples
 ' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
+' Rule: both engines build the same facts by the same arithmetic, in the same order.
+' Source: record:parity-contract
+' Python: risk_engine.facts:plan_facts
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
     Dim unused(0 To 0) As Double
     PrepareFacts onSamples, False, 0, unused
 End Sub
 
+' Build the facts for given yearly prices and a given last age.
 ' Rule: an in-memory path replaces both prices and the end age without modifying the plan or Samples.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.market:priced_model
@@ -1828,6 +1923,7 @@ Public Sub EngineFacts_PricePath(ByVal lastAge As Double, ByRef prices() As Doub
     PrepareFacts False, True, lastAge, prices
 End Sub
 
+' Build every year's facts, after everything that rests on the old ones is dropped.
 ' Rule: a new calendar invalidates every older quote and annual result, including when the build fails.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:plan_facts
@@ -1859,6 +1955,7 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
     mPrepared = True
 End Sub
 
+' Whether the facts rest on the entered inflation rate.
 ' Rule: neither sample prices nor a market tape can supply a base comparison.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineFacts_BasePrices() As Boolean
@@ -1866,14 +1963,18 @@ Public Function EngineFacts_BasePrices() As Boolean
 End Function
 
 ' How many plan years the facts hold.
-' Python: len(PlanFacts.years) of facts.plan_facts.
+' In Python: len(PlanFacts.years) of facts.plan_facts.
+' Rule: facts are read only from a complete build on the current inputs.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineFacts_YearTotal() As Long
     If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_YearTotal = mYearTotal
 End Function
 
 ' One fact of plan year k (1 to EngineFacts_YearTotal) by its place, FACT_YEAR to the last limit.
-' Python: the fields of facts.YearFacts, as engine_fixture.expected_facts writes them.
+' In Python: the fields of facts.YearFacts, as engine_fixture.expected_facts writes them.
+' Rule: facts are read only from a complete build, and a year outside it is refused.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
     If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
@@ -1881,14 +1982,18 @@ Public Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
 End Function
 
 ' One opening fact by its place, OPENING_YEAR to OPENING_TAX_PAYABLE.
-' Python: the fields of facts.OpeningFacts.
+' In Python: the fields of facts.OpeningFacts.
+' Rule: facts are read only from a complete build on the current inputs.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineFacts_Opening(ByVal place As Long) As Double
     If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Opening = mOpening(place)
 End Function
 
 ' One assumption by its place, ASSUME_RETURNS_WORKING_TAXABLE to ASSUME_YEARS.
-' Python: the fields of facts.Assumptions.
+' In Python: the fields of facts.Assumptions.
+' Rule: facts are read only from a complete build on the current inputs.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineFacts_Assume(ByVal place As Long) As Double
     If Not mPrepared Then Refuse "Rebuild projection inputs."
     EngineFacts_Assume = mAssume(place)
@@ -1897,6 +2002,8 @@ End Function
 ' ---- Confirmed payroll: tools/risk_engine/annual_payroll.py ----
 
 ' Whole cents as dollars: one division by 100, as each amount of AnnualPay.from_quote is made.
+' Rule: a whole number of cents becomes dollars by one correctly rounded division.
+' Source: record:exact-cents-in-vba
 Private Function Dollars(ByVal cents As Double) As Double
     Dollars = cents / 100
 End Function
@@ -1908,6 +2015,9 @@ End Function
 ' text rises with x. The cents are therefore the first c whose upper bound is above |x|. The
 ' search starts one below Int(|x| * 100), which the product's rounding cannot push past the
 ' answer. A negative wage rounds away from zero, and a zero result is the plain zero, as int() gives.
+' Rule: wages are rounded to the cent half up on their shortest decimal text, as Python rounds them.
+' Source: record:confirmed-payroll-results-k-3p
+' Python: risk_engine.annual_payroll:_cents
 Private Function WageCents(ByVal x As Double) As Double
     Dim size As Double
     Dim c As Double
@@ -1923,26 +2033,35 @@ Private Function WageCents(ByVal x As Double) As Double
 End Function
 
 ' The payroll column of one owner: the primary's, or the spouse's PAYROLL_OWNER_COLUMNS further on.
-' Python: the attribute of quote.primary or quote.spouse.
+' In Python: the attribute of quote.primary or quote.spouse.
+' Rule: the spouse's cells of the Payroll block are never read from the primary's columns.
+' Source: record:confirmed-payroll-results-k-3p
 Private Function OwnerColumn(ByVal owner As Long, ByVal primaryColumn As Long) As Long
     OwnerColumn = primaryColumn
     If owner = 2 Then OwnerColumn = primaryColumn + PAYROLL_OWNER_COLUMNS
 End Function
 
 ' One whole amount of one owner's receipt in payroll row r.
-' Python: an int attribute of a PayrollEarnerQuote or of its workplace or hsa quote.
+' In Python: an int attribute of a PayrollEarnerQuote or of its workplace or hsa quote.
+' Rule: a receipt's amount is read in whole cents from the column of its own person.
+' Source: record:confirmed-payroll-results-k-3p
 Private Function OwnerCents(ByVal r As Long, ByVal owner As Long, ByVal primaryColumn As Long) As Double
     OwnerCents = EnginePlan_PayrollWhole(r, OwnerColumn(owner, primaryColumn))
 End Function
 
 ' Whether one owner of payroll row r has a workplace plan, or a health savings account.
-' Python: "earner.workplace is not None" and "earner.hsa is not None".
+' In Python: "earner.workplace is not None" and "earner.hsa is not None".
+' Rule: a person without a plan or an account has no amount there, so this is read first.
+' Source: record:confirmed-payroll-results-k-3p
 Private Function OwnerHas(ByVal r As Long, ByVal owner As Long, ByVal primaryColumn As Long) As Boolean
     OwnerHas = EnginePlan_PayrollFlag(r, OwnerColumn(owner, primaryColumn))
 End Function
 
 ' Port of AnnualPay.from_quote: check the receipt in payroll row r against plan year k, then
 ' compute the year's payroll values. Each refusal has Python's reason and comes in Python's order.
+' Rule: a receipt must match the year's date, state, filing status, ages and wages, or it is refused.
+' Source: record:confirmed-payroll-results-k-3p
+' Python: risk_engine.annual_payroll:AnnualPay.from_quote
 Private Sub YearPay(ByVal k As Long, ByVal r As Long)
     Dim california As Boolean
     Dim joint As Boolean
@@ -2073,6 +2192,8 @@ End Sub
 
 ' Port of the payroll part of AnnualModel._bind: with a Payroll block, every working year has
 ' its row and every row its working year, then each receipt is bound in year order.
+' Rule: with confirmed payroll, each working year has exactly one receipt and no other year has any.
+' Source: record:confirmed-payroll-results-k-3p
 Private Sub BindPayroll()
     Dim k As Long
     Dim r As Long
@@ -2109,7 +2230,9 @@ Private Sub BindPayroll()
 End Sub
 
 ' True when plan year k has confirmed payroll.
-' Python: "year in AnnualModel.confirmed_payroll", the test of AnnualModel._payroll_for_period.
+' In Python: "year in AnnualModel.confirmed_payroll", the test of AnnualModel._payroll_for_period.
+' Rule: payroll values exist only in confirmed years, which are the working years.
+' Source: record:confirmed-payroll-results-k-3p
 Public Function EngineFacts_PayConfirmed(ByVal k As Long) As Boolean
     If Not mPrepared Then Refuse "Rebuild projection inputs."
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
@@ -2117,13 +2240,16 @@ Public Function EngineFacts_PayConfirmed(ByVal k As Long) As Boolean
 End Function
 
 ' One payroll value of a confirmed plan year k by its place, PAY_PRE_TAX_CASH to PAY_FIXED_EMPLOYER_CENTS_BY_OWNER_SPOUSE.
-' Python: the fields of annual_payroll.AnnualPay, as engine_fixture.payroll_values writes them. The fixed
+' In Python: the fields of annual_payroll.AnnualPay, as engine_fixture.payroll_values writes them. The fixed
 ' employer deposits are a present flag and one amount an owner, zero for an owner with none.
+' Rule: payroll values exist only in confirmed years; any other year is refused.
+' Source: record:confirmed-payroll-results-k-3p
 Public Function EngineFacts_Pay(ByVal k As Long, ByVal place As Long) As Double
     If Not EngineFacts_PayConfirmed(k) Then Refuse "The plan year has no confirmed payroll."
     EngineFacts_Pay = mPay(k, place)
 End Function
 
+' Drop the facts and all pricing that rests on them.
 ' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineFacts_Reset()
@@ -2133,15 +2259,16 @@ Public Sub EngineFacts_Reset()
     EnginePolicy_Reset
 End Sub
 
+' Whether a complete set of facts is loaded.
 ' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineFacts_Ready() As Boolean
     EngineFacts_Ready = mPrepared
 End Function
 
+' One kept cell of plan year k.
 ' Rule: keep each year's entered and priced cells before constructing the next year.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.facts:_year_cells
 Public Function EngineFacts_Saved(ByVal k As Long, ByVal j As Long) As Double
     If Not mPrepared Or k < 1 Or k > mYearTotal Or j < 1 Or j > SAVED_TOTAL Then
         Err.Raise ENGINE_ERROR, "EngineFacts", "No saved fact cell."

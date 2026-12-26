@@ -1027,7 +1027,8 @@ class Corpus(unittest.TestCase):
         # Inputs!B125 is shorter since task cp5-c1, and one helper fewer holds an error with a wrong selector: 41.
         # Since cp5-h5b the past-return checks count a condition that is an error as a missing entry, inside the helper. So fewer
         # of their helpers hold one: with a wrong selector 34 on Inputs and 10 on Engine_State, and 14 on Inputs with that text.
-        selector = {'Inputs': 34, 'Engine_State': 10}
+        # Since cp5-h1-2 three helpers of Summary!B58 read the benefits and claim ages of the selected scenario.
+        selector = {'Inputs': 34, 'Summary': 3, 'Engine_State': 10}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 14, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
