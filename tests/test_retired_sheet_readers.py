@@ -48,8 +48,8 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 88,
-          'marker of a staged column': 13, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
+          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
+          'marker of a staged column': 8, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4422}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -268,7 +268,9 @@ class CandidateWorkbookTest(unittest.TestCase):
                 targets.update(more)
             # A helper cell of a long formula (unit K9-6) is part of its owner, which is among the targets.
             helpers = {(s, r.replace('$', '')) for s in reports for r in engine_candidate.formula_parts(view, s)}
-            self.assertEqual(sorted(targets & helpers), [('Summary', 'O2')] if view is self.candidate else [])
+            # O2 is of the first line of Summary, and O8 and O10 are of the line on Social Security, B58 (cp5-h1-2).
+            self.assertIn(('Summary', 'B58'), targets)
+            self.assertEqual(sorted(targets & helpers), [('Summary', cell) for cell in ('O10', 'O2', 'O8')] if view is self.candidate else [])
             targets -= helpers
             self.assertEqual(Counter(s for s, a in targets), SHORT['counts'])
             keys = sorted(f'{s}!{a}' for s, a in targets)
