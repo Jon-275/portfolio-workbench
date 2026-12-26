@@ -123,7 +123,7 @@ def move_metrics(template, updates, styles, put):
                 style = 'report_percent'
         put(METRICS, address, value, style)
     put(METRICS, 'A1', 'Planning metrics', 'report_title')
-    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
+    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Plan Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
     put(METRICS, 'A3', 'Does the plan cover its costs?', 'report_section')
     for row, label in {
         6: 'Workplace Roth unavailable at end (today’s dollars)',
@@ -466,7 +466,7 @@ def configure_policy_scope(put: Callable[[str, str, str, str], None], *,
             '"Choose a scenario on Inputs")', 'report_caption')
         put(SUMMARY, 'B7', scope_formula, 'report_caption')
         put(APPENDIX, 'B3', f'=IFERROR(IF({ready},"Scenario: "&{name}&" • "&{short_scope},'
-            f'{SUMMARY}!$B$7),"Review tax and filing on Inputs.")', 'report_caption')
+            f'{SUMMARY}!$B$7),"Review tax and filing on Plan Inputs.")', 'report_caption')
         table = (f'IF({baseline},"{state_tax_table.BASELINE_CAPTION}",'
                  f'{state_tax_table.selected("Report tax tables, Annual Detail")})')
         put(APPENDIX, 'B4', f'=IF({FUTURE_VIEW},"Future dollars","Today’s dollars")'

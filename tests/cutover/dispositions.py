@@ -725,6 +725,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_step_names.py'",
          # Milestone L07: what Summary says of its result, and what a stopped run says.
          "release_workbook: python -m unittest discover -s tests -p 'test_summary_assumptions.py'",
+         # Milestone L07: the units, ages and limits of Plan Inputs.
+         "release_workbook: python -m unittest discover -s tests -p 'test_plan_inputs_layout.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1944,13 +1946,15 @@ CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations',
         ('test_vba_lint.RepositorySourceTests.test_procedure_headers_reads_comments_as_the_lint_does',)),
 ))
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
+CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tests=(
+    'test_cp6_scope.Scope.test_only_the_named_notes_are_left_out',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
-                                       CP6_D1, CP6_D2, CP6_U2)
+                                       CP6_D1, CP6_D2, CP6_U2, CP6_U1)
 
 
 def tests_now() -> int:

@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+import ledger_fields
 from xlsx_read import REL, q, text_content
 
 
@@ -28,6 +29,14 @@ HEADINGS = {
 # engine sheets, each at the end of its group, and the link back to Summary is at B35.
 RETIRE: set[str] = set()
 RETIRED_SHEETS = {'Funding_Calc', 'Targeting_Calc'}
+
+
+def _heading(name: str) -> str:
+    """Return the cell that heads a field of the ledger registry, as a link gives it."""
+    field, = (item for item in ledger_fields.load() if item.name == name)
+    return f"'{field.sheet}'!{field.column}{ledger_fields.HEADER_ROW}"
+
+
 ROUTES = {
     'B9': ("'Annual Detail'!B2", 'Annual detail',
             'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
@@ -41,11 +50,11 @@ ROUTES = {
             'Balances and available withdrawals by owner.'),
     'B16': ("'Healthcare'!A1", 'Healthcare',
             'Coverage, premiums and credits by person.'),
-    'B17': ("'Year_Policy'!A4", 'Rules by year',
+    'B17': (_heading('year_policy.year'), 'Rules by year',
             'Tax brackets, limits and rates used in each year.'),
     'B20': ("'Checks'!A1", 'Model checks',
             'Reconcile cash, taxes, accounts and healthcare.'),
-    'B21': ("'Funding_Detail'!A4", 'Withdrawal detail',
+    'B21': (_heading('funding_detail.year'), 'Withdrawal detail',
             'How each year’s withdrawal was found, and any year that needs review.'),
     'B24': ("'Conversion Detail'!A1", 'Conversion detail',
             'Tax, healthcare costs and withdrawals for each tested conversion.'),
