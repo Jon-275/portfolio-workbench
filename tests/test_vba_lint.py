@@ -8,7 +8,6 @@ from collections import Counter
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-import re
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -23,30 +22,6 @@ import vba_modules
 from vba_modules import Kind, VbaModule
 
 HEAD = 'Attribute VB_Name = "Sample"\nOption Explicit\n'
-
-
-# A `Python:` value in the record's `module:qualname` form.
-QUALNAME = re.compile(r'[A-Za-z_][\w.]*:[A-Za-z_][\w.]*')
-
-
-def procedure_headers(source: str) -> list[list[str]]:
-    """Return, for each procedure in one module, the text of the comment lines directly above it, top first.
-
-    A comment line is one the lint reads as a comment with no code: an apostrophe or `Rem`
-    line, with or without text. The walk stops at the first line with code or no comment.
-    """
-    lines = vba_lint._lines(source)
-    headers: list[list[str]] = []
-    for index, line in enumerate(lines):
-        if not vba_lint.PROCEDURE_LINE.match(line.code):
-            continue
-        header: list[str] = []
-        above = index - 1
-        while above >= 0 and lines[above].comment is not None and not lines[above].code.strip():
-            header.insert(0, (lines[above].comment or '').strip())
-            above -= 1
-        headers.append(header)
-    return headers
 
 
 def module(kind: Kind) -> VbaModule:
@@ -555,51 +530,22 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'The {engine_sites + harness_sites} sites include {kernel_sites} in `EngineKernel`', record)
         self.assertNotRegex(record, r'(?<!-)\bnine engine modules')
 
-    def test_the_record_says_what_rule_21_checks_today_and_counts_the_headers(self) -> None:
-        # The record says rule 21 reads no header field yet. When D-2a makes it read them,
-        # the first assertion fails and the record's rule 21 section is rewritten with the lint.
+    def test_the_record_says_what_the_lint_checks_of_rule_21(self) -> None:
+        # The lint reads the comment line only. test_vba_declarations checks the fields and counts the headers.
         no_fields = f"{HEAD}' Keep the sample.\nPublic Sub Keep()\nEnd Sub\n"
         self.assertEqual(lint_module(module('kernel'), no_fields), [])
         for no_header in ("'\n", "Dim kept As Long ' a comment after code\n", '\n'):
             source = f'{HEAD}{no_header}Public Sub Keep()\nEnd Sub\n'
             self.assertEqual([finding.rule for finding in lint_module(module('kernel'), source)], ['21'], no_header)
-        procedures = 0
-        tagged: Counter[str] = Counter()
-        qualified = 0
-        for listed in (*vba_modules.ENGINE, *vba_modules.HARNESS):
-            for header in procedure_headers(listed.path.read_text(encoding='ascii')):
-                procedures += 1
-                fields = dict(text.partition(':')[::2] for text in header
-                              if text.partition(':')[0] in ('Rule', 'Source', 'Python'))
-                tagged.update(fields.keys())
-                qualified += bool(QUALNAME.fullmatch(fields.get('Python', '').strip()))
         record = ' '.join((ROOT / 'docs' / 'decisions' / 'engine-architecture.md').read_text(encoding='utf-8').split())
         self.assertIn('not a comment-only line with text. A bare', record)
-        self.assertIn('It does not read the fields yet.', record)
-        self.assertIn(f'the {len(vba_modules.ENGINE) + len(vba_modules.HARNESS)} linted modules hold {procedures} '
-                      f'procedures: {tagged["Rule"]} have a `Rule:` line, {tagged["Source"]} a `Source:` line and '
-                      f'{tagged["Python"]} a `Python:` line', record)
-        # The record counts the `Python:` lines in the form (module:qualname) and those in free text.
-        self.assertGreater(qualified, 0)
-        self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk\'s '
-                      f'procedures, K-5b and K-5c, the quote\'s allocation and conversion readers, K-5b and K-5d, the '
-                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, the Social Security functions, cp5-h1, and the deduction for people aged 65 or over, cp5-m1), and the other '
-                      f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
+        self.assertIn('It does not read the fields.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
-                      f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. The header fields of '
-                      'rule 21 are also left to review, and the list does not name them', record)
+                      f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. Two tests check the header '
+                      'fields of rule 21, not the lint', record)
         self.assertIn('The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the '
                       'trial model in cutover unit K9-4, and the lint now excludes no module.', record)
-
-    def test_procedure_headers_reads_comments_as_the_lint_does(self) -> None:
-        source = ("Option Explicit\n' Not a header.\nDim kept As Long\n"
-                  "' Keeps a value.\nRem Rule: keep it.\n'\n' Source: record:parity-contract\n"
-                  "Public Function Kept() As Long\nEnd Function\n\nPrivate Sub Bare()\nEnd Sub\n")
-        self.assertEqual(procedure_headers(source),
-                         [['Keeps a value.', 'Rule: keep it.', '', 'Source: record:parity-contract'], []])
-        self.assertTrue(QUALNAME.fullmatch('risk_engine.tax:TaxTables.for_year'))
-        self.assertIsNone(QUALNAME.fullmatch('the ValueError facts raises'))
 
 
 if __name__ == '__main__':
