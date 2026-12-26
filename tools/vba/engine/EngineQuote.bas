@@ -453,17 +453,21 @@ Private Sub ReadDenseCredit(ByRef values() As Double, ByVal at As Long, ByVal it
     Dim ownerAt As Long
     Dim knotValue As Double
     Dim amount As Double
+    Dim stored() As Double
     pieceAt = at + itemCount
     slopeAt = pieceAt + itemCount + 1
     ownerAt = slopeAt + itemCount + 1
     If values(ownerAt + itemCount) <> 0 Then Fault "Expected an unanchored California exemption schedule."
+    ' What is stored is what is computed here, so a -0 in the vector never reaches the schedule.
+    ReDim stored(1 To 4 * itemCount + 2)
     sch = SchBegin(RULE_CALIFORNIA_EXEMPTION_STEPS, itemCount, False)
     For k = 0 To itemCount - 1
         knotValue = mF(QF_CA_CREDIT_THRESHOLD) + k * mF(QF_CA_CREDIT_STEP) + 0.5
         If values(at + k) <> knotValue Or values(ownerAt + k) <> OWNER_RIGHT Then
             Fault "Wrong California exemption breakpoint or owner."
         End If
-        SchKnot sch, k + 1, knotValue, OWNER_RIGHT
+        stored(1 + k) = knotValue
+        stored(3 * itemCount + 3 + k) = OWNER_RIGHT
     Next k
     For k = 0 To itemCount
         amount = mF(QF_CA_CREDIT) - mF(QF_CA_CREDIT_REDUCTION) * k
@@ -472,8 +476,10 @@ Private Sub ReadDenseCredit(ByRef values() As Double, ByVal at As Long, ByVal it
         If values(pieceAt + k) <> amount Or values(slopeAt + k) <> 0 Then
             Fault "Wrong California exemption height or slope."
         End If
-        SchPiece sch, k, amount, 0
+        stored(itemCount + 1 + k) = amount
     Next k
+    ' The slopes, places 2 * itemCount + 2 to 3 * itemCount + 2, stay 0.
+    SchFill sch, itemCount, stored, 1, itemCount + 1, 2 * itemCount + 2, 3 * itemCount + 3, 0
 End Sub
 
 ' Read one schedule from the vector at place into EngineSchedule; return the place after it.
@@ -486,6 +492,9 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     Dim sch As Long
     Dim k As Long
     Dim at As Long
+    Dim owner As Long
+    Dim knotAt As Long
+    Dim anchorAt As Long
     Dim anchored As Boolean
     If place + 1 > total Then Fault "The facts vector ends before a schedule."
     rule = WholeAt(values, place, RULE_MISSOURI_CHART_SPOUSE)
@@ -519,19 +528,17 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
     anchored = (values(at + itemCount + 2 * (itemCount + 1) + itemCount) = 1)
     sch = SchBegin(rule, itemCount, anchored)
     For k = 1 To itemCount
-        SchKnot sch, k, values(at + k - 1), WholeAt(values, at + itemCount + 2 * (itemCount + 1) + k - 1, OWNER_RIGHT)
+        owner = WholeAt(values, at + itemCount + 2 * (itemCount + 1) + k - 1, OWNER_RIGHT)
     Next k
-    For k = 0 To itemCount
-        SchPiece sch, k, values(at + itemCount + k), values(at + itemCount + (itemCount + 1) + k)
-    Next k
+    knotAt = at
     at = at + itemCount + 2 * (itemCount + 1) + itemCount + 1
     If anchored Then
         If at + itemCount > total Then Fault "A schedule's anchors do not fit the facts vector."
-        For k = 0 To itemCount
-            SchAnchor sch, k, values(at + k)
-        Next k
+        anchorAt = at
         at = at + itemCount + 1
     End If
+    SchFill sch, itemCount, values, knotAt, knotAt + itemCount, knotAt + 2 * itemCount + 1, _
+            knotAt + 3 * itemCount + 2, anchorAt
     ReadSchedule = at
 End Function
 

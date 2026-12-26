@@ -327,8 +327,8 @@ End Sub
 ' Rule: law is data in Tax_Tables; a blank cell refuses the year and is not a figure of 0.
 ' Source: record:engine-modules
 Private Function LawCell(ByVal k As Long, ByVal r As Long, ByVal c As Long) As Double
-    If EnginePlan_LawHas(r, c) Then
-        LawCell = EnginePlan_Law(r, c)
+    If EnginePlan.mLawHeld(r, c) Then
+        LawCell = EnginePlan.mLaw(r, c)
     Else
         Refuse k, PS_LAW_MISSING
         LawCell = 0
@@ -704,20 +704,25 @@ Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValue
     Dim j As Long
     BeginRows rule, length - 1
     For j = 2 To length
-        AddRow floorValues(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = floorValues(j)
     Next j
     For j = 1 To length
-        AddRow bases(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = bases(j)
     Next j
     For j = 1 To length
-        AddRow rates(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = rates(j)
     Next j
     For j = 2 To length
-        AddRow owner
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = owner
     Next j
     AddRow 1
     For j = 1 To length
-        AddRow floorValues(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = floorValues(j)
     Next j
 End Sub
 
@@ -736,6 +741,7 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     Dim reduction As Double
     Dim first As Double
     Dim interval As Double
+    Dim height As Double
     Dim stepNumber As Long
     If s = 1 Then
         For j = 1 To 9
@@ -767,16 +773,22 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     stepCount = CLng(steps)
     BeginRows RULE_CALIFORNIA_EXEMPTION_STEPS, stepCount
     For stepNumber = 0 To stepCount - 1
-        AddRow first + stepNumber * interval + 0.5
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = first + stepNumber * interval + 0.5
     Next stepNumber
     For stepNumber = 0 To stepCount
-        AddRow mValue(k, SPV_CA_CREDIT_COUNT) * MaxOf(0, credit - reduction * stepNumber)
+        mRowTotal = mRowTotal + 1
+        height = credit - reduction * stepNumber
+        If Not height > 0 Then height = 0
+        mRows(mRowTotal) = mValue(k, SPV_CA_CREDIT_COUNT) * height
     Next stepNumber
     For stepNumber = 0 To stepCount
-        AddRow 0
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = 0
     Next stepNumber
     For stepNumber = 1 To stepCount
-        AddRow OWNER_RIGHT_CODE
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = OWNER_RIGHT_CODE
     Next stepNumber
     AddRow 0
 End Sub
@@ -836,16 +848,20 @@ Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
     If s = 1 Then
         BeginRows RULE_OREGON_CAP_TIER, 5
         For j = 0 To 4
-            AddRow mLaw(SL_OR_CAP_TIER_1 + j) * filers
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_OR_CAP_TIER_1 + j) * filers
         Next j
         For j = 0 To 5
-            AddRow FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
         Next j
         For j = 0 To 5
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 4
-            AddRow OWNER_RIGHT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_RIGHT_CODE
         Next j
         AddRow 0
     ElseIf s = 2 Then
@@ -894,31 +910,39 @@ Private Sub MissouriRows(ByVal s As Long)
     If s = 1 Then
         BeginRows RULE_MISSOURI_FEDERAL_DEDUCTION_TIER, 4
         For j = 0 To 3
-            AddRow mLaw(SL_MO_TIER_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_TIER_BOUND_1 + j)
         Next j
         For j = 0 To 4
-            AddRow mLaw(SL_MO_TIER_RATE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_TIER_RATE_1 + j)
         Next j
         For j = 0 To 4
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 3
-            AddRow OWNER_LEFT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_LEFT_CODE
         Next j
         AddRow 0
     ElseIf s = 2 Then
         BeginRows RULE_MISSOURI_OWNER_SHARE, 100
         For j = 0 To 99
-            AddRow (2 * j + 1) / 200
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = (2 * j + 1) / 200
         Next j
         For j = 0 To 100
-            AddRow j
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = j
         Next j
         For j = 0 To 100
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 99
-            AddRow OWNER_RIGHT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_RIGHT_CODE
         Next j
         AddRow 0
     Else
@@ -926,21 +950,26 @@ Private Sub MissouriRows(ByVal s As Long)
         If s = 4 Then rule = RULE_MISSOURI_CHART_SPOUSE
         BeginRows rule, 7
         For j = 0 To 6
-            AddRow mLaw(SL_MO_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BOUND_1 + j)
         Next j
         For j = 0 To 7
-            AddRow mLaw(SL_MO_BASE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BASE_1 + j)
         Next j
         For j = 0 To 7
-            AddRow mLaw(SL_MO_RATE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_RATE_1 + j)
         Next j
         For j = 0 To 6
-            AddRow OWNER_LEFT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_LEFT_CODE
         Next j
         AddRow 1
         AddRow 0
         For j = 0 To 6
-            AddRow mLaw(SL_MO_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BOUND_1 + j)
         Next j
     End If
 End Sub

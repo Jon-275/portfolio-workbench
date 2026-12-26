@@ -246,6 +246,21 @@ Public Function LQ(ByVal a As Long) As Double
     LQ = mQ(a)
 End Function
 
+' Put values(1) to values(count) in new slots, one after the other, and return the first: LConst for each.
+' Rule: a constant slot has no slope and no curvature.
+' Source: record:s3-one-state-form
+Public Function LConstRun(ByRef values() As Double, ByVal count As Long) As Long
+    Dim k As Long
+    If mUsed + count > SLOT_LIMIT Then SlotsFull
+    For k = 1 To count
+        mV(mUsed + k) = values(k)
+        mS(mUsed + k) = 0
+        mQ(mUsed + k) = 0
+    Next k
+    LConstRun = mUsed + 1
+    mUsed = mUsed + count
+End Function
+
 ' a + b, part by part. In Python: schedule.add, or _Ops.add in plain mode.
 ' Rule: a sum is linear in both values, so it adds no rule change.
 ' Source: record:schedule-format
@@ -617,6 +632,28 @@ Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal 
     mKnotOwner(mSchKnotFirst(sch) + k - 1) = owner
 End Sub
 
+' Write a schedule's knots, owners, intercepts and slopes, and its anchors when anchorAt is not 0, from a facts vector:
+' each argument is the place of its first number. The caller has checked the numbers.
+' Rule: the wire order of a schedule is knots, intercepts, slopes, owners, anchor flag, anchors (EngineStatePolicy).
+' Source: record:s3-one-state-form
+Public Sub SchFill(ByVal sch As Long, ByVal knotTotal As Long, ByRef values() As Double, ByVal knotAt As Long, _
+                   ByVal pieceAt As Long, ByVal slopeAt As Long, ByVal ownerAt As Long, ByVal anchorAt As Long)
+    Dim k As Long
+    Dim first As Long
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
+    first = mSchKnotFirst(sch)
+    For k = 0 To knotTotal - 1
+        mKnot(first + k) = values(knotAt + k)
+        mKnotOwner(first + k) = CLng(values(ownerAt + k))
+    Next k
+    first = mSchPieceFirst(sch)
+    For k = 0 To knotTotal
+        mPieceA(first + k) = values(pieceAt + k)
+        mPieceB(first + k) = values(slopeAt + k)
+        If anchorAt > 0 Then mAnchor(first + k) = values(anchorAt + k)
+    Next k
+End Sub
+
 ' Write the knots and pieces of a tax chart: band k starts at bandFloors(k) and is bases(k) + (x - floor) * rates(k).
 ' Rule: the band that starts at a knot owns it.
 ' Source: record:s3-one-state-form
@@ -642,14 +679,6 @@ Public Sub SchPiece(ByVal sch As Long, ByVal p As Long, ByVal a As Double, ByVal
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mPieceA(mSchPieceFirst(sch) + p) = a
     mPieceB(mSchPieceFirst(sch) + p) = b
-End Sub
-
-' Set the anchor of piece p (0-based) of an anchored schedule.
-' Rule: a chart band is read from its floor, never as an intercept plus a slope.
-' Source: record:s3-one-state-form
-Public Sub SchAnchor(ByVal sch As Long, ByVal p As Long, ByVal x As Double)
-    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
-    mAnchor(mSchPieceFirst(sch) + p) = x
 End Sub
 
 ' Both the policy writer and quote reader validate the formula before sizing or looking up a step.
