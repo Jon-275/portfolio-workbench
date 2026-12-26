@@ -1,0 +1,1 @@
+For maintainers: the comment above a VBA procedure now says what the procedure does, which rule it follows and where that rule is written. Three modules still wait and are listed by name in `test_vba_declarations`: `EngineRunner`, `EngineSheetRead` and `ParityCodec`. Only comments changed in the VBA code. No result changes.

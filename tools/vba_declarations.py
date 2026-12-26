@@ -160,8 +160,6 @@ def audit_vba_declarations(source):
 # A `Python:` value in the form `module:qualname`.
 QUALNAME = re.compile(r'[A-Za-z_][\w.]*:[A-Za-z_][\w.]*')
 HEADER_FIELDS = ('Rule', 'Source', 'Python')
-# A comment that ends like this makes the next line comment too. The editor drops spaces after it.
-HIDES_NEXT_LINE = re.compile(r'\s_\s*$')
 
 
 def procedure_headers(source: str) -> list[tuple[str, list[str]]]:
@@ -193,6 +191,11 @@ def header_fields(header: list[str]) -> dict[str, list[str]]:
             for field in HEADER_FIELDS}
 
 
+def hides_next_line(comment: str) -> bool:
+    """Say whether VBA reads the line after this comment as more comment, by the lint's own line reader."""
+    return _lines(f"'{comment}\nx")[1].comment is not None
+
+
 def header_findings(modules: Mapping[str, str], steps: Mapping[str, str],
                     resolves: Callable[[str], bool]) -> dict[str, list[str]]:
     """Return what breaks port rule 21 in each procedure, named `Module.Procedure`.
@@ -204,7 +207,7 @@ def header_findings(modules: Mapping[str, str], steps: Mapping[str, str],
     findings: dict[str, list[str]] = {}
     found: set[str] = set()
     for module, source in modules.items():
-        hidden = [line.number for line in _lines(source) if line.comment and HIDES_NEXT_LINE.search(line.comment)]
+        hidden = [line.number for line in _lines(source) if line.comment and hides_next_line(line.comment)]
         if hidden:
             findings[module] = [f'The comment of line {number} ends in " _" and hides the next line.' for number in hidden]
         for procedure, header in procedure_headers(source):
