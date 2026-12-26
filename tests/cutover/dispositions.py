@@ -712,6 +712,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L06: the recorded plans with the deduction for people of 65 or over, and six households where the rules meet.
          "release_workbook: python -m unittest discover -s tests -p 'test_m1_end_state.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_combined_households.py'",
+         # Milestone L06: the closed audit against a price that is not the engine's, and the final record.
+         "release_workbook: python -m unittest discover -s tests -p 'test_audit_closure.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
