@@ -72,8 +72,9 @@ CASES = {entry['id']: entry for entry in json.loads(RECORD.read_text(encoding='u
 
 
 def text(case: str, cell: str, field: str) -> str:
-    """Return one text field of one recorded check of a Projection cell."""
-    return str(next(item for item in CASES[case]['checks'] if item['cell'] == f'Projection!{cell}')[field])
+    """Return one text field of one recorded check, of a Projection cell unless the cell names its sheet."""
+    wanted = cell if '!' in cell else f'Projection!{cell}'
+    return str(next(item for item in CASES[case]['checks'] if item['cell'] == wanted)[field])
 
 
 def spending(case: str) -> int:
@@ -251,6 +252,23 @@ class QuotedDraws(unittest.TestCase):
                         self.assertTrue(decision.endswith(f'the tax at no draw is {plain(federal + oregon, 2)}: federal {plain(federal, 2)} '
                                                           f'and Oregon {plain(oregon, 2)}.'), decision[-120:])
                     self.assertNotIn('nconfirmed', decision)
+
+    def test_control_smaller_covers_every_year(self) -> None:
+        """Two years with the deduction leave more than the three years after it need, on income that stays 199,250."""
+        source, income = text('control/smaller', 'Summary!B8', 'source'), Fraction(199_250)
+        federal, oregon = CASH.h3_taxes(LAW, Fraction(0), 'dor')
+        spent = spending('control/smaller')
+        needed = spent + federal + oregon
+        short = needed - income
+        saved = federal - CASH.h3_taxes_in(LAW, Fraction(0), 'dor', 2027)[0]
+        self.assertEqual(CASH.h3_taxes_in(LAW, Fraction(0), 'dor', 2028), CASH.h3_taxes_in(LAW, Fraction(0), 'dor', 2027))
+        self.assertEqual(CASH.h3_taxes_in(LAW, Fraction(0), 'dor', 2029), (federal, oregon))
+        self.assertGreater(2 * (saved - short), 3 * short)
+        for said in (f'{plain(spent)} + {plain(federal)} + {plain(oregon, 2)} = {plain(needed, 2)}', f'{plain(short, 2)} more than the income of {plain(income)}',
+                     f'saves {plain(saved, 2)}', f'leaves {plain(saved - short, 2)}', f'{plain(2 * (saved - short), 2)} by the end of 2028',
+                     f'3 x {plain(short, 2)} = {plain(3 * short, 2)}'):
+            self.assertIn(said, source)
+        self.assertNotIn('the engine', source)
 
 
 if __name__ == '__main__':
