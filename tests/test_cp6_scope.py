@@ -99,7 +99,7 @@ CODE: dict[str, str] = {
     'EngineWalk': '5ebfeeb7ffedf5a528ca4ee30fd2322e29b4235250361699a65688e040d13506',  # cp6-speed: storage read without a call
     'EngineFunding': '4baacd26c51b181bc3293aba26b0972a9203caaa644c5b66f2d40b34efdeb81b',  # cp6-speed: storage read without a call
     'EngineYear': '5f0444e05ba55a360d50d6aa05ec51365b7685c4de535d4105be51dc92005ad3',  # cp6-speed: storage read without a call
-    'EngineSettle': '1b96cd79ea84a23cdbad469859029b24ac7410d5726c4823189d835d234e471f',  # cp6-speed: storage read without a call
+    'EngineSettle': 'f71b0e7bf1885132b8cac434fcecacc6407a31c74fc82e74e8a16cac1666f2d9',  # cp6-speed: storage read without a call
     'EngineLedgerFields': 'bf0bf822f117f99e3ca38dc2bbc92bb285611a1c2bb0e9989d7673e4ec14d5a8',
     'EngineLedger': '5db75e7a8f3753702e1b87db5e13404084f91e22d06c16716dd665802b662514',  # cp6-speed: storage read without a call
     'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',

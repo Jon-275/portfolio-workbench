@@ -1500,14 +1500,19 @@ Rules 15 and 16 after [parity rule 8](#parity-contract):
 
 In Excel for Mac a procedure call costs about 0.25 microseconds, and a priced year used to make thousands of calls that only returned one stored number. Since task cp6-speed the annual loop reads that storage directly, with the module in front. Measured in Excel, 2,000,000 times each: 0.0195 s for a module's own array, for another module's array and for the same with the module in front, and 0.504 s for a call.
 
-The storage keeps its name and becomes `Public`. Each guarded procedure that returned it (`EngineQuote_Fact`, `EngineFacts_Year` and the others) stays, with its guard and its message. Everything outside the annual loop uses the procedures: the market and conversion code, the runner, the writer, the sheet reader and the ranked audit.
+The storage keeps its name and becomes `Public`. Each guarded procedure that returned it (`EngineQuote_Fact`, `EngineFacts_Year` and the others) stays, with its guard and its message. Outside the annual loop the market and conversion code, the runner, the writer, the sheet reader and the ranked audit use the procedures, with these exceptions, which read the storage directly after a check of their own or of their caller:
+
+- `EngineKernel_NoPairCuts`, which `ReuseFixed` in `EngineMarket` calls after it asked whether the facts are ready.
+- `EngineLedger_PolicyRow`, after it asked whether the year has a priced state policy.
+- `EngineLedger_PathInputs`, after it compared the number of posted years.
+- `SurchargeReturn` in `EngineLedger`, for a posted year.
 
 | Module, the only writer | Storage | Valid when | A direct reader gets otherwise |
 | --- | --- | --- | --- |
 | `EngineFacts` | `mFact`, `mSavedCells` | The facts are ready | Error 9: the reset erases them |
 | `EnginePolicy` | `mPolicy`, `mSurcharge` | The policy is ready | Error 9 |
 | `EngineStatePolicy` | `mValue`, `mRows` | The state policy is ready, and for `mRows` a schedule is built | Error 9 |
-| `EnginePlan` | `mLawHeld`, `mLaw` | The plan is loaded | "Not held", so the reader takes the guarded procedure, which refuses |
+| `EnginePlan` | `mLawHeld`, `mLaw` | The plan is loaded | "Not held". The reader then takes the guarded procedure, which refuses. `LawCell` in the state policy refuses the year itself, with `PS_LAW_MISSING`. |
 | `EngineYear` | `mState` | A state is set | Error 9 |
 | `EngineYear` | `mOpened`, `mAccess`, `mVector` | A year is open | Error 9 |
 | `EngineQuote` | `mF`, `mOut`, `mStateKind` | A facts vector is loaded, and for `mOut` a quote is priced | Error 9. The kind is -1, which is no state. |
@@ -1517,11 +1522,17 @@ What must hold:
 
 1. Only the owner writes (rule 25).
 2. The ready flag and the storage change together. Where the flag is cleared, the storage is erased.
+   One gap is accepted: the opening of a year allocates `mOpened` and `mAccess` before it sets `mRateYear`, at its end. A fault between the two leaves them allocated, with amounts of an unfinished year, until the next opening or reset erases them. The guarded procedures refuse in that time, and the kernel stops at the fault, so no direct reader runs.
 3. The kernel asks once a year whether the facts, the policy and the state policy are ready. If not, it stops with "Rebuild projection inputs."
 4. In a plain quote every slot has slope 0 and curvature 0, and no slot is written again after it is made. So the larger or smaller of two slots can be one of them, not a copy.
 5. The reader of the dense California credit stores the amounts it computes. A -0 in the facts vector does not reach the schedule.
+6. `BeginRows` sizes `mRows` for its schedule: five numbers a knot and six more. The rows written in place fill at most that. They have no bounds message of their own, so an overrun stops with error 9. `AddRow` keeps its message.
 
-`tests/test_engine_storage.py` holds 2 to 4, `test_california_schedule_capacity` holds 5, and the lint holds 1. `tests/conversion_state.py` accepts a direct read in the conversion code only from a module whose state it reviews.
+`tests/test_engine_storage.py` holds 2 to 4, `test_california_schedule_capacity` holds 5, and the lint holds 1. For each new helper that no other mutant reaches, the same file makes one change and sees its check fail.
+
+Times: a trial in Excel for Mac timed six of the twelve test plans before and after, on the build before 26121929. The run took 4.5 times less for Missouri joint, 3.1 for California single, 2.9 for Missouri single, 2.7 for Oregon joint and Texas single, and 2.6 for Kansas joint. Four of the six runs before the change were made under a higher load of the Mac, so these figures are not final. The other six plans were not timed.
+
+`tests/conversion_state.py` accepts a direct read in the conversion code only from a module whose state it reviews.
 
 ### Rule 21 headers
 

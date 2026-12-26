@@ -393,7 +393,7 @@ class Results(unittest.TestCase):
             if 'test_engine_funding_parity.py' in step['run']:
                 index, = [i for i, line in enumerate(calls) if 'test_engine_funding_parity.py' in line]
                 skipped = tuple(range(1, 15))
-                self.assertEqual((job, index, outputs[index]), (results.STRUCTURE, 14, summary(43, skipped)))
+                self.assertEqual((job, index, outputs[index]), (results.STRUCTURE, 15, summary(43, skipped)))
                 self.assertEqual(result['commands'][index]['passed'], 29)
                 for bad in (summary(42, skipped), summary(43), summary(43, tuple(range(2, 16))),
                             summary(43, (*skipped, 26))):
@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 191)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2810, 2743, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 192)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2823, 2756, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [105, 1692, 67], 'release_workbook': [40, 769, 0],
+        self.assertEqual(totals, {'structure_and_reports': [106, 1705, 67], 'release_workbook': [40, 769, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'ddcb561115f006aa140a7571369ee146a566c473cbe3e792a0189706750415bf',
+            'structure_and_reports': 'aed21476db4fdfcf5411048049cc76317afb9e9ea2dd09af5125187c45e8001f',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
