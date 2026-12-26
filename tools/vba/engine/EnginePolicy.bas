@@ -19,6 +19,7 @@ Private mPrepared As Boolean
 '
 ' EnginePolicy_Build also gives each year its Medicare surcharge table, as facts.surcharge_table does: the figures of
 ' 2027 in the law blocks, forecast for the years around it. A place in it is that of its field in the policy row.
+' Each year also has the deduction for people aged 65 or over, as tax.SeniorDeductionLaw does. Its figures are not indexed.
 '
 ' Values are kept for one path: the facts of the path EngineFacts_Build last computed.
 
@@ -40,6 +41,17 @@ Private Const SURCHARGE_TIERS As Long = 5
 Private Const SURCHARGE_BASE_YEAR As Long = 2027
 Public Const SURCHARGE_TOTAL As Long = 16
 
+' The deduction for people aged 65 or over: the block's first row (the amount for one person, then the rate, the start of a
+' Single and of a Joint return, and the first and the last tax year), and a year's places in the order of the policy row.
+Private Const SENIOR_ROW As Long = 507
+Private Const SENIOR_FIGURES As Long = 6
+Public Const SENIOR_AMOUNT As Long = 1
+Public Const SENIOR_START_SINGLE As Long = 2
+Public Const SENIOR_START_JOINT As Long = 3
+Public Const SENIOR_RATE As Long = 4
+Public Const SENIOR_PEOPLE As Long = 5
+Public Const SENIOR_TOTAL As Long = 5
+
 Private mLawCell(1 To 44) As Double
 Private mKansas As Long
 Private mYearTotal As Long
@@ -50,6 +62,8 @@ Private mMinimum(1 To SURCHARGE_TIERS) As Double
 Private mYearly(1 To SURCHARGE_TIERS) As Double
 Private mStep As Double
 Private mSurcharge() As Double
+Private mSeniorLaw(1 To SENIOR_FIGURES) As Double
+Private mSenior() As Double
 
 ' Stop with the engine's error number and a plain reason.
 ' Python: the ValueError TaxTables.for_year raises.
@@ -283,6 +297,36 @@ Private Sub SurchargeTable(ByVal k As Long)
     mSurcharge(k, SURCHARGE_TOTAL) = SURCHARGE_BASE_YEAR
 End Sub
 
+' Read the deduction for people aged 65 or over: four figures above 0, then its first and last tax year.
+' Rule: a figure that is missing or cannot be used is refused before any year is priced.
+' Source: table:senior_deduction
+' Python: risk_engine.facts:senior_law
+Private Sub ReadSenior()
+    Dim j As Long
+    For j = 1 To SENIOR_FIGURES
+        mSeniorLaw(j) = EnginePlan_Source(SENIOR_ROW + j - 1, COLUMN_B)
+        If j <= 4 Then
+            If Not mSeniorLaw(j) > 0 Then Refuse "A figure of the senior deduction on Tax_Tables must be a number above 0."
+        ElseIf Fix(mSeniorLaw(j)) <> mSeniorLaw(j) Then
+            Refuse "A year of the senior deduction on Tax_Tables must be a whole year."
+        End If
+    Next j
+    If mSeniorLaw(6) < mSeniorLaw(5) Then Refuse "Tax_Tables!B512 needs a year that is not before Tax_Tables!B511."
+End Sub
+
+' The deduction of plan year k: its figures in the tax years that have it, and 0 in every other.
+' Rule: each person of 65 or over on the return counts, from 2025 to 2028 only, and no figure follows prices.
+' Source: table:senior_deduction
+' Python: risk_engine.tax:SeniorDeductionLaw.of_return
+Private Sub SeniorYear(ByVal k As Long)
+    If EngineFacts_Year(k, FACT_YEAR) < mSeniorLaw(5) Or EngineFacts_Year(k, FACT_YEAR) > mSeniorLaw(6) Then Exit Sub
+    mSenior(k, SENIOR_AMOUNT) = mSeniorLaw(1)
+    mSenior(k, SENIOR_RATE) = mSeniorLaw(2)
+    mSenior(k, SENIOR_START_SINGLE) = mSeniorLaw(3)
+    mSenior(k, SENIOR_START_JOINT) = mSeniorLaw(4)
+    mSenior(k, SENIOR_PEOPLE) = mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT)
+End Sub
+
 ' Price every plan year of the facts EngineFacts_Build last computed.
 ' Python: engine_fixture.federal_policy for every year of facts.plan_facts.
 Public Sub EnginePolicy_Build()
@@ -296,10 +340,13 @@ Public Sub EnginePolicy_Build()
     ReDim mSourceYear(1 To mYearTotal)
     ReDim mPolicy(1 To mYearTotal, 1 To POLICY_TOTAL)
     ReDim mSurcharge(1 To mYearTotal, 1 To SURCHARGE_TOTAL)
+    ReDim mSenior(1 To mYearTotal, 1 To SENIOR_TOTAL)
+    ReadSenior
     ReadSurcharge
     For k = 1 To mYearTotal
         YearPolicy k
         SurchargeTable k
+        SeniorYear k
     Next k
     mPrepared = EngineFacts_Ready()
 End Sub
@@ -318,6 +365,15 @@ End Function
 Public Function EnginePolicy_Surcharge(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Surcharge = mSurcharge(k, place)
+End Function
+
+' One figure of the deduction for people aged 65 or over in plan year k, SENIOR_AMOUNT to SENIOR_PEOPLE.
+' Rule: the year's deduction is read as it was priced, independent of later plan edits.
+' Source: table:senior_deduction
+' Python: risk_engine.tax:SeniorDeductionLaw
+Public Function EnginePolicy_Senior(ByVal k As Long, ByVal place As Long) As Double
+    If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
+    EnginePolicy_Senior = mSenior(k, place)
 End Function
 
 ' The tier of an income in plan year k: the number of floors 1 to 4 it is above, and one more when it reaches floor 5.

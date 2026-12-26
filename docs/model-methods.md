@@ -87,7 +87,7 @@ Your other shared income, such as interest and dividends, is still split in half
 
 ## Tax rates and healthcare credits
 
-**Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65. See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.
+**Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65 and the [temporary deduction for people of 65 or over](#senior-deduction). See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.
 
 The household filing profile sets the opening federal filing logic. `Joint` starts with Married Filing Jointly. `Single` starts with one person’s tax, income and account rules. If someone has Medicare in the first two plan years, enter the applicable past return income, tax year and filed status. The opening profile and those past returns are stored separately. [Medicare return inputs](input-reference.md#detailed-healthcare-and-medicare-returns)
 
@@ -104,6 +104,27 @@ For full-year Florida and Texas residents, the model sets state individual incom
 Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does not index them in later years. Oregon indexes its 2026 brackets, standard deduction and exemption credit, and the caps on its subtraction for federal income tax, in later years. Missouri uses its 2027 chart forecast, indexed in later years. Each state's rates and thresholds are in one table on **Tax_Tables**, and every state uses the same inputs. [State choices](model-guide.md#state-choices)
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
+
+<a id="senior-deduction"></a>
+
+### Deduction for people of 65 or over, 2025 to 2028
+
+For the tax years 2025 to 2028 each person who is 65 or over by the end of the year can deduct up to **$6,000** more on the federal return. This is on top of the additional standard deduction. The plan starts in 2027, so it uses the deduction in 2027 and 2028 and never after.
+
+| Return | Deduction falls when income is above | Nothing is left at |
+| --- | --- | --- |
+| Single | **$75,000** | $175,000 |
+| Joint | **$150,000** | $250,000 |
+
+Above that income each person's deduction falls by 6% of the difference. These amounts do not follow inflation. For example, a single person of 66 with $60,000 of income in 2027 deducts $6,000 more and pays $3,980 of federal income tax, not $4,700. From 2029 that person pays the higher tax again.
+
+- **Couples.** Each spouse of 65 or over has a deduction of their own on a joint return. After a first death only the survivor counts, with the Single limit.
+- **What it lowers.** Only the income that federal income tax is worked out on. Adjusted gross income, Marketplace credits, Medicare surcharges and the alternative minimum tax do not change. Oregon and Missouri let you deduct federal tax, so your tax there can rise a little.
+- **What raises the cost of income.** A withdrawal or a Roth conversion that takes your income above the limit also takes away part of the deduction. A conversion that fills a tax bracket does not count this deduction, so it can stop up to that much short of the bracket's end.
+- **Social Security number.** The law asks for a valid number for each person who has the deduction. The plan assumes one.
+- **Losses carried forward.** The plan follows the statute, which lets the standard deduction alone keep more of a loss for later years. The draft 2026 Schedule D worksheet has no line for the new deduction. It would keep $5,000 of a loss in one case in which the plan keeps $3,700. Check this against the final worksheet.
+
+[Section 151 of the tax code, with the deduction for seniors](https://www.law.cornell.edu/uscode/text/26/151)
 
 ### Yearly 401(k) limits
 

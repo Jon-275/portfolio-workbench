@@ -1007,13 +1007,7 @@ CODE_BASES: dict[str, int] = {
 STAGED: dict[str, str] = {
     'projection.hsa_contribution_excess': 'cp5-h4-5',
     'projection.hsa_contribution_status': 'cp5-h4-5',
-    'projection.senior_deduction': 'cp5-m1',
     'year_policy.hsa_self_only_limit': 'cp5-h4-5',
     'year_policy.hsa_family_limit': 'cp5-h4-5',
     'year_policy.hsa_catch_up_limit': 'cp5-h4-5',
-    'year_policy.senior_deduction_per_person': 'cp5-m1',
-    'year_policy.senior_phaseout_start_single': 'cp5-m1',
-    'year_policy.senior_phaseout_start_joint': 'cp5-m1',
-    'year_policy.senior_phaseout_rate': 'cp5-m1',
-    'year_policy.senior_deduction_qualified_count': 'cp5-m1',
 }

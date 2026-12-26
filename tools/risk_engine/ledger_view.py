@@ -84,6 +84,9 @@ FACT_COLUMNS: dict[str, tuple[str, ...]] = {
 _SAVING_LIMITS = tuple(name if name.endswith('_threshold') else f'{name}_limit' for name in SavingLimits._fields)
 # The Year_Policy names of ``EarningsExempt``, in its order.
 _EXEMPT = 'earnings_test_exempt_below_fra', 'earnings_test_exempt_fra_year'
+# The Year_Policy names of ``SeniorDeductionLaw``'s figures, by its attribute.
+_SENIOR = {'senior_deduction_per_person': 'amount', 'senior_phaseout_start_single': 'start_single',
+           'senior_phaseout_start_joint': 'start_joint', 'senior_phaseout_rate': 'rate'}
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
                    'edge_cent', 'exhaustion_point', 'passes', 'conversion_pass')
 
@@ -106,7 +109,8 @@ def field_source(name: str) -> str:
 
     ``audit``, ``audit or facts``, ``audit or ledger.tax``, ``facts``, ``ledger.tax``,
     ``ledger.status``, ``ledger.seasoned``, ``ledger.funding``, ``walk``, ``review``,
-    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``surcharge`` (the year's ``SurchargeTable``), ``formula``,
+    ``YearResult``, ``YearTax``, ``TaxTables.base_year``, ``surcharge`` (the year's ``SurchargeTable``),
+    ``senior law`` (``SeniorDeductionLaw`` in the years it covers), ``formula``,
     ``not sourced`` or ``staged``.
     """
     if name in ledger.STAGED:
@@ -121,6 +125,8 @@ def field_source(name: str) -> str:
             return 'facts'
         if name.startswith('year_policy.surcharge_'):
             return 'surcharge'
+        if name.removeprefix('year_policy.') in _SENIOR:
+            return 'senior law'
         return 'YearResult' if column == 'A' else 'TaxTables.base_year' if name.endswith('_base_year') else 'YearTax'
     if sheet == 'Funding_Detail':
         short = name.split('.', 1)[1]
@@ -371,6 +377,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care['AA'] = plan.model.periods[position].surcharge.amounts[tier] if medicare else 0.0
     proj['DH'], proj['DI'] = _surcharge_tiers(plan, care, proj, float(tier))
     proj['DF'], proj['DG'] = _surcharge_return(plan, position, extra['surcharge_income'])
+    proj['DJ'] = plan.model.periods[position].year_tax.senior.at(float(proj['AK']))
     care['AB'] = _qualified_premiums(plan, care, proj)
     care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
     care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
@@ -513,6 +520,9 @@ def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
     row['contribution_limits_base_year'] = float(LIMITS_BASE_YEAR)
     row.update(zip(_EXEMPT, model.periods[position].earnings_test_exempt, strict=True))
     row['earnings_test_base_year'] = float(EXEMPT_BASE_YEAR)
+    law = model.senior_law
+    row.update({name: float(getattr(law, figure)) if law.in_force(year) else 0.0 for name, figure in _SENIOR.items()})
+    row['senior_deduction_qualified_count'] = float(tax.senior.people)
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)
     kind = int(state.pop('state_kind'))

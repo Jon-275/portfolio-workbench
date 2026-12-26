@@ -159,9 +159,13 @@ class SeniorDeductionLaw:
     first_year: int
     last_year: int
 
+    def in_force(self, year: int) -> bool:
+        """Say whether a tax year has the deduction."""
+        return self.first_year <= year <= self.last_year
+
     def of_return(self, year: int, single: bool, people: int) -> SeniorDeduction:
         """Return the deduction of one year's return, which nobody has outside the years of the law."""
-        if not people or not self.first_year <= year <= self.last_year:
+        if not people or not self.in_force(year):
             return NO_SENIOR_DEDUCTION
         return SeniorDeduction(people, self.amount, self.rate, self.start_single if single else self.start_joint)
 

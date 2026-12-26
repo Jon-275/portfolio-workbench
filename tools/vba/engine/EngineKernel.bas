@@ -371,7 +371,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
             Err.Raise ENGINE_ERROR, "EngineKernel", "The state policy does not price the year."
         End If
     Next k
-    ReDim mPolicies(0 To years, 1 To YEAR_POLICY_RMD_DIVISOR)
+    ReDim mPolicies(0 To years, 1 To YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT)
     ReDim mExtras(0 To years, 1 To 26)
     ReDim mDetail(0 To years, 1 To FUNDING_DETAIL_REVIEW_DETAIL)
     ReDim mEntries(0 To years, 1 To ANNUAL_TOTAL)
@@ -552,7 +552,7 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_policy_row
 Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef value As Double) As Boolean
-    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_RMD_DIVISOR Then
+    If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid policy entry."
     End If
     Select Case j
@@ -560,7 +560,8 @@ Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef valu
             If mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
         Case 1 To YEAR_POLICY_CA_DEDUCTION_BASE_YEAR - 1, YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD, _
              YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 To YEAR_POLICY_SURCHARGE_BASE_YEAR, _
-             YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA To YEAR_POLICY_EARNINGS_TEST_BASE_YEAR, YEAR_POLICY_RMD_DIVISOR
+             YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA To YEAR_POLICY_EARNINGS_TEST_BASE_YEAR, _
+             YEAR_POLICY_RMD_DIVISOR To YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT
         Case Else
             Exit Function
     End Select

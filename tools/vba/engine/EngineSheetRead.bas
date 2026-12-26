@@ -768,6 +768,27 @@ Private Sub CheckStartFigures(ByRef held As Variant)
     CheckPositive held(535 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B535"
 End Sub
 
+' Name the cell of a figure of the deduction for people aged 65 or over that no plan can use.
+' Rule: the amount, the rate and the two starts are above 0, and the law's last tax year is not before its first.
+' Source: table:senior_deduction
+' Python: risk_engine.facts:senior_law
+Private Sub CheckSenior(ByRef held As Variant)
+    Dim r As Long
+    Dim place As String
+    For r = 507 To 512
+        place = "Tax_Tables!B" & CStr(r)
+        If r <= 510 Then
+            CheckPositive held(r - SOURCE_FIRST_ROW + 1, 2), place
+        Else
+            If VarType(held(r - SOURCE_FIRST_ROW + 1, 2)) <> vbDouble Then Refuse place & " needs a number."
+            If Fix(held(r - SOURCE_FIRST_ROW + 1, 2)) <> held(r - SOURCE_FIRST_ROW + 1, 2) Then Refuse place & " needs a whole year."
+        End If
+    Next r
+    If held(512 - SOURCE_FIRST_ROW + 1, 2) < held(511 - SOURCE_FIRST_ROW + 1, 2) Then
+        Refuse "Tax_Tables!B512 needs a year that is not before Tax_Tables!B511."
+    End If
+End Sub
+
 ' Gather one area only after checking its workbook, sheet and full address.
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
@@ -809,6 +830,7 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             CheckPositive held(423 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B423"
             CheckPositive held(498 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B498"
             CheckPositive held(499 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B499"
+            CheckSenior held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)

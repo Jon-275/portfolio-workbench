@@ -211,7 +211,8 @@ _BLOCKS = (
             Source('Public Law 119-21', 'section 70103(c), effective date',
                    'https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf'),
         ), '2025 to 2028', 'cp5-m1', (
-            'The start and the rate apply to modified adjusted gross income. A married couple must file jointly.',)),
+            'Each person aged 65 or over by the end of the year gets the amount, less the rate on modified adjusted gross income above '
+            'the start. A married couple must file jointly. No figure follows prices. A valid Social Security number is assumed.',), USED),
     Block(
         'rmd_start_age', 'Age at which required distributions start', 518, ('First birth year', 'Last birth year', 'Start age'), (
             Row('Born 1950 or earlier', (None, 1950, 72), ('26 CFR 1.401(a)(9)-2',), 'whole'),
