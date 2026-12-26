@@ -309,6 +309,8 @@ The base result and the market batch each have their own state.
 | `none` | No result has been written | "Calculate the plan" |
 | `current` | The stored fingerprint equals the live fingerprint | Figures |
 | `stale` | An input, law table or engine version changed since the result was written | Banner: "Results are out of date. Calculate." Figures are marked. |
+| `review` | A year could not be settled. The years before it are written | Banner and Summary: "Needs review from" the year. Later years are not shown. |
+| `invalid` | The live inputs cannot be used | Banner and Summary: "An entry needs attention. Choose Calculate plan to see which one." |
 | `running` | The engine is computing in memory | Progress in the status bar. The sheets still hold the prior result. |
 | `failed` or `cancelled` | The run stopped before the write began | The prior result and its state are unchanged. A message says what happened. |
 | Macros disabled | No engine code can run | The stored figures and the formula banner still work. Calculate does nothing. A fixed note beside the button says that Calculate needs macros, because no code can run to say so. |
@@ -324,7 +326,19 @@ Invariants. Each gets an end-state test written before the code.
 7. Viewing a path writes only to `Path_Ledger`.
 8. One run at a time. A request made while a run is in progress is refused as busy, and the running run finishes as it was requested. This rule was added with the skeleton: the table above names the `running` state, and the Runner needed a rule for a second request.
 
+The result line in `Summary!B4` says the same on the first printed page, which the banner is not printed on. It reads `Engine_BaseStatus` and `Engine_ReviewYear` and works out no state itself.
+
 The spikes did not build or test the run states. The skeleton below builds them over a stub kernel and tests them on a fixture workbook.
+
+### What the dialog says
+
+A run keeps its message as it was raised, in `EngineRunner_LastOutcome`. Only the dialog puts it in words. `DialogText` of `EngineRunner` writes the reason for a stop code. `EngineSheetRead_ForPerson` names the entries and quotes the page, because only the reader and the writer reach a sheet. The tests and the harness read the kept message, so a wording never changes what they compare.
+
+- **Stop codes.** `EngineSettle` stops a run when a year's figures do not agree, and gives a code from S2 to S12g. The dialog says which check failed, in which year, that it is a fault in the workbook, that no results were changed and which code to report. A code counts only as a word of its own, so a cell such as `Tax_Tables!S4` is not one. A market stop already names its path and year and keeps its own words around the reason.
+- **Entries.** People type on `Plan Inputs`, and the engine reads the hidden `Inputs`. The dialog follows the link in the named cell, `=IF(ISBLANK('Plan Inputs'!$D$12),...`, to the cell a person can see. For a selected value in column B it takes the column of the scenario in use. A pair, a range and a cell without a link stay as they are.
+- **The general refusal.** "Check the active plan inputs." does not say which entry. While the plan has no rows, the dialog adds what `Plan Inputs!A3` asks for.
+
+Neither function raises. If one fails, it gives back the text it was given.
 
 ### The engine skeleton
 

@@ -20,7 +20,7 @@ import input_order
 import law_sources
 from ordered_input_reader import OrderedInputs, OrderedInputWorkbook
 import irmaa_history
-from market_validation import BATCH_HISTORY_HORIZON, filing_inspection_formula
+from market_validation import BATCH_HISTORY_HORIZON, LONGER_PLAN, V1_LONGER_PLAN, filing_inspection_formula
 import state_catalog
 import state_filing
 from healthcare import READY as HEALTHCARE_READY
@@ -554,6 +554,8 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
             inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False)
         if home == _MARKET_CONTROL_SHEETS[-1]:
             inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog)
+        if published:
+            inspections = {formula.replace(LONGER_PLAN, V1_LONGER_PLAN) for formula in inspections}
         for address, formulas in (
             ('AL3', {state_filing.BATCH_STATUS_FORMULA}),
             ('AL4', inspections),

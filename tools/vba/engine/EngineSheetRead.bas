@@ -1571,3 +1571,107 @@ End Function
 Public Function EngineSheetRead_StateEnabled() As Boolean
     EngineSheetRead_StateEnabled = ThisWorkbook.Worksheets("Engine_State").EnableCalculation
 End Function
+
+' Put a message in terms of what a person sees: the cell of Plan Inputs they typed in, and what that page asks for.
+' Rule: this never raises. If any part of it fails, the text comes back as it was given.
+' Source: record:what-the-dialog-says
+Public Function EngineSheetRead_ForPerson(ByVal message As String) As String
+    Const GENERAL As String = "Check the active plan inputs."
+    Dim said As String
+    Dim at As Long
+    EngineSheetRead_ForPerson = message
+    On Error GoTo AsGiven
+    said = OnPlanInputs(message)
+    at = InStr(said, GENERAL)
+    If at > 0 Then
+        at = at + Len(GENERAL)
+        said = Mid$(said, 1, at - 1) & PageAsks() & Mid$(said, at)
+    End If
+    EngineSheetRead_ForPerson = said
+AsGiven:
+End Function
+
+' Name each entry of the hidden Inputs sheet by its cell on Plan Inputs.
+' Rule: a pair, a range, a row number and a cell without a link stay as they are.
+' Source: record:what-the-dialog-says
+Private Function OnPlanInputs(ByVal said As String) As String
+    Dim words() As String
+    Dim word As String
+    Dim lead As String
+    Dim last As Long
+    Dim found As String
+    Dim i As Long
+    words = Split(said, " ")
+    For i = 0 To UBound(words)
+        word = words(i)
+        lead = ""
+        If Mid$(word, 1, 1) = "(" Then
+            lead = "("
+            word = Mid$(word, 2)
+        End If
+        If Mid$(word, 1, 7) = "Inputs!" Then
+            If i = 0 Then
+                found = PlanInputsCell(Mid$(word, 8), last)
+            ElseIf words(i - 1) <> "Plan" Then
+                found = PlanInputsCell(Mid$(word, 8), last)
+            Else
+                found = ""
+            End If
+            If Len(found) > 0 Then words(i) = lead & "Plan Inputs!" & found & Mid$(word, 8 + last)
+        End If
+    Next i
+    OnPlanInputs = Join(words, " ")
+End Function
+
+' Follow the cell at the start of a text to its cell on Plan Inputs. The last place of the cell in the text comes back too.
+' Rule: a selected value, in column B without a link, is followed in the column of the scenario in use.
+' Source: record:what-the-dialog-says
+Private Function PlanInputsCell(ByVal text As String, ByRef last As Long) As String
+    Dim scenario As Variant
+    Dim place As String
+    Dim i As Long
+    last = Len(text)
+    Do While last > 0
+        If Mid$(text, last, 1) Like "#" Then Exit Do
+        last = last - 1
+    Loop
+    For i = 1 To last
+        If Mid$(text, i, 1) <> "$" Then place = place & Mid$(text, i, 1)
+    Next i
+    If Not (place Like "[A-F]#" Or place Like "[A-F]##" Or place Like "[A-F]###") Then Exit Function
+    PlanInputsCell = LinkedCell(place)
+    If Len(PlanInputsCell) > 0 Or Mid$(place, 1, 1) <> "B" Then Exit Function
+    scenario = ThisWorkbook.Worksheets("Plan Inputs").Range("B4").Value2
+    If VarType(scenario) <> vbDouble Then Exit Function
+    If scenario <> 1 And scenario <> 2 And scenario <> 3 Then Exit Function
+    PlanInputsCell = LinkedCell(Mid$("DEF", CLng(scenario), 1) & Mid$(place, 2))
+End Function
+
+' Read the cell of Plan Inputs that a cell of Inputs links to.
+' Rule: a link passes a blank on as a blank. Any other formula gives no cell.
+' Source: record:what-the-dialog-says
+Private Function LinkedCell(ByVal place As String) As String
+    Const LINK_START As String = "=IF(ISBLANK('Plan Inputs'!$"
+    Dim expression As String
+    Dim last As Long
+    expression = ThisWorkbook.Worksheets("Inputs").Range(place).Formula
+    If Mid$(expression, 1, Len(LINK_START)) <> LINK_START Then Exit Function
+    expression = Mid$(expression, Len(LINK_START) + 1)
+    last = InStr(expression, ")")
+    If last = 0 Then Exit Function
+    LinkedCell = Replace(Mid$(expression, 1, last - 1), "$", "")
+End Function
+
+' Quote what Plan Inputs asks for at its top.
+' Rule: only a plan with no years is quoted. A page that says it is ready adds nothing.
+' Source: record:what-the-dialog-says
+Private Function PageAsks() As String
+    Dim planRows As Variant
+    Dim asks As Variant
+    planRows = ThisWorkbook.Worksheets("Inputs").Range("B70").Value2
+    asks = ThisWorkbook.Worksheets("Plan Inputs").Range("A3").Value2
+    If VarType(planRows) <> vbDouble Or VarType(asks) <> vbString Then Exit Function
+    If planRows <> 0 Or Len(asks) = 0 Then Exit Function
+    PageAsks = " Plan Inputs says: " & asks
+    If Mid$(asks, Len(asks), 1) <> "." Then PageAsks = PageAsks & "."
+End Function

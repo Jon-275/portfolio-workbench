@@ -195,6 +195,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
     summary('B2', '1 / Retirement outlook', 'report_kicker')
     summary('B3', 'Your retirement plan', 'report_title')
+    summary('B4', '', 'report_caption')
     summary('B5', context, 'report_caption')
     summary('B6', f'=IF({ok},"Retire at age "&Inputs!$B$10&"   •   Plan through age "&{end_age}&" • US federal and California taxes • Prepared "&TEXT(TODAY(),"mmm d, yyyy"),"Review the item below, then return to Inputs.")', 'report_caption')
     summary('B8', f'=IF({ok},IF({gap}=0,"Base plan covers spending and taxes through age "&{end_age}&".","First shortfall at age "&{first_age}&" ("&{METRICS_REF}$B$26&")."),"Review the plan inputs or calculation")', 'report_result')

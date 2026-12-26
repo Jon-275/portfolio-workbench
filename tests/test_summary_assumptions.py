@@ -145,7 +145,7 @@ def excel() -> Any:
     app.sheet('State').set_value('B3', '=' + state_formula(built().formulas['Engine_State']['B3']))
     app.sheet('State').set_value('B4', '=' + state_formula(built().formulas['Summary']['B4']))
     text = sources(ENGINE)
-    for name in ('EngineTypes', 'EngineRunner'):
+    for name in ('EngineTypes', 'EngineSheetRead', 'EngineRunner'):
         app.add_module(text[name], name=name)
     app.add_module('Attribute VB_Name = "EngineSettle"\nPublic EngineSettle_FaultYear As Long\n'
                    'Public Sub SetYear(ByVal value As Long)\n    EngineSettle_FaultYear = value\nEnd Sub\n', name='EngineSettle')
@@ -166,7 +166,7 @@ def shown(message: str, *, scenario: float | str = 1, year: int = 0, rows: float
     app.sheet(PLAN).set_value('A3', asks)
     app.sheet('Inputs').set_value('B70', rows)
     app.run('EngineSettle.SetYear', year)
-    return str(app.run('EngineRunner.Shown', message))
+    return str(app.run('EngineRunner.DialogText', message))
 
 
 class ResultLine(TestCase):
@@ -237,6 +237,7 @@ def without_the_task(data: bytes) -> bytes:
         if node.get('ref') == 'B4:I4' or int(re.sub('[A-Z]', '', node.get('ref').split(':')[0])) > 187:
             block.remove(node)
     block.set('count', str(len(block)))
+    root.find(f'{X}dimension').set('ref', 'A1:O187')
     return etree.tostring(root)
 
 
@@ -278,11 +279,28 @@ class Dialog(TestCase):
         # The page says it is ready: it has nothing to add.
         self.assertEqual(shown(STOPPED + GENERAL), STOPPED + GENERAL)
 
+    def test_a_text_that_cannot_be_worked_out_comes_back_as_given(self) -> None:
+        """The sheets are missing here, so each read fails. The stop code needs none."""
+        from pyopenvba.apps.excel import ExcelApplication
+
+        bare = ExcelApplication()
+        bare.add_workbook()
+        text = sources(ENGINE)
+        for name in ('EngineTypes', 'EngineSheetRead', 'EngineRunner'):
+            bare.add_module(text[name], name=name)
+        bare.add_module('Attribute VB_Name = "EngineSettle"\nPublic EngineSettle_FaultYear As Long\n', name='EngineSettle')
+        for said in (STOPPED + 'Calculation error at Inputs!B25', STOPPED + GENERAL):
+            self.assertEqual(bare.run('EngineSheetRead.EngineSheetRead_ForPerson', said), said)
+            self.assertEqual(bare.run('EngineRunner.DialogText', said), said)
+        self.assertEqual(bare.run('EngineRunner.DialogText', STOPPED + 'S4'), told('S4'))
+
     def test_only_the_dialog_is_translated(self) -> None:
         runner = sources(ENGINE)['EngineRunner']
-        self.assertEqual(re.findall(r'^(?!\s*\').*\bShown\(.*$', runner, re.M), [
-            '    If Len(mMessage) > 0 Then MsgBox Shown(mMessage), vbInformation, "Retirement Planner"',
-            'Private Function Shown(ByVal message As String) As String'])
+        self.assertEqual(re.findall(r'^(?!\s*\').*\bDialogText\(.*$', runner, re.M), [
+            '    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "Retirement Planner"',
+            'Private Function DialogText(ByVal message As String) As String'])
+        self.assertEqual({name: text.count('EngineSheetRead_ForPerson(') for name, text in sources(ENGINE).items()
+                          if 'EngineSheetRead_ForPerson(' in text}, {'EngineRunner': 1, 'EngineSheetRead': 1})
         self.assertIn('EngineRunner_LastOutcome = mOutcome & "|" & mMessage', runner)
 
 
@@ -350,7 +368,7 @@ class InCalc(TestCase):
 Private Function Said(ByVal outcome As String) As String
     Dim one(0 To 0) As Variant
     one(0) = Mid(outcome, InStr(outcome, "|") + 1)
-    Said = CallEngine("EngineRunner", "Shown", one)
+    Said = CallEngine("EngineRunner", "DialogText", one)
 End Function
 '''
         with TemporaryDirectory(prefix='shown-') as scratch:

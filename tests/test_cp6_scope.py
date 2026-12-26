@@ -33,10 +33,17 @@ from vba_modules import HARNESS, sources
 TEXT_SHEETS = ('Start Here', 'Appendix')
 # The cells L07 may change on any other sheet: addresses and ranges by sheet, and defined names under 'names'.
 DISPLAY: dict[str, tuple[str, ...]] = {
+    # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.
+    'Summary': ('B4', 'B189:I192'),
+    # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
+    'Engine_State': ('B3', 'AL4'),
+    'names': ('Summary!_xlnm.Print_Area',),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
 TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
+    # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
+    'Summary': ('dimension', 'sheetData', 'mergeCells'),
 }
 # The digest of each module's code at the close of L06. The merge of cp6-u3 records it (``--code``).
 CODE: dict[str, str] = {
