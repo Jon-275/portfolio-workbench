@@ -17,6 +17,7 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     """Recreate the pre-denominator report gates from the tracked workbook in memory."""
     from lxml import etree
     import conversion_layout
+    import dashboard
     import engine_candidate as candidate
     import python_baseline
     import report_census
@@ -43,6 +44,12 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
                             if c.find(X + 'f') is not None}
     for sheet in candidate.SHOWN_BANNERS:
         tables.setdefault(sheet, {})['B1'] = Cell('Engine_Banner', None, 'f')
+    # The tracked workbook is older than the four cells that say when Social Security is paid (cp5-h1-2, cp5-h1-4).
+    authored: dict[str, str] = {}
+    dashboard.configure(lambda sheet, cell, value, style=None: authored.update({f'{sheet}!{cell}': str(value)}))
+    for address in ('Q7', 'Q8', 'Q9', 'Q10'):
+        text = authored[f'{dashboard.SHEET}!{address}'].removeprefix('=')
+        tables[dashboard.SHEET][address] = Cell(f'IF(Engine_BaseStatus="current",{text},"")', None, 'f')
     return tables
 
 
@@ -72,7 +79,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.WORKBOOK)
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.WORKBOOK)
-            self.assertEqual(len(cells), 4435)
+            self.assertEqual(len(cells), 4439)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             metrics['XFD1'] = metrics.pop('B8')
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
@@ -94,7 +101,7 @@ class ReviewControls(unittest.TestCase):
         self.assertEqual(len(model.run(model.baseline_returns, audit=True).years), 60)
         self.assertEqual(view.review, 7)
         self.assertEqual(len(view.cells), 60228)
-        self.assertEqual(sum(value is not None for value in view.cells.values()), 1181)
+        self.assertEqual(sum(value is not None for value in view.cells.values()), 1193)
         actual = {col: value for (sheet, row, col), value in view.cells.items()
                   if sheet == 'Funding_Detail' and row == 7 and value is not None}
         self.assertEqual(actual, {'A': 2029., 'C': 'Needs review', 'AS': 'StepBudget', 'AT': 13.,
@@ -159,7 +166,7 @@ class ReviewControls(unittest.TestCase):
                 for tag in ('live', 'reopened'):
                     (root / f'{tag}-{sheet}.txt').write_text(text)
             counts = review.check_ledgers(root, view, comparison)
-            self.assertEqual(counts['blank_base_cells'], 59047)
+            self.assertEqual(counts['blank_base_cells'], 59035)
             self.assertEqual(counts['save_changes'], [])
             for tag, row, column in [('live', 7, 15), ('reopened', 130, 1)]:
                 target = root / f'{tag}-Funding_Detail.txt'
