@@ -953,7 +953,7 @@ End Function
 
 ' Port of facts._care: the long-term care cost of a year inside the care window.
 ' Rule: one period of care is added, from the entered age, at the prices of the year.
-' Source: doc:docs/input-reference.md#survivor-care-and-withdrawal-settings
+' Source: doc:docs/input-reference.md#survivor-and-long-term-care
 ' Python: risk_engine.facts:_care
 Private Function Care(ByVal k As Long) As Double
     Dim start As Double
@@ -966,7 +966,7 @@ End Function
 
 ' Port of coverage() inside facts._health: the code of a person's coverage for the year.
 ' Rule: the entered code counts only before Medicare, and an unknown code is refused.
-' Source: doc:docs/input-reference.md#healthcare-by-person
+' Source: doc:docs/input-reference.md#detailed-healthcare
 Private Function Coverage(ByVal k As Long, ByVal detailed As Boolean, ByVal medicare As Double, _
                           ByVal choiceRow As Long) As Long
     Dim choice As Double
@@ -997,7 +997,7 @@ End Function
 
 ' Port of premium() inside facts._health: the Medicare parts, or the entered quote unless uncovered.
 ' Rule: on Medicare a person pays the two entered Medicare premiums, before it the entered premium.
-' Source: doc:docs/input-reference.md#healthcare-by-person
+' Source: doc:docs/input-reference.md#detailed-healthcare
 Private Function Premium(ByVal k As Long, ByVal medicare As Double, ByVal partARow As Long, ByVal partBRow As Long, _
                          ByVal choiceRow As Long, ByVal quoteRow As Long) As Double
     Dim quote As Double
