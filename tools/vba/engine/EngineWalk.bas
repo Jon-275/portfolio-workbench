@@ -918,7 +918,7 @@ Private Sub BestFailed()
         point = EngineLegal_AtOrBelow(limit, found)
         CandidateOn point, found, pos, limit
         index = EngineLegal_FirstAbove(pos)
-        Do While index < EngineLegal.mCount()
+        Do While index < EngineLegal.mCount
             If Not (EngineLegal.mPoints(index + 1) <= limit) Then Exit Do
             AddCandidate EngineLegal.mPoints(index + 1)
             index = index + 1
@@ -1049,7 +1049,7 @@ Private Sub WalkPass()
             If mEnded Then Exit Sub
         End If
     Loop
-    For k = 1 To EngineLegal.mCount()
+    For k = 1 To EngineLegal.mCount
         point = EngineLegal.mPoints(k)
         margin = MarginAt(point, WALK_KIND_LISTED)
         If mEnded Then Exit Sub

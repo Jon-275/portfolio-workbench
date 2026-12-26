@@ -64,6 +64,9 @@ Public mQ(1 To 8192) As Double
 ' Two slots every quote starts with: the values 0 and 1, which no draw moves.
 Public Const SLOT_ZERO As Long = 1
 Public Const SLOT_ONE As Long = 2
+' Which of its two slots Extreme gives.
+Public Const WANT_LARGER As Long = 1
+Public Const WANT_SMALLER As Long = -1
 Private mUsed As Long
 ' True in plain mode, and the status of the quote so far: QS_PRICED, or the first reason found.
 ' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
@@ -279,6 +282,57 @@ Public Function LSub(ByVal a As Long, ByVal b As Long) As Long
     LSub = mUsed
 End Function
 
+' The slot a plus the number x: LAdd(a, LConst(x)) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (the 0 stays: it turns -0 into 0).
+' Source: record:s3-one-state-form
+Public Function LPlus(ByVal a As Long, ByVal x As Double) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) + x
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = mS(a) + 0#
+        mQ(mUsed) = mQ(a) + 0#
+    End If
+    LPlus = mUsed
+End Function
+
+' The slot a less the number x: LSub(a, LConst(x)) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (LSub takes 0 away too: a -0 stays -0).
+' Source: record:s3-one-state-form
+Public Function LMinus(ByVal a As Long, ByVal x As Double) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) - x
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = mS(a) - 0#
+        mQ(mUsed) = mQ(a) - 0#
+    End If
+    LMinus = mUsed
+End Function
+
+' The number x less the slot a: LSub(LConst(x), a) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (0 less the slope: a slope of 0 or -0 gives 0).
+' Source: record:s3-one-state-form
+Public Function LFrom(ByVal x As Double, ByVal a As Long) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = x - mV(a)
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = 0# - mS(a)
+        mQ(mUsed) = 0# - mQ(a)
+    End If
+    LFrom = mUsed
+End Function
+
 ' k * a, part by part. In Python: schedule.scale, or _Ops.scale in plain mode.
 ' Rule: an amount times a constant stays on the same piece.
 ' Source: record:schedule-format
@@ -441,7 +495,7 @@ End Sub
 ' Rule: every min and max of two amounts that move with the draw registers its own switch point.
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:_extreme
-Private Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, ByVal want As Long) As Long
+Public Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, ByVal want As Long) As Long
     Dim v As Double
     Dim s As Double
     Dim q As Double
@@ -489,7 +543,7 @@ Public Function Max2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Lo
             Max2 = a
         End If
     Else
-        Max2 = Extreme(rule, a, b, 1)
+        Max2 = Extreme(rule, a, b, WANT_LARGER)
     End If
 End Function
 
@@ -505,7 +559,7 @@ Public Function Min2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Lo
             Min2 = a
         End If
     Else
-        Min2 = Extreme(rule, a, b, -1)
+        Min2 = Extreme(rule, a, b, WANT_SMALLER)
     End If
 End Function
 
@@ -561,6 +615,23 @@ Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal 
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mKnot(mSchKnotFirst(sch) + k - 1) = x
     mKnotOwner(mSchKnotFirst(sch) + k - 1) = owner
+End Sub
+
+' Write the knots and pieces of a tax chart: band k starts at bandFloors(k) and is bases(k) + (x - floor) * rates(k).
+' Rule: the band that starts at a knot owns it.
+' Source: record:s3-one-state-form
+Public Sub SchChart(ByVal sch As Long, ByVal itemCount As Long, ByRef bandFloors() As Double, ByRef rates() As Double, _
+                    ByRef bases() As Double)
+    Dim k As Long
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
+    For k = 1 To itemCount - 1
+        mKnot(mSchKnotFirst(sch) + k - 1) = bandFloors(k + 1)
+        mKnotOwner(mSchKnotFirst(sch) + k - 1) = OWNER_RIGHT
+    Next k
+    For k = 1 To itemCount
+        mPieceA(mSchPieceFirst(sch) + k - 1) = bases(k) - bandFloors(k) * rates(k)
+        mPieceB(mSchPieceFirst(sch) + k - 1) = rates(k)
+    Next k
 End Sub
 
 ' Set piece p (0-based, as in Python) of a schedule: a + b * (measure - anchor).

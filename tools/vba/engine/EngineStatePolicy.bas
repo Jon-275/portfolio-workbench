@@ -352,7 +352,11 @@ Private Sub FromSlopes(ByVal k As Long, ByVal floorPlace As Long, ByVal length A
         Else
             floorValues(j) = mValue(k, floorPlace + j - 1)
         End If
-        slopes(j) = LawCell(k, firstRow + j - 1, COLUMN_D)
+        If EnginePlan.mLawHeld(firstRow + j - 1, COLUMN_D) Then
+            slopes(j) = EnginePlan.mLaw(firstRow + j - 1, COLUMN_D)
+        Else
+            slopes(j) = LawCell(k, firstRow + j - 1, COLUMN_D)
+        End If
     Next j
     If floorValues(1) <> 0 Then Refuse k, PS_FLOORS
     For j = 2 To length

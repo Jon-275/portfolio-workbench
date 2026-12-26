@@ -543,14 +543,8 @@ End Function
 Private Function ChartSchedule(ByVal rule As Long, ByVal itemCount As Long, ByRef bandFloors() As Double, _
                                ByRef rates() As Double, ByRef bases() As Double) As Long
     Dim sch As Long
-    Dim k As Long
     sch = SchBegin(rule, itemCount - 1, False)
-    For k = 1 To itemCount - 1
-        SchKnot sch, k, bandFloors(k + 1), OWNER_RIGHT
-    Next k
-    For k = 1 To itemCount
-        SchPiece sch, k - 1, bases(k) - bandFloors(k) * rates(k), rates(k)
-    Next k
+    SchChart sch, itemCount, bandFloors, rates, bases
     ChartSchedule = sch
 End Function
 
@@ -1057,8 +1051,8 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     End If
     EngineState_PricePoint agi, taxableSs, traditionalDraw, conversion, realizedGain, fedCap, _
         ((federalOrdinary + federalGains) + amt) - credit, share
-    stateTax = EngineState.mPlainTax()
-    statePayroll = EngineState.mPlainPayroll()
+    stateTax = EngineState.mPlainTax
+    statePayroll = EngineState.mPlainPayroll
     mOut(QO_TOTAL_TAX) = (((((federalOrdinary + federalGains) + niit) + amt) + mF(QF_PAYROLL_TAX)) + stateTax) + _
         statePayroll
     mOut(QO_AGI) = agi
@@ -1075,19 +1069,19 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     mOut(QO_FEDERAL_GAINS) = federalGains
     mOut(QO_NIIT) = niit
     mOut(QO_AMT) = amt
-    mOut(QO_CALIFORNIA_TAXABLE) = EngineState.mPlainTaxable()
+    mOut(QO_CALIFORNIA_TAXABLE) = EngineState.mPlainTaxable
     If mStateKind = STATE_CALIFORNIA Then
         mOut(QO_CALIFORNIA_TAX) = stateTax
     Else
         mOut(QO_CALIFORNIA_TAX) = 0
     End If
     mOut(QO_FEDERAL_CAPITAL_INCOME) = fedCap
-    mOut(QO_CA_CAPITAL_INCOME) = EngineState.mPlainCapital()
+    mOut(QO_CA_CAPITAL_INCOME) = EngineState.mPlainCapital
     mOut(QO_AMT_TAXABLE) = amtTaxable
     mOut(QO_AMT_PREFERENTIAL) = amtPreferential
     mOut(QO_AMT_TENTATIVE) = tentative
-    mOut(QO_CALIFORNIA_AGI) = EngineState.mPlainAgi()
-    mOut(QO_CALIFORNIA_EXEMPTION_CREDIT) = EngineState.mPlainCredit()
+    mOut(QO_CALIFORNIA_AGI) = EngineState.mPlainAgi
+    mOut(QO_CALIFORNIA_EXEMPTION_CREDIT) = EngineState.mPlainCredit
     mOut(QO_STATE_INCOME_TAX) = stateTax
 End Sub
 
@@ -1279,17 +1273,17 @@ Private Sub LocalDraws(ByVal d As Long, ByVal convert As Boolean, ByRef taxable 
     taxable = Valued(pt, Lookup(mSchBrokerage, d))
     traditional = Valued(ptr, Lookup(mSchTraditional, d))
     roth = Valued(pr, Lookup(mSchRoth, d))
-    zero = LNew(0, 0, 0)
+    zero = SLOT_ZERO
     If Not convert Then
         conversion = zero
         Exit Sub
     End If
-    leftOver = Max2(RULE_CONVERSION_BALANCE_CAP, zero, LSub(LConst(mOpeningTraditional), traditional))
-    conversion = Min2(RULE_CONVERSION_REQUEST_CAP, leftOver, LConst(mRequested))
+    leftOver = Extreme(RULE_CONVERSION_BALANCE_CAP, zero, LFrom(mOpeningTraditional, traditional), WANT_LARGER)
+    conversion = Extreme(RULE_CONVERSION_REQUEST_CAP, leftOver, LConst(mRequested), WANT_SMALLER)
     If mOrder = 2 Then
-        used = LSub(traditional, LConst(mMandatory))
-        unused = Max2(RULE_CONVERSION_HEADROOM_CAP, zero, LSub(LConst(mHeadroom), used))
-        conversion = Min2(RULE_CONVERSION_HEADROOM_CAP, conversion, unused)
+        used = LMinus(traditional, mMandatory)
+        unused = Extreme(RULE_CONVERSION_HEADROOM_CAP, zero, LFrom(mHeadroom, used), WANT_LARGER)
+        conversion = Extreme(RULE_CONVERSION_HEADROOM_CAP, conversion, unused, WANT_SMALLER)
     End If
     conversion = Valued(pc, conversion)
 End Sub
@@ -1309,7 +1303,7 @@ Private Function LocalCredit(ByVal magi As Long, ByVal actual As Double, ByVal b
     Dim contribution As Long
     Dim floored As Long
     Dim credit As Long
-    zero = LNew(0, 0, 0)
+    zero = SLOT_ZERO
     If actual <= 0 Or benchmark <= 0 Or poverty <= 0 Then
         LocalCredit = zero
         Exit Function
@@ -1319,8 +1313,8 @@ Private Function LocalCredit(ByVal magi As Long, ByVal actual As Double, ByVal b
     eligible = LMul(atFloor, atCliff)
     rate = RatioLookup(bandSch, magi, LConst(poverty))
     contribution = LMul(magi, rate)
-    floored = Max2(RULE_MARKETPLACE_CREDIT_FLOOR, zero, LSub(LConst(benchmark), contribution))
-    credit = Min2(RULE_MARKETPLACE_CAP, LConst(actual), floored)
+    floored = Extreme(RULE_MARKETPLACE_CREDIT_FLOOR, zero, LFrom(benchmark, contribution), WANT_LARGER)
+    credit = Extreme(RULE_MARKETPLACE_CAP, LConst(actual), floored, WANT_SMALLER)
     LocalCredit = LMul(eligible, credit)
 End Function
 
@@ -1374,63 +1368,63 @@ Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, By
     Dim stateCredit As Long
     Dim federal As Long
     Dim sameAmounts As Boolean
-    zero = LNew(0, 0, 0)
+    zero = SLOT_ZERO
     social = mF(QF_SOCIAL_SECURITY)
     exempt = mF(QF_TAX_EXEMPT_INTEREST)
     interest = LScale(mF(QF_INVESTMENT_INTEREST), share)
     dividends = LScale(mF(QF_QUALIFIED_DIVIDENDS), share)
     ' Income
-    beforeSs = LAdd(LAdd(LAdd(LConst(mF(QF_ORDINARY_INCOME)), traditional), conversion), interest)
-    capital = Max2(RULE_FEDERAL_LOSS_LIMIT, LConst(-mF(QF_LOSS_LIMIT)), LSub(realized, LConst(mF(QF_OPENING_FEDERAL_LOSS))))
-    provisional = LAdd(LAdd(LAdd(LAdd(beforeSs, capital), dividends), LConst(exempt)), LConst(0.5 * social))
+    beforeSs = LAdd(LAdd(LPlus(traditional, mF(QF_ORDINARY_INCOME)), conversion), interest)
+    capital = Extreme(RULE_FEDERAL_LOSS_LIMIT, LConst(-mF(QF_LOSS_LIMIT)), LMinus(realized, mF(QF_OPENING_FEDERAL_LOSS)), WANT_LARGER)
+    provisional = LPlus(LPlus(LAdd(LAdd(beforeSs, capital), dividends), exempt), 0.5 * social)
     ' SocialSecurity
     taxableSs = zero
     If social <> 0 Then
-        overLow = Max2(RULE_SOCIAL_SECURITY_LOW, zero, LSub(provisional, LConst(mF(QF_SS_LOW))))
-        band = Min2(RULE_SOCIAL_SECURITY_HIGH, overLow, LConst(mF(QF_SS_HIGH) - mF(QF_SS_LOW)))
-        lower = Min2(RULE_SOCIAL_SECURITY_PLATEAU, LScale(mF(QF_SS_LOW_RATE), band), _
-                     LConst(mF(QF_SS_LOW_RATE) * social))
-        overHigh = Max2(RULE_SOCIAL_SECURITY_HIGH, zero, LSub(provisional, LConst(mF(QF_SS_HIGH))))
-        taxableSs = Min2(RULE_SOCIAL_SECURITY_CAP, LConst(mF(QF_SS_HIGH_RATE) * social), _
-                         LAdd(lower, LScale(mF(QF_SS_HIGH_RATE), overHigh)))
+        overLow = Extreme(RULE_SOCIAL_SECURITY_LOW, zero, LMinus(provisional, mF(QF_SS_LOW)), WANT_LARGER)
+        band = Extreme(RULE_SOCIAL_SECURITY_HIGH, overLow, LConst(mF(QF_SS_HIGH) - mF(QF_SS_LOW)), WANT_SMALLER)
+        lower = Extreme(RULE_SOCIAL_SECURITY_PLATEAU, LScale(mF(QF_SS_LOW_RATE), band), _
+                     LConst(mF(QF_SS_LOW_RATE) * social), WANT_SMALLER)
+        overHigh = Extreme(RULE_SOCIAL_SECURITY_HIGH, zero, LMinus(provisional, mF(QF_SS_HIGH)), WANT_LARGER)
+        taxableSs = Extreme(RULE_SOCIAL_SECURITY_CAP, LConst(mF(QF_SS_HIGH_RATE) * social), _
+                         LAdd(lower, LScale(mF(QF_SS_HIGH_RATE), overHigh)), WANT_SMALLER)
     End If
     ' OrdinaryChartTax
-    gains = Max2(RULE_GAIN_SIGN, zero, capital)
-    ordinary = LAdd(LAdd(beforeSs, taxableSs), Min2(RULE_GAIN_SIGN, zero, capital))
+    gains = Extreme(RULE_GAIN_SIGN, zero, capital, WANT_LARGER)
+    ordinary = LAdd(LAdd(beforeSs, taxableSs), Extreme(RULE_GAIN_SIGN, zero, capital, WANT_SMALLER))
     agi = LAdd(LAdd(ordinary, gains), dividends)
     deduction = LConst(mF(QF_FEDERAL_DEDUCTION))
     If mF(QF_SENIOR_PEOPLE) <> 0 Then
-        above = Max2(RULE_SENIOR_PHASE_OUT, zero, LSub(agi, LConst(mF(QF_SENIOR_PHASEOUT_START))))
-        onePerson = Max2(RULE_SENIOR_DEDUCTION_GONE, zero, _
-                    LSub(LConst(mF(QF_SENIOR_AMOUNT)), LScale(mF(QF_SENIOR_PHASEOUT_RATE), above)))
+        above = Extreme(RULE_SENIOR_PHASE_OUT, zero, LMinus(agi, mF(QF_SENIOR_PHASEOUT_START)), WANT_LARGER)
+        onePerson = Extreme(RULE_SENIOR_DEDUCTION_GONE, zero, _
+                    LFrom(mF(QF_SENIOR_AMOUNT), LScale(mF(QF_SENIOR_PHASEOUT_RATE), above)), WANT_LARGER)
         deduction = LAdd(deduction, LScale(mF(QF_SENIOR_PEOPLE), onePerson))
     End If
-    ordinaryTaxable = Max2(RULE_FEDERAL_DEDUCTION, zero, LSub(ordinary, deduction))
+    ordinaryTaxable = Extreme(RULE_FEDERAL_DEDUCTION, zero, LSub(ordinary, deduction), WANT_LARGER)
     ordinaryTax = Lookup(mSchOrdinary, ordinaryTaxable)
     ' GainsChartTax
-    taxable = Max2(RULE_TAXABLE_INCOME_FLOOR, zero, LSub(agi, deduction))
-    gainTaxable = Max2(RULE_GAIN_TAXABLE_FLOOR, zero, LSub(LSub(agi, deduction), ordinaryTaxable))
+    taxable = Extreme(RULE_TAXABLE_INCOME_FLOOR, zero, LSub(agi, deduction), WANT_LARGER)
+    gainTaxable = Extreme(RULE_GAIN_TAXABLE_FLOOR, zero, LSub(LSub(agi, deduction), ordinaryTaxable), WANT_LARGER)
     under = Lookup(mSchGains, ordinaryTaxable)
     stacked = LSub(Lookup(mSchGains, LAdd(ordinaryTaxable, gainTaxable)), under)
-    capped = Min2(RULE_GAINS_TAX_CAP, stacked, LSub(Lookup(mSchOrdinary, taxable), ordinaryTax))
-    gainsTax = Max2(RULE_GAINS_TAX_FLOOR, zero, capped)
+    capped = Extreme(RULE_GAINS_TAX_CAP, stacked, LSub(Lookup(mSchOrdinary, taxable), ordinaryTax), WANT_SMALLER)
+    gainsTax = Extreme(RULE_GAINS_TAX_FLOOR, zero, capped, WANT_LARGER)
     ' Niit
-    investment = Max2(RULE_NIIT_INCOME_FLOOR, zero, LAdd(LAdd(interest, dividends), capital))
-    over = Max2(RULE_NIIT_THRESHOLD, zero, LSub(agi, LConst(mF(QF_NIIT_THRESHOLD))))
-    niit = LScale(mF(QF_NIIT_RATE), Min2(RULE_NIIT_SWITCH, investment, over))
+    investment = Extreme(RULE_NIIT_INCOME_FLOOR, zero, LAdd(LAdd(interest, dividends), capital), WANT_LARGER)
+    over = Extreme(RULE_NIIT_THRESHOLD, zero, LMinus(agi, mF(QF_NIIT_THRESHOLD)), WANT_LARGER)
+    niit = LScale(mF(QF_NIIT_RATE), Extreme(RULE_NIIT_SWITCH, investment, over, WANT_SMALLER))
     ' Amt
-    phased = LScale(mF(QF_AMT_PHASEOUT_RATE), Max2(RULE_AMT_PHASE_OUT, zero, LSub(agi, LConst(mF(QF_AMT_PHASEOUT)))))
-    exemption = Max2(RULE_AMT_EXEMPTION_GONE, zero, LSub(LConst(mF(QF_AMT_EXEMPTION)), phased))
-    amtIncome = Max2(RULE_AMT_INCOME_FLOOR, zero, LSub(agi, exemption))
-    preferential = Min2(RULE_AMT_PREFERENTIAL_CAP, amtIncome, LAdd(gains, dividends))
+    phased = LScale(mF(QF_AMT_PHASEOUT_RATE), Extreme(RULE_AMT_PHASE_OUT, zero, LMinus(agi, mF(QF_AMT_PHASEOUT)), WANT_LARGER))
+    exemption = Extreme(RULE_AMT_EXEMPTION_GONE, zero, LFrom(mF(QF_AMT_EXEMPTION), phased), WANT_LARGER)
+    amtIncome = Extreme(RULE_AMT_INCOME_FLOOR, zero, LSub(agi, exemption), WANT_LARGER)
+    preferential = Extreme(RULE_AMT_PREFERENTIAL_CAP, amtIncome, LAdd(gains, dividends), WANT_SMALLER)
     splitRates = Lookup(mSchAmt, LSub(amtIncome, preferential))
     splitGains = LSub(Lookup(mSchGains, LAdd(ordinaryTaxable, preferential)), under)
     splitTotal = LAdd(splitRates, splitGains)
     fullRates = Lookup(mSchAmt, amtIncome)
-    tentative = Min2(RULE_AMT_PREFERENTIAL_SWITCH, fullRates, splitTotal)
-    amt = Max2(RULE_AMT_FLOOR, zero, LSub(LSub(tentative, ordinaryTax), gainsTax))
+    tentative = Extreme(RULE_AMT_PREFERENTIAL_SWITCH, fullRates, splitTotal, WANT_SMALLER)
+    amt = Extreme(RULE_AMT_FLOOR, zero, LSub(LSub(tentative, ordinaryTax), gainsTax), WANT_LARGER)
     ' Magi
-    magi = LAdd(LSub(LAdd(agi, LConst(social)), taxableSs), LConst(exempt))
+    magi = LPlus(LSub(LPlus(agi, social), taxableSs), exempt)
     ' PremiumCredit
     If mMarketplace Then
         credit = LocalCredit(magi, mF(QF_ACA_ACTUAL), mF(QF_ACA_BENCHMARK), mF(QF_ACA_FPL), mCashFloor, _
@@ -1593,15 +1587,12 @@ Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal si
     If mStateKind <> STATE_NONE Then
         stateTax = EngineState_Local()
     Else
-        stateTax = LNew(0, 0, 0)
+        stateTax = SLOT_ZERO
     End If
     ' Total
-    total = LAdd(LAdd(LAdd(LAdd(federal, niit), LConst(mF(QF_PAYROLL_TAX))), stateTax), _
-                 LConst(EngineState_PayrollCharge()))
+    total = LPlus(LAdd(LPlus(LAdd(federal, niit), mF(QF_PAYROLL_TAX)), stateTax), EngineState_PayrollCharge())
     ' Margin
-    beforeTax = LSub(LAdd(LSub(LAdd(LConst(mF(QF_CASH_INCOME)), LAdd(LAdd(taxable, traditional), roth)), _
-                               LConst(mF(QF_REQUIRED_SPENDING))), LConst(mF(QF_HSA_PAID))), _
-                     LConst(mF(QF_OPENING_TAX_PAYABLE)))
+    beforeTax = LMinus(LPlus(LMinus(LPlus(LAdd(LAdd(taxable, traditional), roth), mF(QF_CASH_INCOME)), mF(QF_REQUIRED_SPENDING)), mF(QF_HSA_PAID)), mF(QF_OPENING_TAX_PAYABLE))
     piece = LAdd(LSub(beforeTax, total), credit)
     EngineSchedule_SetQuadratic (EngineSchedule.mQ(piece) <> 0)
     mLocV = EngineSchedule.mV(piece)

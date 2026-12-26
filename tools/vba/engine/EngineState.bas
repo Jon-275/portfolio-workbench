@@ -451,48 +451,6 @@ Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double
     End If
 End Sub
 
-' The state income tax of the last point. In Python: StateQuoteResult.income_tax.
-' Rule: the posted year takes the tax that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_IncomeTax() As Double
-    EngineState_IncomeTax = mPlainTax
-End Function
-
-' The state payroll of the last point. In Python: StateQuoteResult.payroll.
-' Rule: the posted year takes the state payroll charge that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Payroll() As Double
-    EngineState_Payroll = mPlainPayroll
-End Function
-
-' The state AGI of the last point. In Python: StateQuoteResult.state_agi.
-' Rule: the posted year takes the state AGI that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Agi() As Double
-    EngineState_Agi = mPlainAgi
-End Function
-
-' The state taxable income of the last point. In Python: StateQuoteResult.taxable.
-' Rule: the posted year takes the taxable income that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Taxable() As Double
-    EngineState_Taxable = mPlainTaxable
-End Function
-
-' The exemption credit of the last point. In Python: StateQuoteResult.exemption_credit.
-' Rule: the posted year takes the credit that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Credit() As Double
-    EngineState_Credit = mPlainCredit
-End Function
-
-' California's capital income of the last point, zero elsewhere. In Python: StateQuoteResult.capital_income.
-' Rule: California's own loss carryforward applies only to California.
-' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
-Public Function EngineState_Capital() As Double
-    EngineState_Capital = mPlainCapital
-End Function
-
 ' California's closing loss carry of the last point, zero elsewhere. In Python: price_state with detail.
 ' Rule: California's own loss carryforward applies only to California.
 ' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits

@@ -98,14 +98,6 @@ Private Function YearRatio(ByVal numerator As Double, ByVal denominator As Doubl
     YearRatio = numerator / denominator
 End Function
 
-' One entered Inputs row (EnginePlan_Number; a blank or text row is refused, as Python's KeyError or arithmetic is).
-' In Python: risk_engine.annual:AnnualModel.inputs
-' Rule: the year reads the plan's entered rows as the annual model holds them.
-' Source: record:the-year-opening-in-vba
-Private Function Row(ByVal r As Double) As Double
-    Row = EnginePlan_Number(r)
-End Function
-
 ' The plan's state at the start of a run, from VBA's own opening facts: the balances, the Roth accounts, the owners'
 ' regular contributions, conversions, seasoned amounts and first IRA years, the losses, the Medicare lookback, the
 ' opening tax payable (0 when it is 0), no payable spending, no unpaid spending, no SEPP balance and no conversion
@@ -147,7 +139,7 @@ Public Sub EngineYear_Start()
     If EnginePlan_PayrollTotal() > 0 Then
         mState(YS_WORKPLACE_YEARS) = 1
         For k = 0 To 1
-            first = EnginePlan_Whole(Row(93 + k))
+            first = EnginePlan_Whole(EnginePlan_Number(93 + k))
             If first <> 0 Then
                 mState(YS_WORKPLACE_YEAR_1_SET + 2 * k) = 1
                 mState(YS_WORKPLACE_YEAR_1 + 2 * k) = first
@@ -278,9 +270,9 @@ Private Sub RothAccess(ByVal k As Long)
             workplaceYear = mState(YS_WORKPLACE_YEAR_1 + 2 * j)
         Else
             workplaceSet = True
-            workplaceYear = Row(93 + j)
+            workplaceYear = EnginePlan_Number(93 + j)
         End If
-        accessAge = Row(95 + j)
+        accessAge = EnginePlan_Number(95 + j)
         mAccess(3 + j) = 0
         If PyMax(60, accessAge) <= age And accessAge < 126 And workplaceSet Then
             If 0 < workplaceYear And workplaceYear <= calendarYear - 5 Then mAccess(3 + j) = mState(YS_ROTH_1 + 2 + j)
@@ -536,13 +528,13 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Next j
     ReDim mOpened(1 To YO_TOTAL)
     ReDim mAccess(1 To ACCESS_LAYER_COUNT)
-    seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
+    seppStart = PyMax(1, EnginePlan_Whole(EnginePlan_Number(10)) - EnginePlan_Whole(EnginePlan_Number(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
     mOpened(YO_SEPP_BALANCE) = mState(YS_SEPP_BALANCE)
     taxable = mState(YS_TAXABLE)
     traditional = mState(YS_TRADITIONAL)
     working = (EngineFacts.mFact(k, FACT_WORKING) <> 0)
-    detailed = (Row(101) = 1)
+    detailed = (EnginePlan_Number(101) = 1)
     mOpened(YO_SURCHARGE_TIER) = SurchargeTier(k)
     mOpened(YO_SURCHARGE_INCOME) = mState(YS_IRMAA_MAGI_1)
     surchargeAmount = EnginePolicy_SurchargeAmount(k, mOpened(YO_SURCHARGE_TIER)) * _
@@ -551,7 +543,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     healthcare = EngineFacts.mFact(k, FACT_MEDICAL)
     If Not working And medicalFloor > 0 Then
         targetCare = medicalFloor * EngineFacts.mFact(k, FACT_MEDICAL_INDEX)
-        If EngineFacts.mFact(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * Row(57)
+        If EngineFacts.mFact(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * EnginePlan_Number(57)
         extraCare = PyMax(0, targetCare - (healthcare + surchargeAmount - EngineFacts.mFact(k, FACT_LONG_TERM_CARE)))
         healthcare = healthcare + extraCare
     End If
@@ -581,7 +573,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     basisRatio = 0
     If taxable > 0 Then basisRatio = mState(YS_BASIS) / taxable
     sepp = 0
-    If EngineFacts.mFact(k, FACT_SEPP_WINDOW) <> 0 Then sepp = PyMin(traditional, mState(YS_SEPP_BALANCE) * Row(69))
+    If EngineFacts.mFact(k, FACT_SEPP_WINDOW) <> 0 Then sepp = PyMin(traditional, mState(YS_SEPP_BALANCE) * EnginePlan_Number(69))
     rmd = 0
     If EngineFacts.mFact(k, FACT_RMD_DIVISOR) <> 0 Then rmd = traditional / EngineFacts.mFact(k, FACT_RMD_DIVISOR)
     mOpened(YO_SEPP) = sepp
@@ -589,7 +581,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     mOpened(YO_HEALTHCARE) = healthcare
     mOpened(YO_QUALIFIED) = qualified
     mandatory = PyMin(traditional, PyMax(sepp, rmd))
-    headroom = PyMax(0, Row(49) * EngineFacts.mFact(k, FACT_CPI) + EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION) _
+    headroom = PyMax(0, EnginePlan_Number(49) * EngineFacts.mFact(k, FACT_CPI) + EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION) _
                         - (mandatory + EngineFacts.mFact(k, FACT_OTHER_INCOME) + unsoldInterest _
                            + YearRatio(85, 100) * EngineFacts.mFact(k, FACT_SOCIAL_SECURITY)))
     If working Or EngineFacts.mFact(k, FACT_OWNER_AGE) < 60 Or sepp > 0 Then
@@ -602,7 +594,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     If EngineFacts_PayConfirmed(k) Then
         taxableWages = EngineFacts_Pay(k, PAY_FEDERAL_INCOME)
         preTaxCash = EngineFacts_Pay(k, PAY_PRE_TAX_CASH) + EngineFacts.mFact(k, FACT_SOCIAL_SECURITY) _
-                     + EngineFacts.mFact(k, FACT_OTHER_INCOME) * Row(86) + EngineFacts.mFact(k, FACT_EXEMPT) * Row(89)
+                     + EngineFacts.mFact(k, FACT_OTHER_INCOME) * EnginePlan_Number(86) + EngineFacts.mFact(k, FACT_EXEMPT) * EnginePlan_Number(89)
         payroll = EngineFacts_Pay(k, PAY_FEDERAL_PAYROLL_TAX)
         sdi = EngineFacts_Pay(k, PAY_SDI)
         addback = EngineFacts_Pay(k, PAY_CALIFORNIA_ADDBACK)
@@ -628,7 +620,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_OPENING_CA_LOSS) = mState(YS_CA_LOSS)
     kind = v(QF_STATE_KIND)
     If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
-        v(QF_HH_ACCOUNT_OWNER) = EnginePlan_Whole(Row(97))
+        v(QF_HH_ACCOUNT_OWNER) = EnginePlan_Whole(EnginePlan_Number(97))
     End If
     v(QF_CASH_INCOME) = preTaxCash
     v(QF_REQUIRED_SPENDING) = required
@@ -641,10 +633,10 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_HEADROOM) = headroom
     v(QF_OPENING_TRADITIONAL) = traditional
     v(QF_BASIS_RATIO) = basisRatio
-    v(QF_REQUESTED_CONVERSION) = Row(47) * EngineFacts.mFact(k, FACT_CPI)
-    v(QF_ORDER) = EnginePlan_Whole(Row(48))
+    v(QF_REQUESTED_CONVERSION) = EnginePlan_Number(47) * EngineFacts.mFact(k, FACT_CPI)
+    v(QF_ORDER) = EnginePlan_Whole(EnginePlan_Number(48))
     v(QF_CONVERSION_ALLOWED) = 0
-    If Not working And sepp = 0 And EngineFacts.mFact(k, FACT_OWNER_AGE) <= Row(50) Then v(QF_CONVERSION_ALLOWED) = 1
+    If Not working And sepp = 0 And EngineFacts.mFact(k, FACT_OWNER_AGE) <= EnginePlan_Number(50) Then v(QF_CONVERSION_ALLOWED) = 1
     v(QF_HAS_OPENING_BASIS) = 1
     v(QF_OPENING_BROKERAGE_BASIS) = mState(YS_BASIS)
     mVector = v

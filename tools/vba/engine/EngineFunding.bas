@@ -285,7 +285,7 @@ Public Sub EngineFunding_Settle()
                                    EngineQuote_Allocation(QA_ROTH), mLimits, mLayers, points)
     For k = 1 To total
         listed = False
-        For j = 1 To EngineLegal.mCount()
+        For j = 1 To EngineLegal.mCount
             If EngineLegal.mPoints(j) = points(k) Then listed = True
         Next j
         If Not listed Then Fault FUNDING_NOT_LISTED, "The funding walk did not list every exhaustion point of the year."
@@ -456,7 +456,7 @@ Private Function LegalKindOf(ByVal request As Double, ByVal mandatory As Double,
                 Exit Function
             End If
         Next j
-        For j = 1 To EngineLegal.mCount()
+        For j = 1 To EngineLegal.mCount
             If request = EngineLegal.mPoints(j) Then
                 LegalKindOf = 4
                 Exit Function
