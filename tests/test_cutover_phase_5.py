@@ -99,9 +99,10 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # (B160:F160), and the cell of Plan Inputs that shows the first.
 # Task cp5-h1-2 added 3 and took out 2: the two ages of Report_Data at which benefits start and start again, and the label of the
 # spouse's benefit on Summary (B181). No entry is worked out from two others any more, so Engine_State has one row of checks less.
+# Task cp5-h1-3 added 1: the label of the primary's benefit on Summary (B145), which was a text.
 # Task cp5-h1-4 added 6: the notice of withheld benefits and its parts (B159, D159, E159), the cell of Plan Inputs that shows it,
 # and the two counts of years without a benefit on Report_Data.
-STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2 + 6
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680

@@ -138,8 +138,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # inputs no rule uses yet, one segment each, and cp4-l2b the 98 law figures no rule uses yet. Neither moved another.
 # Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
 # Task cp5-h5a corrected Tax_Tables!C93 to 446.30: two entries of the identity, C93 and its yearly sum E93, and one of the context.
+# Task cp5-h1-3 put a 1 beside the example's own benefit (D25:F25 of Plan Inputs): three entries of the context, blank before.
 IDENTITY = 'e87656fcce8f92005503b816c7fb61ee69ba8a9d47baf81f38d1eaaa2cf00053'
-CONTEXT = '09ef6cd9cae5f589a0a2e24a00dcb4767f090e82ad5ec4f4f779b1401ffe6966'
+CONTEXT = 'a0d81146053945e302eb24061207af0e3eda89a4a1d833549b6821df29a4e65b'
 # The rows a later unit may use on Inputs: no helper lies there. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157 and cp5-h4-5 took 156 and 160.
 KEPT_ROWS = (159,)
