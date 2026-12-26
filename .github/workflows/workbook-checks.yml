@@ -222,6 +222,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_facts_export.py'
           python -m unittest discover -s tests -p 'test_engine_payroll_facts.py'
           python -m unittest discover -s tests -p 'test_vba_lint.py'
+          python -m unittest discover -s tests -p 'test_vba_declarations.py'
+          python -m unittest discover -s tests -p 'test_engine_step_names.py'
           python -m unittest discover -s tests -p 'test_engine_packaging.py'
           python -m unittest discover -s tests -p 'test_engine_fixture.py'
           python -m unittest discover -s tests -p 'test_engine_parity.py'
