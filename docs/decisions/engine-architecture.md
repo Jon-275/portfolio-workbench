@@ -1414,7 +1414,7 @@ Each rule says how it is checked:
 - **Review**: a person reads the code.
 - **Review list**: `tools/vba_lint.py --review-sites` prints each place the lint cannot decide, by module, line and rule, and counts them. A person still reads each one.
 
-`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. The header fields of rule 21 are also left to review, and the list does not name them (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-two engine modules and the eight harness modules, 40 in all: 0 findings and 697 review sites (612 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
+`tools/vba_lint.py` now holds the token lint and the raw-text scan. It lists 13 rules left to review in whole or in part: 2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19 and 23. Two tests check the header fields of rule 21, not the lint (see [rule 21 headers](#rule-21-headers)). It runs on the thirty-two engine modules and the eight harness modules, 40 in all: 0 findings and 697 review sites (612 in the engine modules, 85 in the harness). Since K-3 the kernel-only rules have met financial code: the facts modules (`EnginePlan`, `EngineFacts`, `EnginePolicy`). The old runner is excluded: the rules would find 53 things there (rule 3: 5, rule 6: 1, rule 10: 3, rule 21: 40, casing: 4).
 
 Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. They have not been seen on the CI image.
 
@@ -1440,7 +1440,7 @@ Rules marked "26.8 only" rest on behaviour seen in LibreOffice 26.8.3 on macOS. 
 | 18 | Keep one source text for both hosts, in ASCII. The CI installer adds `Option VBASupport 1`; it is never in the Excel source (26.8 only). | Raw-text scan |
 | 19 | Do not time a single call. `Timer` counts whole seconds in LibreOffice (26.8 only) and ticks every 1/256 s in Excel for Mac. | Review |
 | 20 | Give every array explicit lower and upper bounds. No `Option Base`. | Token lint |
-| 21 | Every procedure has a header comment directly before it: what it does, a `Rule:` line, a `Source:` line and, for a step, a `Python:` line. See [rule 21 headers](#rule-21-headers). | Raw-text scan for the comment line; review for the fields until plan unit D-2a adds their check |
+| 21 | Every procedure has a header comment directly before it: what it does, a `Rule:` line, a `Source:` line and, for a step, a `Python:` line. See [rule 21 headers](#rule-21-headers). | Raw-text scan for the comment line. `test_vba_declarations` and `test_engine_step_names` for the fields, except in the procedures that wait for plan unit D-2b. Review for whether the text is true. |
 | 22 | The engine opens no file and reads no environment variable: no `Environ`. Only the CI harness writes files. Excel for Mac confines file access to its own container folder. | Token lint for `Environ` and file statements in engine modules |
 | 23 | Size annual working arrays for one path. The market reference run stages the output needed for an atomic write. It uses at most 2,033 × 285 numbers and presence flags, plus three ranked ledgers of 126 × 38 numbers each. This is at most 5,908,962 bytes of typed output before array overhead, assuming eight-byte Doubles and two-byte Booleans. The 126 rows include the opening and at most 125 annual postings. Full-batch annual facts are never allocated. This exception is local to the unqualified reference run. Peak memory and 32-bit Excel remain unverified. | Review |
 | 24 | No chained comparison. VBA reads `a <= b <= c` as `(a <= b) <= c`: a `Boolean`, -1 or 0, compared with `c`, with no error in Excel or LibreOffice. Write a Python chain as two comparisons joined by `And` (unit K-5, design section 2.1a). | Token lint: two comparisons (operators, `Is`, `Like`) in one expression with no `And`, `Or`, `Xor`, `Eqv`, `Imp`, `To`, `Step`, comma or `:=` between them; a bracket is its own expression; the `=` after a clause's target (a name, `.member` and brackets, after an optional `Let`, `Set` or `For`) is an assignment, so a bare call statement's `=` is a comparison; the `Is` of `Case Is` is not one. Review: a bracketed comparison compared again, as in `(owners = 2) <> joint`, is one operand, written on purpose |
@@ -1464,10 +1464,10 @@ Every `Sub`, `Function` and `Property` of the engine and harness modules is dire
   - `law:<id>`, an id in `tests/reference/law.json`;
   - `table:<id>`, a `Tax_Tables` source-block id;
   - `record:<anchor>`, an anchor in this record;
-  - `doc:<path>#<anchor>`, an anchor in a file under `docs/`.
+  - `doc:<path>#<anchor>`, an anchor in a file under `docs/`, with the path from the repository root.
 
   A plain URL is not a source. A law rule cites at least one `law:` or `table:` item. A method or plumbing procedure cites a `record:` or `doc:` item.
-- for a step, one `Python:` line: the Python function or method the step ports, as `module:qualname` (for example `risk_engine.tax:TaxTables.for_year`). A step is a procedure named in the step register, `contracts/engine_steps.json`, which D-2a adds. Only a step has a `Python:` line.
+- for a step, one `Python:` line: the Python function or method the step ports, as `module:qualname` (for example `risk_engine.tax:TaxTables.for_year`). A step is a procedure named in the step register, `contracts/engine_steps.json`, as `Module.Procedure`: a private name can occur in two modules. Only a step has a `Python:` line, and it equals the register.
 
 The text is ASCII (rule 18). New code is written to this form from plan unit K-5 on. For example:
 
@@ -1479,12 +1479,16 @@ The text is ASCII (rule 18). New code is written to this form from plan unit K-5
 Public Sub EngineFacts_Build(ByVal onSamples As Boolean)
 ```
 
-What the lint checks today: `tools/vba_lint.py` finds a procedure whose line directly before it is not a comment-only line with text. A bare `'` line, code with a comment after it and a blank line each count as no header. It does not read the fields yet. Until plan unit D-2a gives rule 21 a field check, the fields are checked by review, and three gaps stay open. A fourth, source blocks without a rule, closed with task cp5-m1:
+What the lint checks today: `tools/vba_lint.py` finds a procedure whose line directly before it is not a comment-only line with text. A bare `'` line, code with a comment after it and a blank line each count as no header. It does not read the fields. Two tests do, through `header_findings` in `tools/vba_declarations.py`; no build does:
 
-- The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
+- `test_vba_declarations` holds each procedure to one `Rule:` line and one `Source:` line, and each source must resolve. The procedures that do not pass yet are named in its `WAITING` list. An unlisted procedure that does not pass fails the test, and so does a listed one that passes or is gone. No comment may end in a space and an underscore, because VBA then reads the next line as comment. Plan unit D-2b empties the list.
+- `test_engine_step_names` holds each registered step to a procedure whose `Python:` line equals the register, and imports each Python name. A class or a field is not a function. The 31 headers that name `native_bootstrap` or `native_random` stay as written. Both modules are deleted, and `tests/cutover/generator_headers.py` gives the function that replaced each one.
+
+What stays open:
+
+- A person still reads whether the text is true of its procedure, and whether a law rule cites a `law:` or `table:` item. The lint's list of rules left to review does not name rule 21.
 - All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), `contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), `earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
-- No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 40 linted modules hold 977 procedures: 472 have a `Rule:` line, 472 a `Source:` line and 327 a `Python:` line; 241 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, the Social Security functions, cp5-h1, and the deduction for people aged 65 or over, cp5-m1), and the other 86 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Counts: the 40 linted modules hold 977 procedures: 472 have a `Rule:` line, 472 a `Source:` line and 327 a `Python:` line. 235 are registered steps. 528 wait for plan unit D-2b: 505 lack a `Rule:` or `Source:` line, and 23 have both but break another part of the rule, such as a `Python:` line in free text or one that names no function that exists. 227 headers start with a field, so no line says what the procedure does: that number can only fall.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
