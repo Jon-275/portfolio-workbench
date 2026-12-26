@@ -56,7 +56,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Path_Ledger': ('A4',),
     'Annual Detail': ('B3',),
     # cp6-freshness: what the market pages say when the plan or the last run is out of date.
-    'Risk Results': ('B3',),
+    # cp6-look-fixes: three links stand one column to the left, where they have room.
+    'Risk Results': ('B3', 'J2:J4', 'K2:K4'),
     'Risk_Settings': ('A43:A44',),
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A3',),
@@ -68,12 +69,15 @@ DISPLAY: dict[str, tuple[str, ...]] = {
 TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
-    'Summary': ('dimension', 'sheetData', 'mergeCells'),
+    # cp6-look-fixes: the size of the chart's age title, which test_sheet_layers holds.
+    'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing'),
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
     'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting'),
     'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting'),
-    'Risk Results': ('conditionalFormatting',),
+    'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks'),
+    # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
+    'Tax_Tables': ('sheetData',),
     'Risk_Settings': ('conditionalFormatting',),
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
