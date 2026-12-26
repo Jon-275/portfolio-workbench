@@ -71,7 +71,7 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '7f9d5b79f037bc73f4c97e91cd1c66f9250e2616354f9710f14ade614439eef4')
+                         '905b755e357d40fe9f567c77ef3cf42c2522271b1493867e81beec6c5aab1126')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""

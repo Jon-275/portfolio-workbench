@@ -84,6 +84,25 @@ A person of 55 with wages of $160,000 in 2026 who asks to save $40,000 in 2027 s
 
 Only a person's own wages count, not those of the household. For the first plan year you enter last year's wages. If you leave them blank, the plan uses that person's current salary. It then shows a notice, and the status ends in **(wages estimated)**. Enter 0 if there were no such wages. Every later year uses the plan's own wages of the year before.
 
+### Yearly HSA limits
+
+While you work, the plan saves what you ask for to the health savings account (HSA), up to a limit set by your health plan coverage and the age of the account's owner. These are the 2027 limits.
+
+| Coverage | Under 55 | 55 or over |
+| --- | --- | --- |
+| Self-only | $4,500 | $5,500 |
+| Family | $9,000 | $10,000 |
+
+If you ask to save $6,000 with self-only coverage at age 40, the plan saves $4,500. The other $1,500 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account. **Projection** shows the amount not saved and the reason.
+
+**You enter the coverage once and it holds in every year.** If you leave it blank, the plan uses family coverage for `Joint` while both people are living, and self-only coverage for `Single` and for a survivor. That is an estimate. The plan shows a notice, and the status ends in **(coverage assumed)**. It never changes coverage you enter.
+
+**Saving stops at Medicare age.** With detailed healthcare this is the owner's Medicare start age that you enter, and **126** means never. With yearly budgets it is 65. The plan saves nothing in the year the owner reaches that age, although the law allows a part of the limit for the months before Medicare starts.
+
+**A survivor does not add to an account that came from the spouse.** If the spouse owned the HSA, saving ends with their death. If you own it, you can go on saving after your spouse's death.
+
+**From 2028 the limits are an estimate.** The plan raises the self-only and family limits by your inflation rate, or by the inflation of each market trial, and never lowers them. It rounds each increase down to a multiple of $50. The law rounds to the nearest $50, so the plan's limit can be $50 below the official one. The extra $1,000 from age 55 does not rise with inflation.
+
 ### Medicare income surcharges
 
 People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.

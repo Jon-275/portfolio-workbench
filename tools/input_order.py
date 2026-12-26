@@ -72,7 +72,8 @@ _MONTH = (1, 12, 'Enter a whole month from 1 to 12')
 _AMOUNT = (0, 10 ** 12, 'Enter an amount from 0 to 1 trillion')
 STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
-                '1 = self-only. 2 = family. Blank = not confirmed.', '', *_CHOICE),
+                '1 = self-only. 2 = family. It sets how much you can save to an HSA each year. Blank uses family for Joint, '
+                'self-only for Single and after a death.', '', *_CHOICE, used=True),
     StagedInput('hsa_share_before_medicare', 144, 'HSA-qualified share of healthcare cost, pre-Medicare', '%',
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
@@ -104,7 +105,8 @@ STAGED = (
                 'Joint only. For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no '
                 "wages. Blank uses this year's salary.", '', *_AMOUNT, 'money', joint_only=True, used=True),
 )
-# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 160 are for notices (plan_notices.ROWS).
+# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 159 are for
+# notices (plan_notices.ROWS) and row 160 for what the report pages show of them.
 STAGED_STATUS_ROW = 154
 # What the status column of Plan Inputs says beside each of them that no rule uses. The task that first uses a row marks it.
 NOT_USED_YET = 'Not used yet'

@@ -26,7 +26,7 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 7 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+These 6 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
 
 An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
 
@@ -34,7 +34,6 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 | --- | --- |
 | Household and plan dates | Birth month for each person. |
 | Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
-| Savings and contributions | Health plan coverage for HSA savings. |
 
 ### Account access, withdrawals and taxes
 
@@ -77,6 +76,8 @@ Choose one type for the opening Roth balance: **1 = Roth IRA**, **2 = workplace 
 Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person saves at most the yearly limit, $25,500 in 2027 and more from age 50. What you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. Enter the match for the whole household in row 33. Each person's saving and match together stay within a second limit, $75,000 in 2027 or pay if that is less. What is above it is not added. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
 
 Enter each person's opening-year Social Security wages from this employer in rows 38 and 39. They decide whether a catch-up from age 50 is possible in the first plan year. Wages above the threshold, $155,000 for 2027, end it. Enter **0** if there were none. If you leave a row blank, the plan uses that person's current salary and says so beside the row and in the reports. Later years use the plan's own wages. [Catch-ups that must be Roth](model-methods.md#catch-ups-that-must-be-roth)
+
+Enter the household's health savings account (HSA) contributions in row 34. They rise with inflation and stop at a yearly limit, $4,500 for self-only coverage and $9,000 for family coverage in 2027, with $1,000 more from age 55. Row 37 says which coverage you have: **1** is self-only and **2** is family. If you leave it blank, the plan uses family for **Joint**, and self-only for **Single** and after a death. It says so beside the row and in the reports. Saving ends in the year the account's owner reaches Medicare age. [Yearly HSA limits](model-methods.md#yearly-hsa-limits)
 
 Enter the annual Roth IRA savings target for the people in the plan. It rises with inflation, but available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 

@@ -27,7 +27,6 @@ from typing import Any
 
 from openpyxl import Workbook, load_workbook
 
-import cp4_gate as gate
 import engine_candidate_workbook
 import engine_parity as parity
 import input_order
@@ -41,6 +40,7 @@ import reader_refusal_census_live as live
 import test_policy_c1 as c1
 import test_policy_h4_1 as h41
 import test_policy_h4_3 as h43
+import test_policy_h4_4 as h44
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from contribution_policy import published_limits
@@ -286,7 +286,7 @@ class Rule(unittest.TestCase):
             with self.subTest(plan=name):
                 now, free = h41.plan(held), h41.plan(h41.with_sources(held, NO_LIMITS))
                 self.assertEqual(now.figures, free.figures)
-                self.assertEqual({now.ledger(EXCESS, year) for year in c1.years(now)}, {0})
+                self.assertEqual({now.ledger(EXCESS, year) for year in c1.years(now) if now.ledger(STATUS, year) != AT_MEDICARE}, {0})
         for asked, salary, saving, share in itertools.product((0, 0.1, 3_333.33, 4_400.01), (180_000, 26_000.37), (0, 25_999.99, 77_777.77), (0.3, 0.7)):
             held = pair((40, 57), asked, None, salary=salary, saving=saving, r14=0.025, r126=share)
             for period in facts.plan_facts(held).years:
@@ -338,31 +338,40 @@ class Together(unittest.TestCase):
                 sales = [found.ledger(h41.SALE, year) for found in (limited, free)]
                 self.assertLess(sales[0], sales[1] - 3_000)
                 for found in (limited, free):
-                    self.assertEqual((found.ledger(c1.GAP, year), round(found.ledger('projection.taxable_savings_deposited', year), 2)), (0, 0))
+                    # Sales are in whole dollars, so less than one is left over.
+                    self.assertEqual(found.ledger(c1.GAP, year), 0)
+                    self.assertLess(found.ledger('projection.taxable_savings_deposited', year), 1)
 
     def test_an_account_of_the_spouse_after_their_death(self) -> None:
         """The survivor's account pays their care in retirement, but takes no saving in the years they still work."""
         for mode in ({'r42': 6_000, 'r43': 8_000}, {**BY_PERSON, 'r104': 65, 'r105': 65, 'r112': 6_000, 'r113': 6_000}):
-            held = h5b.changed(pair((60, 60), 4_000, None, 2, r54=60, r10=62, r31=10_000, r57=0.6, **mode), {c1.BEFORE: 1, c1.WITH_MEDICARE: 1})
+            held = h5b.changed(pair((60, 60), 4_000, None, 2, r54=60, r10=61, r31=10_000, r57=0.6, **mode), {c1.BEFORE: 1, c1.WITH_MEDICARE: 1})
             found = h41.plan(held)
             with self.subTest(by_person=101 in held.values and held.values[101]):
                 self.assertEqual([found.ledger('projection.household_profile', year) for year in (2027, 2028)], ['Joint', 'Survivor'])
                 self.assertEqual([found.ledger(STATUS, year) for year in (2027, 2028)], [WITHIN + ASSUMED, NOT_SAVING])
                 self.assertGreater(found.ledger(c1.PAID, 2028), 0)
-            held = h5b.changed(held, {10: 63})
+            held = h5b.changed(held, {10: 62})
             found = h41.plan(held)
             self.assertEqual([(words(found, year), found.ledger(STATUS, year)) for year in (2028, 2029)], [('0 / 4000', AFTER_DEATH), ('0 / 0', NOT_SAVING)])
             self.assertGreater(found.ledger(c1.PAID, 2029), found.ledger(c1.PAID, 2028))
 
     def test_missouri_takes_the_capped_amount_from_its_owner(self) -> None:
-        """Pay of 140,000 and 60,000, saving of 14,000 and 6,000, and 9,000 of the 12,000 asked for to the owner's account."""
-        for owner, own in ((1, (117_000, 54_000)), (2, (126_000, 45_000))):
-            held = h43.missouri(0.7, 20_000, 12_000, owner)
+        """Of 12,000 asked for, 9,000 comes off the pay of the owner, who earns 20,000 of 200,000 and saves 2,000 to a 401(k).
+
+        The return takes each income as a whole percent, so the owner's is small enough for the low brackets to show the split.
+        """
+        for share, owner, own in ((0.9, 2, (162_000, 9_000)), (0.1, 1, (9_000, 162_000))):
+            held = h43.missouri(share, 20_000, 12_000, owner)
             with self.subTest(owner=owner):
                 self.assertEqual(tuple(round(amount, 6) for amount in h43.own_amounts(held)), own)
                 found = h41.plan(held)
                 self.assertEqual(found.ledger(h43.STATE_AGI, 2027), sum(own))
-                self.assertAlmostEqual(found.ledger(h43.STATE_TAX, 2027), h43.missouri_tax_of(found, own), places=6)
+                tax = found.ledger(h43.STATE_TAX, 2027)
+                self.assertAlmostEqual(tax, h43.missouri_tax_of(found, own), places=6)
+                # Split by the share of pay, or taken from the other person, it is another tax.
+                for other in ((171_000 * share, 171_000 * (1 - share)), (180_000 * share - 9_000 * (owner == 2), 180_000 * (1 - share) - 9_000 * (owner == 1))):
+                    self.assertGreater(abs(tax - h43.missouri_tax_of(found, other)), 10)
 
     def test_the_other_limits_keep_their_answers(self) -> None:
         """The HSA takes nothing from the 401(k) saving, the employer's money or their limits."""
@@ -433,9 +442,10 @@ class Table(unittest.TestCase):
         amounts, owners = (None, 'much', True, '#N/A', -1, 1e13), (None, 'two', True, '#N/A', 0, 3, 1.5)
         for entries, (row, wrong) in itertools.product((PERSON, COUPLE), ((REQUEST, amounts), (OPENING_HSA, amounts), (OWNER, owners))):
             for value in wrong:
-                with self.subTest(household=entries[137], row=row, value=value), self.assertRaises((ScenarioError, InputAboveCap)) as refused:
-                    h5b.entered({**entries, row: value})
-                self.assertRegex(str(refused.exception), rf'{re.escape(h5b.place(row))}\b|Inputs![BD]{row}\b')
+                with self.subTest(household=entries[137], row=row, value=value):
+                    with self.assertRaises((ScenarioError, InputAboveCap)) as refused:
+                        h5b.entered({**entries, row: value})
+                    self.assertRegex(str(refused.exception), rf'{re.escape(h5b.place(row))}\b|Inputs![BD]{row}\b')
 
     def test_the_row_says_what_a_blank_does(self) -> None:
         """The row is in use, and its note says what is entered and what a blank stands for."""
@@ -470,6 +480,14 @@ TOLD: tuple[tuple[Mapping[int, Any], str, str], ...] = (
     ({8: 61, 9: 60, 10: 70, MODE: 1, 104: 30, 105: 66, OWNER: 2}, "your spouse's", '2027-2031'), ({8: 61, 10: 70, MODE: 1, 104: 62}, '', ''),
     ({8: 61, 9: 60, 10: 70, MODE: 1, 104: 30, 105: 126, OWNER: 2}, "your spouse's", '2027-2034'),
     ({130: 2030}, 'your', '2031-2042'),
+    # Whatever stands in a cell the plan does not use changes nothing: a spouse's in a Single plan, a Medicare age with yearly budgets.
+    *(({137: 'Single', 9: junk, 54: junk, 104: junk, 105: junk}, 'your', '2027-2038') for junk in ('x', '=1/0', '')),
+    *(({137: 'Single', 9: junk, 54: junk, 105: junk, MODE: 1, 104: 44}, 'your', '2027-2029') for junk in ('x', '=1/0', '')),
+    *(({104: junk, 105: junk}, 'your', '2027-2038') for junk in ('x', '=1/0', '')),
+    # Costs by person ask for the entry of both people, but only the owner's decides.
+    ({MODE: 1, 104: 44, 105: '=1/0'}, 'your', '2027-2029'), ({MODE: 1, 104: '=1/0', 105: 46, OWNER: 2}, "your spouse's", '2027-2029'),
+    # No other entry of the plan is read.
+    ({row: '=1/0' for row in (11, 31, 32, 33, 36, 37, 102, 106, 126, 144, 145, 152, 153)}, 'your', '2027-2038'),
 )
 # Entries that are not valid, with which the notice waits.
 BROKEN: tuple[Mapping[int, Any], ...] = (
@@ -512,7 +530,7 @@ class Notice(unittest.TestCase):
             held = pair(ages, request, coverage, owner, r54=ages[0] - 1 + alive, r10=ages[0] + retires, **mode)
             found = h41.plan(held)
             assumed = [year for year in c1.years(found) if found.ledger(STATUS, year).endswith(ASSUMED)]
-            years = coverage_of(held.values).years
+            years = coverage_of(held.values).span
             with self.subTest(ages=ages, owner=owner, alive=alive, retires=retires, request=request, coverage=coverage, mode=len(mode)):
                 self.assertEqual(list(range(years[0], years[1] + 1)) if years else [], assumed)
             seen += bool(assumed)
@@ -526,26 +544,13 @@ class Notice(unittest.TestCase):
         beside = build[input_order.SHEET]
         self.assertEqual(beside[f'H{input_order.ROWS[COVERAGE]}'][''], 'Inputs!B156')
         for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn('Inputs!$B$155&" "&Inputs!$B$156&" "&Inputs!$B$157', build[sheet][cell][''])
+            self.assertIn('Inputs!$B$160', build[sheet][cell][''])
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157)')
         self.assertIn('SUM(Inputs!C155,Inputs!C156,Inputs!C157', beside['A3'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):
                 self.assertEqual(build['Inputs'][place][''], text[1:])
                 self.assertLessEqual(max(map(len, re.findall(r'"([^"]*)"', text)), default=0), 255)
-
-    def test_every_notice_fits(self) -> None:
-        """The cells of Summary and Risk Results have lines enough for the longest notices together."""
-        coverage = max((plan_notices.coverage_text(coverage_of({**SAVES, **changes})) for changes, _, _ in TOLD), key=len)
-        start = plan_notices.text(plan_notices.StartAge(owner=2, birth=1959, law=73, used=75, basis=plan_notices.HYPOTHETICAL, unsettled=True, opening=2026, last=2060))
-        wages = plan_notices.wages_text(plan_notices.Pay(
-            opening=2026, ages=(54, 60), retires=67, last_age=90, survives=90, joint=True, earners=2, share=0.5, salary=2_000_000, growth=0,
-            request=40_000, entered=(None, None)))
-        longest = len(' '.join((start, coverage, wages)))
-        book = load_workbook(gate.authored())
-        for name, row in (('Summary', 14), ('Risk Results', 5)):
-            sheet = book[name]
-            lines = sheet.row_dimensions[row].height // 13
-            self.assertGreaterEqual(lines * sum(sheet.column_dimensions[column].width for column in 'BCDEFGHI'), longest, name)
 
 
 class Written(unittest.TestCase):
@@ -574,7 +579,7 @@ def cases() -> dict[str, PlanInputs]:
         'h45-owner-dies-by-person': pair((63, 60), 14_000, FAMILY, 2, r54=64, **by_person), 'h45-prices-fall': pair((58, 58), 20_000, SELF_ONLY, r14=-0.1),
         'h45-never': pair((66, 70), 12_000, None, 2, **by_person), 'h45-dust': pair((36, 40), 12_000.01, None, salary=51_000.37, saving=77_777.77, r126=0.35),
         'h45-retires': h5b.changed(alone(50, 12_000, r10=51, r31=1_000, r42=20_000, r43=20_000, r14=0.025), {c1.BEFORE: 1}),
-        'h45-missouri': h5b.changed(h43.missouri(0.7, 20_000, 12_000, 1), {COVERAGE: None}),
+        'h45-missouri': h5b.changed(h43.missouri(0.1, 20_000, 12_000, 1), {COVERAGE: None}),
         'h45-sells': alone(36, 10_250, r36=95_000, r25=800_000, r51=200_000, r14=0.025),
         **{name: python_baseline_model.inputs(baseline.read(name))
            for name in ('audit-other-health', 'audit-age-excess', 'x-fl-joint-hsa-limit-aca', 'texas-example')},
@@ -614,7 +619,17 @@ class InCalc(written_rows.LedgerInCalc):
                 sheet[f'B{row}'] = '=""' if value in (None, '') else value
             for cell in ('D156', 'E156', 'B156', 'C156'):
                 sheet[cell] = f'={build[cell][""]}'
-        checks = [(who, value) for who in ('Single', 'Joint') for value in (None, 1, 2, 'two', '2', 0, 3, 1.5, -1, '=1/0', '=TRUE()')]
+        # Not TRUE: ISNUMBER takes it for the number 1 here, and refuses it in Excel. Table holds the reader's refusal of it.
+        checks = [(who, value) for who in ('Single', 'Joint') for value in (None, 1, 2, 'two', '2', 0, 3, 1.5, -1, '=1/0')]
+        # Each combination of the longest notes, laid out as Inputs has them: a page shows them in full or counts them.
+        combined = list(h44.combinations())
+        for number, (notes, used, _) in enumerate(combined):
+            sheet = book.create_sheet(f'Page {number}')
+            for entry, column, row in plan_notices.NOTES:
+                sheet[f'{column}{row}'] = notes[entry] or '=""'
+            sheet['B157'], sheet['C155'] = '=TRIM(F157&" "&G157)', used
+            for cell in ('B160', 'C160', 'D160', 'E160', 'F160'):
+                sheet[cell] = f'={build[cell][""]}'
         for number, (who, value) in enumerate(checks):
             sheet = book.create_sheet(f'Check {number}')
             sheet['B137'], sheet['B4'] = who, 1
@@ -629,6 +644,9 @@ class InCalc(written_rows.LedgerInCalc):
             with self.subTest(changes=changes):
                 sheet = found[f'Told {number}']
                 self.assertEqual((sheet['B156'].value or '', sheet['C156'].value), (expected, int(bool(expected))))
+        for number, (_, _, expected) in enumerate(combined):
+            with self.subTest(expected=expected):
+                self.assertEqual(found[f'Page {number}']['B160'].value or '', expected)
         for number, (who, value) in enumerate(checks):
             with self.subTest(who=who, value=value):
                 self.assertEqual(found[f'Check {number}'][f'I{COVERAGE}'].value, 'OK' if value in (None, 1, 2) else ASKED)
@@ -656,7 +674,23 @@ class Movement(chain.ChainTests):
     FACTS = frozenset(('hsa_contribution', 'primary_hsa_contribution', 'cash_income', 'contribution_limits'))
     # More pay is taxed, so the incomes that later surcharges test move too in both plans.
     FILLED = FILLED | {h5b.TESTED, h5b.TIERS[0]}
-    EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {}
+    EDITS = {
+        'formulas': {
+            'Annual Detail': ('B4',), 'Risk Results': ('B5',), 'Summary': ('B14',), 'Plan Inputs': ('A3', 'H37'),
+            'Inputs': ('B156', 'C156', 'D156', 'E156', 'B160', 'C160', 'D160', 'E160', 'F160')},
+        'literals': {
+            'Inputs': ('A156', 'A160', 'G143'), 'Plan Inputs': ('G37', 'H37'), 'Projection': ('CK3', 'CK4', 'CP3'), 'Tax_Tables': ('A426', 'A427'),
+            'Year_Policy': ('EU3', 'EV3', 'EW3')},
+        'looks': dict.fromkeys(('Annual Detail', 'Projection', 'Risk Results', 'Summary', 'Tax_Tables', 'Year_Policy'), ('sheetData',)),
+        'modules': {
+            'EngineFactFields': ('(end)',),
+            'EngineFacts': ('(declarations)', '(order)', 'ContributionLimits', 'HsaSaving', 'HsaStatus', 'YearCells'),
+            'EngineKernel': ('EngineKernel_Policy',),
+            'EngineLedger': ('DecisionRows', 'EngineLedger_PathInputs', 'EngineLedger_PolicyRow', 'OpeningRow', 'PostedAmounts', 'RowKinds'),
+            'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
+            'EngineSheetRead': ('ReadBaseArea',),
+            'EngineWriter': ('ReportText',)},
+    }
     UNUSED = tuple(name for name in h41.Movement.UNUSED if name not in ('primary_prior_sponsor_wages', 'spouse_prior_sponsor_wages', 'hsa_coverage'))
     # The recorded plans that save to an HSA on a coverage nobody typed.
     ESTIMATES = frozenset((*MOVED_PLANS, 'x-fl-joint-sepp-spouse-owner', 'x-fl-joint-hsa-limit-aca'))
@@ -698,7 +732,9 @@ class Movement(chain.ChainTests):
                 found = chain.priced(population, name)
                 said = {year: found.ledger(STATUS, year) for year in c1.years(found)}
                 assumed |= {name for text in said.values() if text.endswith(ASSUMED)}
-                self.assertFalse({text for text in said.values() if text in (AT_MEDICARE, AFTER_DEATH)}, name)
+                # One person works on to 65 with costs by person. Nothing was saved in that year before, either.
+                self.assertEqual([year for year, text in said.items() if text in (AT_MEDICARE, AFTER_DEATH)],
+                                 [2029] if name == 'x-fl-joint-hsa-limit-aca' else [], name)
                 if over := sum(text == ABOVE + ASSUMED for text in said.values()):
                     above[name] = over
         self.assertEqual((assumed, above), (self.ESTIMATES, dict.fromkeys(MOVED_PLANS, 24)))

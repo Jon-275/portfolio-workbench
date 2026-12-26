@@ -50,9 +50,9 @@ SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
 # supplies them: the engine refuses such a layout.
 LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 DETAILED_ROW = 101
-# v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
+# v1.7.0 had no limit on what a person saves to a 401(k) or an HSA or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
-NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT, NO_LIMIT, NO_LIMIT, 0)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
@@ -152,8 +152,12 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
 
 
 def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
-    return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT}))
+    """Return a plan whose yearly limits on 401(k) and HSA saving never bind, as v1.7.0 had none.
+
+    Two rules of v1.8.0 on HSA saving stay: none from Medicare age on, and none by a survivor of the owner. No recorded plan
+    asks for either.
+    """
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(('C413', 'C416', 'C418', 'C419'), NO_LIMIT)}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:
