@@ -21,7 +21,7 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 
 from openpyxl import load_workbook
 
@@ -33,6 +33,7 @@ from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
 from risk_engine.annual import Period, State
+from risk_engine.facts import SavingLimits
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from risk_engine.scenario import Cell, Scenario, ScenarioError, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
@@ -40,6 +41,7 @@ from roth_contributions import annual_limits
 from shared_state_baseline import zero_returns
 
 Record = Mapping[str, Any]
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
@@ -48,6 +50,9 @@ SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
 # supplies them: the engine refuses such a layout.
 LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 DETAILED_ROW = 101
+# v1.7.0 had no limit on what a person saves: one that no request reaches stands for that.
+NO_LIMIT = 1e12
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
@@ -148,6 +153,11 @@ def scenario(record: Record) -> Scenario:
 def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
     """Return a plan's inputs with ``V170_HSA_SHARES`` where they are v1.7.0's rule: with household budgets."""
     return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
+
+
+def no_limits(inputs: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:
@@ -275,6 +285,7 @@ class SavedModel(NativeAnnualModel):
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
             v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
+            NO_LIMITS,
         )
 
 

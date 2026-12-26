@@ -39,7 +39,7 @@ Private mSavedCells() As Double
 ' is read. Python names the Inputs row or the Tax_Tables cell; the kernel turns no number
 ' into text (port rule 16), so EnginePlan gives one reason for any row and one for any law
 ' cell. The same holds for a start age or a life-expectancy divisor of the law that makes no
-' sense; the sheet reader names the cell before the kernel runs. Known difference: a direct Roth
+' sense, and for a contribution limit or its step; the sheet reader names the cell before the kernel runs. Known difference: a direct Roth
 ' contribution cell that is blank is not refused here, where Python's table lookup stops with a
 ' KeyError.
 '
@@ -70,6 +70,20 @@ Private Const UNSETTLED_COHORT_ROW As Long = 523
 Private Const LAST_COHORT_ROW As Long = 524
 Private Const START_STATUS_ROW As Long = 525
 Private Const DIVISOR_72_ROW As Long = 535
+' The yearly limits on saving, in their block on Tax_Tables: how many are in use, the row of each amount of 2027 and the
+' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid.
+Private Const LIMIT_TOTAL As Long = 3
+Public Const LIMITS_BASE_YEAR As Long = 2027
+Private Const DEFERRAL_LIMIT_ROW As Long = 413
+Private Const DEFERRAL_STEP_ROW As Long = 421
+Private Const CATCH_UP_AGE As Long = 50
+Private Const LARGER_CATCH_UP_AGE As Long = 60
+Private Const LARGER_CATCH_UP_END As Long = 64
+Private Const LIMIT_REFUSAL As String = "A contribution limit and its step on Tax_Tables must be numbers above 0."
+' The codes of how a person's saving stands to the limit, in the order the report writes them.
+Private Const SAVING_NONE As Long = 1
+Private Const SAVING_WITHIN As Long = 2
+Private Const SAVING_ABOVE As Long = 3
 ' The codes of the start age's basis, in the order the report writes them.
 Private Const START_BASIS_LAW As Long = 1
 Private Const START_BASIS_PROVISIONAL As Long = 2
@@ -117,10 +131,13 @@ Private Const H_PRIMARY_MEDICARE As Long = 33
 Private Const H_SPOUSE_MEDICARE As Long = 34
 Private Const H_QUALIFIED_BUDGET As Long = 35
 Private Const H_QUALIFIED_CARE As Long = 36
+Private Const P_EXCESS_PRIMARY As Long = 37
+Private Const P_EXCESS_SPOUSE As Long = 38
+Private Const P_SAVING_PRIMARY As Long = 39
+Private Const P_SAVING_SPOUSE As Long = 40
 ' The cells to here are kept for the report. The simple budget after them is not one of its columns.
-Private Const SAVED_TOTAL As Long = 36
-Private Const H_BUDGET As Long = 37
-Private Const CELL_TOTAL As Long = 37
+Private Const SAVED_TOTAL As Long = 40
+Private Const H_BUDGET As Long = 41
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -141,7 +158,11 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 37) As Double
+Private mCell(1 To 41) As Double
+Private mLimit() As Double
+' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
+Private mSaved(1 To 2) As Double
+Private mExcess(1 To 2) As Double
 Private mStartAge As Double
 Private mStartLaw As Double
 Private mStartBasis As Double
@@ -771,6 +792,96 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     End If
 End Sub
 
+' Rule: a limit is the amount of 2027 plus the whole steps prices since then give, and never below that of the year before.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:saving_limits
+Private Sub ContributionLimits()
+    Dim published(1 To LIMIT_TOTAL) As Double
+    Dim size(1 To LIMIT_TOTAL) As Double
+    Dim before(1 To LIMIT_TOTAL) As Double
+    Dim factor As Double
+    Dim steps As Double
+    Dim k As Long
+    Dim j As Long
+    For j = 1 To LIMIT_TOTAL
+        published(j) = EnginePlan_Source(DEFERRAL_LIMIT_ROW + j - 1, COLUMN_C)
+        If Not published(j) > 0 Then Refuse LIMIT_REFUSAL
+        before(j) = published(j)
+    Next j
+    For j = 1 To LIMIT_TOTAL
+        size(j) = EnginePlan_Source(DEFERRAL_STEP_ROW, COLUMN_B)
+        If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
+    Next j
+    If mYearTotal < 1 Then Exit Sub
+    ReDim mLimit(1 To mYearTotal, 1 To LIMIT_TOTAL)
+    For k = 1 To mYearTotal
+        On Error GoTo InvalidLimit
+        factor = mTaxIndex(k) / (1 + mDatingRate(k))
+        For j = 1 To LIMIT_TOTAL
+            steps = (published(j) * factor - published(j)) / size(j)
+            If Not Abs(steps) <= LargestNumber() Then GoTo InvalidLimit
+            before(j) = MaxOf(before(j), published(j) + size(j) * Int(steps))
+            mLimit(k, j) = before(j)
+        Next j
+        On Error GoTo 0
+    Next k
+    Exit Sub
+InvalidLimit:
+    On Error GoTo 0
+    mIndexFailureYear = EnginePlan_Count(mYearOf(k))
+    Refuse "The contribution limits cannot be represented."
+End Sub
+
+' Rule: from 50 on a person may save more than the limit on deferrals, and the most in the years of 60 to 63.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_catch_up
+Private Function OwnerCatchUp(ByVal k As Long, ByVal age As Double) As Double
+    If age < CATCH_UP_AGE Then Exit Function
+    If age >= LARGER_CATCH_UP_AGE And age < LARGER_CATCH_UP_END Then
+        OwnerCatchUp = mLimit(k, 3)
+    Else
+        OwnerCatchUp = mLimit(k, 2)
+    End If
+End Function
+
+' Rule: a person saves the least of pay, request and limit with catch-up. What pay allows of a request above that is the excess.
+' It stays in pay.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_owner_saving
+Private Sub OwnerSaving(ByVal owner As Long, ByVal k As Long, ByVal age As Double, ByVal wages As Double, ByVal asked As Double)
+    mSaved(owner) = MaxOf(0, MinOf(MinOf(wages, asked), mLimit(k, 1) + OwnerCatchUp(k, age)))
+    mExcess(owner) = MinOf(MaxOf(0, wages), asked) - mSaved(owner)
+End Sub
+
+' Rule: each person has a limit of their own. Two earners split the request as they split pay; one earner, and a survivor, has all.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_savings
+Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint As Boolean, ByVal primary As Double, _
+                         ByVal partner As Double)
+    Dim asked As Double
+    Dim first As Double
+    Erase mSaved
+    Erase mExcess
+    If Not working Then Exit Sub
+    asked = Entered(32) * mCpi(k)
+    first = asked
+    If joint Then
+        If Entered(11) <> 1 Then first = asked * Entered(126)
+    End If
+    OwnerSaving 1, k, mAge(k), primary, first
+    OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
+End Sub
+
+' Rule: a person's saving is above the limit, by more than half a cent, within it, or there is none. Less than that is what the
+' split of a request leaves in the last bits.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:OwnerSaving.status
+Private Function SavingStatus(ByVal owner As Long) As Double
+    SavingStatus = SAVING_NONE
+    If mSaved(owner) > 0 Then SavingStatus = SAVING_WITHIN
+    If mExcess(owner) * 200 > 1 Then SavingStatus = SAVING_ABOVE
+End Function
+
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.
 Private Sub YearCells(ByVal k As Long)
     Dim working As Boolean
@@ -800,8 +911,10 @@ Private Sub YearCells(ByVal k As Long)
     Else
         primary = wages * Entered(126)
     End If
+    OwnerSavings k, working, joint, primary, wages - primary
+    ' The household's saving is its request less what is above the limits: the request bit for bit where no limit binds.
     deferral = 0
-    If working Then deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi)
+    If working Then deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi) - (mExcess(1) + mExcess(2))
     ownerFirst = (Entered(121) = 1)
     If ownerFirst Then
         medicareAge = Entered(104)
@@ -870,6 +983,10 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_PRIMARY_WAGES) = primary
     mCell(P_SPOUSE_WAGES) = wages - primary
     mCell(P_HOUSEHOLD) = mHousehold(k)
+    mCell(P_EXCESS_PRIMARY) = mExcess(1)
+    mCell(P_EXCESS_SPOUSE) = mExcess(2)
+    mCell(P_SAVING_PRIMARY) = SavingStatus(1)
+    mCell(P_SAVING_SPOUSE) = SavingStatus(2)
     HealthCells k, careCost
 End Sub
 
@@ -1038,6 +1155,7 @@ Private Sub YearFacts(ByVal k As Long)
     Dim surcharge As Boolean
     Dim irmaaSingle As Boolean
     Dim retired As Long
+    Dim j As Long
     Dim owner As Double
     Dim ownerAge As Double
     Dim hsaOwnerAge As Double
@@ -1240,6 +1358,11 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_RMD_DIVISOR) = divisorValue
     mFact(k, FACT_SEPP_WINDOW) = OneIf(sepp)
     mFact(k, FACT_DATING_RATE) = mDatingRate(k)
+    mFact(k, FACT_DEFERRAL_BY_OWNER_PRIMARY) = mSaved(1)
+    mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
+    For j = 1 To LIMIT_TOTAL
+        mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j - 1) = mLimit(k, j)
+    Next j
 End Sub
 
 ' Port of facts.plan_facts: every year's facts at full precision. With onSamples False every
@@ -1271,6 +1394,7 @@ Private Sub PrepareFacts(ByVal onSamples As Boolean, ByVal customPath As Boolean
     Assumptions
     WithdrawalStart
     WithdrawalDivisors
+    ContributionLimits
     OpeningPosition
     If mYearTotal > 0 Then ReDim mFact(1 To mYearTotal, 1 To FACT_TOTAL)
     ReDim mSavedCells(0 To mYearTotal, 1 To SAVED_TOTAL)
@@ -1299,7 +1423,7 @@ Public Function EngineFacts_YearTotal() As Long
     EngineFacts_YearTotal = mYearTotal
 End Function
 
-' One fact of plan year k (1 to EngineFacts_YearTotal) by its place, FACT_YEAR to FACT_DATING_RATE.
+' One fact of plan year k (1 to EngineFacts_YearTotal) by its place, FACT_YEAR to the last limit.
 ' Python: the fields of facts.YearFacts, as engine_fixture.expected_facts writes them.
 Public Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
     If Not mPrepared Then Refuse "Rebuild projection inputs."

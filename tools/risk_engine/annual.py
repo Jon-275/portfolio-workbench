@@ -17,7 +17,7 @@ from state_policy import FLORIDA_POLICY
 from .annual_payroll import AnnualPay
 from .cash_precision import decimal_sum, owned_cash_tape
 from .facts import (
-    OpeningFacts, PlanFacts, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs, surcharge_law,
+    OpeningFacts, PlanFacts, SavingLimits, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs, surcharge_law,
     surcharge_table,
 )
 from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
@@ -122,6 +122,7 @@ class Period:
     primary_wages: float
     dating_rate: float
     surcharge: SurchargeTable
+    contribution_limits: SavingLimits
 
 
 @dataclass(frozen=True, slots=True)
@@ -347,7 +348,7 @@ class AnnualModel:
             year.qualified_medical, year.medicare_count, year.surcharge_qualifies, year.legacy_irmaa_count,
             year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
             year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
-            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)))
+            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits)
 
     def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""

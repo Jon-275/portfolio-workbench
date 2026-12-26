@@ -32,10 +32,12 @@ HEALTH = {label: number for number, label in enumerate((
     'OK', 'Legacy budget', 'Missing ACA quote', 'Missing IRMAA MAGI',
     'Missing Medicare cost', "HSA treated as the surviving spouse's", 'Opening balances'), 1)}
 BASIS = {'Law': 1, 'Provisional': 2, 'Hypothetical': 3}
+SAVING = {'Not saving': 1, 'Within limits': 2, 'Above the limit': 3}
 TESTED = {'Entered return': 1, 'Plan year': 2, 'Not covered': 3, 'Opening balances': 4}
 LABELS = {
     ('Projection', 'E'): CODES['phase'], ('Projection', 'F'): CODES['filing_status'],
     ('Projection', 'CH'): CODES['household'], ('Projection', 'DE'): BASIS, ('Projection', 'DG'): TESTED,
+    ('Projection', 'CN'): SAVING, ('Projection', 'CO'): SAVING,
     ('Healthcare', 'Z'): CODES['filing_status'],
     ('Healthcare', 'D'): COVER, ('Healthcare', 'E'): COVER, ('Healthcare', 'T'): HEALTH,
     ('Cash_Flow', 'L'): STATUS, ('Cash_Flow', 'AM'): CHECK, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
@@ -241,14 +243,14 @@ class ReportContract(unittest.TestCase):
         self.assertIn('If exponentBits = 0 Then', writer)
         self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
         self.assertIn('If words.highPart < 0 Then', writer)
-        self.assertEqual(len(LABELS) + len(ledger.CODES), 19)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 21)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 231 opening values: the 21 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """Only 235 opening values: the 17 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 231)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 235)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)

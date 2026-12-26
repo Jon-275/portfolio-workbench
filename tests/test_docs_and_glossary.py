@@ -331,8 +331,9 @@ class TestPortRule21Record(unittest.TestCase):
                       'blank line each count as no header. It does not read the fields yet.', section)
         for gap in ("The lint's list of rules left to review does not name rule 21, although its fields are "
                     'reviewed.',
-                    'Three source blocks have a rule, so only three `table:` ids are cited: `rmd_start_age` and '
-                    '`uniform_lifetime` (task cp5-h7-a) and `medicare_surcharge` (task cp5-h5a)',
+                    'Four source blocks have a rule, so only four `table:` ids are cited: `rmd_start_age` and '
+                    '`uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a) and '
+                    '`contribution_limits` (task cp5-h4-1)',
                     'No step register exists until D-2a, so no test checks that a `Python:` line names a step',
                     'name the Python counterpart in free text, not as `module:qualname`.'):
             self.assertIn(gap, section)

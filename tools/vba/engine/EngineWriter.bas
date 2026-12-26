@@ -798,6 +798,10 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
             labels = Split("Single|MFJ", "|")
         Case 86
             labels = Split("Single|Joint|Survivor", "|")
+        Case 92
+            labels = Split("Not saving|Within limits|Above the limit", "|")
+        Case 93
+            labels = Split("Not saving|Within limits|Above the limit", "|")
         Case 109
             labels = Split("Law|Provisional|Hypothetical", "|")
         Case 111

@@ -16,6 +16,7 @@ On **Tax_Tables**, use **Find a rate or limit**. Match each value and its tax, p
 | Florida individual income tax and who pays reemployment tax | [Florida Department of Revenue: individual income tax](https://floridarevenue.com/faq/Pages/FAQDetails.aspx?FAQID=1466) · [Florida reemployment tax](https://floridarevenue.com/taxes/taxesfees/pages/reemployment.aspx) |
 | Texas individual income tax and unemployment tax | [Texas Comptroller tax guide](https://comptroller.texas.gov/transparency/revenue/docs/96-1774.pdf) · [Texas Workforce Commission](https://apps.twc.texas.gov/UBS/afbfaq.do) |
 | IRA contribution and income limits, and required withdrawals | [IRS retirement contribution guidance](https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-contributions) · [IRS distribution guidance](https://www.irs.gov/publications/p590b) |
+| Workplace plan contribution limits | [IRS 2027 retirement limits](https://www.irs.gov/pub/irs-drop/n-26-66.pdf) · [IRS retirement contribution guidance](https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-contributions) |
 | Marketplace credit percentages and the poverty guidelines used for the coverage year | [IRS Internal Revenue Bulletin](https://www.irs.gov/irb) · [HHS poverty guidelines](https://aspe.hhs.gov/topics/poverty-economic-mobility/poverty-guidelines) |
 | Medicare income surcharges and income thresholds | [How Social Security uses income](https://www.ssa.gov/OP_Home/handbook/handbook.25/handbook-2504.html) · [2026 Medicare premium tables](https://www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles) · [2027 Medicare premium tables](https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles) |
 
@@ -25,7 +26,7 @@ Use the table for the year under review. Label unpublished values as estimates a
 
 - Update federal, state and payroll source values. Check the formulas if the change affects how or when tax applies. [Published tax data](../tools/published_tax.py) · [State rules](../tools/state_policy.py) · [Tax formulas](../tools/tax_policy.py)
 - Update IRA limits in the contribution calculations. Update Marketplace figures and coverage years in the healthcare calculations. [Roth contributions](../tools/roth_contributions.py) · [Healthcare](../tools/healthcare.py)
-- Update the 2027 column of the Medicare surcharge block, and the year it stands for, when a new table is published. [Source blocks](../tools/law_sources.py)
+- Update the 2027 column of the Medicare surcharge block, and the year it stands for, when a new table is published. Do the same for the block of contribution limits. [Source blocks](../tools/law_sources.py)
 - Check the required withdrawal tables in `workbook/build-template.xlsx`. If the template changes, run the content and privacy checks before approving its checksum. [Workbook privacy checks](../tests/README.md#share-an-updated-workbook)
 - Match the effective years in the independent risk calculation. If a value moves on **Tax_Tables**, update the workbook reader and its tests. [Independent tax calculation](../tools/risk_engine/tax.py) · [Workbook reader](../tools/risk_engine/scenario.py)
 

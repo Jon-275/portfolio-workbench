@@ -554,7 +554,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {25, 26, *range(47, 53), 120})
+        self.assertEqual(tall, {19, 25, 26, 32, *range(47, 53), 120})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 

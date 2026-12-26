@@ -89,7 +89,9 @@
         {"name": "savings_share", "kind": "number", "unit": "share"},
         {"name": "rmd_divisor", "kind": "number", "unit": "years"},
         {"name": "sepp_window", "kind": "flag", "unit": "flag"},
-        {"name": "dating_rate", "kind": "number", "unit": "rate"}
+        {"name": "dating_rate", "kind": "number", "unit": "rate"},
+        {"name": "deferral_by_owner", "kind": "number", "unit": "usd_nominal", "parts": [ "primary", "spouse" ]},
+        {"name": "contribution_limits", "kind": "number", "unit": "usd_nominal", "parts": [ "deferral", "catch_up", "catch_up_60_63" ]}
       ]
     },
     {

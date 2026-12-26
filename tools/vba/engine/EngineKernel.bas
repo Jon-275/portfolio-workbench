@@ -555,10 +555,14 @@ Public Function EngineKernel_Policy(ByVal k As Long, ByVal j As Long, ByRef valu
     If k < 1 Or k > EngineKernel_Posted() Or j < 1 Or j > YEAR_POLICY_RMD_DIVISOR Then
         Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid policy entry."
     End If
-    If j > YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And j <> YEAR_POLICY_RMD_DIVISOR And _
-            (j < YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 Or j > YEAR_POLICY_SURCHARGE_BASE_YEAR) Then Exit Function
-    If j >= YEAR_POLICY_CA_DEDUCTION_BASE_YEAR And j <= YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR And _
-            mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
+    Select Case j
+        Case YEAR_POLICY_CA_DEDUCTION_BASE_YEAR To YEAR_POLICY_CA_CREDIT_THRESHOLD_BASE_YEAR
+            If mPolicies(k, YEAR_POLICY_STATE_KIND) <> SK_CALIFORNIA Then Exit Function
+        Case 1 To YEAR_POLICY_CA_DEDUCTION_BASE_YEAR - 1, YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_CATCH_UP_60_63_LIMIT, _
+             YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 To YEAR_POLICY_SURCHARGE_BASE_YEAR, YEAR_POLICY_RMD_DIVISOR
+        Case Else
+            Exit Function
+    End Select
     value = mPolicies(k, j)
     EngineKernel_Policy = True
 End Function

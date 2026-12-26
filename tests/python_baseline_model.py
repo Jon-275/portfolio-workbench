@@ -43,11 +43,12 @@ def inputs(record: Mapping[str, Any], *, as_recorded: bool = False, typed: bool 
 
     v1.7.0 filled in 75 as the start age of required withdrawals. A stored 75 is that default, not a person's choice,
     so it is read as blank and the law sets the age (task cp5-h7-a). ``typed`` keeps it, for a household that entered
-    it. ``as_recorded`` is for a comparison with a v1.7.0 figure: it keeps the age, and with household budgets the HSA
-    pays every healthcare cost, as it did there (``saved_ledger.as_v170``, task cp5-c1).
+    it. ``as_recorded`` is for a comparison with a v1.7.0 figure: it keeps the age, with household budgets the HSA
+    pays every healthcare cost, as it did there (``saved_ledger.as_v170``, task cp5-c1), and no yearly limit binds on
+    401(k) saving (``saved_ledger.no_limits``, task cp5-h4-1).
     """
     found = _as_entered(saved_ledger.plan_inputs(record), as_recorded or typed)
-    return replace(found, values=saved_ledger.as_v170(found.values)) if as_recorded else found
+    return saved_ledger.no_limits(replace(found, values=saved_ledger.as_v170(found.values))) if as_recorded else found
 
 
 def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInputs:

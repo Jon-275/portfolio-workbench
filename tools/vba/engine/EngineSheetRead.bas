@@ -587,7 +587,7 @@ Private Sub ReadLiterals(ByRef held As Variant, ByRef expressions As Variant)
             place = "Tax_Tables!" & Chr$(64 + c) & CStr(r)
             If IsError(held(r, c)) Then Refuse "Calculation error at " & place
             If FormulaEntry(expressions(r, c)) Then GoTo NextLawCell
-            If r >= 99 And r <= 131 And (c = 2 Or (c = 8 And r <= 113)) Then CheckDivisor held(r, c), place
+            If r >= 99 And r <= 131 And (c = 2 Or (c = 8 And r <= 113)) Then CheckPositive held(r, c), place
             If VarType(held(r, c)) = vbBoolean Then Refuse "Expected a law literal at " & place
             If VarType(held(r, c)) = vbDouble Then
                 LoadCell b, r, c, held(r, c)
@@ -708,10 +708,10 @@ Private Sub LoadFigures(ByVal b As Long, ByRef held As Variant, ByVal places As 
     Next i
 End Sub
 
-' Rule: a life-expectancy divisor is a number above 0.
-' Source: table:uniform_lifetime
-' Python: risk_engine.facts:rmd_divisors
-Private Sub CheckDivisor(ByVal value As Variant, ByVal place As String)
+' Rule: a life-expectancy divisor, a contribution limit and the step of one are numbers above 0.
+' Source: table:uniform_lifetime, table:contribution_limits
+' Python: risk_engine.facts:_positive
+Private Sub CheckPositive(ByVal value As Variant, ByVal place As String)
     If VarType(value) <> vbDouble Then Refuse place & " needs a number."
     If value <= 0 Then Refuse place & " needs a number above 0."
 End Sub
@@ -772,7 +772,7 @@ Private Sub CheckStartFigures(ByRef held As Variant)
             End If
         End If
     Next i
-    CheckDivisor held(535 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B535"
+    CheckPositive held(535 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B535"
 End Sub
 
 ' Gather one area only after checking its workbook, sheet and full address.
@@ -806,6 +806,10 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
         Case "Sources"
             LoadSources held
             CheckStartFigures held
+            CheckPositive held(413 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C413"
+            CheckPositive held(414 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C414"
+            CheckPositive held(415 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C415"
+            CheckPositive held(421 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B421"
             CheckSurchargeFigures held
         Case "Mix", "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))

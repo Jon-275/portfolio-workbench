@@ -155,7 +155,7 @@ class RegistryTests(TestCase):
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 9 new and written, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 13 new and written, and 226 engine fields, in sheet and column order."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
         self.assertEqual((len(self.fields), len(self.every)), (222, 478))
         self.assertEqual(ledger_fields.problems(self.every), [])
@@ -167,7 +167,9 @@ class RegistryTests(TestCase):
                          | {f'projection.rmd_start_age_{name}' for name in ('statutory', 'used', 'basis')}
                          | {f'healthcare.hsa_qualified_{name}_portion' for name in ('budget', 'ltc')}
                          | {f'projection.surcharge_tier_{name}' for name in ('primary', 'spouse')}
-                         | {'projection.surcharge_magi_used', 'projection.surcharge_lookback_status'})
+                         | {'projection.surcharge_magi_used', 'projection.surcharge_lookback_status'}
+                         | {f'projection.{name}_{person}' for name in ('deferral_excess', 'contribution_status')
+                            for person in ('primary', 'spouse')})
         order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.every]
         self.assertEqual(order, sorted(order))
         for sheet, count in COUNTS.items():
@@ -573,7 +575,7 @@ class CensusTests(TestCase):
         # Task cp5-h7-a adds 3: its audit record names the three checks of the 1954 owner that are now fixed.
         # Task cp5-c1 adds 9: its audit record and its test name the ledger cells of the four checks that are now fixed.
         # Task cp5-h5a adds 2: its audit record and its test name the check of the Medicare surcharge that is now fixed.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 195)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 197)
         self.assertEqual(sum(pinned['files'].values()), 495)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
@@ -585,7 +587,7 @@ class CensusTests(TestCase):
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/expected_moves/cp5-c1.json',
-            'tests/golden/expected_moves/cp5-h5a.json', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/facts_reconciliation.json',
+            'tests/golden/expected_moves/cp5-h4-1.json', 'tests/golden/expected_moves/cp5-h5a.json', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_policy_c1.py', 'tests/test_policy_h5a.py', 'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
             'tests/test_risk_reconcile_shown_run.py',

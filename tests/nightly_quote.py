@@ -296,7 +296,7 @@ def run(shard: int, of: int, limit: float) -> Measured:
         found = Measured()
         pairs: list[tuple[float, float]] = []
         recorded = quote.capture(pairs=pairs if shard == 2 else None)
-        households = fixture.fixture_households()
+        households = chain.quoted_households()
         folder = root / 'main'
         if shard == 1:
             cases = quote.build([*recorded, *quote.constructed(recorded)])
