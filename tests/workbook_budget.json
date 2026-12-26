@@ -11,21 +11,21 @@
     "sheets": 34
   },
   "build": {
-    "sheet_xml_bytes": 10743237,
-    "formula_cells": 28621,
+    "sheet_xml_bytes": 10744011,
+    "formula_cells": 28623,
     "longest_formula": 799,
     "long_formulas": 1054,
-    "formula_characters": 6252991,
+    "formula_characters": 6253229,
     "array_formulas": 0,
     "volatile_formulas": 1,
     "sheets": 27
   },
   "engine_candidate": {
-    "sheet_xml_bytes": 9767235,
-    "formula_cells": 28626,
+    "sheet_xml_bytes": 9768009,
+    "formula_cells": 28628,
     "longest_formula": 799,
     "long_formulas": 1054,
-    "formula_characters": 6252382,
+    "formula_characters": 6252620,
     "array_formulas": 0,
     "volatile_formulas": 1,
     "sheets": 27

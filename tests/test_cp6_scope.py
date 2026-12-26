@@ -55,6 +55,12 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Income_Targeting': ('B7',),
     'Path_Ledger': ('A4',),
     'Annual Detail': ('B3',),
+    # cp6-freshness: what the market pages say when the plan or the last run is out of date.
+    'Risk Results': ('B3',),
+    'Risk_Settings': ('A43:A44',),
+    'Risk_Trials': ('A3',),
+    'Funding_Path_Data': ('A3',),
+    'Funding_Paths': ('A2',),
     'Tax_Tables': ('D68', 'D76'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
@@ -63,6 +69,12 @@ TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
     'Summary': ('dimension', 'sheetData', 'mergeCells'),
+    # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
+    # test_public_freshness holds the rules.
+    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    'Risk Results': ('conditionalFormatting',),
+    'Risk_Settings': ('conditionalFormatting',),
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {

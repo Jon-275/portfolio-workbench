@@ -819,6 +819,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_cp6_scope.py'
           python -m unittest discover -s tests -p 'test_summary_assumptions.py'
           python -m unittest discover -s tests -p 'test_plan_inputs_layout.py'
+          python -m unittest discover -s tests -p 'test_public_freshness.py'
           python -m unittest discover -s tests -p 'test_social_security.py'
       - name: Check the six states' recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'
