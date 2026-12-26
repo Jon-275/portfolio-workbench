@@ -695,9 +695,9 @@ Private Function WriteFailureText(ByVal ended As Long, ByVal stored As Boolean, 
             Case PRIOR_RESTORED
                 WriteFailureText = "The path could not be written. The prior display was restored."
             Case PRIOR_CLEARED
-                WriteFailureText = "The prior path could not be restored. Its key is blank. Run ViewPath again."
+                WriteFailureText = "The prior path could not be restored. Its key is blank. Run View path again."
             Case Else
-                WriteFailureText = "The path could not be restored or marked stale. Do not use it. Run ViewPath again."
+                WriteFailureText = "The path could not be restored or marked stale. Do not use it. Run View path again."
         End Select
     ElseIf ended = PRIOR_RESTORED Then
         WriteFailureText = "The results could not be written, and the prior results were restored."

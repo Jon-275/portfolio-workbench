@@ -510,7 +510,7 @@ Private Sub RunEngine(ByVal faultStage As Long, ByVal faultCount As Long, ByVal 
         mOutcome = ENGINE_OUTCOME_REVIEW
         mBasePhase = mOutcome
         mComparePhase = "refused"
-        mMessage = Trim$("The plan needs review. See Funding Detail for the first affected year. The comparison was not run. " & mMessage)
+        mMessage = Trim$("The plan needs review. See Funding_Detail for the first affected year. The comparison was not run. " & mMessage)
     ElseIf product Then
         RunComparison context, faultCompare, faultRows
     End If
