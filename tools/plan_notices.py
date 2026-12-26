@@ -5,8 +5,9 @@ A value and a condition are each given twice, as an Excel expression over the ce
 a Python function of the same facts. The workbook formula (``formula``) and the Python text (``text``) are both made from
 that one list, so a sentence is written once. A task that adds an estimate adds its notice here and a line to ``NOTES``.
 
-``Inputs`` holds each notice on its own row, and what the report pages show of them all on ``REPORT_ROW``: the text in column B and, in column C, how many estimates of it the plan uses. The
-row's facts are in columns D to G. A notice needs no calculation, so a person sees it as soon as they enter the value.
+``Inputs`` holds each notice on its own row: the text in column B and, in column C, how many estimates of it the plan uses. The
+row's facts are in columns D to G. ``REPORT_ROW`` holds what the report pages show of them all. A notice needs no calculation,
+so a person sees it as soon as they enter the value.
 
 A change to a text that states an assumption of the plan, after a release, needs a new version.
 """
@@ -88,7 +89,10 @@ class Coverage:
 
     @property
     def span(self) -> tuple[int, int] | None:
-        """The first and last plan year that saves on the assumed coverage. Nothing where it decides on nothing."""
+        """The first and last plan year in which the person may save on the assumed coverage, or nothing where there is none.
+
+        Pay that 401(k) saving uses up is not looked at: the years are the same when nothing is left to save.
+        """
         ends = [self.retires - 1 - self.age, self.last_age - self.age]
         if self.spouse_owns:
             ends.append(self.survives - self.age)
@@ -195,6 +199,8 @@ OWNERS = (('Your', 'your'), ("Your spouse's", "your spouse's"))
 MEDICARE_AGE, NEVER_ENROLLED = 65, 126
 COVERAGE = 'HSA coverage type is not entered. This plan assumes {what} for {who} HSA, {when}.'
 COUPLE_COVERAGE = 'family coverage while you are both living and self-only after a death,'
+# Saving to an account of the spouse ends with their death.
+SPOUSE_COVERAGE = 'family coverage while you are both living,'
 SELF_COVERAGE = 'self-only coverage'
 
 
@@ -253,7 +259,8 @@ def coverage_text(plan: Coverage) -> str:
     if plan.span is None:
         return ''
     first, last = plan.span
-    return COVERAGE.format(what=COUPLE_COVERAGE if plan.joint else SELF_COVERAGE, who=OWNERS[plan.spouse_owns][1],
+    what = SPOUSE_COVERAGE if plan.spouse_owns else COUPLE_COVERAGE if plan.joint else SELF_COVERAGE
+    return COVERAGE.format(what=what, who=OWNERS[plan.spouse_owns][1],
                            when=f'{first}-{last}' if last > first else f'{first}')
 
 
@@ -271,7 +278,8 @@ def _coverage_cells() -> dict[str, str]:
     spouse = 'IF(B137="Joint",B121=2,FALSE)'
     entry, owner_age = f'IF({spouse},B105,B104)', f'IF({spouse},B9,B8)'
     ends = f'MIN(B10-1-B8,B53-B8,IF({spouse},B54-B8,999),D{row}-1-{owner_age})'
-    values = {'what': f'IF(B137="Joint","{COUPLE_COVERAGE}","{SELF_COVERAGE}")', 'who': f'IF({spouse},"{OWNERS[1][1]}","{OWNERS[0][1]}")',
+    values = {'what': f'IF({spouse},"{SPOUSE_COVERAGE}",IF(B137="Joint","{COUPLE_COVERAGE}","{SELF_COVERAGE}"))',
+              'who': f'IF({spouse},"{OWNERS[1][1]}","{OWNERS[0][1]}")',
               'when': f'(B130+1)&IF(E{row}>B130+1,"-"&E{row},"")'}
     return {
         f'A{row}': 'Notice: HSA coverage',

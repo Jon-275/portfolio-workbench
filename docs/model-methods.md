@@ -86,7 +86,7 @@ Only a person's own wages count, not those of the household. For the first plan 
 
 ### Yearly HSA limits
 
-While you work, the plan saves what you ask for to the health savings account (HSA), up to a limit set by your health plan coverage and the age of the account's owner. These are the 2027 limits.
+While you work, the plan saves what you ask for to the health savings account (HSA), up to a limit set by your health plan coverage and the age of the account's owner. The plan assumes you have an HSA-eligible health plan all year. These are the 2027 limits.
 
 | Coverage | Under 55 | 55 or over |
 | --- | --- | --- |
