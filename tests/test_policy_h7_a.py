@@ -352,7 +352,8 @@ class Notices(unittest.TestCase):
         assert cell is not None
         self.assertEqual(build['Plan Inputs'][f'H{cell[1][1:]}'][''], 'Inputs!B155')
         for sheet, place in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn('Inputs!$B$155', build[sheet][place][''])
+            self.assertIn('Inputs!$B$160', build[sheet][place][''])
+        self.assertIn('B155', build['Inputs']['F160'][''])
         self.assertIn('estimates are in use. See the notes beside the inputs.', build['Plan Inputs']['A3'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):

@@ -1294,7 +1294,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         wage_index = index if real_wage_growth else 1
         wages = inputs[12] * wage_index * (1 + inputs[13]) ** step if working else 0
         primary = wages if primary_only or survivor or inputs[11] == 1 else wages * inputs[126]
-        # The engine stops each person's saving, and the employer's money, at the yearly limits. v1.7.0 had no limit.
+        # The engine stops each person's saving, the employer's money and the HSA at the yearly limits. v1.7.0 had no limit.
         match = computed['Projection', 'L'] if computed else inputs[33] * index if working else 0
         deferral = computed['Projection', 'J'] if computed else min(wages, inputs[32] * index) if working else 0
         owner = int(inputs[121]) if inputs[101] == 1 else 1
@@ -1302,7 +1302,8 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         medicare_age = inputs[104] if owner == 1 else inputs[105]
         hsa_eligible = inputs[101] == 0 or ((owner == 1 or not survivor)
                                             and (medicare_age == 126 or owner_age < medicare_age))
-        hsa = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
+        asked = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
+        hsa = computed['Projection', 'K'] if computed else asked
         social_security = (inputs[55] if survivor else inputs[44]) * benefit_index if age >= inputs[45] else 0
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0
         exempt = inputs[46] * index

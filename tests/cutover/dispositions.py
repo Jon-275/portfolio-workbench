@@ -701,7 +701,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_1.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_3.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_4.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_4.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_5.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1840,11 +1841,12 @@ CP5_H4_1 = TaskCount('cp5-h4-1', added=28, modules=('test_policy_h4_1',))
 CP5_H4_2 = TaskCount('cp5-h4-2', added=22, modules=('test_policy_h4_2',))
 CP5_H4_3 = TaskCount('cp5-h4-3', added=26, modules=('test_policy_h4_3',))
 CP5_H4_4 = TaskCount('cp5-h4-4', added=34, modules=('test_policy_h4_4',))
+CP5_H4_5 = TaskCount('cp5-h4-5', added=41, modules=('test_policy_h4_5',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
-                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4)
+                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5)
 
 
 def tests_now() -> int:

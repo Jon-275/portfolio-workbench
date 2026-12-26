@@ -195,7 +195,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     ), 'report_caption')
     restricted = display_dollars(f'{METRICS_REF}$B$6', end_cpi)
     summary('B13', f'=IF(N({METRICS_REF}$B$6)>0,TEXT({restricted},{dollars})&" in unavailable workplace Roth","")', 'report_caption')
-    summary('B14', f'={plan_notices.joined()}', 'report_caption')
+    summary('B14', f'={plan_notices.on_report()}', 'report_caption')
     summary('B29', f'=IF({FUTURE_VIEW},"Future dollars use each year’s prices.","Today’s dollars use opening-year prices.")&" Balances are before estimated tax on traditional savings."', 'report_caption')
     summary('B30', risk.display(
         '"The band shows the middle 80% at each age. Its edges can come from different paths."'

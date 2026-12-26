@@ -249,11 +249,12 @@ class Rule(unittest.TestCase):
         self.assertAlmostEqual(limited.ledger(STATE_TAX, 2027), 6_227.228, places=3)
 
     def test_missouri_survivor(self) -> None:
-        """A survivor files alone: neither the share of pay nor the owner of the health account changes a figure."""
-        plans = [h41.plan(missouri(share, 20_000, 4_000, owner, r54=39)) for share, owner in ((0.7, 1), (0.7, 2), (0.2, 2))]
-        self.assertEqual({found.ledger('projection.household_profile', 2027) for found in plans}, {'Survivor'})
-        for field in (STATE_TAX, STATE_TAXABLE, STATE_AGI):
-            self.assertEqual(len({tuple(found.ledger(field, year) for year in c1.years(found)) for found in plans}), 1, field)
+        """A survivor files alone, so the share of pay changes no figure. Nothing is saved to an account of the spouse (task cp5-h4-5)."""
+        for asked in (((0.7, 4_000, 1), (0.2, 4_000, 1)), ((0.7, 4_000, 2), (0.2, 4_000, 2), (0.7, 0, 1))):
+            plans = [h41.plan(missouri(share, 20_000, hsa, owner, r54=39)) for share, hsa, owner in asked]
+            self.assertEqual({found.ledger('projection.household_profile', 2027) for found in plans}, {'Survivor'})
+            for field in (STATE_TAX, STATE_TAXABLE, STATE_AGI):
+                self.assertEqual(len({tuple(found.ledger(field, year) for year in c1.years(found)) for found in plans}), 1, field)
 
     def test_missouri_equal_shares(self) -> None:
         """With equal pay and no HSA saving the amounts are the older split bit for bit. Another share moves the recorded plan."""

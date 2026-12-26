@@ -604,8 +604,6 @@ Public Const YEAR_POLICY_STATE_KIND_CODE_BASE As Long = 0
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_zeros
 Public Sub EngineLedgerFields_BlankStaged(ByVal r As Long, ByRef kinds() As Long)
-    kinds(r, PROJECTION_HSA_CONTRIBUTION_EXCESS) = ENGINE_CELL_BLANK
-    kinds(r, PROJECTION_HSA_CONTRIBUTION_STATUS) = ENGINE_CELL_BLANK
     kinds(r, PROJECTION_BENEFIT_INDEX_PRIMARY) = ENGINE_CELL_BLANK
     kinds(r, PROJECTION_BENEFIT_INDEX_SPOUSE) = ENGINE_CELL_BLANK
     kinds(r, PROJECTION_BENEFIT_GROSS_PRIMARY) = ENGINE_CELL_BLANK

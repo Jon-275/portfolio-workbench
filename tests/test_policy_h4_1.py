@@ -235,7 +235,8 @@ class Rule(unittest.TestCase):
         found = plan(earner(36, 98_325, 30_750))
         self.assertEqual(f'{found.ledger(TAX, 2027):.0f}', HAND['h41.age_36.federal'])
         # The recorded plans that ask for 51,250 and 30,750 in 2027: saving, tax on pay and interest, and the smallest sale that pays the year.
-        for name, figures in (('audit-age-excess', (25_500, 4_647.29, 14_170)), ('audit-edge-pay', (25_500, 6_950.68, 1_127))):
+        # The first asks for 15,375 of HSA saving too, of which 4,500 is made since task cp5-h4-5.
+        for name, figures in (('audit-age-excess', (25_500, 5_967.17, 4_632)), ('audit-edge-pay', (25_500, 6_950.68, 1_127))):
             recorded = plan(python_baseline_model.inputs(baseline.read(name)))
             self.assertEqual(tuple(round(recorded.ledger(field, 2027), 2) for field in (SAVED, TAX, SALE)), figures)
         cases = {'saves': earner(36, 98_325, 30_750), 'both': couple(40, 40, 300_000, 60_000)}

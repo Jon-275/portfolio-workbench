@@ -63,7 +63,7 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
-USED_ROWS = (144, 145, 152, 153)  # The HSA shares have a rule since cp5-c1, and last year's wages since cp5-h4-4.
+USED_ROWS = (143, 144, 145, 152, 153)  # HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4.
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -498,7 +498,7 @@ class Build(TestCase):
     """The staged rows, and the pairing of each visible label with the input its row feeds."""
 
     def test_rows_are_placed(self) -> None:
-        """Each staged row has its label, unit, note, links and active cell. Rows 155, 157 and 158 are notices, and 156, 159 and 160 are empty."""
+        """Each staged row has its label, unit, note, links and active cell. Rows 155 to 158 are notices, 159 is empty and 160 is what reports show."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
         for staged in input_order.STAGED:
@@ -515,7 +515,9 @@ class Build(TestCase):
         self.assertEqual([text_of(texts['Inputs'], f'G{row}') for row in (150, 151)], [month, f'Joint only. {month}'])
         # Rows 8 and 9 hold the age reached in the opening year, which the birth year gives.
         self.assertEqual([text for cell, text in texts['Inputs'].items() if 'start of the opening year' in text], [])
-        notices = ({'A155', 'A157', 'A158'}, {'B158', *(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG')})
+        notices = ({'A155', 'A156', 'A157', 'A158', 'A160'},
+                   {'B158', *(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG'), *(f'{column}156' for column in 'BCDE'),
+                    *(f'{column}160' for column in 'BCDEF')})
         for cells, notice in zip((texts['Inputs'], formulas['Inputs']), notices, strict=True):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
@@ -555,7 +557,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {19, 25, 26, 32, 33, 38, 39, *range(47, 53), 120})
+        self.assertEqual(tall, {19, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
@@ -677,7 +679,7 @@ class Status(TestCase):
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
                           **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS if row not in USED_ROWS}})
-        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H38', 'H39', 'H45', 'H92'])
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H37', 'H38', 'H39', 'H45', 'H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
         for cell, title in index.items():

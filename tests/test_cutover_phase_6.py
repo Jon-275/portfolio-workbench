@@ -137,8 +137,8 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 IDENTITY = 'e87656fcce8f92005503b816c7fb61ee69ba8a9d47baf81f38d1eaaa2cf00053'
 CONTEXT = '09ef6cd9cae5f589a0a2e24a00dcb4767f090e82ad5ec4f4f779b1401ffe6966'
 # The rows a later unit may use on Inputs: no helper lies there. Task cp4-l1a1 took 143 to 153
-# cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158 and cp5-h4-4 took 157.
-KEPT_ROWS = (156, 159, 160)
+# cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157 and cp5-h4-5 took 156 and 160.
+KEPT_ROWS = (159,)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
