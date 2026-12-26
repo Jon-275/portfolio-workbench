@@ -57,6 +57,7 @@ import engine_market_layout
 import engine_view_layout
 import candidate_layout
 import formula_split
+import input_record
 import conversion_context
 import conversion_layout
 import native_package
@@ -78,6 +79,8 @@ SHOWN_BANNERS = ('Summary', 'Annual Detail', 'Planning Metrics', 'Plan Inputs', 
 # Row 3 above a ledger column whose field no rule writes yet, and the width of the columns the build adds.
 NOT_USED, ADDED_WIDTH = 'Not used yet', '19'
 GATE = 'Engine_BaseStatus="current"'
+# Where page 1 of Summary says what state the result is in. The draft holds the empty cell and its format.
+RESULT_LINE = 'B4'
 # A census cell withheld in part: its market input message is an input check and is always shown, as
 # v1.7.0 showed it. Only the run status it reads is withheld with the reports.
 MESSAGE = ('Risk_Settings', 'A44')
@@ -391,7 +394,7 @@ def check_draft(sheets: Sequence[str], names: Sequence[tuple[str | None, str]],
 def result_sheet(sheet: str) -> bytes:
     """Create a protected, empty result sheet with the reviewed row-four captions and stale banner."""
     root = etree.Element(x('worksheet'), nsmap={None: X, 'r': R})
-    engine_view_layout.sheet_view(root)
+    engine_view_layout.sheet_view(root, sheet)
     headers = candidate_layout.headers()[sheet]
     columns = etree.SubElement(root, x('cols'))
     for index, (_, caption) in enumerate(headers, 1):
@@ -476,7 +479,7 @@ def add_columns(root: etree._Element, sheet: str) -> None:
 def state_sheet(layout: engine_context.StateLayout) -> bytes:
     """The ``Engine_State`` worksheet part: its cells, protected without a password."""
     root = etree.Element(x('worksheet'), nsmap={None: X, 'r': R})
-    engine_view_layout.sheet_view(root)
+    engine_view_layout.sheet_view(root, STATE)
     data = etree.SubElement(root, x('sheetData'))
     rows: dict[int, list[tuple[int, str, object]]] = defaultdict(list)
     for address, value in layout.cells.items():
@@ -673,6 +676,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                             _cut_merge(root, titles[sheet])
                         _set_formula(root, cells, banners[sheet], 'Engine_Banner')
                     if sheet == 'Summary':
+                        _set_formula(root, cells, RESULT_LINE, engine_context.result_formula())
                         _action_panel(root)
                     elif sheet == 'Risk_Settings':
                         _market_link(root)
@@ -879,11 +883,11 @@ def _action_panel(root: etree._Element) -> None:
     cols = root.find(x('cols'))
     cells = {node.get('r'): node for node in root.iter(x('c'))}
     links = root.find(x('hyperlinks'))
-    if (dimension.get('ref') != 'A1:K187' or any(int(col.get('max')) > 11 for col in cols)
+    if (dimension.get('ref') != f'A1:K{input_record.LAST_ROW}' or any(int(col.get('max')) > 11 for col in cols)
             or 'K4' in cells or any(address_of(a)[0] > 11 for a in cells)
             or any(link.get('ref') in ACTION_LINKS for link in links)):
         raise ValueError('The Summary action area must be empty.')
-    dimension.set('ref', 'A1:M187')
+    dimension.set('ref', f'A1:M{input_record.LAST_ROW}')
     for n, width in (('12', '3'), ('13', '34')):
         etree.SubElement(cols, x('col'), min=n, max=n, width=width, customWidth='1')
     for address, text in ACTION_NOTES.items():

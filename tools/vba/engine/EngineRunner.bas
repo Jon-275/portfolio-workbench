@@ -100,8 +100,88 @@ End Function
 
 ' Tell the user how the run ended, unless it finished with nothing to report.
 Private Sub Announce()
-    If Len(mMessage) > 0 Then MsgBox mMessage, vbInformation, "Retirement Planner"
+    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "Retirement Planner"
 End Sub
+
+' Put a message in words for the dialog.
+' Rule: the message a run keeps does not change, and a text that cannot be worked out is shown as it is.
+' Source: record:what-the-dialog-says
+Private Function DialogText(ByVal message As String) As String
+    Dim said As String
+    Dim code As String
+    Dim when As String
+    Dim tail As String
+    Dim at As Long
+    DialogText = message
+    On Error GoTo AsItIs
+    said = EngineSheetRead_ForPerson(message)
+    at = StopCode(said, code)
+    If at > 0 Then
+        tail = Mid$(said, at + Len(code))
+        If Mid$(said, 1, at - 1) = "Calculation stopped. " Then
+            If EngineSettle_FaultYear > 0 Then when = " in " & CStr(EngineSettle_FaultYear)
+            said = "The calculation stopped" & when & ": " & StopReason(code) & ". This is a fault in the workbook, not in your entries. " & _
+                "No results were changed. Please report it with code " & code & "." & tail
+        Else
+            when = StopReason(code)
+            said = Mid$(said, 1, at - 1) & UCase$(Mid$(when, 1, 1)) & Mid$(when, 2) & " (code " & code & ")" & tail
+        End If
+    End If
+    DialogText = said
+AsItIs:
+End Function
+
+' Find the first stop code of a text, such as S4 or S12f. Return its place, or 0.
+' Rule: a code counts only as a word of its own, so a cell such as Tax_Tables!S4 is not one.
+' Source: record:what-the-dialog-says
+Private Function StopCode(ByVal said As String, ByRef code As String) As Long
+    Dim words() As String
+    Dim word As String
+    Dim at As Long
+    Dim i As Long
+    words = Split(said, " ")
+    at = 1
+    For i = 0 To UBound(words)
+        word = words(i)
+        If Len(word) > 1 And Mid$(word, Len(word), 1) = "." Then word = Mid$(word, 1, Len(word) - 1)
+        If word Like "S#" Or word Like "S#[a-z]" Or word Like "S##" Or word Like "S##[a-z]" Then
+            code = word
+            StopCode = at
+            Exit Function
+        End If
+        at = at + Len(words(i)) + 1
+    Next i
+End Function
+
+' Say in words which check of a year failed.
+' Rule: each code EngineSettle raises has its own words, and any other code has the general ones.
+' Source: record:what-the-dialog-says
+Private Function StopReason(ByVal code As String) As String
+    Select Case code
+        Case "S2"
+            StopReason = "the withdrawal does not match its split between accounts"
+        Case "S3"
+            StopReason = "the Roth withdrawal does not match its parts"
+        Case "S4"
+            StopReason = "the taxes paid and still owed do not add up to the taxes due"
+        Case "S5"
+            StopReason = "the spending paid and still owed does not add up to the spending due"
+        Case "S6"
+            StopReason = "the year's cash does not add up"
+        Case "S7"
+            StopReason = "the brokerage cost basis or gain does not add up"
+        Case "S8"
+            StopReason = "an account balance does not add up"
+        Case "S9"
+            StopReason = "a result is not a number"
+        Case "S11"
+            StopReason = "the shortfall does not match the year's status"
+        Case "S12a", "S12b", "S12c", "S12d", "S12e", "S12f", "S12g"
+            StopReason = "the required withdrawal does not agree with the rest of the year"
+        Case Else
+            StopReason = "a check of the calculation failed"
+    End Select
+End Function
 
 ' Test seam: a second request arrives while this run is in progress. It must be refused
 ' as busy, and this run goes on as it was requested.

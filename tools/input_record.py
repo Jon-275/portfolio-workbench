@@ -13,7 +13,15 @@ from state_policy import WORKBOOK_JURISDICTION_ROW
 
 FIRST_ROW = 129
 SECOND_ROW = 161
-LAST_ROW = 189
+LAST_ROW = 192
+# The last lines of the last page: what the figures of the report are, and what they leave out.
+READING_ROW = 189
+READING = (
+    ('Withdrawals', 'Before tax. The year’s taxes are paid from income and withdrawals.'),
+    ('Returns', 'The base plan earns your investment mix’s expected return every year, after the yearly fee and before inflation.'),
+    ('Not included', 'Local, property and sales taxes, moves between states, life insurance and changes in state law. The plan never '
+                     'takes a taxed HSA withdrawal to cover a shortfall. The model guide has the full list.'),
+)
 PAGE_BREAKS = (FIRST_ROW - 1, SECOND_ROW - 1)
 FIRST_HEADERS = FIRST_ROW + 7
 SECOND_HEADERS = SECOND_ROW + 7
@@ -162,10 +170,16 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         ))
 
 
+    display(f'B{READING_ROW}', 'How to read these results', 'report_section')
+    for row, (label, text) in enumerate(READING, READING_ROW + 1):
+        display(f'B{row}', label, 'report_caption')
+        display(f'D{row}', text, 'report_caption')
+
+
 def merges():
     ranges = [f'B{row}:I{row}' for row in (
         FIRST_ROW,FIRST_ROW+1,FIRST_ROW+3,FIRST_ROW+5,FIRST_ROW+21,FIRST_ROW+22,FIRST_ROW+24,
-        SECOND_ROW,SECOND_ROW+1,SECOND_ROW+3,SECOND_ROW+5,SECOND_ROW+21)]
+        SECOND_ROW,SECOND_ROW+1,SECOND_ROW+3,SECOND_ROW+5,SECOND_ROW+21,READING_ROW)]
     for row, _, _, entries in EACH_PAGE:
         ranges += [f'B{row}:E{row}', f'F{row}:I{row}']
         for i in range(row + 1, row + len(entries) + 1):
@@ -173,4 +187,6 @@ def merges():
     for row in range(SECOND_ROW+23, SECOND_ROW+27):
         ranges += [f'B{row}:E{row}', f'F{row}:I{row}']
     for row in range(FIRST_ROW+25,FIRST_ROW+28):ranges += [f'B{row}:D{row}',f'F{row}:H{row}']
+    for row in range(READING_ROW + 1, LAST_ROW + 1):
+        ranges += [f'B{row}:C{row}', f'D{row}:I{row}']
     return ranges

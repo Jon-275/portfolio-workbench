@@ -71,7 +71,7 @@ MAX_CHUNK_TEXT = 8000
 NUMBER_FORMAT = '0.00000000000000E+00'
 STATES = ('invalid', 'none', 'stale', 'review', 'current')
 BANNERS = {
-    'invalid': 'An input cannot be read. Fix it, then Calculate.',
+    'invalid': 'An entry needs attention. Choose Calculate plan to see which one.',
     'none': 'Calculate the plan.',
     'stale': 'Results are out of date. Calculate.',
 }
@@ -313,6 +313,21 @@ def banner_formula() -> str:
     return (f'IF({status}="invalid","{BANNERS["invalid"]}",IF({status}="none","{BANNERS["none"]}",'
             f'IF({status}="stale","{BANNERS["stale"]}",IF({status}="review","The plan needs review from "'
             f'&Engine_ReviewYear&" ("&Engine_ReviewRule&"). Later years are not shown.",""))))')
+
+
+# What Summary says of the base result on its first page, which the banner is not printed on.
+RESULT_LINES = {
+    'current': 'Up to date with the inputs.',
+    'none': 'Not calculated yet. Choose Calculate plan.',
+    'stale': 'Out of date. Choose Calculate plan.',
+}
+
+
+def result_formula() -> str:
+    """The line on Summary for each state. It reads the base status and works out no state itself."""
+    tests = ''.join(f'IF(Engine_BaseStatus="{state}","{text}",' for state, text in RESULT_LINES.items())
+    return (f'{tests}IF(Engine_BaseStatus="review","Needs review from "&Engine_ReviewYear&". Later years are not shown.",'
+            f'"{BANNERS["invalid"]}"' + ')' * (len(RESULT_LINES) + 1))
 
 
 def cap_cells() -> list[tuple[str, str]]:

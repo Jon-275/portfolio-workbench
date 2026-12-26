@@ -182,6 +182,9 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
             reader._number(value, place)
         if row == input_order.SURVIVOR_SHARE_ROW and not 0 <= reader._number(value, place) <= 1:
             reader._invalid(place, 'expected a share from zero to one')
+        if detailed and row in (104, 105):
+            # Like the workbook's healthcare check, judge the two Medicare start ages where healthcare is priced by person.
+            reader._integer(value, place, 0, 126)
         values[row] = None if value == '' else value
     values[130] = reader._integer(reader._cell(sheet['B130'], 'Inputs!B130'), 'Inputs!B130', reader._OPENING_YEAR, 9874)
     fee = values[131] = reader._number(reader._cell(sheet['B131'], 'Inputs!B131'), 'Inputs!B131')

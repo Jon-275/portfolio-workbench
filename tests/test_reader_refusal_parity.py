@@ -12,7 +12,7 @@ class ReaderRefusalCensusTests(unittest.TestCase):
         sites = census.sites()
         self.assertEqual(len(set(sites)), len(sites))
         self.assertEqual(Counter(sites), {site: entry['count'] for site, entry in census.census().items()})
-        self.assertEqual(sum(site.startswith('plan_inputs:_entered:') for site in sites), 15)
+        self.assertEqual(sum(site.startswith('plan_inputs:_entered:') for site in sites), 16)
         self.assertEqual(sum(site.startswith('scenario:_risk_inputs:_number:') for site in sites), 3)
 
     def test_every_site_has_a_witness_or_a_specific_reason(self):
@@ -57,7 +57,7 @@ class ReaderProofControls(unittest.TestCase):
             lines.append(accepted if case.vba == live.VALID else stopped + case.vba)
             state = '61|stale|OK'
             if case.mapping == 'invalid':
-                state = '0|invalid|Extend or correct the plan'
+                state = '0|invalid|Market risk needs a plan with at least one year after the opening year. Check Plan through age and any message on Plan Inputs.'
             if case.name == 'selector':
                 state = '0|invalid|Check Medicare return history inputs'
             if case.name == 'taxable':
@@ -98,7 +98,7 @@ class ReaderProofControls(unittest.TestCase):
                 ('selector', 'Calculation error at Inputs!B7 formula', '0|invalid|Check Medicare return history inputs',
                  'Check the active plan inputs.', '0|invalid|OK'),
                 ('taxable', 'Check the active plan inputs.', '0|invalid|Check tax inputs',
-                 'Check taxable basis at Inputs!B25/B51.', '0|invalid|Extend or correct the plan'),
+                 'Check taxable basis at Inputs!B25/B51.', '0|invalid|Market risk needs a plan with at least one year after the opening year. Check Plan through age and any message on Plan Inputs.'),
                 ('cap', 'InputAboveCap: Inputs!B25 is above the cap.', '61|invalid|OK',
                  'InputAboveCap: an Inputs money row is above the cap or not a number.', '61|stale|OK')):
             with self.subTest(case=name):

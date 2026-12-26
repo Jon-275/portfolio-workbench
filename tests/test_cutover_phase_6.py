@@ -77,7 +77,6 @@ import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
-import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
 from shared_state_baseline import zero_returns
@@ -119,7 +118,7 @@ FROZEN = {
     ('Asset_Allocation', 'B95'): (968, '2182d96de6fe6733c4506e7c5bffa911090db05c67f7d082147839fc85aff3eb'),
     ('Risk Results', 'B3'): (808, '0f11e13766e4218a2e183392e850ed88e1f4b0cffd080eda859969acb104bbbb'),
     ('Engine_State', 'B4'): (2724, 'e7531fe72c36cdf3e598489eb8c34a9a2a63ff7dc7ed254a1af0fc05cb248c96'),
-    ('Engine_State', 'AL4'): (1811, '112e57081de4dec9da064868354e7b3366d84c34bd4e6fc7f7dda491bddc68b5'),
+    ('Engine_State', 'AL4'): (1911, '2b15006f68d9a65b50f91ff5bd5d98f9dba26c95707c094bc237db5092f7826b'),
     ('Engine_State', 'AL5'): (5261, 'd688b7a72dd007e32427a4793739ca5d5bbf84f8947c5f6728c60f1da884cf42'),
     ('Engine_State', 'AL6'): (5312, '8536489b4751c217899c0ffa34d021eec3b8fde3f019dab1e901ac00ab5ceab8'),
 }
@@ -559,10 +558,9 @@ class Sources(unittest.TestCase):
         self.assertEqual(len(current), dispositions.tests_now())
 
     def test_engine_is_untouched(self) -> None:
-        """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
+        """No engine module changed with this unit: the CP3 record has the digest of phase 4. test_cp6_scope holds the code since."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(policy_moves.engine_module_findings(), [])
         self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
         self.assertEqual(LIMIT, 800)
 

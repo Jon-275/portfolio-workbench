@@ -233,8 +233,8 @@ def _conversion_witnesses(text: str) -> list[str]:
     return lines
 
 
-# How many of the 61 live refusal edits each reader group runs.
-READER_GROUPS = (16, 15, 15, 15)
+# How many of the 62 live refusal edits each reader group runs.
+READER_GROUPS = (16, 16, 15, 15)
 
 
 def _witnesses(part: str, text: str) -> list[str]:
