@@ -17,7 +17,8 @@ from types import ModuleType
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
 # New modules must be wired or named here with the task that wires them.
-NOT_IN_CI: dict[str, str] = {'test_engine_step_names': 'wired by the L07 milestone merge'}
+NOT_IN_CI: dict[str, str] = {'test_engine_step_names': 'wired by the L07 milestone merge',
+                             'test_engine_storage': 'wired by the L07 milestone merge'}
 CANDIDATE_READERS = frozenset({'test_engine_base_plan_parity', 'test_engine_product_state', 'test_product_reader_groups',
                                'test_engine_shown_verdict', 'test_engine_context',
                                'test_engine_market_status', 'test_engine_denominators', 'test_engine_calendar',

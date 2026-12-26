@@ -18,7 +18,7 @@ ENGINE_SHA = '40492e449548eb3cf891b4282155a40bb096cf1f782fbb4da405787e99e6e7ab'
 PART_COUNTS = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
-    'recovery': (32, 1, 1, 12, 1),
+    'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
 }
@@ -62,7 +62,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         (9, 152, 14, 10, 21, 12, 9, 49, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
-        (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6,
+        (39, 9, 30, 12, 33, 55, 34, 12, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6,
          4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5,
          35, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14, 145), {}),
 }
