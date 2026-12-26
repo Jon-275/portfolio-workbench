@@ -124,7 +124,7 @@ def verify_staged(path: Path, case: dict[int, tuple[object, bool]], *, joint: bo
         assert {row: model_inputs[f'I{row}'].value for row in case} == expected
         assert (model_inputs['B71'].value, model_inputs['B154'].value) == ('OK', first)
         assert (model_inputs['B70'].value > 0, shown) == (first == 'OK', 'Ready to review' if first == 'OK' else first)
-    print(f'PASS inputs no rule uses yet, {"Joint" if joint else "Single"}: {first}', flush=True)
+    print(f'PASS rows added in v1.8.0, {"Joint" if joint else "Single"}: {first}', flush=True)
 
 
 def main() -> None:

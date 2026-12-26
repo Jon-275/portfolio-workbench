@@ -529,8 +529,9 @@ def engine_receipt(file: Path, cells: Iterable[str] = ()) -> dict[str, Any]:
     ``walk_first_failure_age`` is the shown run's. The reconcile figures are of the run under the
     workbook's cent requests (``cent_run``), which the formula workbook's rows are held to.
     A workbook that predates unit OR-1 (the tracked v1.7.0 workbook, until the release
-    rebuild) is replayed on its own Oregon amounts (``workbook_oregon_amounts``), and on any claim
-    age it took (``saved_ledger.any_claim_age``). All runs
+    rebuild) is replayed on its own Oregon amounts (``workbook_oregon_amounts``), its own
+    Medicare surcharge, any claim age it took (``saved_ledger.any_claim_age``) and no yearly
+    limit on 401(k) or HSA saving. All runs
     hold ``ENGINE_LOCK``: the H2-undone and cent runs patch shared engine functions, so no
     other case may run the engine while they do.
     """
@@ -544,12 +545,18 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
     """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``.
 
     A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
-    Its returns had no deduction for people aged 65 or over (task cp5-m1), so its replay has none.
+    Its Medicare surcharge follows the rule before task cp5-h5a, so the model gets that rule's table (``v170_surcharge``).
+    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5) no Social Security earnings test (task cp5-h1-4)
+    and no deduction for people aged 65 or over (task cp5-m1), so none applies here (``saved_ledger.no_limits``).
     """
     import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
 
-    scenario = saved_ledger.live(file)
-    model = NativeAnnualModel(saved_ledger.without_senior_deduction(scenario) if priced_before_or1(file) else scenario)
+    older, scenario = priced_before_or1(file), saved_ledger.live(file)
+    model = NativeAnnualModel(saved_ledger.no_limits(scenario) if older else scenario)
+    if older:
+        import v170_surcharge  # here for the same reason
+
+        v170_surcharge.put_back(model)
     plan = model.run(model.baseline_returns, audit=True)
     rows = {source.row: position for position, source in enumerate(model.scenario.years)}
     shown: dict[str, Value] = {}

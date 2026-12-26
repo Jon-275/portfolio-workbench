@@ -68,7 +68,8 @@ DIGITS = 989
 # chart rounding) moved it. K-5b1 adds one fact, PAYING (place 112 of the facts vector, design K-5 section 0), to every
 # year's facts: the digest moved from b2fb82b2... to 612458a6...; with PAYING left out of the facts the branch gives
 # b2fb82b2... again, so no other output moved. Task cp5-h4-3 gives places 55 and 56 the primary's own saving in place of the
-# household's: 29 years of mo-joint hold half of the figure they held, and every request and every answer is the same. Task
+# household's. Place 55 moves in 29 years: 24 of mo-joint, to half of it, and 5 of x-ks-joint-save-cobra-sell, whose share is
+# 0.55 (20,500 to 11,275 in 2027). Every request and every answer is the same. Task
 # cp5-h1-5 gives place 53 the primary's share of the benefits, here the half of v1.7.0, and adds each spouse's benefits last.
 # Answers of the three Missouri couples with a taxed benefit differ in their last bits, in 37 years, and in 10 requests of mo-joint
 # two rule changes on one point are now one.

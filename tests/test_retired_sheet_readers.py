@@ -38,6 +38,9 @@ from workbook_formulas import FormulaView, address_of, column_letter, references
 ROOT = Path(__file__).resolve().parents[1]
 RATCHET = json.loads((Path(__file__).with_name('retired_sheet_readers.json')).read_text(encoding='utf-8'))
 SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(encoding='utf-8'))
+# SHORT holds the texts of the published workbook. Since task cp5-c1 the verdict of the build also shows the status in Inputs!B154.
+METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))') for text in texts]
+           for cell, texts in SHORT['metrics'].items()}
 TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
@@ -45,8 +48,8 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 82,
-          'marker of a staged column': 23, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4420}
+          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
+          'marker of a staged column': 1, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4424}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -69,9 +72,11 @@ class CandidateRulesTest(unittest.TestCase):
         historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
+        # Moved from 7f9d5b79... by cp5-h4-3, which changed two headings to "Match not made", and then
+        # from 4fd96d8d... by cp5-h4-5, which changed one to "HSA amount not saved".
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '7f9d5b79f037bc73f4c97e91cd1c66f9250e2616354f9710f14ade614439eef4')
+                         '423f56a5d83818194f0edd0ea530ede21f957a9f8ad75ed2874f87b40715ad56')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
@@ -224,7 +229,8 @@ class CandidateWorkbookTest(unittest.TestCase):
 
     def test_flag_dependents(self) -> None:
         """Pin every downstream report address, including indirect year and age lookups."""
-        for address, (before, after) in SHORT['metrics'].items():
+        self.assertEqual([cell for cell in METRICS if METRICS[cell] != SHORT['metrics'][cell]], ['B25'])
+        for address, (before, after) in METRICS.items():
             self.assertEqual(self.release.cell('Planning Metrics', address).formula, before)
             self.assertEqual(self.candidate.cell('Planning Metrics', address).formula, after)
         reports = report_census.REPORT_SHEETS + report_census.INPUT_SHEETS
@@ -262,7 +268,9 @@ class CandidateWorkbookTest(unittest.TestCase):
                 targets.update(more)
             # A helper cell of a long formula (unit K9-6) is part of its owner, which is among the targets.
             helpers = {(s, r.replace('$', '')) for s in reports for r in engine_candidate.formula_parts(view, s)}
-            self.assertEqual(sorted(targets & helpers), [('Summary', 'O2')] if view is self.candidate else [])
+            # O2 is of the first line of Summary, and O8 and O10 are of the line on Social Security, B58 (cp5-h1-2).
+            self.assertIn(('Summary', 'B58'), targets)
+            self.assertEqual(sorted(targets & helpers), [('Summary', cell) for cell in ('O10', 'O2', 'O8')] if view is self.candidate else [])
             targets -= helpers
             self.assertEqual(Counter(s for s, a in targets), SHORT['counts'])
             keys = sorted(f'{s}!{a}' for s, a in targets)
@@ -642,8 +650,8 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             return 'Summary action guidance'
         return None
     if left.formula is not None and right.formula is not None:
-        if sheet == 'Planning Metrics' and address in SHORT['metrics']:
-            return 'base verdict and gap' if [left.formula, right.formula] == SHORT['metrics'][address] else None
+        if sheet == 'Planning Metrics' and address in METRICS:
+            return 'base verdict and gap' if [left.formula, right.formula] == METRICS[address] else None
         moved = left.formula
         if address in shape:
             if (sheet, address) == ('Inputs', 'A3'):

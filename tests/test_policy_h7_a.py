@@ -352,7 +352,8 @@ class Notices(unittest.TestCase):
         assert cell is not None
         self.assertEqual(build['Plan Inputs'][f'H{cell[1][1:]}'][''], 'Inputs!B155')
         for sheet, place in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn('Inputs!$B$155', build[sheet][place][''])
+            self.assertIn('Inputs!$B$160', build[sheet][place][''])
+        self.assertIn('B155', build['Inputs']['F160'][''])
         self.assertIn('estimates are in use. See the notes beside the inputs.', build['Plan Inputs']['A3'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):
@@ -538,7 +539,7 @@ class Movement(chain.ChainTests):
     def test_only_a_stored_75_became_blank(self) -> None:
         """The one input read differently: 48 recorded households held 75 and are blank now, and the 4 that hold 73 keep it.
 
-        With the 75 typed in again, each recorded household gives every figure of the base by hex.
+        Read as v1.7.0 recorded it, with its 75 and every HSA share at 100%, each household gives every figure of the base by hex.
         """
         entered = {name: (saved_ledger.plan_inputs(baseline.read(name)), chain.household_inputs(name))
                    for name in moves.names('households')}

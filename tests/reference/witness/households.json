@@ -33,7 +33,7 @@
     "role": "witness",
     "years": 60,
     "before_sale": 0,
-    "active_first_gap": 37
+    "active_first_gap": null
   },
   "age/rmd": {
     "role": "witness",

@@ -80,7 +80,7 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 2, 'Year_Policy': 3}
+STAGED_WIDTHS: dict[str, int] = {}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
 WRITTEN = {
     'cp5-h7-a': (
@@ -104,6 +104,10 @@ WRITTEN = {
     'cp5-h4-2': 'year_policy.catch_up_limit year_policy.catch_up_60_63_limit',
     'cp5-h4-3': 'projection.employer_unmade_primary projection.employer_unmade_spouse year_policy.annual_additions_limit',
     'cp5-h4-4': 'year_policy.roth_catch_up_wage_threshold',
+    'cp5-h4-5': (
+        'projection.hsa_contribution_excess projection.hsa_contribution_status year_policy.hsa_self_only_limit '
+        'year_policy.hsa_family_limit year_policy.hsa_catch_up_limit'
+    ),
     'cp5-h1-2': (
         'projection.benefit_index_primary projection.benefit_index_spouse projection.benefit_gross_primary '
         'projection.benefit_gross_spouse projection.benefit_gross_total'
@@ -126,12 +130,7 @@ GREYED_TO = {'Projection': 'DJ', 'Healthcare': 'AH', 'Year_Policy': 'FW'}
 # Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
-WRITTEN_BY_TASK = {
-    'cp5-h4-5': (
-        'projection.hsa_contribution_excess projection.hsa_contribution_status year_policy.hsa_self_only_limit '
-        'year_policy.hsa_family_limit year_policy.hsa_catch_up_limit'
-    ),
-}
+WRITTEN_BY_TASK: dict[str, str] = {}
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
@@ -287,8 +286,7 @@ class Registry(TestCase):
             self.assertEqual(later, list(range(first, first + len(later))))
             self.assertEqual(len(later), width + sum(field.sheet == sheet for field in written))
         self.assertEqual({field.v170_column for field in fields}, {''})
-        self.assertEqual({field.sheet for field in fields if field.type == 'text'}, {'Projection'})
-        self.assertEqual(sum(field.type == 'text' for field in fields), 1)
+        self.assertEqual(sum(field.type == 'text' for field in fields), 0)
         tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
         self.assertLessEqual(set(staged.values()), tasks)
         self.assertEqual({task.split('-')[0] for task in staged.values()}, {'cp5'})
@@ -660,7 +658,8 @@ class Tables(TestCase):
             'risk_engine/fact_fields.py': ['contribution_limits', 'earnings_test_exempt'],
             'risk_engine/ledger_view.py': ['contribution_limits', 'earnings_test_exempt'], 'risk_engine/ledger.py': ['senior_deduction'],
             'risk_engine/facts.py': ['contribution_limits', 'earnings_test_exempt', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414',
-                                     'C415', 'C416', 'B422', 'C417', 'B423', 'B507', 'B508', 'B509', 'B510',
+                                     'C415', 'C416', 'B422', 'C417', 'B423',
+                                     'C418', 'B424', 'C419', 'C420', 'B507', 'B508', 'B509', 'B510',
                                      'B511', 'B512', 'B476', 'B484', 'B485', 'B488', 'B498', 'B499'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
             'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
             'risk_engine/plan_inputs.py': ['source_entries'],
@@ -772,7 +771,7 @@ class Controls(TestCase):
         with patch.object(ledger_view, '_opening', planted), self.assertRaisesRegex(ValueError, f'{field.name} is staged and holds'):
             ledger_view.kernel_values(model, years)
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
-        line = '    kinds(r, PROJECTION_HSA_CONTRIBUTION_EXCESS) = ENGINE_CELL_BLANK\n'
+        line = '    kinds(r, PROJECTION_SENIOR_DEDUCTION) = ENGINE_CELL_BLANK\n'
         self.assertEqual(blank_positions(source.replace(line, '')), staged_positions()[1:])
         with self.assertRaisesRegex(ValueError, 'another statement'):
             blank_positions(source.replace(line, line.replace('BLANK', 'NUMBER')))
