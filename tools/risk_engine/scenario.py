@@ -1294,7 +1294,8 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         wage_index = index if real_wage_growth else 1
         wages = inputs[12] * wage_index * (1 + inputs[13]) ** step if working else 0
         primary = wages if primary_only or survivor or inputs[11] == 1 else wages * inputs[126]
-        # The engine stops each person's saving at the yearly limit. v1.7.0 had no limit.
+        # The engine stops each person's saving, and the employer's money, at the yearly limits. v1.7.0 had no limit.
+        match = computed['Projection', 'L'] if computed else inputs[33] * index if working else 0
         deferral = computed['Projection', 'J'] if computed else min(wages, inputs[32] * index) if working else 0
         owner = int(inputs[121]) if inputs[101] == 1 else 1
         owner_age = age if owner == 1 else spouse
@@ -1311,7 +1312,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         spending = max(0, inputs[36 if working else 37] - inputs[38]) * index + fixed
         spending *= inputs[56] if survivor else 1
         care = inputs[59] * (1 + inputs.get(132, inputs[14])) ** step if inputs[58] <= age < inputs[58] + inputs[60] else 0
-        projection_expected.update(I=wages, J=deferral, K=hsa, L=inputs[33] * index if working else 0,
+        projection_expected.update(I=wages, J=deferral, K=hsa, L=match,
                                    N=social_security, O=other, AG=exempt, AW=spending,
                                    AX=one_offs.get(year, 0) * index, AY=care, BT=primary, BU=wages - primary)
         _matches(cash['AB'], wages - deferral - hsa + social_security + other * inputs[86]
