@@ -1839,7 +1839,7 @@ CP5_H5B = TaskCount('cp5-h5b', added=32, modules=('test_policy_h5b',), tests=(
 CP5_H4_1 = TaskCount('cp5-h4-1', added=28, modules=('test_policy_h4_1',))
 CP5_H4_2 = TaskCount('cp5-h4-2', added=22, modules=('test_policy_h4_2',))
 CP5_H4_3 = TaskCount('cp5-h4-3', added=26, modules=('test_policy_h4_3',))
-CP5_H4_4 = TaskCount('cp5-h4-4', added=33, modules=('test_policy_h4_4',))
+CP5_H4_4 = TaskCount('cp5-h4-4', added=34, modules=('test_policy_h4_4',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141

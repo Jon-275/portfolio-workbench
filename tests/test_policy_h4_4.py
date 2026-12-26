@@ -9,7 +9,8 @@ an estimate that the plan discloses beside the entry, on the report pages and in
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Notice`` the words a person
-sees, ``Written`` the ledger field the unit fills, ``InCalc`` the VBA engine and the formulas, and ``Movement`` what moves.
+sees, ``Written`` the ledger field the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and
+the formulas, and ``Movement`` what moves.
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ import test_written_rows as written_rows
 from contribution_policy import published_limits
 from risk_engine import facts, ledger
 from risk_engine.plan_inputs import PlanInputs
+from risk_engine.scenario import ScenarioError
 from workbook_recalc import recalculate
 
 PRIMARY_PRIOR, SPOUSE_PRIOR = 152, 153
@@ -440,6 +442,24 @@ def cases() -> dict[str, PlanInputs]:
         'h44-sells': saver(None, salary=160_000, r14=0.025, r36=140_000, r25=800_000, r51=200_000),
         **{name: python_baseline_model.inputs(baseline.read(name)) for name in ('audit-claim-employed62', 'x-fl-joint-hsa-limit-aca', 'texas-example')},
     }
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_whose_catch_up_must_be_roth_is_read(self) -> None:
+        """A saved engine run without that catch-up is read, by an entry, by the plan's own wages and by the estimate for a blank."""
+        column = h41.SAVED_COLUMN
+        saver = {8: 1972, 10: 65, h41.REQUEST: 60_000}
+        # At 55 in 2027. Wages of 160,000 before stop the first catch-up only: 120,000 a year is below every threshold.
+        entered = {**saver, h41.SALARY: 120_000, PRIMARY_PRIOR: 160_000}
+        for entries, saved in ((entered, [25_500, 34_500, 35_000]), ({**saver, h41.SALARY: 200_000}, [25_500, 26_000, 26_500])):
+            with self.subTest(entries=entries):
+                found, read = h41.read_back(entries)
+                self.assertEqual([year.projection[column] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
+                self.assertEqual([year.projection[column] for year in read.years[:3]], saved)
+        with self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+            h41.read_back(entered, {'Projection': {f'{column}6': 33_500}})
 
 
 class InCalc(written_rows.LedgerInCalc):
