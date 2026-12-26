@@ -516,13 +516,15 @@ Since task cp5-h1-4 a person's own wages, before any saving, withhold part of a 
 `EngineFacts.ReceivedCells` apply the functions of `social_security` to each person: 1 dollar for each 2 above the exempt amount
 before the year of 67, and 1 for each 3 in that year, on the months before the birth month. A survivor's benefit is tested on the
 primary's wages. `facts.earnings_exempt` and `EngineFacts.EarningsExempt` take the two monthly amounts of 2027 from their block and
-index, round and hold them up year by year. `Projection!CS`, `CT` and `CY` stay the benefits before the test. `CU` to `CZ` hold what is
-withheld and received, `DA` and `DB` say how each benefit stands, and `Projection!N` is what is received: it is still the one
+index, round and hold them up year by year. `Projection!CS`, `CT` and `CY` stay the benefits before the test. `CU`, `CV` and `CZ` hold what is
+withheld, `CW` and `CX` what is received, `DA` and `DB` say how each benefit stands, and `Projection!N` is what is received: it is still the one
 figure that every tax, credit, search, market trial and report reads. The age 67 and the 2, 3 and 10 of the law are named constants.
 The birth month of `Inputs` rows 150 and 151 is read only in the year of 67 with wages, a benefit and an earlier claim. There a
 blank is refused by the engines, the readers and the plan status; nothing is assumed. A longevity
 stress that lasts past the end age can need a month that the base plan does not. The base plan then has its result, and the
-engines refuse the market run with the row's name. The replay of a v1.7.0 workbook has no such test (`saved_ledger.no_limits`).
+engines refuse the market run with the visible row and no claim about the plan as entered.
+The exempt amounts never fall below those of 2027 or of an earlier plan year. With a later opening year the years between are not
+rounded one by one, which is accepted. The replay of a v1.7.0 workbook has no such test (`saved_ledger.no_limits`).
 Since task cp5-h1-5 a joint Missouri return splits the taxable benefits by what each spouse receives (`benefit_by_owner`), not in
 halves. `social_security.primary_share` and `EngineSocialSecurity_PrimaryShare` give the primary's part from 0 to 1, once a year,
 in `AnnualModel._period_of` and `EngineYear_PolicyPlaces`. It is exactly 1 for one person's benefit and for a survivor, and 0 with

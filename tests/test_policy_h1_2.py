@@ -369,9 +369,11 @@ RESTARTS = 'Social Security is included from age {}, stops after the first death
 STOPS = 'Social Security is included from age {}, stops after the first death and is not paid again.'
 WAITS = 'Cash income and accessible savings must cover retirement costs until Social Security starts at age {}.'
 WORKS = 'Social Security is included from age {}. Wages withhold all of it in years before age {}.'
-WORKS_ON = 'Social Security is included from age {}. Wages withhold all of it in some later years.'
+WORKS_ON = 'Social Security is included from age {}. Wages withhold all of it in some other years.'
+WORKS_FIRST = 'Social Security is included from age {}. Wages withhold all of it in earlier years.'
+WORKS_ALWAYS = 'Wages withhold all Social Security in this projection.'
 BOTH = 'Social Security is included from age {}. A death and wages leave years before age {} without it.'
-BOTH_ON = 'Social Security is included from age {}. A death and wages leave some later years without it.'
+BOTH_ON = 'Social Security is included from age {}. A death and wages leave some other years without it.'
 INCLUDED = 'Social Security is included from the first projected retirement year.'
 NEVER_PAID = 'No Social Security benefit is paid by the selected end age.'
 AGAIN = 'Social Security stops after the first death. Cash income and accessible savings must cover costs until it starts again at age {}.'
@@ -413,10 +415,18 @@ SAID: tuple[tuple[Mapping[str, Any], str, str], ...] = (
     ({**RISING, 'claims': (64, 70)}, WORKS.format(64, 67), INCLUDED + ' You claim at 64 and your spouse at 70.'),
     ({**RISING, 'joint': False, 'claims': (64, 70), 'last': 66}, WORKS_ON.format(64), 'The plan ends before a full retirement year.'),
     # A benefit that wages withhold from the first year is included from the first year that pays some of it.
-    ({**RISING, 'joint': False, 'claims': (64, 70), 'r12': 200_000}, FROM.format(67), INCLUDED),
+    ({**RISING, 'joint': False, 'claims': (64, 70), 'r12': 200_000}, WORKS_FIRST.format(67), INCLUDED),
+    ({'joint': False, 'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67}, WORKS_FIRST.format(67), INCLUDED),
+    # The plan ends before any of it is paid. The spouse's claim is still said.
+    ({'joint': False, 'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67, 'last': 66}, WORKS_ALWAYS, NEVER_PAID),
+    ({'claims': (62, 70), 'r12': 200_000, 'r13': 0, 'r32': 0, 'retires': 67, 'last': 66}, WORKS_ALWAYS,
+     NEVER_PAID + ' You claim at 62 and your spouse at 70.'),
     # Wages withhold a later year, and a death ends the benefit after it.
     (SHARED, BOTH.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
     ({**SHARED, 'last': 69}, BOTH_ON.format(64), NO_MORE + ' You claim at 70 and your spouse at 62.'),
+    # Wages withhold the first year, and a death ends the benefit after it is paid.
+    ({**SHARED, 'r12': 2_000_000, 'r13': -0.7}, BOTH.format(65, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({**SHARED, 'r12': 2_000_000, 'r13': -0.7, 'last': 69}, BOTH_ON.format(65), NO_MORE + ' You claim at 70 and your spouse at 62.'),
     # The spouse is paid on, so a death alone ends the benefit although the primary has wages.
     ({**SHARED, 'r126': 1}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
 )

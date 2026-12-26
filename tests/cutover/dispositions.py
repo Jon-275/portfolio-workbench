@@ -1857,7 +1857,7 @@ CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 
         ('test_policy_h1_1.Rule.test_no_rule_uses_the_spouse_age_yet',)),
 ))
 CP5_H1_3 = TaskCount('cp5-h1-3', added=36, modules=('test_policy_h1_3',))
-CP5_H1_4 = TaskCount('cp5-h1-4', added=44, modules=('test_policy_h1_4',))
+CP5_H1_4 = TaskCount('cp5-h1-4', added=45, modules=('test_policy_h1_4',))
 CP5_H1_5 = TaskCount('cp5-h1-5', added=20, modules=('test_policy_h1_5',), tests=('test_social_security.Rule.test_h1_5_split',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.

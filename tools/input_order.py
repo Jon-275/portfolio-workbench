@@ -107,7 +107,8 @@ STAGED = (
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
     StagedInput('spouse_benefit_amount', SPOUSE_BENEFIT_ROW, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit before the next January increase. The basis row below says which age it is for. '
+                'Joint only. Enter the yearly benefit before the next January increase, and before anything is withheld for wages. '
+                'The basis row below says which age it is for. '
                 'None: 0.', 0, *_AMOUNT, 'money',
                 joint_only=True, used=True),
     StagedInput('spouse_claim_age', SPOUSE_CLAIM_AGE_ROW, 'Spouse Social Security claim age', 'years',
@@ -164,8 +165,8 @@ class Benefit:
 
         Such a benefit need not be paid yet: the claim can be later in that year, or not made by someone over 70.
         """
-        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount paid now, or the amount at the '
-                'claim age if nothing is paid yet. The claim age is reached by the opening year.')
+        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount before any is withheld for wages, '
+                'or at claim age if not claimed yet. That age is reached by the opening year.')
 
 
 BENEFITS = (Benefit(BENEFIT_ROW, CLAIM_AGE_ROW, BASIS_ROW, 8), Benefit(SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SPOUSE_BASIS_ROW, 9))
@@ -205,8 +206,8 @@ NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
-    BENEFIT_ROW: ('Enter your own yearly benefit before the next January increase. The basis row below says which age it is for. '
-                  'No benefit: 0. A spouse’s benefit has its own row.'),
+    BENEFIT_ROW: ('Enter your own yearly benefit before the next January increase, and before anything is withheld for wages. '
+                  'The basis row below says which age it is for. No benefit: 0. A spouse’s benefit has its own row.'),
     CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE} '
                     'In a Joint plan it still sets when a survivor’s benefit starts.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',
