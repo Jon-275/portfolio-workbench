@@ -253,6 +253,9 @@ NOTES = {
     88: 'Use the same start and end age for a one-year payment.',
     95: 'Enter the confirmed withdrawal age. Use 126 when access is unconfirmed.',
     96: 'Joint only. Enter the confirmed withdrawal age, or 126 when access is unconfirmed.',
+    **dict.fromkeys((102, 103), '0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.'),
+    **dict.fromkeys((108, 109), 'Enter yearly basic Medicare premiums. See the Input reference.'),
+    **dict.fromkeys((116, 117), 'Use 1 if eligible or 0 otherwise. See the Input reference.'),
     **dict.fromkeys((138, 139), f'{MEDICARE_YEARS} Enter MFJ or Single, as on that return.'),
     **dict.fromkeys((140, 141), f'{MEDICARE_YEARS} Enter the year on that return.'),
     **dict.fromkeys((122, 123), f'{MEDICARE_YEARS} Enter adjusted gross income plus tax-exempt interest, '

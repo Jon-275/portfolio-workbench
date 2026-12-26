@@ -123,7 +123,7 @@ def move_metrics(template, updates, styles, put):
                 style = 'report_percent'
         put(METRICS, address, value, style)
     put(METRICS, 'A1', 'Planning metrics', 'report_title')
-    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
+    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Plan Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
     put(METRICS, 'A3', 'Does the plan cover its costs?', 'report_section')
     for row, label in {
         6: 'Workplace Roth unavailable at end (today’s dollars)',

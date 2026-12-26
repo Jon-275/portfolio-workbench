@@ -442,7 +442,7 @@ def guidance(start_sheet):
             'A27': 'Largest amount unpaid in one year',
             'C27': 'Includes unpaid required spending and taxes.',
             'A30': 'Estimated tax on traditional savings today',
-            'C30': 'Uses the tax rate you enter on Inputs.',
+            'C30': 'Uses the tax rate you enter on Plan Inputs.',
             'C34': 'This is the gap in planned savings. Required costs are checked above.',
             'C42': 'Total moved from traditional savings to Roth, in the dollars of each year.',
         },
