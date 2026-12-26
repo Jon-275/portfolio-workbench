@@ -130,6 +130,8 @@ class ExamplePdfTests(unittest.TestCase):
                     self.assertNotIn('xl/calcChain.xml', copy.namelist())
                     self.assertNotIn(b'someone', copy.read('docProps/core.xml'))
                     chart = etree.fromstring(copy.read(prepare_report_print.PORTFOLIO_CHART))
+                # Calc splits the digits of each age on a level axis with this many years.
+                self.assertEqual(chart.find(f'.//{CHART}catAx/{CHART}txPr/{DRAWING}bodyPr').get('rot'), '-2700000')
                 for series in chart.iter(CHART + 'ser'):
                     labels = [node.text for node in series.findall(f'.//{CHART}strLit/{CHART}pt/{CHART}v')]
                     self.assertEqual((labels[0], labels[-1], ''.join(labels[1:-1]).strip()), ('90', '95', ''))
