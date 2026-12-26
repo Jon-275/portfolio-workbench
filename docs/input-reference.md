@@ -8,7 +8,7 @@ Find your input by the section title in [Plan Inputs](#plan-inputs) or by the [v
 
 ## Plan Inputs
 
-Choose the scenario before entering figures. Check the active values as you work. Fields marked **Shared** apply to every scenario.
+Choose the scenario before entering figures. Check the active values as you work. A note that ends in **Shared by all scenarios** marks an entry that applies to every scenario. The **Units** column says what each number is. The **Status** column shows the age behind a birth year and, once the plan is calculated, the savings limits of the first plan year.
 
 | Section | What to enter or review |
 | --- | --- |

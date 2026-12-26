@@ -21,6 +21,8 @@ START_HERE = {
 SECTION_START = 7
 SHARED = frozenset((130, 131, 132))
 NUMERIC_PHASE_INPUTS = (8, 9, 10, 12, 36, 37, 53)
+# The savings that have a legal limit: the 401(k) contributions and those to an HSA. The build writes the limits beside them.
+SAVING_LIMITS = (32, 34)
 # The spouse's Marketplace credit start age uses the one free calculation row
 # before the one-time expenses, so market trials clone it with rows 4-133.
 SPOUSE_MARKETPLACE_START_ROW = 72
@@ -214,10 +216,28 @@ LABELS = {
     10: 'Retirement age', 53: 'Plan through age', 11: 'Number of wage earners',
     32: 'Annual pre-tax 401(k) contributions', BENEFIT_ROW: 'Your Social Security, annual benefit',
 }
-UNITS = {8: 'year', 9: 'year'}
+# The unit of each row. A row with a text entry has none. A new row needs a unit here before the page can be written.
+UNITS: Mapping[int, str] = {
+    **dict.fromkeys((7, 136, 137, 138, 139), ''),
+    **dict.fromkeys((25, 26, 27, 30, 31, 51, 122, 123, 127, 128, 152, 153), '$'),
+    **dict.fromkeys((12, 32, 33, 34, 35, 36, 37, 42, 43, 44, 46, 47, 49, 52, 59, 62, *range(106, 116), 118, 119, 120, 146), "today's $"),
+    38: '$ per year',    # the one yearly amount that does not grow with prices
+    **dict.fromkeys((13, 14, 41, 55, 56, 57, 61, 69, 86, 89, 90, 91, 124, 126, 131, 132, 144, 145), '%'),
+    60: 'years',
+    **dict.fromkeys((10, 45, 50, 53, 54, 58, 67, 72, 87, 88, 95, 96, 104, 105, 147), 'age'),
+    **dict.fromkeys((8, 9, 29, 39, 92, 93, 94, 130, 140, 141), 'year'),
+    **dict.fromkeys((40, 150, 151), 'month'),
+    **dict.fromkeys((11, 28, 48, 97, 121, 143, 148, 149), '1 or 2'),
+    **dict.fromkeys((68, 98, 101, 116, 117), '0 or 1'),
+    **dict.fromkeys((15, 16, 102, 103), 'code'),
+}
+_SHARED_NOTE = 'Shared by all scenarios.'
 MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan years. '
                   'With yearly budgets that is anyone retired and 65 or over.')
 NOTES = {
+    130: f'Enter the year your opening ages and balances apply to. {_SHARED_NOTE}',
+    131: f'Enter 0 if your investment returns already include fees. {_SHARED_NOTE}',
+    132: f'Enter a rate for medical costs or leave blank to use general inflation. {_SHARED_NOTE}',
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
@@ -296,6 +316,8 @@ LAYOUTS: Mapping[str, Mapping[str, str]] = {V1_VERSION: V1_ENTRIES, NATIVE_VERSI
 BIRTH_YEARS: Mapping[str, frozenset[str]] = {
     V1_VERSION: frozenset(), NATIVE_VERSION: frozenset(f'{column}{row}' for column in 'DEF' for row in (8, 9))}
 OLDEST_AGE = 125
+# The opening years the workbook accepts, so that the last age still has a year of four digits.
+OPENING_YEARS = (2026, 9999 - OLDEST_AGE)
 # What the example enters, for an edit that is written with no workbook at hand.
 EXAMPLE_ENTRIES: Mapping[str, object] = {
     'B130': 2026, **{f'{column}{row}': year for column in 'DEF' for row, year in ((8, 1991), (9, 1993))}}
@@ -399,6 +421,20 @@ def editor_instructions(text: str) -> str:
     return EDITOR_INSTRUCTIONS.sub(lambda match: f'{match[1]} {SHEET}', text)
 
 
+def age_formula(source: int) -> str:
+    """Return the text beside a birth year: the age the person reaches in the opening year, for the scenario in use.
+
+    It is empty while an entry it needs is not valid, and beside the spouse's year unless the plan is Joint. COUNT and COUNTIF
+    pass over an entry that is not a number, or is an error.
+    """
+    born, opening, profile = (f'B{ROWS[row]}' for row in (source, 130, 137))
+    first, last = OPENING_YEARS
+    text = (f'IF(AND({opening}=INT({opening}),{opening}>={first},{opening}<={last},{born}=INT({born}),{born}<={opening},'
+            f'{opening}-{born}<={OLDEST_AGE}),"Age "&({opening}-{born})&" in "&{opening},"")')
+    joint = f'COUNTIF({profile},"Joint")=1,' if source == 9 else ''
+    return f'IF(AND({joint}COUNT({born},{opening})=2),{text},"")' if joint else f'IF(COUNT({born},{opening})=2,{text},"")'
+
+
 def configure(put: Callable[[str, str, object, str | None], None], values: Mapping[str, object],
               template: Callable[[str], object], *, ready: str = '"Ready to review"',
               beside: Mapping[str, str] = MappingProxyType({})) -> None:
@@ -437,6 +473,10 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
             front(f'H{ROWS[staged.row]}', NOT_USED_YET, 'report_caption')
     for address, notice in beside.items():
         front(address, notice, 'report_caption')
+    for source in SAVING_LIMITS:
+        front(f'H{ROWS[source]}', '', 'report_caption')
+    for source in (8, 9):
+        front(f'H{ROWS[source]}', f'={age_formula(source)}', 'report_caption')
     front('J7', 'Find a section', 'report_section')
     for index, label in enumerate(HEADINGS, 8):
         front(f'J{index}', label, 'report_link')
@@ -446,7 +486,7 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
 
     for source, target in ROWS.items():
         front(f'A{target}', LABELS.get(source, value(f'A{source}')), 'label')
-        front(f'C{target}', 'Shared' if source in SHARED else UNITS.get(source, value(f'C{source}') or ''), 'report_caption')
+        front(f'C{target}', UNITS[source], 'report_caption')
         front(f'G{target}', NOTES.get(source, value(f'G{source}') or ''), 'report_caption')
         if source not in SHARED:
             active = f'Inputs!B{source}'

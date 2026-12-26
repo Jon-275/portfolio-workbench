@@ -527,7 +527,9 @@ class Build(TestCase):
                 visible, row = input_order.ROWS[staged.row], staged.row
                 for column, text in (('A', staged.label), ('C', staged.unit), ('G', staged.note)):
                     self.assertEqual(text_of(texts['Inputs'], f'{column}{row}'), text)
-                    self.assertEqual(text_of(texts[input_order.SHEET], f'{column}{visible}'), text)
+                    # The claim age is an age on the page. The hidden sheet keeps the word the release uses there.
+                    shown = 'age' if (staged.key, column) == ('spouse_claim_age', 'C') else text
+                    self.assertEqual(text_of(texts[input_order.SHEET], f'{column}{visible}'), shown)
                 self.assertEqual(formulas['Inputs'][f'B{row}'], f'INDEX($D{row}:$F{row},1,$B$4)')
                 self.assertEqual(formulas[input_order.SHEET][f'B{visible}'], f'Inputs!B{row}')
                 for column in 'DEF':
