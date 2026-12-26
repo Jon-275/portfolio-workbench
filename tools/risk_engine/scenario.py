@@ -894,7 +894,7 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
             accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
                         and not (staged.whole and value % 1))
         if not accepted:
-            _invalid(place, staged.refusal)
+            _invalid(place, staged.refusal.removesuffix('.'))
         entered[staged.row] = value
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
@@ -945,8 +945,8 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     if dated_history and not modern:
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
     check_birth_years(raw['Inputs'], selected_col, profile)
-    check_start_age(raw['Inputs'], selected_col)
     check_claim_age(raw['Inputs'], selected_col)
+    check_start_age(raw['Inputs'], selected_col)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'

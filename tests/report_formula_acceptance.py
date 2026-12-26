@@ -26,7 +26,7 @@ def add_income_timing_cases(source):
         (35, 60, 67, 95, 80, 'From age 81,'),
         (35, 60, 67, 80, 80, None),
         (70, 60, 67, 95, 55, 'From age 71,'),
-        (35, 60, 99, 95, 999, None),
+        (35, 60, 70, 65, 999, None),
     )
     expected = {}
     for index, (opening, retire, claim, end, death, note) in enumerate(cases):

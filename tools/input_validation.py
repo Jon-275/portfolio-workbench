@@ -117,7 +117,7 @@ RULES = {
 
 def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
     """The entry rule of an input row that no rule of the plan uses yet, for the cells a person fills."""
-    message = f'{staged.ask}, or leave it blank.' if staged.optional else f'{staged.ask}{staged.more}.'
+    message = f'{staged.ask}, or leave it blank.' if staged.optional else staged.ask + (staged.more or '.')
     return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
 
 

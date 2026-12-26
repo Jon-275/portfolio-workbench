@@ -88,9 +88,9 @@ ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'E
          150: 'Enter a whole month from 1 to 12', 151: 'Enter a whole month from 1 to 12',
          152: 'Enter an amount from 0 to 1 trillion', 153: 'Enter an amount from 0 to 1 trillion'}
 
-# What it adds after the place, for a person whose claim is made or late (cp5-h1-1).
-ADDED = {147: '. If benefits have started, enter the age when your spouse claimed. '
-              'If your spouse is over 70 and has not claimed, enter 70'}
+# What it adds after the place, for a claim that is made or late and for no benefit (cp5-h1-1).
+ADDED = {147: '. If your spouse has claimed, enter the age then. If they claimed after 70, or are over 70 and have not, enter 70. '
+              'With no benefit, enter 0 for it and any of these ages.'}
 
 
 def said_of(row: int) -> str:
@@ -619,7 +619,7 @@ class Validation(TestCase):
                 typed = Range(float(rule.findtext(X + 'formula1')), float(rule.findtext(X + 'formula2')),
                               rule.get('type') == 'whole', rule.get('allowBlank') == '1')
                 self.assertEqual((rule.get('operator'), rule.get('errorStyle'), rule.get('showErrorMessage')), ('between', 'stop', '1'))
-                self.assertEqual(rule.get('error'), asked.replace(f' on Plan Inputs row {shown}', '') + '.')
+                self.assertEqual(rule.get('error'), asked.replace(f' on Plan Inputs row {shown}', '').removesuffix('.') + '.')
                 with self.subTest(row=row, column=column):
                     self.assertEqual([value for value in (*accepted, *refused) if typed.accepts(value)], list(accepted))
             cell = f'B{row}'
