@@ -21,7 +21,7 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 
 from openpyxl import load_workbook
 
@@ -42,6 +42,7 @@ from shared_state_baseline import zero_returns
 from v170_price_path import primary_saving
 
 Record = Mapping[str, Any]
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
@@ -155,13 +156,15 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
     return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
 
 
-def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limits on 401(k) and HSA saving never bind, as v1.7.0 had none.
+def no_limits(inputs: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, whose yearly limits on 401(k) saving, an employer's money and HSA saving never bind.
 
-    Two rules of v1.8.0 on HSA saving stay: none from Medicare age on, and none by a survivor of the owner. No recorded plan
-    asks for either.
+    v1.7.0 had none of them. Two more rules of v1.8.0 on HSA saving stay, with yearly budgets: none from age 65 on, and none by a
+    survivor of the owner. No recorded plan or audit case asks for either: ``test_policy_h4_5.Movement`` holds that no year of one
+    has the status of either rule, but for a year at the entered Medicare age, which v1.7.0 stopped too.
     """
-    return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(('C413', 'C416', 'C418', 'C419'), NO_LIMIT)}))
+    limits = dict.fromkeys(('C413', 'C416', 'C418', 'C419'), NO_LIMIT)
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, **limits}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:
