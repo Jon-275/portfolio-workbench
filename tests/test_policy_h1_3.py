@@ -469,7 +469,7 @@ def probes() -> list[reader.Probe]:
              for value in (None, 0, 3, 1.5, 'x', '1')]
     found += [reader.plan(f'spouse-{value}', {**joint, f'D{THEIR_BASIS}': value}, f'{CELL[THEIR_BASIS]}: {STATUS[THEIR_BASIS]}', STATUS[THEIR_BASIS])
               for value in (None, 0, 3, 1.5, 'x', '1')]
-    found += [reader.plan('started', {'D8': 66, f'D{CLAIM}': 66, f'D{BASIS}': 2}, f'{CELL[BASIS]}: {STARTED[BASIS]}', STARTED[BASIS]),
+    found += [reader.plan('started', {'D8': 62, f'D{CLAIM}': 62, f'D{BASIS}': 2}, f'{CELL[BASIS]}: {STARTED[BASIS]}', STARTED[BASIS]),
               reader.plan('spouse-started', {**joint, 'D9': 66, f'D{THEIR_CLAIM}': 62, f'D{THEIR_BASIS}': 2},
                           f'{CELL[THEIR_BASIS]}: {STARTED[THEIR_BASIS]}', STARTED[THEIR_BASIS]),
               reader.plan('full-retirement-age', {f'D{BASIS}': 2, f'D{CLAIM}': 62}, reader.VALID, reader.VALID),
@@ -532,8 +532,11 @@ class InCalc(written_rows.LedgerInCalc):
         # LibreOffice counts a logical value as a number and Excel does not, so TRUE says nothing here. Both readers refuse it.
         build, book, wanted = chain.now('formulas')['Inputs'], Workbook(), []
         sheet = book.create_sheet('Checks')
-        told = [(row, {**dict(h5b.entered(state).values), **{key: value for key, value in case.items() if key not in (8, 9)}}, said)
-                for case, said in entry_cases() if not any(isinstance(value, bool) for value in case.values()) for state in [h5b.PAIR if case[137] == 'Joint' else h5b.PERSON] for row in (BASIS, THEIR_BASIS)]
+        # The reader stops at the first row, and each check speaks for its own, so the spouse's is asked with the primary's put right.
+        told = [(row, {**dict(h5b.entered(h5b.PAIR if case[137] == 'Joint' else h5b.PERSON).values), **case,
+                       **{person: 2026 - case[person] for person in (8, 9) if case.get(person, 0) > 125}},
+                 h5b.said(case if row == BASIS else {**case, BASIS: AT_CLAIM}))
+                for case, _ in entry_cases() if not any(isinstance(value, bool) for value in case.values()) for row in (BASIS, THEIR_BASIS)]
         broken = ({row: '=NA()'} for row in (AMOUNT, CLAIM, 8, THEIRS, THEIR_CLAIM, 9, 137))
         told += [(row, {**dict(h5b.entered(h5b.PAIR).values), THEIRS: 9_000, BASIS: 2, THEIR_BASIS: 2, **cells}, '') for cells in broken
                  for row in (BASIS, THEIR_BASIS)]

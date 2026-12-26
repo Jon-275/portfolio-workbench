@@ -30,7 +30,7 @@ CLAIM_AGE = (f'Enter a whole Social Security claim age from 62 to 70 on Plan Inp
              'enter 0 for it and any of these ages.')
 STAGED = input_order.STAGED[0].refusal
 STARTED = input_order.BENEFITS[0].started
-REFUSALS = (*(staged.refusal for staged in input_order.STAGED), STARTED)
+REFUSALS = (*(staged.refusal for staged in input_order.STAGED), *(benefit.started for benefit in input_order.BENEFITS))
 # What both engines and the workbook say of a past return: its status, its income and its year, by the row a person sees.
 NO_STATUS, NO_INCOME, NO_YEAR = (
     f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
