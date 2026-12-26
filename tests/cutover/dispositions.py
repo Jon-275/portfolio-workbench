@@ -1906,13 +1906,20 @@ CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations',
 # Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
 CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
+CP6_SPEED = TaskCount('cp6-speed', added=17, modules=('test_engine_storage',), tests=(
+    'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
+    'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
+    'test_vba_lint.StorageRuleTests.test_storage_given_to_a_parameter_that_can_change_it_is_a_finding',
+    'test_vba_lint.StorageRuleTests.test_the_owner_writes_and_the_others_read_with_the_module_in_front',
+    'test_california_schedule_capacity.CompactCalifornia.test_a_negative_zero_in_a_dense_vector_is_not_kept',
+    'test_base_transaction.BaseTransaction.test_a_message_names_the_sheet_and_the_button_as_the_workbook_shows_them'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_D2, CP6_U3,
-                                       CP6_U2)
+                                       CP6_U2, CP6_SPEED)
 
 
 def tests_now() -> int:
