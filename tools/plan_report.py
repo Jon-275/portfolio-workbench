@@ -40,21 +40,27 @@ DETAIL_GROUPS = (
         ('Projection', 'Full projection', 'Year-by-year income, assets and portfolio balances.'),
         ('Roth_Access', 'Roth account access', 'Balances and available withdrawals by owner.'),
         ('Healthcare', 'Healthcare', 'Coverage, premiums and credits by person.'),
+        ('Year_Policy', 'Rules by year', 'Tax brackets, limits and rates used in each year.'),
     )),
     ('Calculation checks', (
         ('Checks', 'Model checks', 'Reconcile cash, taxes, accounts and healthcare.'),
+        ('Funding_Detail', 'Withdrawal detail', 'How each year’s withdrawal was found, and any year that needs review.'),
     )),
     ('Supporting data and calculations', (
         (CONVERSION_DETAIL, 'Conversion detail', 'Tax, healthcare costs and withdrawals for each tested conversion.'),
         ('Report_Data', 'Report data', 'Source values for the plan and its chart.'),
         (risk.DATA_SHEET, 'Market risk data', 'Saved simulation results and their input comparison.'),
+        ('Engine_State', 'Calculation status', 'Whether the results match the current inputs.'),
     )),
     ('Market trial calculations', (
         ('Funding_Paths', 'Funding paths', 'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
         ('Funding_Path_Data', 'Funding path source data', 'Saved annual values for the three paths. Money is in each year’s dollars.'),
         ('Risk_Trials','Market trials','Native Excel results for paired market paths and stresses.'),
+        ('Path_Ledger', 'One market path', 'Yearly balances of one path, for the code you enter on that sheet.'),
     )),
 )
+# What each tab color stands for (report_layout.TAB_COLORS).
+TAB_KEY = 'Blue: your entries. Navy: results. Brown: tax rules. Slate: year by year. Gray: supporting data.'
 FIRST_TRANSITION_ROW = 41
 LAST_TRANSITION_ROW = 53
 FIRST_APPENDIX_ROW = 6
@@ -529,8 +535,8 @@ def index_rows():
 
 def configure_index(put):
     put(INDEX, 'B3', 'Appendix', 'report_title')
-    put(INDEX, 'B5', 'Inspect the schedules, source data and calculations behind your plan.', 'report_body')
-    put(INDEX, 'B6', 'Print Summary for the six-page report. Print Annual Detail separately for the full timeline.', 'report_caption')
+    put(INDEX, 'B5', 'Open any detail sheet behind your plan. Tab colors show what each sheet is for.', 'report_body')
+    put(INDEX, 'B6', f'{TAB_KEY} Print Summary for the six-page report. Print Annual Detail separately for the full timeline.', 'report_caption')
     for row, title, schedules in index_rows():
         put(INDEX, f'B{row}', title, 'report_section')
         for offset, (_, label, description) in enumerate(schedules, 1):
