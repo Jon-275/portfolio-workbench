@@ -126,7 +126,7 @@ class InventoryTests(TestCase):
     def test_each_rule_is_listed_once_with_a_kind_and_an_owner_only_for_a_jump(self) -> None:
         """Names are unique; a jump names its owner; payroll is constant and nothing else is."""
         rules = schedule_rules.RULES
-        self.assertEqual(rules, schedule_rules.FEDERAL_RULES + schedule_rules.STATE_RULES)
+        self.assertEqual(rules, schedule_rules.FEDERAL_RULES + schedule_rules.STATE_RULES + schedule_rules.SENIOR_RULES)
         self.assertEqual(len({rule.name for rule in rules}), len(rules))
         for rule in rules:
             self.assertIn(rule.kind, ('K', 'J', 'C'), rule.name)
@@ -134,6 +134,11 @@ class InventoryTests(TestCase):
         federal = Counter((rule.area, rule.kind) for rule in schedule_rules.FEDERAL_RULES)
         self.assertEqual(federal, {('Allocation', 'K'): 6, ('Federal', 'K'): 23, ('Payroll', 'C'): 2,
                                    ('Marketplace', 'J'): 3, ('Marketplace', 'K'): 2})
+        # The last two, so that no earlier code moves.
+        self.assertEqual([(code, rule.name) for code, rule in enumerate(rules, 1) if rule in schedule_rules.SENIOR_RULES],
+                         [(66, 'SeniorPhaseOut'), (67, 'SeniorDeductionGone')])
+        self.assertEqual({(rule.area, rule.measure, rule.kind) for rule in schedule_rules.SENIOR_RULES},
+                         {('Federal', 'federal_agi', 'K')})
         measures = {rule.measure for rule in schedule_rules.FEDERAL_RULES if rule.kind != 'C'}
         self.assertEqual(measures - set(MEASURES), set())
         self.assertEqual(tuple(rule.name for rule in rules if rule.area == 'Allocation'),

@@ -366,6 +366,20 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
     For j = 0 To 23
         v(QF_ACA_1_START + j) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START + j)
     Next j
+    ' The deduction for people aged 65 or over. A return that has nobody for it holds 0 in all four places.
+    v(QF_SENIOR_PEOPLE) = EnginePolicy_Senior(k, SENIOR_PEOPLE)
+    If v(QF_SENIOR_PEOPLE) <> 0 Then
+        v(QF_SENIOR_AMOUNT) = EnginePolicy_Senior(k, SENIOR_AMOUNT)
+        v(QF_SENIOR_PHASEOUT_RATE) = EnginePolicy_Senior(k, SENIOR_RATE)
+        v(QF_SENIOR_PHASEOUT_START) = EnginePolicy_Senior(k, SENIOR_START_JOINT)
+        If EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE Then
+            v(QF_SENIOR_PHASEOUT_START) = EnginePolicy_Senior(k, SENIOR_START_SINGLE)
+        End If
+    Else
+        v(QF_SENIOR_AMOUNT) = 0
+        v(QF_SENIOR_PHASEOUT_RATE) = 0
+        v(QF_SENIOR_PHASEOUT_START) = 0
+    End If
     v(QF_STATE_KIND) = EngineStatePolicy_Value(k, SPV_STATE_KIND)
     v(QF_CA_DEDUCTION) = EngineStatePolicy_Value(k, SPV_CA_DEDUCTION)
     v(QF_CA_SURTAX_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_THRESHOLD)

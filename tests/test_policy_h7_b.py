@@ -27,7 +27,7 @@ import python_baseline_model
 import saved_ledger
 import test_policy_h7_a as start_age
 import test_written_rows as written_rows
-from policy_reference import LAW, rmd
+from policy_reference import LAW, MODULES, rmd
 from risk_engine import annual, facts
 from risk_engine.ledger import BY_NAME
 from risk_engine.plan_inputs import PlanInputs
@@ -81,19 +81,26 @@ class Rule(unittest.TestCase):
                 self.assertGreater(sum(found.ledger(FORCED, year) > 0 for year in years(found)), 0)
 
     def test_surplus_of_the_worked_case(self) -> None:
-        """Pension 60,000 and 37,735.85 forced, less 42,000 spent and 11,929.39 of tax: 43,806.46 is saved, once."""
+        """Pension 60,000 and 37,735.85 forced, less 42,000 spent and 10,909.50 of tax: 44,826.35 is saved, once.
+
+        Before task cp5-m1 the tax was 11,929.39, as the hand figure says: the deduction for a person of 65 or over takes 1,019.89 off."""
         found = held('pension pays everything')
-        self.assertAlmostEqual(found.ledger(SAVED, 2027), float(HAND['h7b.surplus_before_m1']), delta=1e-6)
-        self.assertAlmostEqual(found.ledger(SAVED, 2027), 60_000 + 37_735.8490566 - 42_000 - 11_929.3867925, delta=1e-6)
+        tax = 11_929.3867925 - 0.22 * (6_000 - 0.06 * (97_735.8490566 - 75_000))
+        self.assertAlmostEqual(tax, float(HAND['m1.with_required_withdrawal.tax']), delta=0.005)
+        self.assertAlmostEqual(found.ledger(SAVED, 2027), float(HAND['h7b.surplus_before_m1']) + 11_929.3867925 - tax, delta=1e-6)
+        self.assertAlmostEqual(found.ledger(SAVED, 2027), 60_000 + 37_735.8490566 - 42_000 - tax, delta=1e-6)
         question = asked('pension pays everything')[0]
         self.assertAlmostEqual(question.result.tax.ordinary_before_ss, 97_735.8490566, delta=1e-6)
         self.assertEqual(question.result.requested_draw, 0)
 
     def test_spending_takes_the_forced_cash_first(self) -> None:
-        """A year that needs 90,292 draws 90,292 in all: the forced 37,735.85 is part of it and not on top of it."""
+        """A year that needs 88,834 draws 88,834 in all: the forced 37,735.85 is part of it and not on top of it."""
         found = held('draws more than the forced withdrawal')
         self.assertAlmostEqual(found.ledger(FORCED, 2027), 37_735.85, delta=0.005)
-        self.assertEqual(found.ledger(WITHDRAWN, 2027), 90_292)
+        self.assertEqual(found.ledger(WITHDRAWN, 2027), 88_834)
+        cash = MODULES['cash']
+        kept = [draw - cash.federal_tax(LAW, 'single', Fraction(draw), 1, 2027) for draw in (88_833, 88_834)]
+        self.assertTrue(kept[0] < 80_000 <= kept[1], kept)
         self.assertLess(found.ledger(SAVED, 2027), 1)
 
     def test_the_conversion_gets_what_is_left(self) -> None:

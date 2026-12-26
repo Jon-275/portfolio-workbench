@@ -520,7 +520,8 @@ class Movement(chain.ChainTests):
     def test_the_audit_check(self) -> None:
         """The check of the audit's Medicare case has its right value, and the July 2026 record stays as it was."""
         case = next(case for case in audit_cases.load(audit_cases.RECORD)['cases'] if case['id'] == 'control/medicare')
-        self.assertEqual({check['cell']: (check['v170'], check['correct']) for check in case['checks'] if check['status'] == 'fixed'},
+        self.assertEqual({check['cell']: (check['v170'], check['correct']) for check in case['checks']
+                          if check['status'] == 'fixed' and 'H5' in check['findings']},
                          {AUDIT_CELL: (2_956.92, 1_189.20)})
         self.assertEqual(as_number(chain.now('checks')[case['id']][AUDIT_CELL]['']), 1_189.20)
 

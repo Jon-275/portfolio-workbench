@@ -18,7 +18,7 @@ from .annual_payroll import AnnualPay
 from .cash_precision import decimal_sum, owned_cash_tape
 from .facts import (
     EarningsExempt, OpeningFacts, PlanFacts, SavingLimits, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts,
-    scenario_inputs, surcharge_law, surcharge_table,
+    scenario_inputs, senior_law, surcharge_law, surcharge_table,
 )
 from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
 from .funding_direct import Counters, WalkNeedsReview
@@ -325,6 +325,7 @@ class AnnualModel:
         self.sepp_start = max(1, self.retirement_age - self.opening_age)
         self.sepp_owner_age = _whole(values[8 + self.owner]) + self.sepp_start
         self.plan_inputs = inputs
+        self.senior_law = senior_law(inputs)
         self._surcharge_law = surcharge_law(inputs)
         self._opening = facts.opening
         self._bind(tuple(self._period_of(year) for year in facts.years),
@@ -338,7 +339,7 @@ class AnnualModel:
     def _period_of(self, year: YearFacts) -> 'Period':
         """Bind one year's tax quote, payroll taxes and Medicare surcharge table to its facts."""
         year_tax = self.tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
-                                        year.age, year.spouse_age)
+                                        year.age, year.spouse_age, senior_law=self.senior_law)
         payroll, sdi = year_tax.payroll_taxes(year.primary_wages, year.spouse_wages)
         # The year's wages and long-term care, filed under their v1.7.0 cells; they are computed facts.
         empty: Mapping[str, Any] = MappingProxyType({})

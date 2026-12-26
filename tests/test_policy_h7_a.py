@@ -41,7 +41,7 @@ import saved_ledger
 import test_written_rows as written_rows
 from policy_reference import LAW, rmd
 from reader_refusal_census_cases import START_AGE
-from risk_engine import facts
+from risk_engine import facts, ledger
 from risk_engine.ledger import PROJECTION_RMD_REQUIRED as RMD
 from risk_engine.plan_inputs import PlanInputs, ScenarioError, load_plan_inputs
 from workbook_recalc import recalculate
@@ -560,7 +560,7 @@ class Movement(chain.ChainTests):
     def test_the_audit_checks(self) -> None:
         """A corrected audit check has its right value now, any other what the chain holds, and the July 2026 record stays."""
         fixed = {(case['id'], check['cell']): check for case in audit_cases.load(audit_cases.RECORD)['cases']
-                 for check in case['checks'] if check['status'] == 'fixed' and 'H7' in check['findings']}
+                 for check in case['checks'] if check['status'] == 'fixed' and 'H7' in check['findings'] and check['cell'].startswith(f'{RMD.sheet}!{RMD.column}')}
         self.assertEqual(sorted(fixed), [('cohort/default75', f'{RMD.sheet}!{RMD.column}{row}') for row in (6, 7, 8)])
         found, held = chain.now('checks'), chain.chain()['checks']
         for (case, cell), check in fixed.items():
@@ -568,7 +568,10 @@ class Movement(chain.ChainTests):
                 self.assertAlmostEqual(float.fromhex(found[case][cell]['']), check['correct'], delta=1e-8)
                 self.assertNotEqual(chain.base()['checks'][case].get(cell), found[case][cell])
         self.assertEqual(found, held)
-        self.assertEqual(found['cohort/cohort73'], chain.base()['checks']['cohort/cohort73'])
+        # The tax of that case is another task's: the deduction for people of 65 or over (cp5-m1).
+        tax = f"{RMD.sheet}!{ledger.BY_NAME['projection.current_year_tax'].column}6"
+        now, base = ({cell: shown for cell, shown in cells['cohort/cohort73'].items() if cell != tax} for cells in (found, chain.base()['checks']))
+        self.assertEqual(now, base)
 
     def test_only_the_named_edits(self) -> None:
         """(g) The formulas, literals, looks, names and VBA procedures that change are those typed here."""

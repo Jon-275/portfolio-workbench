@@ -122,7 +122,7 @@ LOG_COUNTS = {'age': 9, 'edge': 4, 'other': 3, 'claim': 2, 'cohort': 2, 'control
 NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct value
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
 BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
-PLAN_UNITS = ('H1-1', 'H1-4', 'H3-2', 'M1')    # the plan units computed_by may name; the record names each one
+PLAN_UNITS = ('H1-1', 'H1-4')                  # the plan units computed_by may name; the record names each one
 RETURNS_ASKED, CLAIM_AGES = 'cp5-h5b', 'cp5-h1-1'
 REFUSED_IN = (RETURNS_ASKED, CLAIM_AGES)        # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
@@ -546,8 +546,8 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
 
     A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
     Its Medicare surcharge follows the rule before task cp5-h5a, so the model gets that rule's table (``v170_surcharge``).
-    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5) and no Social Security earnings test (task
-    cp5-h1-4), so none applies here (``saved_ledger.no_limits``).
+    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5) no Social Security earnings test (task cp5-h1-4)
+    and no deduction for people aged 65 or over (task cp5-m1), so none applies here (``saved_ledger.no_limits``).
     """
     import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
 

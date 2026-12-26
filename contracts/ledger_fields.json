@@ -537,12 +537,6 @@
   {"name": "funding_detail.review_detail", "sheet": "Funding_Detail", "column": "AU", "v170_column": "", "header": "Review detail", "unit": "text", "type": "text", "written_by": "funding"}
  ],
  "staged": {
-  "projection.senior_deduction": "cp5-m1",
-  "year_policy.senior_deduction_per_person": "cp5-m1",
-  "year_policy.senior_phaseout_start_single": "cp5-m1",
-  "year_policy.senior_phaseout_start_joint": "cp5-m1",
-  "year_policy.senior_phaseout_rate": "cp5-m1",
-  "year_policy.senior_deduction_qualified_count": "cp5-m1"
  },
  "code_bases": {"funding_detail.status": 1, "funding_detail.legal_kind": 1, "funding_detail.shortfall_reason": 1, "funding_detail.review_rule": 1, "funding_detail.review_detail": 1, "year_policy.state_kind": 0},
  "codes": {

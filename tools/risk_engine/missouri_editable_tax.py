@@ -131,7 +131,6 @@ class MissouriPlanTaxQuote:
     state: MissouriTaxQuote
     eligible_federal_tax: float
     premium_tax_credit: float
-    enhanced_senior_deduction: float
 
     @property
     def total_tax(self) -> float:
@@ -165,26 +164,18 @@ def _forecast_chart_tax(taxable_income: float) -> float:
     return float(MISSOURI_PLAN_CHART.tax_for_owner(Decimal(str(taxable_income))))
 
 
-def _enhanced_senior_deduction(year: int, filing: str, agi: float, qualifying_count: int) -> float:
-    """Apply the separate federal deduction using modeled AGI for Schedule 1-A MAGI."""
-    if year > 2028 or not qualifying_count:
-        return 0.0
-    threshold = 150_000 if filing == 'MFJ' else 75_000
-    return qualifying_count * max(0.0, 6_000 - .06 * max(0.0, agi - threshold))
-
-
 def quote_missouri_plan_tax(
     year_tax: YearTax, income: TaxInputs, owners: tuple[MissouriIncomeByOwner, ...], *,
     traditional_draw: float = 0, conversion: float = 0, realized_gain: float = 0,
-    marketplace: tuple[float, float, float] | None = None, enhanced_senior_owners: tuple[int, ...] = (),
+    marketplace: tuple[float, float, float] | None = None,
 ) -> MissouriPlanTaxQuote:
     """Price classified Single or Joint owner facts at one funding candidate.
 
     Owners supply the signed federal capital line, dividends, gross benefits,
     and ordinary income including this candidate's actual withdrawals and
     conversions. Only amounts qualifying for the Missouri private pension
-    subtraction belong in that field. The caller confirms any owner eligible
-    for the federal enhanced senior deduction without recording an SSN.
+    subtraction belong in that field. The federal deduction for people of 65 or
+    over is the one ``year_tax`` holds, as in every other quote.
     Marketplace inputs are actual premiums, benchmark premiums and the poverty
     guideline. The quote retains the premium credit separately from taxes.
     """
@@ -197,13 +188,8 @@ def quote_missouri_plan_tax(
         raise ValueError('Missouri owner ages must be whole years.')
     if any(owner.blind or owner.qualified_public_pension for owner in owners):
         raise ValueError('Missouri planning tax excludes blindness and public pension adjustments.')
-    seniors = tuple(number for number, owner in enumerate(owners, 1) if owner.age >= 65)
-    if len(seniors) != year_tax.senior_deduction_count:
+    if sum(owner.age >= 65 for owner in owners) != year_tax.senior_deduction_count:
         raise ValueError('The federal standard deduction must match the Missouri owner ages.')
-    if (not isinstance(enhanced_senior_owners, tuple)
-            or any(type(number) is not int or number not in seniors for number in enhanced_senior_owners)
-            or tuple(sorted(set(enhanced_senior_owners))) != enhanced_senior_owners):
-        raise ValueError('Confirm each eligible senior owner once in filer order.')
     if (not isinstance(income, TaxInputs) or income.household is not None
             or any(not _finite(getattr(income, field.name)) for field in fields(TaxInputs) if field.name != 'household')
             or income.sdi or income.opening_ca_loss):
@@ -216,14 +202,9 @@ def quote_missouri_plan_tax(
         raise ValueError('Supply positive Marketplace actual and benchmark premiums and poverty guideline.')
 
     federal = year_tax.evaluate(income, traditional_draw, conversion, realized_gain)
-    enhanced = _enhanced_senior_deduction(year_tax.tax_year, filing, federal.agi, len(enhanced_senior_owners))
-    if enhanced:
-        # Form 6251 adds the separate senior deduction back before pricing AMT.
-        regular_tax = replace(year_tax, federal_deduction=year_tax.federal_deduction + enhanced)
-        federal = regular_tax.evaluate(income, traditional_draw, conversion, realized_gain)
     allocated = _allocate_missouri_owner_income(federal, income, owners)
     premium_tax_credit = 0.0 if marketplace is None else year_tax.premium_credit(federal.aca_magi, *marketplace)
     eligible = max(0.0, federal.federal_ordinary + federal.federal_gains + federal.amt - premium_tax_credit)
     chart = _owner_tax if year_tax.tax_year == 2026 else _forecast_chart_tax
     state = _estimate_owner_tax(allocated, eligible, (year_tax.federal_deduction, 0), chart)
-    return MissouriPlanTaxQuote(federal, allocated, state, eligible, premium_tax_credit, enhanced)
+    return MissouriPlanTaxQuote(federal, allocated, state, eligible, premium_tax_credit)

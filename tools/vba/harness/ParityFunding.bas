@@ -1420,7 +1420,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
         If auditPath Then ExportAudit fAudit, h, years
         For k = 1 To EngineKernel_Posted()
             calendarYear = CLng(EngineFacts_Year(k, FACT_YEAR))
-            For j = 1 To YEAR_POLICY_RMD_DIVISOR
+            For j = 1 To YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT
                 If EngineKernel_Policy(k, j, value) Then
                     Print #fPolicy, ParityCodec_LedgerLine(h, 0, calendarYear, j, value)
                 End If

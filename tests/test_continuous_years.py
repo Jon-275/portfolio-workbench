@@ -10,6 +10,7 @@ import engine_parity as parity
 import engine_year_opening as opening
 from engine_fixture import changed_plan, read_ledger
 from parity_fields import ANNUAL_FIELDS, OPENING_FIELDS, STATE_PLACES, fields_digest
+from risk_engine.ledger import STAGED
 
 ENTRY = 'Standard.ParityFunding.ParityFunding_Run'
 FIELDS = (*OPENING_FIELDS, *(f'Close!{place}' for place in STATE_PLACES), 'Close!conversion')
@@ -159,11 +160,25 @@ class ContinuousContract(unittest.TestCase):
             self.assertEqual({cells[i] for i in range(135, 142)}, {2027 if published else 2026})
             self.assertEqual({cells.get(i) for i in range(142, 146)},
                              {None} if not state else {2026 if published else 2025})
+        rows = opening.policy_ledger((texas, california))
+        blank = [name for name in opening.POLICY_FIELDS if name in STAGED]
+        for path, plan, missing in ((1, texas, len(blank) + 4), (2, california, len(blank))):
+            self.assertEqual(sum(key[0] == path for key in rows), len(plan.opened) * (len(opening.POLICY_FIELDS) - missing))
+        self.assertEqual(max(key[3] for key in rows), len(opening.POLICY_FIELDS))
+        for plan in (texas, california):
+            first = plan.opened[0]
+            for changed in (first.policy[:-1], first.policy[1:], (*first.policy, first.policy[-1])):
+                with self.assertRaisesRegex(ValueError, 'Wrong conditional policy columns'):
+                    opening.policy_ledger((replace(plan, opened=(replace(first, policy=changed),)),))
         sources = parity.loader_sources()
         self.assertIn('EngineLedger_PolicyRow', sources['EngineKernel'])
         self.assertIn('EngineKernel_Policy(', sources['ParityFunding'])
         for name, listed in (('POLICY', opening.POLICY_FIELDS), ('DETAIL', opening.DETAIL_FIELDS)):
             self.assertIn(f'Private Const {name}_DIGEST As String = "{fields_digest(listed)}"', sources['ParityFunding'])
+            # The harness asks for every column of the list, up to the last one.
+            last = listed[-1].replace('.', '_').upper()
+            self.assertIn(f'Public Const {last} As Long = {len(listed)}\n', sources['EngineLedgerFields'].replace('\r\n', '\n'))
+            self.assertRegex(sources['ParityFunding'], rf'For j = 1 To {last}\r?\n +If EngineKernel_{name.title()}\(k, j, value\)')
 
     def test_selected_draw_and_pass_evidence(self) -> None:
         """Mandatory posting can erase the request. A retry must not erase the first pass's counters."""
@@ -310,7 +325,7 @@ class ChainedInCalc(unittest.TestCase):
             self.assertEqual(result.status, 'done', result)
             rows, repeated = read_ledger(self.folder / 'actual_policy.txt', opening.POLICY_FIELDS)
             self.assertFalse(repeated)
-            self.assertEqual(len(rows), 292)
+            self.assertEqual(len(rows), 2 * sum(name not in STAGED for name in opening.POLICY_FIELDS))
             self.assertTrue({(1, 0, year, opening.RMD_DIVISOR) for year in (2027, 2028)} <= set(rows))
             for year in (2027, 2028):
                 self.assertEqual({rows[1, 0, year, j] for j in range(135, 142)}, {2026 + published})
