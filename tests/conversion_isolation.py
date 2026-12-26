@@ -108,7 +108,7 @@ def run(test: TestCase, folder: Path) -> None:
     test.assertRegex(identity['tools_tree'], r'^[a-f0-9]{40}$')
     modules = parity.loader_sources()
     census = conversion_state.check(modules)
-    test.assertEqual(census, (241, 212))
+    test.assertEqual(census, (221, 213))
     patched = sources(modules)
     conversion_state.check_fresh(patched)
     digest = sha256(patched['ParityConversion'].encode()).hexdigest()

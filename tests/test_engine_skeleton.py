@@ -389,7 +389,7 @@ class Sources(TestCase):
         kernel = self.engine['EngineKernel']
         draft = {'EngineKernel_FillLedger', 'EngineKernel_PathTotal', 'EngineKernel_RunPath',
                  'EngineKernel_Seed', 'EngineKernel_ViewPath'}
-        projection = {'EngineKernel_ConversionOpening', 'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close'}
+        projection = {'EngineKernel_ConversionOpening', 'EngineKernel_RankedAudit', 'EngineKernel_Rank', 'EngineKernel_Pair', 'EngineKernel_Trial', 'EngineKernel_Scenario', 'EngineKernel_Market', 'EngineKernel_Extra', 'EngineKernel_Policy', 'EngineKernel_Invalidate', 'EngineKernel_Detail', 'EngineKernel_Project', 'EngineKernel_Posted', 'EngineKernel_Entry', 'EngineKernel_Close', 'EngineKernel_CopyAmounts'}
         exported = re.findall(r'(?m)^Public (?:Sub|Function) (\w+)', kernel)
         batch = {'EngineKernel_ViewRows', 'EngineKernel_BatchLeg', 'EngineKernel_Planned', 'EngineKernel_NoPairCuts'}
         self.assertCountEqual(exported, draft | projection | batch)

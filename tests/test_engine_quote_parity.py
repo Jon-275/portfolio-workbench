@@ -313,7 +313,7 @@ CHAINED_YEARS = 2178  # The 17 of chained.NOT_BUILT are left out since cp5-h1-1.
 # one PAYING fact a case, and 52 from the quote part of cp5-m1, four facts a case. Its wiring gives two of the years the
 # deduction: 18,186 values before.
 CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18202, 'refused': 57, 'places': 3921}
-CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
+CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy\.mPolicy|EngineStatePolicy\.mValue|EngineFacts\.mFact)\(k, '
                         r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
 
 
@@ -336,8 +336,8 @@ class Chained(unittest.TestCase):
         self.assertEqual(chain.count('EngineYear_PolicyPlaces('), 1)
         self.assertIn('    mVectorTotal = EngineYear_PolicyPlaces(k, v)\n', year)
         body = year.split('Public Function EngineYear_PolicyPlaces(', 1)[1].split('\nEnd Function', 1)[0]
-        sources = {'EnginePolicy_Value': ('policy', 'POLICY'), 'EngineStatePolicy_Value': ('state', 'SPV'),
-                   'EngineFacts_Year': ('fact', 'FACT')}
+        sources = {'EnginePolicy.mPolicy': ('policy', 'POLICY'), 'EngineStatePolicy.mValue': ('state', 'SPV'),
+                   'EngineFacts.mFact': ('fact', 'FACT')}
         written = {}
         for place, source, prefix, held in CHAIN_LINE.findall(body):
             label, expected_prefix = sources[source]
@@ -347,7 +347,7 @@ class Chained(unittest.TestCase):
         # K-5e moved the assignments into the shared year opener and folded six four-field
         # bands into one loop. Recover the actual paired slots from both numbered registers.
         loop = ('    For j = 0 To 23\n'
-                '        v(QF_ACA_1_START + j) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START + j)\n'
+                '        v(QF_ACA_1_START + j) = EnginePolicy.mPolicy(k, POLICY_ACA_BAND_1_START + j)\n'
                 '    Next j')
         self.assertEqual(body.count(loop), 1)
 
@@ -370,7 +370,7 @@ class Chained(unittest.TestCase):
                  for place, (source, held) in chained.CHAINED.items() if held and source not in ('share', 'senior')}
         self.assertEqual(written, table)
         share = ('        v(QF_HH_PRIMARY_BENEFIT_SHARE) = EngineSocialSecurity_PrimaryShare( _\n'
-                 '            EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_SPOUSE))\n')
+                 '            EngineFacts.mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts.mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE))\n')
         self.assertEqual(body.count(share), 1)
         senior = ('    v(QF_SENIOR_PEOPLE) = EnginePolicy_Senior(k, SENIOR_PEOPLE)\n'
                   '    If v(QF_SENIOR_PEOPLE) <> 0 Then\n'
@@ -383,7 +383,7 @@ class Chained(unittest.TestCase):
         harness = (HARNESS / 'ParityQuote.bas').read_text(encoding='ascii')
         year = (ENGINE / 'EngineYear.bas').read_text(encoding='ascii')
         self.check_policy_assignments(harness, year)
-        assignment = '    v(QF_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)'
+        assignment = '    v(QF_FEDERAL_DEDUCTION) = EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION)'
         self.assertEqual(year.count(assignment), 1)
         for mutant in ('', assignment + '\n' + assignment, assignment.replace('POLICY_', 'FACT_')):
             with self.subTest(change=mutant), self.assertRaises(AssertionError):

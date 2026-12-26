@@ -8,13 +8,13 @@ from vba_lint import _clauses, _name, _split_top_level, _statements
 
 # Each private value is listed under its initializer, including scratch bounded by a current count.
 # Arrays in EngineConversion are caller-owned. Decimal's length gates reuse of each register.
-# FiniteBound, Built and CaCount memoize machine constants, independent of the household.
+# SetLargest, LargestDouble, Built and CaCount memoize machine constants, independent of the household.
 OWNERS = {
     'EngineConversion': {},
-    'EngineMath': {},
+    'EngineMath': {'EngineMath_LargestDouble': 'mLargest'},
     'EngineDecimal': {'BWhole': 'mLength mLimb'},
     'EngineFunding': {
-        'FiniteBound': 'mLargest',
+        'SetLargest': 'mLargest',
         'EngineFunding_ClearDetail': 'mCanSettle mSettlement mKind',
         'EngineFunding_Begin': 'mEarlier mExact mLayers mLimits mEnd mCode mPasses mConvert mFunded mRequested mLower',
         'EngineFunding_Settle': 'mLast mSelectedDraw',
@@ -43,7 +43,8 @@ OWNERS = {
         'SchBegin': 'mCa mSchRule mSchKnotFirst mSchKnotCount mSchPieceFirst mSchAnchored mBandCapacity',
         'SchKnot': 'mKnot mKnotOwner',
         'SchPiece': 'mPieceA mPieceB',
-        'SchAnchor': 'mAnchor',
+        'SchFill': 'mKnot mKnotOwner mPieceA mPieceB mAnchor',
+        'SchChart': 'mKnot mKnotOwner mPieceA mPieceB',
         'EngineSchedule_Seal': ('mSealCa mSealCapacity mSealSchTotal mSealKnotTotal mSealPieceTotal '
                                 'mSealSch mSealKnot mSealPiece'),
     },
@@ -91,7 +92,7 @@ ORDER = {
                                   'ended = PriceOne ( question , active , request )'),
     'PriceOne': ('EngineFunding_ClearDetail', 'EngineQuote_Load v , UBound ( v )',
                  'ended = EngineFunding_Solve ( True , layers , 4 )'),
-    'EngineQuote_Load': ('mLoaded = False', 'mF ( k ) = values ( k )', 'EngineSchedule_ClearSchedules',
+    'EngineQuote_Load': ('mLoaded = False', 'mStateKind = - 1', 'Erase mF', 'Erase mOut', 'mF ( k ) = values ( k )', 'EngineSchedule_ClearSchedules',
                          'EngineState_Bind itemCount', 'AllocationFacts', 'AccountSchedules',
                          'EngineSchedule_Seal', 'mLoaded = True'),
     'EngineQuote_Plain': ('EngineSchedule_Reset 1', 'EngineQuote_Plain = PlainQuote ( draw , convert )'),
@@ -103,7 +104,7 @@ ORDER = {
                   'mHereDistance = EngineQuote_LocalDistance ( )'),
     'SchBegin': ('For j = 1 To 6', 'mCa ( mSchTotal , j ) = 0', 'Next j'),
     'EngineSchedule_ClearSchedules': ('mSchTotal = 0', 'mKnotTotal = 0', 'mPieceTotal = 0'),
-    'EngineSchedule_Reset': ('mUsed = 0', 'mChTotal = 0', 'mQuadratic = False', 'mStatus = QS_PRICED'),
+    'EngineSchedule_Reset': ('mUsed = SLOT_ONE', 'mChTotal = 0', 'mQuadratic = False', 'mStatus = QS_PRICED'),
     'EngineFunding_Solve': ('If EngineFunding_Begin ( exact , limits , layers ) = 0 Then',
                             'Do While EngineFunding_NextPass ( )', 'EngineFunding_Settle'),
     'EngineFunding_ClearDetail': ('mCanSettle = False', 'mSettlement = SETTLEMENT_NONE', 'mKind = 0'),
@@ -207,6 +208,18 @@ def check_fresh(patched: dict[str, str]) -> None:
             raise ValueError(f'Fresh-call setup reaches {module}.{proc}')
 
 
+def _check_direct_reads(scans: dict[str, Scan], seen: set[Proc]) -> None:
+    """Storage read with its module in front makes no call, so its module must be under review by name."""
+    modules = {m.lower(): m for m in scans}
+    for module, proc in sorted(seen):
+        for line in scans[module][1][proc]:
+            for at, word in enumerate(line[:-2]):
+                if word in modules and line[at + 1] == '.':
+                    owner, name = modules[word], line[at + 2]
+                    if owner not in OWNERS or name not in {v.lower() for v in scans[owner][0]} | scans[owner][2]:
+                        raise ValueError(f'{module}.{proc} reads {owner}.{name} outside the reviewed state')
+
+
 def check(modules: dict[str, str]) -> tuple[int, int]:
     """Walk public and same-module private calls, then require exact owners and reset boundaries."""
     scans = {m: _scan(s) for m, s in modules.items()}
@@ -214,6 +227,7 @@ def check(modules: dict[str, str]) -> tuple[int, int]:
     reached = {m for m, _ in seen}
     if reached != OWNERS.keys():
         raise ValueError(f'SolveOne module drift: {sorted(reached ^ OWNERS.keys())}')
+    _check_direct_reads(scans, seen)
     for name, order in ORDER.items():
         candidates = [body for _, bodies, _, _ in scans.values() for p, body in bodies.items() if p == name.lower()]
         if len(candidates) != 1:
