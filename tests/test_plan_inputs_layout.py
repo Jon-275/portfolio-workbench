@@ -91,10 +91,19 @@ SENT = {
                            'Choose View path after calculating market results.')},
     'Planning Metrics': {'A2': ('Check Plan Inputs',), 'C30': ('Uses the tax rate you enter on Plan Inputs.',)},
     'Income_Targeting': {'B7': ('Check Plan Inputs',)},
+    'Annual Detail': {'B3': ('Review tax and filing on Plan Inputs.',)},
+    'Tax_Tables': {'D68': ('Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.',),
+                   'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',)},
     PLAN: {**dict.fromkeys(('G100', 'G101'), ('0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.',)),
            **dict.fromkeys(('G106', 'G107'), ('Enter yearly basic Medicare premiums. See the Input reference.',)),
            **dict.fromkeys(('G114', 'G115'), ('Use 1 if eligible or 0 otherwise. See the Input reference.',))},
 }
+
+# "Inputs" alone is the hidden sheet: not after "Plan", and not a reference to one of its cells.
+HIDDEN_SHEET = re.compile(r'(?<!Plan )(?<![\w!])Inputs\b(?!!)')
+# The one text that means the entries themselves and sends nobody anywhere.
+MEANS_ENTRIES = {'Planning Metrics!A50': 'Inputs that differ across scenarios'}
+SEEN_ATTRIBUTES = ('error', 'errorTitle', 'prompt', 'promptTitle', 'tooltip', 'display', 'descr', 'title')
 
 
 class Page(NamedTuple):
@@ -216,8 +225,43 @@ class Status(TestCase):
         self.assertEqual([name for name, text in sources(ENGINE).items() if re.search(r"Plan Inputs'?!\$?H\$?\d", text)], [])
 
 
+def seen_texts(view: FormulaView) -> dict[str, str]:
+    """Return every text a person can meet on a sheet that is not hidden, by its place.
+
+    These are cells, the texts in formulas, entry messages, links, headers and footers, and drawings.
+    """
+    texts: dict[str, str] = {}
+    book = etree.fromstring(view.archive.read('xl/workbook.xml'))
+    hidden = {node.get('name') for node in book.iter(X + 'sheet') if node.get('state', 'visible') != 'visible'}
+    for sheet in (name for name in view.sheetnames if name not in hidden):
+        for address, cell in view.sheet(sheet).items():
+            said = re.findall('"((?:[^"]|"")*)"', cell.formula) if cell.formula is not None else [cell.value]
+            texts[f'{sheet}!{address}'] = ' | '.join(text for text in said if isinstance(text, str))
+        for number, node in enumerate(etree.fromstring(view.archive.read(view.parts[sheet])).iter(etree.Element)):
+            said = [node.get(name, '') for name in SEEN_ATTRIBUTES]
+            said += [node.text or ''] if node.tag in (X + 'oddHeader', X + 'oddFooter') else []
+            texts[f'{sheet} part {number}'] = ' | '.join(filter(None, said))
+    for part in view.archive.namelist():
+        if part.endswith('.xml') and part.startswith(('xl/drawings/', 'xl/charts/', 'xl/comments')):
+            for number, node in enumerate(etree.fromstring(view.archive.read(part)).iter(etree.Element)):
+                said = [node.text or '', *(node.get(name, '') for name in SEEN_ATTRIBUTES)] if not node.tag.endswith('}f') else []
+                texts[f'{part} {number}'] = ' | '.join(filter(None, said))
+    return {place: text for place, text in texts.items() if text.strip()}
+
+
 class Sentences(TestCase):
     """Where a text sends a person."""
+
+    def test_no_visible_text_sends_to_the_hidden_sheet(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            texts = seen_texts(view)
+        self.assertEqual({place: text for place, text in texts.items() if HIDDEN_SHEET.search(text)}, MEANS_ENTRIES)
+        # The reader meets each kind of text, and the pattern tells the two sheets apart.
+        self.assertIn('Plan Inputs!G8', texts)
+        self.assertTrue(any(place.startswith('xl/drawings/') for place in texts))
+        self.assertTrue(any(place.startswith('Plan Inputs part ') for place in texts))
+        for text, sent in (('Change it on Inputs.', True), ('Inputs row 44', True), ('Check Plan Inputs', False), ('Inputs!B4 fed by', False)):
+            self.assertIs(bool(HIDDEN_SHEET.search(text)), sent, text)
 
     def test_each_names_what_a_person_can_see(self) -> None:
         with FormulaView(gate.authored()) as view:

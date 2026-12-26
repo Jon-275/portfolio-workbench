@@ -466,7 +466,7 @@ def configure_policy_scope(put: Callable[[str, str, str, str], None], *,
             '"Choose a scenario on Inputs")', 'report_caption')
         put(SUMMARY, 'B7', scope_formula, 'report_caption')
         put(APPENDIX, 'B3', f'=IFERROR(IF({ready},"Scenario: "&{name}&" • "&{short_scope},'
-            f'{SUMMARY}!$B$7),"Review tax and filing on Inputs.")', 'report_caption')
+            f'{SUMMARY}!$B$7),"Review tax and filing on Plan Inputs.")', 'report_caption')
         table = (f'IF({baseline},"{state_tax_table.BASELINE_CAPTION}",'
                  f'{state_tax_table.selected("Report tax tables, Annual Detail")})')
         put(APPENDIX, 'B4', f'=IF({FUTURE_VIEW},"Future dollars","Today’s dollars")'
