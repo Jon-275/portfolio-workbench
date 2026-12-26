@@ -1891,7 +1891,7 @@ CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_
 ))
 
 # Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
-CP6_U3 = TaskCount('cp6-u3', added=11, modules=('test_sheet_layers', 'test_cp6_scope'))
+CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
