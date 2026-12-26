@@ -1020,8 +1020,10 @@ class Corpus(unittest.TestCase):
         # The start age notice (task cp5-h7-a) is blank in these states, and seven of its eight helpers hold an error. The
         # task also moved a cut of Inputs!B71: 42 on Inputs with a wrong selector, 17 where 10 with a text as the current age.
         # Inputs!B125 is shorter since task cp5-c1, and one helper fewer holds an error with a wrong selector: 41.
-        selector = {'Inputs': 41, 'Engine_State': 28}
-        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 17, 'Engine_State': 10},
+        # Since cp5-h5b the past-return checks count a condition that is an error as a missing entry, inside the helper. So fewer
+        # of their helpers hold one: with a wrong selector 34 on Inputs and 10 on Engine_State, and 14 on Inputs with that text.
+        selector = {'Inputs': 34, 'Engine_State': 10}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 14, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:
