@@ -2306,8 +2306,9 @@ split will be stale until recalculated.
 ### Inputs that no rule uses yet
 
 Both engines read `Inputs` rows 143 to 153 (`input_order.STAGED`). No rule uses them, except HSA
-coverage in row 143 since task cp5-h4-5, the two HSA shares in rows 144 and 145 since task cp5-c1 and last year's wages in
-rows 152 and 153 since task cp5-h4-4, which are marked `used` there.
+coverage in row 143 since task cp5-h4-5, the two HSA shares in rows 144 and 145 since task cp5-c1, the spouse's benefit and claim
+age in rows 146 and 147 since task cp5-h1-2, the basis of each benefit in rows 148 and 149 since task cp5-h1-3 and last year's wages
+in rows 152 and 153 since task cp5-h4-4, which are marked `used` there.
 The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 stays unread.
 
 - A blank stays blank: `None` in Python and a blank cell in the block. It is never 0 or the
@@ -2332,11 +2333,11 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
 ### Law figures of the source blocks
 
 Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
-(`tools/law_sources.py`). Four blocks have a rule: the start ages of required withdrawals and the
-Uniform Lifetime divisor of age 72 (task cp5-h7-a), the 2027 column of the Medicare surcharge (task cp5-h5a), and the 2027
+(`tools/law_sources.py`). Five blocks have a rule: the start ages of required withdrawals and the
+Uniform Lifetime divisor of age 72 (task cp5-h7-a), the 2027 column of the Medicare surcharge (task cp5-h5a), the Social Security claim factors (task cp5-h1-3), and the 2027
 deferral limit, catch-ups, total additions limit, Roth catch-up wage threshold and HSA limits with their steps from the
 contribution limits (tasks cp5-h4-1 to cp5-h4-5). The HSA catch-up has no step. The divisors of ages 73 to 120 stay in the older
-table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other three blocks yet.
+table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other two blocks yet.
 
 - A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
   both engines, which name the cell.

@@ -134,7 +134,7 @@ Leave pay and current spending blank if the plan starts in retirement. Leave ret
 
 **Rows 44–53.**
 
-Enter your yearly Social Security at the claim age, the claim age (see [Social Security claim age](#social-security-claim-age)), outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
+Enter your yearly Social Security, claim age (see [Social Security claim age](#social-security-claim-age)), outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
 
 Rows 86–89 set how much outside income is available as cash and when other taxable income starts and stops. Count tax-exempt interest once across investment returns and outside income.
 
