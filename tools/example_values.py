@@ -281,10 +281,11 @@ def build_from_template(template: Path, destination: Path, *,
 
 
 def build_owner_release(template: Path, destination: Path, pin: Path, approval: Path) -> ExampleReceipt:
-    """Build the release values on the Mac named in a reviewed pin file, and write what the build is.
+    """Build the release values on the setup named in a reviewed pin file, and write what the build is.
 
-    The pin file is written and read before the build. It holds the four host key fields of the
-    owner's Mac, so the build is never compared with itself. The approval file holds the stamp, the
+    The pin file is written and read before the build, so the build is never compared with itself. It
+    holds the four host key fields: machine type, Python, macOS version and build. It shows the same
+    setup, not the same Mac: another Mac with these four values passes. The approval file holds the stamp, the
     workbook's digest and each module's digest, which ``mac_qualification.py`` asks for.
     """
     from pyopenvba import ExcelFile
@@ -309,7 +310,8 @@ if __name__ == '__main__':
     parser.add_argument('template', type=Path)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--owner-mac', nargs=2, type=Path, metavar=('PIN', 'APPROVAL'),
-                        help='Build the release: PIN is the reviewed host key of the owner Mac, APPROVAL a new file')
+                        help='Build the release: PIN is the reviewed setup (machine type, Python, macOS version '
+                             'and build), APPROVAL a new file')
     args = parser.parse_args()
     built = (build_owner_release(args.template, args.destination, *args.owner_mac) if args.owner_mac
              else build_from_template(args.template, args.destination))

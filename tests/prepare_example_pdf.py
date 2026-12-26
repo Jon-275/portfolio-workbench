@@ -296,14 +296,15 @@ def verify_florida_footers(path: Path, date: str, tax_scope: str = FLORIDA_REPOR
 
 def prepare(workbook: Path, source: Path, output: Path, *, california_candidate: bool = False,
             florida_candidate: bool = False, single_reference: Path | None = None,
-            state_filing_candidate: bool = False, state_catalog_desktop: Path | None = None) -> None:
+            state_filing_candidate: bool = False, state_catalog_desktop: Path | None = None,
+            release: Path | None = None) -> None:
     """Write a verified publication copy and leave both source files untouched."""
     if output.exists() or output.is_symlink():
         raise ValueError('Use a new report output path.')
     catalog_scope = verify_report_source(workbook, california_candidate=california_candidate,
                                          florida_candidate=florida_candidate, single_reference=single_reference,
                                          state_filing_candidate=state_filing_candidate,
-                                         state_catalog_desktop=state_catalog_desktop)
+                                         state_catalog_desktop=state_catalog_desktop, release=release)
     if florida_candidate or state_filing_candidate or catalog_scope is not None:
         _, date = report_context(workbook)
         tax_scope = report_tax_scope(catalog_scope, florida_candidate=florida_candidate,
@@ -356,8 +357,11 @@ if __name__ == '__main__':
     candidate.add_argument('--state-filing-candidate', action='store_true',
                            help='Use the audited fictional Single Florida v5 report')
     candidate.add_argument('--state-catalog-desktop', type=Path,
-                           help='Use the fictional Texas candidate and its matched saved Mac workbook')
+                           help='Use the fictional Texas candidate and its matched saved Mac workbook; for an engine '
+                                'workbook give the independent run of the release here')
+    parser.add_argument('--release', type=Path, help='The engine release workbook that the printed Mac save was made from')
     args = parser.parse_args()
     prepare(args.workbook, args.source, args.output, california_candidate=args.california_candidate,
             florida_candidate=args.florida_candidate, single_reference=args.single_reference,
-            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop)
+            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop,
+            release=args.release)
