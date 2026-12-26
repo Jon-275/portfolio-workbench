@@ -585,8 +585,8 @@ End Sub
 
 ' Show the income and the filing status that the Medicare surcharge tests.
 ' Rule: use entered history in years one and two, then the filing status and MAGI from two posted years ago.
-' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_irmaa_lookback
+' Source: record:the-year-opening-in-vba, law:medicare.surcharge.lookback_years
 Private Sub Lookback(ByVal r As Long, ByVal k As Long, ByRef grid() As Double, ByRef kinds() As Long)
     If grid(r, CARE_AT + HEALTHCARE_PRIMARY_MEDICARE) + grid(r, CARE_AT + HEALTHCARE_SPOUSE_MEDICARE) = 0 Then
         kinds(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = ENGINE_CELL_BLANK
@@ -664,8 +664,8 @@ End Sub
 
 ' Add up the premiums that the HSA may pay.
 ' Rule: with costs by person an HSA may pay COBRA premiums and, from its owner's 65, Medicare premiums. A survivor is the owner.
-' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_qualified_premiums
+' Source: record:the-year-opening-in-vba, law:hsa.medicare_premium_age
 Private Sub QualifiedPremiums(ByVal r As Long, ByVal joint As Boolean, ByRef grid() As Double)
     Dim ownerAge As Double
     Dim parts As Double

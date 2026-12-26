@@ -59,7 +59,7 @@ Private Function StoreToken(ByVal blockIndex As Long, ByVal r As Long, ByVal c A
 End Function
 
 ' Read a file of input blocks into the typed store of EngineInputs, replacing what it held.
-' Public for ParityFacts. It traps no error: its callers run under an entry point's trap.
+' Public because the other harness modules call it too.
 ' Rule: this helper traps no error; its callers run under an entry point's trap.
 ' Source: record:facts-results-k-3
 Public Sub ParityLoader_ReadBlocks(ByVal path As String)

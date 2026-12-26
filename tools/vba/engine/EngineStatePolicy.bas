@@ -227,7 +227,7 @@ End Function
 ' One of Oregon's Single bracket floors for a year (oregon_shared_quote.amounts): the 2026 floor times the
 ' index, never below the 2026 floor, rounded down to 50 and stopped at the unindexed top floor.
 ' Rule: a floor never falls below 2026, rounds down to 50 dollars and stops at 125,000 a filer.
-' Source: record:oregon-indexing-basis-unit-or-1
+' Source: record:oregon-indexing-basis-unit-or-1, law:or.chart.upper_bounds.mfj
 Private Function OregonFloor(ByVal index As Double, ByVal which As Long) As Double
     OregonFloor = MinOf(FloorMultiple(mLaw(SL_OR_SINGLE_FLOOR_1 + which - 1) * MaxOf(1, index), _
         mLaw(SL_OR_BRACKET_MULTIPLE)), mLaw(SL_OR_SINGLE_TOP))
@@ -508,10 +508,12 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     End If
 End Sub
 
+' Set the state facts of one year for Kansas, Oregon or Missouri. The tax index scales Oregon's deduction here, and
+' Missouri's chart when it is read.
 ' Port of the SharedStateQuote that for_year builds, with the facts the quote reads beside it, and of
 ' state_schedules._oregon_deduction.
-' Rule: Kansas is not indexed; Oregon and Missouri amounts follow the plan's tax index.
-' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
+' Rule: Kansas amounts and Missouri's pension and federal tax deduction limits stay fixed in dollars.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits, law:or.standard_deduction.mfj, law:or.age_or_blind_increase.mfj
 Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inflation As Double, ByVal taxIndex As Double, _
                    ByVal age As Double, ByVal spouseAge As Double, ByVal singleFiler As Boolean)
     Dim amounts As Long
@@ -809,8 +811,8 @@ End Sub
 ' Oregon's subtraction cap by AGI tier, its chart and its exemption credit by AGI, from the year's indexed
 ' amounts (oregon_shared_quote.amounts). With the chart rounded (CHART_ROUNDED) its bases are the whole
 ' dollars the return prints (oregon_shared_quote.chart_bases) and the band below owns each floor.
-' Rule: the bases are whole dollars, and the band below owns each floor.
-' Source: record:oregon-chart-bases-unit-or-2, record:oregon-indexing-basis-unit-or-1
+' Rule: the caps, the credit and the lower chart floors follow the tax index; the income limits and top floor stay fixed.
+' Source: record:oregon-chart-bases-unit-or-2, record:oregon-indexing-basis-unit-or-1, law:or.chart.upper_bounds.mfj, law:or.chart.base_tax.mfj, law:or.chart.rates, law:or.exemption_credit, law:or.federal_tax_subtraction.cap.first_tier
 ' Python: risk_engine.state_schedules:oregon_schedules
 Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
     Dim index As Double

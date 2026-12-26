@@ -1,7 +1,7 @@
 Attribute VB_Name = "EngineViewRead"
 Option Explicit
 
-' Read a saved path request after the product reader has checked and loaded the plan and market.
+' Stop with the engine's error number and a plain reason.
 ' Rule: a path view that fails never changes or marks the batch.
 ' Source: record:the-run-state-cases
 Private Sub Refuse(ByVal reason As String)
@@ -25,6 +25,7 @@ Public Function EngineViewRead_Area(ByVal areaLabel As String) As Range
     End Select
 End Function
 
+' Calculate the path sheet, after a check that its status is a formula.
 ' The displayed code and status depend on the committed row, not on the next selector value.
 ' Rule: the status is a formula of the workbook, never a text that the engine writes.
 ' Source: record:run-states-and-invariants
@@ -36,6 +37,7 @@ Public Sub EngineViewRead_Refresh(Optional ByVal refresh As Boolean = True)
     If refresh Then area.Worksheet.Calculate
 End Sub
 
+' The status that the workbook's formula shows for the path.
 ' Reject a missing marker or a literal masquerading as a calculated status.
 ' Rule: only the workbook's own formula says whether the shown path is current.
 ' Source: record:run-states-and-invariants
@@ -54,6 +56,7 @@ Public Function EngineViewRead_Status() As String
     End Select
 End Function
 
+' Whether the content of a cell is a formula.
 ' Formula returns the literal for an uncalculated cell and the expression otherwise.
 ' Rule: a status must be a formula, because a typed text would never turn stale.
 ' Source: record:run-states-and-invariants
@@ -61,6 +64,7 @@ Private Function IsExpression(ByVal entry As Variant) As Boolean
     If VarType(entry) = vbString Then IsExpression = (Mid$(entry, 1, 1) = "=")
 End Function
 
+' Read saved market cells, and refuse a formula, an error or a logical value.
 ' The nine metadata cells and the selected trial were written as values. Do not trust formula substitutions.
 ' Rule: the result sheets hold values only, so a formula among them is refused.
 ' Source: record:layers
@@ -87,6 +91,7 @@ Private Function SavedCells(ByVal area As Range) As Variant
     SavedCells = held
 End Function
 
+' Read the requested path code, the batch details and the saved trial of that path.
 ' Load Z6:Z14 and one A:JZ row only. The selected code maps to a storage position, never an execution index.
 ' Rule: a path can be viewed only while the plan and the batch are both current.
 ' Source: record:run-states-and-invariants, record:the-run-state-cases
@@ -123,6 +128,7 @@ Public Sub EngineViewRead_Load(ByVal pairs As Long, ByRef requested As Variant, 
     original = recordRow
 End Sub
 
+' Refuse when a saved cell changed since it was read.
 ' A readback is compared to its original cells exactly, before any new view is committed.
 ' Rule: a saved cell must keep its kind and its exact value until the view is written.
 ' Source: record:the-context-marks-each-kind-of-cell
@@ -144,6 +150,7 @@ Private Sub RequireSame(ByVal held As Variant, ByVal frozen As Variant)
     Next r
 End Sub
 
+' Read the request and the saved trial again, and refuse any change.
 ' Call after CheckMarket, with no intervening event yield or workbook write.
 ' Rule: a view is shown only when it matches the saved trial.
 ' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run

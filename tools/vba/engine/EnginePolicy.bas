@@ -180,8 +180,8 @@ Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, B
 End Function
 
 ' Port of TaxTables.for_year, federal part, for plan year k: priced from the year's own facts.
-' Rule: published law is indexed to the year under the inflation of the path.
-' Source: record:engine-modules
+' Rule: indexed law follows the inflation of the path; an amount fixed in dollars, such as the loss limit, does not.
+' Source: record:engine-modules, law:fed.capital_loss_limit
 ' Python: risk_engine.tax:TaxTables.for_year
 Private Sub YearPolicy(ByVal k As Long)
     Dim singleFiler As Boolean

@@ -6,8 +6,8 @@ Private mExample As Long
 Private mComparable As Long
 Private mMatrix As Boolean
 
-' Stop the run on a malformed or incomplete fixture.
-' Rule: the harness reports a wrong file as an error and never skips it.
+' Stop the run when a fixture file or an answer of the engine is wrong.
+' Rule: an entry point traps the error and writes it to a result file.
 ' Source: record:vba-port-rules
 Private Sub Refuse(ByVal reason As String)
     Err.Raise 20701, "ParityConversion", reason
@@ -38,6 +38,7 @@ Private Sub DecimalProbe(ByVal folderName As String, ByVal f As Integer, ByVal c
     Next mExample
 End Sub
 
+' Refuse when the comparison of the plan's own conversion differs from the posted year.
 ' The active request must reproduce the one-pass transaction when its allowance agrees.
 ' Rule: the comparison keeps its requested policy, so it must give the plan's own year again.
 ' Source: record:conversion-passes
@@ -56,6 +57,7 @@ Private Sub CheckActive(ByRef active() As Double, ByRef question() As Double, By
     mComparable = mComparable + 1
 End Sub
 
+' Price the comparison's rows again and write them.
 ' A second pass from last to first, without the two columns derived in forward order.
 ' Rule: the order of the requests changes no amount, so every compared field stays equal.
 ' Source: record:parity-contract
@@ -143,6 +145,7 @@ Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As
     End If
 End Sub
 
+' Check that no opening of an earlier plan can still be read.
 ' A changed input or a supplied path must retire every previously captured year.
 ' Rule: a result never stands for inputs that have changed since.
 ' Source: record:run-states-and-invariants
@@ -185,6 +188,7 @@ Private Sub Household(ByVal f As Integer, ByVal folderName As String, ByVal firs
     ExpectRetired
 End Sub
 
+' Run one household of the full matrix.
 ' Preserve the canonical example numbers from the full matrix, including both shorter
 ' Kansas and longer Oregon plans. Run every selector for one household together.
 ' Rule: the examples keep their numbers, so each value is compared with its own expected one.
@@ -212,6 +216,7 @@ Private Sub MatrixSlice(ByVal f As Integer, ByVal folderName As String, ByVal or
     If mComparable <> comparable Then Refuse "Wrong household active population."
 End Sub
 
+' Run the conversion mode in the folder that the environment names.
 ' Trap every error. A partial ledger is never a receipt.
 ' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
 ' Source: record:vba-port-rules

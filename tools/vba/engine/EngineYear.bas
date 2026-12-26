@@ -10,7 +10,7 @@ Option Explicit
 '
 ' A run calls EngineYear_Start once, after EngineFacts_Build, EnginePolicy_Build and EngineStatePolicy_Build, and
 ' EngineYear_SetConstants with the facts vector's transport constants. For each plan year k in order: the state at
-' the top of the year (EngineYear_Start's for k = 1; the posted state of year k - 1 once K-5f posts, or a state the
+' the top of the year (EngineYear_Start's for k = 1; the posted state of year k - 1 for a later year, or a state the
 ' caller sets with EngineYear_SetState), then EngineYear_Open k, then EngineYear_Select. Each path uses
 ' baseline or supplied returns, with optional market spending cuts and medical reserve.
 
@@ -160,7 +160,7 @@ Public Sub EngineYear_Start()
 End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
-' count at YS_HISTORY). The caller is the harness until K-5f posts the year into this state itself.
+' count at YS_HISTORY). Only the harness calls it.
 ' In Python: risk_engine.annual:State
 ' Rule: a year opens from the state its loop holds at its top.
 ' Source: record:the-year-opening-in-vba

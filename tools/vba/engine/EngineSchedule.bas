@@ -317,7 +317,8 @@ Private Function Standing(ByVal v As Double, ByVal s As Double, ByVal q As Doubl
 End Function
 
 ' The smallest t > after with v + s*t + q*t*t = 0. Sets found to False when there is none.
-' take its root from the sign of that zero (copysign); VBA cannot read it, so it is refused.
+' A slope of zero with a curvature that is not zero would take its root from the sign of that zero (copysign);
+' VBA cannot read it, so it is refused.
 ' Rule: a quadratic piece needs both of its roots.
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:first_root_after
@@ -401,7 +402,7 @@ Public Function EngineSchedule_StatusClass(ByVal status As Long) As Long
     End If
 End Function
 
-' note one change ahead in the trace.
+' Note one change ahead in the trace.
 ' Rule: a schedule answers with the distance to its next rule change.
 ' Source: record:schedule-format
 Private Sub NoteChange(ByVal distance As Double, ByVal rule As Long, ByVal jump As Boolean, ByVal owner As Long)
@@ -601,7 +602,7 @@ Public Function SchKnotCount(ByVal sch As Long) As Double
 End Function
 
 ' Knot k (1-based) of a schedule.
-' Rule: step k of the California credit starts at the threshold, k intervals and 0.50 dollars.
+' Rule: knot k of the California credit is at the threshold plus k - 1 intervals plus 0.50 dollars.
 ' Source: record:jump-sources
 Public Function SchKnotAt(ByVal sch As Long, ByVal k As Double) As Double
     If mCa(sch, 1) > 0 Then

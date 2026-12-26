@@ -1488,7 +1488,7 @@ What stays open:
 
 - A person still reads whether the text is true of its procedure, and whether a law rule cites a `law:` or `table:` item. The lint's list of rules left to review does not name rule 21.
 - All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), `contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), `earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
-- Counts: the 40 linted modules hold 977 procedures: 933 have a `Rule:` line, 933 a `Source:` line and 311 a `Python:` line. 311 are registered steps. 44 wait for plan unit D-2b: 44 lack a `Rule:` or `Source:` line, and 0 have both but break another part of the rule, such as a `Python:` line in free text or one that names no function that exists.
+- Counts: the 40 linted modules hold 977 procedures: 933 have a `Rule:` line, 933 a `Source:` line and 310 a `Python:` line. 310 are registered steps. 44 wait for plan unit D-2b: 44 lack a `Rule:` or `Source:` line, and 0 have both but break another part of the rule, such as a `Python:` line in free text or one that names no function that exists.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 

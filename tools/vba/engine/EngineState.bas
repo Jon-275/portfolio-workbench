@@ -200,7 +200,7 @@ End Function
 
 ' Oregon (oregon_shared_quote.py:89-97): capped federal-tax subtraction, chart, credit.
 ' Rule: the federal tax subtraction is capped by AGI tier, and a credit ends at an AGI limit.
-' Source: record:jump-sources, doc:docs/model-methods.md#missouri-and-a-couples-benefits
+' Source: record:jump-sources, law:or.exemption_credit.federal_agi_limit_per_filer, law:or.federal_tax_subtraction.first_step_per_filer
 ' Python: risk_engine.state_schedules:_oregon
 Private Function PriceOregon() As Long
     Dim eligible As Long
@@ -397,6 +397,7 @@ Private Sub RefuseRequest(ByVal agi As Double, ByVal taxableSs As Double, ByVal 
 End Sub
 
 ' Price one request's state income tax and payroll at one point, keeping the return's lines.
+' The arguments are the request's measures.
 ' Rule: the tax at a point equals the traced schedule at that point, bit for bit.
 ' Source: record:s3-one-state-form
 ' Python: risk_engine.state_schedules:price_state

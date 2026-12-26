@@ -656,9 +656,9 @@ Private Sub AccountSchedules()
 End Sub
 
 ' Load one year's facts from the vector values(1 To total) and build its schedules.
+' In Python: quote.quote_facts builds the same facts from the year's own objects, not from a vector.
 ' Rule: the year's facts come first, and every quote of the year reads these and no others.
 ' Source: record:engine-modules
-' Python: risk_engine.quote:quote_facts
 Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
     Dim place As Long
@@ -794,6 +794,7 @@ Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef tax
 End Sub
 
 ' One sale from the pooled account: the share kept, the basis sold, the gain and the income kept.
+' A sale outside zero to the value is refused.
 ' Rule: interest and dividends are taxed on the share of the account that the sale leaves invested.
 ' Source: record:h2-brokerage-income-on-what-a-sale-leaves-invested
 ' Python: risk_engine.quote:pooled_sale
@@ -863,7 +864,7 @@ End Function
 
 ' The ACA premium credit, inclusive at 100% and 400% of the poverty line.
 ' Rule: there is no credit below 100% or above 400% of the poverty line.
-' Source: law:aca.credit_income_limit
+' Source: law:aca.credit_income_limit, record:jump-sources
 ' Python: risk_engine.tax:YearTax.premium_credit
 Private Function PremiumCredit(ByVal magi As Double, ByVal actual As Double, ByVal benchmark As Double, _
                                ByVal fpl As Double) As Double
@@ -893,8 +894,8 @@ Private Function PremiumCredit(ByVal magi As Double, ByVal actual As Double, ByV
 End Function
 
 ' Carry forward the unused capital loss.
-' Rule: only the loss that lowers taxable income is used up; the rest carries forward.
-' Source: law:fed.capital_loss_limit
+' Rule: only the loss that lowers taxable income after the standard deduction is used up; the rest carries forward.
+' Source: law:fed.capital_loss_limit, record:kernel-base-audit-and-review-checks
 ' Python: risk_engine.tax_charts:_closing_loss
 Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, ByVal capitalIncome As Double, _
                             ByVal agi As Double, ByVal deduction As Double) As Double
@@ -906,8 +907,8 @@ Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, B
 End Function
 
 ' Price one candidate year's taxes on scalars, writing the tax result into mOut.
-' Rule: benefits, gains and the credit depend on one income, so one draw is priced in one pass.
-' Source: doc:docs/development/model-contracts.md#oregon-candidate-tax-and-wages
+' Rule: one transaction is priced once: its income measures, federal tax, premium credit and state tax.
+' Source: record:engine-modules
 ' Python: risk_engine.tax:YearTax._candidate
 Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Double, ByVal realizedGain As Double, _
                       ByVal interest As Double, ByVal dividends As Double, ByVal share As Double)

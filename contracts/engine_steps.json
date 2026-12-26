@@ -185,7 +185,6 @@
   "EngineQuote.ChartSchedule": "risk_engine.quote_local:_chart",
   "EngineQuote.ChartTax": "risk_engine.tax_charts:_Brackets.tax",
   "EngineQuote.ClosingLoss": "risk_engine.tax_charts:_closing_loss",
-  "EngineQuote.EngineQuote_Load": "risk_engine.quote:quote_facts",
   "EngineQuote.EngineQuote_Local": "risk_engine.quote_local:local_quote",
   "EngineQuote.KnotAhead": "risk_engine.allocation:knot_ahead",
   "EngineQuote.LocalCredit": "risk_engine.quote_local:_premium_credit",

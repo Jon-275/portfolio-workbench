@@ -12,7 +12,7 @@ def render() -> str:
     from test_written_rows import LABELS
 
     lines = [START, "' The text to show for a coded value in one report column.",
-             "' Rule: the kind selects an empty cell, a number or the text of a known code; other codes are refused.",
+             "' Rule: a code outside the column's list, or a column that holds no text, is refused.",
              "' Source: record:written-rows-close-the-display-boundary",
              'Private Function ReportText(ByVal position As Long, ByVal value As Double) As String',
              '    Dim labels() As String', '    Dim firstCode As Long', '    Dim i As Long',
