@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from functools import cache
 import re
+import sys
 import unittest
 
 from pyopenvba.exceptions import VBARuntimeError
@@ -290,11 +291,140 @@ class PostedYear(unittest.TestCase):
                 vm.run(reader, [YEARS])
 
 
+# A probe of each new helper, added to its own module: how many figures differ from the guarded reader of the same figures.
+HELPER_PROBES = {
+    'EngineFunding': """
+Public Function Probe_Largest() As Double
+    SetLargest
+    Probe_Largest = mLargest
+End Function
+Public Function Probe_Counters() As Long
+    Dim detail(1 To 1, 1 To 44) As Double
+    Dim j As Long
+    EngineFunding_CopyCounters 1, detail
+    For j = 1 To 15
+        If detail(1, 14 + j) <> EngineFunding_Counter(j, True) Then Probe_Counters = Probe_Counters + 1
+        If detail(1, 29 + j) <> EngineFunding_Counter(j, False) Then Probe_Counters = Probe_Counters + 1
+    Next j
+End Function
+""",
+    'EngineKernel': """
+Public Function Probe_Amounts() As Long
+    Dim amounts(1 To 2, 1 To 96) As Double
+    Dim k As Long
+    Dim j As Long
+    Dim value As Double
+    EngineKernel_CopyAmounts 2, 96, amounts
+    For k = 1 To 2
+        For j = 1 To 96
+            If Not EngineKernel_Entry(k, j, value) Then Probe_Amounts = Probe_Amounts + 1
+            If amounts(k, j) <> value Then Probe_Amounts = Probe_Amounts + 1
+        Next j
+    Next k
+End Function
+""",
+    'EngineSchedule': """
+Public Function Probe_Full() As Long
+    mUsed = SLOT_LIMIT
+    Probe_Full = LConst(1)
+End Function
+""",
+    'EngineSettle': """
+Public Function Probe_Sign(ByVal amount As Double) As Long
+    mTolerance = 0.5
+    Probe_Sign = mBalanceChecks
+    CheckSign 1, "S2", amount
+    Probe_Sign = mBalanceChecks - Probe_Sign
+End Function
+Public Function Probe_Year() As Long
+    Dim entries(1 To 2, 1 To 105) As Double
+    Dim present(1 To 2, 1 To 105) As Boolean
+    Dim j As Long
+    Dim value As Double
+    EngineSettle_CopyYear 2, entries, present
+    For j = 1 To 105
+        If EngineSettle_Read(2, j, value) <> present(2, j) Then Probe_Year = Probe_Year + 1
+        If present(2, j) Then
+            If entries(2, j) <> value Then Probe_Year = Probe_Year + 1
+        End If
+    Next j
+End Function
+""",
+}
+
+
+def carried(vm: Interpreter) -> dict[str, float]:
+    """The policy amounts of year 2 that a year with the same filing status takes from the year before, by name."""
+    text = vba_modules.sources(vba_modules.ENGINE)
+    names = re.findall(r'mPolicy\(k, (POLICY_\w+)\) = mPolicy\(k - 1, ', text['EnginePolicy'])
+    place = {name: int(number) for name, number in re.findall(r'Const (POLICY_\w+) As Long = (\d+)', '\n'.join(text.values()))}
+    first = place['POLICY_ACA_BAND_1_START']
+    places = {**{name: place[name] for name in names}, **{f'credit band place {j}': first + j for j in range(24)}}
+    return {name: vm.run('EnginePolicy_Value', [2, j]) - vm.run('EnginePolicy_Value', [1, j]) for name, j in places.items()}
+
+
+class NewHelpers(unittest.TestCase):
+    """Each helper this change added and no other mutant reaches: right as it is, and seen to be wrong after one change."""
+
+    # Helper: its module, the text a mutant replaces, and the text put in its place.
+    MUTANTS = {
+        'SetLargest': ('EngineFunding', '    For k = 1 To 52\n        unit = unit / 2', '    For k = 1 To 51\n        unit = unit / 2'),
+        'EngineFunding_CopyCounters': ('EngineFunding', '        detail(k, 14 + j) = mLast(j) + mEarlier(j)', '        detail(k, 14 + j) = mLast(j) + 1'),
+        'EngineKernel_CopyAmounts': ('EngineKernel', '            amounts(k, j) = mEntries(k, j)', '            amounts(k, j) = mEntries(1, j)'),
+        'FixedAmounts': ('EnginePolicy', 'mPolicy(k, POLICY_SS_HIGH) = mPolicy(k - 1, POLICY_SS_HIGH)',
+                         'mPolicy(k, POLICY_SS_HIGH) = mPolicy(k - 1, POLICY_SS_LOW)'),
+        'CreditBands': ('EnginePolicy', '                mPolicy(k, j) = mPolicy(k - 1, j)', '                mPolicy(k, j) = mPolicy(k - 1, j - 1)'),
+        'SlotsFull': ('EngineSchedule', '    Fault "A quote used more local slots than the kernel holds."', '    mUsed = mUsed'),
+        'CheckSign': ('EngineSettle', '    If amount < 0 Then\n        CheckGap k, identity, amount', '    If amount > 0 Then\n        CheckGap k, identity, amount'),
+        'EngineSettle_CopyYear': ('EngineSettle', '            entries(k, j) = mAnnual(j)', '            entries(k, j) = mAnnual(1)'),
+    }
+
+    def probed(self, changed: dict[str, str] | None = None) -> Interpreter:
+        """The engine after two years of a plan, with the probes in place."""
+        texts = {**sources(), **(changed or {})}
+        vm = engine('ks-single', {**(changed or {}), **{name: texts[name] + probe for name, probe in HELPER_PROBES.items()}})
+        self.assertEqual(project(vm), 0)
+        return vm
+
+    def check(self, vm: Interpreter, helper: str) -> None:
+        """Hold one helper to the figures it must give."""
+        if helper == 'SetLargest':
+            self.assertEqual(vm.run('Probe_Largest'), sys.float_info.max)
+        elif helper == 'EngineFunding_CopyCounters':
+            self.assertEqual(vm.run('Probe_Counters'), 0)
+        elif helper == 'EngineKernel_CopyAmounts':
+            self.assertEqual(vm.run('Probe_Amounts'), 0)
+        elif helper in ('FixedAmounts', 'CreditBands'):
+            moved = carried(vm)
+            self.assertEqual(len(moved), 14 + 24)
+            self.assertEqual({name: gap for name, gap in moved.items() if gap}, {})
+        elif helper == 'SlotsFull':
+            with self.assertRaisesRegex(VBARuntimeError, 'more local slots than the kernel holds'):
+                vm.run('Probe_Full')
+        elif helper == 'CheckSign':
+            self.assertEqual([vm.run('Probe_Sign', [amount]) for amount in (1., 0., -.25)], [1, 1, 1])
+            with self.assertRaisesRegex(VBARuntimeError, 'S2'):
+                vm.run('Probe_Sign', [-1.])
+        else:
+            self.assertEqual(vm.run('Probe_Year'), 0)
+
+    def test_each_helper_is_right_and_its_mutant_is_not(self) -> None:
+        clean = self.probed()
+        for helper, (module, old, new) in self.MUTANTS.items():
+            with self.subTest(helper=helper):
+                self.check(clean, helper)
+                text = sources()[module]
+                self.assertEqual(text.count(old), 1)
+                with self.assertRaises((AssertionError, VBARuntimeError)):
+                    self.check(self.probed({module: text.replace(old, new)}), helper)
+
+
 class PlainSlots(unittest.TestCase):
     """A plain maximum may return one of its slots, because a plain slot is flat and is never written again."""
 
     def test_every_slot_of_a_plain_quote_is_flat(self) -> None:
-        for name in ('ks-single', 'ca-single'):
+        # Missouri multiplies, divides and looks up a share; Oregon looks its credit up on another amount than its tax.
+        for name in ('ks-single', 'ca-single', 'mo-joint', 'or-single'):
             with self.subTest(plan=name):
                 vm = engine(name)
                 self.assertEqual(project(vm), 0)
