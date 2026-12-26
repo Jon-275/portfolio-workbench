@@ -85,6 +85,8 @@ REFRESH_MODULE = ('EngineSheetRead', 'de0ad64178bca87a4314fdc0fc6aff69af610c985e
 # The procedure without its comments, since cp6-d2b wrote its header (with them the digest was bd922452...).
 REFRESH_PART = ('RefreshReports', '27c2cb914fbcc83f7646ca91291a3804f8c4de0629ff1224a5321c1428d6da5e')
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
+# Task cp6-speed added two visits after Risk Results: line A3 of the two stored sheets repeats its message.
+MESSAGE_LINES = '    RefreshSheet "Risk_Trials", refresh\n    RefreshSheet "Funding_Path_Data", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
@@ -108,6 +110,8 @@ STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6
 RESULT_LINE = 1
 # Task cp6-u1 added four on Plan Inputs: the age beside each birth year and the limits beside the two savings.
 PLAN_INPUTS_STATUS = 4
+# Task cp6-freshness added one on each of the two sheets that keep the last market run: whether that run is out of date.
+MARKET_STATES = 2
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -146,7 +150,7 @@ class Sources(unittest.TestCase):
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
-        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (36, [FIXTURE_SHEET]))
+        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (38, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
@@ -155,7 +159,8 @@ class Sources(unittest.TestCase):
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)
         edited = dict(cp4_gate.module_parts(now))[REFRESH_PART[0]]
-        self.assertEqual(code_digest(edited.replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
+        self.assertEqual(edited.count(MESSAGE_LINES), 1)
+        self.assertEqual(code_digest(edited.replace(MESSAGE_LINES, '').replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
         # The whole module of before can be made only from the CP3 text, so not once a task declares an edit of it.
         if cp4_gate.text_digest(now) == recorded[REFRESH_MODULE[0]]:
             self.assertEqual(cp4_gate.text_digest(now.replace(after, REFRESH_LINE + after)), REFRESH_MODULE[1])
@@ -301,7 +306,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
-                         + PLAN_INPUTS_STATUS)
+                         + PLAN_INPUTS_STATUS + MARKET_STATES)
         self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
 
 

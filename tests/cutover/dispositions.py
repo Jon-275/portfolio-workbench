@@ -729,6 +729,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_plan_inputs_layout.py'",
          # Milestone L07: the tables, words and figures of the user guides.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_guides.py'",
+         # Task cp6-freshness: no old number looks current, walked in Calc.
+         "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1952,7 +1954,9 @@ CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tes
     'test_cp6_scope.Scope.test_only_the_named_notes_are_left_out',))
 CP6_U4 = TaskCount('cp6-u4', added=15, modules=('test_docs_guides',), tests=(
     'test_docs_figures.QuotedFigures.test_no_guide_quotes_a_figure_before_its_first_section',))
-CP6_SPEED = TaskCount('cp6-speed', added=23, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
+CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshness',))
+CP6_SPEED = TaskCount('cp6-speed', added=24, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
+    'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
     'test_vba_lint.StorageRuleTests.test_storage_given_to_a_parameter_that_can_change_it_is_a_finding',
@@ -1965,7 +1969,7 @@ LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
-                                       CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_SPEED)
+                                       CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_SPEED)
 
 
 def tests_now() -> int:

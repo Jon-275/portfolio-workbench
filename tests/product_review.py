@@ -16,6 +16,7 @@ import base_population
 import calc_binary
 import candidate_layout
 import engine_candidate
+import engine_context
 import engine_fixture
 import engine_parity as parity
 import engine_state_calc as calc
@@ -34,13 +35,22 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = 'ca12f02308a0d6d12e998db1be1198f8a886adfacefd3b5acd460d977b85aa6a'
-COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 11}
+GATE_DIGEST = 'c3f5813733829a488f197d7b7283f4035c1ff4c661866dd82051a3d1f5d90e35'
+COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 16, 'line': 1}
+# The market pages that take their text of state from Risk Results!B3, on sheets the census does not read otherwise.
+PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3",
+         'Funding_Paths!A2': 'IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. '
+                             'Each path keeps its own annual prices.",\'Risk Results\'!$B$3)'}
+# The cells that show the banner: the first row of each sheet that has one, and the market texts of a plan that is not current.
+BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43', *PAGES}
+# What the first page of Summary says of the plan, by the reading: the changed entry, then the review.
+RESULT_LINE = 'Summary!B4'
+LINES = {'stale': 'Out of date. Choose Calculate plan.', 'review': f'Needs review from {STOP[0]}. Later years are not shown.'}
 # One cell is withheld in part and is not among the blanks (cutover unit K9-3m): Risk_Settings!A44 shows the
-# market input message whatever the base status, and withholds only the last run's status. Its text is held here;
+# market input message whatever the base status, and withholds only the last run's message, which shows for a current batch alone. Its text is held here;
 # test_cutover_phase_3m holds what it shows.
 IN_PART = {'Risk_Settings!A44': 'IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
-                                'IF(Engine_BaseStatus="current",IF(Risk_Data!Z9="","",Risk_Data!Z9),""))'}
+                                'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))'}
 
 
 def expected(model: annual.AnnualModel) -> ledger_view.View:
@@ -142,6 +152,12 @@ Private Sub ReviewGates(ByRef words() As String)
                     Else
                         valid = firstRow(0) = "@BANNER@"
                     End If
+                Case "line"
+                    If words(1) = "stale" Then
+                        valid = firstRow(0) = "@STALE@"
+                    Else
+                        valid = firstRow(0) = "@REVIEW@"
+                    End If
                 Case Else
                     valid = False
             End Select
@@ -162,7 +178,7 @@ def instrument(driver: str) -> str:
         raise ValueError('Unexpected review driver.')
     year, rule, piece, convert, detail = STOP
     code = ledger.CODES['funding_detail.review_rule'].index(rule) + 1
-    extra = DRIVER.replace('@BANNER@', BANNER)
+    extra = DRIVER.replace('@BANNER@', BANNER).replace('@STALE@', LINES['stale']).replace('@REVIEW@', LINES['review'])
     for label, value in zip(('YEAR', 'RULE', 'PIECE', 'PASS', 'DETAIL'), (year, code, piece, convert, detail), strict=True):
         extra = extra.replace(f'@{label}@', str(value))
     driver = driver.replace(provider, injection() + '\n' + provider)
@@ -203,19 +219,27 @@ def gates(book: Path) -> dict[str, str]:
                     continue
                 if text == 'Engine_Banner':
                     found[key] = 'banner'
+                elif key == RESULT_LINE and text == engine_context.result_formula():
+                    found[key] = 'line'
                 elif text.startswith('IF(Engine_BaseStatus="current",'):
                     if text.endswith(',"")'):
                         found[key] = 'blank'
                     elif text.endswith(',NA())'):
                         found[key] = 'chart'
+                    elif text.endswith(',Engine_Banner)'):
+                        found[key] = 'banner'
                     elif key == 'Report_Data!Q2' and text.endswith(',0)'):
                         found[key] = 'zero'
                     else:
                         raise ValueError(f'Unexpected review fallback at {key}')
+        for key, want in PAGES.items():
+            sheet, _, addr = key.partition('!')
+            if (cell := view.sheet(sheet).get(addr)) is None or cell.formula != want:
+                raise ValueError(f'Unexpected text of state at {key}')
+            found[key] = 'banner'
     digest = sha256(''.join(f'{key} {kind}\n' for key, kind in sorted(found.items())).encode()).hexdigest()
     if (digest != GATE_DIGEST or Counter(found.values()) != COUNTS or part != set(IN_PART)
-            or {k for k, v in found.items() if v == 'banner'} !=
-            {f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS}):
+            or {k for k, v in found.items() if v == 'banner'} != BANNERS):
         raise ValueError(f'Review census changed: {Counter(found.values())}')
     return found
 

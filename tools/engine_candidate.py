@@ -63,6 +63,7 @@ import conversion_context
 import conversion_layout
 import native_package
 import report_census
+from risk_engine.market_layout import funding_paths, trial
 import workbook_budget
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
 import workbook_protection
@@ -83,9 +84,25 @@ GATE = 'Engine_BaseStatus="current"'
 # Where page 1 of Summary says what state the result is in. The draft holds the empty cell and its format.
 RESULT_LINE = 'B4'
 # A census cell withheld in part: its market input message is an input check and is always shown, as
-# v1.7.0 showed it. Only the run status it reads is withheld with the reports.
+# v1.7.0 showed it. Only the message of the last run is withheld with the reports.
 MESSAGE = ('Risk_Settings', 'A44')
-RUN_STATUS = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
+RUN_MESSAGE = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
+# The status of the last market run, and what it says of a batch that can no longer be used. The state is read from
+# Risk_Data!Z1 alone, and the message of the run is shown for a current batch only.
+RUN_STATUS = ('Risk_Settings', 'A43')
+BATCH = 'Risk_Data!Z1'
+UNUSABLE = {
+    'stale': 'Out of date. Choose Run market risk.',
+    'incomplete': 'The risk run is incomplete. Run it again.',
+    'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.',
+}
+# The market texts that show the banner, and not a blank, while the base result is not current. Their sheets have no banner.
+# They are never grey.
+BANNER_TEXTS = (('Risk Results', 'B3'), RUN_STATUS)
+# The stored rows of a batch stay on two sheets. They are grey while the batch is not current.
+STORED_ROWS = {trial.SHEET: f'A{trial.FIRST}:{trial.SIGNATURE}{trial.LAST}',
+               funding_paths.DATA_SHEET: f'A{funding_paths.FIRST_ROW}:{funding_paths.SIGNATURE}{funding_paths.LAST_ROW}'}
+OLD_ROW = 'AND($A8<>"",Engine_MarketStatus<>"current")'
 GREY_DXF = (f'<dxf xmlns="{X}"><font><color rgb="FF7F7F7F"/></font>'
             '<fill><patternFill patternType="solid"><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>')
 # Child order of a worksheet (ECMA-376 CT_Worksheet), to place a new element where Excel expects it.
@@ -217,23 +234,28 @@ def short_reader(sheet: str, address: str, formula: str) -> str:
     return formula
 
 
-def gate(formula: str, *, chart: bool = False, zero: bool = False) -> str:
+def gate(formula: str, *, chart: bool = False, zero: bool = False, banner: bool = False) -> str:
     """Show a census formula only when the base result is current.
 
-    Otherwise it shows nothing; ``NA()`` for a chart source, so the chart draws nothing; and 0
-    for a cell a print area reads, so the print area stays a valid range (it then covers the
-    headers only).
+    Otherwise it shows nothing; ``NA()`` for a chart source, so the chart draws nothing; 0 for a
+    cell a print area reads, so the print area stays a valid range (it then covers the headers
+    only); and the banner for a text that says what state the results are in.
     """
-    other = '0' if zero else 'NA()' if chart else '""'
+    other = '0' if zero else 'NA()' if chart else 'Engine_Banner' if banner else '""'
     return f'IF({GATE},{formula},{other})'
 
 
 def market_message(formula: str) -> str:
-    """Show the market input message whatever the base status; withhold only the run status it reads."""
+    """Show the market input message whatever the base status, and the message of the last run only while its batch is current."""
     ready = engine_market_layout.READY
-    if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_STATUS})':
+    if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_MESSAGE})':
         raise ValueError(f'Unexpected market message at {"!".join(MESSAGE)}.')
-    return f'IF({ready}<>"OK",{ready},{gate(RUN_STATUS)})'
+    return f'IF({ready}<>"OK",{ready},IF({BATCH}="current",Risk_Data!Z9&"",""))'
+
+
+def run_status(formula: str) -> str:
+    """Say that the batch can no longer be used, and what to do; otherwise show how the last run ended."""
+    return ''.join(f'IF({BATCH}="{state}","{text}",' for state, text in UNUSABLE.items()) + formula + ')' * len(UNUSABLE)
 
 
 def _rehome_market(view: FormulaView, layout: engine_context.StateLayout,
@@ -778,7 +800,8 @@ def _gate_sheet(root: etree._Element, view: FormulaView, sheet: str, found: repo
             text = market_message(text)
             report.in_part.append(f'{sheet}!{address}')
         elif address in census:
-            text = gate(text, chart=address in charts, zero=address in zeros)
+            text = run_status(text) if (sheet, address) == RUN_STATUS else text
+            text = gate(text, chart=address in charts, zero=address in zeros, banner=(sheet, address) in BANNER_TEXTS)
             report.gated.setdefault(sheet, []).append(address)
             if address in charts:
                 report.chart_sources.setdefault(sheet, []).append(address)
@@ -970,7 +993,7 @@ def _styles(data: bytes) -> bytes:
 
 
 def _grey(path: Path, report: CandidateReport) -> None:
-    """Add one conditional format per sheet that greys its withheld cells when the base result is not current."""
+    """Grey, by one rule a sheet, the withheld cells and ledgers of a base result, and the stored rows of a batch, that are not current."""
     with ZipFile(path) as archive:
         styles = etree.fromstring(archive.read('xl/styles.xml'), _PARSER)
         dxf = len(styles.find(x('dxfs'))) - 1
@@ -981,7 +1004,9 @@ def _grey(path: Path, report: CandidateReport) -> None:
                  for node in book.find(x('sheets'))}
         contents = {info.filename: archive.read(info.filename) for info in archive.infolist()}
         infos = archive.infolist()
-    rules = [(sheet, runs(addresses), f'NOT({GATE})') for sheet, addresses in report.gated.items()]
+    rules = [(sheet, runs(shown), f'NOT({GATE})') for sheet, addresses in report.gated.items()
+             if (shown := [address for address in addresses if (sheet, address) not in BANNER_TEXTS])]
+    rules += [(sheet, area, OLD_ROW) for sheet, area in STORED_ROWS.items() if sheet in parts]
     for sheet, letters in ledger_columns().items():
         columns = [column for column in letters if column not in candidate_layout.staged()[sheet]]
         block = f'{columns[0]}{candidate_layout.FIRST_ROW}:{columns[-1]}{candidate_layout.LAST_ROW}'

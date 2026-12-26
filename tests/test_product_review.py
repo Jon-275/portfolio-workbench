@@ -19,6 +19,7 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     import conversion_layout
     import dashboard
     import engine_candidate as candidate
+    import engine_context
     import python_baseline
     import report_census
     from workbook_formulas import X
@@ -44,6 +45,9 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
                             if c.find(X + 'f') is not None}
     for sheet in candidate.SHOWN_BANNERS:
         tables.setdefault(sheet, {})['B1'] = Cell('Engine_Banner', None, 'f')
+    # The tracked workbook is older than the line on Summary (cp6-u2) and the two legal limits on Plan Inputs (cp6-u1).
+    tables['Summary'][candidate.RESULT_LINE] = Cell(engine_context.result_formula(), None, 'f')
+    tables['Plan Inputs'].update({address: Cell(text, None, 'f') for address, text in candidate.limit_formulas().items()})
     # The tracked workbook is older than the four cells that say when Social Security is paid (cp5-h1-2, cp5-h1-4).
     authored: dict[str, str] = {}
     dashboard.configure(lambda sheet, cell, value, style=None: authored.update({f'{sheet}!{cell}': str(value)}))
@@ -69,6 +73,10 @@ class ReviewControls(unittest.TestCase):
         # The census follows a calculation sheet by its reads alone: gating one would load 1.6 million formulas.
         self.assertEqual(set(tables) - {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS,
                                         *report_census.RESULT_SHEETS}, set())
+        # The text of state on three market pages (cp6-freshness), which the tracked workbook does not have either.
+        for key, text in review.PAGES.items():
+            sheet, _, address = key.partition('!')
+            tables[sheet] = {address: Cell(text, None, 'f')}
         metrics = tables['Planning Metrics']
         original = metrics['B8'].formula
         assert original is not None
@@ -79,8 +87,9 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.WORKBOOK)
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.WORKBOOK)
-            self.assertEqual(len(cells), 4439)
+            self.assertEqual(len(cells), 4445)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
+            self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
                 review.gates(python_baseline.WORKBOOK)

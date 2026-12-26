@@ -55,6 +55,12 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Income_Targeting': ('B7',),
     'Path_Ledger': ('A4',),
     'Annual Detail': ('B3',),
+    # cp6-freshness: what the market pages say when the plan or the last run is out of date.
+    'Risk Results': ('B3',),
+    'Risk_Settings': ('A43:A44',),
+    'Risk_Trials': ('A3',),
+    'Funding_Path_Data': ('A3',),
+    'Funding_Paths': ('A2',),
     'Tax_Tables': ('D68', 'D76'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
@@ -63,6 +69,12 @@ TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
     'Summary': ('dimension', 'sheetData', 'mergeCells'),
+    # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
+    # test_public_freshness holds the rules.
+    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    'Risk Results': ('conditionalFormatting',),
+    'Risk_Settings': ('conditionalFormatting',),
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
@@ -93,7 +105,7 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '02f7a5218fafe823ea13004caa398631a1c5c57935dc679c36f2bb4d41c13237',  # cp6-u2: message text
+    'EngineSheetRead': '13172301440ac89f41560d7e10dfecb90cf51fa691c4d4bdca1406da069f5360',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': 'febb5fc3c7dc2a8cab385b15c8480057caa09853d548894c1b7c39c9e3032306',  # cp6-u2: message text; cp6-speed: message text
