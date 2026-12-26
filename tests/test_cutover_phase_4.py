@@ -37,6 +37,7 @@ import re
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import base_calculation_order as order
@@ -52,6 +53,7 @@ import engine_state_mac
 import example_values
 import fresh_risk_fixture
 import package_macro
+from release_workbook import APPROVED_WORKBOOKS, EngineReleaseReceipt
 from risk_engine import generator, market_batch
 from risk_engine.market_layout import funding_paths, trial
 from test_cutover_phase_3 import known_tests
@@ -310,6 +312,12 @@ class Built(unittest.TestCase):
                          sorted(f'module {module.name}' for module in ENGINE))
         self.assertEqual(check_workbook_commit.audit_engine_candidate(self.book, shipped=True), 0)
         self.assertLessEqual(set(REMOVED), set(check_workbook_commit.RETIRED_IN_CANDIDATE))
+        # The fresh build is what a release commit holds: approved with an engine receipt it passes the commit check.
+        approved = {sha256(self.book.read_bytes()).hexdigest(): EngineReleaseReceipt('v1.8.0')}
+        with patch.dict(APPROVED_WORKBOOKS, approved):
+            check_workbook_commit.check_sample_workbook(self.book)
+        with self.assertRaisesRegex(ValueError, 'approved synthetic artifact'):
+            check_workbook_commit.check_sample_workbook(self.book)
 
     def test_stored_layout(self) -> None:
         """The stored results keep their names, headers, rank helpers and status column; row 7 and the selector are gone."""
