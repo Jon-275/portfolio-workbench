@@ -1302,8 +1302,10 @@ States and invariants:
   calculation (task cp6-speed). Missouri years meet both: one owner is often left with a
   rounding remainder, and shares near a half percent are common.
   - **One amount is tiny.** One amount `a` is 1 through 10^15 and the other, `b`, of either sign,
-    is smaller in size than the computed `a / 10^9`. The shortest decimals `A` and `B` differ from
-    them by at most `u` in relative terms, and two roundings make the limit. So
+    is smaller in size than the computed `a / 10^9`. The shortest decimal `A` differs from `a` by at
+    most `u` in relative terms, and two roundings make the limit. For a normal `b` the same holds of
+    `B`. A subnormal `b` has no such relative bound: `B` differs from it by at most half the smallest
+    double, `2^-1075`, so `|B|` is still below `2^-1021`, far under the limit. In both cases
     `|B| < 1.000001 * 10^-9 * A`, and `A + B` is positive. The share of `a` is `100 - 100 B / (A + B)`,
     which is less than `2 * 10^-7` points from 100. The share of `b` is as near to 0. Half up
     gives 100 and 0. A share a little above 100 or below 0 is held at 100 and 0, as in the long
