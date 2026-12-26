@@ -59,8 +59,8 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
-        '2a6f821aed8aea4eba99571b2ce836b54beefa2d0d1b709a43dfc5c871d4f6b0',
-        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 1, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
+        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 14, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         '8bd11428e3bb2549fcb53f267899efabc2b24fba7dc93840d5e2fd8624283fb0',
         (39, 9, 26, 11, 4, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15,
@@ -223,7 +223,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation eb08cac52e8389a61c6947d5e22e4b51b215f794 probe '
+        re.escape('K8a isolation 30b1af7763f0d763569b2b35aaef97d477a5cd22 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (241, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
