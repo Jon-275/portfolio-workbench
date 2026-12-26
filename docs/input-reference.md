@@ -12,7 +12,7 @@ Choose the scenario before entering figures. Check the active values as you work
 
 | Section | What to enter or review |
 | --- | --- |
-| Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
+| Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. Enter a [birth month](#birth-month) only if the plan asks for it. In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
 | Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter your own yearly Social Security, your claim age, a whole number from **62 to 70**, and [which age the amount is for](#which-age-the-amount-is-for). In a Joint plan enter the same three for the spouse. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. |
 | Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. The HSA coverage row is [not used yet](#rows-not-used-yet). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
@@ -26,13 +26,12 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 3 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+One row is in place for a later rule. No calculation uses it, so a value the row accepts changes no result. If you change it, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside it. Leave it as it is for now.
 
-An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
+An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave the row blank.
 
 | Section | Rows |
 | --- | --- |
-| Household and plan dates | Birth month for each person. |
 | Savings and contributions | Health plan coverage for HSA savings. |
 
 ### Social Security claim age
@@ -70,6 +69,18 @@ A Social Security statement gives an amount for each claim age. Say in **Social 
 | No benefit | Leave the row blank, with **0** as the amount. **1** and **2** are also accepted. |
 
 With an amount and a blank here the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes which age an amount is for. A new workbook starts with **1** in your row, for the example's own benefit. Check it when you enter yours. [How the amount changes with the claim age](model-methods.md#social-security-for-two-people).
+
+### Birth month
+
+Wages can reduce a Social Security benefit that starts before 67. In the year a person reaches 67 only the months before their birthday month count, so the plan then needs that month.
+
+Enter a whole month from **1** to **12** in **Your birth month** or **Spouse birth month** if that person does all of this:
+
+- claims Social Security before 67
+- has a benefit
+- has wages in the year they reach 67. After a first death all wages are the primary's.
+
+Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
 
 ### Account access, withdrawals and taxes
 

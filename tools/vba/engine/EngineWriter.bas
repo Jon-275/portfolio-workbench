@@ -802,6 +802,10 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
             labels = Split("Not saving|Within limits|Above the limit|Catch-up must be Roth|Within limits (wages estimated)|Above the limit (wages estimated)|Catch-up must be Roth (wages estimated)", "|")
         Case 93
             labels = Split("Not saving|Within limits|Above the limit|Catch-up must be Roth|Within limits (wages estimated)|Above the limit (wages estimated)|Catch-up must be Roth (wages estimated)", "|")
+        Case 105
+            labels = Split("Not claimed|Paid|Reduced by earnings|Withheld in full|Ended|No benefit|Opening balances", "|")
+        Case 106
+            labels = Split("Not claimed|Paid|Reduced by earnings|Withheld in full|Ended|No benefit|Opening balances", "|")
         Case 109
             labels = Split("Law|Provisional|Hypothetical", "|")
         Case 111

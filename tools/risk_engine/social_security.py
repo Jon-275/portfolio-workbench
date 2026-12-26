@@ -1,7 +1,7 @@
 """Social Security for one person and one year: claim factors, the gross benefit and the earnings test.
 
-Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here (task cp5-h1-2), with
-the claim factor of an amount at full retirement age (task cp5-h1-3). Task cp5-h1-4 wires the earnings test.
+Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here, with the claim factor
+of an amount at full retirement age, the exempt amounts and what is withheld.
 ``EngineSocialSecurity.bas`` has the same functions with the same order of arithmetic.
 
 Every law figure is an argument. The caller takes it from the source blocks of ``Tax_Tables``. The table of full
@@ -70,7 +70,7 @@ def monthly_exempt(base: float, index: float, base_index: float, step: float, pr
 
 
 def tested(gross: float, wages: float, age: int, claim_age: int, retirement_age: int) -> bool:
-    """Return whether the earnings test applies this year. Then, and only then, the caller needs a birth month."""
+    """Return whether the earnings test applies this year. In the year of full retirement age it then needs a birth month."""
     return gross > 0 and wages > 0 and claim_age <= age <= retirement_age and claim_age < retirement_age
 
 

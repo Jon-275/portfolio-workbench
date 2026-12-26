@@ -3,7 +3,7 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import (BENEFITS, CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED,
+from input_order import (BENEFITS, BIRTH_MONTH_ROWS, FULL_RETIREMENT_AGE, CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED,
                          START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
 from irmaa_history import HISTORY
 import state_catalog
@@ -116,10 +116,27 @@ RULES = {
 
 
 def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
-    """The entry rule of an input row that no rule of the plan uses yet, for the cells a person fills."""
+    """The entry rule of a row of ``STAGED``, for the cells a person fills. What a blank needs of other rows is in ``staged_check``."""
     more = staged.more or '.'
     message = f'{staged.ask}, or leave it blank{more}' if staged.optional else f'{staged.ask}{more}'
     return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
+
+
+def _month_needed(row: int) -> str:
+    """Return the Excel test of whether the earnings test needs the birth month of this row in some year of the plan.
+
+    It does in the year a person with wages reaches full retirement age, if they claimed before it. The other cells are looked at
+    only when each holds a number, so it is FALSE beside an entry that another check refuses. ``scenario`` has the same test.
+    """
+    full, joint = FULL_RETIREMENT_AGE, f'COUNTIF(B{WORKBOOK_HOUSEHOLD_PROFILE_ROW},"Joint")'  # 0 for an error in the cell
+    if row == BIRTH_MONTH_ROWS[0]:
+        # After the spouse's death the wages are all the primary's, and the benefit is the share of both.
+        pair = f'IF(COUNT(B11,B54,B55,B126,B146)=5,IF(B54<{full},B55*(B44+B146)>0,AND(B44>0,OR(B11=1,B126>0))),FALSE)'
+        return (f'IF(COUNT(B8,B10,B12,B13,B44,B45,B53)=7,AND(B8<{full},B45<{full},B10>{full},B53>={full},B12>0,B13>-1,'
+                f'IF({joint},{pair},B44>0)),FALSE)')
+    reached = f'B8+{full}-B9'  # the primary's age in the year the spouse reaches theirs
+    return (f'IF(COUNT(B8,B9,B10,B11,B12,B13,B53,B54,B126,B146,B147)=11,AND(B9<{full},B147<{full},B146>0,B12>0,B13>-1,B11<>1,B126<1,'
+            f'{reached}<B10,{reached}<=B53,{reached}<=B54),FALSE)')
 
 
 def staged_check(staged: StagedInput) -> str:
@@ -134,6 +151,8 @@ def staged_check(staged: StagedInput) -> str:
     if staged.needed_with:
         unused = '+'.join(f'COUNTIF(B{row},">0")' for row in staged.needed_with)
         empty = f'AND({empty},{unused}=0)'
+    if staged.row in BIRTH_MONTH_ROWS:
+        empty = f'IF({empty},NOT({_month_needed(staged.row)}),FALSE)'
     blank = f'IF(ISTEXT({cell}),{empty},FALSE)' if staged.optional or staged.needed_with else 'FALSE'
     accepted = f'IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank})'
     message = f'"{staged.refusal}"'

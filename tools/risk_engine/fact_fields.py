@@ -145,6 +145,7 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('primary_hsa_contribution', 'number', 'usd_nominal', (), False, ''),
         ('benefit_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
         ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions', 'roth_catch_up_wage_threshold'), False, ''),
+        ('earnings_test_exempt', 'number', 'usd_nominal', ('before', 'during'), False, ''),
     ),
     'policy': (
         ('federal_deduction', 'number', 'usd_nominal', (), False, ''),
@@ -322,6 +323,8 @@ VALUES: dict[str, tuple[str, ...]] = {
         'contribution_limits_catch_up_60_63',
         'contribution_limits_annual_additions',
         'contribution_limits_roth_catch_up_wage_threshold',
+        'earnings_test_exempt_before',
+        'earnings_test_exempt_during',
     ),
     'policy': (
         'federal_deduction',
@@ -482,7 +485,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 61, 'opening': 115, 'assumptions': 137, 'law': 150, 'payroll': 194}
+BASES: dict[str, int] = {'year': 0, 'policy': 63, 'opening': 117, 'assumptions': 139, 'law': 152, 'payroll': 196}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -546,6 +549,8 @@ KINDS: dict[str, str] = {
     'Year!contribution_limits_catch_up_60_63': 'number',
     'Year!contribution_limits_annual_additions': 'number',
     'Year!contribution_limits_roth_catch_up_wage_threshold': 'number',
+    'Year!earnings_test_exempt_before': 'number',
+    'Year!earnings_test_exempt_during': 'number',
     'Policy!federal_deduction': 'number',
     'Policy!loss_limit': 'number',
     'Policy!ss_low': 'number',
@@ -757,7 +762,9 @@ FACT_CONTRIBUTION_LIMITS_CATCH_UP = 58
 FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 59
 FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 60
 FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD = 61
-FACT_TOTAL = 61
+FACT_EARNINGS_TEST_EXEMPT_BEFORE = 62
+FACT_EARNINGS_TEST_EXEMPT_DURING = 63
+FACT_TOTAL = 63
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1

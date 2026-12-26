@@ -5,8 +5,9 @@ A value and a condition are each given twice, as an Excel expression over the ce
 a Python function of the same facts. The workbook formula (``formula``) and the Python text (``text``) are both made from
 that one list, so a sentence is written once. A task that adds an estimate adds its notice here and its row to ``ROWS``.
 
-``Inputs`` holds each notice on its own row: the text in column B and, in column C, how many estimates of it the plan uses. The
-row's facts are in columns D to G. A notice needs no calculation, so a person sees it as soon as they enter the value.
+``Inputs`` holds each notice on its own row: the text in column B and, in column C, how many estimates of it the plan uses.
+Column C stays blank for a notice that names no estimate. The row's facts are in columns D to G. A notice needs no
+calculation, so a person sees it as soon as they enter the value.
 
 A change to a text that states an assumption of the plan, after a release, needs a new version.
 """
@@ -18,13 +19,14 @@ from math import floor
 
 import input_order
 import law_sources
-from input_order import START_AGE_ROW
+from input_order import CLAIM_AGE_ROW, FULL_RETIREMENT_AGE, START_AGE_ROW
 from input_validation import OLDEST_START_AGE as OLDEST, YOUNGEST_START_AGE as YOUNGEST
 
 START_AGE_NOTICE = 155
 WAGES_NOTICE = 157
+WITHHELD_NOTICE = 159
 # The rows of Inputs that hold a notice, in the order a person reads them.
-ROWS = (START_AGE_NOTICE, WAGES_NOTICE)
+ROWS = (START_AGE_NOTICE, WAGES_NOTICE, WITHHELD_NOTICE)
 LAW, PROVISIONAL, HYPOTHETICAL = 'Law', 'Provisional', 'Hypothetical'
 _COHORTS = law_sources.BLOCKS['rmd_start_age'].first + 3
 _STATUS = f'Tax_Tables!$B${_COHORTS + 4}'
@@ -93,6 +95,50 @@ class Pay:
 
 
 @dataclass(frozen=True)
+class Work:
+    """The facts of the notice of withheld benefits: each person's age in the opening year, claim age and yearly amount, and the pay.
+
+    ``survives`` is the last age of the primary at which the spouse is alive, ``share`` the primary's part of the pay and
+    ``survivor`` the part of both benefits that a survivor receives.
+    """
+
+    ages: tuple[int, int]
+    claims: tuple[int, int]
+    amounts: tuple[float, float]
+    retires: float
+    last_age: int
+    survives: int
+    joint: bool
+    earners: int
+    share: float
+    survivor: float
+    salary: float
+    growth: float
+
+    @property
+    def tested(self) -> tuple[bool, bool]:
+        """Whether the primary and the spouse have wages and a benefit in one plan year, from a claim before full retirement age.
+
+        The last such year is the one in which the person reaches that age. Whether the wages are above the exempt amount is not
+        looked at, so this holds in every plan that withholds a benefit, and in some that do not.
+        """
+        if not (self.salary > 0 and self.growth > -1):
+            return False, False
+        opening, end = self.ages[0] + 1, min(self.retires - 1, self.last_age)
+        first, last = max(opening, self.claims[0]), min(end, FULL_RETIREMENT_AGE)
+        primary = self.claims[0] < FULL_RETIREMENT_AGE
+        if not self.joint:
+            return primary and first <= last and self.amounts[0] > 0, False
+        primary = primary and (
+            (first <= min(last, self.survives) and self.amounts[0] > 0 and (self.earners == 1 or self.share > 0))
+            or (max(first, self.survives + 1) <= last and self.survivor * sum(self.amounts) > 0))
+        older = self.ages[0] - self.ages[1]
+        spouse = (self.claims[1] < FULL_RETIREMENT_AGE and self.amounts[1] > 0 and self.earners != 1 and self.share < 1
+                  and max(opening, self.claims[1] + older) <= min(end, self.survives, FULL_RETIREMENT_AGE + older))
+        return primary, spouse
+
+
+@dataclass(frozen=True)
 class Part:
     """A value or a condition, as an Excel expression and as a Python function of the facts."""
 
@@ -147,6 +193,8 @@ START_AGE: tuple[tuple[str, str], ...] = (
 CATCH_UP_AGE = 50
 WAGES = ('{whose} {opening} wages from this employer are not entered. This plan uses {who} current salary, {amount}, to test '
          'catch-up contributions in {first} only.')
+WITHHELD = (f'Wages can reduce Social Security claimed before {FULL_RETIREMENT_AGE}. Benefits withheld are not credited back at full '
+            'retirement age in this model.')
 OWNERS = (('Your', 'your'), ("Your spouse's", "your spouse's"))
 
 
@@ -223,6 +271,32 @@ def _wages_cells() -> dict[str, str]:
     return {**found, f'B{row}': f'=TRIM(F{row}&" "&G{row})', f'C{row}': f'=COUNT(D{row}:E{row})'}
 
 
+def withheld_text(plan: Work) -> str:
+    """Return the notice of withheld benefits, or an empty text for a plan whose wages can withhold none."""
+    return WITHHELD if any(plan.tested) else ''
+
+
+def _withheld_cells() -> dict[str, str]:
+    """Return the cells of the notice of withheld benefits: 1 for each person it is about, or 0, and the sentence.
+
+    Both are 0 while an input they need is not a number. It names no estimate, so it has no count. As in the other notices a
+    Single plan evaluates no cell of a spouse.
+    """
+    row, full = WITHHELD_NOTICE, FULL_RETIREMENT_AGE
+    first, last = 'MAX(B8+1,B45)', f'MIN({full},B10-1,B53)'
+    pays = 'B12>0,B13>-1'
+    alive = f'AND({first}<=MIN({last},B54),B44>0,OR(B11=1,B126>0))'
+    survivor = f'AND(MAX({first},B54+1)<={last},B55*(B44+B146)>0)'
+    spouse = (f'AND({pays},B147<{full},B146>0,B11<>1,B126<1,MAX(B8+1,B147+B8-B9)<=MIN(B10-1,B53,B54,{full}+B8-B9))')
+    joint = 'IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE)'
+    return {
+        f'A{row}': 'Notice: Social Security withheld for wages',
+        f'D{row}': f'=IF(COUNT(B8,B10,B12,B13,B44,B45,B53)=7,IF(AND({pays},B45<{full}),IF({joint},IF(COUNT(B11,B54,B55,B126,B146)=5,'
+                   f'IF(OR({alive},{survivor}),1,0),0),IF(AND({first}<={last},B44>0),1,0)),0),0)',
+        f'E{row}': f'=IF({joint},IF(COUNT(B8,B9,B10,B11,B12,B13,B53,B54,B126,B146,B147)=11,IF({spouse},1,0),0),0)',
+        f'B{row}': f'=IF(D{row}+E{row}>0,"{WITHHELD}","")'}
+
+
 def cells() -> dict[str, str]:
     """Return the cells of ``Inputs`` that hold the notices, with the facts each of them reads.
 
@@ -244,6 +318,7 @@ def cells() -> dict[str, str]:
         f'B{row}': formula(),
         f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",IF({_FIRST}<={_LAST},1,0),0)',
         **_wages_cells(),
+        **_withheld_cells(),
     }
 
 
@@ -267,4 +342,5 @@ def ready() -> str:
 def beside() -> dict[str, str]:
     """Return the status cells of Plan Inputs that show a notice beside its input. Each person's wages have their own sentence."""
     wages = {f'H{input_order.ROWS[row]}': f'=Inputs!{column}{WAGES_NOTICE}' for row, column in ((152, 'F'), (153, 'G'))}
-    return {f'H{input_order.ROWS[START_AGE_ROW]}': f'=Inputs!B{START_AGE_NOTICE}', **wages}
+    return {f'H{input_order.ROWS[START_AGE_ROW]}': f'=Inputs!B{START_AGE_NOTICE}', **wages,
+            f'H{input_order.ROWS[CLAIM_AGE_ROW]}': f'=Inputs!B{WITHHELD_NOTICE}'}

@@ -17,6 +17,9 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
         grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts_Year(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
     Next j
     grid(k, YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = LIMITS_BASE_YEAR
+    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA) = EngineFacts_Year(k, FACT_EARNINGS_TEST_EXEMPT_BEFORE)
+    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_FRA_YEAR) = EngineFacts_Year(k, FACT_EARNINGS_TEST_EXEMPT_DURING)
+    grid(k, YEAR_POLICY_EARNINGS_TEST_BASE_YEAR) = EXEMPT_BASE_YEAR
     For j = 1 To SURCHARGE_TOTAL
         grid(k, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 + j - 1) = EnginePolicy_Surcharge(k, j)
     Next j
@@ -60,6 +63,8 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     kinds(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_CONTRIBUTION_STATUS_PRIMARY) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = ENGINE_CELL_TEXT
+    kinds(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = ENGINE_CELL_TEXT
+    kinds(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_FUNDING_STATUS) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_RECONCILIATION) = ENGINE_CELL_TEXT
     kinds(r, CARE_AT + HEALTHCARE_PRIMARY_COVERAGE) = ENGINE_CELL_TEXT
@@ -170,6 +175,8 @@ Private Sub OpeningRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 4
     grid(r, PROJECTION_CONTRIBUTION_STATUS_PRIMARY) = 1
     grid(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = 1
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = 7
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = 7
     grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r, PROJECTION_FILING_STATUS)
 End Sub
 
@@ -303,6 +310,13 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
     grid(r, PROJECTION_BENEFIT_GROSS_PRIMARY) = savedFacts(k, 45)
     grid(r, PROJECTION_BENEFIT_GROSS_SPOUSE) = savedFacts(k, 46)
     grid(r, PROJECTION_BENEFIT_GROSS_TOTAL) = savedFacts(k, 47)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_PRIMARY) = savedFacts(k, 48)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_SPOUSE) = savedFacts(k, 49)
+    grid(r, PROJECTION_BENEFIT_RECEIVED_PRIMARY) = savedFacts(k, 50)
+    grid(r, PROJECTION_BENEFIT_RECEIVED_SPOUSE) = savedFacts(k, 51)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_TOTAL) = savedFacts(k, 52)
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = savedFacts(k, 53)
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = savedFacts(k, 54)
     grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) = amounts(k, 1)
     grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE) = amounts(k, 2)
     grid(r, PROJECTION_SEPP_72T_PAYMENT) = amounts(k, 3)
@@ -716,6 +730,12 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
             grid(r, POLICY_AT + YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = value
             kinds(r, POLICY_AT + YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = ENGINE_CELL_NUMBER
         End If
+        For j = YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA To YEAR_POLICY_EARNINGS_TEST_BASE_YEAR
+            If EngineKernel_Policy(k, j, value) Then
+                grid(r, POLICY_AT + j) = value
+                kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
+            End If
+        Next j
         If EngineKernel_Policy(k, YEAR_POLICY_RMD_DIVISOR, value) Then
             grid(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = value
             kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER
@@ -782,11 +802,11 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Erase amounts
     Erase selections
     If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
-    ReDim savedFacts(0 To n, 1 To 47)
+    ReDim savedFacts(0 To n, 1 To 54)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
-        For j = 1 To 47
+        For j = 1 To 54
             savedFacts(k, j) = EngineFacts_Saved(k, j)
         Next j
         For j = 1 To 96

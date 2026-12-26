@@ -31,8 +31,8 @@ class StagedInput:
     ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
-    carry value is blank. A row with ``needed_with`` accepts a blank only while each of those amounts is 0. ``ask`` says so
-    to the person, and ``more`` is what else the refusal tells them.
+    carry value is blank. A row with ``needed_with`` accepts a blank only while each of those amounts is 0, and a birth month
+    only while the earnings test does not need it. ``ask`` says what to enter, and ``more`` is what else the refusal tells the person.
     """
 
     key: str
@@ -89,6 +89,11 @@ _CLAIM_AGE_NOTE = (f'Claimed after {OLDEST_CLAIM}, or over {OLDEST_CLAIM} and no
 # Which age a benefit amount is for: the claim age, or full retirement age, where the plan applies the claim factor.
 BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
 AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE = 1, 2
+# The birth month of each person. The earnings test needs it in the year a person reaches full retirement age. That is 67 for everyone
+# born in 1960 or later (20 CFR 404.409), and people born earlier reached theirs before the first year of any plan.
+BIRTH_MONTH_ROWS, FULL_RETIREMENT_AGE = (150, 151), 67
+_MONTH_NOTE = (f'1 to 12. Needed for a claim before {FULL_RETIREMENT_AGE} with wages in the year of age {FULL_RETIREMENT_AGE}: '
+               'the earnings test counts the months before this one. Blank = not needed.')
 _BASIS_HELP = ' if there is no benefit.'
 _BASIS_NOTE = ('1 = the amount at the claim age. 2 = the amount at full retirement age, then adjusted for the claim age. '
                'If benefits have started: 1. Blank = no benefit.')
@@ -113,10 +118,13 @@ STAGED = (
     StagedInput('spouse_benefit_basis', SPOUSE_BASIS_ROW, 'Spouse Social Security benefit basis', '1 or 2',
                 f'Joint only. {_BASIS_NOTE}', '', *_CHOICE, joint_only=True, used=True, more=_BASIS_HELP,
                 needed_with=(SPOUSE_BENEFIT_ROW,)),
-    StagedInput('primary_birth_month', 150, 'Your birth month', 'month',
-                'Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH),
-    StagedInput('spouse_birth_month', 151, 'Spouse birth month (Joint only)', 'month',
-                'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH, joint_only=True),
+    StagedInput('primary_birth_month', BIRTH_MONTH_ROWS[0], 'Your birth month', 'month', _MONTH_NOTE, '', *_MONTH, used=True,
+                more=f' unless you claim Social Security before {FULL_RETIREMENT_AGE} and have wages in the year you reach '
+                     f'{FULL_RETIREMENT_AGE}.'),
+    StagedInput('spouse_birth_month', BIRTH_MONTH_ROWS[1], 'Spouse birth month (Joint only)', 'month', f'Joint only. {_MONTH_NOTE}', '',
+                *_MONTH, joint_only=True, used=True,
+                more=f' unless your spouse claims Social Security before {FULL_RETIREMENT_AGE} and has wages in the year they reach '
+                     f'{FULL_RETIREMENT_AGE}.'),
     StagedInput('primary_prior_sponsor_wages', 152,
                 'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
                 'For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. '
