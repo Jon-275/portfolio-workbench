@@ -148,13 +148,14 @@ def check_cell(key: Coord, cell: Cell, value: object, *, formula: bool = False) 
                          f'found {cell.kind!r} {str(cell.value)[:100]!r}.')
 
 
-def market_cells(plan: PlanInputs, live: str, stamp: float) -> dict[Coord, str | float]:
+def market_cells(plan: PlanInputs, live: str, stamp: float, *,
+                 tape: bootstrap.MarketTapeReceipt | None = None) -> dict[Coord, str | float]:
     """Compute the trial and funding records to the plan horizon with the release Python builder."""
     risk = plan.risk
-    settings = bootstrap.RunSettings(1, 137, risk.volatility, risk.vary_inflation, risk.inflation_sd,
+    settings = bootstrap.RunSettings(risk.pairs, risk.seed, risk.volatility, risk.vary_inflation, risk.inflation_sd,
                                      risk.persistence, risk.inflation_lower, risk.inflation_upper)
     calendar = bootstrap.NativeAnnualModel.from_facts(plan, plan_facts(plan))
-    captures = bootstrap.build_captures(calendar, settings, calendar.ages[-1], live, stamp, progress=None)
+    captures = bootstrap.build_captures(calendar, settings, calendar.ages[-1], live, stamp, progress=None, tape=tape)
     from market_full import rank_cells
     captures['Risk_Data'].update(rank_cells(captures))
     numbers = CellNumbers()

@@ -120,20 +120,25 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
             invoke('save')
             copy_new(working, path)
 
+        def timed_run() -> float:
+            """Run the market once and return the seconds of the whole button press."""
+            started = perf_counter()
+            returned = invoke('run')
+            elapsed = perf_counter() - started
+            require_done('CalculateMarket', returned)
+            if not isfinite(elapsed) or elapsed <= 0:
+                raise ValueError('Excel did not return from a timed, completed market run.')
+            return elapsed
+
         invoke('edit', address, str(staged + STALE_EDIT_STEP))
         require_done('CalculatePlan', invoke('plan'))
-        require_done('CalculateMarket', invoke('run'))
+        first_seconds = timed_run()
         snapshot(first)
         if invoke('edit', address, str(staged)) != 'edited|stale|stale':
             raise ValueError(f'Restoring Plan Inputs!{address} did not withhold the completed result as stale.')
         snapshot(stale)
         require_done('CalculatePlan', invoke('plan'))
-        started = perf_counter()
-        returned = invoke('run')
-        seconds = perf_counter() - started
-        require_done('CalculateMarket', returned)
-        if not isfinite(seconds) or seconds <= 0:
-            raise ValueError('Excel did not return from a timed, completed market run.')
+        seconds = timed_run()
         before, before_summary = live_observation(invoke('inspect'), filing, seed, state=state, slot=slot)
         if not before_summary.startswith(('Base plan covers spending and taxes', 'First shortfall at age ')):
             raise ValueError('Summary does not show a current base projection.')
@@ -158,7 +163,8 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
             stream.write(report)
     native = {'input_sha256': source_hash, 'first_sha256': digest(first), 'stale_sha256': digest(stale),
               'saved_sha256': saved_hash,
-              'platform': 'mac', 'excel_build': build, 'seconds': seconds, 'summary_observation': after_summary}
+              'platform': 'mac', 'excel_build': build, 'first_seconds': first_seconds, 'seconds': seconds,
+              'summary_observation': after_summary}
     write_json(receipt, native)
     discard_working_copy(working)
     return native

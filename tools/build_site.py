@@ -58,6 +58,14 @@ class MacRelease:
     rows_sha256: str
 
 
+def mac_counts(case: str) -> dict[str, int]:
+    """Return what one Mac run must compare, by kind: the base plan for all, the market for the twelve cases."""
+    if case == "shipped-base":
+        return dict(base=60_228, comparison_blanks=1_210)
+    return dict(base=60_228, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
+                rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
+
+
 def mac_run_digest(rows: Sequence[MacRun]) -> str:
     """Encode the ordered auditor projection consistently for retention outside the manifest."""
     raw = json.dumps([asdict(row) for row in rows], sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -152,12 +160,7 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
                 or row.session_sha256 in sessions):
             raise ValueError(f"Missing, repeated or unverified Mac run for {name}")
         sessions.add(row.session_sha256)
-        sizes = dict(base=60_228)
-        if name == "shipped-base":
-            sizes.update(comparison_blanks=1_210)
-        else:
-            sizes.update(years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
-                         rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
+        sizes = mac_counts(name)
         if type(row.comparisons) is not dict or row.comparisons.keys() != sizes.keys():
             raise ValueError(f"Incomplete Mac comparisons for {name}")
         for kind, count in sizes.items():
