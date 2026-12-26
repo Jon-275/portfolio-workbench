@@ -44,20 +44,29 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     return result
 
 
-# The cells of the older 2026 surcharge table on Tax_Tables that this release has and v1.7.0 had otherwise (cp5-h5a).
+# The cells of the older 2026 surcharge table on Tax_Tables that this release has and v1.7.0 had otherwise (cp5-h5a),
+# and two notes there (cp6-u1).
 CORRECTED_LAW = {'C93': 446.3, 'A87': 'Medicare income surcharges · 2026 · not used by the plan',
-                 'A181': 'Medicare income thresholds · Single · 2026 · not used by the plan'}
+                 'A181': 'Medicare income thresholds · Single · 2026 · not used by the plan',
+                 'D68': 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.',
+                 'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
+
+
+# The rows of the spouse's Social Security benefit and of what that amount means.
+SPOUSE_BENEFIT, SPOUSE_BASIS = 146, 149
 
 
 def recorded_inputs(name: str) -> PlanInputs:
     """Return the inputs a case has once ``cases`` is entered, from its record and not from the workbook.
 
     The recorded 75 is a start age of required withdrawals only where the case enters it, as Oregon's does; elsewhere it
-    is what v1.7.0 filled in, and the row is blank. The older surcharge table, which no rule reads, is this release's.
+    is what v1.7.0 filled in, and the row is blank. The older surcharge table and two notes, which no rule reads, are this release's. What a
+    spouse's benefit means (cp5-h1-3) stays blank where the case enters no such benefit, as in the example.
     """
     typed = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}'] in cases()[name].get(input_order.SHEET, {})
     recorded = python_baseline_model.inputs(baseline.read(name), typed=typed)
-    return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}))
+    values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
+    return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}), values=MappingProxyType(values))
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:

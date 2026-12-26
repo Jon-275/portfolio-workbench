@@ -15,7 +15,7 @@ def configure(put):
     end_cpi = f'INDEX(Projection!$G$5:$G$130,{end_row})'
     labels = {
         'A1': ('RETIREMENT PLAN SUMMARY', 'title'),
-        'A2': ('=IF(Inputs!$B$70=0,"Check Inputs","Scenario "&Inputs!$B$7&"  |  retire at age "&TEXT(Inputs!$B$10,"0")&"  |  end at age "&TEXT(Inputs!$B$53,"0"))', None),
+        'A2': ('=IF(Inputs!$B$70=0,"Check Plan Inputs","Scenario "&Inputs!$B$7&"  |  retire at age "&TEXT(Inputs!$B$10,"0")&"  |  end at age "&TEXT(Inputs!$B$53,"0"))', None),
         'A3': ('Can the plan cover its costs?', 'header'),
         'B3': ('=IF(OR(B25="YES",B25="NO - cash shortfall"),IF(B25="YES","YES","NO"),"CHECK PLAN")', 'header'),
         'C3': ('=IF(B25="YES","Pays all modeled spending and tax.",IF(B25="NO - cash shortfall","See the first year below and open Cash_Flow.",IF(B25="Check funding calculation","Open Checks to review the calculation.",B25)))', 'note'),

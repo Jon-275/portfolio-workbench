@@ -11,7 +11,6 @@ import os
 import re
 from collections import Counter
 from copy import deepcopy
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -36,7 +35,7 @@ SINGLE72 = {**JOINT63, 8: 72, 10: 72, 53: 80, 136: 'TX', 137: 'Single', 26: 1000
 LIQUIDATE = {10: 36, 37: 43000}
 BASELINE = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 DECIDED_ON = '2026-12-15'
-# The 16 checks that waited for an owner decision, and what each decision settled: a value, or only the rule (None).
+# The checks an owner decision settles, and the value it gives. The 12 of claim/claim45 are settled too: the plan is refused.
 SETTLED: dict[tuple[str, str], audit.Value] = {
     ('age/excess', 'K6'): 4500, ('other/health', 'K6'): 4500,
     ('control/nonqualified', audit.SUMMARY): 'First shortfall at age 36 (2027).',
@@ -44,10 +43,8 @@ SETTLED: dict[tuple[str, str], audit.Value] = {
     ('control/nonqualified', 'Healthcare!Q6'): 0, ('control/medicare', 'AZ6'): 1189.2,
     ('edge/oregon', 'W6'): 0, ('edge/oregon', 'AV6'): 38354.45, ('other/oregon', 'W6'): 0,
     ('other/oregon', 'AV6'): 38354.45, ('control/smaller', 'W6'): 0, ('control/smaller', 'AV6'): 38354.45,
-    ('claim/claim45', audit.SUMMARY): None, ('claim/claim45', 'N15'): None, ('claim/employed62', 'N6'): None,
+    ('claim/employed62', 'N6'): 5280,
 }
-# The cases of those checks whose value this release shows.
-FIXED_CASES = ('control/nonqualified', 'control/medicare', 'edge/oregon', 'other/oregon', 'control/smaller', 'age/excess', 'other/health')
 KIT: dict[str, dict[int, object]] = {
     'age/base': {}, 'age/45': {10: 45}, 'age/65': {10: 65}, 'age/67': {10: 67}, 'age/all': LIQUIDATE,
     'age/excess': {32: 50000, 34: 15000}, 'age/rmd': {67: 73},
@@ -70,13 +67,13 @@ RECORD = audit.load()
 
 def check(**changes: Any) -> dict[str, Any]:
     """Build a synthetic numeric check: v1.7.0 showed 30,750 and 25,500 is correct."""
-    return {'cell': 'Projection!J6', 'v170': 30750, 'status': 'open', 'findings': ['H4'], 'correct': 25500,
+    return {'cell': 'Projection!J6', 'v170': 30750, 'status': 'fixed', 'findings': ['H4'], 'correct': 25500,
             'correct_basis': 'recorded', 'source': 'synthetic', 'decision': None, **changes}
 
 
 def case(*checks: dict[str, Any], age: int | None = 41) -> dict[str, Any]:
     """Build a synthetic case around the given checks and a reproducing Summary line."""
-    line = check(cell=audit.SUMMARY, v170='First shortfall at age 41 (2032).', correct=None, correct_basis='none',
+    line = check(cell=audit.SUMMARY, v170='First shortfall at age 41 (2032).', status='control', correct=None, correct_basis='none',
                  findings=[], source=None)
     return {'id': 'edge/pay', 'checks': [*checks, line],
             'engine': {'first_failure_age': age, 'years': 60, 'values_compared': 5760}}
@@ -111,20 +108,6 @@ PAY = 'edge/pay:Projection!J6'
 OTHER_FIXES = audit.listed_fixes() - {PAY}
 
 
-def with_a_fixed_check() -> dict[str, Any]:
-    """Copy the record and mark the 401(k) check of age/base fixed, with 5,000 as its correct value."""
-    record = deepcopy(RECORD)
-    find(record, 'age/base', 'J6').update(status='fixed', correct=5000, correct_basis='recorded', source='synthetic')
-    return record
-
-
-def with_an_open_check() -> dict[str, Any]:
-    """Copy the record with ``PAY`` open again, as it was before task cp5-h4-1 fixed it."""
-    record = deepcopy(RECORD)
-    pay_check(record)['status'] = 'open'
-    return record
-
-
 def pay_check(record: dict[str, Any]) -> dict[str, Any]:
     """Return the edge/pay check of Projection!J6, the recorded 401(k) excess."""
     return find(record, 'edge/pay', 'J6')
@@ -150,9 +133,8 @@ class Record(TestCase):
         self.assertEqual(len(checks), 190)
         self.assertEqual(RECORD['schema'], 2)
         self.assertEqual(Counter(item['correct_basis'] for item in checks),
-                         {'none': 156, 'decided_rule': 3, 'decided': 13, 'recorded': 8, 'derived': 10})
-        fixed = len(audit.listed_fixes())
-        self.assertEqual(+Counter(item['status'] for item in checks), +Counter(open=190 - fixed, fixed=fixed))
+                         {'none': 128, 'decided_rule': 12, 'decided': 14, 'recorded': 8, 'derived': 28})
+        self.assertEqual(Counter(item['status'] for item in checks), {'fixed': 50, 'control': 128, 'refused': 12})
         self.assertEqual({entry['id']: len(entry['checks']) for entry in RECORD['cases']}, {
             'age/base': 5, 'age/45': 5, 'age/65': 5, 'age/67': 5, 'age/all': 5, 'age/excess': 5, 'age/rmd': 6,
             'age/early': 5, 'age/cpi': 5, 'edge/oregon': 9, 'edge/pay': 9, 'edge/senior': 9, 'edge/liquidate': 9,
@@ -161,31 +143,20 @@ class Record(TestCase):
             'control/medicare': 10})
 
     def test_every_check_that_waited_for_a_decision_is_settled(self) -> None:
-        """A value is recorded only where the decision gives one; the rest say what will compute it."""
-        waited = {(entry['id'], item['cell'].removeprefix('Projection!')): item
-                  for entry in RECORD['cases'] for item in entry['checks']
-                  if item['correct_basis'] in ('needs_decision', 'decided', 'decided_rule')}
-        self.assertEqual(set(waited), set(SETTLED))
-        for name, value in SETTLED.items():
+        """A decision gives a value, or says that the release refuses the plan and shows none."""
+        decided = {(entry['id'], item['cell'].removeprefix('Projection!')): item
+                   for entry in RECORD['cases'] for item in entry['checks'] if item['correct_basis'] in audit.DECIDED}
+        refused = {name for name in decided if name[0] == 'claim/claim45'}
+        self.assertEqual((set(decided) - refused, len(refused)), (set(SETTLED), 12))
+        for name, item in decided.items():
             with self.subTest(name):
-                item = waited[name]
                 self.assertEqual((item['correct'], item['correct_basis'], item['status']),
-                                 (value, 'decided_rule' if value is None else 'decided', 'fixed' if name[0] in FIXED_CASES else 'open'))
+                                 (None, 'decided_rule', 'refused') if name in refused else (SETTLED[name], 'decided', 'fixed'))
                 self.assertEqual(item['decided'], DECIDED_ON)
                 self.assertIn('Owner decision', item['decision'])
                 self.assertNotIn('open owner decision', item['decision'])
-                self.assertEqual('computed_by' in item, value is None)
-                if value is None:
-                    self.assertTrue(audit.named_units(item['computed_by']), item['computed_by'])
-                else:
-                    self.assertRegex(item['source'], 'plan D')
-        self.assertEqual({unit for item in waited.values() for unit in audit.named_units(item.get('computed_by', ''))},
-                         set(audit.PLAN_UNITS))
-        self.assertEqual(audit.PLAN_UNITS, ('H1-1', 'H1-4'))
-        others = [item for entry in RECORD['cases'] for item in entry['checks']
-                  if item['correct_basis'] not in ('decided', 'decided_rule')]
-        self.assertEqual(len(others), 174)
-        self.assertFalse([item for item in others if 'decided' in item or 'computed_by' in item])
+                if name not in refused:
+                    self.assertRegex(item['source'], '[Pp]lan D')
 
     def test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction(self) -> None:
         """The draws of 53 and 722 dollars are on v1.7.0's rules. With M1 neither year needs one, and both pay the same tax."""
@@ -278,92 +249,50 @@ class Record(TestCase):
 
     def test_the_baseline_is_the_published_v170_workbook(self) -> None:
         self.assertEqual((RECORD['tag'], RECORD['workbook_sha256']), ('v1.7.0', BASELINE))
-        self.assertEqual(audit.identify(RECORD), ('baseline', BASELINE))
+        self.assertEqual(audit.identify(RECORD), BASELINE)
 
 
 class WorkbookIdentity(TestCase):
-    """A run reads the v1.7.0 baseline or a later workbook named as current, and says which."""
+    """A run reads the published v1.7.0 workbook and no other."""
 
-    def test_a_workbook_is_the_baseline_or_named_current_or_refused(self) -> None:
+    def test_any_other_workbook_is_refused(self) -> None:
         with TemporaryDirectory() as folder:
             other = changed_copy(folder)
-            later = sha256(other.read_bytes()).hexdigest()
-            self.assertNotEqual(later, BASELINE)
-            self.assertEqual(audit.identify(RECORD, other, current=True), ('current', later))
-            with self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline.*--current'):
+            with self.assertRaisesRegex(ValueError, 'later.xlsm has sha256 .* not the recorded v1.7.0 baseline'):
                 audit.identify(RECORD, other)
-            with self.assertRaisesRegex(ValueError, 'is the v1.7.0 baseline'):
-                audit.identify(RECORD, audit.WORKBOOK, current=True)
-            self.assertEqual(audit.describe(RECORD),
-                             f'workbook: baseline v1.7.0, retirement-model.xlsm, sha256 {BASELINE}')
-            self.assertEqual(audit.describe(RECORD, other, current=True),
-                             f'workbook: current, later.xlsm, sha256 {later} (baseline v1.7.0 is sha256 {BASELINE})')
-
-    def test_the_baseline_must_show_v170_even_where_a_check_is_fixed(self) -> None:
-        fixed = check(status='fixed')
-        self.assertEqual(audit.outcome(fixed, 30750, baseline=True), ('reproduced', ''))
-        self.assertEqual(audit.outcome(fixed, 25500, baseline=True)[0], 'moved')
-        self.assertEqual(audit.outcome(fixed, 30750)[0], 'not_fixed')
-        self.assertEqual(audit.outcome(fixed, 25500), ('fixed', ''))
-        self.assertEqual(audit.outcome(check(), 25500, baseline=True)[0], 'moved')
-        line = 'First shortfall at age 41 (2032).'
-        entry = case(fixed)
-        entry['checks'][-1].update(status='fixed', correct='First shortfall at age 36 (2027).',
-                                   correct_basis='recorded', source='synthetic')
-        cells = {'Projection!J6': 30750, audit.SUMMARY: line}
-        self.assertEqual(audit.judge(entry, cells, engine(), baseline=True), audit.Result('edge/pay', 'reproduced'))
-        self.assertEqual(audit.judge(entry, cells, engine(first_failure_age=36), baseline=True).outcome, 'failed')
-        self.assertEqual(audit.judge(entry, cells, engine()).outcome, 'failed')
-
-    def test_a_fixed_check_is_judged_by_the_workbook_the_run_reads(self) -> None:
-        """The same record reproduces on the baseline and fails on a later workbook that did not move the cell."""
-        record = with_a_fixed_check()
-        with patch.object(audit, 'listed_fixes', return_value=audit.listed_fixes() | {'age/base:Projection!J6'}), \
-                TemporaryDirectory() as folder:
-            self.assertEqual(audit.run(record, ['age/base'])[0], audit.Result('age/base', 'reproduced'))
-            result = audit.run(record, ['age/base'], workbook=changed_copy(folder), current=True)[0]
-        self.assertEqual(result.outcome, 'failed')
-        self.assertEqual(result.messages, ('Projection!J6 is marked fixed but still shows the v1.7.0 value 5125',))
-
-    def test_a_later_workbook_with_nothing_fixed_must_still_show_v170(self) -> None:
-        with TemporaryDirectory() as folder:
-            other = changed_copy(folder)
-            self.assertEqual(audit.run(RECORD, ['age/base'], workbook=other, current=True)[0],
-                             audit.Result('age/base', 'reproduced'))
             with self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline'):
                 audit.run(RECORD, ['age/base'], workbook=other)
-            with self.assertRaisesRegex(ValueError, 'is the v1.7.0 baseline'):
-                audit.run(RECORD, ['age/base'], current=True)
+            # run is patched here, so a main that stops refusing the file cannot start a Calc replay.
+            with patch('builtins.print'), patch.object(audit, 'run') as ran, patch.object(audit, 'WORKBOOK', other), \
+                    self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline'):
+                audit.main([])
+            ran.assert_not_called()
+
+    def test_every_check_must_show_v170_even_where_it_is_fixed(self) -> None:
+        self.assertEqual(audit.outcome(check(), 30750), ('reproduced', ''))
+        self.assertEqual(audit.outcome(check(), 25500)[0], 'moved')
+        entry = case(check())
+        entry['checks'][-1].update(status='fixed', correct='First shortfall at age 36 (2027).',
+                                   correct_basis='recorded', source='synthetic')
+        cells = {'Projection!J6': 30750, audit.SUMMARY: 'First shortfall at age 41 (2032).'}
+        self.assertEqual(audit.judge(entry, cells, engine()), audit.Result('edge/pay', 'reproduced'))
+        moved = audit.judge(entry, cells, engine(first_failure_age=36))
+        self.assertEqual((moved.outcome, moved.messages[0]), ('failed', 'engine first shortfall age is 36, recorded 41'))
 
     def test_a_run_prints_which_workbook_it_read(self) -> None:
         results = [audit.Result(entry['id'], 'reproduced') for entry in RECORD['cases']]
-        with TemporaryDirectory() as folder:
-            other = changed_copy(folder)
-            for arguments, wanted, first in (
-                    ([], {'workbook': audit.WORKBOOK, 'current': False},
-                     'workbook: baseline v1.7.0, retirement-model.xlsm'),
-                    (['--current', str(other), 'age/base'], {'workbook': other, 'current': True},
-                     'workbook: current, later.xlsm')):
-                with self.subTest(arguments), patch('builtins.print') as printed, \
-                        patch.object(audit, 'run', return_value=results) as ran:
-                    self.assertEqual(audit.main(arguments), 0)
-                    self.assertTrue(printed.call_args_list[0].args[0].startswith(first), printed.call_args_list[0])
-                    self.assertEqual({key: ran.call_args.kwargs[key] for key in wanted}, wanted)
-                    self.assertEqual(ran.call_args.args[1], arguments[2:] or None)
-            # run is patched here too, so a main that stops refusing the file cannot start a Calc replay.
-            with patch('builtins.print'), patch.object(audit, 'run', return_value=results) as ran, \
-                    patch.object(audit, 'WORKBOOK', other):
-                with self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline'):
-                    audit.main([])
-                ran.assert_not_called()
+        with patch('builtins.print') as printed, patch.object(audit, 'run', return_value=results) as ran:
+            self.assertEqual(audit.main(['age/base']), 0)
+        self.assertEqual(printed.call_args_list[0].args[0], f'workbook: baseline v1.7.0, retirement-model.xlsm, sha256 {BASELINE}')
+        self.assertEqual(ran.call_args.args[1], ['age/base'])
 
 
 class Schema(TestCase):
     """Each rule of the record rejects the mutation it exists for."""
 
-    def broken(self, expected: str, listed: tuple[str, ...] = (), **changes: Any) -> None:
-        """Apply changes to the 401(k) check of edge/pay, taken as open, and expect one named problem."""
-        record = with_an_open_check()
+    def broken(self, expected: str, listed: tuple[str, ...] = (PAY,), **changes: Any) -> None:
+        """Apply changes to the 401(k) check of edge/pay and expect one named problem."""
+        record = deepcopy(RECORD)
         pay_check(record).update(changes)
         found = audit.problems(record, {*OTHER_FIXES, *listed})
         self.assertTrue(any(expected in text for text in found), found)
@@ -407,133 +336,65 @@ class Schema(TestCase):
     def test_check_rules(self) -> None:
         self.broken('must differ from v1.7.0', correct=30750.01, correct_basis='derived')
         self.broken('needs a number and a source', source=None)
-        self.broken('correct must be null', correct_basis='none')
-        self.broken('needs a recorded, derived or decided', status='fixed', correct=None, correct_basis='none')
-        self.broken('decision text belongs', correct=None, correct_basis='needs_decision')
+        self.broken('correct must be null', status='control', correct_basis='none', listed=())
         self.broken('decision text belongs', decision='an owner decision')
         self.broken('findings must come from', findings=['A8'])
-        self.broken('status must be open or fixed', status='done')
-        self.broken('unknown correct_basis', correct_basis='guess')
         self.broken('must be a number or text', v170=None)
+        self.broken('a check is refused exactly when its plan is', status='refused', correct_basis='decided_rule', listed=())
+        for status in ('open', 'done'):
+            self.broken('status must be one of fixed, control, refused', status=status)
+        for status, basis in (('fixed', 'none'), ('fixed', 'decided_rule'), ('fixed', 'guess'), ('control', 'derived'), ('refused', 'none')):
+            with self.subTest(status=status, basis=basis):
+                self.broken(f"a {status} check cannot have the basis '{basis}'", status=status, correct_basis=basis)
 
     def test_a_decided_value_needs_its_decision_and_date(self) -> None:
-        """A decided check carries the number, its source, the decision and the date it was made."""
+        """A decided check carries the number, its source, the decision and the date it was made. No other basis has a date."""
         decided = {'correct_basis': 'decided', 'decision': 'Owner decision: synthetic.', 'decided': DECIDED_ON}
-        record = with_an_open_check()
+        record = deepcopy(RECORD)
         pay_check(record).update(decided)
-        self.assertEqual(audit.problems(record, OTHER_FIXES), [])
-        pay_check(record)['status'] = 'fixed'
         self.assertEqual(audit.problems(record, {*OTHER_FIXES, PAY}), [])
         self.broken('decision text belongs', **{**decided, 'decision': None})
-        self.broken('decided must be a date', **{**decided, 'decided': None})
-        self.broken('decided must be a date', **{**decided, 'decided': 'December 15'})
-        self.broken('decided must be a date', **{**decided, 'decided': '2026-13-15'})
-        self.broken('decided must be a date', decided=DECIDED_ON)
+        for date in (None, 'December 15', '2026-13-15'):
+            self.broken('decided must be a date', **{**decided, 'decided': date})
+        for date in (None, DECIDED_ON):
+            self.broken('decided must be a date', decided=date)
         self.broken('needs a number and a source', **decided, correct=None)
         self.broken('needs a number and a source', **decided, source=None)
         self.broken('must differ from v1.7.0', **decided, correct=30750)
-        self.broken('computed_by belongs', **decided, computed_by='the Python engine, plan unit H1-4')
+        for field, said in (('decision', 'decision text belongs'), ('decided', 'decided must be a date')):
+            record = deepcopy(RECORD)
+            find(record, 'claim/claim45', 'N15')[field] = None
+            self.assertTrue(any(said in text for text in audit.problems(record, {*OTHER_FIXES, PAY})), field)
 
-    def test_decided_and_computed_by_are_absent_not_null_on_other_bases(self) -> None:
-        """A null is not the same as no key: only the bases that use these two fields may carry them."""
-        self.assertTrue('decided' not in pay_check(RECORD) and 'computed_by' not in pay_check(RECORD))
-        decided = {'correct_basis': 'decided', 'decision': 'Owner decision: synthetic.', 'decided': DECIDED_ON}
-        self.broken('decided must be a date', decided=None)
-        self.broken('computed_by belongs', computed_by=None)
-        self.broken('computed_by belongs', **decided, computed_by=None)
-        for basis in ('none', 'needs_decision'):
-            changes = {'correct_basis': basis, 'correct': None, 'source': None,
-                       'decision': 'An open question.' if basis == 'needs_decision' else None}
-            record = with_an_open_check()
-            pay_check(record).update(changes)
-            self.assertEqual(audit.problems(record, OTHER_FIXES), [])
-            with self.subTest(basis):
-                self.broken('decided must be a date', **changes, decided=None)
-                self.broken('computed_by belongs', **changes, computed_by=None)
-
-    def test_computed_by_names_a_known_plan_unit(self) -> None:
-        """Free text is not enough: the unit is written as "plan unit <id>" and the id is a pinned one."""
-        rule = {'correct_basis': 'decided_rule', 'correct': None, 'source': None, 'decided': DECIDED_ON,
-                'decision': 'Owner decision: synthetic.'}
-        self.assertEqual(audit.named_units('Plan unit H1-1 first (plan unit M1, CP5), then plan D.7 and H1-3.'),
-                         ['H1-1', 'M1'])
-        for text in ('Plan unit H1-1 defines it.', 'the benefits received (plan unit H1-4, CP5) after plan unit H1-1'):
-            with self.subTest(text):
-                record = with_an_open_check()
-                pay_check(record).update(rule, computed_by=text)
-                self.assertEqual(audit.problems(record, OTHER_FIXES), [])
-        for text in ('Plan D', 'the Python engine', 'unit H1-4', 'plan unit H4-2', 'plan unit H1-4 and plan unit Z9',
-                     'plan unit H3', 'plan unit h1-4'):
-            with self.subTest(text):
-                self.broken('computed_by must name a plan unit', **rule, computed_by=text)
-
-    def test_a_decided_rule_has_no_number_and_says_what_will_compute_it(self) -> None:
-        """A rule without its number cannot carry a value, and so cannot be fixed."""
-        rule = {'correct_basis': 'decided_rule', 'correct': None, 'source': None, 'decided': DECIDED_ON,
-                'decision': 'Owner decision: synthetic.', 'computed_by': 'the Python engine, plan unit H1-4'}
-        record = with_an_open_check()
-        pay_check(record).update(rule)
-        self.assertEqual(audit.problems(record, OTHER_FIXES), [])
-        self.broken('correct must be null', **{**rule, 'correct': 25500})
-        self.broken('computed_by belongs', **{**rule, 'computed_by': None})
-        self.broken('decision text belongs', **{**rule, 'decision': None})
-        self.broken('decided must be a date', **{**rule, 'decided': None})
-        self.broken('needs a recorded, derived or decided', listed=(PAY,), **rule, status='fixed')
+    def test_a_fixed_check_must_be_named_in_an_expected_moves_file(self) -> None:
+        self.broken('fixed but not named in an expected-moves file', listed=())
+        self.broken('named in an expected-moves file but not fixed', status='control', correct_basis='none', correct=None)
         record = deepcopy(RECORD)
         record['schema'] = 1
         self.assertIn('header: schema 2 with tag, commit and workbook_sha256 is required', audit.problems(record, ()))
-
-    def test_a_fixed_check_must_be_named_in_an_expected_moves_file(self) -> None:
-        self.broken('fixed but not named in an expected-moves file', status='fixed')
-        self.broken('named in an expected-moves file but not fixed', listed=(PAY,))
-        record = deepcopy(RECORD)
-        pay_check(record)['status'] = 'fixed'
         with TemporaryDirectory() as folder:
             self.assertEqual(audit.listed_fixes(Path(folder)), set())
-            (Path(folder) / 'h4.json').write_text(json.dumps({'audit_checks': ['edge/pay:Projection!J6']}))
-            self.assertEqual(audit.problems(record, OTHER_FIXES | audit.listed_fixes(Path(folder))), [])
+            (Path(folder) / 'h4.json').write_text(json.dumps({'audit_checks': [PAY]}))
+            self.assertEqual(audit.problems(RECORD, OTHER_FIXES | audit.listed_fixes(Path(folder))), [])
 
 
 class Outcome(TestCase):
-    """Open, fixed and moved are told apart on synthetic values."""
+    """A cell reproduces the v1.7.0 value or moved, on synthetic values."""
 
-    def kind(self, actual: audit.Value, **changes: Any) -> str:
-        """Return the outcome kind for one observed value."""
-        kind, message = audit.outcome(check(**changes), actual)
-        self.assertEqual(bool(message), kind not in ('reproduced', 'fixed'))
-        self.assertTrue(not message or 'Projection!J6' in message)
-        return kind
-
-    def test_open(self) -> None:
-        self.assertEqual(self.kind(30750), 'reproduced')
-        self.assertEqual(self.kind(30750.0000009), 'reproduced')
-        self.assertEqual(self.kind(30750.000002), 'moved')
-        self.assertEqual(self.kind(25500), 'moved')
-        self.assertEqual(self.kind(None), 'moved')
-        self.assertEqual(self.kind('30750'), 'moved')
-        self.assertEqual(self.kind(True, v170=1, correct=None, correct_basis='none'), 'moved')
-
-    def test_fixed(self) -> None:
-        self.assertEqual(self.kind(25500, status='fixed'), 'fixed')
-        self.assertEqual(self.kind(25500.004, status='fixed'), 'fixed')
-        self.assertEqual(self.kind(25500.006, status='fixed'), 'moved')
-        self.assertEqual(self.kind(30750, status='fixed'), 'not_fixed')
-        self.assertEqual(self.kind(27000, status='fixed'), 'moved')
-
-    def test_text_is_compared_exactly(self) -> None:
-        text = {'v170': 'First shortfall at age 65 (2056).', 'correct': 'First shortfall at age 36 (2027).'}
-        self.assertEqual(self.kind(text['v170'], **text), 'reproduced')
-        self.assertEqual(self.kind(text['v170'] + ' ', **text), 'moved')
-        self.assertEqual(self.kind(text['correct'], status='fixed', **text), 'fixed')
-        self.assertEqual(self.kind('Base plan', status='fixed', **text), 'moved')
+    def test_reproduced_or_moved(self) -> None:
+        line = 'First shortfall at age 65 (2056).'
+        for actual, old, expected in ((30750, 30750, 'reproduced'), (30750.0000009, 30750, 'reproduced'), (30750.000002, 30750, 'moved'),
+                                      (25500, 30750, 'moved'), (None, 30750, 'moved'), ('30750', 30750, 'moved'), (True, 1, 'moved'),
+                                      (line, line, 'reproduced'), (line + ' ', line, 'moved')):
+            with self.subTest(actual=actual, old=old):
+                kind, message = audit.outcome(check(v170=old), actual)
+                self.assertEqual((kind, 'Projection!J6' in message), (expected, expected == 'moved'))
 
     def test_a_case_is_judged_by_its_cells_and_its_engine_receipt(self) -> None:
         line = 'First shortfall at age 41 (2032).'
         for expected, entry, value, receipt in (
                 ('reproduced', case(check()), 30750, engine()),
                 ('failed', case(check()), 30751, engine()),
-                ('fixed', case(check(status='fixed')), 25500, engine()),
-                ('failed', case(check(status='fixed')), 30750, engine()),
                 ('failed', case(check()), 30750, engine(first_failure_age=None)),
                 ('failed', case(check()), 30750, engine(known_h2_values=5759)),
                 ('failed', case(check()), 30750, engine(years_reconciled=1, known_h2_years=59)),
@@ -557,29 +418,9 @@ class Outcome(TestCase):
                 self.assertEqual(result.outcome, expected)
                 self.assertEqual(bool(result.messages), expected == 'failed')
 
-    def test_the_engine_age_moves_only_with_a_fixed_summary_line(self) -> None:
-        new = 'First shortfall at age 36 (2027).'
-        entry = case(check())
-        entry['checks'][-1].update(status='fixed', correct=new, correct_basis='recorded', source='synthetic')
-        result = audit.judge(entry, {'Projection!J6': 30750, audit.SUMMARY: new}, engine(first_failure_age=36))
-        self.assertEqual(result.outcome, 'fixed')
-        self.assertIn('engine first shortfall age is 36, recorded 41', result.messages[0])
-        for age in (37, 41, None):
-            with self.subTest(age=age):
-                result = audit.judge(entry, {'Projection!J6': 30750, audit.SUMMARY: new}, engine(first_failure_age=age))
-                self.assertEqual(result.outcome, 'failed')
-                self.assertIn(f'engine first shortfall age is {age}, but the corrected {audit.SUMMARY} says 36',
-                              ' '.join(result.messages))
-        covers = 'Base plan covers spending and taxes through age 95.'
-        entry['checks'][-1]['correct'] = covers
-        for age, expected in ((None, 'fixed'), (36, 'failed')):
-            with self.subTest(covers=age):
-                result = audit.judge(entry, {'Projection!J6': 30750, audit.SUMMARY: covers}, engine(first_failure_age=age))
-                self.assertEqual(result.outcome, expected)
-
-    def test_the_four_counts_must_cover_23_cases(self) -> None:
-        results = [audit.Result(str(index), audit.OUTCOMES[index % 4]) for index in range(23)]
-        self.assertEqual(audit.summary(results), 'reproduced 6 / fixed 6 / failed 6 / skipped 5')
+    def test_the_three_counts_must_cover_23_cases(self) -> None:
+        results = [audit.Result(str(index), audit.OUTCOMES[index % 3]) for index in range(23)]
+        self.assertEqual(audit.summary(results), 'reproduced 8 / failed 8 / skipped 7')
         with self.assertRaisesRegex(ValueError, 'do not cover the 23 cases'):
             audit.summary(results[:22])
         with self.assertRaisesRegex(ValueError, 'do not cover the 23 cases'):
@@ -608,13 +449,12 @@ class EngineLegTests(TestCase):
               f'uncompared; {len(found) - len(selling)} compare all {sum(item[1] for name, item in found.items() if name not in selling)} years')
 
     def test_the_engine_checks_are_the_six_h2_cells_with_a_correct_value(self) -> None:
-        """other/large Z6, AC6, AF6, AV6 and edge/liquidate AC6, AF6: open in the workbook, correct in the engine."""
+        """other/large Z6, AC6, AF6, AV6 and edge/liquidate AC6, AF6: the v1.7.0 workbook shows the old value, the engine the correct one."""
         found = {(entry['id'], check['cell']): check['correct'] for entry in RECORD['cases']
                  for check in audit.engine_checks(entry)}
         self.assertEqual(found, {('other/large', 'Projection!Z6'): 0, ('other/large', 'Projection!AC6'): 0,
                                  ('other/large', 'Projection!AF6'): 0, ('other/large', 'Projection!AV6'): 0,
                                  ('edge/liquidate', 'Projection!AC6'): 0, ('edge/liquidate', 'Projection!AF6'): 0})
-        self.assertTrue(all(check['status'] == 'open' for entry in RECORD['cases'] for check in audit.engine_checks(entry)))
         # The engine at stage S2 shows each correct value in the first plan year (row 6), without Calc.
         for (name, cell), correct in found.items():
             sheet, column = cell.split('!')[0], cell.split('!')[1][:-1]
@@ -737,7 +577,7 @@ class BaseCase(TestCase):
                          '(3456 values) from it are known H2 differences, not compared; with H2 undone 0 of 5760 '
                          "values differ by more than 0.01; held to the engine under the workbook's cent requests")
         self.assertEqual({result.messages for result in results[1:]}, {('LibreOffice Calc is not installed',)})
-        self.assertEqual(audit.summary(results), 'reproduced 1 / fixed 0 / failed 0 / skipped 22')
+        self.assertEqual(audit.summary(results), 'reproduced 1 / failed 0 / skipped 22')
         for required, code in (('1', 1), ('', 0)):
             with patch.dict(os.environ, {audit.REQUIRE_CALC: required}), patch('builtins.print'), \
                     patch.object(audit, 'run', return_value=results):
@@ -748,7 +588,7 @@ class BaseCase(TestCase):
     def test_requiring_calc_fails_only_for_a_selected_case_that_was_skipped(self) -> None:
         with patch.object(audit, 'SOFFICE', None):
             results = audit.run(RECORD, ['age/base', 'age/45'])
-        self.assertEqual(audit.summary(results), 'reproduced 1 / fixed 0 / failed 0 / skipped 22')
+        self.assertEqual(audit.summary(results), 'reproduced 1 / failed 0 / skipped 22')
         for arguments, code in ((['age/base'], 0), (['age/45'], 1), (['age/base', 'age/45'], 1), ([], 1)):
             with self.subTest(arguments), patch.dict(os.environ, {audit.REQUIRE_CALC: '1'}), \
                     patch('builtins.print'), patch.object(audit, 'run', return_value=results):
@@ -767,25 +607,21 @@ class BaseCase(TestCase):
     def test_an_invalid_record_is_refused_before_any_workbook_is_read(self) -> None:
         """run validates first: nothing is hashed, copied or calculated for a record that breaks its schema."""
         record = deepcopy(RECORD)
-        find(record, 'claim/employed62', 'N6')['computed_by'] = 'Plan D'
+        find(record, 'claim/employed62', 'N6')['status'] = 'open'
         untouched = AssertionError('the workbook was touched before the record was validated')
-        for options in ({}, {'current': True}):
-            with self.subTest(options), patch.object(audit, 'identify', side_effect=untouched), \
-                    patch.object(audit, 'prepare_trial_copy', side_effect=untouched), \
-                    patch.object(audit, 'run_case', side_effect=untouched), \
-                    self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: computed_by must name'):
-                audit.run(record, ['age/base'], **options)
+        with patch.object(audit, 'identify', side_effect=untouched), patch.object(audit, 'prepare_trial_copy', side_effect=untouched), \
+                patch.object(audit, 'run_case', side_effect=untouched), \
+                self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: status must be one of'):
+            audit.run(record, ['age/base'])
 
     def test_the_command_refuses_an_invalid_record_before_it_reads_a_workbook(self) -> None:
         """main validates first, so a missing workbook cannot mask the record's errors."""
         record = deepcopy(RECORD)
-        find(record, 'claim/employed62', 'N6')['computed_by'] = 'Plan D'
+        find(record, 'claim/employed62', 'N6')['status'] = 'open'
         untouched = AssertionError('the workbook was touched before the record was validated')
-        for arguments in ([], ['--current', 'missing.xlsm']):
-            with self.subTest(arguments), patch.object(audit, 'load', return_value=record), \
-                    patch.object(audit, 'identify', side_effect=untouched), patch('builtins.print'), \
-                    self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: computed_by must name'):
-                audit.main(arguments)
+        with patch.object(audit, 'load', return_value=record), patch.object(audit, 'identify', side_effect=untouched), \
+                patch('builtins.print'), self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: status must be one of'):
+            audit.main([])
 
     def test_a_changed_record_fails_against_the_published_example(self) -> None:
         record = deepcopy(RECORD)
@@ -826,4 +662,4 @@ class RecalculatedCases(TestCase):
         for result in results:
             if result.case in chosen:
                 with self.subTest(result.case):
-                    self.assertIn(result.outcome, ('reproduced', 'fixed'), '\n'.join(result.messages))
+                    self.assertEqual(result.outcome, 'reproduced', '\n'.join(result.messages))

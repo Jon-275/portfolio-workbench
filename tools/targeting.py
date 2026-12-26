@@ -107,7 +107,7 @@ def configure(m: ModuleType) -> None:
     start = 'MAX(Inputs!$B$8+1,Inputs!$B$10)'
     age = f'IF($B$5=0,{start},$B$5)'
     selection = f'IFERROR(IF(AND(Inputs!$B$70>0,ISNUMBER($B$5),$B$5=INT($B$5),{age}>={start},{age}<=Inputs!$B$53),{age}-Inputs!$B$8+1,0),0)'
-    filing = f'IF(Inputs!$B$70=0,"Check Inputs",IF($B$6=0,"Check retirement age",{p("F")}))'
+    filing = f'IF(Inputs!$B$70=0,"Check Plan Inputs",IF($B$6=0,"Check retirement age",{p("F")}))'
     put('B6', '=' + selection)
     label(7, 'Filing status', 'Uses the active scenario’s filing status for this year.')
     put('B7', '=' + filing)

@@ -34,8 +34,8 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = '4a2f13492f616f42db371e2fa9e656527c2b222ed25c7000e21de8fe0d274f0a'
-COUNTS = {'blank': 3793, 'zero': 1, 'chart': 630, 'banner': 11}
+GATE_DIGEST = 'ca12f02308a0d6d12e998db1be1198f8a886adfacefd3b5acd460d977b85aa6a'
+COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 11}
 # One cell is withheld in part and is not among the blanks (cutover unit K9-3m): Risk_Settings!A44 shows the
 # market input message whatever the base status, and withholds only the last run's status. Its text is held here;
 # test_cutover_phase_3m holds what it shows.

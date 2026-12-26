@@ -47,6 +47,9 @@ Jump to: [Accounts and withdrawals](#accounts-and-withdrawals) · [Taxes and hea
 | --- | --- |
 | <a id="real-dollars"></a>**Real dollars** | Figures expressed in today's purchasing power after removing projected inflation. |
 | <a id="nominal-dollars"></a>**Nominal dollars** | Future-year dollar amounts including projected inflation, matching future tax returns and account statements. |
-| <a id="first-shortfall"></a>**First shortfall** | The earliest age in a projection or market path where liquid savings cannot cover planned spending and taxes. |
-| <a id="vba"></a>**VBA** | Visual Basic for Applications: the built-in Excel macro language that runs the on-demand market-risk simulation on Mac. |
+| <a id="first-shortfall"></a>**First shortfall** | The first year of a plan or market path in which any amount of spending or tax is unpaid when due. |
+| <a id="needs-review"></a>**Needs review** | The plan could not confirm its own result for a year and stopped there. It is not a shortfall. |
+| <a id="out-of-date"></a>**Out of date** | An entry changed after the last calculation. The old results are not shown on Summary. |
+| <a id="not-calculated-yet"></a>**Not calculated yet** | The workbook holds no results for the plan. |
+| <a id="vba"></a>**VBA** | Visual Basic for Applications: the built-in Excel macro language that runs the plan and the market-risk simulation on Mac. |
 | <a id="pdf"></a>**PDF** | Portable Document Format: the fixed-layout six-page report exported from the Summary sheet. |

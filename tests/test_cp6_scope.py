@@ -13,8 +13,11 @@ start no spreadsheet program.
 
 S1 is for the recorded plans; the rule tests hold the rest. There is no digest of the Python engine.
 
+The Python reader keeps the texts of ``Tax_Tables`` beside its figures, and the final record holds them. A note that ``DISPLAY`` names on
+that sheet is no figure, so S1 leaves out its text and nothing else: each named note must differ in every reading, from one text to another.
+
 S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
-which the chain does not hold. ``test_ordered_inputs`` holds the looks of the first. ``test_engine_cutover`` holds the highlights of the
+which the chain does not hold. ``test_ordered_inputs`` and ``test_plan_inputs_layout`` hold the looks of the first. ``test_engine_cutover`` holds the highlights of the
 entries, and ``test_cutover_phase_6`` the protection of every sheet.
 
 A task changes its own rows of ``DISPLAY`` and ``LOOKS`` or its own line of ``CODE``, and gives the reason in its change note.
@@ -24,7 +27,7 @@ A task changes its own rows of ``DISPLAY`` and ``LOOKS`` or its own line of ``CO
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from hashlib import sha256
 from typing import Any
 from unittest import TestCase, main
@@ -42,6 +45,17 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Summary': ('B4', 'B189:I192'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     'Engine_State': ('B3', 'AL4'),
+    # cp6-u1: the units, three notes that say an entry is shared, six that name the guide, two ages and two limits. No entry, link or
+    # rule is among them. On five other sheets, texts that name the page and the button a person sees.
+    'Plan Inputs': ('C8', 'C11', 'C16:C17', 'C19', 'C22', 'C24', 'C36', 'C48:C49', 'C51:C52', 'C56:C61', 'C65:C67', 'C69:C70', 'C73',
+                    'C75', 'C79:C88', 'C91:C93', 'C96:C97', 'C99:C118', 'C120', 'C122', 'C126', 'C129', 'G8', 'G60:G61',
+                    'G100:G101', 'G106:G107', 'G114:G115',
+                    'H12', 'H14', 'H32', 'H34'),
+    'Planning Metrics': ('A2', 'C30'),
+    'Income_Targeting': ('B7',),
+    'Path_Ledger': ('A4',),
+    'Annual Detail': ('B3',),
+    'Tax_Tables': ('D68', 'D76'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
@@ -50,8 +64,48 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
     'Summary': ('dimension', 'sheetData', 'mergeCells'),
 }
-# The digest of each module's code at the close of L06. The merge of cp6-u3 records it (``--code``).
+# The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
+    'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
+    'EngineFactFields': 'b756ce33a1b75292c8f1b5781bacbe1026ce6f143f8a37ef6bbf58bda9400340',
+    'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
+    'EnginePlan': 'f3d1f67b43ec20f82a04840b096e3647744579afb61faf0e2ae14cd439e9332f',  # cp6-speed: storage read without a call
+    'EngineFacts': 'c488bae1a2db4b4fb8266429cc3013f7b1d38ce78383a23d1ac0f8c697281667',  # cp6-speed: storage read without a call
+    'EnginePolicy': '9e2ceee7bbd34d51e3f17f820c1f1fa9f34345ec86dbc19771abbd3f7757bd80',  # cp6-speed: storage read without a call
+    'EngineStatePolicy': '10195a3d38b0c2ec14669eac2843383b963008ab98142226adfc063a518b5188',  # cp6-speed: storage read without a call
+    'EngineKernel': 'dc24a353a46179ffa05952df2f6a83a6457c90e15a22e1a4986f7805e2545ec5',  # cp6-speed: storage read without a call
+    'EngineSchedule': '21e1a4773db383496f15a67672521bb01ce52c7f4ba70f3a2c20834064ce4600',  # cp6-speed: storage read without a call
+    'EngineDecimal': '42c2105e165dac676a51fa006c1e91dde6ea766b00ae3b53ffaac750e26677d9',
+    'EngineState': 'ecc4b01fd35bf30b42e844ef8b15b23853c052d6e23133a0846925e474ea04ec',  # cp6-speed: storage read without a call
+    'EngineQuote': '45dedbad56735f62a60b625d9ccc53076235cc15a07116dac292d7fd4fc940de',  # cp6-speed: storage read without a call
+    'EngineMath': 'c8396d270a4f3f2c40a50f1eea93e0d0ba90dd0ba7dbcaf6ce764ef660ffd09e',  # cp6-speed: the largest Double is worked out once
+    'EngineLegal': 'e3d231da82bfb32d715ca268e2529fc6568cb5b57785718b6961c992a9716c82',  # cp6-speed: storage read without a call
+    'EngineWalk': '5ebfeeb7ffedf5a528ca4ee30fd2322e29b4235250361699a65688e040d13506',  # cp6-speed: storage read without a call
+    'EngineFunding': '4baacd26c51b181bc3293aba26b0972a9203caaa644c5b66f2d40b34efdeb81b',  # cp6-speed: storage read without a call
+    'EngineYear': '5f0444e05ba55a360d50d6aa05ec51365b7685c4de535d4105be51dc92005ad3',  # cp6-speed: storage read without a call
+    'EngineSettle': '1b96cd79ea84a23cdbad469859029b24ac7410d5726c4823189d835d234e471f',  # cp6-speed: storage read without a call
+    'EngineLedgerFields': 'bf0bf822f117f99e3ca38dc2bbc92bb285611a1c2bb0e9989d7673e4ec14d5a8',
+    'EngineLedger': '5db75e7a8f3753702e1b87db5e13404084f91e22d06c16716dd665802b662514',  # cp6-speed: storage read without a call
+    'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
+    'EnginePaths': '20eed2e0f80178f7479fd00bb7cc510178a086bef3df2af6f52bd0ba80fa9f2c',
+    'EngineMarket': 'c6f5802df322e95fc7032e672061ef4bbccc242eba22de30957216eac13eea44',
+    'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
+    'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
+    'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
+    'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
+    'EngineSheetRead': '02f7a5218fafe823ea13004caa398631a1c5c57935dc679c36f2bb4d41c13237',  # cp6-u2: message text
+    'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
+    'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
+    'EngineRunner': 'febb5fc3c7dc2a8cab385b15c8480057caa09853d548894c1b7c39c9e3032306',  # cp6-u2: message text; cp6-speed: message text
+    'EngineWriter': 'b7bd510821f376f133b94f87f3cba1531d85fa5a973590e5efbfb02db840449b',  # cp6-speed: message text
+    'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
+    'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
+    'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
+    'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
+    'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
+    'ParityFunding': '6877ce5e63d67fe6f0db82c2e4535af3e40296cc39b6c38792e8270270b1b538',
+    'ParityMarket': '946bba12e2ccc13ce4047d92ef6352a7bb5095ad8aac3ee0599e05b677a5b5a4',
+    'ParityConversion': 'fd308d6b3fa875a44ff8598b8eee7ac76cfadd33adf14306416f27b8614cb315',
 }
 
 
@@ -89,6 +143,17 @@ def not_named(moved: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str,
                    for sheet, entry in own.items() if sheet not in TEXT_SHEETS} for part, own in moved.items()}
 
 
+def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
+    """Return what S1 finds: each move that is not a named note of ``Tax_Tables``, and each named note that did not change its text."""
+    due = {(plan, f'inputs.law.{cell}.text') for plan in readings for cell in gate.addresses(DISPLAY.get('Tax_Tables', ()))}
+    noted = {(plan, field) for plan, entry in moved.get('readings', {}).items() for field, steps in entry['fields'].items()
+             if (plan, field) in due and list(steps) == [''] and all(isinstance(text, str) and text.strip() for text in steps[''])}
+    rest = {population: {plan: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items()
+                                                    if population != 'readings' or (plan, field) not in noted}}
+                         for plan, entry in own.items()} for population, own in moved.items()}
+    return [*chain.findings(rest), *(f'readings {plan} {field}: no new text' for plan, field in sorted(due - noted))]
+
+
 class Scope(TestCase):
     """What L07 may not move."""
 
@@ -97,7 +162,32 @@ class Scope(TestCase):
         import test_audit_closure as closure    # the two other tests need nothing of it
 
         moved = chain.moves_between(closure.final(), closure.measured(), by_hex=chain.by_hex_here())
-        self.assertEqual(chain.findings(moved), [])
+        self.assertEqual(beside_the_notes(moved, closure.final()['readings']), [])
+
+    def test_only_the_named_notes_are_left_out(self) -> None:
+        """S1 leaves out the new texts of ``Tax_Tables!D68`` and ``D76`` in the four readings, and is red for anything beside them."""
+        def moves(**changed: list[Any] | None) -> dict[str, dict[str, dict[str, Any]]]:
+            """Give both notes a new text in each reading, then change or take out fields of the last one."""
+            readings = {plan: {'fields': {f'inputs.law.{cell}.text': {'': ['old', 'new']} for cell in ('D68', 'D76')}} for plan in plans}
+            for name, pair in changed.items():
+                field = 'inputs.law.' + name.replace('_', '.')
+                readings[plans[-1]]['fields'].pop(field, None)
+                if pair is not None:
+                    readings[plans[-1]]['fields'][field] = {'': pair}
+            return {'readings': readings}
+
+        plans = ('1', '2', '2 on detailed healthcare', '3')
+        self.assertEqual(gate.addresses(DISPLAY['Tax_Tables']), ['D68', 'D76'])
+        self.assertEqual(beside_the_notes(moves(), plans), [])
+        self.assertEqual(len(beside_the_notes({}, plans)), 8)
+        for case, wrong in (('a number beside the note', moves(B68=[62600, 62601])), ('a third text', moves(D74_text=['old', 'new'])),
+                            ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D68_text=['old', ' '])),
+                            ('a note that is gone', moves(D68_text=['old', None])),
+                            ('a number in the place of a note', moves(D68_text=['old', None], D68=[None, 4]))):
+            with self.subTest(case=case):
+                self.assertNotEqual(beside_the_notes(wrong, plans), [])
+        # The same field of another population is no note.
+        self.assertNotEqual(beside_the_notes({**moves(), 'refusals': moves()['readings']}, plans), [])
 
     def test_only_display_cells_changed(self) -> None:
         """S2: every formula, literal, look and name that differs from the end of L06 is a named one, and a page of text has no formula."""

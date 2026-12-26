@@ -6,6 +6,7 @@ import unittest
 
 import engine_parity as parity
 import engine_year_opening as opening
+import saved_ledger
 from engine_fixture import changed_plan, read_ledger
 from engine_quote_fixture import PLACE
 from test_engine_funding_years import MUTANTS
@@ -103,12 +104,15 @@ class OpeningInCalc(unittest.TestCase):
             self.assertIn('Solve!requested', answers(3))
 
     def test_retry_at_the_mandatory_floor(self) -> None:
-        """With $10 mandatory, a $100 conversion forfeits the credit. Settle at zero on the second pass."""
+        """With $10 mandatory, a $100 conversion forfeits the credit. Settle at zero on the second pass.
+
+        The plan has no senior deduction here: since cp5-m1 its lower tax would pay for the conversion on the first pass.
+        """
         changes = {8: 74, 9: 74, 10: 74, 26: 246, 47: 100, 50: 75, 52: 199990, 53: 75}
         plans = []
         for name, overrides in (('funded', {}), ('short', {37: 170000})):
             plan = changed_plan(self.oregon, name, {**changes, **overrides})
-            household = opening.run_household(name, plan)
+            household = opening.run_household(name, saved_ledger.without_senior_deduction(plan))
             self.assertEqual(len(household.opened), 1)
             solved = household.opened[0].year
             self.assertEqual(solved.vector[PLACE['MANDATORY'] - 1], 10)
@@ -146,7 +150,8 @@ class OpeningInCalc(unittest.TestCase):
         outcome = self.execute(limit=2700)
         self.assertEqual((self.folder / 'answered.txt').read_text('ascii').strip(), '3070')
         counts = opening.receipt(population)
-        self.assertEqual(counts, dict(households=71, years=3070, posted=3070, funded=2424, unfunded=646,
+        # The 2,379 funded years of cp5-h1-5 and eight more: cp5-m1 funds the first four years of two Oregon plans.
+        self.assertEqual(counts, dict(households=71, years=3070, posted=3070, funded=2387, unfunded=683,
                                      review=0, refused=0, fault=0, second_passes=1, allowance=0, not_ported=0,
                                      signed_zero=0, cent_limit=0, payroll_years=33, places=697217))
         self.assertEqual((self.folder / 'receipt.txt').read_text('ascii'),
@@ -155,7 +160,8 @@ class OpeningInCalc(unittest.TestCase):
         actual = self.folder / 'actual.txt'
         report = parity.compare(expected, actual, OPENING_FIELDS, subnormal_allowed=True)
         self.assertTrue(report.exact, report.summary() + str(report.first))
-        self.assertEqual(report.compared, 981711)
+        # Only the steps of the walk's trace vary in number: 92 fewer since the tasks before cp5-m1, 12 more from it.
+        self.assertEqual(report.compared, 981631)
         names = [y.year.name for h in population for y in h.opened]
         rows, _ = read_ledger(actual, OPENING_FIELDS)
         self.assertEqual(opening.subnormal_values(rows, names),

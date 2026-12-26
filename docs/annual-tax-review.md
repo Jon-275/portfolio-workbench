@@ -6,7 +6,7 @@ The repository maintainer owns this review. Check tax and benefit figures before
 
 ## Check the published figures
 
-On **Tax_Tables**, use **Find a rate or limit**. Match each value and its tax, payroll or coverage year to the agency release. Read the sheet notes for sources and future-year estimates.
+On **Tax_Tables**, use the links under **On this sheet**. Match each value and its tax, payroll or coverage year to the agency release. Read the sheet notes for sources and future-year estimates.
 
 | Check | Where to verify |
 | --- | --- |
