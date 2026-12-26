@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -40,11 +40,13 @@ import saved_ledger  # noqa: E402
 from engine_fixture import encode, plan_blocks, price_path, write_blocks  # noqa: E402
 from engine_policy_fixture import state_law, state_values  # noqa: E402
 from parity_fields import POLICY_FIELDS, STATE_POLICY_FIELDS  # noqa: E402
+from risk_engine.facts import plan_facts  # noqa: E402
 from risk_engine.plan_inputs import PlanInputs  # noqa: E402
+from risk_engine.social_security import primary_share  # noqa: E402
 
 # The places VBA builds itself, each with its source: ('policy', a federal policy field), ('state', a state policy
-# field), ('fact', a year fact) or ('household', a year fact written only for a state with a shared household, 0
-# otherwise). HAS_HOUSEHOLD is 1 for exactly those states.
+# field), ('fact', a year fact), ('household', a year fact written only for a state with a shared household, 0
+# otherwise) or ('share', the primary's part of a pair of such facts). HAS_HOUSEHOLD is 1 for exactly those states.
 FEDERAL_PLACES = ('FEDERAL_DEDUCTION', 'LOSS_LIMIT', 'SS_LOW', 'SS_HIGH', 'SS_LOW_RATE', 'SS_HIGH_RATE', 'NIIT_RATE',
                   'NIIT_THRESHOLD', 'AMT_EXEMPTION', 'AMT_PHASEOUT', 'AMT_PHASEOUT_RATE', 'AMT_THRESHOLD', 'AMT_RATE',
                   'AMT_UPPER_RATE')
@@ -63,7 +65,7 @@ CHAINED: dict[str, tuple[str, str]] = {
     'ACA_ACTUAL': ('fact', 'aca_actual'), 'ACA_BENCHMARK': ('fact', 'aca_benchmark'),
     'ACA_FPL': ('fact', 'aca_guideline'),
     'HAS_HOUSEHOLD': ('household', ''),
-    'HH_WAGES': ('household', 'wages'), 'HH_PRIMARY_WAGES': ('household', 'primary_wages'),
+    'HH_PRIMARY_BENEFIT_SHARE': ('share', 'benefit_by_owner'), 'HH_PRIMARY_WAGES': ('household', 'primary_wages'),
     'HH_PRIMARY_DEFERRAL': ('household', 'deferral_by_owner_primary'),
     'HH_PRIMARY_HSA': ('household', 'primary_hsa_contribution'),
     'HH_OTHER_INCOME': ('household', 'other_income'), 'HH_ACTUAL': ('household', 'aca_actual'),
@@ -110,6 +112,8 @@ def chained_vector(vector: Sequence[float], year: Any, tax: Any) -> list[float]:
             out[place] = float(state[held])
         elif source == 'fact':
             out[place] = float(facts[held])
+        elif source == 'share':
+            out[place] = primary_share(*year.benefit_by_owner) if shared else 0.0
         elif not held:
             out[place] = 1.0 if shared else 0.0
         else:
@@ -137,11 +141,21 @@ def quoted_households() -> dict[str, PlanInputs]:
 
 
 def chained_cases(cases: Sequence[quote.Case], households: Mapping[str, Any]) -> dict[str, list[quote.Case]]:
-    """The recorded cases by household, in order, for every household of the policy fixture they come from, but for ``NOT_BUILT``."""
+    """The recorded cases by household, in order, for every household of the policy fixture they come from, but for ``NOT_BUILT``.
+
+    The recorded quotes split a couple's benefits in equal halves, as v1.7.0 did. Here each year has the share of its own facts,
+    which is what VBA builds."""
     found: dict[str, list[quote.Case]] = {}
+    shares: dict[tuple[str, int], float] = {}
     for case in cases:
         plan = case.name.split(' ', 1)[0].split('/', 1)[1]
         if plan in households and year_of(case) not in NOT_BUILT.get(plan, ()):
+            household = case.facts.income.household
+            if household is not None:
+                if plan not in found:
+                    shares |= {(plan, year.year): primary_share(*year.benefit_by_owner) for year in plan_facts(households[plan], None).years}
+                own = replace(household, primary_benefit_share=shares[plan, year_of(case)])
+                case = replace(case, facts=replace(case.facts, income=replace(case.facts.income, household=own)))
             found.setdefault(plan, []).append(case)
     return found
 

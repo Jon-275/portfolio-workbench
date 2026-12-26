@@ -140,7 +140,8 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
             savings_capacity=(limit+(catchup if period.age>=50 else 0),
                               limit+(catchup if period.spouse_age>=50 else 0) if period.has_spouse else 0),
             roth_phaseout=phaseout,dating_rate=i[14],
-            primary_deferral=primary_saving(period.primary_wages,period.wages,deferral+hsa),primary_hsa=0.0)
+            primary_deferral=primary_saving(period.primary_wages,period.wages,deferral+hsa),primary_hsa=0.0,
+            primary_benefit_share=v170_surcharge.HALF_EACH)
         periods.append(repriced)
     result.periods=tuple(periods)
     v170_surcharge.put_back(result)

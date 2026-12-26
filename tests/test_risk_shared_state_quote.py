@@ -21,7 +21,7 @@ MARKETPLACE = (14_000.0, 12_000.0, 26_000.0)
 
 def household(*, marketplace: tuple[float, float, float] = MARKETPLACE) -> SharedHousehold:
     """A retired Joint household whose traditional account belongs to the spouse."""
-    return SharedHousehold(wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
+    return SharedHousehold(primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                            other_income=6_000.0, account_owner=2, marketplace=marketplace)
 
 

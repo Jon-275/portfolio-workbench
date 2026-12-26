@@ -68,9 +68,12 @@ DIGITS = 989
 # chart rounding) moved it. K-5b1 adds one fact, PAYING (place 112 of the facts vector, design K-5 section 0), to every
 # year's facts: the digest moved from b2fb82b2... to 612458a6...; with PAYING left out of the facts the branch gives
 # b2fb82b2... again, so no other output moved. Task cp5-h4-3 gives places 55 and 56 the primary's own saving in place of the
-# household's: 29 years of mo-joint hold half of the figure they held, and every request and every answer is the same.
-POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = '62e2902eddce0c09671399d8c3e0b5e3da3dfc3286979b02c990de4580941822'
+# household's: 29 years of mo-joint hold half of the figure they held, and every request and every answer is the same. Task
+# cp5-h1-5 gives place 53 the primary's share of the benefits, here the half of v1.7.0, and adds each spouse's benefits last.
+# Answers of the three Missouri couples with a taxed benefit differ in their last bits, in 37 years, and in 10 requests of mo-joint
+# two rule changes on one point are now one.
+POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665437, 'refused': 6992, 'percents': 0, 'digits': 0}
+POPULATION_DIGEST = '1faddd0426b6225e9834e0bc4d2a1a9e0540902eddbcdf95a556381a1dbcf30b'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
@@ -358,8 +361,11 @@ class Chained(unittest.TestCase):
             self.assertNotIn(key, written)
             written[key] = ('policy', policy[first + j].lower())
         table = {place: (('fact' if source == 'household' else source), held)
-                 for place, (source, held) in chained.CHAINED.items() if held}
+                 for place, (source, held) in chained.CHAINED.items() if held and source != 'share'}
         self.assertEqual(written, table)
+        share = ('        v(QF_HH_PRIMARY_BENEFIT_SHARE) = EngineSocialSecurity_PrimaryShare( _\n'
+                 '            EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_SPOUSE))\n')
+        self.assertEqual(body.count(share), 1)
 
     def test_vba_chains_the_places_the_table_names(self) -> None:
         harness = (HARNESS / 'ParityQuote.bas').read_text(encoding='ascii')
@@ -737,8 +743,8 @@ class Calc(unittest.TestCase):
 END_STATE = 'ENGINE_QUOTE_END_STATE'
 # The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
 # and the constructed years, with the totals of its run.
-END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698272, 'refused': 7221, 'percents': 0, 'digits': 0}
-END_STATE_COMPARED = 1698272
+END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698232, 'refused': 7221, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1698232
 END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2224, 'TakeoverOrder': 16,
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
@@ -746,8 +752,9 @@ END_STATE_VBA_ONLY: dict[int, int] = {}
 # The chained leg on every recorded year of the end state, asked as the end state asks it. 2,195 places more from
 # K-5b1, one PAYING fact a case (479,299 before); Chained.test_the_chained_vector_is_flatten_on_every_recorded_year
 # holds the places without Calc. Since cp5-h1-1 the 17 years of chained.NOT_BUILT are left out: before, 2,195 cases, 81,193 requests,
-# 1,665,477 values, 6,992 of the requests refused, and 481,494 places.
-END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1650319, 'refused': 6939,
+# 1,665,477 values, 6,992 of the requests refused, and 481,494 places. Since cp5-h1-5 each Missouri year has the share of its own facts:
+# 1,650,319 values before.
+END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1648735, 'refused': 6939,
                      'places': 479029}
 
 

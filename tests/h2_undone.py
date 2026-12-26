@@ -31,13 +31,14 @@ from __future__ import annotations
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any
 from unittest import mock
 
 import or1_undone
 import python_baseline
 import state_plain
-from risk_engine import annual, quote
+from risk_engine import annual, missouri_shared_quote, quote
 from risk_engine.quote import PooledSale
 
 # The funding fields H2 added: the income the quote taxed and the basis the sale took.
@@ -72,17 +73,36 @@ def share_closing(retained: float, basis: float, basis_sold: float, deposit: flo
     return value, (max(0, basis - basis_sold) + added if value > 0 else 0), added
 
 
+_owners = missouri_shared_quote.owners
+
+
+def equal_halves(facts: missouri_shared_quote.MissouriYearFacts) -> tuple[missouri_shared_quote.MissouriOwner, ...]:
+    """Split a Missouri couple's income in the order of v1.7.0, which halved the benefits with the other shared income.
+
+    Task cp5-h1-5 adds each spouse's own benefits last. At a half each the sum is the same and its last bit can differ.
+    """
+    found = _owners(facts)
+    if len(found) == 1 or facts.primary_benefit_share != 0.5:
+        return found
+    account = facts.traditional_draw + facts.conversion
+    shared = (facts.other_income + facts.interest + facts.dividends + facts.taxable_social_security + facts.federal_capital_income) / 2
+    primary = (facts.primary_wages - facts.primary_deferral - facts.primary_hsa + (account if facts.account_owner == 1 else 0) + shared)
+    return replace(found[0], federal_agi=primary), replace(found[1], federal_agi=facts.federal_agi - primary)
+
+
 @contextmanager
 def undone() -> Iterator[None]:
     """Run the engine of stage S1c for the length of the block.
 
     The brokerage income rule before H2 is put back, and so is the plain state arithmetic
     of the stages before S3 (``state_plain.undone``) and the v1.7.0 Oregon amounts of the
-    stages before OR1 (``or1_undone.undone``), so the block is stage S1c whole.
+    stages before OR1 (``or1_undone.undone``), so the block is stage S1c whole. A Missouri couple's income
+    is added in the order of v1.7.0 (``equal_halves``).
     """
     with mock.patch.object(quote, 'pooled_sale', whole_income_sale), \
             mock.patch.object(annual, 'pooled_closing', share_closing), \
-            mock.patch.object(python_baseline, 'funding', stored_funding), state_plain.undone(), or1_undone.undone():
+            mock.patch.object(python_baseline, 'funding', stored_funding), state_plain.undone(), or1_undone.undone(), \
+            mock.patch.object(missouri_shared_quote, 'owners', equal_halves):
         yield
 
 

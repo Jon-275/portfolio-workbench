@@ -365,7 +365,7 @@ class SavedModel(NativeAnnualModel):
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
             v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
-            NO_LIMITS, NO_TEST, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0,
+            NO_LIMITS, NO_TEST, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0, v170_surcharge.HALF_EACH,
         )
 
 
