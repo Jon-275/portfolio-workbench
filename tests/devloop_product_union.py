@@ -48,7 +48,7 @@ ROLES = ('focus', 'faults', 'context', 'review', 'native', 'reader', 'offline')
 PRODUCT = {
     'faults': 'input_changes_during_run ledger_negative_zero_written_as_zero subnormal_ledger_value_is_refused '
               'written_result_must_show_current',
-    'context': 'calculate_count_per_run derived_17_digit_cell_calculates entry_literal_replaced_by_equal_formula '
+    'context': 'calculate_count_per_run derived_share_cell_calculates entry_literal_replaced_by_equal_formula '
                'formula_in_a_result_range_is_refused input_above_cap_is_refused input_cell_error_is_named '
                'input_negative_zero_context over_long_text_makes_context_invalid',
     'review': 'review_state_withholds_later_years review_year stale_state_shows_no_ungreyed_ledger_figure',
@@ -61,16 +61,16 @@ PRODUCT = {
 # Independently pinned ordered IDs. The prior 13 are a subsequence, with the nine
 # new consumers in the same base fixture, immediately before the live conversion.
 PINS = {
-    'full': (53, '0b125a60e503cd184770b6f63666317f148858c415d611bfb2064b2cf0f2ce11'),
+    'full': (53, '7dcd82f4b06d7a4e14166d7aee907465ae720b4a958deb0dacfe9d83ca47f327'),
     'original': (13, 'af547344342665ace86a3ca98757933d50a4e167554e991ff5648a1c9f942115'),
-    'prior_complement': (40, '0abc283c86d78b5bbc5a13030cd56ce3f56f2b05769ab4902f44875c4ca638dc'),
+    'prior_complement': (40, '7d6ff78ebc9ba52ecd97227ff201cc02569e12200a77fe0cf044fb6e10fdabb7'),
     'added': (9, 'bd4abc4d199b571d788f1f29abc7be648c174f0cfe2fd29d046bc1afcbb9d700'),
     'focus': (22, 'c61dbe5513f232b934955765eda9174b9e339f3cc8ff43265c82a1fa53fd3f92'),
-    'complement': (31, 'baba82124155585a6a51d69fe72cee1cd33d45934b6b6beff49a9ed4bdb7fdbc'),
+    'complement': (31, '36b2c1fb668185ed41cd4b92fb6f25790b31162dfcf341d94aca36bf612c8efa'),
     'base': (21, '8b5809f8783d712e8520a9c8b9019a84105928ab9192f412c31b29e29c17ec00'),
     'live': (1, '058634f8c130242085f2ec96e9e67166af28042d5a4dc2718ff4e4a898bb1120'),
     'faults': (4, 'b8a57a98a987dcb03a2ee663ec9246e0979cf1ae4924aac61763c37d573e9775'),
-    'context': (8, 'ad2de0eb69bda08daa140d97b9fa5e4805f0ba254cc391a049033f263f827080'),
+    'context': (8, '1bbc113b594907d87b476e9e3d579d4e575676ce106eb02c73f51fd586917430'),
     'review': (3, '610b6fb8fceb675622975288650cc9920bddcddbb5b57680dc5193dc17c87245'),
     'shown': (1, '63d791c43aebc031c44963cde4deda6bf39ebbf397f2f9a9c5c0fe8e1dd2a35b'),
     'native': (5, '91355ce96ab459e697b074e76262828b3a67e8544560975f6812f786b9e5489e'),

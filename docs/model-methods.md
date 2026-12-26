@@ -41,7 +41,7 @@ For plans that include a survivor, the workbook uses single-filer rules starting
 Each person has their own benefit. It starts in the year that person reaches their own claim age, or in the first plan year if they are already past it. The model counts a full year of benefits in that year.
 
 - **Yearly increases.** From the claim year the benefit follows prices and stays at its previous high if prices fall. Before the claim year the entered amount rises with prices.
-- **After a first death.** From the next year the survivor has the entered share of both benefits together, from the year the primary reaches their claim age. The spouse's benefit ends. With benefits of $30,000 and $10,000 and a share of 60%, the survivor has $24,000 a year in opening-year prices.
+- **After a first death.** From the next year the survivor has the entered share of both benefits together, from the year the primary reaches their claim age. The spouse's benefit ends, so no benefit is paid in the years between. The share also counts a spouse's benefit that they had not claimed yet. With benefits of $30,000 and $10,000 and a share of 60%, the survivor has $24,000 a year in opening-year prices.
 - **What the plan leaves out.** It adds no spousal benefit to a low own benefit, and it does not apply Social Security's own rules and limits for a surviving spouse. If the person would receive a spousal benefit, enter the total they expect. [Benefits for a spouse](https://www.ssa.gov/oact/quickcalc/spouse.html)
 
 A `Single` plan has one benefit and reads no spouse row.

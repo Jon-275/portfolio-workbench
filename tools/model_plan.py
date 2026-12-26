@@ -278,6 +278,7 @@ def projection(wb: Workbook) -> None:
     for a,label in {'M4':'Roth IRA savings funded','Q4':'Cash need before current tax','X4':'Accessible Roth at year start',
                     'Z4':'Essential funding shortfall','AV4':'Current-year tax','BB4':'Taxable savings deposited',
                     'CG4':'Social Security price index'}.items(): put(s,a,label)
+    put(s,'CG3','The primary’s index','report_caption')
     put(s,'CH4',filing_profile.HOUSEHOLD_LABEL,'header')
     # The template holds the formula model's rows; a blank written here keeps each cell's own format.
     for cells_of_row in wb[s].iter_rows(min_row=5, max_row=END):

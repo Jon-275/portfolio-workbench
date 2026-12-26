@@ -64,14 +64,18 @@ def configure(put):
     }.items():
         put(SHEET, cell, label, 'header')
     for row, label in enumerate(('Modeled years', 'First cash flow position', 'Cash flow rows',
-                                 'Retirement position', 'First shortfall position'), 2):
+                                 'Retirement position', 'First shortfall position',
+                                 'First age with a Social Security benefit', 'Age after the last year without one'), 2):
         put(SHEET, f'P{row}', label, 'report_caption')
+    ages, benefits = 'Projection!$C$5:$C$130', 'Projection!$N$5:$N$130'
     for cell, formula in {
         'Q2': f'=IF(OR({METRICS_REF}B25="YES",{METRICS_REF}B25="NO - cash shortfall"),Inputs!$B$70,0)',
         'Q3': '=MAX(2,Q5-2)',
         'Q4': '=IF(OR(Q2<2,Q5>Q2),0,MIN(Q2,Q5+10)-Q3+1)',
         'Q5': '=IF(Q2=0,2,MAX(2,Inputs!$B$10-Inputs!$B$8+1))',
         'Q6': f'=IF({METRICS_REF}B25="NO - cash shortfall",MATCH({METRICS_REF}B26,Projection!$B$5:$B$130,0),0)',
+        'Q7': f'=IF(AND(Q2>0,SUM({benefits})>0),INDEX({ages},MATCH(1,INDEX(ISNUMBER({benefits})*({benefits}>0),0),0)),0)',
+        'Q8': f'=IF(Q2>0,SUMPRODUCT(MAX(ISNUMBER({benefits})*({benefits}=0)*{ages}))+1,0)',
     }.items():
         put(SHEET, cell, formula, 'whole')
 

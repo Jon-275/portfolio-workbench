@@ -101,7 +101,7 @@ LIMIT = engine_context.MAX_FORMULA
 # the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
 # cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
 FROZEN = {
-    ('Inputs', 'B71'): (6086, 'e70afd143ff3e9f11d5e906a35b490487dc69bd6492d8f2d269878ad5dfb542c'),
+    ('Inputs', 'B71'): (6146, '96a5fb23d5dc93311eaa76f9d2f374b956678599e41ad51a2b25b244822ac457'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
@@ -110,7 +110,7 @@ FROZEN = {
     ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
-    ('Summary', 'B58'): (1079, '4344a88d729293b9db33cfc186096f55f05cddf2e48f0764a5a9e30d6715c795'),
+    ('Summary', 'B58'): (1307, 'f082d13fe65e39c357742ccc3769418a7ee745d22f0742c3067e2d5e8f80f4dd'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
     ('Asset_Allocation', 'B94'): (968, '310bce59005e80f41e892eedeff62008649a7a6a79c7bbf7739e6da61e055e78'),

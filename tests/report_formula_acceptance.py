@@ -26,7 +26,7 @@ def add_income_timing_cases(source):
         (35, 60, 67, 95, 80, 'From age 81,'),
         (35, 60, 67, 80, 80, None),
         (70, 60, 67, 95, 55, 'From age 71,'),
-        (35, 60, 99, 95, 999, None),
+        (35, 60, 70, 65, 999, None),
     )
     expected = {}
     for index, (opening, retire, claim, end, death, note) in enumerate(cases):
@@ -46,8 +46,9 @@ def add_income_timing_cases(source):
         data = book.create_sheet('Report_Data')
         data['Q2'] = end - opening + 1
         data['Q4'] = 13
+        data['Q7'], data['Q8'] = (0, end + 1) if claim > end else [max(claim, opening + 1)] * 2
         if claim > end:
-            timing = 'Social Security starts after the selected end age.'
+            timing = 'No Social Security benefit is paid by the selected end age.'
         elif claim <= max(retire, opening + 1):
             timing = 'Social Security is included from the first projected retirement year.'
         else:

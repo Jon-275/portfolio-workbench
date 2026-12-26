@@ -1,6 +1,7 @@
 """Format the visible input editor and transfer Excel validations to its entries."""
 
 from copy import deepcopy
+import math
 import re
 
 from lxml import etree as ET
@@ -97,10 +98,10 @@ def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str
     first = input_order.EXPENSE_FIRST
     last = first + 7
     headings = input_order.HEADINGS
-    # A note over 100 characters takes three lines of its column. Other rows keep room for two.
-    long_notes = [row for row in input_order.ROWS.values()
-                  if (note := inputs.get(f'G{row}')) is not None and len(''.join(note.itertext())) > 100]
-    report_layout._rows(root, last, 31, {**dict.fromkeys(long_notes, 44), 1: 38, 2: 27, 3: 29, 4: 25, 5: 23, 6: 28,
+    # A line of the notes column holds about 50 characters. A row has room for each line of a note over two.
+    lengths = {row: len(''.join(note.itertext())) for row in input_order.ROWS.values() if (note := inputs.get(f'G{row}')) is not None}
+    long_notes = {row: 2 + 14 * math.ceil(length / 50) for row, length in lengths.items() if length > 100}
+    report_layout._rows(root, last, 31, {**long_notes, 1: 38, 2: 27, 3: 29, 4: 25, 5: 23, 6: 28,
                                          input_order.EXPENSE_HEADING + 1: 43,
                                          **dict.fromkeys(headings.values(), 26)})
     report_layout._merges(root, ['A2:G2', 'A3:G3', 'C4:F4', 'C5:D5', 'E5:F5',

@@ -594,11 +594,11 @@ class FocusedCommands(unittest.TestCase):
         self.assertEqual(full, self.ids(expected))
         self.assertEqual(len(full), 53)
         for ids, count, expected_hash in (
-            (full, 53, "0b125a60e503cd184770b6f63666317f148858c415d611bfb2064b2cf0f2ce11"),
+            (full, 53, "7dcd82f4b06d7a4e14166d7aee907465ae720b4a958deb0dacfe9d83ca47f327"),
             (original, 13, "af547344342665ace86a3ca98757933d50a4e167554e991ff5648a1c9f942115"),
-            ([n for n in full if n not in original], 40, "0abc283c86d78b5bbc5a13030cd56ce3f56f2b05769ab4902f44875c4ca638dc"),
+            ([n for n in full if n not in original], 40, "7d6ff78ebc9ba52ecd97227ff201cc02569e12200a77fe0cf044fb6e10fdabb7"),
             (focus, 22, "c61dbe5513f232b934955765eda9174b9e339f3cc8ff43265c82a1fa53fd3f92"),
-            ([n for n in full if n not in focus], 31, "baba82124155585a6a51d69fe72cee1cd33d45934b6b6beff49a9ed4bdb7fdbc"),
+            ([n for n in full if n not in focus], 31, "36b2c1fb668185ed41cd4b92fb6f25790b31162dfcf341d94aca36bf612c8efa"),
         ):
             self.assertEqual((len(ids), sha256(("\n".join(ids) + "\n").encode()).hexdigest()), (count, expected_hash))
 

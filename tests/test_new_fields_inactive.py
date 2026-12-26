@@ -634,7 +634,7 @@ class Tables(TestCase):
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
         lines = {line.split(':', 1)[0]: line for line in found if line.startswith('Inputs ')}
-        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L227'])
+        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L228'])
         used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
         self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
                              {f'${place[0]}${place[1:]}' for place in used})
