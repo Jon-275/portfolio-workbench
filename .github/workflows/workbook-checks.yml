@@ -182,6 +182,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_reference_tables.py'
           env -u PYTHONPATH python -I -m unittest discover -s tests/reference -p 'test_*.py'
           python -m unittest discover -s tests -p 'test_docs_and_glossary.py'
+          python -m unittest discover -s tests -p 'test_docs_worked_year.py'
+          python -m unittest discover -s tests -p 'test_docs_figures.py'
           python -m unittest discover -s tests -p 'test_devloop_tasks.py'
           python -m unittest discover -s tests -p 'test_devloop_partition.py'
           python -m unittest discover -s tests -p 'test_devloop_product_union.py'
@@ -809,6 +811,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_policy_m1.py'
           python -m unittest discover -s tests -p 'test_m1_end_state.py'
           python -m unittest discover -s tests -p 'test_combined_households.py'
+          python -m unittest discover -s tests -p 'test_audit_closure.py'
+          python -m unittest discover -s tests -p 'test_sheet_layers.py'
+          python -m unittest discover -s tests -p 'test_cp6_scope.py'
           python -m unittest discover -s tests -p 'test_social_security.py'
       - name: Check the six states' recorded baseline
         run: python -m unittest discover -s tests -p 'test_shared_state_baseline.py'

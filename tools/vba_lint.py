@@ -148,6 +148,8 @@ PROCEDURE_LINE = re.compile(
     r'\s*(?:(?:Public|Private|Friend|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+\w', re.IGNORECASE)
 VBA_SUPPORT = re.compile(r'\bOption\s+VBASupport\b', re.IGNORECASE)
 COMMENT_WORD = re.compile(r'\s*Rem(?:\s|$)', re.IGNORECASE)
+# A comment goes on in the next line when it ends in an underscore after a space or a tab. Blanks may follow the underscore.
+CONTINUED = re.compile(r'[ \t]_[ \t]*$')
 
 
 class Token(Protocol):
@@ -559,7 +561,7 @@ def _lines(source: str) -> list[_Line]:
                 elif not in_string:
                     parts.append(character)
             code = ''.join(parts)
-        continued_comment = comment is not None and comment.endswith(' _')
+        continued_comment = comment is not None and bool(CONTINUED.search(comment))
         lines.append(_Line(number, code, comment))
     return lines
 

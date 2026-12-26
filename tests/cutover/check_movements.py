@@ -132,7 +132,7 @@ class MovementChecks(unittest.TestCase):
                 return files[name]
 
             write(m.BOOK + '/README.md', 'description')
-            for i in range(9):
+            for i in range(11):
                 write(f'{m.BOOK}/{i}.json', {'counts': {'example': 1}})
             stages = {}
             for i, stage in enumerate(m.STAGES):

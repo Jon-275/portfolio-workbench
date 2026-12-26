@@ -7,6 +7,7 @@ from lxml import etree as E
 from openpyxl.utils.cell import coordinate_from_string, column_index_from_string, get_column_letter
 
 import input_record
+from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
 from plan_report import APPENDIX, CONVERSION_DETAIL, DECISION_TABS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
 import risk_presentation as risk
@@ -18,10 +19,14 @@ ACCENT = '126761'
 BLUE = '135A9C'
 PALE = 'E9F2F8'
 LINE = 'C9D9E4'
+# A tab's color says what its sheet is for. Appendix!B6 (plan_report.TAB_KEY) names the colors. A sheet that Appendix
+# links to is supporting data unless a later line says otherwise.
 TAB_COLORS = {
-    'README': ACCENT, 'Inputs': BLUE, 'Summary': INK,
-    APPENDIX: '48617A', INDEX: '718090', risk.SHEET: '48617A',
-    **dict.fromkeys(DECISION_TABS, '3E686A'),
+    **dict.fromkeys((name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules), 'B8C2CC'),
+    **dict.fromkeys(('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail'), '48617A'),
+    **dict.fromkeys(('Summary', METRICS, APPENDIX, risk.SHEET), INK),
+    **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'), BLUE),
+    'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
 DETAIL_SHEETS = {*DECISION_TABS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
 ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
@@ -457,7 +462,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _select_top(root, 'B3')
         from start_here import CONTENT, LINKS
         _merges(root, [f'{address}:I{address[1:]}' for address in CONTENT])
-        _rows(root, 20, 18, {3: 38, 5: 30, 8: 38, 11: 44, 15: 44, 19: 34})
+        _rows(root, 20, 18, {3: 38, 5: 30, 8: 44, 11: 44, 15: 62, 19: 34})
         _link(root, LINKS)
         root.find(X + 'dimension').set('ref', 'A1:I20')
     elif name == 'Inputs':
@@ -528,7 +533,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _print(root, appendix=True, with_multi_state_policy=with_multi_state_policy)
     elif name == INDEX:
         _columns(root, (3, 13, 13, 13, 13, 13, 13, 13, 13))
-        _rows(root, INDEX_LINK_ROW, 23, {3: 39, 5: 27})
+        _rows(root, INDEX_LINK_ROW, 23, {3: 39, 5: 27, 6: 30})
         sections, items = [], []
         for row, _, schedules in index_rows():
             sections.append(row)
@@ -537,7 +542,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                 + [f'{left}{row}:{right}{row}' for row in (INDEX_LINK_ROW, *(row for row, _ in items))
                    for left, right in (('B', 'D'), ('E', 'I'))])
         targets = {sheet: guide[0]+'1' for sheet, guide in TABLE_GUIDES.items()}
-        targets.update({APPENDIX: 'B2', risk.SHEET: 'B2'})
+        # The first text of the two engine tables is their header row.
+        targets.update({APPENDIX: 'B2', risk.SHEET: 'B2', 'Year_Policy': 'A4', 'Funding_Detail': 'A4'})
         _link(root, {**{f'B{row}': f"'{sheet}'!{targets.get(sheet, 'A1')}" for row, sheet in items},
                      f'B{INDEX_LINK_ROW}': 'Summary!B3'})
         _select_top(root, 'B3')

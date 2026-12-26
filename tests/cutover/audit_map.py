@@ -130,7 +130,7 @@ def audit_inventory(root: Path) -> dict:
         unmapped.update(row['unmapped'])
         rows.append(row)
     checks = [c for row in rows for c in row['checks']]
-    require(len(checks) == 190 and all(c['status'] in ('open', 'fixed') for c in checks),
+    require(len(checks) == 190 and all(c['status'] in ('fixed', 'control', 'refused') for c in checks),
             'Invalid audit check population')
     years = sum(len(row['years']) for row in rows)
     summary = dict(households=len(rows), years=years, fields={k: len(v) for k, v in layouts.items()},
