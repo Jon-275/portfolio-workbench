@@ -60,11 +60,6 @@ def column_range(name: str) -> str:
     return f'{field.sheet}!${field.column}${FIRST_ROW}:${field.column}${LAST_ROW}'
 
 
-def first_plan_year(name: str) -> str:
-    """The cell of the first row of a registered field. On a sheet only the engine writes it is the first plan year."""
-    return column_range(name).partition(':')[0]
-
-
 @cache
 def comparison_headers() -> tuple[tuple[str, str], ...]:
     """Return the comparison grid captions without adding them to the annual ledgers."""

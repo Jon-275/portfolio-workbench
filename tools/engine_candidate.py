@@ -317,7 +317,7 @@ def limit_formulas() -> dict[str, str]:
     """
     def cell(name: str) -> str:
         """Return the cell of the first plan year that holds a field."""
-        return candidate_layout.first_plan_year(f'year_policy.{name}')
+        return candidate_layout.column_range(f'year_policy.{name}').partition(':')[0]
 
     def dollars(name: str) -> str:
         """Return the expression of an amount as text."""
